@@ -1,0 +1,44 @@
+@page
+@model HQHRMS.Pages.EmployeeDetails.Profile.EmployeeProfileModel
+
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Employee Profile";
+}
+
+<div class="profile-header">
+    <a href="/EmployeeDetails/List" class="btn btn-secondary">← Back to List</a>
+    <h2>@Model.Employee.FullName's Profile</h2>
+</div>
+
+<div class="profile-details-card">
+    <div class="detail-group">
+        <label>Employee ID:</label>
+        <span>@Model.Employee.EmployeeID</span>
+    </div>
+
+    <div class="detail-group">
+        <label>Email:</label>
+        <span>@Model.Employee.Email</span>
+    </div>
+
+    <div class="detail-group">
+        <label>Position:</label>
+        <span>@Model.Employee.Position</span>
+    </div>
+
+    <div class="detail-group">
+        <label>Hire Date:</label>
+        <span>@Model.Employee.HireDate.ToString("dd MMM yyyy")</span>
+    </div>
+
+    <div class="detail-group">
+        <label>Basic Salary:</label>
+        <span>RM @Model.Employee.BaseSalary.ToString("N2")</span>
+    </div>
+
+    <div class="detail-group">
+        <label>Status:</label>
+        <span>@Model.Employee.Status</span>
+    </div>
+</div>

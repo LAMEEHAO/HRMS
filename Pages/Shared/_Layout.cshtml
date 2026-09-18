@@ -1,3 +1,4 @@
+@using System.Diagnostics.Eventing.Reader
 @using System.Security.Claims
 @using HQHRMS.Services
 @{
@@ -9,6 +10,7 @@
     var kpiOpen = path.StartsWith("/Kpi", StringComparison.OrdinalIgnoreCase);
     var learningOpen = path.StartsWith("/Learning", StringComparison.OrdinalIgnoreCase);
     var payrollOpen = path.StartsWith("/HrPayroll", StringComparison.OrdinalIgnoreCase);
+    var employeeOpen = path.StartsWith("/EmployeeDetails", StringComparison.OrdinalIgnoreCase);
     var pageTitle = ViewData["Title"] as string ?? "Dashboard";
     var toast = TempData["Toast"] as string;
     var dbOk = ViewData["DbOk"] as bool? ?? true;
@@ -16,6 +18,7 @@
 }
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -27,6 +30,7 @@
         <link rel="stylesheet" href="~/css/payroll.css" asp-append-version="true" />
     }
 </head>
+
 <body>
     @if (!isAuthed)
     {
@@ -42,9 +46,20 @@
                         <div class="sb-name">HQ HRMS Suite</div>
                         <div class="sb-tag">iRuma Solutions</div>
                     </div>
-                    <button type="button" class="sb-close sidebar-control" id="sb-close" aria-label="Collapse sidebar" title="Collapse sidebar">
-                        <svg class="sidebar-icon-collapse" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M9.5 4v16"/></svg>
-                        <svg class="sidebar-icon-expand" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M14.5 4v16"/></svg>
+                    <button type="button" class="sb-close sidebar-control" id="sb-close" aria-label="Collapse sidebar"
+                            title="Collapse sidebar">
+                        <svg class="sidebar-icon-collapse" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                             aria-hidden="true">
+                            <rect x="3.5" y="4" width="17" height="16" rx="2" />
+                            <path d="M9.5 4v16" />
+                        </svg>
+                        <svg class="sidebar-icon-expand" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                             aria-hidden="true">
+                            <rect x="3.5" y="4" width="17" height="16" rx="2" />
+                            <path d="M14.5 4v16" />
+                        </svg>
                     </button>
                 </div>
                 <nav class="sidebar-nav" aria-label="Main">
@@ -69,7 +84,8 @@
                                     {
                                         var subActive = item.Match == "exact"
                                             ? path.Equals(item.Href, StringComparison.OrdinalIgnoreCase)
-                                            : path.Equals(item.Href, StringComparison.OrdinalIgnoreCase) || path.StartsWith(item.Href + "/", StringComparison.OrdinalIgnoreCase);
+                                            : path.Equals(item.Href, StringComparison.OrdinalIgnoreCase) || path.StartsWith(item.Href + "/",
+                        StringComparison.OrdinalIgnoreCase);
                                         <a class="kpi-subitem @(subActive ? "active" : "")" href="@item.Href">@item.Label</a>
                                     }
                                 </div>
@@ -84,7 +100,8 @@
                                             ? path.Equals(item.Href, StringComparison.OrdinalIgnoreCase)
                                             : path.Equals(item.Href, StringComparison.OrdinalIgnoreCase)
                                                 || (path.StartsWith(item.Href + "/", StringComparison.OrdinalIgnoreCase)
-                                                    && !(item.Href == "/Learning/Catalog" && path.StartsWith("/Learning/Catalog/Certificates", StringComparison.OrdinalIgnoreCase)));
+                                                    && !(item.Href == "/Learning/Catalog" && path.StartsWith("/Learning/Catalog/Certificates",
+                        StringComparison.OrdinalIgnoreCase)));
                                         <a class="kpi-subitem @(subActive ? "active" : "")" href="@item.Href">@item.Label</a>
                                     }
                                 </div>
@@ -100,6 +117,10 @@
                                     }
                                 </div>
                             }
+                            @if (m.Id == "employee" && (active || employeeOpen))
+                            {
+                                <div class="kpi-subnav"></div>
+                            }
                         </div>
                     }
                 </nav>
@@ -113,7 +134,8 @@
                     <div class="tb-user">
                         <span class="tb-name">@fullName · @NavCatalog.RoleLabel(role)</span>
                         <form method="post" asp-page="/Logout" style="display:inline">
-                            <button type="submit" class="btn-logout" onclick="return confirm('Are you sure you want to log out?')">Log out</button>
+                            <button type="submit" class="btn-logout"
+                                    onclick="return confirm('Are you sure you want to log out?')">Log out</button>
                         </form>
                     </div>
                 </header>
@@ -121,19 +143,21 @@
                     @if (!dbOk)
                     {
                         <div class="card" style="margin-bottom:16px;border-color:#fecaca;background:#fef2f2">
-                            <div class="card-body" style="color:#b91c1c">Could not reach SQL Server. Check the HRMS connection in appsettings.json.</div>
-                        </div>
-                    }
-                    @RenderBody()
-                </main>
+                            <div class="card-body" style="color:#b91c1c">Could not reach SQL Server. Check the HRMS connection
+                                in appsettings.json.</div>
+                            </div>
+                        }
+                        @RenderBody()
+                    </main>
+                </div>
             </div>
-        </div>
-    }
-    @if (!string.IsNullOrEmpty(toast))
-    {
-        <div id="toast" class="hq-toast">@toast</div>
-    }
-    <script src="~/js/site.js" asp-append-version="true"></script>
-    @await RenderSectionAsync("Scripts", required: false)
-</body>
+        }
+        @if (!string.IsNullOrEmpty(toast))
+        {
+            <div id="toast" class="hq-toast">@toast</div>
+        }
+        <script src="~/js/site.js" asp-append-version="true"></script>
+        @await RenderSectionAsync("Scripts", required: false)
+    </body>
+
 </html>

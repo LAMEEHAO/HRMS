@@ -12,11 +12,11 @@ public class Employee
     public int? DepartmentID { get; set; }
     public int? SiteId { get; set; }
     [MaxLength(100)] public string? Position { get; set; }
-    public DateTime HireDate { get; set; }
+    public DateOnly HireDate { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal BaseSalary { get; set; }
     public int? ManagerID { get; set; }
     [MaxLength(50)] public string? Status { get; set; }
-    public DateTime? TerminationDate { get; set; }
+    public DateOnly? TerminationDate { get; set; }
 
     public Department? Department { get; set; }
     public Site? Site { get; set; }

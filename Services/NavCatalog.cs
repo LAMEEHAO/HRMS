@@ -1,3 +1,5 @@
+using HQHRMS.Models;
+
 namespace HQHRMS.Services;
 
 public record NavModule(string Id, string Label, string Short, string Href, string[] Roles);
@@ -9,6 +11,7 @@ public static class NavCatalog
 {
     public static readonly NavModule[] Modules =
     [
+        new("employee", "Employee List","EL","/EmployeeDetails/List", ["hr_manager","superadmin"]),
         new("recruitment", "Recruitment", "RC", "/Recruitment", ["hr_manager", "superadmin"]),
         new("kpi", "KPI & Appraisal", "KPI", "/Kpi", ["hr_manager", "building_manager", "staff", "superadmin"]),
         new("payroll", "e-Leave & Payroll", "PR", "/HrPayroll/Leave/Leave", ["hr_manager", "building_manager", "staff", "superadmin"]),
@@ -18,7 +21,7 @@ public static class NavCatalog
         new("requests", "My Requests", "RQ", "/Requests", ["resident"]),
     ];
 
-    public static readonly KpiNavItem[] KpiSubnav =
+  public static readonly KpiNavItem[] KpiSubnav =
     [
         new("/Kpi", "Corporate KPI", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
         new("/Kpi/Site", "Site Operational KPI", "prefix", ["hr_manager", "building_manager", "staff", "superadmin"]),
@@ -29,6 +32,19 @@ public static class NavCatalog
         new("/Kpi/Training", "AI Training Recs", "prefix", ["hr_manager", "building_manager", "superadmin"]),
     ];
 
+
+/* test for employee view only
+    public static readonly EmployeeNavItem[] EmployeeSubnav =
+    [
+        new("/Kpi", "Corporate KPI", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
+        new("/Kpi/Site", "Site Operational KPI", "prefix", ["hr_manager", "building_manager", "staff", "superadmin"]),
+        new("/Kpi/Scorecard", "Staff Scorecard", "prefix", ["hr_manager", "building_manager", "staff", "superadmin"]),
+        new("/Kpi/Appraisal", "360° Appraisal", "prefix", ["hr_manager", "building_manager", "staff", "superadmin"]),
+        new("/Kpi/Cycles", "Appraisal Cycles", "prefix", ["hr_manager", "superadmin"]),
+        new("/Kpi/Resignation", "AI Resignation Risk", "prefix", ["hr_manager"]),
+        new("/Kpi/Training", "AI Training Recs", "prefix", ["hr_manager", "building_manager", "superadmin"]),
+    ];
+*/
     public static readonly LearningNavItem[] LearningSubnav =
     [
         new("/Learning/Dashboard", "Learning Dashboard", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
