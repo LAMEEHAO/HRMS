@@ -1,0 +1,145 @@
+@page
+@model HQHRMS.Pages.Learning.Dashboard.IndexModel
+@using HQHRMS.Data
+@{
+    ViewData["Title"] = "Learning Dashboard";
+}
+
+<div class="page-header">
+    <div>
+        <h1>Welcome back, @Model.FirstName</h1>
+        <p class="text-muted">Here is your learning progress.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a asp-page="/Learning/Catalog/Index" class="btn">Browse Catalog</a>
+        <a asp-page="/Learning/Catalog/Certificates/Index" class="btn">My Certificates</a>
+        @if (User.IsInRole("hr_manager") || User.IsInRole("superadmin"))
+        {
+            <a asp-page="/Learning/Courses/Index" class="btn primary">Manage Courses</a>
+        }
+    </div>
+</div>
+
+@{
+    bool nothingToShow = !Model.ActionRequired.Any() && !Model.InProgress.Any() && !Model.Completed.Any();
+}
+
+@if (nothingToShow)
+{
+    <div class="dashboard-empty">
+        <p class="text-muted">You're all caught up — no courses pending or in progress right now.</p>
+        @if (User.IsInRole("hr_manager") || User.IsInRole("superadmin"))
+        {
+            <a asp-page="/Learning/Catalog/Index" class="btn primary">Browse the Course Catalog</a>
+        }
+    </div>
+}
+
+@if (Model.ActionRequired.Any())
+{
+    <section class="dashboard-section">
+        <h2 class="dashboard-section-title">
+            <span class="dashboard-flag-dot"></span> Action Required
+        </h2>
+        <div class="catalog-grid">
+            @foreach (var item in Model.ActionRequired)
+            {
+                <div class="catalog-card">
+                    <div class="catalog-card-body">
+                        <span class="badge mandatory" style="margin-bottom:10px;display:inline-block;">Mandatory</span>
+                        <h3 class="catalog-card-title">@item.Title</h3>
+
+                        <div class="catalog-card-footer">
+                            @if (item.IsEnrolled)
+                            {
+                                <span class="catalog-progress-label">@item.ProgressPercentage% complete</span>
+                                <div class="catalog-progress">
+                                    <div class="catalog-progress-bar" style="width:@item.ProgressPercentage%"></div>
+                                </div>
+                                <div class="catalog-card-footer-row">
+                                    <a asp-page="/Learning/Catalog/Track" asp-route-id="@item.CourseID" class="btn primary full">Continue Course</a>
+                                </div>
+                            }
+                            else
+                            {
+                                <p class="catalog-card-desc">@item.Description</p>
+                                <form method="post" asp-page-handler="Enroll" asp-route-id="@item.CourseID" style="width:100%;">
+                                    <button type="submit" class="btn primary full">Start Course</button>
+                                </form>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </section>
+}
+
+@if (Model.InProgress.Any())
+{
+    <section class="dashboard-section">
+        <h2 class="dashboard-section-title">In Progress</h2>
+        <div class="catalog-grid">
+            @foreach (var item in Model.InProgress)
+            {
+                <a asp-page="/Learning/Catalog/Track" asp-route-id="@item.CourseID" class="catalog-card" style="text-decoration:none;color:inherit;">
+                    <div class="catalog-card-thumb">
+                        @if (!string.IsNullOrWhiteSpace(item.ThumbnailUrl))
+                        {
+                            <img src="@item.ThumbnailUrl" alt=""
+                                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                        }
+                        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                             stroke-linecap="round" stroke-linejoin="round"
+                             style="@(string.IsNullOrWhiteSpace(item.ThumbnailUrl) ? "" : "display:none;")">
+                            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                        </svg>
+                    </div>
+                    <div class="catalog-card-body">
+                        <h3 class="catalog-card-title">@item.Title</h3>
+                        <div class="catalog-card-footer">
+                            <span class="catalog-progress-label">@item.ProgressPercentage% complete</span>
+                            <div class="catalog-progress">
+                                <div class="catalog-progress-bar" style="width:@item.ProgressPercentage%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </a>
+            }
+        </div>
+    </section>
+}
+
+@if (Model.Completed.Any())
+{
+    <section class="dashboard-section">
+        <h2 class="dashboard-section-title">Completed</h2>
+        <div class="dashboard-completed-list">
+            @foreach (var item in Model.Completed)
+            {
+                <div class="dashboard-completed-item">
+                    <div class="dashboard-completed-icon">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                             stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                            <polyline points="22 4 12 14.01 9 11.01" />
+                        </svg>
+                    </div>
+                    <div class="dashboard-completed-body">
+                        <div class="dashboard-completed-title">@item.Title</div>
+                        <div class="dashboard-completed-date">Completed on @item.CompletedOn.ToString("dd MMM yyyy")</div>
+                    </div>
+                    @if (item.CertificateID is int certId)
+                    {
+                        <a asp-page="/Learning/Catalog/Certificates/View" asp-route-id="@certId" class="btn small">View Certificate</a>
+                    }
+                    else
+                    {
+                        <a asp-page="/Learning/Catalog/Track" asp-route-id="@item.CourseID" class="btn small">Review Course</a>
+                    }
+                </div>
+            }
+        </div>
+    </section>
+}

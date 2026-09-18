@@ -1,0 +1,14 @@
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+}
+
+<div class="lms-ui">
+    @RenderBody()
+</div>
+
+@if (IsSectionDefined("Scripts"))
+{
+    @section Scripts {
+        @await RenderSectionAsync("Scripts", required: false)
+    }
+}

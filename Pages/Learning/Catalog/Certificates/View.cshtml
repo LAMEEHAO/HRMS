@@ -1,0 +1,49 @@
+@page "/Learning/Catalog/Certificates/{id:int}"
+@model HQHRMS.Pages.Learning.Catalog.Certificates.ViewModel
+@{
+    ViewData["Title"] = "Certificate";
+}
+
+<div class="page-header">
+    <div>
+        <a asp-page="./Index" class="back-link" title="Back to My Certificates">&larr; My Certificates</a>
+    </div>
+</div>
+
+<div class="cert-formal-wrap">
+    <div class="cert-formal">
+        <div class="cert-formal-mark">HQ</div>
+        <div class="cert-formal-heading">CERTIFICATE OF COMPLETION</div>
+        <div class="cert-formal-sub">HQ HRMS Learning Management System</div>
+
+        <p class="cert-formal-line">This certifies that</p>
+        <h2 class="cert-formal-name">@Model.Data.LearnerName</h2>
+        <p class="cert-formal-line">has successfully completed</p>
+        <h3 class="cert-formal-course">@Model.Data.CourseTitle</h3>
+
+        <div class="cert-formal-footer">
+            <div>
+                <div class="cert-formal-label">Issue Date</div>
+                <div class="cert-formal-value">@Model.Data.IssueDate.ToString("dd MMM yyyy")</div>
+            </div>
+            <div class="cert-formal-sig">
+                <div class="cert-formal-sig-line"></div>
+                <div class="cert-formal-label">Authorized Signature</div>
+            </div>
+            <div class="cert-formal-right">
+                <div class="cert-formal-label">Certificate ID</div>
+                <div class="cert-formal-value">@Model.Data.CertificateCode</div>
+                @if (Model.Data.ExpiryDate is DateTime exp)
+                {
+                    <div class="cert-formal-label" style="margin-top:6px;">Expires @exp.ToString("dd MMM yyyy")</div>
+                }
+            </div>
+        </div>
+
+    </div>
+
+    <div class="cert-formal-actions">
+        <a asp-page="./Index" class="btn">Back</a>
+        <a asp-page="./View" asp-page-handler="Download" asp-route-id="@Model.Data.CertificateID" class="btn primary">Download PDF</a>
+    </div>
+</div>

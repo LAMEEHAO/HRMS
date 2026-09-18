@@ -1,0 +1,68 @@
+@page
+@model HQHRMS.Pages.Learning.Catalog.QuizModel
+@{
+    ViewData["Title"] = Model.CourseData.Quiz!.Title;
+}
+
+<a asp-page="./Track" asp-route-id="@Model.CourseData.CourseID" class="track-back-link">&larr; Back to Tracking</a>
+
+@if (Model.ShowResult)
+{
+    var total = Model.CourseData.Quiz!.Questions.Count;
+    <div class="quiz-result-card @(Model.ResultPassed ? "pass" : "fail")">
+        <div class="quiz-result-icon">@(Model.ResultPassed ? "🏆" : "⚠️")</div>
+        <h2>@(Model.ResultPassed ? "Congratulations!" : "Not Quite — Try Again")</h2>
+        <p>
+            You scored <strong>@Model.ResultScore%</strong> (@Model.ResultCorrectCount of @total correct).
+            @(Model.ResultPassed
+                ? " You've passed the assessment."
+                : $" You need {Model.CourseData.Quiz!.PassingScore}% to pass.")
+        </p>
+        <div class="quiz-result-actions">
+            <a asp-page="./Track" asp-route-id="@Model.CourseData.CourseID" class="btn">Back to Tracking</a>
+            @if (!Model.ResultPassed)
+            {
+                <a asp-page="./Quiz" asp-route-courseId="@Model.CourseData.CourseID" class="btn primary">Retake Exam</a>
+            }
+        </div>
+    </div>
+}
+else
+{
+    <div class="quiz-intro-card">
+        <div class="quiz-intro-icon">🏆</div>
+        <h1>@Model.CourseData.Quiz!.Title</h1>
+        <p class="text-muted">
+            Final assessment for <strong>@Model.CourseData.Title</strong>.
+            You need @Model.CourseData.Quiz!.PassingScore% or higher to pass.
+        </p>
+        <div class="quiz-intro-meta">
+            <span>@Model.CourseData.Quiz!.Questions.Count Questions</span>
+            <span>Passing Score: @Model.CourseData.Quiz!.PassingScore%</span>
+        </div>
+    </div>
+
+    <form method="post" asp-page-handler="Submit" asp-route-courseId="@Model.CourseData.CourseID" class="quiz-form">
+        @{ var qNum = 0; }
+        @foreach (var q in Model.CourseData.Quiz!.Questions)
+        {
+            qNum++;
+            <div class="quiz-question-card">
+                <h3>@qNum. @q.Text</h3>
+                <div class="quiz-options">
+                    @foreach (var opt in q.Options)
+                    {
+                        <label class="quiz-option-row">
+                            <input type="radio" name="Answers[@q.QuestionID]" value="@opt.OptionID" required />
+                            <span>@opt.Text</span>
+                        </label>
+                    }
+                </div>
+            </div>
+        }
+
+        <div class="quiz-submit-row">
+            <button type="submit" class="btn primary">Submit Exam</button>
+        </div>
+    </form>
+}

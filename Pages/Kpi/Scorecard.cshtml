@@ -1,0 +1,31 @@
+@page "/Kpi/Scorecard"
+@model HQHRMS.Pages.Kpi.ScorecardModel
+@{ ViewData["Title"] = "Staff Scorecard"; }
+<div class="kpi-page">
+  <div class="page-head"><div><h1 class="page-title">Staff KPI Scorecards</h1><p class="page-sub">Assign weighted KPIs, record results and approve the final score.</p></div></div>
+  @if (Model.CanEdit) {
+    <details class="card workbench" @(Model.Current is null ? "open" : "")><summary><span><strong>Assign KPI scorecard</strong><span class="card-sub">Start a scorecard for an active employee in your scope.</span></span><span class="badge indigo">New</span></summary><form method="post" asp-page-handler="Assign" class="workbench-body inline-form"><div class="field"><label asp-for="Assignment.EmployeeId">Employee</label><select class="select" asp-for="Assignment.EmployeeId"><option value="">Select employee</option>@foreach (var employee in Model.Employees) { <option value="@employee.Id">@employee.Name — @employee.Position</option> }</select></div><button type="submit" class="btn-primary">Assign scorecard</button></form></details>
+  }
+  <div class="scorecard-workspace">
+    <section class="card" id="assigned-scorecards">
+      <div class="card-head">
+        <div><h3>Assigned scorecards</h3><span class="card-sub">Open a scorecard to edit its KPIs and current result.</span></div>
+        <div class="list-actions">
+          <form method="post" asp-page-handler="ResetList"><button type="submit" class="mini-btn">Refresh</button></form>
+          @if (Model.CanEdit) { <form method="post" asp-page-handler="ClearAll" onsubmit="return confirm('Clear every scorecard in your permitted scope? This action cannot be undone.')"><button type="submit" class="mini-btn danger">Clear all</button></form> }
+        </div>
+      </div>
+      @if (Model.Scorecards.Count == 0) { <div class="empty-state">No scorecards are available in your scope.</div> } else {
+        <div class="table-wrap"><table class="tbl"><thead><tr><th>Employee</th><th>Status</th><th>Overall</th><th>Actions</th></tr></thead><tbody>@foreach (var item in Model.Scorecards) {
+          <tr class="@(item.Id == Model.ScorecardId ? "selected-row" : "")"><td><strong>@item.Employee</strong><div class="cell-hint">@item.Position</div></td><td><span class="badge @(item.Status == "Approved" ? "green" : "amber")">@item.Status</span></td><td>@item.Score.ToString("0.0")</td><td><div class="row-actions"><a class="mini-btn" href="/Kpi/Scorecard?id=@item.Id#scorecard-details">View</a>@if (Model.CanEdit) { <form method="post" asp-page-handler="Delete" asp-route-id="@item.Id" onsubmit="return confirm('Delete this scorecard and all of its KPI entries?')"><button type="submit" class="mini-btn danger">Delete</button></form> }</div></td></tr>
+        }</tbody></table></div>
+      }
+    </section>
+    @if (Model.Current is not null) {
+      <section class="card scorecard-editor" id="scorecard-details"><div class="card-head"><div><h3>Scorecard details</h3><span class="card-sub">Scores are out of 100; overall score is weighted automatically.</span></div><span class="badge @(Model.IsApproved ? "green" : "amber")">@(Model.IsApproved ? "Approved / locked" : "Awaiting approval")</span></div><div class="table-wrap"><table class="tbl score-input-table"><thead><tr><th>KPI</th><th>Weight</th><th>Score / 100</th><th>Manager comment</th></tr></thead><tbody>@if (Model.CanEdit && !Model.IsApproved) { <form id="score-form" method="post" asp-page-handler="SaveScores"><input type="hidden" name="id" value="@Model.ScorecardId" />@for (var i = 0; i < Model.Metrics.Count; i++) { <tr><td class="cell-strong">@Model.Metrics[i].MetricName<input type="hidden" asp-for="MetricInputs[i].MetricId" /></td><td>@Model.Metrics[i].WeightPercentage.ToString("0.#")%</td><td><input class="input score-input" asp-for="MetricInputs[i].Score" type="number" min="0" max="100" step="0.1" /></td><td><input class="input" asp-for="MetricInputs[i].Comments" /></td></tr> }</form> } else { @foreach (var metric in Model.Metrics) { <tr><td class="cell-strong">@metric.MetricName</td><td>@metric.WeightPercentage.ToString("0.#")%</td><td>@metric.Score?.ToString("0.0")</td><td>@metric.Comments</td></tr> } }</tbody></table></div><div class="editor-footer"><div><span class="score-label">Overall weighted score</span><strong class="overall-score">@Model.OverallScore.ToString("0.0")</strong><span class="badge indigo">@Model.Grade</span></div>@if (Model.CanEdit && !Model.IsApproved) { <button type="submit" form="score-form" class="btn-primary">Calculate &amp; save</button> }</div>
+        @if (Model.CanEdit && !Model.IsApproved) { <details class="add-kpi"><summary>Add KPI</summary><form method="post" asp-page-handler="AddKpi" class="inline-form"><input type="hidden" name="id" value="@Model.ScorecardId" /><div class="field"><label asp-for="NewKpi.Name">KPI name</label><input class="input" asp-for="NewKpi.Name" /></div><div class="field narrow"><label asp-for="NewKpi.Weight">Weight %</label><input class="input" asp-for="NewKpi.Weight" type="number" min="1" max="100" step="0.1" /></div><button type="submit" class="btn-outline">Add KPI</button></form></details> }
+      </section>
+      <aside class="side-stack"><section class="card score-result"><div class="card-head"><h3>Overall score</h3></div><div class="ring-wrap"><div class="gauge-ring small" style="--pct:@Model.OverallScore%"><div><strong>@Model.OverallScore.ToString("0.0")</strong><span>out of 100</span></div></div><span class="badge indigo">@Model.Grade</span></div></section>@if (Model.CanEdit) { <section class="card card-body"><h3 class="side-heading">Approval</h3><p class="text-muted text-sm">Approval locks the scorecard. KPI weights must total exactly 100%.</p><form method="post" asp-page-handler="Approve"><input type="hidden" name="id" value="@Model.ScorecardId" /><button type="submit" class="btn-primary" @(Model.IsApproved ? "disabled" : "")>@(Model.IsApproved ? "Approved" : "Approve scorecard")</button></form></section> }</aside>
+    }
+  </div>
+</div>

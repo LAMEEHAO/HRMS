@@ -1,0 +1,314 @@
+@page
+@model HQHRMS.Pages.HrPayroll.Approval.LeaveApprovalsModel
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Leave Approvals";
+}
+<!-- ======================================
+    PAGE HEADER
+    ====================================== -->
+<div class="page-header">
+    <div>
+        <div class="page-title">Leave Approvals</div>
+        <div class="page-subtitle">Team leave requests &amp; coverage calendar</div>
+    </div>
+</div>
+
+<!-- ======================================
+    SUMMARY CARDS
+    ====================================== -->
+<div class="summary-grid">
+    <!-- PENDING APPROVAL -->
+    <div class="leave-card">
+        <div class="summary-icon icon-orange"> <svg width="27" height="27" viewBox="0 0 24 24" fill="none"
+                                                    stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="9"></circle>
+            <polyline points="12 7 12 12 15 14"></polyline>
+        </svg>
+    </div>
+    <div class="summary-value"> @Model.Summary.PendingApproval </div>
+    <div class="summary-title"> Pending Approval </div>
+</div> <!-- APPROVED JUNE -->
+<div class="leave-card">
+    <div class="summary-icon icon-green"> <svg width="27" height="27" viewBox="0 0 24 24" fill="none"
+                                               stroke="currentColor" stroke-width="2">
+        <polyline points="20 6 9 17 4 12"></polyline>
+    </svg> </div>
+    <div class="summary-value"> @Model.Summary.ApprovedJune </div>
+    <div class="summary-title"> Approved (June) </div>
+</div> <!-- ON LEAVE TODAY -->
+<div class="leave-card">
+    <div class="summary-icon icon-purple"> <svg width="27" height="27" viewBox="0 0 24 24" fill="none"
+                                                stroke="currentColor" stroke-width="2">
+        <circle cx="9" cy="7" r="4"></circle>
+        <path d="M3 21v-2a6 6 0 0 1 12 0v2"></path>
+        <path d="M16 3.5a4 4 0 0 1 0 7"></path>
+        <path d="M18 21v-2a6 6 0 0 0-4-5.65"></path>
+    </svg> </div>
+    <div class="summary-value"> @Model.Summary.OnLeaveToday </div>
+    <div class="summary-title"> On Leave Today </div>
+</div> <!-- AVERAGE APPROVAL TIME -->
+<div class="leave-card">
+    <div class="summary-icon icon-blue"> <svg width="27" height="27" viewBox="0 0 24 24" fill="none"
+                                              stroke="currentColor" stroke-width="2">
+        <polyline points="3 17 9 11 13 15 21 7"></polyline>
+        <polyline points="14 7 21 7 21 14"></polyline>
+    </svg> </div>
+    <div class="summary-value"> @Model.Summary.AverageApprovalTime.ToString("0.0") d </div>
+    <div class="summary-title"> Avg Approval Time </div>
+</div>
+</div>
+
+
+<!-- ======================================
+    PENDING REQUESTS
+    ====================================== -->
+
+<section class="panel approval-panel">
+    <!-- PANEL HEADER -->
+    <div class="approval-panel-header">
+        <h2> Pending Requests </h2> <span> Approve or reject with one click </span>
+    </div> <!-- TABLE -->
+    <div class="approval-table-wrapper">
+        <table class="approval-table">
+            <thead>
+                <tr>
+                    <th>Staff</th>
+                    <th>Type</th>
+                    <th>Dates</th>
+                    <th>Days</th>
+                    <th>Reason</th>
+                    <th>Balance After</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody> @foreach (var application in Model.LeaveApplications) {
+                <tr> <!-- STAFF -->
+                    <td>
+                        <div class="approval-staff">
+                            <div class="approval-avatar"> @application.EmployeeInitials </div>
+                            <div>
+                                <div class="approval-staff-name"> @application.EmployeeName </div>
+                                <div class="approval-staff-role"> @application.EmployeePosition</div>
+                            </div>
+                        </div>
+                    </td> <!-- TYPE -->
+                    <td> <span class="approval-leave-type"> <span class="approval-type-dot"></span>
+                        @application.LeaveType </span> </td> <!-- DATES -->
+                        <td class="approval-dates"> @application.ToDate </td>
+                        <!-- DAYS -->
+                        <td class="approval-days"> @application.Days </td> <!-- REASON -->
+                        <td class="approval-reason"> @application.Reason </td> <!-- BALANCE -->
+                        <!-- STATUS -->
+                        <td> @if (application.Status == "Approved") {
+                            <span class="approval-status status-approved"> <span class="status-dot"></span> Approved </span>
+                        } else if (application.Status == "Rejected")
+                        {
+                            <span class="approval-status status-rejected"> <span class="status-dot"></span> Rejected </span>
+                        }
+                        else
+                        {
+                            <div class="approval-actions">
+                                <form method="post" asp-page-handler="Reject">
+                                    <input type="hidden" name="id" value="@application.Id" />
+                                    <input type="text" name="comment" placeholder="Reason for rejection" />
+                                    <button type="submit" class="approval-btn btn-reject">
+                                        Reject
+                                    </button>
+                                </form>
+
+                                <form method="post" asp-page-handler="Approve">
+                                    <input type="hidden" name="id" value="@application.Id" />
+                                    <button type="submit" class="approval-btn btn-approve">
+                                        <span>✓</span>
+                                        Approve
+                                    </button>
+                                </form>
+                            </div>
+
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+</section>
+
+
+<!-- ==================================
+         TEAM LEAVE CALENDAR
+         ================================== -->
+
+<div class="card calendar-card">
+
+    <div class="section-header">
+
+        <h2 class="section-title">
+            Team Leave Calendar
+        </h2>
+
+    </div>
+
+
+    <div class="calendar-body">
+
+
+        <!-- WEEKDAYS -->
+
+        <div class="calendar-weekdays">
+
+            <div class="weekday">MON</div>
+            <div class="weekday">TUE</div>
+            <div class="weekday">WED</div>
+            <div class="weekday">THU</div>
+            <div class="weekday">FRI</div>
+            <div class="weekday">SAT</div>
+            <div class="weekday">SUN</div>
+
+        </div>
+
+
+        <!-- CALENDAR -->
+
+        <div class="calendar-grid">
+
+            @{
+                var year = 2026;
+                var month = 6;
+
+                var firstDay =
+                    new DateTime(year, month, 1);
+
+                // Convert Sunday=0 to Monday=0
+                var startOffset =
+                    ((int)firstDay.DayOfWeek + 6) % 7;
+
+                var daysInMonth =
+                    DateTime.DaysInMonth(year, month);
+
+                // Empty cells before June 1
+                for (int i = 0; i < startOffset; i++)
+                {
+                    <div class="calendar-day empty"></div>
+                }
+
+                for (int day = 1; day <= daysInMonth; day++)
+                {
+                    var currentDate =
+                        new DateTime(year, month, day);
+
+                    var leaves =
+                        Model.LeaveEntries
+                            .Where(x => x.Date.Date == currentDate.Date)
+                            .ToList();
+
+                    <div class="calendar-day">
+
+                        <div class="day-number
+                            @(day == 11 ? "today" : "")">
+
+                            @day
+
+                            @if (day == 11)
+                            {
+                                <span>•</span>
+                            }
+
+                        </div>
+
+
+                        @foreach (var leave in leaves)
+                        {
+                            string leaveClass =
+                                leave.LeaveType switch
+                                {
+                                    "Annual Leave" =>
+                                        "leave-annual",
+
+                                    "Medical" =>
+                                        "leave-medical",
+
+                                    "Emergency" =>
+                                        "leave-emergency",
+
+                                    _ =>
+                                        "leave-annual"
+                                };
+
+
+                            <div class="leave-entry @leaveClass">
+
+                                @leave.EmployeeName · @leave.ShortCode
+
+                            </div>
+                        }
+
+                    </div>
+                }
+
+                // Fill remaining cells
+                var totalCells =
+                    startOffset + daysInMonth;
+
+                var remaining =
+                    (7 - (totalCells % 7)) % 7;
+
+                for (int i = 0; i < remaining; i++)
+                {
+                    <div class="calendar-day empty"></div>
+                }
+            }
+
+        </div>
+
+
+        <!-- LEGEND -->
+
+        <div class="calendar-legend">
+
+            <div class="legend-item">
+
+                <span class="legend-box legend-annual"></span>
+
+                Annual Leave
+
+            </div>
+
+
+            <div class="legend-item">
+
+                <span class="legend-box legend-medical"></span>
+
+                Medical
+
+            </div>
+
+
+            <div class="legend-item">
+
+                <span class="legend-box legend-emergency"></span>
+
+                Emergency
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+@section Scripts {
+
+    <script>
+
+        function rejectApplication() {
+            return 1 + 2
+        }
+
+    </script>
+
+}
+
