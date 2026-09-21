@@ -1,30 +1,18 @@
 @page
 @model HQHRMS.Pages.EmployeeDetails.List.EmployeeListModel
-
 @{
     Layout = "_Layout";
     ViewData["Title"] = "Employee List";
 }
-<style>
-    .clickable-row {
-        cursor: pointer;
-        transition: background-color 0.2s ease;
-    }
 
-    .clickable-row:hover {
-        background-color: #0d5eae; /* Adjust this color to match your theme's hover state */
-    }
-</style>
-
-<header class="employee-list-header">
+<header class="page-header">
     <div>
         <div class="page-title">Employee List</div>
         <div class="page-subtitle">
             Manage employees and payroll information
         </div>
     </div>
-
-    <button type="button" class="btn btn-primary" onclick="openEmployeePopup()">
+    <button type="submit" class="btn btn-primary" onclick="openEmployeePopup()">
         + Add Employee
     </button>
 </header>
@@ -141,12 +129,12 @@
 <!-- ADD EMPLOYEE POPUP -->
 <!-- ========================================================= -->
 
-<div id="employeePopup" class="employee-popup-overlay">
+<div id="employeePopup" class="leave-popup-overlay">
 
-    <div class="employee-popup">
+    <div class="leave-popup">
 
         <!-- HEADER -->
-        <div class="employee-popup-header">
+        <div class="leave-popup-header">
 
             <div>
                 <h2>Add New Employee</h2>
@@ -156,7 +144,7 @@
                 </p>
             </div>
 
-            <button type="button" class="employee-popup-close" onclick="closeEmployeePopup()">
+            <button type="button" class="leave-popup-close" onclick="closeEmployeePopup()">
                 ×
             </button>
 
@@ -166,7 +154,7 @@
         <!-- FORM -->
         <form method="post" asp-page-handler="AddEmployee">
 
-            <div class="employee-popup-body">
+            <div class="leave-popup-body">
 
                 <!-- EMPLOYEE INFORMATION -->
 
@@ -388,7 +376,7 @@
 
             <!-- ACTIONS -->
 
-            <div class="employee-popup-actions">
+            <div class="leave-popup-actions">
 
                 <button type="button" class="btn btn-secondary" onclick="closeEmployeePopup()">
                     Cancel
