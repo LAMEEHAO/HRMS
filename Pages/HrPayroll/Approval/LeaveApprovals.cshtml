@@ -28,15 +28,20 @@
     </div>
     <div class="summary-value"> @Model.Summary.PendingApproval </div>
     <div class="summary-title"> Pending Approval </div>
-</div> <!-- APPROVED JUNE -->
+</div>
+
+<!-- APPROVED (MONTH) -->
 <div class="leave-card">
-    <div class="summary-icon icon-green"> <svg width="27" height="27" viewBox="0 0 24 24" fill="none"
-                                               stroke="currentColor" stroke-width="2">
-        <polyline points="20 6 9 17 4 12"></polyline>
-    </svg> </div>
-    <div class="summary-value"> @Model.Summary.ApprovedJune </div>
-    <div class="summary-title"> Approved (June) </div>
-</div> <!-- ON LEAVE TODAY -->
+    <div class="summary-icon icon-green">
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+    </div>
+    <div class="summary-value"> @Model.Summary.ApprovedCurrMonth </div>
+    <div class="summary-title"> Approved (@DateTime.Today.ToString("MMMM")) </div>
+</div>
+
+<!-- ON LEAVE TODAY -->
 <div class="leave-card">
     <div class="summary-icon icon-purple"> <svg width="27" height="27" viewBox="0 0 24 24" fill="none"
                                                 stroke="currentColor" stroke-width="2">
@@ -79,6 +84,7 @@
                     <th>Days</th>
                     <th>Reason</th>
                     <th>Balance After</th>
+                    <th>Attachments</th>
                     <th>Action</th>
                 </tr>
             </thead>
@@ -116,9 +122,14 @@
 
                         <!-- DATES -->
                         <td class="approval-dates">
-                            @application.FromDate.ToString("dd MMM yyyy")
-                            -
-                            @application.ToDate.ToString("dd MMM yyyy")
+                            @if (application.FromDate.Date == application.ToDate.Date)
+                            {
+                                @application.FromDate.ToString("dd MMM yyyy")
+                            }
+                            else
+                            {
+                                @application.FromDate.ToString("dd MMM yyyy") <text>-</text> @application.ToDate.ToString("dd MMM yyyy")
+                            }
                         </td>
 
                         <!-- DAYS -->
@@ -133,7 +144,36 @@
 
                         <!-- BALANCE AFTER -->
                         <td class="approval-balance">
-                            -
+                            @{
+                                var balanceAfter = Model.GetBalanceAfter(application.Id);
+                            }
+                            @if (balanceAfter.HasValue)
+                            {
+                                <span class="@(balanceAfter < 0 ? "text-danger fw-bold" : "")">
+                                    @balanceAfter.Value.ToString("0.#") d
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">-</span>
+                            }
+                        </td>
+
+                        <!-- ATTACHMENTS -->
+                        <td class="approval-attachment">
+
+                            @if (!string.IsNullOrWhiteSpace(application.AttachmentPath))
+                            {
+                                <a href="@application.AttachmentPath" target="_blank" rel="noopener noreferrer"
+                                   class="attachment-link">
+                                    View Attachment
+                                </a>
+                            }
+                            else
+                            {
+                                <span class="text-muted">—</span>
+                            }
+
                         </td>
 
                         <!-- ACTION -->
@@ -156,25 +196,25 @@
                             {
                                 <div class="approval-actions">
 
-                                    <form method="post" asp-page-handler="Reject">
-                                        <input type="hidden" name="id" value="@application.Id" />
+                                    <input type="text" name="comment" placeholder="Reason for rejection" />
+                                    <div>
+                                        <form method="post" asp-page-handler="Approve">
+                                            <input type="hidden" name="id" value="@application.Id" />
+                                            <button type="submit" class="approval-btn btn-approve">
+                                                <span>✓</span>
+                                                Approve
+                                            </button>
+                                        </form>
+                                        <form method="post" asp-page-handler="Reject">
+                                            <input type="hidden" name="id" value="@application.Id" />
 
-                                        <input type="text" name="comment" placeholder="Reason for rejection" />
+                                            <button type="submit" class="approval-btn btn-reject">
+                                                <span>X</span>
+                                                Reject
+                                            </button>
+                                        </form>
 
-                                        <button type="submit" class="approval-btn btn-reject">
-                                            Reject
-                                        </button>
-                                    </form>
-
-                                    <form method="post" asp-page-handler="Approve">
-                                        <input type="hidden" name="id" value="@application.Id" />
-
-                                        <button type="submit" class="approval-btn btn-approve">
-                                            <span>✓</span>
-                                            Approve
-                                        </button>
-                                    </form>
-
+                                    </div>
                                 </div>
                             }
                         </td>
@@ -195,7 +235,7 @@
     <div class="section-header">
 
         <h2 class="section-title">
-            Team Leave Calendar
+            Team Leave Calendar — @DateTime.Today.ToString("Y")
         </h2>
 
     </div>
@@ -224,8 +264,8 @@
         <div class="calendar-grid">
 
             @{
-                var year = 2026;
-                var month = 6;
+                var year = DateTime.Today.Year;
+                var month = DateTime.Today.Month;
 
                 var firstDay =
                     new DateTime(year, month, 1);
@@ -276,17 +316,30 @@
                                     "Annual Leave" =>
                                         "leave-annual",
 
+                                    "Medical Leave" =>
+                                        "leave-medical",
+
                                     "Medical" =>
                                         "leave-medical",
+
+                                    "Emergency Leave" =>
+                                        "leave-emergency",
 
                                     "Emergency" =>
                                         "leave-emergency",
 
+                                    "Other Leave" =>
+                                        "leave-other",
+
+                                    "Other Leaves" =>
+                                        "leave-other",
+
+                                    "Unpaid Leave" =>
+                                        "leave-unpaid",
+
                                     _ =>
-                                        "leave-annual"
+                                        "leave-other"
                                 };
-
-
                             <div class="leave-entry @leaveClass">
 
                                 @leave.EmployeeName · @leave.ShortCode
@@ -318,29 +371,28 @@
         <div class="calendar-legend">
 
             <div class="legend-item">
-
                 <span class="legend-box legend-annual"></span>
-
                 Annual Leave
-
             </div>
 
-
             <div class="legend-item">
-
                 <span class="legend-box legend-medical"></span>
-
                 Medical
-
             </div>
 
+            <div class="legend-item">
+                <span class="legend-box legend-emergency"></span>
+                Emergency
+            </div>
 
             <div class="legend-item">
+                <span class="legend-box legend-other"></span>
+                Other Leaves
+            </div>
 
-                <span class="legend-box legend-emergency"></span>
-
-                Emergency
-
+            <div class="legend-item">
+                <span class="legend-box legend-unpaid"></span>
+                Unpaid Leaves
             </div>
 
         </div>
@@ -349,16 +401,40 @@
 
 </div>
 
+@if (TempData["Error"] != null)
+{
+    <div id="leaveErrorMessage" data-message="@TempData["Error"]">
+    </div>
+}
+
+@if (TempData["Success"] != null)
+{
+    <div id="leaveSuccessMessage" data-message="@TempData["Success"]">
+    </div>
+}
 
 @section Scripts {
-
     <script>
 
-        function rejectApplication() {
-            return 1 + 2
-        }
+        document.addEventListener("DOMContentLoaded", function () {
+
+            const errorMessage =
+                document.getElementById("leaveErrorMessage");
+
+            if (errorMessage) {
+                alert(errorMessage.dataset.message);
+            }
+
+
+            const successMessage =
+                document.getElementById("leaveSuccessMessage");
+
+            if (successMessage) {
+                alert(successMessage.dataset.message);
+            }
+
+        });
 
     </script>
-
 }
 

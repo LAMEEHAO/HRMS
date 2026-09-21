@@ -18,7 +18,6 @@ public class HrmsDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<SiteKpiSnapshot> SiteKpiSnapshots => Set<SiteKpiSnapshot>();
     public DbSet<LeaveType> LeaveTypes => Set<LeaveType>();
     public DbSet<LeaveBalance> LeaveBalances => Set<LeaveBalance>();
-    public DbSet<LeaveRequest> LeaveRequests => Set<LeaveRequest>();
     public DbSet<LeaveApplication> LeaveApplications => Set<LeaveApplication>();
     public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
     public DbSet<Payslip> Payslips => Set<Payslip>();

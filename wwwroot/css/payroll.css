@@ -1579,7 +1579,7 @@
   width: 100%;
   min-width: 1100px;
   border-collapse: collapse;
-  table-layout: fixed;
+  table-layout: auto;
 }
 
 .approval-table thead {
@@ -1600,6 +1600,35 @@
   box-sizing: border-box;
   vertical-align: middle;
   padding: 16px 14px;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  width: min-content;
+}
+.approval-staff-name,
+.approval-staff-role,
+.approval-reason {
+  white-space: normal !important;
+  overflow-wrap: break-word;
+}
+
+.approval-attachment {
+    white-space: nowrap;
+}
+
+.attachment-link {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: #eef2ff;
+    color: #4f46e5;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.attachment-link:hover {
+    text-decoration: underline;
 }
 
 /* =========================================
@@ -1683,30 +1712,67 @@
    ========================================= */
 
 .approval-action {
-  white-space: nowrap;
+    min-width: 150px;
+    width: 150px;
 }
 
 .approval-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: flex-start;
 }
 
 .approval-actions form {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
+    display: contents;
 }
 
-.approval-actions input[type="text"] {
-  width: 145px;
-  height: 34px;
-  box-sizing: border-box;
+.approval-actions input[name="comment"] {
+    grid-column: 1 / -1;            /* Span across both columns */
+    width: 100%;
+    padding: 6px 10px;
+    font-size: 0.85rem;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    outline: none;
+    box-sizing: border-box;
+    transition: border-color 0.2s, box-shadow 0.2s;
 }
 
-.approval-btn {
-  white-space: nowrap;
+.approval-actions input[name="comment"]:focus {
+    border-color: #ef4444;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15);
+}
+
+.approval-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr; 
+    gap: 8px;                       
+    min-width: 220px;
+    align-items: center;
+}
+
+
+/* =========================================================
+   NARROW ACTION COLUMN
+   ========================================================= */
+
+@media (max-width: 1200px) {
+
+    .approval-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .approval-actions form {
+        width: 100%;
+    }
+
+    .approval-actions .approval-btn {
+        width: 100%;
+    }
+
 }
 
 /* =========================================
@@ -2611,28 +2677,46 @@
   white-space: nowrap;
 }
 .approval-btn {
-  border-radius: 8px;
-  padding: 7px 11px;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 6px 12px;
+    font-size: 0.85rem;
+    font-weight: 500;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    width: 100%;
+    white-space: nowrap;
 }
 .btn-reject {
-  background: white;
-  border: 1px solid #f0bcbc;
-  color: #c62828;
+    grid-column: 1;
+    background-color: #fef2f2;
+    color: #dc2626;
+    border-color: #fecaca;
 }
+
 .btn-reject:hover {
-  background: #fff5f5;
+    background-color: #dc2626;
+    color: #ffffff;
+    border-color: #dc2626;
 }
 .btn-approve {
-  background: #d8f8e5;
-  border: 1px solid #b8ebca;
-  color: #0a9340;
+    grid-column: 2;
+    background-color: #ecfdf5;
+    color: #059669;
+    border-color: #a7f3d0;
 }
+
 .btn-approve:hover {
-  background: #c8f3d9;
-} /* ========================================== STATUS ========================================== */
+    background-color: #059669;
+    color: #ffffff;
+    border-color: #059669;
+} 
+
+/* ========================================== STATUS ========================================== */
 .approval-status {
   display: inline-flex;
   align-items: center;
@@ -3751,6 +3835,35 @@ body.modal-open {
   color: #b91c1c;
 }
 
+.approval-table tbody tr.clickable-row {
+    cursor: pointer;
+    transition: background-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+/* Light blue background highlight across all cells in the hovered row */
+.approval-table tbody tr.clickable-row:hover td {
+    background-color: #e0f2fe; /* Light blue highlight */
+    color: #0369a1;            /* Darker blue text hint (optional) */
+}
+
+/* Rounded corners for the left-most cell on hover */
+.approval-table tbody tr.clickable-row:hover td:first-child {
+    border-top-left-radius: 20px;
+    border-bottom-left-radius: 20px;
+}
+
+/* Rounded corners for the right-most cell on hover */
+.approval-table tbody tr.clickable-row:hover td:last-child {
+    border-top-right-radius: 20px;
+    border-bottom-right-radius: 20px;
+}
+
+/* Optional: Slight lift effect and subtle shadow when hovering */
+.approval-table tbody tr.clickable-row:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 8px rgba(3, 105, 161, 0.08);
+}
+
 /* =========================================================
    MOBILE
    ========================================================= */
@@ -3776,6 +3889,8 @@ body.modal-open {
 
   .clickable-row:hover {
     background-color: #0d5eae;
+    color: #047857;
+    
     /* Adjust this color to match your theme's hover state */
   }
 }
@@ -4157,4 +4272,57 @@ body.modal-open {
 .btn-primary:hover {
   background-color: #1e3a8a;
   border-color: #1e3a8a;
+}
+/* =========================================================
+   LEAVE CALENDAR COLOURS
+   ========================================================= */
+
+/* Annual Leave - Purple */
+.leave-entry.leave-annual {
+  background: #eef2ff;
+  color: #4f46e5;
+}
+
+.legend-box.legend-annual {
+  background: #4f46e5;
+}
+
+/* Medical - Green */
+.leave-entry.leave-medical {
+  background: #ecfdf3;
+  color: #16a34a;
+}
+
+.legend-box.legend-medical {
+  background: #16a34a;
+}
+
+/* Emergency - Orange */
+.leave-entry.leave-emergency {
+  background: #fff7ed;
+  color: #ea580c;
+}
+
+.legend-box.legend-emergency {
+  background: #ea580c;
+}
+
+/* Other Leaves - Grey */
+.leave-entry.leave-other {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.legend-box.legend-other {
+  background: #64748b;
+}
+
+/* Unpaid Leaves - Yellow */
+.leave-entry.leave-unpaid {
+  background: #fef9c3;
+  color: #ca8a04;
+}
+
+.legend-box.legend-unpaid {
+  background: #eab308;
 }
