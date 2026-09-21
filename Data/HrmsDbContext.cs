@@ -1,4 +1,5 @@
 using HQHRMS.Models;
+using HQHRMS.Models.Setup;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,6 +9,7 @@ public class HrmsDbContext : IdentityDbContext<ApplicationUser>
 {
     public HrmsDbContext(DbContextOptions<HrmsDbContext> options) : base(options) { }
 
+    // Existing DbSets
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<RoleRecord> RolesCatalog => Set<RoleRecord>();
     public DbSet<Employee> Employees => Set<Employee>();
@@ -44,6 +46,11 @@ public class HrmsDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<TrainingRecommendation> TrainingRecommendations => Set<TrainingRecommendation>();
     public DbSet<CorporateKpi> CorporateKpis => Set<CorporateKpi>();
     public DbSet<SiteOperationalKpi> SiteOperationalKpis => Set<SiteOperationalKpi>();
+
+    // Setup & Holiday / Leave Policy DbSets
+    public DbSet<Company> Companies => Set<Company>();
+    public DbSet<PublicHoliday> PublicHolidays => Set<PublicHoliday>();
+    public DbSet<LeavePolicyRule> LeavePolicyRules => Set<LeavePolicyRule>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -189,6 +196,28 @@ public class HrmsDbContext : IdentityDbContext<ApplicationUser>
             entity.HasIndex(c => c.EnrollmentID).IsUnique();
             entity.HasOne(c => c.Enrollment).WithMany().HasForeignKey(c => c.EnrollmentID)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Public Holidays Mapping
+        builder.Entity<PublicHoliday>(entity =>
+        {
+            entity.ToTable("PublicHolidays");
+            entity.HasOne(p => p.Company)
+                .WithMany()
+                .HasForeignKey(p => p.CompanyId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Leave Policy Rules Mapping
+        builder.Entity<LeavePolicyRule>(entity =>
+        {
+            entity.ToTable("LeavePolicyRules");
+            entity.Property(r => r.AnnualEntitlementDays).HasPrecision(5, 1);
+            entity.Property(r => r.MaxCarryForwardDays).HasPrecision(5, 1);
+            entity.HasOne(r => r.Company)
+                .WithMany()
+                .HasForeignKey(r => r.CompanyId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

@@ -1472,137 +1472,135 @@
    PAYROLL EMPLOYEE TABLE
    ========================================================= */
 .approval-table {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
 }
 
 .approval-table th,
 .approval-table td {
-    padding: 16px 14px;
-    text-align: left;
-    vertical-align: middle;
+  padding: 16px 14px;
+  text-align: left;
+  vertical-align: middle;
 }
 
 .approval-table thead tr {
-    display: table-row;
+  display: table-row;
 }
 
 .approval-table tbody tr {
-    display: table-row;
+  display: table-row;
 }
 
 .approval-table th {
-    font-weight: 600;
-    white-space: nowrap;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .approval-table td {
-    border-top: 1px solid #e5e7eb;
+  border-top: 1px solid #e5e7eb;
 }
 
 /* Column widths */
 .approval-table th:nth-child(1),
 .approval-table td:nth-child(1) {
-    width: 20%;
+  width: 20%;
 }
 
 .approval-table th:nth-child(2),
 .approval-table td:nth-child(2) {
-    width: 13%;
+  width: 13%;
 }
 
 .approval-table th:nth-child(3),
 .approval-table td:nth-child(3) {
-    width: 15%;
+  width: 15%;
 }
 
 .approval-table th:nth-child(4),
 .approval-table td:nth-child(4) {
-    width: 7%;
+  width: 7%;
 }
 
 .approval-table th:nth-child(5),
 .approval-table td:nth-child(5) {
-    width: 15%;
+  width: 15%;
 }
 
 .approval-table th:nth-child(6),
 .approval-table td:nth-child(6) {
-    width: 10%;
+  width: 10%;
 }
 
 .approval-table th:nth-child(7),
 .approval-table td:nth-child(7) {
-    width: 20%;
+  width: 20%;
 }
 /* =========================================
    PENDING REQUESTS PANEL
    ========================================= */
 
 .approval-panel {
-    display: block !important;
-    width: 100%;
-    margin-bottom: 16px;
+  display: block !important;
+  width: 100%;
+  margin-bottom: 16px;
 }
 
 .approval-panel-header {
-    display: flex !important;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    box-sizing: border-box;
-    padding: 20px 24px;
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 20px 24px;
 }
 
 .approval-panel-header h2 {
-    margin: 0;
+  margin: 0;
 }
 
 .approval-panel-header span {
-    margin-left: auto;
+  margin-left: auto;
 }
-
 
 /* =========================================
    APPROVAL TABLE
    ========================================= */
 
 .approval-table-wrapper {
-    display: block !important;
-    width: 100%;
-    overflow-x: auto;
-    box-sizing: border-box;
+  display: block !important;
+  width: 100%;
+  overflow-x: auto;
+  box-sizing: border-box;
 }
 
 .approval-table {
-    display: table !important;
-    width: 100%;
-    min-width: 1100px;
-    border-collapse: collapse;
-    table-layout: fixed;
+  display: table !important;
+  width: 100%;
+  min-width: 1100px;
+  border-collapse: collapse;
+  table-layout: fixed;
 }
 
 .approval-table thead {
-    display: table-header-group !important;
+  display: table-header-group !important;
 }
 
 .approval-table tbody {
-    display: table-row-group !important;
+  display: table-row-group !important;
 }
 
 .approval-table tr {
-    display: table-row !important;
+  display: table-row !important;
 }
 
 .approval-table th,
 .approval-table td {
-    display: table-cell !important;
-    box-sizing: border-box;
-    vertical-align: middle;
-    padding: 16px 14px;
+  display: table-cell !important;
+  box-sizing: border-box;
+  vertical-align: middle;
+  padding: 16px 14px;
 }
-
 
 /* =========================================
    COLUMN WIDTHS
@@ -1610,162 +1608,159 @@
 
 .approval-table th:nth-child(1),
 .approval-table td:nth-child(1) {
-    width: 19%;
+  width: 19%;
 }
 
 .approval-table th:nth-child(2),
 .approval-table td:nth-child(2) {
-    width: 13%;
+  width: 13%;
 }
 
 .approval-table th:nth-child(3),
 .approval-table td:nth-child(3) {
-    width: 18%;
+  width: 18%;
 }
 
 .approval-table th:nth-child(4),
 .approval-table td:nth-child(4) {
-    width: 7%;
+  width: 7%;
 }
 
 .approval-table th:nth-child(5),
 .approval-table td:nth-child(5) {
-    width: 12%;
+  width: 12%;
 }
 
 .approval-table th:nth-child(6),
 .approval-table td:nth-child(6) {
-    width: 11%;
+  width: 11%;
 }
 
 .approval-table th:nth-child(7),
 .approval-table td:nth-child(7) {
-    width: 20%;
+  width: 20%;
 }
-
 
 /* =========================================
    TABLE CONTENT
    ========================================= */
 
 .approval-staff {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .approval-staff-name,
 .approval-staff-role {
-    white-space: nowrap;
+  white-space: nowrap;
 }
 
 .approval-leave-type {
-    white-space: nowrap;
+  white-space: nowrap;
 }
 
 .approval-dates {
-    white-space: nowrap;
+  white-space: nowrap;
 }
 
 .approval-days {
-    white-space: nowrap;
+  white-space: nowrap;
 }
 
 .approval-reason {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .approval-balance {
-    white-space: nowrap;
+  white-space: nowrap;
 }
-
 
 /* =========================================
    ACTIONS
    ========================================= */
 
 .approval-action {
-    white-space: nowrap;
+  white-space: nowrap;
 }
 
 .approval-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .approval-actions form {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
 }
 
 .approval-actions input[type="text"] {
-    width: 145px;
-    height: 34px;
-    box-sizing: border-box;
+  width: 145px;
+  height: 34px;
+  box-sizing: border-box;
 }
 
 .approval-btn {
-    white-space: nowrap;
+  white-space: nowrap;
 }
-
 
 /* =========================================
    GAP BEFORE CALENDAR
    ========================================= */
 
 .calendar-card {
-    margin-top: 16px !important;
+  margin-top: 16px !important;
 }
 /* Keep staff information on one horizontal row */
 .approval-staff {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .approval-staff-name {
-    white-space: nowrap;
+  white-space: nowrap;
 }
 
 .approval-staff-role {
-    white-space: nowrap;
+  white-space: nowrap;
 }
 
 /* Keep actions horizontally aligned */
 .approval-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .approval-actions form {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
 }
 
 .approval-actions input[type="text"] {
-    width: 150px;
-    min-width: 0;
+  width: 150px;
+  min-width: 0;
 }
 
 .approval-action {
-    white-space: nowrap;
+  white-space: nowrap;
 }
 
 .approval-reason {
-    overflow: hidden;
-    text-overflow: ellipsis;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .approval-dates {
-    white-space: nowrap;
+  white-space: nowrap;
 }
 
 /* =========================================================
