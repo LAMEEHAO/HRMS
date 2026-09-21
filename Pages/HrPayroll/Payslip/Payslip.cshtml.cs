@@ -1,14 +1,14 @@
 using HQHRMS.Data;
+using HQHRMS.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
-using Microsoft.EntityFrameworkCore;
-using HQHRMS.Models;
 
-namespace HQHRMS.Pages.HrPayroll.Payslip;
+namespace HQHRMS.Pages.HrPayroll.Payslips;
 
 public class PayslipModel : PageModel
 {
@@ -60,37 +60,29 @@ public class PayslipModel : PageModel
     // GET PAYSLIP PAGE
     // =========================================================
 
-//for testing 
-public async Task<IActionResult> OnPostResetToDraftAsync(int id)
-{
-    var payroll = await _context.PayrollRuns
-        .FirstOrDefaultAsync(x => x.PayrollRunID == id);
-
-    if (payroll == null)
-        return NotFound();
-
-    payroll.Status = "Draft";
-
-    await _context.SaveChangesAsync();
-
-    TempData["Success"] = "Payroll reset to Draft.";
-
-    return RedirectToPage(new { id });
-}
-
-
     public async Task OnGetAsync()
     {
-        // Get currently logged-in user
+        // ---------------------------------------------------------
+        // GET CURRENT USER
+        // ---------------------------------------------------------
+
         var user = await _userManager.GetUserAsync(User);
 
         if (user == null)
             return;
 
-        // Display user's name
+
+        // ---------------------------------------------------------
+        // DISPLAY USER INFORMATION
+        // ---------------------------------------------------------
+
         EmployeeName = user.FullName;
 
-        // Find matching employee using email
+
+        // ---------------------------------------------------------
+        // FIND EMPLOYEE
+        // ---------------------------------------------------------
+
         var employee = await _context.Employees
             .FirstOrDefaultAsync(x => x.Email == user.Email);
 
@@ -101,41 +93,13 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
         JobTitle = employee.Position;
 
 
-        // =====================================================
-        // GET LATEST PAYROLL RUN
-        // =====================================================
+        // =========================================================
+        // GET LATEST FINALIZED PAYROLL FOR THIS EMPLOYEE
+        // =========================================================
 
-        var latestPayroll = await _context.PayrollRuns
-            .OrderByDescending(x => x.PayDate)
-            .FirstOrDefaultAsync();
-
-        if (latestPayroll != null)
-        {
-            LatestMonth = latestPayroll.PayPeriod;
-
-            // PayDate is nullable, so use ?. 
-            LatestPayDate =
-                latestPayroll.PayDate?.ToString("dd MMM yyyy") ?? "";
-
-            // =================================================
-            // GET LATEST NET PAY FOR CURRENT EMPLOYEE
-            // =================================================
-
-            LatestNetPay = await _context.Payslips
-                .Where(x =>
-                    x.EmployeeID == employee.EmployeeID &&
-                    x.PayrollRunID == latestPayroll.PayrollRunID)
-                .Select(x => x.NetPay)
-                .FirstOrDefaultAsync();
-        }
-
-
-        // =====================================================
-        // GET THIS EMPLOYEE'S PAYSLIPS
-        // =====================================================
-
-        var payslips = await _context.Payslips
-            .Where(x => x.EmployeeID == employee.EmployeeID)
+        var latestPayslip = await _context.Payslips
+            .Where(x =>
+                x.EmployeeID == employee.EmployeeID)
             .Join(
                 _context.PayrollRuns,
                 payslip => payslip.PayrollRunID,
@@ -145,21 +109,67 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                     Payslip = payslip,
                     Payroll = payroll
                 })
+            .Where(x =>
+                x.Payroll.Status == "Approved" ||
+                x.Payroll.Status == "Paid" ||
+                x.Payroll.Status == "Bank File Sent")
+            .OrderByDescending(x => x.Payroll.PayDate)
+            .FirstOrDefaultAsync();
+
+
+        // ---------------------------------------------------------
+        // LATEST PAYSLIP KPI
+        // ---------------------------------------------------------
+
+        if (latestPayslip != null)
+        {
+            LatestNetPay = latestPayslip.Payslip.NetPay;
+
+            LatestMonth = latestPayslip.Payroll.PayPeriod;
+
+            LatestPayDate =
+                latestPayslip.Payroll.PayDate
+                    ?.ToString("dd MMM yyyy") ?? "";
+        }
+
+
+        // =========================================================
+        // GET EMPLOYEE PAYSLIP HISTORY
+        // =========================================================
+
+        var payslips = await _context.Payslips
+            .Where(x =>
+                x.EmployeeID == employee.EmployeeID)
+            .Join(
+                _context.PayrollRuns,
+                payslip => payslip.PayrollRunID,
+                payroll => payroll.PayrollRunID,
+                (payslip, payroll) => new
+                {
+                    Payslip = payslip,
+                    Payroll = payroll
+                })
+            .Where(x =>
+                x.Payroll.Status == "Approved" ||
+                x.Payroll.Status == "Paid" ||
+                x.Payroll.Status == "Bank File Sent")
             .OrderByDescending(x => x.Payroll.PayDate)
             .ToListAsync();
 
 
-        // =====================================================
-        // CONVERT DATABASE RECORDS INTO PAGE DATA
-        // =====================================================
+        // =========================================================
+        // CONVERT DATABASE RECORDS
+        // =========================================================
 
         PayslipHistories = payslips
             .Select(x => new PayslipHistory
             {
                 Id = x.Payslip.PayslipID,
 
-                // Example: "June 2026"
                 Month = x.Payroll.PayPeriod,
+
+                Year = x.Payroll.PayDate?.Year
+                       ?? DateTime.Today.Year,
 
                 Gross = x.Payslip.GrossPay,
 
@@ -174,7 +184,146 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
 
 
     // =========================================================
-    // VIEW / GET DETAILS
+    // GENERATE PAYSLIP
+    // =========================================================
+
+    public async Task<IActionResult> OnPostGeneratePayslipAsync()
+    {
+        // ---------------------------------------------------------
+        // 1. GET CURRENT USER
+        // ---------------------------------------------------------
+
+        var user = await _userManager.GetUserAsync(User);
+
+        if (user == null)
+            return Unauthorized();
+
+
+        // ---------------------------------------------------------
+        // 2. FIND EMPLOYEE
+        // ---------------------------------------------------------
+
+        var employee = await _context.Employees
+            .FirstOrDefaultAsync(x => x.Email == user.Email);
+
+        if (employee == null)
+        {
+            TempData["Error"] =
+                "Your employee record could not be found.";
+
+            return RedirectToPage();
+        }
+
+
+        // ---------------------------------------------------------
+        // 3. FIND LATEST FINALIZED PAYROLL
+        // ---------------------------------------------------------
+
+        var payroll = await _context.PayrollRuns
+            .Where(x =>
+                x.Status == "Approved" ||
+                x.Status == "Paid" ||
+                x.Status == "Bank File Sent")
+            .OrderByDescending(x => x.PayDate)
+            .FirstOrDefaultAsync();
+
+        if (payroll == null)
+        {
+            TempData["Error"] =
+                "There is currently no approved payroll available for payslip generation.";
+
+            return RedirectToPage();
+        }
+
+
+        // ---------------------------------------------------------
+        // 4. FIND THIS EMPLOYEE'S PAYROLL ITEM
+        // ---------------------------------------------------------
+
+        var payrollItem = await _context.PayrollItems
+            .FirstOrDefaultAsync(x =>
+                x.PayrollRunId == payroll.PayrollRunID &&
+                x.EmployeeId == employee.EmployeeID);
+
+        if (payrollItem == null)
+        {
+            TempData["Error"] =
+                "Payroll information for your employee record could not be found.";
+
+            return RedirectToPage();
+        }
+
+
+        // ---------------------------------------------------------
+        // 5. CHECK FOR DUPLICATE PAYSLIP
+        // ---------------------------------------------------------
+
+        var existingPayslip = await _context.Payslips
+            .FirstOrDefaultAsync(x =>
+                x.PayrollRunID == payroll.PayrollRunID &&
+                x.EmployeeID == employee.EmployeeID);
+
+        if (existingPayslip != null)
+        {
+            TempData["Info"] =
+                $"Your payslip for {payroll.PayPeriod} has already been generated.";
+
+            return RedirectToPage();
+        }
+
+
+        // ---------------------------------------------------------
+        // 6. CREATE PAYSLIP
+        // ---------------------------------------------------------
+
+        var payslip = new Models.Payslip
+        {
+            PayrollRunID = payroll.PayrollRunID,
+
+            EmployeeID = employee.EmployeeID,
+
+            BasicSalary = payrollItem.BasicSalary,
+
+            Allowances = payrollItem.Allowance,
+
+            Overtime = payrollItem.Overtime,
+
+            GrossPay = payrollItem.GrossSalary,
+
+            EPF_Deduction = payrollItem.EpfEmployee,
+
+            SOCSO_Deduction = payrollItem.SocsoEmployee,
+
+            PCB_Deduction = payrollItem.Pcb,
+
+            TotalDeductions = payrollItem.TotalDeductions,
+
+            NetPay = payrollItem.NetSalary
+        };
+
+
+        // ---------------------------------------------------------
+        // 7. SAVE
+        // ---------------------------------------------------------
+
+        _context.Payslips.Add(payslip);
+
+        await _context.SaveChangesAsync();
+
+
+        // ---------------------------------------------------------
+        // 8. SUCCESS
+        // ---------------------------------------------------------
+
+        TempData["Success"] =
+            $"Payslip for {payroll.PayPeriod} has been generated successfully.";
+
+        return RedirectToPage();
+    }
+
+
+    // =========================================================
+    // VIEW PAYSLIP DETAILS
     // =========================================================
 
     public async Task<IActionResult> OnGetDetailsAsync(int id)
@@ -184,11 +333,13 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
         if (user == null)
             return Unauthorized();
 
+
         var employee = await _context.Employees
             .FirstOrDefaultAsync(x => x.Email == user.Email);
 
         if (employee == null)
             return NotFound();
+
 
         var payslip = await BuildPayslipDetailsAsync(
             id,
@@ -196,6 +347,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
 
         if (payslip == null)
             return NotFound();
+
 
         return new JsonResult(payslip);
     }
@@ -212,11 +364,13 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
         if (user == null)
             return Unauthorized();
 
+
         var employee = await _context.Employees
             .FirstOrDefaultAsync(x => x.Email == user.Email);
 
         if (employee == null)
             return NotFound();
+
 
         var payslip = await BuildPayslipDetailsAsync(
             id,
@@ -225,7 +379,9 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
         if (payslip == null)
             return NotFound();
 
-        QuestPDF.Settings.License = LicenseType.Community;
+
+        QuestPDF.Settings.License =
+            LicenseType.Community;
 
 
         // =====================================================
@@ -237,6 +393,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
             container.Page(page =>
             {
                 page.Size(PageSizes.A4);
+
                 page.Margin(40);
 
                 page.DefaultTextStyle(x =>
@@ -295,6 +452,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                                     columns.RelativeColumn();
                                 });
 
+
                                 table.Cell()
                                     .Text("Employee")
                                     .Bold();
@@ -303,6 +461,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                                     .Text(
                                         $"{payslip.EmployeeName} ({payslip.EmployeeId})");
 
+
                                 table.Cell()
                                     .Text("Position")
                                     .Bold();
@@ -310,6 +469,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                                 table.Cell()
                                     .Text(
                                         $"{payslip.Position} · {payslip.Location}");
+
 
                                 table.Cell()
                                     .Text("Bank")
@@ -328,11 +488,13 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                             .PaddingTop(25)
                             .LineHorizontal(1);
 
+
                         column.Item()
                             .PaddingTop(20)
                             .Text("Earnings")
                             .Bold()
                             .FontSize(13);
+
 
                         column.Item()
                             .PaddingTop(8)
@@ -344,6 +506,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                                     columns.ConstantColumn(120);
                                 });
 
+
                                 table.Cell()
                                     .Text("Basic Salary");
 
@@ -352,6 +515,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                                     .Text(
                                         $"RM {payslip.BasicSalary:N2}");
 
+
                                 table.Cell()
                                     .Text("Fixed Allowance");
 
@@ -359,6 +523,16 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                                     .AlignRight()
                                     .Text(
                                         $"RM {payslip.FixedAllowance:N2}");
+
+
+                                table.Cell()
+                                    .Text("Overtime");
+
+                                table.Cell()
+                                    .AlignRight()
+                                    .Text(
+                                        $"RM {payslip.Overtime:N2}");
+
 
                                 table.Cell()
                                     .PaddingTop(8)
@@ -384,6 +558,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                             .Bold()
                             .FontSize(13);
 
+
                         column.Item()
                             .PaddingTop(8)
                             .Table(table =>
@@ -394,6 +569,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                                     columns.ConstantColumn(120);
                                 });
 
+
                                 table.Cell()
                                     .Text("EPF — Employee");
 
@@ -401,6 +577,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                                     .AlignRight()
                                     .Text(
                                         $"RM {payslip.EpfEmployee:N2}");
+
 
                                 table.Cell()
                                     .Text("SOCSO — Employee");
@@ -410,6 +587,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                                     .Text(
                                         $"RM {payslip.SocsoEmployee:N2}");
 
+
                                 table.Cell()
                                     .Text("EIS — Employee");
 
@@ -418,6 +596,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                                     .Text(
                                         $"RM {payslip.EisEmployee:N2}");
 
+
                                 table.Cell()
                                     .Text("PCB (Income Tax)");
 
@@ -425,6 +604,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                                     .AlignRight()
                                     .Text(
                                         $"RM {payslip.Pcb:N2}");
+
 
                                 table.Cell()
                                     .PaddingTop(8)
@@ -474,6 +654,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                             .Bold()
                             .FontSize(13);
 
+
                         column.Item()
                             .PaddingTop(8)
                             .Table(table =>
@@ -484,6 +665,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                                     columns.ConstantColumn(120);
                                 });
 
+
                                 table.Cell()
                                     .Text("EPF — Employer");
 
@@ -492,6 +674,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                                     .Text(
                                         $"RM {payslip.EpfEmployer:N2}");
 
+
                                 table.Cell()
                                     .Text("SOCSO — Employer");
 
@@ -499,6 +682,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                                     .AlignRight()
                                     .Text(
                                         $"RM {payslip.SocsoEmployer:N2}");
+
 
                                 table.Cell()
                                     .Text("EIS — Employer");
@@ -521,6 +705,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                             .Bold()
                             .FontSize(13);
 
+
                         column.Item()
                             .PaddingTop(8)
                             .Table(table =>
@@ -531,6 +716,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                                     columns.ConstantColumn(120);
                                 });
 
+
                                 table.Cell()
                                     .Text("Gross");
 
@@ -539,6 +725,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                                     .Text(
                                         $"RM {payslip.YtdGross:N2}");
 
+
                                 table.Cell()
                                     .Text("EPF (Employee)");
 
@@ -546,6 +733,7 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                                     .AlignRight()
                                     .Text(
                                         $"RM {payslip.YtdEpf:N2}");
+
 
                                 table.Cell()
                                     .Text("PCB");
@@ -580,10 +768,13 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
         // GENERATE PDF
         // =====================================================
 
-        byte[] pdfBytes = document.GeneratePdf();
+        byte[] pdfBytes =
+            document.GeneratePdf();
+
 
         string fileName =
             $"Payslip-{payslip.Month}-{payslip.Year}-{payslip.EmployeeId}.pdf";
+
 
         return File(
             pdfBytes,
@@ -600,9 +791,9 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
         int payslipId,
         int employeeId)
     {
-        // =====================================================
+        // ---------------------------------------------------------
         // 1. FIND PAYSLIP
-        // =====================================================
+        // ---------------------------------------------------------
 
         var payslip = await _context.Payslips
             .FirstOrDefaultAsync(x =>
@@ -613,9 +804,9 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
             return null;
 
 
-        // =====================================================
+        // ---------------------------------------------------------
         // 2. FIND PAYROLL RUN
-        // =====================================================
+        // ---------------------------------------------------------
 
         var payroll = await _context.PayrollRuns
             .FirstOrDefaultAsync(x =>
@@ -625,9 +816,9 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
             return null;
 
 
-        // =====================================================
+        // ---------------------------------------------------------
         // 3. FIND EMPLOYEE
-        // =====================================================
+        // ---------------------------------------------------------
 
         var employee = await _context.Employees
             .FirstOrDefaultAsync(x =>
@@ -637,9 +828,9 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
             return null;
 
 
-        // =====================================================
+        // ---------------------------------------------------------
         // 4. FIND PAYROLL ITEM
-        // =====================================================
+        // ---------------------------------------------------------
 
         var payrollItem = await _context.PayrollItems
             .FirstOrDefaultAsync(x =>
@@ -647,18 +838,18 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                 x.EmployeeId == employeeId);
 
 
-        // =====================================================
+        // ---------------------------------------------------------
         // 5. GET YEAR
-        // =====================================================
+        // ---------------------------------------------------------
 
-        // PayDate is DateTime?, therefore use ?.Year
         int year =
-            payroll.PayDate?.Year ?? DateTime.Today.Year;
+            payroll.PayDate?.Year
+            ?? DateTime.Today.Year;
 
 
-        // =====================================================
+        // ---------------------------------------------------------
         // 6. GET YTD PAYSLIPS
-        // =====================================================
+        // ---------------------------------------------------------
 
         var ytdPayslips = await _context.Payslips
             .Where(x =>
@@ -674,99 +865,115 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
                 })
             .Where(x =>
                 x.Payroll.PayDate.HasValue &&
-                x.Payroll.PayDate.Value.Year == year)
+                x.Payroll.PayDate.Value.Year == year &&
+                (
+                    x.Payroll.Status == "Approved" ||
+                    x.Payroll.Status == "Paid" ||
+                    x.Payroll.Status == "Bank File Sent"
+                ))
             .ToListAsync();
 
 
-        // =====================================================
+        // ---------------------------------------------------------
         // YTD GROSS
-        // =====================================================
+        // ---------------------------------------------------------
 
         decimal ytdGross =
             ytdPayslips.Sum(x =>
                 x.Payslip.GrossPay);
 
 
-        // =====================================================
-        // 7. GET YTD PAYROLL ITEMS
-        // =====================================================
-
-        var ytdPayrollItems = await _context.PayrollItems
-            .Where(x =>
-                x.EmployeeId == employeeId)
-            .Join(
-                _context.PayrollRuns,
-                item => item.PayrollRunId,
-                run => run.PayrollRunID,
-                (item, run) => new
-                {
-                    Item = item,
-                    Run = run
-                })
-            .Where(x =>
-                x.Run.PayDate.HasValue &&
-                x.Run.PayDate.Value.Year == year)
-            .ToListAsync();
-
-
-        // =====================================================
+        // ---------------------------------------------------------
         // YTD EPF
-        // =====================================================
+        // ---------------------------------------------------------
 
         decimal ytdEpf =
-            ytdPayrollItems.Sum(x =>
-                x.Item.EpfEmployee);
+            ytdPayslips.Sum(x =>
+                x.Payslip.EPF_Deduction ?? 0m);
 
 
-        // =====================================================
+        // ---------------------------------------------------------
         // YTD PCB
-        // =====================================================
+        // ---------------------------------------------------------
 
         decimal ytdPcb =
-            ytdPayrollItems.Sum(x =>
-                x.Item.Pcb);
+            ytdPayslips.Sum(x =>
+                x.Payslip.PCB_Deduction ?? 0m);
 
 
-        // =====================================================
-        // 8. RETURN PAYSLIP DETAILS
-        // =====================================================
+        // ---------------------------------------------------------
+        // RETURN DETAILS
+        // ---------------------------------------------------------
+
         return new PayslipDetails
         {
             Id = payslip.PayslipID,
+
             Month = payroll.PayPeriod,
+
             Year = year,
 
             EmployeeName = employee.FullName,
+
             EmployeeId = employee.EmployeeCode,
+
             Position = employee.Position,
 
             Location = "N/A",
+
             Bank = "N/A",
 
-            BasicSalary = payslip.BasicSalary,
-            FixedAllowance = payslip.Allowances ?? 0m,
-            GrossPay = payslip.GrossPay,
+            BasicSalary =
+                payslip.BasicSalary,
 
-            EpfEmployee = payrollItem?.EpfEmployee ?? 0m,
-            SocsoEmployee = payrollItem?.SocsoEmployee ?? 0m,
-            EisEmployee = payrollItem?.EisEmployee ?? 0m,
-            Pcb = payrollItem?.Pcb ?? 0m,
+            FixedAllowance =
+                payslip.Allowances ?? 0m,
 
-            TotalDeductions = payslip.TotalDeductions,
-            NetPay = payslip.NetPay,
+            Overtime =
+                payslip.Overtime ?? 0m,
 
-            EpfEmployer = payrollItem?.EpfEmployer ?? 0m,
-            SocsoEmployer = payrollItem?.SocsoEmployer ?? 0m,
-            EisEmployer = payrollItem?.EisEmployer ?? 0m,
+            GrossPay =
+                payslip.GrossPay,
 
-            YtdGross = ytdGross,
-            YtdEpf = ytdEpf,
-            YtdPcb = ytdPcb,
+            EpfEmployee =
+                payslip.EPF_Deduction ?? 0m,
 
-            Status = payroll.Status ?? ""
+            SocsoEmployee =
+                payslip.SOCSO_Deduction ?? 0m,
+
+            EisEmployee =
+                payrollItem?.EisEmployee ?? 0m,
+
+            Pcb =
+                payslip.PCB_Deduction ?? 0m,
+
+            TotalDeductions =
+                payslip.TotalDeductions,
+
+            NetPay =
+                payslip.NetPay,
+
+            EpfEmployer =
+                payrollItem?.EpfEmployer ?? 0m,
+
+            SocsoEmployer =
+                payrollItem?.SocsoEmployer ?? 0m,
+
+            EisEmployer =
+                payrollItem?.EisEmployer ?? 0m,
+
+            YtdGross =
+                ytdGross,
+
+            YtdEpf =
+                ytdEpf,
+
+            YtdPcb =
+                ytdPcb,
+
+            Status =
+                payroll.Status ?? ""
         };
-
-
     }
 
 
@@ -817,6 +1024,8 @@ public async Task<IActionResult> OnPostResetToDraftAsync(int id)
         public decimal BasicSalary { get; set; }
 
         public decimal FixedAllowance { get; set; }
+
+        public decimal Overtime { get; set; }
 
         public decimal GrossPay { get; set; }
 
