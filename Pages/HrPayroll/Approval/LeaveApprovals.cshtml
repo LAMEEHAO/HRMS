@@ -82,57 +82,107 @@
                     <th>Action</th>
                 </tr>
             </thead>
-            <tbody> @foreach (var application in Model.LeaveApplications) {
-                <tr> <!-- STAFF -->
-                    <td>
-                        <div class="approval-staff">
-                            <div class="approval-avatar"> @application.EmployeeInitials </div>
-                            <div>
-                                <div class="approval-staff-name"> @application.EmployeeName </div>
-                                <div class="approval-staff-role"> @application.EmployeePosition</div>
+
+            <tbody>
+                @foreach (var application in Model.LeaveApplications)
+                {
+                    <tr>
+                        <!-- STAFF -->
+                        <td>
+                            <div class="approval-staff">
+                                <div class="approval-avatar">
+                                    @application.EmployeeInitials
+                                </div>
+
+                                <div>
+                                    <div class="approval-staff-name">
+                                        @application.EmployeeName
+                                    </div>
+
+                                    <div class="approval-staff-role">
+                                        @application.EmployeePosition
+                                    </div>
+                                </div>
                             </div>
-                        </div>
-                    </td> <!-- TYPE -->
-                    <td> <span class="approval-leave-type"> <span class="approval-type-dot"></span>
-                        @application.LeaveType </span> </td> <!-- DATES -->
-                        <td class="approval-dates"> @application.ToDate </td>
+                        </td>
+
+                        <!-- TYPE -->
+                        <td>
+                            <span class="approval-leave-type">
+                                <span class="approval-type-dot"></span>
+                                @application.LeaveType
+                            </span>
+                        </td>
+
+                        <!-- DATES -->
+                        <td class="approval-dates">
+                            @application.FromDate.ToString("dd MMM yyyy")
+                            -
+                            @application.ToDate.ToString("dd MMM yyyy")
+                        </td>
+
                         <!-- DAYS -->
-                        <td class="approval-days"> @application.Days </td> <!-- REASON -->
-                        <td class="approval-reason"> @application.Reason </td> <!-- BALANCE -->
-                        <!-- STATUS -->
-                        <td> @if (application.Status == "Approved") {
-                            <span class="approval-status status-approved"> <span class="status-dot"></span> Approved </span>
-                        } else if (application.Status == "Rejected")
-                        {
-                            <span class="approval-status status-rejected"> <span class="status-dot"></span> Rejected </span>
-                        }
-                        else
-                        {
-                            <div class="approval-actions">
-                                <form method="post" asp-page-handler="Reject">
-                                    <input type="hidden" name="id" value="@application.Id" />
-                                    <input type="text" name="comment" placeholder="Reason for rejection" />
-                                    <button type="submit" class="approval-btn btn-reject">
-                                        Reject
-                                    </button>
-                                </form>
+                        <td class="approval-days">
+                            @application.Days
+                        </td>
 
-                                <form method="post" asp-page-handler="Approve">
-                                    <input type="hidden" name="id" value="@application.Id" />
-                                    <button type="submit" class="approval-btn btn-approve">
-                                        <span>✓</span>
-                                        Approve
-                                    </button>
-                                </form>
-                            </div>
+                        <!-- REASON -->
+                        <td class="approval-reason">
+                            @application.Reason
+                        </td>
 
-                        }
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
-</div>
+                        <!-- BALANCE AFTER -->
+                        <td class="approval-balance">
+                            -
+                        </td>
+
+                        <!-- ACTION -->
+                        <td class="approval-action">
+                            @if (application.Status == "Approved")
+                            {
+                                <span class="approval-status status-approved">
+                                    <span class="status-dot"></span>
+                                    Approved
+                                </span>
+                            }
+                            else if (application.Status == "Rejected")
+                            {
+                                <span class="approval-status status-rejected">
+                                    <span class="status-dot"></span>
+                                    Rejected
+                                </span>
+                            }
+                            else
+                            {
+                                <div class="approval-actions">
+
+                                    <form method="post" asp-page-handler="Reject">
+                                        <input type="hidden" name="id" value="@application.Id" />
+
+                                        <input type="text" name="comment" placeholder="Reason for rejection" />
+
+                                        <button type="submit" class="approval-btn btn-reject">
+                                            Reject
+                                        </button>
+                                    </form>
+
+                                    <form method="post" asp-page-handler="Approve">
+                                        <input type="hidden" name="id" value="@application.Id" />
+
+                                        <button type="submit" class="approval-btn btn-approve">
+                                            <span>✓</span>
+                                            Approve
+                                        </button>
+                                    </form>
+
+                                </div>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
 </section>
 
 

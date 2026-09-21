@@ -10,20 +10,11 @@ namespace HQHRMS.Pages.HrPayroll.Payroll;
 
 public class PayrollModel : PageModel
 {
-    // =========================================================
-    // PRIVATE FIELDS
-    // =========================================================
-
     private readonly HrmsDbContext _context;
     private readonly EpfCalculator _epf;
     private readonly SocsoCalculator _socso;
     private readonly EisCalculator _eis;
     private readonly PcbCalculator _pcb;
-
-
-    // =========================================================
-    // CONSTRUCTOR
-    // =========================================================
 
     public PayrollModel(
         HrmsDbContext context,
@@ -39,11 +30,6 @@ public class PayrollModel : PageModel
         _pcb = pcb;
     }
 
-
-    // =========================================================
-    // PAYROLL INFORMATION
-    // =========================================================
-
     public PayrollRun? Payroll { get; set; }
 
     public List<PayrollItem> PayrollItems { get; set; } = new();
@@ -54,11 +40,6 @@ public class PayrollModel : PageModel
 
     public string PayDate { get; set; } = "";
 
-
-    // =========================================================
-    // PAYROLL SUMMARY
-    // =========================================================
-
     public decimal TotalGross { get; set; }
 
     public decimal EmployeeDeductions { get; set; }
@@ -67,56 +48,33 @@ public class PayrollModel : PageModel
 
     public decimal EmployerContributions { get; set; }
 
-
-    // =========================================================
-    // PAYROLL STATUS
-    // =========================================================
-
     public string CurrentPayrollStatus { get; set; } = "Draft";
 
+    public List<DepartmentPayroll> DepartmentCosts { get; set; } = new();
 
-    // =========================================================
-    // DASHBOARD DATA
-    // =========================================================
-
-    public List<DepartmentPayroll> DepartmentCosts { get; set; }
-        = new();
-
-    public List<StatutoryPayment> StatutoryPayments { get; set; }
-        = new();
+    public List<StatutoryPayment> StatutoryPayments { get; set; } = new();
 
 
     // =========================================================
-    // GET
+    // LOAD PAYROLL
     // =========================================================
 
     public async Task<IActionResult> OnGetAsync(int? id)
     {
-        // -----------------------------------------------------
-        // Get payroll run
-        // -----------------------------------------------------
-
         if (id.HasValue)
         {
             Payroll = await _context.PayrollRuns
-                .FirstOrDefaultAsync(x =>
-                    x.PayrollRunID == id.Value);
+                .FirstOrDefaultAsync(x => x.PayrollRunID == id.Value);
 
             if (Payroll == null)
                 return NotFound();
         }
         else
         {
-            // Get latest payroll run
             Payroll = await _context.PayrollRuns
                 .OrderByDescending(x => x.PayrollRunID)
                 .FirstOrDefaultAsync();
         }
-
-
-        // -----------------------------------------------------
-        // No payroll run exists
-        // -----------------------------------------------------
 
         if (Payroll == null)
         {
@@ -127,95 +85,67 @@ public class PayrollModel : PageModel
             return Page();
         }
 
-
-        // -----------------------------------------------------
-        // Payroll header
-        // -----------------------------------------------------
-
         PayrollMonth = Payroll.PayPeriod;
 
-        PayDate = Payroll.PayDate?.ToString("dd MMM yyyy") ?? "-";
+        PayDate =
+            Payroll.PayDate?.ToString("dd MMM yyyy")
+            ?? "-";
 
         CurrentPayrollStatus =
             Payroll.Status ?? "Draft";
 
 
-        // -----------------------------------------------------
-        // Load payroll items
-        // -----------------------------------------------------
-
         PayrollItems = await _context.PayrollItems
-            .Where(x =>
-                x.PayrollRunId ==
-                Payroll.PayrollRunID)
+            .Where(x => x.PayrollRunId == Payroll.PayrollRunID)
             .ToListAsync();
 
+
         var payrollItems = PayrollItems;
-        // -----------------------------------------------------
-        // Employee count
-        // -----------------------------------------------------
 
         EmployeeCount =
             payrollItems.Count;
 
 
-        // -----------------------------------------------------
-        // Company totals
-        // -----------------------------------------------------
-
         TotalGross =
-            payrollItems.Sum(x =>
-                x.GrossSalary);
+            payrollItems.Sum(x => x.GrossSalary);
+
 
         EmployeeDeductions =
-            payrollItems.Sum(x =>
-                x.TotalDeductions);
+            payrollItems.Sum(x => x.TotalDeductions);
+
 
         NetPayout =
-            payrollItems.Sum(x =>
-                x.NetSalary);
+            payrollItems.Sum(x => x.NetSalary);
+
 
         EmployerContributions =
-            payrollItems.Sum(x =>
-                x.TotalEmployerContribution);
+            payrollItems.Sum(x => x.TotalEmployerContribution);
 
 
-        // -----------------------------------------------------
-        // Department costs
-        // -----------------------------------------------------
+        LoadDepartmentCosts(payrollItems);
 
-        LoadDepartmentCosts(
-            payrollItems);
-
-
-        // -----------------------------------------------------
-        // Statutory payments
-        // -----------------------------------------------------
-
-        LoadStatutoryPayments(
-            payrollItems);
-
+        LoadStatutoryPayments(payrollItems);
 
         return Page();
     }
 
 
-    //==========================================================
-    //APPROVE RUN
-    //==========================================================
+    // =========================================================
+    // APPROVE PAYROLL
+    // =========================================================
 
     public async Task<IActionResult> OnPostApproveRunAsync(int id)
     {
         var payroll = await _context.PayrollRuns
             .Include(x => x.PayrollItems)
-            .FirstOrDefaultAsync(x => x.PayrollRunID == id);
+            .FirstOrDefaultAsync(
+                x => x.PayrollRunID == id);
+
 
         if (payroll == null)
-        {
             return NotFound();
-        }
 
-        // Payroll must be calculated before approval
+
         if (payroll.Status != "Calculated" &&
             payroll.Status != "Validated")
         {
@@ -225,7 +155,7 @@ public class PayrollModel : PageModel
             return RedirectToPage(new { id });
         }
 
-        // Do not approve an empty payroll
+
         if (payroll.PayrollItems == null ||
             !payroll.PayrollItems.Any())
         {
@@ -235,63 +165,77 @@ public class PayrollModel : PageModel
             return RedirectToPage(new { id });
         }
 
-        // ==========================================
-        // APPROVE PAYROLL
-        // ==========================================
 
         payroll.Status = "Approved";
-        payroll.ApprovedAt = DateTime.Now;
 
-        // Replace this later with the logged-in HR user's name
-        payroll.ApprovedBy = User.Identity?.Name ?? "HR";
+        payroll.ApprovedAt =
+            DateTime.Now;
+
+        payroll.ApprovedBy =
+            User.Identity?.Name ?? "HR";
+
 
         await _context.SaveChangesAsync();
 
+
         TempData["Success"] =
             $"Payroll for {payroll.PayPeriod} has been approved successfully.";
+
 
         return RedirectToPage(new { id });
     }
 
 
     // =========================================================
-    // GENERATE PAYROLL
+    // CALCULATE / GENERATE PAYROLL
     // =========================================================
 
-    public async Task<IActionResult> OnPostGenerateAsync(
-        int id)
+    public async Task<IActionResult> OnPostGenerateAsync(int id)
     {
-
-        //TEMP
-        TempData["Success"] = $"Generate handler reached. Payroll ID = {id}";
-
-
-        // -----------------------------------------------------
-        // Find payroll run
-        // -----------------------------------------------------
-
         var payroll = await _context.PayrollRuns
-            .FirstOrDefaultAsync(x =>
-                x.PayrollRunID == id);
+            .FirstOrDefaultAsync(
+                x => x.PayrollRunID == id);
+
 
         if (payroll == null)
             return NotFound();
 
 
         // -----------------------------------------------------
-        // Prevent changing approved payroll
+        // Prevent modification of locked payroll
         // -----------------------------------------------------
 
         if (payroll.Status == "Approved" ||
-           payroll.Status == "Bank File Sent")
+            payroll.Status == "Bank File Sent")
         {
-            TempData["Error"] = "This payroll can no longer be changed.";
+            TempData["Error"] =
+                "This payroll can no longer be changed.";
+
             return RedirectToPage(new { id });
         }
 
 
         // -----------------------------------------------------
-        // Remove existing payroll items
+        // LOAD PAYROLL SETTINGS
+        // -----------------------------------------------------
+
+        var payrollSetups =
+            await _context.PayrollSetup
+                .FirstOrDefaultAsync();
+
+
+        // If no setup record exists yet,
+        // use the default values defined in PayrollSetup.cs
+
+        if (payrollSetups == null)
+        {
+            payrollSetups =
+                new PayrollSetup();
+        }
+
+
+        // -----------------------------------------------------
+        // REMOVE EXISTING PAYROLL ITEMS
         // -----------------------------------------------------
 
         var existingItems =
@@ -301,19 +245,25 @@ public class PayrollModel : PageModel
                     payroll.PayrollRunID)
                 .ToListAsync();
 
+
         if (existingItems.Count > 0)
         {
             _context.PayrollItems
                 .RemoveRange(existingItems);
         }
 
+
         // -----------------------------------------------------
-        // Get active employees + department
+        // LOAD ACTIVE EMPLOYEES
         // -----------------------------------------------------
 
         var employees =
             await _context.Employees
-                .Where(e => e.Status == "Active" && e.DepartmentID.HasValue)
+
+                .Where(e =>
+                    e.Status == "Active" &&
+                    e.DepartmentID.HasValue)
+
                 .Join(
                     _context.Departments,
 
@@ -323,27 +273,35 @@ public class PayrollModel : PageModel
                     department =>
                         department.DepartmentID,
 
-                    (employee, department) => new
-                    {
-                        Employee = employee,
-                        DepartmentName =
-                            department.Name
-                    })
+                    (employee, department) =>
+                        new
+                        {
+                            Employee = employee,
+                            DepartmentName =
+                                department.Name
+                        })
+
                 .Where(x =>
-                    x.Employee.Status ==
-                    "Active")
+                    x.Employee.Status == "Active")
+
                 .ToListAsync();
 
-        //TEMP
 
         if (employees.Count == 0)
         {
-            TempData["Error"] = "No active employees were found for payroll.";
-            return RedirectToPage(new { id = payroll.PayrollRunID });
+            TempData["Error"] =
+                "No active employees were found for payroll.";
+
+            return RedirectToPage(
+                new
+                {
+                    id = payroll.PayrollRunID
+                });
         }
 
+
         // -----------------------------------------------------
-        // Create payroll item
+        // CALCULATE EACH EMPLOYEE
         // -----------------------------------------------------
 
         foreach (var employeeData in employees)
@@ -372,190 +330,243 @@ public class PayrollModel : PageModel
                 BasicSalary =
                     employee.BaseSalary,
 
-                // Currently zero because your
-                // current Employee model does not
-                // contain separate allowance data.
-                Allowance = 0m,
+                Allowance =
+                    0m,
 
-                Overtime = 0m,
+                Overtime =
+                    0m,
 
-                Bonus = 0m,
+                Bonus =
+                    0m,
 
-                OtherDeductions = 0m
+                OtherDeductions =
+                    0m
             };
 
 
-            // -------------------------------------------------
-            // CALCULATE THIS EMPLOYEE
-            // -------------------------------------------------
+            // IMPORTANT:
+            // PayrollSetup is passed into the calculation
+            // so the latest settings are used.
 
-            CalculatePayrollItem(item);
+            CalculatePayrollItem(
+                item,
+                payrollSetups);
 
-
-            // -------------------------------------------------
-            // Add to database
-            // -------------------------------------------------
 
             _context.PayrollItems.Add(item);
         }
 
 
         // -----------------------------------------------------
-        // Save payroll items
+        // SAVE EMPLOYEE PAYROLL ITEMS
         // -----------------------------------------------------
 
         await _context.SaveChangesAsync();
 
 
         // -----------------------------------------------------
-        // Recalculate company totals
+        // RELOAD PAYROLL ITEMS
         // -----------------------------------------------------
 
         var payrollItems =
             await _context.PayrollItems
+
                 .Where(x =>
                     x.PayrollRunId ==
                     payroll.PayrollRunID)
+
                 .ToListAsync();
 
+
+        // -----------------------------------------------------
+        // UPDATE PAYROLL TOTALS
+        // -----------------------------------------------------
 
         payroll.EmployeeCount =
             payrollItems.Count;
 
+
         payroll.TotalGross =
-            payrollItems.Sum(x =>
-                x.GrossSalary);
+            payrollItems.Sum(
+                x => x.GrossSalary);
+
 
         payroll.TotalEmployeeDeductions =
-            payrollItems.Sum(x =>
-                x.TotalDeductions);
+            payrollItems.Sum(
+                x => x.TotalDeductions);
+
 
         payroll.TotalNetPayout =
-            payrollItems.Sum(x =>
-                x.NetSalary);
+            payrollItems.Sum(
+                x => x.NetSalary);
+
 
         payroll.TotalEmployerContributions =
-            payrollItems.Sum(x =>
-                x.TotalEmployerContribution);
+            payrollItems.Sum(
+                x => x.TotalEmployerContribution);
 
 
         // -----------------------------------------------------
-        // Statutory totals
+        // STATUTORY TOTALS
         // -----------------------------------------------------
 
         payroll.TotalEpfEmployee =
-            payrollItems.Sum(x =>
-                x.EpfEmployee);
+            payrollItems.Sum(
+                x => x.EpfEmployee);
+
 
         payroll.TotalEpfEmployer =
-            payrollItems.Sum(x =>
-                x.EpfEmployer);
+            payrollItems.Sum(
+                x => x.EpfEmployer);
+
 
         payroll.TotalSocsoEmployee =
-            payrollItems.Sum(x =>
-                x.SocsoEmployee);
+            payrollItems.Sum(
+                x => x.SocsoEmployee);
+
 
         payroll.TotalSocsoEmployer =
-            payrollItems.Sum(x =>
-                x.SocsoEmployer);
+            payrollItems.Sum(
+                x => x.SocsoEmployer);
+
 
         payroll.TotalEisEmployee =
-            payrollItems.Sum(x =>
-                x.EisEmployee);
+            payrollItems.Sum(
+                x => x.EisEmployee);
+
 
         payroll.TotalEisEmployer =
-            payrollItems.Sum(x =>
-                x.EisEmployer);
+            payrollItems.Sum(
+                x => x.EisEmployer);
+
 
         payroll.TotalPcb =
-            payrollItems.Sum(x =>
-                x.Pcb);
+            payrollItems.Sum(
+                x => x.Pcb);
 
 
         // -----------------------------------------------------
-        // Update status
+        // UPDATE STATUS
         // -----------------------------------------------------
 
-        payroll.Status = "Calculated";
+        payroll.Status =
+            "Calculated";
+
 
         await _context.SaveChangesAsync();
+
 
         TempData["Success"] =
             $"Payroll for {payroll.PayPeriod} calculated successfully.";
 
-        return RedirectToPage(new { id });
+
+        return RedirectToPage(
+            new
+            {
+                id
+            });
     }
 
-    //==========================================================
-    //BANK FILE HANDLER
-    //==========================================================
+
+    // =========================================================
+    // GENERATE BANK FILE
+    // =========================================================
 
     public async Task<IActionResult> OnPostGenerateBankFileAsync(int id)
     {
-        var payroll = await _context.PayrollRuns
-            .FirstOrDefaultAsync(x => x.PayrollRunID == id);
+        var payroll =
+            await _context.PayrollRuns
+
+                .FirstOrDefaultAsync(
+                    x => x.PayrollRunID == id);
+
 
         if (payroll == null)
-        {
             return NotFound();
-        }
+
 
         if (payroll.Status != "Approved")
         {
             TempData["Error"] =
                 "Only an approved payroll can generate a bank file.";
 
-            return RedirectToPage(new { id });
+            return RedirectToPage(
+                new
+                {
+                    id
+                });
         }
 
-        // ==========================================
-        // BANK FILE GENERATION
-        // ==========================================
 
         // Actual bank file generation will go here.
 
-        payroll.Status = "Bank File Generated";
+        payroll.Status =
+            "Bank File Generated";
+
 
         await _context.SaveChangesAsync();
+
 
         TempData["Success"] =
             "Bank file generated successfully.";
 
-        return RedirectToPage(new { id });
+
+        return RedirectToPage(
+            new
+            {
+                id
+            });
     }
+
+
+    // =========================================================
+    // SEND BANK FILE
+    // =========================================================
 
     public async Task<IActionResult> OnPostSendBankFileAsync(int id)
     {
-        var payroll = await _context.PayrollRuns
-            .FirstOrDefaultAsync(x => x.PayrollRunID == id);
+        var payroll =
+            await _context.PayrollRuns
+
+                .FirstOrDefaultAsync(
+                    x => x.PayrollRunID == id);
+
 
         if (payroll == null)
-        {
             return NotFound();
-        }
+
 
         if (payroll.Status != "Bank File Generated")
         {
             TempData["Error"] =
                 "The bank file must be generated before it can be sent.";
 
-            return RedirectToPage(new { id });
+            return RedirectToPage(
+                new
+                {
+                    id
+                });
         }
 
-        // ==========================================
-        // BANK FILE SENDING
-        // ==========================================
 
         // Actual bank transmission/integration will go here.
 
-        payroll.Status = "Bank File Sent";
+        payroll.Status =
+            "Bank File Sent";
+
 
         await _context.SaveChangesAsync();
+
 
         TempData["Success"] =
             "Bank file marked as sent successfully.";
 
-        return RedirectToPage(new { id });
+
+        return RedirectToPage(
+            new
+            {
+                id
+            });
     }
 
 
@@ -564,7 +575,8 @@ public class PayrollModel : PageModel
     // =========================================================
 
     private void CalculatePayrollItem(
-        PayrollItem item)
+        PayrollItem item,
+        PayrollSetup settings)
     {
         // -----------------------------------------------------
         // GROSS SALARY
@@ -578,32 +590,41 @@ public class PayrollModel : PageModel
 
 
         // -----------------------------------------------------
-        // EPF
+        // EPF / KWSP
         // -----------------------------------------------------
 
         var epf =
             _epf.Calculate(
                 item.GrossSalary,
+
                 isMalaysianOrPr: true,
-                ageUnder60: true);
+
+                ageUnder60: true,
+
+                settings);
+
 
         item.EpfEmployee =
             epf.Employee;
+
 
         item.EpfEmployer =
             epf.Employer;
 
 
         // -----------------------------------------------------
-        // SOCSO
+        // SOCSO / PERKESO
         // -----------------------------------------------------
 
         var socso =
             _socso.Calculate(
-                item.GrossSalary);
+                item.GrossSalary,
+                settings);
+
 
         item.SocsoEmployee =
             socso.Employee;
+
 
         item.SocsoEmployer =
             socso.Employer;
@@ -615,23 +636,27 @@ public class PayrollModel : PageModel
 
         var eis =
             _eis.Calculate(
-                item.GrossSalary);
+                item.GrossSalary,
+                settings);
+
 
         item.EisEmployee =
             eis.Employee;
+
 
         item.EisEmployer =
             eis.Employer;
 
 
         // -----------------------------------------------------
-        // PCB
+        // PCB / LHDN
         // -----------------------------------------------------
 
         item.Pcb =
             _pcb.Calculate(
                 item.GrossSalary,
-                item.EpfEmployee);
+                item.EpfEmployee,
+                settings);
 
 
         // -----------------------------------------------------
@@ -675,8 +700,9 @@ public class PayrollModel : PageModel
     {
         DepartmentCosts =
             payrollItems
-                .GroupBy(x =>
-                    x.Department)
+
+                .GroupBy(
+                    x => x.Department)
 
                 .Select(group =>
                     new DepartmentPayroll
@@ -685,12 +711,12 @@ public class PayrollModel : PageModel
                             group.Key,
 
                         Amount =
-                            group.Sum(x =>
-                                x.GrossSalary)
+                            group.Sum(
+                                x => x.GrossSalary)
                     })
 
-                .OrderByDescending(x =>
-                    x.Amount)
+                .OrderByDescending(
+                    x => x.Amount)
 
                 .ToList();
     }
@@ -704,27 +730,36 @@ public class PayrollModel : PageModel
         List<PayrollItem> payrollItems)
     {
         decimal epf =
-            payrollItems.Sum(x =>
-                x.EpfEmployee +
-                x.EpfEmployer);
+            payrollItems.Sum(
+                x =>
+                    x.EpfEmployee +
+                    x.EpfEmployer);
+
 
         decimal socso =
-            payrollItems.Sum(x =>
-                x.SocsoEmployee +
-                x.SocsoEmployer);
+            payrollItems.Sum(
+                x =>
+                    x.SocsoEmployee +
+                    x.SocsoEmployer);
+
 
         decimal eis =
-            payrollItems.Sum(x =>
-                x.EisEmployee +
-                x.EisEmployer);
+            payrollItems.Sum(
+                x =>
+                    x.EisEmployee +
+                    x.EisEmployer);
+
 
         decimal pcb =
-            payrollItems.Sum(x =>
-                x.Pcb);
+            payrollItems.Sum(
+                x => x.Pcb);
 
 
-        string dueDate = Payroll?.PayDate?.AddMonths(1)
-            .ToString("dd MMM yyyy") ?? "-";
+        string dueDate =
+            Payroll?.PayDate?
+                .AddMonths(1)
+                .ToString("dd MMM yyyy")
+            ?? "-";
 
 
         StatutoryPayments =
@@ -732,37 +767,57 @@ public class PayrollModel : PageModel
             {
                 new StatutoryPayment
                 {
-                    Name = "EPF (KWSP)",
-                    Amount = epf,
-                    DueDate = dueDate
+                    Name =
+                        "EPF (KWSP)",
+
+                    Amount =
+                        epf,
+
+                    DueDate =
+                        dueDate
                 },
 
                 new StatutoryPayment
                 {
-                    Name = "SOCSO (PERKESO)",
-                    Amount = socso,
-                    DueDate = dueDate
+                    Name =
+                        "SOCSO (PERKESO)",
+
+                    Amount =
+                        socso,
+
+                    DueDate =
+                        dueDate
                 },
 
                 new StatutoryPayment
                 {
-                    Name = "EIS",
-                    Amount = eis,
-                    DueDate = dueDate
+                    Name =
+                        "EIS",
+
+                    Amount =
+                        eis,
+
+                    DueDate =
+                        dueDate
                 },
 
                 new StatutoryPayment
                 {
-                    Name = "PCB (LHDN)",
-                    Amount = pcb,
-                    DueDate = dueDate
+                    Name =
+                        "PCB (LHDN)",
+
+                    Amount =
+                        pcb,
+
+                    DueDate =
+                        dueDate
                 }
             };
     }
 
 
     // =========================================================
-    // DEPARTMENT MODEL
+    // DEPARTMENT PAYROLL MODEL
     // =========================================================
 
     public class DepartmentPayroll
@@ -777,7 +832,7 @@ public class PayrollModel : PageModel
 
 
     // =========================================================
-    // STATUTORY MODEL
+    // STATUTORY PAYMENT MODEL
     // =========================================================
 
     public class StatutoryPayment

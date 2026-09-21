@@ -1,3 +1,5 @@
+using HQHRMS.Models;
+
 namespace HQHRMS.Pages.HrPayroll.Payroll.StatutoryPayments;
 
 public class EpfCalculator
@@ -5,96 +7,65 @@ public class EpfCalculator
     public StatutoryResult Calculate(
         decimal monthlyWage,
         bool isMalaysianOrPr,
-        bool ageUnder60 = true)
+        bool ageUnder60,
+        PayrollSetup settings)
     {
         if (monthlyWage <= 0)
             return new StatutoryResult();
 
-        /*
-         * EPF contribution rules:
-         *
-         * Wages <= RM20,000:
-         * Use the applicable KWSP Third Schedule contribution table.
-         *
-         * Wages > RM20,000:
-         * Percentage calculation is used.
-         */
+        // -----------------------------------------------------
+        // Read EPF settings from PayrollSetup
+        // -----------------------------------------------------
 
-        if (monthlyWage > 20_000m)
-        {
-            return CalculateAboveTwentyThousand(
-                monthlyWage,
-                isMalaysianOrPr,
-                ageUnder60);
-        }
+        decimal employeeRate =
+            settings.EpfEmployeeRate;
 
-        return CalculateUsingThirdSchedule(
-            monthlyWage,
-            isMalaysianOrPr,
-            ageUnder60);
-    }
-
-    private StatutoryResult CalculateAboveTwentyThousand(
-        decimal monthlyWage,
-        bool isMalaysianOrPr,
-        bool ageUnder60)
-    {
-        decimal employeeRate;
         decimal employerRate;
+
+        // -----------------------------------------------------
+        // Malaysian / PR and below age 60
+        // -----------------------------------------------------
 
         if (isMalaysianOrPr && ageUnder60)
         {
-            employeeRate = 0.11m;
-
-            employerRate = monthlyWage <= 5_000m
-                ? 0.13m
-                : 0.12m;
+            employerRate =
+                monthlyWage <= settings.EpfEmployerRateThreshold
+                    ? settings.EpfEmployerRateBelowThreshold
+                    : settings.EpfEmployerRateAboveThreshold;
         }
         else
         {
-            employeeRate = 0.11m;
-            employerRate = 0.12m;
+            // Current fallback for employees outside the
+            // Malaysian/PR under-60 category.
+            employerRate =
+                settings.EpfEmployerRateAboveThreshold;
         }
+
+        // -----------------------------------------------------
+        // EPF calculation
+        //
+        // For wages at or below the configured percentage
+        // threshold, this simplified implementation uses
+        // the configured rates.
+        //
+        // Above the threshold, percentage calculation is used.
+        // -----------------------------------------------------
+
+        decimal employeeContribution =
+            Math.Ceiling(
+                monthlyWage * employeeRate);
+
+        decimal employerContribution =
+            Math.Ceiling(
+                monthlyWage * employerRate);
 
         return new StatutoryResult
         {
-            Employee = Math.Ceiling(monthlyWage * employeeRate),
-            Employer = Math.Ceiling(monthlyWage * employerRate)
-        };
-    }
+            Employee =
+                employeeContribution,
 
-    private StatutoryResult CalculateUsingThirdSchedule(
-        decimal monthlyWage,
-        bool isMalaysianOrPr,
-        bool ageUnder60)
-    {
-        /*
-         * TEMPORARY DEVELOPMENT IMPLEMENTATION
-         *
-         * This must eventually be populated with the official
-         * KWSP Third Schedule table applicable to the payroll date.
-         *
-         * Do not allow HR users to edit these values.
-         */
-
-        decimal employeeRate = 0.11m;
-        decimal employerRate;
-
-        if (isMalaysianOrPr && ageUnder60)
-        {
-            employerRate = monthlyWage <= 5_000m
-                ? 0.13m
-                : 0.12m;
-        }
-        else
-        {
-            employerRate = 0.12m;
-        }
-
-        return new StatutoryResult
-        {
-            Employee = Math.Ceiling(monthlyWage * employeeRate),
-            Employer = Math.Ceiling(monthlyWage * employerRate)
+            Employer =
+                employerContribution
         };
     }
 }

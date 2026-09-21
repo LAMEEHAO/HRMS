@@ -78,4 +78,100 @@ public class PayrollSetup
 
     [MaxLength(450)]
     public string? LastUpdatedBy { get; set; }
+
+    // Daily wage
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal WorkingDaysPerMonth { get; set; } = 26m;
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal WorkingHoursPerDay { get; set; } = 8m;
+
+
+    // EPF / KWSP
+    [Column(TypeName = "decimal(18,6)")]
+    public decimal EpfEmployeeMultiplier { get; set; } = 0.11m;
+
+    [Column(TypeName = "decimal(18,6)")]
+    public decimal EpfEmployerMultiplier { get; set; } = 0.13m;
+
+
+    // SOCSO / PERKESO
+    [Column(TypeName = "decimal(18,6)")]
+    public decimal SocsoEmployeeMultiplier { get; set; } = 0.005m;
+
+    [Column(TypeName = "decimal(18,6)")]
+    public decimal SocsoEmployerMultiplier { get; set; } = 0.0175m;
+
+
+    // EIS
+    [Column(TypeName = "decimal(18,6)")]
+    public decimal EisEmployeeMultiplier { get; set; } = 0.002m;
+
+    [Column(TypeName = "decimal(18,6)")]
+    public decimal EisEmployerMultiplier { get; set; } = 0.002m;
+
+
+    // PCB
+    [Column(TypeName = "decimal(18,6)")]
+    public decimal PcbMultiplier { get; set; } = 1.00m;
+
+
+    // =========================================================
+    // STATUTORY RATE / RULE SETTINGS
+    // =========================================================
+
+    // EPF / KWSP
+    [Column(TypeName = "decimal(18,6)")]
+    public decimal EpfEmployeeRate { get; set; } = 0.11m;
+
+    [Column(TypeName = "decimal(18,6)")]
+    public decimal EpfEmployerRateBelowThreshold { get; set; } = 0.13m;
+
+    [Column(TypeName = "decimal(18,6)")]
+    public decimal EpfEmployerRateAboveThreshold { get; set; } = 0.12m;
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal EpfEmployerRateThreshold { get; set; } = 5000m;
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal EpfPercentageCalculationThreshold { get; set; } = 20000m;
+
+
+    // SOCSO / PERKESO
+    [Column(TypeName = "decimal(18,6)")]
+    public decimal SocsoEmployeeRate { get; set; } = 0.005m;
+
+    [Column(TypeName = "decimal(18,6)")]
+    public decimal SocsoEmployerRate { get; set; } = 0.0175m;
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal SocsoWageCeiling { get; set; } = 6000m;
+
+
+    // EIS
+    [Column(TypeName = "decimal(18,6)")]
+    public decimal EisEmployeeRate { get; set; } = 0.002m;
+
+    [Column(TypeName = "decimal(18,6)")]
+    public decimal EisEmployerRate { get; set; } = 0.002m;
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal EisWageCeiling { get; set; } = 6000m;
+
+
+    // PCB / MTD
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal PcbIndividualRelief { get; set; } = 9000m;
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal PcbEpfReliefLimit { get; set; } = 4000m;
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal PcbMinimumAmount { get; set; } = 10m;
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal PcbRoundingUnit { get; set; } = 0.05m;
+
+    [MaxLength(20)]
+    public string PcbSpecificationVersion { get; set; } = "2026";
 }

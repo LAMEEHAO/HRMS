@@ -1,403 +1,867 @@
 @page
-@model HQHRMS.Pages.HrPayroll.Setup.PayrollSetupModel
+@model HQHRMS.Pages.HrPayroll.PayrollSetups.PayrollSetupModel
 @{
     Layout = "_Layout";
-    ViewData["Title"] = "Payroll Settings";
+    ViewData["Title"] = "Payroll Setup";
 }
 
 <div class="payroll-settings-wrapper">
     <header class="mb-3">
-        <h2 class="page-title">Payroll Settings</h2>
-        <p class="text-muted small">Configure statutory overtime, divisor rules, working day calculations, and leave deductions.</p>
-    </header>
-
-    @if (!string.IsNullOrEmpty(Model.Message))
-    {
-        <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") alert-dismissible fade show" role="alert">
-            @Model.Message
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
-
-    <form method="post" asp-page-handler="Save">
-        <div class="card shadow-sm border-0">
-            <div class="table-responsive">
-                <table class="table settings-table align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th style="width: 50%;">SETTING</th>
-                            <th style="width: 22%;">VALUE</th>
-                            <th style="width: 13%;">GROUP DEFAULT</th>
-                            <th style="width: 8%;">OVERRIDES</th>
-                            <th style="width: 7%; text-align: right;">ACTION</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-
-                        <!-- 1. Incomplete month divisor basis -->
-                        <tr>
-                            <td>
-                                <div class="setting-title">Incomplete month divisor basis</div>
-                                <div class="setting-desc">How a joiner's or leaver's part month is prorated. CalendarDays is the Employment Act s.60J(2) formula. Fixed or WorkingDays are company policy and must not leave the employee worse off than the Act.</div>
-                                <div class="setting-code">Payroll.IncompleteMonthBasis</div>
-                            </td>
-                            <td>
-                                <select asp-for="Input.IncompleteMonthBasis" class="form-select form-select-sm">
-                                    <option value="CalendarDays">CalendarDays</option>
-                                    <option value="Fixed">Fixed</option>
-                                    <option value="WorkingDays">WorkingDays</option>
-                                </select>
-                            </td>
-                            <td class="text-muted small">CalendarDays</td>
-                            <td class="text-muted small">none</td>
-                            <td class="text-end">
-                                <button type="submit" asp-page-handler="Save" asp-route-settingKey="Payroll.IncompleteMonthBasis" class="btn btn-sm btn-primary">Save</button>
-                            </td>
-                        </tr>
-
-                        <!-- 2. Incomplete month fixed days -->
-                        <tr>
-                            <td>
-                                <div class="setting-title">Incomplete month fixed days</div>
-                                <div class="setting-desc">Used when the basis above is Fixed.</div>
-                                <div class="setting-code">Payroll.IncompleteMonthFixedDays</div>
-                            </td>
-                            <td>
-                                <input asp-for="Input.IncompleteMonthFixedDays" type="number" min="1" max="31" class="form-control form-control-sm" />
-                                <div class="range-hint">1 to 31</div>
-                            </td>
-                            <td class="text-muted small">26</td>
-                            <td class="text-muted small">none</td>
-                            <td class="text-end">
-                                <button type="submit" asp-page-handler="Save" asp-route-settingKey="Payroll.IncompleteMonthFixedDays" class="btn btn-sm btn-primary">Save</button>
-                            </td>
-                        </tr>
-
-                        <!-- 3. Normal hours of work per day -->
-                        <tr>
-                            <td>
-                                <div class="setting-title">Normal hours of work per day</div>
-                                <div class="setting-desc">The hourly rate is the ordinary rate divided by this. The Employment Act caps normal hours at 8 a day and 45 a week.</div>
-                                <div class="setting-code">Payroll.NormalHoursPerDay</div>
-                            </td>
-                            <td>
-                                <input asp-for="Input.NormalHoursPerDay" type="number" min="1" max="12" class="form-control form-control-sm" />
-                                <div class="range-hint">1 to 12</div>
-                            </td>
-                            <td class="text-muted small">8</td>
-                            <td class="text-muted small">none</td>
-                            <td class="text-end">
-                                <button type="submit" asp-page-handler="Save" asp-route-settingKey="Payroll.NormalHoursPerDay" class="btn btn-sm btn-primary">Save</button>
-                            </td>
-                        </tr>
-
-                        <!-- 4. Ordinary rate divisor basis -->
-                        <tr>
-                            <td>
-                                <div class="setting-title">Ordinary rate divisor basis</div>
-                                <div class="setting-desc">How the daily rate for overtime is worked out. Fixed = a set number of days (the Employment Act uses 26); CalendarDays = the actual length of the month; WorkingDays = working days at this site that month. A smaller divisor pays MORE overtime.</div>
-                                <div class="setting-code">Payroll.OrdinaryRateBasis</div>
-                            </td>
-                            <td>
-                                <select asp-for="Input.OrdinaryRateBasis" class="form-select form-select-sm">
-                                    <option value="Fixed">Fixed</option>
-                                    <option value="CalendarDays">CalendarDays</option>
-                                    <option value="WorkingDays">WorkingDays</option>
-                                </select>
-                            </td>
-                            <td class="text-muted small">Fixed</td>
-                            <td class="text-muted small">none</td>
-                            <td class="text-end">
-                                <button type="submit" asp-page-handler="Save" asp-route-settingKey="Payroll.OrdinaryRateBasis" class="btn btn-sm btn-primary">Save</button>
-                            </td>
-                        </tr>
-
-                        <!-- 5. Ordinary rate fixed days -->
-                        <tr>
-                            <td>
-                                <div class="setting-title">Ordinary rate fixed days</div>
-                                <div class="setting-desc">Used when the basis above is Fixed. 26 is the Employment Act figure for a monthly-rated employee. Lowering it raises every overtime payment.</div>
-                                <div class="setting-code">Payroll.OrdinaryRateFixedDays</div>
-                            </td>
-                            <td>
-                                <input asp-for="Input.OrdinaryRateFixedDays" type="number" min="1" max="31" class="form-control form-control-sm" />
-                                <div class="range-hint">1 to 31</div>
-                            </td>
-                            <td class="text-muted small">26</td>
-                            <td class="text-muted small">none</td>
-                            <td class="text-end">
-                                <button type="submit" asp-page-handler="Save" asp-route-settingKey="Payroll.OrdinaryRateFixedDays" class="btn btn-sm btn-primary">Save</button>
-                            </td>
-                        </tr>
-
-                        <!-- 6. Overtime counts as wages for EPF -->
-                        <tr>
-                            <td>
-                                <div class="setting-title">Overtime counts as wages for EPF</div>
-                                <div class="setting-desc">Overtime is normally part of wages for EPF, SOCSO and EIS. Turning this off is unusual.</div>
-                                <div class="setting-code">Payroll.OtEpfApplicable</div>
-                            </td>
-                            <td>
-                                <select asp-for="Input.OtEpfApplicable" class="form-select form-select-sm">
-                                    <option value="true">Yes</option>
-                                    <option value="false">No</option>
-                                </select>
-                            </td>
-                            <td class="text-muted small">1</td>
-                            <td class="text-muted small">none</td>
-                            <td class="text-end">
-                                <button type="submit" asp-page-handler="Save" asp-route-settingKey="Payroll.OtEpfApplicable" class="btn btn-sm btn-primary">Save</button>
-                            </td>
-                        </tr>
-
-                        <!-- 7. Overtime entitlement wage ceiling -->
-                        <tr>
-                            <td>
-                                <div class="setting-title">Overtime entitlement wage ceiling</div>
-                                <div class="setting-desc">Employees earning more than this are not paid overtime unless their record says otherwise. 0 means everybody is eligible. Check the current Employment Act threshold before relying on this.</div>
-                                <div class="setting-code">Payroll.OtEligibleWage</div>
-                            </td>
-                            <td>
-                                <input asp-for="Input.OtEligibleWage" type="number" step="100" min="0" max="100000" class="form-control form-control-sm" />
-                                <div class="range-hint">0 to 100000</div>
-                            </td>
-                            <td class="text-muted small">4000</td>
-                            <td class="text-muted small">none</td>
-                            <td class="text-end">
-                                <button type="submit" asp-page-handler="Save" asp-route-settingKey="Payroll.OtEligibleWage" class="btn btn-sm btn-primary">Save</button>
-                            </td>
-                        </tr>
-
-                        <!-- 8. Overtime is taxable for PCB -->
-                        <tr>
-                            <td>
-                                <div class="setting-title">Overtime is taxable for PCB</div>
-                                <div class="setting-desc">Overtime is normally taxable in the month it is paid.</div>
-                                <div class="setting-code">Payroll.OtPcbApplicable</div>
-                            </td>
-                            <td>
-                                <select asp-for="Input.OtPcbApplicable" class="form-select form-select-sm">
-                                    <option value="true">Yes</option>
-                                    <option value="false">No</option>
-                                </select>
-                            </td>
-                            <td class="text-muted small">1</td>
-                            <td class="text-muted small">none</td>
-                            <td class="text-end">
-                                <button type="submit" asp-page-handler="Save" asp-route-settingKey="Payroll.OtPcbApplicable" class="btn btn-sm btn-primary">Save</button>
-                            </td>
-                        </tr>
-
-                        <!-- 9. Overtime multiplier - normal working day -->
-                        <tr>
-                            <td>
-                                <div class="setting-title">Overtime multiplier - normal working day</div>
-                                <div class="setting-desc">Applied to the hourly rate for hours beyond normal hours on a working day. The Act sets 1.5 as the minimum.</div>
-                                <div class="setting-code">Payroll.OtRateNormalDay</div>
-                            </td>
-                            <td>
-                                <input asp-for="Input.OtRateNormalDay" type="number" step="0.1" min="1" max="5" class="form-control form-control-sm" />
-                                <div class="range-hint">1 to 5</div>
-                            </td>
-                            <td class="text-muted small">1.5</td>
-                            <td class="text-muted small">none</td>
-                            <td class="text-end">
-                                <button type="submit" asp-page-handler="Save" asp-route-settingKey="Payroll.OtRateNormalDay" class="btn btn-sm btn-primary">Save</button>
-                            </td>
-                        </tr>
-
-                        <!-- 10. Overtime multiplier - public holiday -->
-                        <tr>
-                            <td>
-                                <div class="setting-title">Overtime multiplier - public holiday</div>
-                                <div class="setting-desc">Applied to hours worked on a public holiday beyond normal hours. The Act sets 3.0 as the minimum.</div>
-                                <div class="setting-code">Payroll.OtRatePublicHoliday</div>
-                            </td>
-                            <td>
-                                <input asp-for="Input.OtRatePublicHoliday" type="number" step="0.1" min="1" max="5" class="form-control form-control-sm" />
-                                <div class="range-hint">1 to 5</div>
-                            </td>
-                            <td class="text-muted small">3.0</td>
-                            <td class="text-muted small">none</td>
-                            <td class="text-end">
-                                <button type="submit" asp-page-handler="Save" asp-route-settingKey="Payroll.OtRatePublicHoliday" class="btn btn-sm btn-primary">Save</button>
-                            </td>
-                        </tr>
-
-                        <!-- 11. Overtime multiplier - rest day -->
-                        <tr>
-                            <td>
-                                <div class="setting-title">Overtime multiplier - rest day</div>
-                                <div class="setting-desc">Applied to hours worked on a rest day BEYOND normal hours. The hours up to normal hours are paid as days of ordinary rate instead, using the two factors below.</div>
-                                <div class="setting-code">Payroll.OtRateRestDay</div>
-                            </td>
-                            <td>
-                                <input asp-for="Input.OtRateRestDay" type="number" step="0.1" min="1" max="5" class="form-control form-control-sm" />
-                                <div class="range-hint">1 to 5</div>
-                            </td>
-                            <td class="text-muted small">2.0</td>
-                            <td class="text-muted small">none</td>
-                            <td class="text-end">
-                                <button type="submit" asp-page-handler="Save" asp-route-settingKey="Payroll.OtRateRestDay" class="btn btn-sm btn-primary">Save</button>
-                            </td>
-                        </tr>
-
-                        <!-- 12. Public holiday - days of pay for working it -->
-                        <tr>
-                            <td>
-                                <div class="setting-title">Public holiday - days of pay for working it</div>
-                                <div class="setting-desc">Days at the ordinary rate for working a public holiday, for the hours up to normal hours. This is on top of the holiday pay already in the monthly salary.</div>
-                                <div class="setting-code">Payroll.PublicHolidayWorkedDays</div>
-                            </td>
-                            <td>
-                                <input asp-for="Input.PublicHolidayWorkedDays" type="number" step="0.1" min="0" max="4" class="form-control form-control-sm" />
-                                <div class="range-hint">0 to 4</div>
-                            </td>
-                            <td class="text-muted small">2.0</td>
-                            <td class="text-muted small">none</td>
-                            <td class="text-end">
-                                <button type="submit" asp-page-handler="Save" asp-route-settingKey="Payroll.PublicHolidayWorkedDays" class="btn btn-sm btn-primary">Save</button>
-                            </td>
-                        </tr>
-
-                        <!-- 13. Rest day - days of pay beyond half, up to normal hours -->
-                        <tr>
-                            <td>
-                                <div class="setting-title">Rest day - days of pay beyond half, up to normal hours</div>
-                                <div class="setting-desc">Working more than half a normal day, up to normal hours, on a rest day earns this many days at the ordinary rate.</div>
-                                <div class="setting-code">Payroll.RestDayFullDayFactor</div>
-                            </td>
-                            <td>
-                                <input asp-for="Input.RestDayFullDayFactor" type="number" step="0.1" min="0" max="3" class="form-control form-control-sm" />
-                                <div class="range-hint">0 to 3</div>
-                            </td>
-                            <td class="text-muted small">1.0</td>
-                            <td class="text-muted small">none</td>
-                            <td class="text-end">
-                                <button type="submit" asp-page-handler="Save" asp-route-settingKey="Payroll.RestDayFullDayFactor" class="btn btn-sm btn-primary">Save</button>
-                            </td>
-                        </tr>
-
-                        <!-- 14. Rest day - days of pay for half normal hours or less -->
-                        <tr>
-                            <td>
-                                <div class="setting-title">Rest day - days of pay for half normal hours or less</div>
-                                <div class="setting-desc">Working half a normal day or less on a rest day earns this many days at the ordinary rate, before any overtime on top.</div>
-                                <div class="setting-code">Payroll.RestDayHalfDayFactor</div>
-                            </td>
-                            <td>
-                                <input asp-for="Input.RestDayHalfDayFactor" type="number" step="0.1" min="0" max="2" class="form-control form-control-sm" />
-                                <div class="range-hint">0 to 2</div>
-                            </td>
-                            <td class="text-muted small">0.5</td>
-                            <td class="text-muted small">none</td>
-                            <td class="text-end">
-                                <button type="submit" asp-page-handler="Save" asp-route-settingKey="Payroll.RestDayHalfDayFactor" class="btn btn-sm btn-primary">Save</button>
-                            </td>
-                        </tr>
-
-                        <!-- 15. Unpaid leave divisor basis -->
-                        <tr>
-                            <td>
-                                <div class="setting-title">Unpaid leave divisor basis</div>
-                                <div class="setting-desc">How much one unpaid day costs. A SMALLER divisor deducts MORE; a fixed 22 takes roughly a third more per day than the calendar-days formula. Fixed, CalendarDays or WorkingDays.</div>
-                                <div class="setting-code">Payroll.UnpaidLeaveBasis</div>
-                            </td>
-                            <td>
-                                <select asp-for="Input.UnpaidLeaveBasis" class="form-select form-select-sm">
-                                    <option value="CalendarDays">CalendarDays</option>
-                                    <option value="Fixed">Fixed</option>
-                                    <option value="WorkingDays">WorkingDays</option>
-                                </select>
-                            </td>
-                            <td class="text-muted small">CalendarDays</td>
-                            <td class="text-muted small">none</td>
-                            <td class="text-end">
-                                <button type="submit" asp-page-handler="Save" asp-route-settingKey="Payroll.UnpaidLeaveBasis" class="btn btn-sm btn-primary">Save</button>
-                            </td>
-                        </tr>
-
-                        <!-- 16. Unpaid leave fixed days -->
-                        <tr>
-                            <td>
-                                <div class="setting-title">Unpaid leave fixed days</div>
-                                <div class="setting-desc">Used when the basis above is Fixed. This is where a 20 or 22 day company rule goes - check it against the Act before using it for an employee the Act covers.</div>
-                                <div class="setting-code">Payroll.UnpaidLeaveFixedDays</div>
-                            </td>
-                            <td>
-                                <input asp-for="Input.UnpaidLeaveFixedDays" type="number" min="1" max="31" class="form-control form-control-sm" />
-                                <div class="range-hint">1 to 31</div>
-                            </td>
-                            <td class="text-muted small">26</td>
-                            <td class="text-muted small">none</td>
-                            <td class="text-end">
-                                <button type="submit" asp-page-handler="Save" asp-route-settingKey="Payroll.UnpaidLeaveFixedDays" class="btn btn-sm btn-primary">Save</button>
-                            </td>
-                        </tr>
-
-                    </tbody>
-                </table>
+        <h2 class="page-title">Payroll Setup</h2>
+        <p class="text-muted small">Configure statutory overtime, divisor rules, working day calculations, and leave
+            deductions.</p>
+        </header>
+        @if (TempData["Success"] != null)
+        {
+            <div class="alert alert-success alert-dismissible fade show" role="alert">
+                @TempData["Success"]
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
-        </div>
-    </form>
-</div>
+        }
 
-<style>
-    .payroll-settings-wrapper {
-        font-size: 0.88rem;
-    }
+        @if (TempData["Error"] != null)
+        {
+            <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                @TempData["Error"]
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        }
+        <form method="post" asp-page-handler="Save">
+            <div class="card shadow-sm border-0">
+                <div class="table-responsive">
+                    <table class="table settings-table align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width: 50%;">SETTING</th>
+                                <th style="width: 22%;">VALUE</th>
+                                <th style="width: 13%;">GROUP DEFAULT</th>
+                                <th style="width: 8%;">OVERRIDES</th>
+                                <th style="width: 7%; text-align: right;">ACTION</th>
+                            </tr>
+                        </thead>
+                        <tbody>
 
-    .settings-table th {
-        font-size: 0.75rem;
-        font-weight: 700;
-        color: #64748b;
-        letter-spacing: 0.05em;
-        padding: 12px 16px;
-    }
+                            <!-- 1. Incomplete month divisor basis -->
+                            <tr>
+                                <td>
+                                    <div class="setting-title">Incomplete month divisor basis</div>
+                                    <div class="setting-desc">How a joiner's or leaver's part month is prorated.
+                                        CalendarDays is the Employment Act s.60J(2) formula. Fixed or WorkingDays are
+                                        company policy and must not leave the employee worse off than the Act.</div>
+                                        <div class="setting-code">Payroll.IncompleteMonthBasis</div>
+                                    </td>
+                                    <td>
+                                        <select asp-for="Input.IncompleteMonthBasis" class="form-select form-select-sm">
+                                            <option value="CalendarDays">CalendarDays</option>
+                                            <option value="Fixed">Fixed</option>
+                                            <option value="WorkingDays">WorkingDays</option>
+                                        </select>
+                                    </td>
+                                    <td class="text-muted small">CalendarDays</td>
+                                    <td class="text-muted small">none</td>
+                                    <td class="text-end">
+                                        <button type="submit" asp-page-handler="Save"
+                                                asp-route-settingKey="Payroll.IncompleteMonthBasis"
+                                                class="btn btn-sm btn-primary">Save</button>
+                                    </td>
+                                </tr>
 
-    .settings-table td {
-        padding: 14px 16px;
-        border-bottom: 1px solid #f1f5f9;
-    }
+                                <!-- 2. Incomplete month fixed days -->
+                                <tr>
+                                    <td>
+                                        <div class="setting-title">Incomplete month fixed days</div>
+                                        <div class="setting-desc">Used when the basis above is Fixed.</div>
+                                        <div class="setting-code">Payroll.IncompleteMonthFixedDays</div>
+                                    </td>
+                                    <td>
+                                        <input asp-for="Input.IncompleteMonthFixedDays" type="number" min="1" max="31"
+                                               class="form-control form-control-sm" />
+                                        <div class="range-hint">1 to 31</div>
+                                    </td>
+                                    <td class="text-muted small">26</td>
+                                    <td class="text-muted small">none</td>
+                                    <td class="text-end">
+                                        <button type="submit" asp-page-handler="Save"
+                                                asp-route-settingKey="Payroll.IncompleteMonthFixedDays"
+                                                class="btn btn-sm btn-primary">Save</button>
+                                    </td>
+                                </tr>
 
-    .setting-title {
-        font-weight: 600;
-        color: #1e293b;
-        font-size: 0.9rem;
-    }
+                                <!-- 3. Normal hours of work per day -->
+                                <tr>
+                                    <td>
+                                        <div class="setting-title">Normal hours of work per day</div>
+                                        <div class="setting-desc">The hourly rate is the ordinary rate divided by this. The
+                                            Employment Act caps normal hours at 8 a day and 45 a week.</div>
+                                            <div class="setting-code">Payroll.NormalHoursPerDay</div>
+                                        </td>
+                                        <td>
+                                            <input asp-for="Input.NormalHoursPerDay" type="number" min="1" max="12"
+                                                   class="form-control form-control-sm" />
+                                            <div class="range-hint">1 to 12</div>
+                                        </td>
+                                        <td class="text-muted small">8</td>
+                                        <td class="text-muted small">none</td>
+                                        <td class="text-end">
+                                            <button type="submit" asp-page-handler="Save"
+                                                    asp-route-settingKey="Payroll.NormalHoursPerDay"
+                                                    class="btn btn-sm btn-primary">Save</button>
+                                        </td>
+                                    </tr>
 
-    .setting-desc {
-        color: #64748b;
-        font-size: 0.78rem;
-        margin-top: 2px;
-        line-height: 1.35;
-    }
+                                    <!-- 4. Ordinary rate divisor basis -->
+                                    <tr>
+                                        <td>
+                                            <div class="setting-title">Ordinary rate divisor basis</div>
+                                            <div class="setting-desc">How the daily rate for overtime is worked out. Fixed = a set
+                                                number of days (the Employment Act uses 26); CalendarDays = the actual length of the
+                                                month; WorkingDays = working days at this site that month. A smaller divisor pays
+                                                MORE overtime.</div>
+                                                <div class="setting-code">Payroll.OrdinaryRateBasis</div>
+                                            </td>
+                                            <td>
+                                                <select asp-for="Input.OrdinaryRateBasis" class="form-select form-select-sm">
+                                                    <option value="Fixed">Fixed</option>
+                                                    <option value="CalendarDays">CalendarDays</option>
+                                                    <option value="WorkingDays">WorkingDays</option>
+                                                </select>
+                                            </td>
+                                            <td class="text-muted small">Fixed</td>
+                                            <td class="text-muted small">none</td>
+                                            <td class="text-end">
+                                                <button type="submit" asp-page-handler="Save"
+                                                        asp-route-settingKey="Payroll.OrdinaryRateBasis"
+                                                        class="btn btn-sm btn-primary">Save</button>
+                                            </td>
+                                        </tr>
 
-    .setting-code {
-        color: #94a3b8;
-        font-size: 0.72rem;
-        margin-top: 4px;
-        font-family: var(--bs-font-monospace);
-    }
+                                        <!-- 5. Ordinary rate fixed days -->
+                                        <tr>
+                                            <td>
+                                                <div class="setting-title">Ordinary rate fixed days</div>
+                                                <div class="setting-desc">Used when the basis above is Fixed. 26 is the Employment Act
+                                                    figure for a monthly-rated employee. Lowering it raises every overtime payment.
+                                                </div>
+                                                <div class="setting-code">Payroll.OrdinaryRateFixedDays</div>
+                                            </td>
+                                            <td>
+                                                <input asp-for="Input.OrdinaryRateFixedDays" type="number" min="1" max="31"
+                                                       class="form-control form-control-sm" />
+                                                <div class="range-hint">1 to 31</div>
+                                            </td>
+                                            <td class="text-muted small">26</td>
+                                            <td class="text-muted small">none</td>
+                                            <td class="text-end">
+                                                <button type="submit" asp-page-handler="Save"
+                                                        asp-route-settingKey="Payroll.OrdinaryRateFixedDays"
+                                                        class="btn btn-sm btn-primary">Save</button>
+                                            </td>
+                                        </tr>
 
-    .range-hint {
-        color: #94a3b8;
-        font-size: 0.72rem;
-        margin-top: 2px;
-    }
+                                        <!-- 6. Overtime counts as wages for EPF -->
+                                        <tr>
+                                            <td>
+                                                <div class="setting-title">Overtime counts as wages for EPF</div>
+                                                <div class="setting-desc">Overtime is normally part of wages for EPF, SOCSO and EIS.
+                                                    Turning this off is unusual.</div>
+                                                    <div class="setting-code">Payroll.OtEpfApplicable</div>
+                                                </td>
+                                                <td>
+                                                    <select asp-for="Input.OtEpfApplicable" class="form-select form-select-sm">
+                                                        <option value="true">Yes</option>
+                                                        <option value="false">No</option>
+                                                    </select>
+                                                </td>
+                                                <td class="text-muted small">1</td>
+                                                <td class="text-muted small">none</td>
+                                                <td class="text-end">
+                                                    <button type="submit" asp-page-handler="Save"
+                                                            asp-route-settingKey="Payroll.OtEpfApplicable"
+                                                            class="btn btn-sm btn-primary">Save</button>
+                                                </td>
+                                            </tr>
 
-    .btn-primary {
-        background-color: #1e40af;
-        border-color: #1e40af;
-        padding: 4px 12px;
-    }
+                                            <!-- 7. Overtime entitlement wage ceiling -->
+                                            <tr>
+                                                <td>
+                                                    <div class="setting-title">Overtime entitlement wage ceiling</div>
+                                                    <div class="setting-desc">Employees earning more than this are not paid overtime unless
+                                                        their record says otherwise. 0 means everybody is eligible. Check the current
+                                                        Employment Act threshold before relying on this.</div>
+                                                        <div class="setting-code">Payroll.OtEligibleWage</div>
+                                                    </td>
+                                                    <td>
+                                                        <input asp-for="Input.OtEligibleWage" type="number" step="100" min="0" max="100000"
+                                                               class="form-control form-control-sm" />
+                                                        <div class="range-hint">0 to 100000</div>
+                                                    </td>
+                                                    <td class="text-muted small">4000</td>
+                                                    <td class="text-muted small">none</td>
+                                                    <td class="text-end">
+                                                        <button type="submit" asp-page-handler="Save"
+                                                                asp-route-settingKey="Payroll.OtEligibleWage"
+                                                                class="btn btn-sm btn-primary">Save</button>
+                                                    </td>
+                                                </tr>
 
-    .btn-primary:hover {
-        background-color: #1e3a8a;
-        border-color: #1e3a8a;
-    }
-</style>
+                                                <!-- 8. Overtime is taxable for PCB -->
+                                                <tr>
+                                                    <td>
+                                                        <div class="setting-title">Overtime is taxable for PCB</div>
+                                                        <div class="setting-desc">Overtime is normally taxable in the month it is paid.</div>
+                                                        <div class="setting-code">Payroll.OtPcbApplicable</div>
+                                                    </td>
+                                                    <td>
+                                                        <select asp-for="Input.OtPcbApplicable" class="form-select form-select-sm">
+                                                            <option value="true">Yes</option>
+                                                            <option value="false">No</option>
+                                                        </select>
+                                                    </td>
+                                                    <td class="text-muted small">1</td>
+                                                    <td class="text-muted small">none</td>
+                                                    <td class="text-end">
+                                                        <button type="submit" asp-page-handler="Save"
+                                                                asp-route-settingKey="Payroll.OtPcbApplicable"
+                                                                class="btn btn-sm btn-primary">Save</button>
+                                                    </td>
+                                                </tr>
 
-@section Scripts {
-    <partial name="_ValidationScriptsPartial" />
-}
+                                                <!-- 9. Overtime multiplier - normal working day -->
+                                                <tr>
+                                                    <td>
+                                                        <div class="setting-title">Overtime multiplier - normal working day</div>
+                                                        <div class="setting-desc">Applied to the hourly rate for hours beyond normal hours on a
+                                                            working day. The Act sets 1.5 as the minimum.</div>
+                                                            <div class="setting-code">Payroll.OtRateNormalDay</div>
+                                                        </td>
+                                                        <td>
+                                                            <input asp-for="Input.OtRateNormalDay" type="number" step="0.1" min="1" max="5"
+                                                                   class="form-control form-control-sm" />
+                                                            <div class="range-hint">1 to 5</div>
+                                                        </td>
+                                                        <td class="text-muted small">1.5</td>
+                                                        <td class="text-muted small">none</td>
+                                                        <td class="text-end">
+                                                            <button type="submit" asp-page-handler="Save"
+                                                                    asp-route-settingKey="Payroll.OtRateNormalDay"
+                                                                    class="btn btn-sm btn-primary">Save</button>
+                                                        </td>
+                                                    </tr>
+
+                                                    <!-- 10. Overtime multiplier - public holiday -->
+                                                    <tr>
+                                                        <td>
+                                                            <div class="setting-title">Overtime multiplier - public holiday</div>
+                                                            <div class="setting-desc">Applied to hours worked on a public holiday beyond normal
+                                                                hours. The Act sets 3.0 as the minimum.</div>
+                                                                <div class="setting-code">Payroll.OtRatePublicHoliday</div>
+                                                            </td>
+                                                            <td>
+                                                                <input asp-for="Input.OtRatePublicHoliday" type="number" step="0.1" min="1" max="5"
+                                                                       class="form-control form-control-sm" />
+                                                                <div class="range-hint">1 to 5</div>
+                                                            </td>
+                                                            <td class="text-muted small">3.0</td>
+                                                            <td class="text-muted small">none</td>
+                                                            <td class="text-end">
+                                                                <button type="submit" asp-page-handler="Save"
+                                                                        asp-route-settingKey="Payroll.OtRatePublicHoliday"
+                                                                        class="btn btn-sm btn-primary">Save</button>
+                                                            </td>
+                                                        </tr>
+
+                                                        <!-- 11. Overtime multiplier - rest day -->
+                                                        <tr>
+                                                            <td>
+                                                                <div class="setting-title">Overtime multiplier - rest day</div>
+                                                                <div class="setting-desc">Applied to hours worked on a rest day BEYOND normal hours. The
+                                                                    hours up to normal hours are paid as days of ordinary rate instead, using the two
+                                                                    factors below.</div>
+                                                                    <div class="setting-code">Payroll.OtRateRestDay</div>
+                                                                </td>
+                                                                <td>
+                                                                    <input asp-for="Input.OtRateRestDay" type="number" step="0.1" min="1" max="5"
+                                                                           class="form-control form-control-sm" />
+                                                                    <div class="range-hint">1 to 5</div>
+                                                                </td>
+                                                                <td class="text-muted small">2.0</td>
+                                                                <td class="text-muted small">none</td>
+                                                                <td class="text-end">
+                                                                    <button type="submit" asp-page-handler="Save"
+                                                                            asp-route-settingKey="Payroll.OtRateRestDay"
+                                                                            class="btn btn-sm btn-primary">Save</button>
+                                                                </td>
+                                                            </tr>
+
+                                                            <!-- 12. Public holiday - days of pay for working it -->
+                                                            <tr>
+                                                                <td>
+                                                                    <div class="setting-title">Public holiday - days of pay for working it</div>
+                                                                    <div class="setting-desc">Days at the ordinary rate for working a public holiday, for
+                                                                        the hours up to normal hours. This is on top of the holiday pay already in the
+                                                                        monthly salary.</div>
+                                                                        <div class="setting-code">Payroll.PublicHolidayWorkedDays</div>
+                                                                    </td>
+                                                                    <td>
+                                                                        <input asp-for="Input.PublicHolidayWorkedDays" type="number" step="0.1" min="0" max="4"
+                                                                               class="form-control form-control-sm" />
+                                                                        <div class="range-hint">0 to 4</div>
+                                                                    </td>
+                                                                    <td class="text-muted small">2.0</td>
+                                                                    <td class="text-muted small">none</td>
+                                                                    <td class="text-end">
+                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                asp-route-settingKey="Payroll.PublicHolidayWorkedDays"
+                                                                                class="btn btn-sm btn-primary">Save</button>
+                                                                    </td>
+                                                                </tr>
+
+                                                                <!-- 13. Rest day - days of pay beyond half, up to normal hours -->
+                                                                <tr>
+                                                                    <td>
+                                                                        <div class="setting-title">Rest day - days of pay beyond half, up to normal hours</div>
+                                                                        <div class="setting-desc">Working more than half a normal day, up to normal hours, on a
+                                                                            rest day earns this many days at the ordinary rate.</div>
+                                                                            <div class="setting-code">Payroll.RestDayFullDayFactor</div>
+                                                                        </td>
+                                                                        <td>
+                                                                            <input asp-for="Input.RestDayFullDayFactor" type="number" step="0.1" min="0" max="3"
+                                                                                   class="form-control form-control-sm" />
+                                                                            <div class="range-hint">0 to 3</div>
+                                                                        </td>
+                                                                        <td class="text-muted small">1.0</td>
+                                                                        <td class="text-muted small">none</td>
+                                                                        <td class="text-end">
+                                                                            <button type="submit" asp-page-handler="Save"
+                                                                                    asp-route-settingKey="Payroll.RestDayFullDayFactor"
+                                                                                    class="btn btn-sm btn-primary">Save</button>
+                                                                        </td>
+                                                                    </tr>
+
+                                                                    <!-- 14. Rest day - days of pay for half normal hours or less -->
+                                                                    <tr>
+                                                                        <td>
+                                                                            <div class="setting-title">Rest day - days of pay for half normal hours or less</div>
+                                                                            <div class="setting-desc">Working half a normal day or less on a rest day earns this
+                                                                                many days at the ordinary rate, before any overtime on top.</div>
+                                                                                <div class="setting-code">Payroll.RestDayHalfDayFactor</div>
+                                                                            </td>
+                                                                            <td>
+                                                                                <input asp-for="Input.RestDayHalfDayFactor" type="number" step="0.1" min="0" max="2"
+                                                                                       class="form-control form-control-sm" />
+                                                                                <div class="range-hint">0 to 2</div>
+                                                                            </td>
+                                                                            <td class="text-muted small">0.5</td>
+                                                                            <td class="text-muted small">none</td>
+                                                                            <td class="text-end">
+                                                                                <button type="submit" asp-page-handler="Save"
+                                                                                        asp-route-settingKey="Payroll.RestDayHalfDayFactor"
+                                                                                        class="btn btn-sm btn-primary">Save</button>
+                                                                            </td>
+                                                                        </tr>
+
+                                                                        <!-- 15. Unpaid leave divisor basis -->
+                                                                        <tr>
+                                                                            <td>
+                                                                                <div class="setting-title">Unpaid leave divisor basis</div>
+                                                                                <div class="setting-desc">How much one unpaid day costs. A SMALLER divisor deducts MORE;
+                                                                                    a fixed 22 takes roughly a third more per day than the calendar-days formula. Fixed,
+                                                                                    CalendarDays or WorkingDays.</div>
+                                                                                    <div class="setting-code">Payroll.UnpaidLeaveBasis</div>
+                                                                                </td>
+                                                                                <td>
+                                                                                    <select asp-for="Input.UnpaidLeaveBasis" class="form-select form-select-sm">
+                                                                                        <option value="CalendarDays">CalendarDays</option>
+                                                                                        <option value="Fixed">Fixed</option>
+                                                                                        <option value="WorkingDays">WorkingDays</option>
+                                                                                    </select>
+                                                                                </td>
+                                                                                <td class="text-muted small">CalendarDays</td>
+                                                                                <td class="text-muted small">none</td>
+                                                                                <td class="text-end">
+                                                                                    <button type="submit" asp-page-handler="Save"
+                                                                                            asp-route-settingKey="Payroll.UnpaidLeaveBasis"
+                                                                                            class="btn btn-sm btn-primary">Save</button>
+                                                                                </td>
+                                                                            </tr>
+
+                                                                            <!-- 16. Unpaid leave fixed days -->
+                                                                            <tr>
+                                                                                <td>
+                                                                                    <div class="setting-title">Unpaid leave fixed days</div>
+                                                                                    <div class="setting-desc">Used when the basis above is Fixed. This is where a 20 or 22
+                                                                                        day company rule goes - check it against the Act before using it for an employee the
+                                                                                        Act covers.</div>
+                                                                                        <div class="setting-code">Payroll.UnpaidLeaveFixedDays</div>
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input asp-for="Input.UnpaidLeaveFixedDays" type="number" min="1" max="31"
+                                                                                               class="form-control form-control-sm" />
+                                                                                        <div class="range-hint">1 to 31</div>
+                                                                                    </td>
+                                                                                    <td class="text-muted small">26</td>
+                                                                                    <td class="text-muted small">none</td>
+                                                                                    <td class="text-end">
+                                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                                asp-route-settingKey="Payroll.UnpaidLeaveFixedDays"
+                                                                                                class="btn btn-sm btn-primary">Save</button>
+                                                                                    </td>
+                                                                                </tr>
+
+                                                                                <!-- 17. Working days per month -->
+                                                                                <tr>
+                                                                                    <td>
+                                                                                        <div class="setting-title">Working days per month</div>
+                                                                                        <div class="setting-desc">
+                                                                                            Default number of working days used for daily wage calculations.
+                                                                                        </div>
+                                                                                        <div class="setting-code">Payroll.WorkingDaysPerMonth</div>
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input asp-for="Input.WorkingDaysPerMonth" type="number" step="0.01" min="1" max="31"
+                                                                                               class="form-control form-control-sm" />
+
+                                                                                        <div class="range-hint">1 to 31</div>
+                                                                                    </td>
+                                                                                    <td class="text-muted small">26</td>
+                                                                                    <td class="text-muted small">none</td>
+                                                                                    <td class="text-end">
+                                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                                asp-route-settingKey="Payroll.WorkingDaysPerMonth" class="btn btn-sm btn-primary">
+                                                                                            Save
+                                                                                        </button>
+                                                                                    </td>
+                                                                                </tr>
+
+
+                                                                                <!-- 18. Working hours per day -->
+                                                                                <tr>
+                                                                                    <td>
+                                                                                        <div class="setting-title">Working hours per day</div>
+                                                                                        <div class="setting-desc">
+                                                                                            Normal working hours used when converting daily wages into hourly wages.
+                                                                                        </div>
+                                                                                        <div class="setting-code">Payroll.WorkingHoursPerDay</div>
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input asp-for="Input.WorkingHoursPerDay" type="number" step="0.01" min="1" max="24"
+                                                                                               class="form-control form-control-sm" />
+
+                                                                                        <div class="range-hint">1 to 24</div>
+                                                                                    </td>
+                                                                                    <td class="text-muted small">8</td>
+                                                                                    <td class="text-muted small">none</td>
+                                                                                    <td class="text-end">
+                                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                                asp-route-settingKey="Payroll.WorkingHoursPerDay" class="btn btn-sm btn-primary">
+                                                                                            Save
+                                                                                        </button>
+                                                                                    </td>
+                                                                                </tr>
+
+
+                                                                                <!-- EPF -->
+                                                                                <tr class="section-row">
+                                                                                    <td colspan="5">
+                                                                                        <div class="statutory-section-title">
+                                                                                            EPF / KWSP
+                                                                                        </div>
+                                                                                    </td>
+                                                                                </tr>
+
+                                                                                <tr>
+                                                                                    <td>
+                                                                                        <div class="setting-title">
+                                                                                            EPF employee rate
+                                                                                        </div>
+                                                                                        <div class="setting-desc">
+                                                                                            Employee EPF contribution rate.
+                                                                                        </div>
+                                                                                        <div class="setting-code">
+                                                                                            Payroll.EpfEmployeeRate
+                                                                                        </div>
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input asp-for="Input.EpfEmployeeRate" type="number" step="0.001" min="0" max="1"
+                                                                                               class="form-control form-control-sm" />
+                                                                                    </td>
+                                                                                    <td class="text-muted small">11%</td>
+                                                                                    <td class="text-muted small">editable</td>
+                                                                                    <td class="text-end">
+                                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                                asp-route-settingKey="Payroll.EpfEmployeeRate" class="btn btn-sm btn-primary">
+                                                                                            Save
+                                                                                        </button>
+                                                                                    </td>
+                                                                                </tr>
+
+                                                                                <tr>
+                                                                                    <td>
+                                                                                        <div class="setting-title">
+                                                                                            EPF employer rate below threshold
+                                                                                        </div>
+                                                                                        <div class="setting-code">
+                                                                                            Payroll.EpfEmployerRateBelowThreshold
+                                                                                        </div>
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input asp-for="Input.EpfEmployerRateBelowThreshold" type="number" step="0.001" min="0"
+                                                                                               max="1" class="form-control form-control-sm" />
+                                                                                    </td>
+                                                                                    <td class="text-muted small">13%</td>
+                                                                                    <td class="text-muted small">editable</td>
+                                                                                    <td class="text-end">
+                                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                                asp-route-settingKey="Payroll.EpfEmployerRateBelowThreshold"
+                                                                                                class="btn btn-sm btn-primary">
+                                                                                            Save
+                                                                                        </button>
+                                                                                    </td>
+                                                                                </tr>
+
+                                                                                <tr>
+                                                                                    <td>
+                                                                                        <div class="setting-title">
+                                                                                            EPF employer rate above threshold
+                                                                                        </div>
+                                                                                        <div class="setting-code">
+                                                                                            Payroll.EpfEmployerRateAboveThreshold
+                                                                                        </div>
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input asp-for="Input.EpfEmployerRateAboveThreshold" type="number" step="0.001" min="0"
+                                                                                               max="1" class="form-control form-control-sm" />
+                                                                                    </td>
+                                                                                    <td class="text-muted small">12%</td>
+                                                                                    <td class="text-muted small">editable</td>
+                                                                                    <td class="text-end">
+                                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                                asp-route-settingKey="Payroll.EpfEmployerRateAboveThreshold"
+                                                                                                class="btn btn-sm btn-primary">
+                                                                                            Save
+                                                                                        </button>
+                                                                                    </td>
+                                                                                </tr>
+
+                                                                                <tr>
+                                                                                    <td>
+                                                                                        <div class="setting-title">
+                                                                                            EPF employer rate threshold
+                                                                                        </div>
+                                                                                        <div class="setting-code">
+                                                                                            Payroll.EpfEmployerRateThreshold
+                                                                                        </div>
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input asp-for="Input.EpfEmployerRateThreshold" type="number" step="100" min="0"
+                                                                                               class="form-control form-control-sm" />
+                                                                                    </td>
+                                                                                    <td class="text-muted small">RM5,000</td>
+                                                                                    <td class="text-muted small">editable</td>
+                                                                                    <td class="text-end">
+                                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                                asp-route-settingKey="Payroll.EpfEmployerRateThreshold"
+                                                                                                class="btn btn-sm btn-primary">
+                                                                                            Save
+                                                                                        </button>
+                                                                                    </td>
+                                                                                </tr>
+
+                                                                                <!-- SOCSO -->
+                                                                                <tr class="section-row">
+                                                                                    <td colspan="5">
+                                                                                        <div class="statutory-section-title">
+                                                                                            SOCSO / PERKESO
+                                                                                        </div>
+                                                                                    </td>
+                                                                                </tr>
+
+                                                                                <tr>
+                                                                                    <td>
+                                                                                        <div class="setting-title">
+                                                                                            SOCSO employee rate
+                                                                                        </div>
+                                                                                        <div class="setting-code">
+                                                                                            Payroll.SocsoEmployeeRate
+                                                                                        </div>
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input asp-for="Input.SocsoEmployeeRate" type="number" step="0.0001" min="0" max="1"
+                                                                                               class="form-control form-control-sm" />
+                                                                                    </td>
+                                                                                    <td class="text-muted small">0.5%</td>
+                                                                                    <td class="text-muted small">editable</td>
+                                                                                    <td class="text-end">
+                                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                                asp-route-settingKey="Payroll.SocsoEmployeeRate" class="btn btn-sm btn-primary">
+                                                                                            Save
+                                                                                        </button>
+                                                                                    </td>
+                                                                                </tr>
+
+                                                                                <tr>
+                                                                                    <td>
+                                                                                        <div class="setting-title">
+                                                                                            SOCSO employer rate
+                                                                                        </div>
+                                                                                        <div class="setting-code">
+                                                                                            Payroll.SocsoEmployerRate
+                                                                                        </div>
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input asp-for="Input.SocsoEmployerRate" type="number" step="0.0001" min="0" max="1"
+                                                                                               class="form-control form-control-sm" />
+                                                                                    </td>
+                                                                                    <td class="text-muted small">1.75%</td>
+                                                                                    <td class="text-muted small">editable</td>
+                                                                                    <td class="text-end">
+                                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                                asp-route-settingKey="Payroll.SocsoEmployerRate" class="btn btn-sm btn-primary">
+                                                                                            Save
+                                                                                        </button>
+                                                                                    </td>
+                                                                                </tr>
+
+                                                                                <tr>
+                                                                                    <td>
+                                                                                        <div class="setting-title">
+                                                                                            SOCSO wage ceiling
+                                                                                        </div>
+                                                                                        <div class="setting-code">
+                                                                                            Payroll.SocsoWageCeiling
+                                                                                        </div>
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input asp-for="Input.SocsoWageCeiling" type="number" step="100" min="0"
+                                                                                               class="form-control form-control-sm" />
+                                                                                    </td>
+                                                                                    <td class="text-muted small">RM6,000</td>
+                                                                                    <td class="text-muted small">editable</td>
+                                                                                    <td class="text-end">
+                                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                                asp-route-settingKey="Payroll.SocsoWageCeiling" class="btn btn-sm btn-primary">
+                                                                                            Save
+                                                                                        </button>
+                                                                                    </td>
+                                                                                </tr>
+
+
+                                                                                <!-- EIS -->
+                                                                                <tr class="section-row">
+                                                                                    <td colspan="5">
+                                                                                        <div class="statutory-section-title">
+                                                                                            EIS / SIP
+                                                                                        </div>
+                                                                                    </td>
+                                                                                </tr>
+
+                                                                                <tr>
+                                                                                    <td>
+                                                                                        <div class="setting-title">
+                                                                                            EIS employee rate
+                                                                                        </div>
+                                                                                        <div class="setting-code">
+                                                                                            Payroll.EisEmployeeRate
+                                                                                        </div>
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input asp-for="Input.EisEmployeeRate" type="number" step="0.0001" min="0" max="1"
+                                                                                               class="form-control form-control-sm" />
+                                                                                    </td>
+                                                                                    <td class="text-muted small">0.2%</td>
+                                                                                    <td class="text-muted small">editable</td>
+                                                                                    <td class="text-end">
+                                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                                asp-route-settingKey="Payroll.EisEmployeeRate" class="btn btn-sm btn-primary">
+                                                                                            Save
+                                                                                        </button>
+                                                                                    </td>
+                                                                                </tr>
+
+                                                                                <tr>
+                                                                                    <td>
+                                                                                        <div class="setting-title">
+                                                                                            EIS employer rate
+                                                                                        </div>
+                                                                                        <div class="setting-code">
+                                                                                            Payroll.EisEmployerRate
+                                                                                        </div>
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input asp-for="Input.EisEmployerRate" type="number" step="0.0001" min="0" max="1"
+                                                                                               class="form-control form-control-sm" />
+                                                                                    </td>
+                                                                                    <td class="text-muted small">0.2%</td>
+                                                                                    <td class="text-muted small">editable</td>
+                                                                                    <td class="text-end">
+                                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                                asp-route-settingKey="Payroll.EisEmployerRate" class="btn btn-sm btn-primary">
+                                                                                            Save
+                                                                                        </button>
+                                                                                    </td>
+                                                                                </tr>
+
+                                                                                <tr>
+                                                                                    <td>
+                                                                                        <div class="setting-title">
+                                                                                            EIS wage ceiling
+                                                                                        </div>
+                                                                                        <div class="setting-code">
+                                                                                            Payroll.EisWageCeiling
+                                                                                        </div>
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input asp-for="Input.EisWageCeiling" type="number" step="100" min="0"
+                                                                                               class="form-control form-control-sm" />
+                                                                                    </td>
+                                                                                    <td class="text-muted small">RM6,000</td>
+                                                                                    <td class="text-muted small">editable</td>
+                                                                                    <td class="text-end">
+                                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                                asp-route-settingKey="Payroll.EisWageCeiling" class="btn btn-sm btn-primary">
+                                                                                            Save
+                                                                                        </button>
+                                                                                    </td>
+                                                                                </tr>
+
+
+                                                                                <!-- PCB -->
+                                                                                <tr class="section-row">
+                                                                                    <td colspan="5">
+                                                                                        <div class="statutory-section-title">
+                                                                                            PCB / MTD
+                                                                                        </div>
+                                                                                    </td>
+                                                                                </tr>
+
+                                                                                <tr>
+                                                                                    <td>
+                                                                                        <div class="setting-title">
+                                                                                            PCB individual relief
+                                                                                        </div>
+                                                                                        <div class="setting-desc">
+                                                                                            Default individual relief used by the PCB calculation.
+                                                                                        </div>
+                                                                                        <div class="setting-code">
+                                                                                            Payroll.PcbIndividualRelief
+                                                                                        </div>
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input asp-for="Input.PcbIndividualRelief" type="number" step="100" min="0"
+                                                                                               class="form-control form-control-sm" />
+                                                                                    </td>
+                                                                                    <td class="text-muted small">RM9,000</td>
+                                                                                    <td class="text-muted small">editable</td>
+                                                                                    <td class="text-end">
+                                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                                asp-route-settingKey="Payroll.PcbIndividualRelief" class="btn btn-sm btn-primary">
+                                                                                            Save
+                                                                                        </button>
+                                                                                    </td>
+                                                                                </tr>
+
+                                                                                <tr>
+                                                                                    <td>
+                                                                                        <div class="setting-title">
+                                                                                            PCB EPF relief limit
+                                                                                        </div>
+                                                                                        <div class="setting-code">
+                                                                                            Payroll.PcbEpfReliefLimit
+                                                                                        </div>
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input asp-for="Input.PcbEpfReliefLimit" type="number" step="100" min="0"
+                                                                                               class="form-control form-control-sm" />
+                                                                                    </td>
+                                                                                    <td class="text-muted small">RM4,000</td>
+                                                                                    <td class="text-muted small">editable</td>
+                                                                                    <td class="text-end">
+                                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                                asp-route-settingKey="Payroll.PcbEpfReliefLimit" class="btn btn-sm btn-primary">
+                                                                                            Save
+                                                                                        </button>
+                                                                                    </td>
+                                                                                </tr>
+
+                                                                                <tr>
+                                                                                    <td>
+                                                                                        <div class="setting-title">
+                                                                                            PCB minimum deduction
+                                                                                        </div>
+                                                                                        <div class="setting-code">
+                                                                                            Payroll.PcbMinimumAmount
+                                                                                        </div>
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input asp-for="Input.PcbMinimumAmount" type="number" step="0.01" min="0"
+                                                                                               class="form-control form-control-sm" />
+                                                                                    </td>
+                                                                                    <td class="text-muted small">RM10</td>
+                                                                                    <td class="text-muted small">editable</td>
+                                                                                    <td class="text-end">
+                                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                                asp-route-settingKey="Payroll.PcbMinimumAmount" class="btn btn-sm btn-primary">
+                                                                                            Save
+                                                                                        </button>
+                                                                                    </td>
+                                                                                </tr>
+
+                                                                                <tr>
+                                                                                    <td>
+                                                                                        <div class="setting-title">
+                                                                                            PCB rounding unit
+                                                                                        </div>
+                                                                                        <div class="setting-code">
+                                                                                            Payroll.PcbRoundingUnit
+                                                                                        </div>
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input asp-for="Input.PcbRoundingUnit" type="number" step="0.01" min="0.01"
+                                                                                               class="form-control form-control-sm" />
+                                                                                    </td>
+                                                                                    <td class="text-muted small">RM0.05</td>
+                                                                                    <td class="text-muted small">editable</td>
+                                                                                    <td class="text-end">
+                                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                                asp-route-settingKey="Payroll.PcbRoundingUnit" class="btn btn-sm btn-primary">
+                                                                                            Save
+                                                                                        </button>
+                                                                                    </td>
+                                                                                </tr>
+
+                                                                                <tr>
+                                                                                    <td>
+                                                                                        <div class="setting-title">
+                                                                                            PCB specification version
+                                                                                        </div>
+                                                                                        <div class="setting-desc">
+                                                                                            Identifies the HASiL computerized PCB specification used.
+                                                                                        </div>
+                                                                                        <div class="setting-code">
+                                                                                            Payroll.PcbSpecificationVersion
+                                                                                        </div>
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input asp-for="Input.PcbSpecificationVersion" class="form-control form-control-sm" />
+                                                                                    </td>
+                                                                                    <td class="text-muted small">2026</td>
+                                                                                    <td class="text-muted small">editable</td>
+                                                                                    <td class="text-end">
+                                                                                        <button type="submit" asp-page-handler="Save"
+                                                                                                asp-route-settingKey="Payroll.PcbSpecificationVersion"
+                                                                                                class="btn btn-sm btn-primary">
+                                                                                            Save
+                                                                                        </button>
+                                                                                    </td>
+                                                                                </tr>
+
+                                                                            </tbody>
+                                                                        </table>
+                                                                    </div>
+                                                                </div>
+                                                            </form>
+                                                        </div>
+
+                                                        @section Scripts {
+                                                            <partial name="_ValidationScriptsPartial" />
+                                                        }
