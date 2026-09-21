@@ -21,9 +21,9 @@ public static class NavCatalog
         new("requests", "My Requests", "RQ", "/Requests", ["resident"]),
     ];
 
-  public static readonly KpiNavItem[] KpiSubnav =
-    [
-        new("/Kpi", "Corporate KPI", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
+    public static readonly KpiNavItem[] KpiSubnav =
+      [
+          new("/Kpi", "Corporate KPI", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
         new("/Kpi/Site", "Site Operational KPI", "prefix", ["hr_manager", "building_manager", "staff", "superadmin"]),
         new("/Kpi/Scorecard", "Staff Scorecard", "prefix", ["hr_manager", "building_manager", "staff", "superadmin"]),
         new("/Kpi/Appraisal", "360° Appraisal", "prefix", ["hr_manager", "building_manager", "staff", "superadmin"]),
@@ -33,18 +33,18 @@ public static class NavCatalog
     ];
 
 
-/* test for employee view only
-    public static readonly EmployeeNavItem[] EmployeeSubnav =
-    [
-        new("/Kpi", "Corporate KPI", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
-        new("/Kpi/Site", "Site Operational KPI", "prefix", ["hr_manager", "building_manager", "staff", "superadmin"]),
-        new("/Kpi/Scorecard", "Staff Scorecard", "prefix", ["hr_manager", "building_manager", "staff", "superadmin"]),
-        new("/Kpi/Appraisal", "360° Appraisal", "prefix", ["hr_manager", "building_manager", "staff", "superadmin"]),
-        new("/Kpi/Cycles", "Appraisal Cycles", "prefix", ["hr_manager", "superadmin"]),
-        new("/Kpi/Resignation", "AI Resignation Risk", "prefix", ["hr_manager"]),
-        new("/Kpi/Training", "AI Training Recs", "prefix", ["hr_manager", "building_manager", "superadmin"]),
-    ];
-*/
+    /* test for employee view only
+        public static readonly EmployeeNavItem[] EmployeeSubnav =
+        [
+            new("/Kpi", "Corporate KPI", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
+            new("/Kpi/Site", "Site Operational KPI", "prefix", ["hr_manager", "building_manager", "staff", "superadmin"]),
+            new("/Kpi/Scorecard", "Staff Scorecard", "prefix", ["hr_manager", "building_manager", "staff", "superadmin"]),
+            new("/Kpi/Appraisal", "360° Appraisal", "prefix", ["hr_manager", "building_manager", "staff", "superadmin"]),
+            new("/Kpi/Cycles", "Appraisal Cycles", "prefix", ["hr_manager", "superadmin"]),
+            new("/Kpi/Resignation", "AI Resignation Risk", "prefix", ["hr_manager"]),
+            new("/Kpi/Training", "AI Training Recs", "prefix", ["hr_manager", "building_manager", "superadmin"]),
+        ];
+    */
     public static readonly LearningNavItem[] LearningSubnav =
     [
         new("/Learning/Dashboard", "Learning Dashboard", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
@@ -56,10 +56,11 @@ public static class NavCatalog
     public static readonly PayrollNavItem[] PayrollSubnav =
     [
         new("/HrPayroll/Leave/Leave", "My Leave", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
+        new("/HrPayroll/Leave/LeaveSetup", "LeaveSetup", "exact", ["hr_manager","superadmin"]),
         new("/HrPayroll/Approval/LeaveApprovals", "Leave Approvals", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
         new("/HrPayroll/Payslip/Payslip", "My Payslips", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
         new("/HrPayroll/Payroll/Payroll", "Payroll Run", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
-        new("/HrPayroll/Appraisal/Appraisal", "Appraisal Cycles", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
+        new("/HrPayroll/Payroll/PayrollSetup", "Payroll Setup", "exact", ["hr_manager", "superadmin"])
     ];
 
     public static IEnumerable<NavModule> ForRole(string role) =>

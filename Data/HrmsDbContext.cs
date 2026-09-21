@@ -21,7 +21,7 @@ public class HrmsDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
     public DbSet<Payslip> Payslips => Set<Payslip>();
     public DbSet<PayrollItem> PayrollItems => Set<PayrollItem>();
-    public DbSet<PayrollSettings> PayrollSettings => Set<PayrollSettings>();
+    public DbSet<PayrollSetup> PayrollSetup => Set<PayrollSetup>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<Course> Courses => Set<Course>();
     public DbSet<CourseEnrollment> CourseEnrollments => Set<CourseEnrollment>();
