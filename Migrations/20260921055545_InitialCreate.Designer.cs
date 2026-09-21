@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace HQHRMS.Migrations
 {
     [DbContext(typeof(HrmsDbContext))]
-    [Migration("20260918085618_CreatePayrollSettingsTable")]
-    partial class CreatePayrollSettingsTable
+    [Migration("20260921055545_InitialCreate")]
+    partial class InitialCreate
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1099,6 +1099,42 @@ namespace HQHRMS.Migrations
                     b.Property<Guid?>("CompanyId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<decimal>("EisEmployeeMultiplier")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal>("EisEmployeeRate")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal>("EisEmployerMultiplier")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal>("EisEmployerRate")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal>("EisWageCeiling")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("EpfEmployeeMultiplier")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal>("EpfEmployeeRate")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal>("EpfEmployerMultiplier")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal>("EpfEmployerRateAboveThreshold")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal>("EpfEmployerRateBelowThreshold")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal>("EpfEmployerRateThreshold")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("EpfPercentageCalculationThreshold")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<string>("IncompleteMonthBasis")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -1143,6 +1179,26 @@ namespace HQHRMS.Migrations
                     b.Property<decimal?>("OtRateRestDay")
                         .HasColumnType("decimal(5,2)");
 
+                    b.Property<decimal>("PcbEpfReliefLimit")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("PcbIndividualRelief")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("PcbMinimumAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("PcbMultiplier")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal>("PcbRoundingUnit")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("PcbSpecificationVersion")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<decimal?>("PublicHolidayWorkedDays")
                         .HasColumnType("decimal(5,2)");
 
@@ -1152,6 +1208,21 @@ namespace HQHRMS.Migrations
                     b.Property<decimal?>("RestDayHalfDayFactor")
                         .HasColumnType("decimal(5,2)");
 
+                    b.Property<decimal>("SocsoEmployeeMultiplier")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal>("SocsoEmployeeRate")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal>("SocsoEmployerMultiplier")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal>("SocsoEmployerRate")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal>("SocsoWageCeiling")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<string>("UnpaidLeaveBasis")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -1159,6 +1230,12 @@ namespace HQHRMS.Migrations
 
                     b.Property<int?>("UnpaidLeaveFixedDays")
                         .HasColumnType("int");
+
+                    b.Property<decimal>("WorkingDaysPerMonth")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("WorkingHoursPerDay")
+                        .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id");
 
@@ -1321,6 +1398,130 @@ namespace HQHRMS.Migrations
                     b.HasKey("RoleID");
 
                     b.ToTable("Roles", (string)null);
+                });
+
+            modelBuilder.Entity("HQHRMS.Models.Setup.Company", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Address")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("RegistrationNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Companies");
+                });
+
+            modelBuilder.Entity("HQHRMS.Models.Setup.LeavePolicyRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("AllowHalfDay")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("AllowUnpaidIfExhausted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("AllowedDuringProbation")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal>("AnnualEntitlementDays")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("decimal(5,1)");
+
+                    b.Property<int>("CarryForwardExpiryMonths")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CompanyId1")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("LeaveTypeName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal>("MaxCarryForwardDays")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("decimal(5,1)");
+
+                    b.Property<int>("McRequiredAfterDays")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("RequiresMedicalCertificate")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("CompanyId1");
+
+                    b.ToTable("LeavePolicyRules", (string)null);
+                });
+
+            modelBuilder.Entity("HQHRMS.Models.Setup.PublicHoliday", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ApplicableState")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CompanyId1")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("Date")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsPaid")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsRecurringYearly")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("CompanyId1");
+
+                    b.ToTable("PublicHolidays", (string)null);
                 });
 
             modelBuilder.Entity("HQHRMS.Models.Site", b =>
@@ -1938,6 +2139,36 @@ namespace HQHRMS.Migrations
                     b.Navigation("Quiz");
                 });
 
+            modelBuilder.Entity("HQHRMS.Models.Setup.LeavePolicyRule", b =>
+                {
+                    b.HasOne("HQHRMS.Models.Setup.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HQHRMS.Models.Setup.Company", null)
+                        .WithMany("LeavePolicyRules")
+                        .HasForeignKey("CompanyId1");
+
+                    b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("HQHRMS.Models.Setup.PublicHoliday", b =>
+                {
+                    b.HasOne("HQHRMS.Models.Setup.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HQHRMS.Models.Setup.Company", null)
+                        .WithMany("PublicHolidays")
+                        .HasForeignKey("CompanyId1");
+
+                    b.Navigation("Company");
+                });
+
             modelBuilder.Entity("HQHRMS.Models.SiteKpiSnapshot", b =>
                 {
                     b.HasOne("HQHRMS.Models.Site", "Site")
@@ -2085,6 +2316,13 @@ namespace HQHRMS.Migrations
             modelBuilder.Entity("HQHRMS.Models.QuizQuestion", b =>
                 {
                     b.Navigation("Options");
+                });
+
+            modelBuilder.Entity("HQHRMS.Models.Setup.Company", b =>
+                {
+                    b.Navigation("LeavePolicyRules");
+
+                    b.Navigation("PublicHolidays");
                 });
 
             modelBuilder.Entity("HQHRMS.Models.Site", b =>

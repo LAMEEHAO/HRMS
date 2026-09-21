@@ -62,6 +62,7 @@ public static class NavCatalog
         new("/HrPayroll/Payroll/Payroll", "Payroll Run", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
         new("/HrPayroll/Leave/HolidayCalendar", "Holiday Calendar", "exact", ["hr_manager", "superadmin"]),
         new("/HrPayroll/Leave/LeavePolicy", "Leave Policy", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
+        new("/HrPayroll/Payroll/PayrollSetup", "Payroll Setup", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
 
     ];
 
