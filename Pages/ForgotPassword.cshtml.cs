@@ -1,74 +1,70 @@
 using System.ComponentModel.DataAnnotations;
-using HQHRMS.Data;
-using HQHRMS.Models;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
 
-namespace HQHRMS.Pages;
+namespace HrmsLogin.Pages;
 
 [AllowAnonymous]
-public class ForgotPasswordModel : PageModel
+public sealed class ForgotPasswordModel(
+    HrmsDbContext db,
+    IPasswordHasher<UserAccount> passwordHasher) : PageModel
 {
-    private readonly UserManager<ApplicationUser> _users;
+    [BindProperty, Required(ErrorMessage = "Email address is required."), EmailAddress(ErrorMessage = "Enter a valid email address.")]
+    public string Email { get; set; } = string.Empty;
 
-    public ForgotPasswordModel(UserManager<ApplicationUser> users)
-    {
-        _users = users;
-    }
+    [BindProperty, Required(ErrorMessage = "New password is required."), DataType(DataType.Password)]
+    [RegularExpression(@"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{12,}$",
+        ErrorMessage = "Use at least 12 characters with uppercase, lowercase, number and symbol.")]
+    public string NewPassword { get; set; } = string.Empty;
 
-    [BindProperty, EmailAddress]
-    public string Email { get; set; } = "";
+    [BindProperty, Required(ErrorMessage = "Confirm your new password."), DataType(DataType.Password)]
+    [Compare(nameof(NewPassword), ErrorMessage = "The passwords do not match.")]
+    public string ConfirmNewPassword { get; set; } = string.Empty;
 
-    [BindProperty, DataType(DataType.Password)]
-    public string Password { get; set; } = "";
-
-    [BindProperty, DataType(DataType.Password)]
-    public string ConfirmPassword { get; set; } = "";
-
-    public string? Message { get; set; }
-    public string? Error { get; set; }
+    public bool PasswordUpdated { get; private set; }
+    public string? ErrorMessage { get; private set; }
 
     public void OnGet() { }
 
-    public async Task<IActionResult> OnPostAsync()
+    public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(Email))
+        if (!ModelState.IsValid)
         {
-            Error = "Enter your email address.";
             return Page();
         }
 
-        if (string.IsNullOrWhiteSpace(Password) || Password.Length < 8)
+        var normalizedEmail = Email.Trim().ToUpperInvariant();
+        var user = await db.Users.SingleOrDefaultAsync(
+            x => x.Email.ToUpper() == normalizedEmail,
+            cancellationToken);
+
+        if (user is null || !user.IsActive || user.DeletedAt is not null)
         {
-            Error = "Use a password with at least 8 characters.";
+            ErrorMessage = "Unable to update the password for this account.";
             return Page();
         }
 
-        if (Password != ConfirmPassword)
-        {
-            Error = "The password and confirmation password do not match.";
-            return Page();
-        }
+        var now = DateTimeOffset.UtcNow;
+        user.PasswordHash = passwordHasher.HashPassword(user, NewPassword);
+        user.PasswordChangedAt = now;
+        user.FailedLoginAttempts = 0;
+        user.LockedAt = null;
+        user.LockReasonId = null;
+        user.MustChangePassword = false;
+        user.UpdatedAt = now;
 
-        var user = await _users.FindByEmailAsync(Email.Trim());
-        if (user is null)
-        {
-            Message = "If that email is registered, your password can be reset.";
-            return Page();
-        }
+        await db.SaveChangesAsync(cancellationToken);
 
-        var token = await _users.GeneratePasswordResetTokenAsync(user);
-        var resetResult = await _users.ResetPasswordAsync(user, token, Password);
-
-        if (!resetResult.Succeeded)
-        {
-            Error = string.Join(" ", resetResult.Errors.Select(e => e.Description));
-            return Page();
-        }
-
-        Message = "Your password has been reset successfully. You can sign in with your new password.";
+        PasswordUpdated = true;
+        Email = string.Empty;
+        NewPassword = string.Empty;
+        ConfirmNewPassword = string.Empty;
+        ModelState.Clear();
         return Page();
     }
 }

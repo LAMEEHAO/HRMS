@@ -1,0 +1,460 @@
+using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
+using System.Text.RegularExpressions;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Pages.Dashboard;
+
+[Authorize(Roles = "SYSTEM_DEVELOPER,SUPER_ADMIN,HR_MANAGER")]
+public sealed class CompanyModel(
+    HrmsDbContext db,
+    IRoleDashboardCatalog catalog,
+    IRoleDashboardResolver dashboardResolver,
+    ICompanySchemaService companySchema,
+    IWebHostEnvironment environment) : PageModel
+{
+    private const int PageSize = 10;
+    private const long MaximumLogoBytes = 2 * 1024 * 1024;
+    private static readonly HashSet<string> AllowedLogoExtensions =
+        new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".webp" };
+
+    public RoleDashboardDefinition Definition { get; private set; } = null!;
+    public IReadOnlyList<Company> Companies { get; private set; } = [];
+    public IReadOnlyList<string> CompanyTypes { get; private set; } = [];
+    public Company? SelectedCompany { get; private set; }
+    public string SelectedMode { get; private set; } = string.Empty;
+    public bool CanManage { get; private set; }
+    public bool IsSupportOnly { get; private set; }
+    public int TotalCompanies { get; private set; }
+    public int ActiveCompanies { get; private set; }
+    public int InactiveCompanies { get; private set; }
+    public int FilteredCount { get; private set; }
+    public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)PageSize));
+
+    [BindProperty(SupportsGet = true)]
+    public string? Search { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public string Status { get; set; } = "all";
+
+    [BindProperty(SupportsGet = true)]
+    public string? Type { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public int PageNumber { get; set; } = 1;
+
+    [BindProperty]
+    public CompanyInput Input { get; set; } = new();
+
+    [BindProperty]
+    public IFormFile? LogoFile { get; set; }
+
+    [TempData]
+    public string? SuccessMessage { get; set; }
+
+    [TempData]
+    public string? ErrorMessage { get; set; }
+
+    public async Task<IActionResult> OnGetAsync(
+        string roleDashboard,
+        string? mode,
+        string? id,
+        CancellationToken cancellationToken)
+    {
+        var accessResult = ValidateDashboardAccess(roleDashboard);
+        if (accessResult is not null) return accessResult;
+
+        await companySchema.EnsureReadyAsync(cancellationToken);
+        await LoadListAsync(cancellationToken);
+
+        SelectedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
+        if (SelectedMode == "add")
+        {
+            if (!CanManage) return Forbid();
+            Input = new CompanyInput { IsActive = true, Country = "Malaysia" };
+        }
+        else if (SelectedMode is "edit" or "details")
+        {
+            if (SelectedMode == "edit" && !CanManage) return Forbid();
+            SelectedCompany = await FindCompanyAsync(id, cancellationToken);
+            if (SelectedCompany is null) return NotFound();
+            Input = CompanyInput.From(SelectedCompany);
+        }
+        else
+        {
+            SelectedMode = string.Empty;
+        }
+
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostSaveAsync(string roleDashboard, CancellationToken cancellationToken)
+    {
+        var accessResult = ValidateDashboardAccess(roleDashboard);
+        if (accessResult is not null) return accessResult;
+        if (!CanManage) return Forbid();
+
+        await companySchema.EnsureReadyAsync(cancellationToken);
+        NormalizeInput();
+        ValidateLogo();
+
+        if (await db.Companies.AnyAsync(
+                company => company.DeletedAt == null
+                    && company.CompanyCode == Input.CompanyCode
+                    && company.Id != Input.Id,
+                cancellationToken))
+        {
+            ModelState.AddModelError("Input.CompanyCode", "Company Code already exists.");
+        }
+
+        if (!ModelState.IsValid)
+        {
+            SelectedMode = string.IsNullOrWhiteSpace(Input.Id) ? "add" : "edit";
+            if (!string.IsNullOrWhiteSpace(Input.Id))
+            {
+                SelectedCompany = await FindCompanyAsync(Input.Id, cancellationToken);
+            }
+            await LoadListAsync(cancellationToken);
+            return Page();
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        Company company;
+        var isNew = string.IsNullOrWhiteSpace(Input.Id);
+
+        if (isNew)
+        {
+            var nextId = await db.Database
+                .SqlQueryRaw<long>("SELECT NEXT VALUE FOR dbo.seq_companies AS [Value]")
+                .SingleAsync(cancellationToken);
+
+            company = new Company
+            {
+                Id = $"CO-{nextId}",
+                CreatedAt = now,
+                CreatedBy = userId,
+                DefaultCurrencyCode = "MYR",
+                Timezone = "Asia/Kuala_Lumpur"
+            };
+            db.Companies.Add(company);
+        }
+        else
+        {
+            company = await FindCompanyAsync(Input.Id, cancellationToken) ?? throw new InvalidOperationException("Company no longer exists.");
+            if (!TrySetSubmittedRowVersion(company))
+            {
+                await LoadListAsync(cancellationToken);
+                SelectedMode = "edit";
+                SelectedCompany = company;
+                return Page();
+            }
+        }
+
+        ApplyInput(company);
+        company.UpdatedAt = now;
+        company.UpdatedBy = userId;
+
+        if (LogoFile is not null)
+        {
+            company.LogoUrl = await SaveLogoAsync(company.Id, cancellationToken);
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            ModelState.AddModelError(string.Empty, "This company was updated by another user. Refresh the page and try again.");
+            await LoadListAsync(cancellationToken);
+            SelectedMode = "edit";
+            SelectedCompany = await FindCompanyAsync(company.Id, cancellationToken);
+            return Page();
+        }
+        catch (DbUpdateException exception) when (IsDuplicateCompanyCode(exception))
+        {
+            ModelState.AddModelError("Input.CompanyCode", "Company Code already exists.");
+            await LoadListAsync(cancellationToken);
+            SelectedMode = isNew ? "add" : "edit";
+            SelectedCompany = isNew ? null : company;
+            return Page();
+        }
+
+        SuccessMessage = isNew
+            ? $"{company.CompanyName} was added successfully."
+            : $"{company.CompanyName} was updated successfully.";
+
+        return RedirectToPage("/Dashboard/Company", new { roleDashboard });
+    }
+
+    public async Task<IActionResult> OnPostToggleStatusAsync(
+        string roleDashboard,
+        string companyId,
+        string? rowVersion,
+        CancellationToken cancellationToken)
+    {
+        var accessResult = ValidateDashboardAccess(roleDashboard);
+        if (accessResult is not null) return accessResult;
+        if (!CanManage) return Forbid();
+
+        await companySchema.EnsureReadyAsync(cancellationToken);
+        var company = await FindCompanyAsync(companyId, cancellationToken);
+        if (company is null) return NotFound();
+
+        if (!string.IsNullOrWhiteSpace(rowVersion))
+        {
+            try
+            {
+                db.Entry(company).Property(x => x.RowVersion).OriginalValue = Convert.FromBase64String(rowVersion);
+            }
+            catch (FormatException)
+            {
+                ErrorMessage = "The company record is out of date. Refresh the page and try again.";
+                return RedirectToPage("/Dashboard/Company", new { roleDashboard });
+            }
+        }
+
+        company.IsActive = !company.IsActive;
+        company.UpdatedAt = DateTimeOffset.UtcNow;
+        company.UpdatedBy = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            SuccessMessage = $"{company.CompanyName} is now {(company.IsActive ? "active" : "inactive")}.";
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            ErrorMessage = "The company was changed by another user. Refresh the page and try again.";
+        }
+
+        return RedirectToPage("/Dashboard/Company", new { roleDashboard });
+    }
+
+    private IActionResult? ValidateDashboardAccess(string roleDashboard)
+    {
+        var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+        Definition = catalog.FindByRoleCode(roleCode)!;
+        if (Definition is null) return Forbid();
+
+        if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
+        {
+            return LocalRedirect(dashboardResolver.Resolve(roleCode));
+        }
+
+        CanManage = roleCode is "SUPER_ADMIN" or "HR_MANAGER";
+        IsSupportOnly = roleCode == "SYSTEM_DEVELOPER";
+        return null;
+    }
+
+    private async Task LoadListAsync(CancellationToken cancellationToken)
+    {
+        var allCompanies = db.Companies.AsNoTracking().Where(company => company.DeletedAt == null);
+        TotalCompanies = await allCompanies.CountAsync(cancellationToken);
+        ActiveCompanies = await allCompanies.CountAsync(company => company.IsActive, cancellationToken);
+        InactiveCompanies = TotalCompanies - ActiveCompanies;
+
+        CompanyTypes = await allCompanies
+            .Where(company => company.CompanyType != null && company.CompanyType != "")
+            .Select(company => company.CompanyType!)
+            .Distinct()
+            .OrderBy(value => value)
+            .ToListAsync(cancellationToken);
+
+        var query = allCompanies;
+        var normalizedSearch = Search?.Trim();
+        if (!string.IsNullOrWhiteSpace(normalizedSearch))
+        {
+            var pattern = $"%{normalizedSearch}%";
+            query = query.Where(company =>
+                EF.Functions.Like(company.CompanyCode, pattern)
+                || EF.Functions.Like(company.CompanyName, pattern)
+                || (company.RegistrationNumber != null && EF.Functions.Like(company.RegistrationNumber, pattern))
+                || (company.Email != null && EF.Functions.Like(company.Email, pattern)));
+        }
+
+        if (Status.Equals("active", StringComparison.OrdinalIgnoreCase))
+        {
+            query = query.Where(company => company.IsActive);
+        }
+        else if (Status.Equals("inactive", StringComparison.OrdinalIgnoreCase))
+        {
+            query = query.Where(company => !company.IsActive);
+        }
+        else
+        {
+            Status = "all";
+        }
+
+        if (!string.IsNullOrWhiteSpace(Type))
+        {
+            query = query.Where(company => company.CompanyType == Type);
+        }
+
+        FilteredCount = await query.CountAsync(cancellationToken);
+        PageNumber = Math.Clamp(PageNumber, 1, TotalPages);
+        Companies = await query
+            .OrderBy(company => company.CompanyName)
+            .ThenBy(company => company.CreatedAt)
+            .Skip((PageNumber - 1) * PageSize)
+            .Take(PageSize)
+            .ToListAsync(cancellationToken);
+    }
+
+    private Task<Company?> FindCompanyAsync(string? id, CancellationToken cancellationToken) =>
+        string.IsNullOrWhiteSpace(id)
+            ? Task.FromResult<Company?>(null)
+            : db.Companies.FirstOrDefaultAsync(company => company.Id == id && company.DeletedAt == null, cancellationToken);
+
+    private void NormalizeInput()
+    {
+        Input.CompanyCode = Input.CompanyCode?.Trim().ToUpperInvariant() ?? string.Empty;
+        Input.CompanyName = Input.CompanyName?.Trim() ?? string.Empty;
+        Input.RegistrationNumber = Input.RegistrationNumber?.Trim() ?? string.Empty;
+        Input.CompanyType = Input.CompanyType?.Trim() ?? string.Empty;
+        Input.Address = Input.Address?.Trim() ?? string.Empty;
+        Input.Country = Input.Country?.Trim() ?? string.Empty;
+        Input.State = Input.State?.Trim() ?? string.Empty;
+        Input.Phone = Input.Phone?.Trim() ?? string.Empty;
+        Input.Email = Input.Email?.Trim().ToLowerInvariant() ?? string.Empty;
+        Input.Website = string.IsNullOrWhiteSpace(Input.Website) ? null : Input.Website.Trim();
+    }
+
+    private void ApplyInput(Company company)
+    {
+        company.CompanyCode = Input.CompanyCode;
+        company.CompanyName = Input.CompanyName;
+        company.RegistrationNumber = Input.RegistrationNumber;
+        company.CompanyType = Input.CompanyType;
+        company.Address = Input.Address;
+        company.Country = Input.Country;
+        company.State = Input.State;
+        company.Phone = Input.Phone;
+        company.Email = Input.Email;
+        company.Website = Input.Website;
+        company.IsActive = Input.IsActive;
+    }
+
+    private bool TrySetSubmittedRowVersion(Company company)
+    {
+        if (string.IsNullOrWhiteSpace(Input.RowVersion)) return true;
+
+        try
+        {
+            db.Entry(company).Property(x => x.RowVersion).OriginalValue = Convert.FromBase64String(Input.RowVersion);
+            return true;
+        }
+        catch (FormatException)
+        {
+            ModelState.AddModelError(string.Empty, "The company record is out of date. Refresh the page and try again.");
+            return false;
+        }
+    }
+
+    private void ValidateLogo()
+    {
+        if (LogoFile is null) return;
+        var extension = Path.GetExtension(LogoFile.FileName);
+        if (LogoFile.Length == 0 || LogoFile.Length > MaximumLogoBytes)
+        {
+            ModelState.AddModelError(nameof(LogoFile), "Choose a logo smaller than 2 MB.");
+        }
+        else if (!AllowedLogoExtensions.Contains(extension))
+        {
+            ModelState.AddModelError(nameof(LogoFile), "Logo must be a PNG, JPG, JPEG or WebP image.");
+        }
+    }
+
+    private async Task<string> SaveLogoAsync(string companyId, CancellationToken cancellationToken)
+    {
+        var extension = Path.GetExtension(LogoFile!.FileName).ToLowerInvariant();
+        var safeCompanyId = Regex.Replace(companyId, "[^A-Za-z0-9-]", string.Empty);
+        var fileName = $"{safeCompanyId}-{Guid.NewGuid():N}{extension}";
+        var relativeDirectory = Path.Combine("uploads", "company-logos");
+        var physicalDirectory = Path.Combine(environment.WebRootPath, relativeDirectory);
+        Directory.CreateDirectory(physicalDirectory);
+
+        await using var stream = System.IO.File.Create(Path.Combine(physicalDirectory, fileName));
+        await LogoFile.CopyToAsync(stream, cancellationToken);
+        return $"/uploads/company-logos/{fileName}";
+    }
+
+    private static bool IsDuplicateCompanyCode(DbUpdateException exception) =>
+        exception.InnerException?.Message.Contains("UQ_companies", StringComparison.OrdinalIgnoreCase) == true
+        || exception.InnerException?.Message.Contains("duplicate", StringComparison.OrdinalIgnoreCase) == true;
+
+    public sealed class CompanyInput
+    {
+        public string? Id { get; set; }
+
+        [Required(ErrorMessage = "Company Code is required.")]
+        [StringLength(50)]
+        [RegularExpression("^[A-Za-z0-9][A-Za-z0-9-]*$", ErrorMessage = "Use letters, numbers and hyphens only.")]
+        public string CompanyCode { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Company Name is required.")]
+        [StringLength(200)]
+        public string CompanyName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Registration Number is required.")]
+        [StringLength(100)]
+        public string RegistrationNumber { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Company Type is required.")]
+        [StringLength(100)]
+        public string CompanyType { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Address is required.")]
+        [StringLength(500)]
+        public string Address { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Country is required.")]
+        [StringLength(100)]
+        public string Country { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "State is required.")]
+        [StringLength(100)]
+        public string State { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Phone is required.")]
+        [StringLength(50)]
+        [RegularExpression("^[0-9+().\\s-]{7,50}$", ErrorMessage = "Enter a valid phone number.")]
+        public string Phone { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Email is required.")]
+        [StringLength(320)]
+        [EmailAddress(ErrorMessage = "Enter a valid email address.")]
+        public string Email { get; set; } = string.Empty;
+
+        [StringLength(500)]
+        [Url(ErrorMessage = "Enter a complete website URL, for example https://company.com.")]
+        public string? Website { get; set; }
+
+        public bool IsActive { get; set; } = true;
+        public string? RowVersion { get; set; }
+
+        public static CompanyInput From(Company company) => new()
+        {
+            Id = company.Id,
+            CompanyCode = company.CompanyCode,
+            CompanyName = company.CompanyName,
+            RegistrationNumber = company.RegistrationNumber ?? string.Empty,
+            CompanyType = company.CompanyType ?? string.Empty,
+            Address = company.Address ?? string.Empty,
+            Country = company.Country ?? string.Empty,
+            State = company.State ?? string.Empty,
+            Phone = company.Phone ?? string.Empty,
+            Email = company.Email ?? string.Empty,
+            Website = company.Website,
+            IsActive = company.IsActive,
+            RowVersion = Convert.ToBase64String(company.RowVersion)
+        };
+    }
+}

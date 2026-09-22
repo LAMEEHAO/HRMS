@@ -1,23 +1,2 @@
 @page
-@model IndexModel
-@{
-    ViewData["Title"] = "Dashboard";
-}
-<div>
-    <h1 class="page-title">Welcome back, @Model.DisplayName</h1>
-    <p class="text-muted">Here's what you have access to.</p>
-    @if (Model.DbOk)
-    {
-        <p class="text-sm text-muted" style="margin-top:6px">@Model.DbLabel</p>
-    }
-    <div class="dashboard-grid">
-        @foreach (var m in Model.Modules)
-        {
-            <a class="dashboard-card" href="@m.Href">
-                <div class="dc-icon">@m.Short</div>
-                <div class="dc-label">@m.Label</div>
-                <div class="dc-hint">Open module</div>
-            </a>
-        }
-    </div>
-</div>
+@model HrmsLogin.Pages.IndexModel

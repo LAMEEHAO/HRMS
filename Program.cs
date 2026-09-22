@@ -1,131 +1,119 @@
-using System.Security.Claims;
-using HQHRMS.Data;
-using HQHRMS.Models;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using HrmsLogin.Options;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
-using HQHRMS.Services;
-using QuestPDF.Infrastructure;
-using HQHRMS.Pages.HrPayroll.Payroll.StatutoryPayments;
+
+var seedSystemDeveloper = args.Contains("--seed-system-developer", StringComparer.OrdinalIgnoreCase);
+var seedRoleDemoAccounts = args.Contains("--seed-role-demo-accounts", StringComparer.OrdinalIgnoreCase);
+var standardizeDatabaseIds = args.Contains("--standardize-database-ids", StringComparer.OrdinalIgnoreCase);
+
+if (seedSystemDeveloper || seedRoleDemoAccounts || standardizeDatabaseIds)
+{
+    Console.WriteLine(standardizeDatabaseIds
+        ? "Starting HRMS database ID standardization..."
+        : "Starting HRMS demo account setup...");
+
+    var seedConfiguration = new ConfigurationManager();
+    var seedEnvironment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production";
+    seedConfiguration.SetBasePath(Directory.GetCurrentDirectory());
+    seedConfiguration.AddJsonFile("appsettings.json", optional: false);
+    seedConfiguration.AddJsonFile($"appsettings.{seedEnvironment}.json", optional: true);
+    seedConfiguration.AddEnvironmentVariables();
+
+    var seedConnectionString = seedConfiguration.GetConnectionString("HRMS")
+        ?? throw new InvalidOperationException("Connection string 'HRMS' is not configured.");
+
+    var seedOptions = new DbContextOptionsBuilder<HrmsDbContext>()
+        .UseSqlServer(seedConnectionString, sql => sql.EnableRetryOnFailure(3))
+        .Options;
+    await using var seedDb = new HrmsDbContext(seedOptions);
+    if (standardizeDatabaseIds)
+    {
+        await DatabaseIdStandardizer.StandardizeAsync(seedDb);
+    }
+    else if (seedSystemDeveloper)
+    {
+        IPasswordHasher<UserAccount> seedHasher = new PasswordHasher<UserAccount>();
+        await RoleDemoAccountSeeder.SeedSystemDeveloperAsync(seedDb, seedHasher);
+    }
+    else
+    {
+        IPasswordHasher<UserAccount> seedHasher = new PasswordHasher<UserAccount>();
+        await RoleDemoAccountSeeder.SeedAsync(seedDb, seedHasher);
+    }
+
+    return;
+}
 
 var builder = WebApplication.CreateBuilder(args);
-QuestPDF.Settings.License = LicenseType.Community;
 
-if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")))
-    builder.WebHost.UseUrls("http://0.0.0.0:8080");
+var connectionString = builder.Configuration.GetConnectionString("HRMS")
+    ?? throw new InvalidOperationException("Connection string 'HRMS' is not configured.");
 
 builder.Services.AddDbContext<HrmsDbContext>(options =>
-    options.UseSqlServer(
-        builder.Configuration.GetConnectionString("HRMS"),
-        sql => sql.EnableRetryOnFailure(3)));
+    options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure(3)));
 
-builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
+builder.Services.Configure<AuthenticationOptions>(
+    builder.Configuration.GetSection(AuthenticationOptions.SectionName));
+
+builder.Services.AddDataProtection()
+    .PersistKeysToFileSystem(new DirectoryInfo(
+        Path.Combine(builder.Environment.ContentRootPath, ".data-protection")));
+
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
     {
-        options.Password.RequiredLength = 8;
-        options.Password.RequireDigit = true;
-        options.Password.RequireNonAlphanumeric = true;
-        options.Password.RequireUppercase = true;
-        options.Password.RequireLowercase = true;
-        options.SignIn.RequireConfirmedAccount = false;
-        options.User.RequireUniqueEmail = true;
-    })
-    .AddEntityFrameworkStores<HrmsDbContext>()
-    .AddDefaultTokenProviders();
+        options.LoginPath = "/Login";
+        options.AccessDeniedPath = "/Login";
+        options.Cookie.Name = "HRMS.Auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true;
+    });
 
-builder.Services.ConfigureApplicationCookie(options =>
-{
-    options.LoginPath = "/Login";
-    options.LogoutPath = "/Logout";
-    options.AccessDeniedPath = "/Login";
-    options.SlidingExpiration = true;
-    options.ExpireTimeSpan = TimeSpan.FromDays(14);
-    options.Cookie.Name = "HQHRMS.Auth";
-});
-
+builder.Services.AddAuthorization();
 builder.Services.AddRazorPages(options =>
 {
-    options.Conventions.AuthorizeFolder("/");
     options.Conventions.AllowAnonymousToPage("/Login");
-    options.Conventions.AllowAnonymousToPage("/Error");
-});
-
-builder.Services.AddAntiforgery(options =>
-{
-    options.SuppressXFrameOptionsHeader = true;
+    options.Conventions.AllowAnonymousToPage("/ForgotPassword");
+    options.Conventions.AllowAnonymousToPage("/ResetPassword");
+    options.Conventions.AuthorizeFolder("/Dashboard");
 });
 
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddScoped<CertificateService>();
-builder.Services.AddScoped<EpfCalculator>();
-builder.Services.AddScoped<SocsoCalculator>();
-builder.Services.AddScoped<EisCalculator>();
-builder.Services.AddScoped<PcbCalculator>();
-builder.Services.AddAuthorization(options =>
-{
-    options.AddPolicy("CourseManagementAccess", policy =>
-        policy.RequireRole("hr_manager", "superadmin"));
-    options.AddPolicy("HrPayrollAccess", policy =>
-        policy.RequireRole("hr_manager", "building_manager", "staff", "superadmin"));
-});
-
-builder.Services.AddRazorPages(options =>
-{
-    options.Conventions.AuthorizeFolder("/Learning/Courses", "CourseManagementAccess");
-    options.Conventions.AuthorizeFolder("/HrPayroll", "HrPayrollAccess");
-});
+builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();
+builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
+builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
+builder.Services.AddScoped<IHrmsEmailSender, NotConfiguredEmailSender>();
+builder.Services.AddScoped<ISystemThemeService, SystemThemeService>();
+builder.Services.AddScoped<ICompanySchemaService, CompanySchemaService>();
+builder.Services.AddSingleton<IRoleDashboardCatalog, RoleDashboardCatalog>();
+builder.Services.AddSingleton<IRoleDashboardResolver, RoleDashboardResolver>();
 
 var app = builder.Build();
-
-// The database is administered externally.  In particular, do not create demo
-// identities, insert sample records, or alter business data when the app starts.
-// The existing schema remains available through HrmsDbContext.
 
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error");
+    app.UseHsts();
 }
 
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+});
+app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
-app.Use(async (ctx, next) =>
-{
-    ctx.Response.Headers["Content-Security-Policy"] = "frame-ancestors *";
-    await next();
-});
 app.UseAuthentication();
 app.UseAuthorization();
-
-app.Use(async (ctx, next) =>
-{
-    if (ctx.User.Identity?.IsAuthenticated == true)
-    {
-        var role = ctx.User.FindFirstValue(ClaimTypes.Role) ?? "";
-        var path = ctx.Request.Path.Value ?? "/";
-        if (!HQHRMS.Services.NavCatalog.CanAccess(role, path)
-            && !path.StartsWith("/Logout", StringComparison.OrdinalIgnoreCase)
-            && !path.StartsWith("/css", StringComparison.OrdinalIgnoreCase)
-            && !path.StartsWith("/js", StringComparison.OrdinalIgnoreCase)
-            && !path.StartsWith("/lib", StringComparison.OrdinalIgnoreCase))
-        {
-            ctx.Response.Redirect("/");
-            return;
-        }
-    }
-    await next();
-});
-
 app.MapRazorPages();
-app.MapGet("/healthz", async (HrmsDbContext db) =>
-{
-    try
-    {
-        var ok = await db.Database.CanConnectAsync();
-        var name = db.Database.GetDbConnection().Database;
-        return Results.Json(new { ok, database = name, server = "ORIGINAL-235-77\\SQL19" });
-    }
-    catch (Exception ex)
-    {
-        return Results.Json(new { ok = false, error = ex.Message });
-    }
-}).AllowAnonymous();
 
 app.Run();

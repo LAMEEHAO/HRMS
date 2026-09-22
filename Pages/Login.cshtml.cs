@@ -1,86 +1,125 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
-using HQHRMS.Data;
-using HQHRMS.Models;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
-namespace HQHRMS.Pages;
+namespace HrmsLogin.Pages;
 
 [AllowAnonymous]
-public class LoginModel : PageModel
+public sealed class LoginModel(
+    Services.IAuthenticationService authenticationService,
+    IRoleDashboardResolver dashboardResolver) : PageModel
 {
-    private readonly SignInManager<ApplicationUser> _signIn;
-    private readonly UserManager<ApplicationUser> _users;
+    [BindProperty, Required(ErrorMessage = "Email address is required."), EmailAddress(ErrorMessage = "Enter a valid email address.")]
+    public string Email { get; set; } = string.Empty;
 
-    public LoginModel(SignInManager<ApplicationUser> signIn, UserManager<ApplicationUser> users)
-    {
-        _signIn = signIn;
-        _users = users;
-    }
+    [BindProperty, Required(ErrorMessage = "Password is required."), DataType(DataType.Password)]
+    public string Password { get; set; } = string.Empty;
 
-    public record RoleCard(string Id, string Label);
+    [BindProperty(SupportsGet = true)]
+    public string? ReturnUrl { get; set; }
 
-    public IReadOnlyList<RoleCard> Roles { get; } =
-    [
-        new("superadmin", "Super Admin"),
-        new("hr_manager", "HR Manager"),
-        new("building_manager", "Building Manager"),
-        new("staff", "Staff / Technician"),
-        new("candidate", "Candidate"),
-        new("resident", "Resident"),
-    ];
-
-    [BindProperty] public string Role { get; set; } = "";
-    [BindProperty, EmailAddress] public string Email { get; set; } = "";
-    [BindProperty, DataType(DataType.Password)] public string Password { get; set; } = "";
-    [BindProperty] public bool RememberMe { get; set; } = true;
-    public string? Error { get; set; }
+    public string? ErrorMessage { get; private set; }
+    public bool SignInSucceeded { get; private set; }
+    public string? RedirectUrl { get; private set; }
 
     public IActionResult OnGet()
     {
-        if (User.Identity?.IsAuthenticated == true) return RedirectToPage("/Index");
+        if (User.Identity?.IsAuthenticated == true)
+        {
+            return RedirectToPage("/Dashboard/Index");
+        }
+
         return Page();
     }
 
-    public async Task<IActionResult> OnPostAsync()
+    public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(Role))
+        if (!ModelState.IsValid)
         {
-            Error = "Select your role to continue.";
-            return Page();
-        }
-        if (string.IsNullOrWhiteSpace(Email))
-        {
-            Error = "Enter your email address.";
+            if (WantsJsonResponse())
+            {
+                return new JsonResult(new
+                {
+                    succeeded = false,
+                    message = "Enter a valid email address and password."
+                }) { StatusCode = StatusCodes.Status400BadRequest };
+            }
+
             return Page();
         }
 
-        var user = await _users.FindByEmailAsync(Email.Trim());
-        if (user is null || !user.IsActive)
+        var result = await authenticationService.AuthenticateAsync(
+            Email,
+            Password,
+            HttpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
+
+        if (!result.Succeeded || result.User is null)
         {
-            Error = "This account is inactive or the sign-in details are incorrect.";
+            ErrorMessage = "Invalid email address or password.";
+            if (WantsJsonResponse())
+            {
+                return new JsonResult(new
+                {
+                    succeeded = false,
+                    message = ErrorMessage
+                }) { StatusCode = StatusCodes.Status401Unauthorized };
+            }
+
             return Page();
         }
 
-        var passwordOk = await _users.CheckPasswordAsync(user, Password);
-        var inRole = await _users.IsInRoleAsync(user, Role);
-        if (!passwordOk || !inRole)
+        var claims = new List<Claim>
         {
-            Error = "This account isn't assigned to the selected role, or the password is incorrect.";
-            return Page();
-        }
-
-        var extra = new List<Claim>
-        {
-            new("FullName", user.FullName),
-            new("Initials", user.Initials),
-            new(ClaimTypes.Role, Role),
+            new(ClaimTypes.NameIdentifier, result.User.Id),
+            new(ClaimTypes.Name, result.User.Email),
+            new(ClaimTypes.Email, result.User.Email),
+            new(ClaimTypes.Role, result.RoleCode),
+            new("role_name", result.RoleName)
         };
-        await _signIn.SignInWithClaimsAsync(user, RememberMe, extra);
-        TempData["Toast"] = $"Signed in as {Services.NavCatalog.RoleLabel(Role)}";
-        return RedirectToPage("/Index");
+
+        if (!string.IsNullOrWhiteSpace(result.User.EmployeeId))
+        {
+            claims.Add(new Claim("employee_id", result.User.EmployeeId));
+        }
+
+        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+        await HttpContext.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            new ClaimsPrincipal(identity),
+            new AuthenticationProperties
+            {
+                IsPersistent = false,
+                AllowRefresh = true,
+                IssuedUtc = DateTimeOffset.UtcNow
+            });
+
+        RedirectUrl = !string.IsNullOrWhiteSpace(ReturnUrl) && Url.IsLocalUrl(ReturnUrl)
+            ? ReturnUrl
+            : dashboardResolver.Resolve(result.RoleCode);
+        SignInSucceeded = true;
+
+        if (WantsJsonResponse())
+        {
+            return new JsonResult(new
+            {
+                succeeded = true,
+                redirectUrl = RedirectUrl
+            });
+        }
+
+        // Render once so the final checkpoint can show a short success effect.
+        // This remains as the non-JavaScript fallback. The normal browser flow
+        // uses fetch so the success animation begins without a page refresh.
+        return Page();
     }
+
+    private bool WantsJsonResponse() =>
+        Request.Headers.Accept.Any(value =>
+            value?.Contains("application/json", StringComparison.OrdinalIgnoreCase) == true);
 }

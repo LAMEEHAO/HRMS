@@ -1,5 +1,0 @@
-@model HQHRMS.Pages.Kpi.AppraisalModel
-@if (Model.CanSubmitReview("Peer"))
-{
-  <section class="card reviewer-card"><div class="card-head"><div><h3>Peer review</h3><span class="card-sub">Your submitted score contributes to the peer-feedback average.</span></div></div><form method="post" asp-page-handler="Peer" class="card-body reviewer-form"><input type="hidden" name="id" value="@Model.AppraisalId" /><div class="reviewer-grid"><div class="field"><label asp-for="Review.Score">Score / 100</label><input class="input" asp-for="Review.Score" type="number" min="0" max="100" step="0.1" /></div><div class="field"><label asp-for="Review.Comments">Comments</label><input class="input" asp-for="Review.Comments" maxlength="2000" /></div></div><button type="submit" class="btn-primary">Submit peer review</button></form></section>
-}

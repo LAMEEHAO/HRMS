@@ -1,21 +1,19 @@
-using HQHRMS.Models;
-using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
-namespace HQHRMS.Pages;
+namespace HrmsLogin.Pages;
 
-public class LogoutModel : PageModel
+[Authorize]
+public sealed class LogoutModel : PageModel
 {
-    private readonly SignInManager<ApplicationUser> _signIn;
-    public LogoutModel(SignInManager<ApplicationUser> signIn) => _signIn = signIn;
+    public IActionResult OnGet() => RedirectToPage("/Dashboard/Index");
 
     public async Task<IActionResult> OnPostAsync()
     {
-        await _signIn.SignOutAsync();
-        TempData["Toast"] = "Signed out";
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return RedirectToPage("/Login");
     }
-
-    public IActionResult OnGet() => RedirectToPage("/Index");
 }

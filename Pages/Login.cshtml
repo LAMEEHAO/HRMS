@@ -3,78 +3,162 @@
 @{
     ViewData["Title"] = "Sign in";
 }
-<div class="login-page">
-  <div class="login-wrap">
-    <div class="login-hero">
-      <div class="lh-brand">
-        <div class="logo">HQ</div>
-        <div>
-          <div class="lh-name">HQ HRMS Suite</div>
-          <div class="lh-tag">by Original Intelligence · iRuma Solutions</div>
+
+<main class="auth-page">
+    <section class="auth-card" aria-labelledby="login-title">
+        <aside class="brand-panel" aria-label="HQ HRMS introduction">
+            <a class="brand" href="/" aria-label="HQ HRMS home">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 42 42" role="img">
+                        <path d="M21 4.5 25.4 8l5.6-.3 1.8 5.3 4.7 3-.9 5.5 2.5 5-4 3.9-.5 5.6-5.5.9-3.4 4.4-5.2-2-5.2 2-3.4-4.4-5.5-.9-.5-5.6-4-3.9 2.5-5-.9-5.5 4.7-3L11 7.7l5.6.3L21 4.5Z" fill="currentColor"/>
+                        <circle cx="21" cy="22" r="7" fill="var(--brand-mark-accent)"/>
+                    </svg>
+                </span>
+                <span>HQ HRMS</span>
+            </a>
+
+            <div class="rocket-art" aria-hidden="true">
+                <svg viewBox="0 0 460 360">
+                    <defs>
+                        <linearGradient id="rocketBody" x1="0" y1="1" x2="1" y2="0">
+                            <stop offset="0" stop-color="var(--rocket-start)" />
+                            <stop offset="1" stop-color="var(--rocket-end)" />
+                        </linearGradient>
+                        <linearGradient id="smoke" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0" stop-color="var(--smoke-start)" />
+                            <stop offset="1" stop-color="var(--smoke-end)" />
+                        </linearGradient>
+                    </defs>
+                    <ellipse cx="230" cy="321" rx="184" ry="13" fill="var(--rocket-platform)" opacity=".82"/>
+                    <g transform="translate(215 139) rotate(37)">
+                        <path d="M0-110C52-72 57-2 10 64L0 77l-10-13C-57-2-52-72 0-110Z" fill="url(#rocketBody)"/>
+                        <path d="M-17 38-49 70l31 3 13-24Z" fill="var(--rocket-fin)"/>
+                        <path d="M17 38 49 70l-31 3L5 49Z" fill="var(--rocket-fin)"/>
+                        <circle cx="0" cy="-46" r="24" fill="#eef4ff" opacity=".93"/>
+                        <circle cx="0" cy="-46" r="17" fill="var(--rocket-window)"/>
+                        <path d="M-9 76-1 112 9 76Z" fill="var(--rocket-flame)"/>
+                    </g>
+                    <path d="M195 225c-25 13-26 38-17 54-27-7-50 10-52 36h213c-2-31-32-50-61-36-7-34-51-42-72-17 2-15-2-29-11-37Z" fill="url(#smoke)"/>
+                    <path d="M207 218c-17 8-21 30-12 44M231 222c-10 15-7 33 5 43M253 225c2 17 12 29 25 36" fill="none" stroke="var(--smoke-stroke)" stroke-width="13" stroke-linecap="round"/>
+                </svg>
+            </div>
+
+            <div class="brand-carousel" data-brand-carousel aria-roledescription="carousel" aria-label="HQ HRMS highlights">
+                <div class="carousel-slides">
+                    <section class="brand-slide is-current" data-carousel-slide aria-hidden="false">
+                        <div class="brand-copy">
+                            <h2>Your people. Your<br />team. Your way.</h2>
+                            <p>Manage your people and streamline workflows to help every team succeed.</p>
+                        </div>
+                        <div class="brand-quote">
+                            <strong>Power Up Your Day</strong>
+                            <p>Secure access to the tools, insights and workflows that move your organisation forward.</p>
+                        </div>
+                    </section>
+
+                    <section class="brand-slide" data-carousel-slide aria-hidden="true">
+                        <div class="brand-copy">
+                            <h2>Smarter HR.<br />Stronger teams.</h2>
+                            <p>Bring employee management, performance and daily HR tasks together in one connected workspace.</p>
+                        </div>
+                        <div class="brand-quote">
+                            <strong>Work Smarter Together</strong>
+                            <p>Simplify everyday processes and give your team the tools they need to stay productive.</p>
+                        </div>
+                    </section>
+
+                    <section class="brand-slide" data-carousel-slide aria-hidden="true">
+                        <div class="brand-copy">
+                            <h2>Grow people.<br />Grow performance.</h2>
+                            <p>Support your employees with better insights, clearer goals and organised HR workflows.</p>
+                        </div>
+                        <div class="brand-quote">
+                            <strong>Build Better Teams</strong>
+                            <p>Track progress, manage performance and help every employee move forward.</p>
+                        </div>
+                    </section>
+                </div>
+
+                <div class="carousel-dots" role="tablist" aria-label="Choose a highlight">
+                    <button class="current" type="button" role="tab" aria-label="Show slide 1" aria-selected="true" data-carousel-dot="0"></button>
+                    <button type="button" role="tab" aria-label="Show slide 2" aria-selected="false" data-carousel-dot="1"></button>
+                    <button type="button" role="tab" aria-label="Show slide 3" aria-selected="false" data-carousel-dot="2"></button>
+                </div>
+                <span class="sr-only" aria-live="polite" data-carousel-status>Slide 1 of 3</span>
+            </div>
+        </aside>
+
+        <div class="form-panel">
+            <div class="form-shell">
+                <header class="form-heading">
+                    <h1 id="login-title">Let’s get started!</h1>
+                    <p>Sign in with your HRMS account to continue to your workspace.</p>
+                </header>
+
+                <div class="progress-track" data-login-progress data-step="@(Model.SignInSucceeded ? 3 : 1)" aria-label="Login completion: step @(Model.SignInSucceeded ? 3 : 1) of 3">
+                    <span class="progress-active-marker" aria-hidden="true"><i></i></span>
+                    <span class="progress-node" data-progress-node="1"><i></i></span>
+                    <span class="progress-line" data-progress-line="2"></span>
+                    <span class="progress-node" data-progress-node="2"><i></i></span>
+                    <span class="progress-line" data-progress-line="3"></span>
+                    <span class="progress-node" data-progress-node="3"><i></i></span>
+                </div>
+
+                @if (Model.SignInSucceeded && !string.IsNullOrWhiteSpace(Model.RedirectUrl))
+                {
+                    <div class="login-success-state sr-only" role="status" data-login-success data-redirect-url="@Model.RedirectUrl">
+                        Sign in successful. Opening your dashboard.
+                        <noscript><a href="@Model.RedirectUrl">Continue to Dashboard</a></noscript>
+                    </div>
+                }
+
+                @if (TempData["StatusMessage"] is string statusMessage)
+                {
+                    <div class="alert alert-success" role="status">@statusMessage</div>
+                }
+
+                <form method="post" class="auth-form" novalidate data-login-form>
+                    <input asp-for="ReturnUrl" type="hidden" />
+
+                    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+                    {
+                        <div class="alert alert-error" role="alert">@Model.ErrorMessage</div>
+                    }
+
+                    <div class="field-group">
+                        <label asp-for="Email">Email Address</label>
+                        <input asp-for="Email" class="form-input" type="email" autocomplete="username" placeholder="name@company.com" data-email-input aria-describedby="email-error" />
+                        <span asp-validation-for="Email" class="field-error" id="email-error"></span>
+                    </div>
+
+                    <div class="field-group">
+                        <div class="label-row">
+                            <label asp-for="Password">Password</label>
+                            <a asp-page="/ForgotPassword">Forgot Password?</a>
+                        </div>
+                        <div class="password-field">
+                            <input asp-for="Password" class="form-input" type="password" autocomplete="current-password" placeholder="Enter your password" data-password-input aria-describedby="password-error" />
+                            <button type="button" class="password-toggle" data-password-toggle aria-label="Show password" aria-pressed="false">
+                                <svg class="icon-eye-off" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.4 5.2A10.7 10.7 0 0 1 12 4.9c6 0 9.5 7.1 9.5 7.1a15.8 15.8 0 0 1-2.1 3.2M6.2 6.2C3.8 8 2.5 12 2.5 12S6 19.1 12 19.1c1.5 0 2.9-.4 4.1-1" />
+                                </svg>
+                                <svg class="icon-eye" viewBox="0 0 24 24" aria-hidden="true" hidden>
+                                    <path d="M2.5 12S6 4.9 12 4.9 21.5 12 21.5 12 18 19.1 12 19.1 2.5 12 2.5 12Z" />
+                                    <circle cx="12" cy="12" r="3" />
+                                </svg>
+                            </button>
+                        </div>
+                        <span asp-validation-for="Password" class="field-error" id="password-error"></span>
+                    </div>
+
+                    <button class="submit-button" type="submit" data-sign-in-button>Sign In</button>
+                </form>
+
+                <p class="security-note">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.7 2.8 8.7 7 10 4.2-1.3 7-5.3 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>
+                    Protected by secure, encrypted authentication
+                </p>
+            </div>
         </div>
-      </div>
-      <h1>One platform for people,<br />performance & property operations.</h1>
-      <p class="lh-sub">AI Recruitment · KPI & Appraisal · Learning (LMS) · Task & Smart Maintenance — purpose-built for Malaysian property management.</p>
-      <div class="lh-pills">
-        <span class="pill">AI screening & scoring</span>
-        <span class="pill">Patrol & SLA tracking</span>
-        <span class="pill">360° appraisals</span>
-        <span class="pill">SOP certification</span>
-      </div>
-    </div>
-    <div class="login-form">
-      <h2>Sign in</h2>
-      <p class="text-muted">Sign in with an account created in your HRMS database.</p>
-      <form method="post">
-        <div class="field">
-          <label>Role</label>
-          <select asp-for="Role" class="select">
-            <option value="">Select your role</option>
-            @foreach (var r in Model.Roles)
-            {
-                <option value="@r.Id">@r.Label</option>
-            }
-          </select>
-          @if (string.IsNullOrEmpty(Model.Role) && !string.IsNullOrEmpty(Model.Error))
-          {
-              <span class="field-error">@Model.Error</span>
-          }
-        </div>
-        <div class="field">
-          <label asp-for="Email">Email</label>
-          <input asp-for="Email" class="input" autocomplete="username" placeholder="you@company.com" />
-        </div>
-        <div class="field">
-          <label asp-for="Password">Password</label>
-          <div class="password-wrapper">
-            <input asp-for="Password" class="input" autocomplete="current-password" placeholder="••••••••" />
-            <button type="button" class="password-toggle-btn" data-toggle-password aria-label="Show password" aria-pressed="false">
-              <svg class="eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden>
-                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/>
-                <circle cx="12" cy="12" r="3"/>
-              </svg>
-              <svg class="eye-slash" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M2 12s3.5-7 10-7c2.1 0 3.9.5 5.4 1.2"/>
-                <path d="M22 12s-3.5 7-10 7c-2.1 0-3.9-.5-5.4-1.2"/>
-                <circle cx="12" cy="12" r="3"/>
-                <path d="M4 4l16 16"/>
-              </svg>
-            </button>
-          </div>
-        </div>
-        @if (!string.IsNullOrEmpty(Model.Role) && !string.IsNullOrEmpty(Model.Error))
-        {
-            <span class="field-error">@Model.Error</span>
-        }
-        <div class="field-row">
-          <label class="checkbox">
-            <input asp-for="RememberMe" />
-            <span>Remember me</span>
-          </label>
-          <a class="link-muted" asp-page="/ForgotPassword">Forgot password?</a>
-        </div>
-        <button type="submit" class="btn primary block lg">Sign in</button>
-      </form>
-    </div>
-  </div>
-</div>
+    </section>
+</main>
