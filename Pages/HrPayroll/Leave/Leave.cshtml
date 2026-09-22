@@ -259,18 +259,12 @@
                             Leave Type
                         </label>
                         <select asp-for="LeaveType">
-                            <option value="Annual Leave">
-                                Annual Leave
-                            </option>
-                            <option value="Medical Leave">
-                                Medical Leave
-                            </option>
-                            <option value="Emergency Leave">
-                                Emergency Leave
-                            </option>
-                            <option value="Unpaid Leave">
-                                Unpaid Leave
-                            </option>
+                            @foreach (var leave in Model.LeaveTypes)
+                            {
+                                <option value="@leave.Name">
+                                    @leave.Name Leave
+                                </option>
+                            }
                         </select>
                     </div>
 
@@ -340,7 +334,8 @@
                 <!-- Balance Message -->
                 <div class="balance-message">
                     <span class="calendar-icon">▣</span>
-                    <strong>Balance check:</strong> Please ensure you have sufficient remaining leave balance before submitting.
+                    <strong>Balance check:</strong> Please ensure you have sufficient remaining leave balance before
+                    submitting.
                 </div>
             </div>
 
@@ -453,11 +448,11 @@
 
             /* Automatically open popup on page reload if form submission failed */
             @if (!ViewData.ModelState.IsValid || TempData["ErrorMessage"] != null)
-            {
-                <text>
-                openLeavePopup();
-                </text>
+                {
+                    <text>
+                            openLeavePopup();
+                    </text>
             }
-        });
+            });
     </script>
 }

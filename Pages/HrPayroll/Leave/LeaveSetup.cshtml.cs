@@ -20,7 +20,7 @@ public class LeaveSetupModel : PageModel
 
     [TempData]
     public string Message { get; set; }
-    
+
     [TempData]
     public bool IsSuccess { get; set; }
 
@@ -58,7 +58,7 @@ public class LeaveSetupModel : PageModel
                 MaxCarryForwardDays = Input.CarryForwardAllowed ? Input.MaxCarryForwardDays : 0,
                 IsActive = Input.IsActive
             };
-            
+
             _context.LeaveTypes.Add(newLeave);
             Message = "Leave type created successfully.";
         }
@@ -80,32 +80,34 @@ public class LeaveSetupModel : PageModel
 
         IsSuccess = true;
         await _context.SaveChangesAsync();
-        
+
         return RedirectToPage(); // Refresh the page safely
     }
 
-    // HANDLES DELETE
+    // HANDLES DELETE / DEACTIVATE
     public async Task<IActionResult> OnPostDeleteAsync(int id)
     {
-        var leaveType = await _context.LeaveTypes.FindAsync(id);
-        
-        if (leaveType != null)
-        {
-            _context.LeaveTypes.Remove(leaveType);
-            await _context.SaveChangesAsync();
-            
-            IsSuccess = true;
-            Message = "Leave type deleted successfully.";
-        }
-        else
+        var leaveType = await _context.LeaveTypes
+            .FirstOrDefaultAsync(x => x.LeaveTypeID == id);
+
+        if (leaveType == null)
         {
             IsSuccess = false;
             Message = "Leave type not found.";
+            return RedirectToPage();
         }
+
+        // Do not physically delete it because existing
+        // LeaveApplications may already reference this LeaveType.
+        leaveType.IsActive = false;
+
+        await _context.SaveChangesAsync();
+
+        IsSuccess = true;
+        Message = $"Leave type '{leaveType.Name}' has been deactivated.";
 
         return RedirectToPage();
     }
-
     public class LeaveTypeInputModel
     {
         public int LeaveTypeID { get; set; } // 0 means new
