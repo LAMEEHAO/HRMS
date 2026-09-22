@@ -1,1129 +1,247 @@
 @page
-
-@model HQHRMS.Pages.HrPayroll.Payroll.PayrollModel
-
+@model HQHRMS.Pages.HrPayroll.Payroll.PayrollRunModel
 @{
-Layout = "_Layout";
-
-ViewData["Title"] = "Payroll Run";
-
-// =========================================================
-// SAFE DEPARTMENT CHART CALCULATION
-// =========================================================
-
-decimal maxDepartmentCost = Model.DepartmentCosts.Any()
-    ? Model.DepartmentCosts.Max(x => x.AmountInThousands)
-    : 0m;
-
+    ViewData["Title"] = "Payroll Run Control Panel";
+    var currentStatus = Model.CurrentBatch?.Status ?? "";
+    var currentStepIdx = PayrollRunModel.Stages.IndexOf(currentStatus);
 }
 
-<div class="payroll-page">
+<style>
+    /* Status Stepper UI Styles */
+    .payroll-stepper {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin: 24px 0 32px 0;
+        position: relative;
+    }
+    .payroll-stepper::before {
+        content: '';
+        position: absolute;
+        top: 18px;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: #e2e8f0;
+        z-index: 1;
+    }
+    .step-item {
+        position: relative;
+        z-index: 2;
+        background: white;
+        padding: 0 8px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+    .step-circle {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: #f1f5f9;
+        border: 2px solid #cbd5e1;
+        color: #64748b;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: bold;
+        font-size: 14px;
+    }
+    .step-item.active .step-circle {
+        background: #2563eb;
+        border-color: #2563eb;
+        color: white;
+    }
+    .step-item.completed .step-circle {
+        background: #16a34a;
+        border-color: #16a34a;
+        color: white;
+    }
+    .step-label {
+        font-size: 12px;
+        margin-top: 6px;
+        font-weight: 600;
+        color: #64748b;
+    }
+    .step-item.active .step-label { color: #1e293b; font-weight: 700; }
+    .step-item.completed .step-label { color: #16a34a; }
+</style>
 
-@if (TempData["Success"] != null)
+<div style="display:flex; justify-content:space-between; align-items:center;">
+    <h2>Payroll Run: @(Model.CurrentBatch?.Period ?? DateTime.Now.ToString("Y"))</h2>
+    @if (Model.CurrentBatch == null || Model.CurrentBatch.Status == "Paid")
+    {
+        <form method="post" asp-page-handler="CalculateBatch">
+            <button type="submit" style="background:#2563eb; color:white; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer;">
+                + Start New Payroll Run
+            </button>
+        </form>
+    }
+</div>
+
+@if (Model.CurrentBatch != null)
 {
-    <div class="payroll-message payroll-message-success">
-        ✓ @TempData["Success"]
-    </div>
-}
-
-@if (TempData["Error"] != null)
-{
-    <div class="payroll-message payroll-message-error">
-        ⚠ @TempData["Error"]
-    </div>
-}
-
-
-<!-- ==================================
-     HEADER
-     ================================== -->
-
-<div class="page-header">
-
-    <div>
-
-        <h1 class="page-title">
-            Payroll Run — @Model.PayrollMonth
-        </h1>
-
-        <div class="page-subtitle">
-            @Model.EmployeeCount employees · pay date @Model.PayDate
-        </div>
-
-    </div>
-
-
-    @if (Model.Payroll?.Status == "Rejected")
-    {
-        <form method="post" asp-page-handler="ReturnToDraft">
-
-            <input type="hidden"
-                   name="id"
-                   value="@Model.Payroll?.PayrollRunID" />
-
-            <button type="submit" class="approve-button">
-                Return to Draft
-            </button>
-
-        </form>
-    }
-
-
-    <button type="button"
-            class="settings-button"
-            onclick="openSettingsPopup()">
-
-        <svg width="19"
-             height="19"
-             viewBox="0 0 24 24"
-             fill="none"
-             stroke="currentColor"
-             stroke-width="2">
-
-            <circle cx="12"
-                    cy="12"
-                    r="3">
-            </circle>
-
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06-1.42 1.42-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V20h-2v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1 1.51l-.06.06-1.42-1.42.06-.06A1.65 1.65 0 0 0 9.6 15a1.65 1.65 0 0 0-1.51-1H8v-2h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06 1.42-1.42.06.06a1.65 1.65 0 0 0 1.82.33 1.65 1.65 0 0 0 1 1.51V6h2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06 1.42 1.42-.06.06A1.65 1.65 0 0 0 19.4 10c.18.6.73 1 1.36 1H21v2h-.24c-.63 0-1.18.4-1.36 1z">
-            </path>
-
-        </svg>
-
-        Payroll Settings
-
-    </button>
-
-</div>
-
-
-<!-- ==================================
-     WORKFLOW
-     ================================== -->
-
-<div class="card workflow-card">
-
-    <div class="workflow">
-
-
-        <!-- STEP 1 : DRAFT -->
-
-        <div class="workflow-step">
-
-            <div class="step-circle
-                @(Model.CurrentPayrollStatus == "Draft"
-                    ? "step-current"
-                    : "step-complete")">
-
-                @if (Model.CurrentPayrollStatus == "Draft")
-                {
-                    <span>1</span>
-                }
-                else
-                {
-                    <span>✓</span>
-                }
-
-            </div>
-
-            <span class="step-label
-                @(Model.CurrentPayrollStatus == "Draft"
-                    ? "step-active-label"
-                    : "")">
-
-                Draft
-
-            </span>
-
-        </div>
-
-
-        <div class="workflow-line
-            @(Model.CurrentPayrollStatus != "Draft"
-                ? "complete"
-                : "")">
-        </div>
-
-
-        <!-- STEP 2 : VALIDATED -->
-
-        <div class="workflow-step">
-
-            <div class="step-circle
-
-                @(Model.CurrentPayrollStatus == "Calculated" ||
-                  Model.CurrentPayrollStatus == "Validated"
-                    ? "step-current"
-
-                    : Model.CurrentPayrollStatus == "Approved" ||
-                      Model.CurrentPayrollStatus == "Bank File Generated" ||
-                      Model.CurrentPayrollStatus == "Bank File Sent" ||
-                      Model.CurrentPayrollStatus == "Paid"
-                        ? "step-complete"
-
-                        : "step-pending")">
-
-                @if (Model.CurrentPayrollStatus == "Validated" ||
-                     Model.CurrentPayrollStatus == "Approved" ||
-                     Model.CurrentPayrollStatus == "Bank File Generated" ||
-                     Model.CurrentPayrollStatus == "Bank File Sent" ||
-                     Model.CurrentPayrollStatus == "Paid")
-                {
-                    <span>✓</span>
-                }
-                else
-                {
-                    <span>2</span>
-                }
-
-            </div>
-
-
-            <span class="step-label
-
-                @(Model.CurrentPayrollStatus == "Calculated" ||
-                  Model.CurrentPayrollStatus == "Validated"
-                    ? "step-active-label"
-                    : "")">
-
-                Validated
-
-            </span>
-
-        </div>
-
-
-        <div class="workflow-line
-
-            @(Model.CurrentPayrollStatus == "Approved" ||
-              Model.CurrentPayrollStatus == "Bank File Generated" ||
-              Model.CurrentPayrollStatus == "Bank File Sent" ||
-              Model.CurrentPayrollStatus == "Paid"
-                ? "complete"
-                : "")">
-
-        </div>
-
-
-        <!-- STEP 3 : APPROVED -->
-
-        <div class="workflow-step">
-
-            <div class="step-circle
-
-                @(Model.CurrentPayrollStatus == "Approved"
-                    ? "step-current"
-
-                    : Model.CurrentPayrollStatus == "Bank File Generated" ||
-                      Model.CurrentPayrollStatus == "Bank File Sent" ||
-                      Model.CurrentPayrollStatus == "Paid"
-                        ? "step-complete"
-
-                        : "step-pending")">
-
-                @if (Model.CurrentPayrollStatus == "Bank File Generated" ||
-                     Model.CurrentPayrollStatus == "Bank File Sent" ||
-                     Model.CurrentPayrollStatus == "Paid")
-                {
-                    <span>✓</span>
-                }
-                else
-                {
-                    <span>3</span>
-                }
-
-            </div>
-
-
-            <span class="step-label
-
-                @(Model.CurrentPayrollStatus == "Approved"
-                    ? "step-active-label"
-                    : "")">
-
-                Approved
-
-            </span>
-
-        </div>
-
-
-        <div class="workflow-line
-
-            @(Model.CurrentPayrollStatus == "Bank File Generated" ||
-              Model.CurrentPayrollStatus == "Bank File Sent" ||
-              Model.CurrentPayrollStatus == "Paid"
-                ? "complete"
-                : "")">
-
-        </div>
-
-
-        <!-- STEP 4 : BANK FILE -->
-
-        <div class="workflow-step">
-
-            <div class="step-circle
-
-                @(Model.CurrentPayrollStatus == "Bank File Generated"
-                    ? "step-current"
-
-                    : Model.CurrentPayrollStatus == "Bank File Sent" ||
-                      Model.CurrentPayrollStatus == "Paid"
-                        ? "step-complete"
-
-                        : "step-pending")">
-
-                @if (Model.CurrentPayrollStatus == "Bank File Sent" ||
-                     Model.CurrentPayrollStatus == "Paid")
-                {
-                    <span>✓</span>
-                }
-                else
-                {
-                    <span>4</span>
-                }
-
-            </div>
-
-
-            <span class="step-label
-
-                @(Model.CurrentPayrollStatus == "Bank File Generated"
-                    ? "step-active-label"
-                    : "")">
-
-                Bank File
-
-            </span>
-
-        </div>
-
-
-        <div class="workflow-line
-
-            @(Model.CurrentPayrollStatus == "Bank File Sent" ||
-              Model.CurrentPayrollStatus == "Paid"
-                ? "complete"
-                : "")">
-
-        </div>
-
-
-        <!-- STEP 5 : SENT -->
-
-        <div class="workflow-step">
-
-            <div class="step-circle
-
-                @(Model.CurrentPayrollStatus == "Bank File Sent"
-                    ? "step-current"
-
-                    : Model.CurrentPayrollStatus == "Paid"
-                        ? "step-complete"
-
-                        : "step-pending")">
-
-                @if (Model.CurrentPayrollStatus == "Bank File Sent" ||
-                     Model.CurrentPayrollStatus == "Paid")
-                {
-                    <span>✓</span>
-                }
-                else
-                {
-                    <span>5</span>
-                }
-
-            </div>
-
-
-            <span class="step-label
-
-                @(Model.CurrentPayrollStatus == "Bank File Sent" ||
-                  Model.CurrentPayrollStatus == "Paid"
-                    ? "step-active-label"
-                    : "")">
-
-                Bank File Sent
-
-            </span>
-
-        </div>
-
-    </div>
-
-
-    <!-- ==================================
-         ACTION BUTTON
-         ================================== -->
-
-    @if (Model.CurrentPayrollStatus == "Draft")
-    {
-        <form method="post"
-              asp-page-handler="Generate">
-
-            <input type="hidden"
-                   name="id"
-                   value="@Model.Payroll?.PayrollRunID" />
-
-            <button type="submit"
-                    class="approve-button">
-
-                Calculate Payroll
-
-            </button>
-
-        </form>
-    }
-
-    else if (Model.CurrentPayrollStatus == "Calculated")
-    {
-        <form method="post"
-              asp-page-handler="ValidateRun">
-
-            <input type="hidden"
-                   name="id"
-                   value="@Model.Payroll?.PayrollRunID" />
-
-            <button type="submit"
-                    class="approve-button">
-
-                ✓ Validate Payroll
-
-            </button>
-
-        </form>
-    }
-
-    else if (Model.CurrentPayrollStatus == "Validated")
-    {
-        <form method="post"
-              asp-page-handler="ApproveRun">
-
-            <input type="hidden"
-                   name="id"
-                   value="@Model.Payroll?.PayrollRunID" />
-
-            <button type="submit"
-                    class="approve-button">
-
-                ✓ Approve Run
-
-            </button>
-
-        </form>
-    }
-
-    else if (Model.CurrentPayrollStatus == "Approved")
-    {
-        <form method="post"
-              asp-page-handler="GenerateBankFile">
-
-            <input type="hidden"
-                   name="id"
-                   value="@Model.Payroll?.PayrollRunID" />
-
-            <button type="submit"
-                    class="approve-button">
-
-                Generate Bank File
-
-            </button>
-
-        </form>
-    }
-
-    else if (Model.CurrentPayrollStatus == "Bank File Generated")
-    {
-        <form method="post"
-              asp-page-handler="SendBankFile">
-
-            <input type="hidden"
-                   name="id"
-                   value="@Model.Payroll?.PayrollRunID" />
-
-            <button type="submit"
-                    class="approve-button">
-
-                Send Bank File
-
-            </button>
-
-        </form>
-    }
-
-    else if (Model.CurrentPayrollStatus == "Bank File Sent")
-    {
-        <form method="post"
-              asp-page-handler="MarkAsPaid">
-
-            <input type="hidden"
-                   name="id"
-                   value="@Model.Payroll?.PayrollRunID" />
-
-            <button type="submit"
-                    class="approve-button">
-
-                ✓ Mark as Paid
-
-            </button>
-
-        </form>
-    }
-
-    else if (Model.CurrentPayrollStatus == "Paid")
-    {
-        <div class="approved-badge">
-            ✓ Payroll Paid
-        </div>
-    }
-
-    else if (Model.CurrentPayrollStatus == "Cancelled")
-    {
-        <div class="approved-badge">
-            Payroll Cancelled
-        </div>
-    }
-
-    else if (Model.CurrentPayrollStatus == "Rejected")
-    {
-        <div class="approved-badge">
-            Payroll Rejected
-        </div>
-    }
-
-</div>
-
-
-<!-- ==================================
-     SUMMARY CARDS
-     ================================== -->
-
-<div class="summary-grid">
-
-
-    <!-- TOTAL GROSS -->
-
-    <div class="card summary-card">
-
-        <div class="summary-icon icon-purple">
-
-            <svg width="27"
-                 height="27"
-                 viewBox="0 0 24 24"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="2">
-
-                <rect x="3"
-                      y="6"
-                      width="18"
-                      height="12"
-                      rx="2">
-                </rect>
-
-                <circle cx="12"
-                        cy="12"
-                        r="3">
-                </circle>
-
-                <path d="M7 9h.01M17 15h.01">
-                </path>
-
-            </svg>
-
-        </div>
-
-        <div class="summary-value">
-            RM @Model.TotalGross.ToString("N0")
-        </div>
-
-        <div class="summary-label">
-            Total Gross
-        </div>
-
-    </div>
-
-
-    <!-- EMPLOYEE DEDUCTIONS -->
-
-    <div class="card summary-card">
-
-        <div class="summary-icon icon-orange">
-
-            <svg width="28"
-                 height="28"
-                 viewBox="0 0 24 24"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="2">
-
-                <polyline points="4 7 10 13 14 9 21 16">
-                </polyline>
-
-                <polyline points="16 16 21 16 21 11">
-                </polyline>
-
-            </svg>
-
-        </div>
-
-        <div class="summary-value">
-            RM @Model.EmployeeDeductions.ToString("N0")
-        </div>
-
-        <div class="summary-label">
-            Employee Deductions
-        </div>
-
-    </div>
-
-
-    <!-- NET PAYOUT -->
-
-    <div class="card summary-card">
-
-        <div class="summary-icon icon-green">
-
-            <svg width="28"
-                 height="28"
-                 viewBox="0 0 24 24"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="2">
-
-                <path d="M20 6L9 17L4 12">
-                </path>
-
-            </svg>
-
-        </div>
-
-        <div class="summary-value">
-            RM @Model.NetPayout.ToString("N0")
-        </div>
-
-        <div class="summary-label">
-            Net Payout
-        </div>
-
-    </div>
-
-
-    <!-- EMPLOYER CONTRIBUTIONS -->
-
-    <div class="card summary-card">
-
-        <div class="summary-icon icon-blue">
-
-            <svg width="28"
-                 height="28"
-                 viewBox="0 0 24 24"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="2">
-
-                <path d="M12 3L20 6V11C20 16 16.5 20 12 21C7.5 20 4 16 4 11V6L12 3Z">
-                </path>
-
-            </svg>
-
-        </div>
-
-        <div class="summary-value">
-            RM @Model.EmployerContributions.ToString("N0")
-        </div>
-
-        <div class="summary-label">
-            Employer Contributions
-        </div>
-
-    </div>
-
-</div>
-
-
-<!-- ==================================
-     MIDDLE SECTION
-     ================================== -->
-
-<div class="middle-grid">
-
-
-    <!-- =================================
-         DEPARTMENT COST
-         ================================= -->
-
-    <div class="card chart-card">
-
-        <div class="section-header">
-
-            <h2 class="section-title">
-                Payroll Cost by Department (RM '000)
-            </h2>
-
-        </div>
-
-
-        @if (!Model.DepartmentCosts.Any())
+    <!-- 1. VISUAL STATUS STEPPER BAR -->
+    <div class="payroll-stepper">
+        @for (int i = 0; i < PayrollRunModel.Stages.Count; i++)
         {
-            <div class="payroll-empty-state">
+            var stageName = PayrollRunModel.Stages[i];
+            var isCompleted = i < currentStepIdx || currentStatus == "Paid";
+            var isActive = i == currentStepIdx && currentStatus != "Paid";
+            var stateClass = isCompleted ? "completed" : (isActive ? "active" : "");
 
-                <div class="empty-icon">
-                    📊
+            <div class="step-item @stateClass">
+                <div class="step-circle">
+                    @if (isCompleted) { <span>✓</span> } else { <span>@(i + 1)</span> }
                 </div>
-
-                <h3>
-                    No payroll data yet
-                </h3>
-
-                <p>
-                    Calculate the payroll to see department costs.
-                </p>
-
+                <div class="step-label">@stageName</div>
             </div>
         }
-        else
-        {
-            <div class="chart-body">
-
-                @foreach (var department in Model.DepartmentCosts)
-                {
-                    var height = maxDepartmentCost > 0
-                        ? (double)(department.AmountInThousands /
-                                   maxDepartmentCost) * 225
-                        : 0;
-
-                    <div class="bar-container">
-
-                        <div class="bar-value">
-                            @department.AmountInThousands.ToString("0")
-                        </div>
-
-                        <div class="bar"
-                             style="height:@height.ToString("0")px">
-                        </div>
-
-                        <div class="bar-label">
-                            @department.Department
-                        </div>
-
-                    </div>
-                }
-
-            </div>
-        }
-
     </div>
 
-
-    <!-- =================================
-         STATUTORY PAYMENTS
-         ================================= -->
-
-    <div class="card statutory-card">
-
-        <div class="section-header">
-
-            <h2 class="section-title">
-                Statutory Payments — @Model.PayrollMonth
-            </h2>
-
+    <!-- 2. ACTION CONTROLS FOR ACTIVE STEP -->
+    <div style="background:#f8fafc; border:1px solid #e2e8f0; padding:16px; border-radius:8px; margin-bottom:24px; display:flex; justify-content:space-between; align-items:center;">
+        <div>
+            <span style="font-size:13px; color:#64748b; display:block;">Current Action Needed:</span>
+            <strong style="font-size:16px;">
+                @switch (currentStatus)
+                {
+                    case "Calculated": <text>Review &amp; Edit employee figures, then Validate.</text> break;
+                    case "Validated": <text>Verification complete. Submit for Manager Approval.</text> break;
+                    case "Approved": <text>Payroll locked. Generate Bank Disbursal File.</text> break;
+                    case "Bank File Generated": <text>Upload generated file to bank portal and confirm submission.</text> break;
+                    case "Bank File Sent": <text>Confirm payment clearance to publish payslips.</text> break;
+                    case "Paid": <text>Completed on @Model.CurrentBatch.PaidDate?.ToString("dd MMM yyyy HH:mm")</text> break;
+                }
+            </strong>
         </div>
-
-
-        @if (!Model.StatutoryPayments.Any())
-        {
-            <div class="payroll-empty-state">
-
-                <div class="empty-icon">
-                    🧾
-                </div>
-
-                <h3>
-                    No statutory calculations yet
-                </h3>
-
-                <p>
-                    EPF, SOCSO, EIS and PCB will appear after payroll calculation.
-                </p>
-
-            </div>
-        }
-        else
-        {
-            <div class="statutory-grid">
-
-                @foreach (var payment in Model.StatutoryPayments)
-                {
-                    <div class="statutory-item">
-
-                        <div class="statutory-amount">
-                            RM @payment.Amount.ToString("N0")
-                        </div>
-
-                        <div class="statutory-name">
-                            @payment.Name
-                        </div>
-
-                        <div class="due-date">
-
-                            <span>◷</span>
-
-                            Due @payment.DueDate
-
-                        </div>
-
-                    </div>
-                }
-
-            </div>
-        }
-
-    </div>
-
-</div>
-
-
-<!-- ==================================
-     PAYROLL EMPLOYEE TABLE
-     ================================== -->
-
-<div class="card approval-table-wrapper">
-
-    <div class="section-header payroll-table-header">
 
         <div>
-
-            <h2 class="section-title">
-                Payroll Employees
-            </h2>
-
-            <div class="table-subtitle">
-                Calculated payroll results for @Model.PayrollMonth
-            </div>
-
-        </div>
-
-    </div>
-
-
-    @if (!Model.PayrollItems.Any())
-    {
-        <div class="payroll-empty-state">
-
-            <div class="empty-icon">
-                👥
-            </div>
-
-            <h3>
-                Payroll has not been calculated
-            </h3>
-
-            <p>
-                No payroll items are available for this payroll run.
-            </p>
-
-
-            @if (Model.CurrentPayrollStatus == "Draft")
+            @if (currentStatus == "Calculated")
             {
-                <form method="post"
-                      asp-page-handler="Generate"
-                      class="empty-state-action">
-
-                    <input type="hidden"
-                           name="id"
-                           value="@Model.Payroll?.PayrollRunID" />
-
-                    <button type="submit"
-                            class="calculate-button">
-
-                        Calculate Payroll
-
+                <form method="post" asp-page-handler="ValidateBatch" style="display:inline;">
+                    <input type="hidden" name="batchId" value="@Model.CurrentBatch.Id" />
+                    <button type="submit" style="background:#ca8a04; color:white; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer;">
+                        Validate Run &rarr;
                     </button>
-
                 </form>
             }
-
+            else if (currentStatus == "Validated")
+            {
+                <form method="post" asp-page-handler="ApproveBatch" style="display:inline;">
+                    <input type="hidden" name="batchId" value="@Model.CurrentBatch.Id" />
+                    <button type="submit" onclick="return confirm('Lock payroll and approve?');" style="background:#16a34a; color:white; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer;">
+                        Approve Payroll &rarr;
+                    </button>
+                </form>
+            }
+            else if (currentStatus == "Approved" || currentStatus == "Bank File Generated")
+            {
+                <form method="post" asp-page-handler="GenerateBankFile" style="display:inline; margin-right:8px;">
+                    <input type="hidden" name="batchId" value="@Model.CurrentBatch.Id" />
+                    <button type="submit" style="background:#0284c7; color:white; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer;">
+                        ⬇ Download Bank File
+                    </button>
+                </form>
+                @if (currentStatus == "Bank File Generated")
+                {
+                    <form method="post" asp-page-handler="MarkBankFileSent" style="display:inline;">
+                        <input type="hidden" name="batchId" value="@Model.CurrentBatch.Id" />
+                        <button type="submit" style="background:#7c3aed; color:white; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer;">
+                            Mark as Sent to Bank &rarr;
+                        </button>
+                    </form>
+                }
+            }
+            else if (currentStatus == "Bank File Sent")
+            {
+                <form method="post" asp-page-handler="MarkPaid" style="display:inline;">
+                    <input type="hidden" name="batchId" value="@Model.CurrentBatch.Id" />
+                    <button type="submit" onclick="return confirm('Finalize payroll and publish payslips to employees?');" style="background:#16a34a; color:white; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer;">
+                        ✓ Complete Run &amp; Release Payslips
+                    </button>
+                </form>
+            }
         </div>
-    }
-    else
-    {
-        <div class="table-scroll">
-
-            <table class="approval-table">
-
-                <thead>
-
-                    <tr>
-
-                        <th>Employee</th>
-
-                        <th>Dept</th>
-
-                        <th>Basic</th>
-
-                        <th>Allowances</th>
-
-                        <th>Gross</th>
-
-                        <th>Net Pay</th>
-
-                        <th>Status</th>
-
-                    </tr>
-
-                </thead>
-
-
-                <tbody>
-
-                    @foreach (var item in Model.PayrollItems)
-                    {
-                        <tr>
-
-
-                            <!-- EMPLOYEE -->
-
-                            <td>
-
-                                <div class="approval-staff">
-
-                                    <div class="approval-avatar">
-                                        @item.EmployeeNumber
-                                    </div>
-
-                                    <div>
-
-                                        <div class="approval-staff-name">
-                                            @item.EmployeeName
-                                        </div>
-
-                                        <div class="employee-code">
-                                            @item.EmployeeNumber
-                                        </div>
-
-                                    </div>
-
-                                </div>
-
-                            </td>
-
-
-                            <!-- DEPARTMENT -->
-
-                            <td>
-
-                                <span class="approval-leave-type">
-                                    @item.Department
-                                </span>
-
-                            </td>
-
-
-                            <!-- BASIC -->
-
-                            <td>
-                                RM @item.BasicSalary.ToString("N2")
-                            </td>
-
-
-                            <!-- ALLOWANCES -->
-
-                            <td>
-                                RM @item.Allowance.ToString("N2")
-                            </td>
-
-
-                            <!-- GROSS -->
-
-                            <td>
-
-                                <strong>
-                                    RM @item.GrossSalary.ToString("N2")
-                                </strong>
-
-                            </td>
-
-
-                            <!-- NET -->
-
-                            <td>
-
-                                <strong>
-                                    RM @item.NetSalary.ToString("N2")
-                                </strong>
-
-                            </td>
-
-
-                            <!-- STATUS -->
-
-                            <td>
-
-                                @if (Model.CurrentPayrollStatus == "Approved" ||
-                                     Model.CurrentPayrollStatus == "Bank File Generated")
-                                {
-                                    <span class="approval-status status-approved">
-
-                                        <span class="status-dot"></span>
-
-                                        Approved
-
-                                    </span>
-                                }
-                                else if (Model.CurrentPayrollStatus == "Bank File Sent" ||
-                                         Model.CurrentPayrollStatus == "Paid")
-                                {
-                                    <span class="approval-status status-approved">
-
-                                        <span class="status-dot"></span>
-
-                                        Paid
-
-                                    </span>
-                                }
-                                else
-                                {
-                                    <span class="approval-status status-pending">
-
-                                        <span class="status-dot"></span>
-
-                                        @Model.CurrentPayrollStatus
-
-                                    </span>
-                                }
-
-                            </td>
-
-                        </tr>
-                    }
-
-                </tbody>
-
-            </table>
-
-        </div>
-    }
-
-</div>
-
-
-<!-- ==================================
-     PAYROLL SETTINGS POPUP
-     ================================== -->
-
-<div id="leavePopup"
-     class="leave-popup-overlay">
-
-    <div class="leave-popup">
-
-        <!-- Header -->
-
-        <div class="popup-header">
-
-            <h2>
-                Payroll Settings
-            </h2>
-
-            <button type="button"
-                    class="close-btn"
-                    onclick="closeSettingsPopup()">
-
-                &times;
-
-            </button>
-
-        </div>
-
     </div>
 
-</div>
-```
-
-</div>
-
-@section Scripts {
-
-```
-<script>
-
-    function openSettingsPopup() {
-
-        const popup =
-            document.getElementById("leavePopup");
-
-        if (popup) {
-
-            popup.classList.add("show");
-
-            document.body.style.overflow = "hidden";
-
-        }
-
+    <!-- 3. VALIDATION ANOMALIES REPORT -->
+    @if (Model.ValidationErrors.Any())
+    {
+        <div style="background:#fef2f2; border:1px solid #fecaca; color:#991b1b; padding:16px; border-radius:8px; margin-bottom:24px;">
+            <h4 style="margin:0 0 8px 0;">Validation Warnings &amp; Errors</h4>
+            <ul style="margin:0; padding-left:20px;">
+                @foreach (var err in Model.ValidationErrors)
+                {
+                    <li>@err</li>
+                }
+            </ul>
+        </div>
     }
 
-
-    function closeSettingsPopup() {
-
-        const popup =
-            document.getElementById("leavePopup");
-
-        if (popup) {
-
-            popup.classList.remove("show");
-
-            document.body.style.overflow = "";
-
-        }
-
+    <!-- EDIT FORM DRAWER -->
+    @if (Model.EditForm != null && (currentStatus == "Calculated" || currentStatus == "Validated"))
+    {
+        <div style="background: #eff6ff; border: 1px solid #bfdbfe; padding: 16px; border-radius: 8px; margin-bottom: 24px;">
+            <h4>Adjust Payslip: <strong>@Model.EditForm.EmployeeName</strong></h4>
+            <form method="post" asp-page-handler="UpdateRecord" style="display:flex; gap: 16px; align-items:flex-end; margin-top: 12px;">
+                <input type="hidden" asp-for="EditForm.RecordId" />
+                <div>
+                    <label asp-for="EditForm.Allowances" style="display:block; font-size:12px; font-weight:bold;"></label>
+                    <input asp-for="EditForm.Allowances" type="number" step="0.01" style="padding:8px; border:1px solid #ccc; border-radius:4px;" />
+                </div>
+                <div>
+                    <label asp-for="EditForm.Deductions" style="display:block; font-size:12px; font-weight:bold;"></label>
+                    <input asp-for="EditForm.Deductions" type="number" step="0.01" style="padding:8px; border:1px solid #ccc; border-radius:4px;" />
+                </div>
+                <div>
+                    <button type="submit" style="background:#2563eb; color:white; padding:8px 16px; border:none; border-radius:4px; cursor:pointer;">Save</button>
+                    <a href="?" style="margin-left: 12px; color: #475569; text-decoration:none;">Cancel</a>
+                </div>
+            </form>
+        </div>
     }
 
-
-    document.addEventListener(
-        "DOMContentLoaded",
-        function () {
-
-            const popup =
-                document.getElementById("leavePopup");
-
-            if (!popup) return;
-
-
-            /* Click outside popup */
-
-            popup.addEventListener(
-                "click",
-                function (event) {
-
-                    if (event.target === popup) {
-
-                        closeSettingsPopup();
-
-                    }
-
-                }
-            );
-
-
-            /* ESC key */
-
-            document.addEventListener(
-                "keydown",
-                function (event) {
-
-                    if (event.key === "Escape") {
-
-                        closeSettingsPopup();
-
-                    }
-
-                }
-            );
-
-        }
-    );
-
-</script>
-
+    <!-- 4. PAYROLL LINE-ITEMS TABLE -->
+    <table style="width: 100%; border-collapse: collapse; background: white; border: 1px solid #e5e7eb; border-radius: 8px;">
+        <thead style="background: #f8fafc; text-align: left; border-bottom: 2px solid #e5e7eb;">
+            <tr>
+                <th style="padding: 12px;">Employee</th>
+                <th style="padding: 12px;">Bank Account</th>
+                <th style="padding: 12px;">Base (RM)</th>
+                <th style="padding: 12px; color:#16a34a;">Allowances</th>
+                <th style="padding: 12px; color:#dc2626;">Deductions</th>
+                <th style="padding: 12px;">Net Pay (RM)</th>
+                <th style="padding: 12px;">Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var record in Model.Records)
+            {
+                <tr style="border-bottom: 1px solid #e5e7eb;">
+                    <td style="padding: 12px; font-weight: 500;">@record.EmployeeName</td>
+                    <td style="padding: 12px; font-family:monospace;">
+                        @(string.IsNullOrEmpty(record.BankAccountNumber) ? "⚠️ MISSING" : record.BankAccountNumber)
+                    </td>
+                    <td style="padding: 12px;">@record.BaseSalary.ToString("N2")</td>
+                    <td style="padding: 12px; color:#16a34a;">@record.Allowances.ToString("N2")</td>
+                    <td style="padding: 12px; color:#dc2626;">@record.Deductions.ToString("N2")</td>
+                    <td style="padding: 12px; font-weight: bold;">@record.NetPay.ToString("N2")</td>
+                    <td style="padding: 12px;">
+                        @if (currentStatus == "Calculated" || currentStatus == "Validated")
+                        {
+                            <form method="post" asp-page-handler="PrepareEdit" style="display:inline;">
+                                <input type="hidden" name="recordId" value="@record.Id" />
+                                <button type="submit" style="background:none; border:none; color:#2563eb; cursor:pointer; text-decoration:underline;">Edit</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <span style="color:#94a3b8; font-size:12px;">Locked</span>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
 }

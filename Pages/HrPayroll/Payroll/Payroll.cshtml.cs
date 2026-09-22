@@ -1,1214 +1,285 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
+using System.ComponentModel.DataAnnotations;
+using System.Text;
 
-using HQHRMS.Data;
-using HQHRMS.Models;
-using HQHRMS.Pages.HrPayroll.Payroll.StatutoryPayments;
-
-namespace HQHRMS.Pages.HrPayroll.Payroll;
-
-public class PayrollModel : PageModel
+namespace HQHRMS.Pages.HrPayroll.Payroll
 {
-    private readonly HrmsDbContext _context;
-    private readonly EpfCalculator _epf;
-    private readonly SocsoCalculator _socso;
-    private readonly EisCalculator _eis;
-    private readonly PcbCalculator _pcb;
-
-    public PayrollModel(
-        HrmsDbContext context,
-        EpfCalculator epf,
-        SocsoCalculator socso,
-        EisCalculator eis,
-        PcbCalculator pcb)
+    [Authorize(Roles = "hr_manager, superadmin")]
+    public class PayrollRunModel : PageModel
     {
-        _context = context;
-        _epf = epf;
-        _socso = socso;
-        _eis = eis;
-        _pcb = pcb;
-    }
+        public PayrollBatch CurrentBatch { get; set; }
+        public List<PayrollRecord> Records { get; set; } = new();
+        public List<string> ValidationErrors { get; set; } = new();
 
-    public PayrollRun? Payroll { get; set; }
+        [BindProperty]
+        public EditRecordForm EditForm { get; set; }
 
-    public List<PayrollItem> PayrollItems { get; set; } = new();
-
-    public string PayrollMonth { get; set; } = "";
-
-    public int EmployeeCount { get; set; }
-
-    public string PayDate { get; set; } = "";
-
-    public decimal TotalGross { get; set; }
-
-    public decimal EmployeeDeductions { get; set; }
-
-    public decimal NetPayout { get; set; }
-
-    public decimal EmployerContributions { get; set; }
-
-    public string CurrentPayrollStatus { get; set; } = "Draft";
-
-    public List<DepartmentPayroll> DepartmentCosts { get; set; } = new();
-
-    public List<StatutoryPayment> StatutoryPayments { get; set; } = new();
-
-
-    // =========================================================
-    // LOAD PAYROLL
-    // =========================================================
-
-    public async Task<IActionResult> OnGetAsync(int? id)
-    {
-        if (id.HasValue)
+        // Defined lifecycle stages in order
+        public static readonly List<string> Stages = new()
         {
-            Payroll = await _context.PayrollRuns
-                .FirstOrDefaultAsync(x => x.PayrollRunID == id.Value);
+            "Calculated",
+            "Validated",
+            "Approved",
+            "Bank File Generated",
+            "Bank File Sent",
+            "Paid"
+        };
 
-            if (Payroll == null)
-                return NotFound();
-        }
-        else
+        public void OnGet()
         {
-            Payroll = await _context.PayrollRuns
-                .OrderByDescending(x => x.PayrollRunID)
-                .FirstOrDefaultAsync();
+            LoadCurrentBatch();
+            RunValidationCheck();
         }
 
-        if (Payroll == null)
+        #region Step 1: Calculate
+        public IActionResult OnPostCalculateBatch()
         {
-            PayrollMonth = "No payroll run";
-            PayDate = "-";
-            CurrentPayrollStatus = "Draft";
+            var period = DateTime.Now.ToString("yyyy-MM");
 
+            if (MockDb.Batches.Any(b => b.Period == period && b.Status != "Paid"))
+            {
+                TempData["Toast"] = "An active payroll batch for this period already exists.";
+                return RedirectToPage();
+            }
+
+            var newBatch = new PayrollBatch
+            {
+                Id = MockDb.Batches.Count + 1,
+                Period = period,
+                Status = "Calculated"
+            };
+            MockDb.Batches.Add(newBatch);
+
+            foreach (var emp in MockDb.Employees)
+            {
+                MockDb.Records.Add(new PayrollRecord
+                {
+                    Id = MockDb.Records.Count + 1,
+                    BatchId = newBatch.Id,
+                    EmployeeId = emp.Id,
+                    EmployeeName = emp.Name,
+                    BankAccountNumber = emp.BankAccount,
+                    BaseSalary = emp.BaseSalary,
+                    Allowances = 0,
+                    Deductions = emp.BaseSalary * 0.11m // 11% Statutory Deduction
+                });
+            }
+
+            TempData["Toast"] = "Payroll batch calculated successfully.";
+            return RedirectToPage();
+        }
+        #endregion
+
+        #region Step 2: Validate
+        public IActionResult OnPostValidateBatch(int batchId)
+        {
+            var batch = MockDb.Batches.FirstOrDefault(b => b.Id == batchId);
+            if (batch == null) return RedirectToPage();
+
+            LoadCurrentBatch();
+            RunValidationCheck();
+
+            if (ValidationErrors.Any())
+            {
+                TempData["Toast"] = "Cannot validate: Please fix payroll anomalies before proceeding.";
+                return Page();
+            }
+
+            batch.Status = "Validated";
+            TempData["Toast"] = "Payroll batch successfully validated and verified.";
+            return RedirectToPage();
+        }
+        #endregion
+
+        #region Step 3: Approve
+        public IActionResult OnPostApproveBatch(int batchId)
+        {
+            var batch = MockDb.Batches.FirstOrDefault(b => b.Id == batchId);
+            if (batch != null && batch.Status == "Validated")
+            {
+                batch.Status = "Approved";
+                TempData["Toast"] = "Payroll run approved and locked for processing.";
+            }
+            return RedirectToPage();
+        }
+        #endregion
+        #region Step 4: Generate & Download Bank File
+
+        // 4a. POST Handler: Changes status, reloads the page, and triggers the download
+        public IActionResult OnPostGenerateBankFile(int batchId)
+        {
+            var batch = MockDb.Batches.FirstOrDefault(b => b.Id == batchId);
+            if (batch != null && batch.Status == "Approved")
+            {
+                batch.Status = "Bank File Generated";
+                TempData["Toast"] = "Bank file generated successfully.";
+
+                // Redirect back to page with a query flag to trigger auto-download
+                return RedirectToPage(new { downloadBatchId = batchId });
+            }
+            return RedirectToPage();
+        }
+
+        // 4b. GET Handler: Dedicated purely to serving the file stream without breaking page rendering
+        public IActionResult OnGetDownloadBankFile(int batchId)
+        {
+            var batch = MockDb.Batches.FirstOrDefault(b => b.Id == batchId);
+            if (batch == null) return NotFound();
+
+            var records = MockDb.Records.Where(r => r.BatchId == batchId).ToList();
+
+            var sb = new StringBuilder();
+            sb.AppendLine($"HEADER|HQHRMS|{batch.Period}|{DateTime.Now:yyyyMMddHHmmss}");
+            foreach (var r in records)
+            {
+                sb.AppendLine($"PAYMENT|{r.EmployeeId}|{r.EmployeeName}|{r.BankAccountNumber}|{r.NetPay:F2}");
+            }
+            sb.AppendLine($"FOOTER|COUNT={records.Count}|TOTAL={records.Sum(r => r.NetPay):F2}");
+
+            byte[] fileBytes = Encoding.UTF8.GetBytes(sb.ToString());
+            string fileName = $"PAYROLL_BANK_FILE_{batch.Period}.txt";
+
+            return File(fileBytes, "text/plain", fileName);
+        }
+
+        #endregion
+
+        #region Step 5: Mark Bank File Sent
+        public IActionResult OnPostMarkBankFileSent(int batchId)
+        {
+            var batch = MockDb.Batches.FirstOrDefault(b => b.Id == batchId);
+            if (batch != null && batch.Status == "Bank File Generated")
+            {
+                batch.Status = "Bank File Sent";
+                TempData["Toast"] = "Bank file marked as uploaded to corporate banking portal.";
+            }
+            return RedirectToPage();
+        }
+        #endregion
+
+        #region Step 6: Mark Paid & Release Payslips
+        public IActionResult OnPostMarkPaid(int batchId)
+        {
+            var batch = MockDb.Batches.FirstOrDefault(b => b.Id == batchId);
+            if (batch != null && batch.Status == "Bank File Sent")
+            {
+                batch.Status = "Paid";
+                batch.PaidDate = DateTime.Now;
+                TempData["Toast"] = "Payroll finalized! Funds marked as Paid and payslips published.";
+            }
+            return RedirectToPage();
+        }
+        #endregion
+
+        #region Record Adjustments
+        public IActionResult OnPostPrepareEdit(int recordId)
+        {
+            LoadCurrentBatch();
+            var record = Records.FirstOrDefault(r => r.Id == recordId);
+            if (record != null && (CurrentBatch?.Status == "Calculated" || CurrentBatch?.Status == "Validated"))
+            {
+                EditForm = new EditRecordForm
+                {
+                    RecordId = record.Id,
+                    EmployeeName = record.EmployeeName,
+                    Allowances = record.Allowances,
+                    Deductions = record.Deductions
+                };
+            }
             return Page();
         }
 
-        PayrollMonth = Payroll.PayPeriod;
-
-        PayDate =
-            Payroll.PayDate?.ToString("dd MMM yyyy")
-            ?? "-";
-
-        CurrentPayrollStatus =
-            Payroll.Status ?? "Draft";
-
-
-        PayrollItems = await _context.PayrollItems
-            .Where(x => x.PayrollRunId == Payroll.PayrollRunID)
-            .ToListAsync();
-
-
-        var payrollItems = PayrollItems;
-
-        EmployeeCount =
-            payrollItems.Count;
-
-
-        TotalGross =
-            payrollItems.Sum(x => x.GrossSalary);
-
-
-        EmployeeDeductions =
-            payrollItems.Sum(x => x.TotalDeductions);
-
-
-        NetPayout =
-            payrollItems.Sum(x => x.NetSalary);
-
-
-        EmployerContributions =
-            payrollItems.Sum(x => x.TotalEmployerContribution);
-
-
-        LoadDepartmentCosts(payrollItems);
-
-        LoadStatutoryPayments(payrollItems);
-
-        return Page();
-    }
-
-
-    // =========================================================
-    // APPROVE PAYROLL
-    // =========================================================
-
-    public async Task<IActionResult> OnPostApproveRunAsync(int id)
-    {
-        var payroll = await _context.PayrollRuns
-            .Include(x => x.PayrollItems)
-            .FirstOrDefaultAsync(x => x.PayrollRunID == id);
-
-        if (payroll == null)
-            return NotFound();
-
-        // Payroll must be validated first
-        if (payroll.Status != "Validated")
+        public IActionResult OnPostUpdateRecord()
         {
-            TempData["Error"] =
-                "Payroll must be validated before it can be approved.";
-
-            return RedirectToPage(new { id });
-        }
-
-        // Make sure payroll contains employees
-        if (payroll.PayrollItems == null ||
-            !payroll.PayrollItems.Any())
-        {
-            TempData["Error"] =
-                "Cannot approve payroll because there are no payroll items.";
-
-            return RedirectToPage(new { id });
-        }
-
-        payroll.Status = "Approved";
-
-        payroll.ApprovedAt = DateTime.Now;
-
-        payroll.ApprovedBy =
-            User.Identity?.Name ?? "HR";
-
-        await _context.SaveChangesAsync();
-
-        TempData["Success"] =
-            $"Payroll for {payroll.PayPeriod} has been approved successfully.";
-
-        return RedirectToPage(new { id });
-    }
-    // =========================================================
-    // CALCULATE / GENERATE PAYROLL
-    // =========================================================
-
-    public async Task<IActionResult> OnPostGenerateAsync(int id)
-    {
-        var payroll = await _context.PayrollRuns
-            .FirstOrDefaultAsync(
-                x => x.PayrollRunID == id);
-
-        if (payroll == null)
-            return NotFound();
-
-        // -----------------------------------------------------
-        // Prevent modification of locked payroll
-        // -----------------------------------------------------
-
-        if (payroll.Status == "Approved" ||
-            payroll.Status == "Bank File Generated" ||
-            payroll.Status == "Bank File Sent" ||
-            payroll.Status == "Paid")
-        {
-            TempData["Error"] =
-                "This payroll can no longer be changed.";
-
-            return RedirectToPage(new { id });
-        }
-
-        // -----------------------------------------------------
-        // LOAD PAYROLL SETTINGS
-        // -----------------------------------------------------
-
-        var payrollSetups =
-            await _context.PayrollSetup
-                .FirstOrDefaultAsync();
-
-        if (payrollSetups == null)
-        {
-            payrollSetups = new PayrollSetup();
-        }
-
-        // -----------------------------------------------------
-        // REMOVE EXISTING PAYROLL ITEMS
-        // -----------------------------------------------------
-
-        var existingItems =
-            await _context.PayrollItems
-                .Where(x =>
-                    x.PayrollRunId ==
-                    payroll.PayrollRunID)
-                .ToListAsync();
-
-        if (existingItems.Count > 0)
-        {
-            _context.PayrollItems
-                .RemoveRange(existingItems);
-        }
-
-        // -----------------------------------------------------
-        // LOAD ACTIVE EMPLOYEES
-        // -----------------------------------------------------
-
-        var employees =
-            await _context.Employees
-                .Where(e =>
-                    e.Status == "Active" &&
-                    e.DepartmentID.HasValue)
-                .Join(
-                    _context.Departments,
-
-                    employee =>
-                        employee.DepartmentID,
-
-                    department =>
-                        department.DepartmentID,
-
-                    (employee, department) =>
-                        new
-                        {
-                            Employee = employee,
-                            DepartmentName =
-                                department.Name
-                        })
-                .Where(x =>
-                    x.Employee.Status == "Active")
-                .ToListAsync();
-
-        if (employees.Count == 0)
-        {
-            TempData["Error"] =
-                "No active employees were found for payroll.";
-
-            return RedirectToPage(
-                new
+            var record = MockDb.Records.FirstOrDefault(r => r.Id == EditForm.RecordId);
+            if (record != null)
+            {
+                var batch = MockDb.Batches.FirstOrDefault(b => b.Id == record.BatchId);
+                if (batch != null && (batch.Status == "Calculated" || batch.Status == "Validated"))
                 {
-                    id = payroll.PayrollRunID
-                });
-        }
+                    record.Allowances = EditForm.Allowances;
+                    record.Deductions = EditForm.Deductions;
 
-        // -----------------------------------------------------
-        // CALCULATE EACH EMPLOYEE
-        // -----------------------------------------------------
+                    // Reset to Calculated if modified after validation
+                    if (batch.Status == "Validated") batch.Status = "Calculated";
 
-        foreach (var employeeData in employees)
-        {
-            var employee =
-                employeeData.Employee;
-
-            var item = new PayrollItem
-            {
-                PayrollRunId =
-                    payroll.PayrollRunID,
-
-                EmployeeId =
-                    employee.EmployeeID,
-
-                EmployeeName =
-                    employee.FullName,
-
-                EmployeeNumber =
-                    employee.EmployeeCode,
-
-                Department =
-                    employeeData.DepartmentName,
-
-                BasicSalary =
-                    employee.BaseSalary,
-
-                Allowance = 0m,
-                Overtime = 0m,
-                Bonus = 0m,
-                OtherDeductions = 0m
-            };
-
-            CalculatePayrollItem(
-                item,
-                payrollSetups);
-
-            _context.PayrollItems.Add(item);
-        }
-
-        // -----------------------------------------------------
-        // SAVE EMPLOYEE PAYROLL ITEMS
-        // -----------------------------------------------------
-
-        await _context.SaveChangesAsync();
-
-        // -----------------------------------------------------
-        // RELOAD PAYROLL ITEMS
-        // -----------------------------------------------------
-
-        var payrollItems =
-            await _context.PayrollItems
-                .Where(x =>
-                    x.PayrollRunId ==
-                    payroll.PayrollRunID)
-                .ToListAsync();
-
-        // -----------------------------------------------------
-        // UPDATE PAYROLL TOTALS
-        // -----------------------------------------------------
-
-        payroll.EmployeeCount =
-            payrollItems.Count;
-
-        payroll.TotalGross =
-            payrollItems.Sum(
-                x => x.GrossSalary);
-
-        payroll.TotalEmployeeDeductions =
-            payrollItems.Sum(
-                x => x.TotalDeductions);
-
-        payroll.TotalNetPayout =
-            payrollItems.Sum(
-                x => x.NetSalary);
-
-        payroll.TotalEmployerContributions =
-            payrollItems.Sum(
-                x => x.TotalEmployerContribution);
-
-        // -----------------------------------------------------
-        // STATUTORY TOTALS
-        // -----------------------------------------------------
-
-        payroll.TotalEpfEmployee =
-            payrollItems.Sum(
-                x => x.EpfEmployee);
-
-        payroll.TotalEpfEmployer =
-            payrollItems.Sum(
-                x => x.EpfEmployer);
-
-        payroll.TotalSocsoEmployee =
-            payrollItems.Sum(
-                x => x.SocsoEmployee);
-
-        payroll.TotalSocsoEmployer =
-            payrollItems.Sum(
-                x => x.SocsoEmployer);
-
-        payroll.TotalEisEmployee =
-            payrollItems.Sum(
-                x => x.EisEmployee);
-
-        payroll.TotalEisEmployer =
-            payrollItems.Sum(
-                x => x.EisEmployer);
-
-        payroll.TotalPcb =
-            payrollItems.Sum(
-                x => x.Pcb);
-
-        // -----------------------------------------------------
-        // UPDATE STATUS
-        // -----------------------------------------------------
-
-        payroll.Status = "Calculated";
-
-        await _context.SaveChangesAsync();
-
-        TempData["Success"] =
-            $"Payroll for {payroll.PayPeriod} calculated successfully.";
-
-        return RedirectToPage(
-            new
-            {
-                id
-            });
-    }
-
-    // =========================================================
-    // CREATE PAYROLL RUN
-    // =========================================================
-
-    public async Task<IActionResult> OnPostCreateRunAsync(
-        string payPeriod,
-        DateTime? payDate)
-    {
-        if (string.IsNullOrWhiteSpace(payPeriod))
-        {
-            TempData["Error"] =
-                "Please enter a payroll period.";
-
-            return RedirectToPage();
-        }
-
-        if (!payDate.HasValue)
-        {
-            TempData["Error"] =
-                "Please select a pay date.";
-
-            return RedirectToPage();
-        }
-
-        var existingRun = await _context.PayrollRuns
-            .AnyAsync(x => x.PayPeriod == payPeriod);
-
-        if (existingRun)
-        {
-            TempData["Error"] =
-                $"A payroll run already exists for {payPeriod}.";
-
-            return RedirectToPage();
-        }
-
-        var payroll = new PayrollRun
-        {
-            PayPeriod = payPeriod,
-            PayDate = payDate.Value,
-            Status = "Draft"
-        };
-
-        _context.PayrollRuns.Add(payroll);
-
-        await _context.SaveChangesAsync();
-
-        TempData["Success"] =
-            $"Payroll run for {payPeriod} has been created.";
-
-        return RedirectToPage(
-            new
-            {
-                id = payroll.PayrollRunID
-            });
-    }
-    // =========================================================
-    // GENERATE BANK FILE
-    // =========================================================
-
-    public async Task<IActionResult> OnPostGenerateBankFileAsync(int id)
-    {
-        var payroll =
-            await _context.PayrollRuns
-
-                .FirstOrDefaultAsync(
-                    x => x.PayrollRunID == id);
-
-
-        if (payroll == null)
-            return NotFound();
-
-
-        if (payroll.Status != "Approved")
-        {
-            TempData["Error"] =
-                "Only an approved payroll can generate a bank file.";
-
-            return RedirectToPage(
-                new
-                {
-                    id
-                });
-        }
-
-
-        // Actual bank file generation will go here.
-
-        payroll.Status =
-            "Bank File Generated";
-
-
-        await _context.SaveChangesAsync();
-
-
-        TempData["Success"] =
-            "Bank file generated successfully.";
-
-
-        return RedirectToPage(
-            new
-            {
-                id
-            });
-    }
-
-
-    // =========================================================
-    // SEND BANK FILE
-    // =========================================================
-
-    public async Task<IActionResult> OnPostSendBankFileAsync(int id)
-    {
-        var payroll =
-            await _context.PayrollRuns
-
-                .FirstOrDefaultAsync(
-                    x => x.PayrollRunID == id);
-
-
-        if (payroll == null)
-            return NotFound();
-
-
-        if (payroll.Status != "Bank File Generated")
-        {
-            TempData["Error"] =
-                "The bank file must be generated before it can be sent.";
-
-            return RedirectToPage(
-                new
-                {
-                    id
-                });
-        }
-
-
-        // Actual bank transmission/integration will go here.
-
-        payroll.Status =
-            "Bank File Sent";
-
-
-        await _context.SaveChangesAsync();
-
-
-        TempData["Success"] =
-            "Bank file marked as sent successfully.";
-
-
-        return RedirectToPage(
-            new
-            {
-                id
-            });
-    }
-
-
-    // =========================================================
-    // CALCULATE INDIVIDUAL PAYROLL ITEM
-    // =========================================================
-
-    private void CalculatePayrollItem(
-        PayrollItem item,
-        PayrollSetup settings)
-    {
-        // -----------------------------------------------------
-        // GROSS SALARY
-        // -----------------------------------------------------
-
-        item.GrossSalary =
-            item.BasicSalary +
-            item.Allowance +
-            item.Overtime +
-            item.Bonus;
-
-
-        // -----------------------------------------------------
-        // EPF / KWSP
-        // -----------------------------------------------------
-
-        var epf =
-            _epf.Calculate(
-                item.GrossSalary,
-
-                isMalaysianOrPr: true,
-
-                ageUnder60: true,
-
-                settings);
-
-
-        item.EpfEmployee =
-            epf.Employee;
-
-
-        item.EpfEmployer =
-            epf.Employer;
-
-
-        // -----------------------------------------------------
-        // SOCSO / PERKESO
-        // -----------------------------------------------------
-
-        var socso =
-            _socso.Calculate(
-                item.GrossSalary,
-                settings);
-
-
-        item.SocsoEmployee =
-            socso.Employee;
-
-
-        item.SocsoEmployer =
-            socso.Employer;
-
-
-        // -----------------------------------------------------
-        // EIS
-        // -----------------------------------------------------
-
-        var eis =
-            _eis.Calculate(
-                item.GrossSalary,
-                settings);
-
-
-        item.EisEmployee =
-            eis.Employee;
-
-
-        item.EisEmployer =
-            eis.Employer;
-
-
-        // -----------------------------------------------------
-        // PCB / LHDN
-        // -----------------------------------------------------
-
-        item.Pcb =
-            _pcb.Calculate(
-                item.GrossSalary,
-                item.EpfEmployee,
-                settings);
-
-
-        // -----------------------------------------------------
-        // TOTAL EMPLOYEE DEDUCTIONS
-        // -----------------------------------------------------
-
-        item.TotalDeductions =
-            item.EpfEmployee +
-            item.SocsoEmployee +
-            item.EisEmployee +
-            item.Pcb +
-            item.OtherDeductions;
-
-
-        // -----------------------------------------------------
-        // NET SALARY
-        // -----------------------------------------------------
-
-        item.NetSalary =
-            item.GrossSalary -
-            item.TotalDeductions;
-
-
-        // -----------------------------------------------------
-        // EMPLOYER CONTRIBUTIONS
-        // -----------------------------------------------------
-
-        item.TotalEmployerContribution =
-            item.EpfEmployer +
-            item.SocsoEmployer +
-            item.EisEmployer;
-    }
-
-
-    // =========================================================
-    // DEPARTMENT COSTS
-    // =========================================================
-
-    private void LoadDepartmentCosts(
-        List<PayrollItem> payrollItems)
-    {
-        DepartmentCosts =
-            payrollItems
-
-                .GroupBy(
-                    x => x.Department)
-
-                .Select(group =>
-                    new DepartmentPayroll
-                    {
-                        Department =
-                            group.Key,
-
-                        Amount =
-                            group.Sum(
-                                x => x.GrossSalary)
-                    })
-
-                .OrderByDescending(
-                    x => x.Amount)
-
-                .ToList();
-    }
-
-    // =========================================================
-    // VALIDATE PAYROLL
-    // =========================================================
-
-    public async Task<IActionResult> OnPostValidateRunAsync(int id)
-    {
-        var payroll = await _context.PayrollRuns
-            .Include(x => x.PayrollItems)
-            .FirstOrDefaultAsync(x => x.PayrollRunID == id);
-
-        if (payroll == null)
-            return NotFound();
-
-        if (payroll.Status != "Calculated")
-        {
-            TempData["Error"] =
-                "Only a calculated payroll can be validated.";
-
-            return RedirectToPage(new { id });
-        }
-
-        if (payroll.PayrollItems == null ||
-            !payroll.PayrollItems.Any())
-        {
-            TempData["Error"] =
-                "Payroll cannot be validated because there are no payroll items.";
-
-            return RedirectToPage(new { id });
-        }
-
-        var errors = new List<string>();
-
-        foreach (var item in payroll.PayrollItems)
-        {
-            if (item.BasicSalary < 0)
-            {
-                errors.Add(
-                    $"{item.EmployeeName}: Basic salary cannot be negative.");
-            }
-
-            if (item.GrossSalary < 0)
-            {
-                errors.Add(
-                    $"{item.EmployeeName}: Gross salary cannot be negative.");
-            }
-
-            if (item.TotalDeductions < 0)
-            {
-                errors.Add(
-                    $"{item.EmployeeName}: Total deductions cannot be negative.");
-            }
-
-            if (item.NetSalary < 0)
-            {
-                errors.Add(
-                    $"{item.EmployeeName}: Net salary cannot be negative.");
-            }
-
-            if (item.EpfEmployee < 0 ||
-                item.EpfEmployer < 0)
-            {
-                errors.Add(
-                    $"{item.EmployeeName}: Invalid EPF amount.");
-            }
-
-            if (item.SocsoEmployee < 0 ||
-                item.SocsoEmployer < 0)
-            {
-                errors.Add(
-                    $"{item.EmployeeName}: Invalid SOCSO amount.");
-            }
-
-            if (item.EisEmployee < 0 ||
-                item.EisEmployer < 0)
-            {
-                errors.Add(
-                    $"{item.EmployeeName}: Invalid EIS amount.");
-            }
-
-            if (item.Pcb < 0)
-            {
-                errors.Add(
-                    $"{item.EmployeeName}: Invalid PCB amount.");
-            }
-
-            var expectedDeductions =
-                item.EpfEmployee +
-                item.SocsoEmployee +
-                item.EisEmployee +
-                item.Pcb +
-                item.OtherDeductions;
-
-            if (item.TotalDeductions != expectedDeductions)
-            {
-                errors.Add(
-                    $"{item.EmployeeName}: Total deductions do not match statutory deductions.");
-            }
-
-            var expectedNet =
-                item.GrossSalary -
-                item.TotalDeductions;
-
-            if (item.NetSalary != expectedNet)
-            {
-                errors.Add(
-                    $"{item.EmployeeName}: Net salary calculation is incorrect.");
-            }
-
-            var expectedEmployerContribution =
-                item.EpfEmployer +
-                item.SocsoEmployer +
-                item.EisEmployer;
-
-            if (item.TotalEmployerContribution !=
-                expectedEmployerContribution)
-            {
-                errors.Add(
-                    $"{item.EmployeeName}: Employer contribution total is incorrect.");
-            }
-        }
-
-        if (errors.Any())
-        {
-            TempData["Error"] =
-                "Payroll validation failed: " +
-                string.Join(" | ", errors.Take(5));
-
-            return RedirectToPage(new { id });
-        }
-
-        payroll.Status = "Validated";
-
-        await _context.SaveChangesAsync();
-
-        TempData["Success"] =
-            $"Payroll for {payroll.PayPeriod} has been validated successfully.";
-
-        return RedirectToPage(new { id });
-    }
-
-    // =========================================================
-    // RETURN REJECTED PAYROLL TO DRAFT
-    // =========================================================
-
-    public async Task<IActionResult> OnPostReturnToDraftAsync(int id)
-    {
-        var payroll = await _context.PayrollRuns
-            .FirstOrDefaultAsync(x => x.PayrollRunID == id);
-
-        if (payroll == null)
-            return NotFound();
-
-        if (payroll.Status != "Rejected")
-        {
-            TempData["Error"] =
-                "Only rejected payroll can be returned to draft.";
-
-            return RedirectToPage(new { id });
-        }
-
-        payroll.Status = "Draft";
-        payroll.RejectionReason = null;
-
-        await _context.SaveChangesAsync();
-
-        TempData["Success"] =
-            "Payroll has been returned to Draft.";
-
-        return RedirectToPage(new { id });
-    }
-
-    // =========================================================
-    // DELETE PAYROLL RUN
-    // =========================================================
-
-    public async Task<IActionResult> OnPostDeleteRunAsync(int id)
-    {
-        var payroll = await _context.PayrollRuns
-            .Include(x => x.PayrollItems)
-            .FirstOrDefaultAsync(x => x.PayrollRunID == id);
-
-        if (payroll == null)
-            return NotFound();
-
-        if (payroll.Status != "Draft" &&
-            payroll.Status != "Rejected")
-        {
-            TempData["Error"] =
-                "Only Draft or Rejected payroll runs can be deleted.";
-
-            return RedirectToPage(new { id });
-        }
-
-        _context.PayrollRuns.Remove(payroll);
-
-        await _context.SaveChangesAsync();
-
-        TempData["Success"] =
-            $"Payroll for {payroll.PayPeriod} has been deleted.";
-
-        return RedirectToPage();
-    }
-
-    // =========================================================
-    // RECALCULATE PAYROLL
-    // =========================================================
-
-    public async Task<IActionResult> OnPostRecalculateAsync(int id)
-    {
-        var payroll = await _context.PayrollRuns
-            .FirstOrDefaultAsync(x => x.PayrollRunID == id);
-
-        if (payroll == null)
-            return NotFound();
-
-        if (payroll.Status == "Approved" ||
-            payroll.Status == "Bank File Generated" ||
-            payroll.Status == "Bank File Sent" ||
-            payroll.Status == "Paid")
-        {
-            TempData["Error"] =
-                "This payroll can no longer be recalculated.";
-
-            return RedirectToPage(new { id });
-        }
-
-        return await OnPostGenerateAsync(id);
-    }
-
-    // =========================================================
-    // GENERATE PAYSLIPS
-    // =========================================================
-
-    public async Task<IActionResult> OnPostGeneratePayslipsAsync(int id)
-    {
-        var payroll = await _context.PayrollRuns
-            .Include(x => x.PayrollItems)
-            .FirstOrDefaultAsync(x => x.PayrollRunID == id);
-
-        if (payroll == null)
-            return NotFound();
-
-        if (payroll.Status != "Approved" &&
-            payroll.Status != "Bank File Generated" &&
-            payroll.Status != "Bank File Sent" &&
-            payroll.Status != "Paid")
-        {
-            TempData["Error"] =
-                "Payroll must be approved before payslips can be generated.";
-
-            return RedirectToPage(new { id });
-        }
-
-        if (payroll.PayrollItems == null ||
-            !payroll.PayrollItems.Any())
-        {
-            TempData["Error"] =
-                "There are no payroll items for this payroll run.";
-
-            return RedirectToPage(new { id });
-        }
-
-        int generated = 0;
-
-        foreach (var item in payroll.PayrollItems)
-        {
-            if (item.EmployeeId <= 0)
-                continue;
-
-            var existingPayslip = await _context.Payslips
-                .FirstOrDefaultAsync(x =>
-                    x.PayrollRunID == payroll.PayrollRunID &&
-                    x.EmployeeID == item.EmployeeId);
-
-            if (existingPayslip != null)
-                continue;
-
-            var payslip = new HQHRMS.Models.Payslip
-            {
-                PayrollRunID = payroll.PayrollRunID,
-                EmployeeID = item.EmployeeId,
-
-                BasicSalary = item.BasicSalary,
-                Allowances = item.Allowance,
-                Overtime = item.Overtime,
-
-                GrossPay = item.GrossSalary,
-
-                EPF_Deduction = item.EpfEmployee,
-                SOCSO_Deduction = item.SocsoEmployee,
-                PCB_Deduction = item.Pcb,
-
-                TotalDeductions = item.TotalDeductions,
-                NetPay = item.NetSalary
-            };
-
-            _context.Payslips.Add(payslip);
-
-            generated++;
-        }
-
-        await _context.SaveChangesAsync();
-
-        TempData["Success"] =
-            generated == 0
-                ? "All payslips for this payroll already exist."
-                : $"{generated} payslip(s) generated successfully.";
-
-        return RedirectToPage(new { id });
-    }
-
-    // =========================================================
-    // MARK PAYROLL AS PAID
-    // =========================================================
-
-    public async Task<IActionResult> OnPostMarkAsPaidAsync(int id)
-    {
-        var payroll = await _context.PayrollRuns
-            .FirstOrDefaultAsync(x => x.PayrollRunID == id);
-
-        if (payroll == null)
-            return NotFound();
-
-        if (payroll.Status != "Bank File Sent")
-        {
-            TempData["Error"] =
-                "Only a payroll with a sent bank file can be marked as Paid.";
-
-            return RedirectToPage(new { id });
-        }
-
-        payroll.Status = "Paid";
-
-        await _context.SaveChangesAsync();
-
-        TempData["Success"] =
-            $"Payroll for {payroll.PayPeriod} has been marked as Paid.";
-
-        return RedirectToPage(new { id });
-    }
-
-    // =========================================================
-    // CANCEL PAYROLL RUN
-    // =========================================================
-
-    public async Task<IActionResult> OnPostCancelRunAsync(int id)
-    {
-        var payroll = await _context.PayrollRuns
-            .FirstOrDefaultAsync(x => x.PayrollRunID == id);
-
-        if (payroll == null)
-            return NotFound();
-
-        if (payroll.Status == "Approved" ||
-            payroll.Status == "Bank File Generated" ||
-            payroll.Status == "Bank File Sent" ||
-            payroll.Status == "Paid")
-        {
-            TempData["Error"] =
-                "This payroll cannot be cancelled after approval.";
-
-            return RedirectToPage(new { id });
-        }
-
-        payroll.Status = "Cancelled";
-
-        await _context.SaveChangesAsync();
-
-        TempData["Success"] =
-            $"Payroll for {payroll.PayPeriod} has been cancelled.";
-
-        return RedirectToPage(new { id });
-    }
-
-
-    // =========================================================
-    // STATUTORY PAYMENTS
-    // =========================================================
-
-    private void LoadStatutoryPayments(
-        List<PayrollItem> payrollItems)
-    {
-        decimal epf =
-            payrollItems.Sum(
-                x =>
-                    x.EpfEmployee +
-                    x.EpfEmployer);
-
-
-        decimal socso =
-            payrollItems.Sum(
-                x =>
-                    x.SocsoEmployee +
-                    x.SocsoEmployer);
-
-
-        decimal eis =
-            payrollItems.Sum(
-                x =>
-                    x.EisEmployee +
-                    x.EisEmployer);
-
-
-        decimal pcb =
-            payrollItems.Sum(
-                x => x.Pcb);
-
-
-        string dueDate =
-            Payroll?.PayDate?
-                .AddMonths(1)
-                .ToString("dd MMM yyyy")
-            ?? "-";
-
-
-        StatutoryPayments =
-            new List<StatutoryPayment>
-            {
-                new StatutoryPayment
-                {
-                    Name =
-                        "EPF (KWSP)",
-
-                    Amount =
-                        epf,
-
-                    DueDate =
-                        dueDate
-                },
-
-                new StatutoryPayment
-                {
-                    Name =
-                        "SOCSO (PERKESO)",
-
-                    Amount =
-                        socso,
-
-                    DueDate =
-                        dueDate
-                },
-
-                new StatutoryPayment
-                {
-                    Name =
-                        "EIS",
-
-                    Amount =
-                        eis,
-
-                    DueDate =
-                        dueDate
-                },
-
-                new StatutoryPayment
-                {
-                    Name =
-                        "PCB (LHDN)",
-
-                    Amount =
-                        pcb,
-
-                    DueDate =
-                        dueDate
+                    TempData["Toast"] = $"Updated figures for {record.EmployeeName}.";
                 }
-            };
+            }
+            return RedirectToPage();
+        }
+        #endregion
+
+        private void LoadCurrentBatch()
+        {
+            CurrentBatch = MockDb.Batches.OrderByDescending(b => b.Id).FirstOrDefault();
+            if (CurrentBatch != null)
+            {
+                Records = MockDb.Records.Where(r => r.BatchId == CurrentBatch.Id).ToList();
+            }
+        }
+
+        private void RunValidationCheck()
+        {
+            ValidationErrors.Clear();
+            if (CurrentBatch == null) return;
+
+            foreach (var r in Records)
+            {
+                if (r.NetPay <= 0)
+                {
+                    ValidationErrors.Add($"[Error] {r.EmployeeName} has zero or negative net pay (RM {r.NetPay:N2}).");
+                }
+                if (string.IsNullOrWhiteSpace(r.BankAccountNumber))
+                {
+                    ValidationErrors.Add($"[Warning] {r.EmployeeName} is missing bank account details.");
+                }
+            }
+        }
     }
 
-
-    // =========================================================
-    // DEPARTMENT PAYROLL MODEL
-    // =========================================================
-
-    public class DepartmentPayroll
+    // --- Models ---
+    public class EditRecordForm
     {
-        public string Department { get; set; } = "";
-
-        public decimal Amount { get; set; }
-
-        public decimal AmountInThousands =>
-            Amount / 1000m;
+        public int RecordId { get; set; }
+        public string EmployeeName { get; set; }
+        public decimal Allowances { get; set; }
+        public decimal Deductions { get; set; }
     }
 
-
-    // =========================================================
-    // STATUTORY PAYMENT MODEL
-    // =========================================================
-
-    public class StatutoryPayment
+    public class PayrollBatch
     {
-        public string Name { get; set; } = "";
+        public int Id { get; set; }
+        public string Period { get; set; }
+        public string Status { get; set; } // "Calculated", "Validated", "Approved", "Bank File Generated", "Bank File Sent", "Paid"
+        public DateTime? PaidDate { get; set; }
+    }
 
-        public decimal Amount { get; set; }
+    public class PayrollRecord
+    {
+        public int Id { get; set; }
+        public int BatchId { get; set; }
+        public int EmployeeId { get; set; }
+        public string EmployeeName { get; set; }
+        public string BankAccountNumber { get; set; }
+        public decimal BaseSalary { get; set; }
+        public decimal Allowances { get; set; }
+        public decimal Deductions { get; set; }
+        public decimal NetPay => BaseSalary + Allowances - Deductions;
+    }
 
-        public string DueDate { get; set; } = "";
+    // --- Static Mock DB ---
+    public static class MockDb
+    {
+        public static List<PayrollBatch> Batches = new();
+        public static List<PayrollRecord> Records = new();
+        public static List<dynamic> Employees = new List<dynamic>
+        {
+            new { Id = 1, Name = "Aiman Yusof", BankAccount = "MY1234567890", BaseSalary = 18000.00m },
+            new { Id = 2, Name = "Nur Aina", BankAccount = "MY9876543210", BaseSalary = 9500.00m },
+            new { Id = 4, Name = "Kumar Selvam", BankAccount = "a", BaseSalary = 2800.00m }
+        };
     }
 }
