@@ -1,0 +1,101 @@
+@page "/Dashboard/{roleDashboard}"
+@model HrmsLogin.Pages.Dashboard.RoleModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = $"{Model.Definition.RoleName} Dashboard";
+    ViewData["DashboardDefinition"] = Model.Definition;
+}
+
+<div class="dashboard-enter">
+    <header class="page-heading">
+        <div>
+            <span class="page-kicker">Dashboard</span>
+            <h1>@Model.Definition.RoleName workspace</h1>
+            <p>@Model.Definition.ScopeLabel</p>
+        </div>
+        <span class="role-pill">@Model.Definition.RoleName</span>
+    </header>
+
+    <section class="welcome-banner">
+        <div class="welcome-copy">
+            <span>@Model.Definition.Eyebrow</span>
+            <h2>@Model.Definition.WelcomeTitle</h2>
+            <p>@Model.Definition.Description</p>
+            <div class="welcome-actions">
+                @if (Model.Definition.Groups.FirstOrDefault()?.Items.FirstOrDefault(x => !x.IsSection) is { } firstItem)
+                {
+                    <a class="dashboard-button primary" asp-page="/Dashboard/Module"
+                       asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@firstItem.Slug">
+                        Open @firstItem.Title
+                    </a>
+                }
+                <a class="dashboard-button secondary" href="#module-overview">View modules</a>
+            </div>
+        </div>
+        <div class="welcome-visual" aria-hidden="true">
+            <span class="orbit orbit-one"></span>
+            <span class="orbit orbit-two"></span>
+            <div class="people-card person-a"><i>HR</i><b>People</b></div>
+            <div class="people-card person-b"><i>✓</i><b>Ready</b></div>
+            <div class="people-card person-c"><i>↗</i><b>Grow</b></div>
+        </div>
+    </section>
+
+    <section class="metric-grid" aria-label="Workspace summary">
+        <article class="metric-card blue">
+            <span class="metric-icon">▦</span>
+            <div><strong>@Model.ModuleCount</strong><span>Module groups</span></div>
+        </article>
+        <article class="metric-card green">
+            <span class="metric-icon">✓</span>
+            <div><strong>@Model.PageCount</strong><span>Available pages</span></div>
+        </article>
+        <article class="metric-card amber">
+            <span class="metric-icon">◎</span>
+            <div><strong>@Model.Definition.ScopeLabel.Split('/')[0].Trim()</strong><span>Primary data scope</span></div>
+        </article>
+        <article class="metric-card cyan">
+            <span class="metric-icon">◷</span>
+            <div><strong>Active</strong><span>Secure session</span></div>
+        </article>
+    </section>
+
+    <section class="dashboard-content-grid" id="module-overview">
+        <div class="content-card module-overview-card">
+            <header class="card-heading">
+                <div><span>Access overview</span><h2>Your HRMS modules</h2></div>
+                <small>Based on @Model.Definition.RoleName access</small>
+            </header>
+            <div class="module-card-grid" data-module-results>
+                @foreach (var group in Model.Definition.Groups)
+                {
+                    var firstPage = group.Items.FirstOrDefault(x => !x.IsSection);
+                    <article class="module-summary-card" data-module-card data-search-text="@group.Title @string.Join(" ", group.Items.Select(x => x.Title))">
+                        <span class="module-summary-icon">@group.Title[..1]</span>
+                        <div>
+                            <h3>@group.Title</h3>
+                            <p>@group.Items.Count(x => !x.IsSection) page@(group.Items.Count(x => !x.IsSection) == 1 ? "" : "s") available</p>
+                        </div>
+                        @if (firstPage is not null)
+                        {
+                            <a asp-page="/Dashboard/Module" asp-route-roleDashboard="@Model.Definition.Slug"
+                               asp-route-moduleSlug="@firstPage.Slug" aria-label="Open @group.Title">→</a>
+                        }
+                    </article>
+                }
+            </div>
+        </div>
+
+        <aside class="content-card access-card">
+            <header class="card-heading"><div><span>Signed-in profile</span><h2>Access details</h2></div></header>
+            <dl class="access-details">
+                <div><dt>Email</dt><dd>@Model.Email</dd></div>
+                <div><dt>User ID</dt><dd>@Model.UserId</dd></div>
+                <div><dt>Employee ID</dt><dd>@(Model.EmployeeId ?? "Not linked")</dd></div>
+                <div><dt>Role</dt><dd>@Model.Definition.RoleName</dd></div>
+                <div><dt>Scope</dt><dd>@Model.Definition.ScopeLabel</dd></div>
+            </dl>
+            <p class="access-note"><span>i</span> Menu visibility and page access are enforced from your authenticated role claim.</p>
+        </aside>
+    </section>
+</div>

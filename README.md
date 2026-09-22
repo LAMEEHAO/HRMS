@@ -1,0 +1,96 @@
+# HQ HRMS Login (.NET 10 Razor Pages)
+
+This is a focused, merge-ready authentication implementation for the existing SQL Server HRMS schema. It maps `dbo.users` directly and does **not** create a second users table.
+
+## Database relationships used
+
+- `dbo.users.employee_id` → `dbo.employees.id`
+- `dbo.user_roles.user_id` → `dbo.users.id`
+- `dbo.user_roles.role_id` → `dbo.roles.id`
+- A primary, currently valid, active role is placed in the authentication cookie.
+- `dbo.reference_values` / `dbo.reference_types` are used by the seed tool to find the existing active user status.
+
+The mappings were checked against the connected HRMS database. In particular, `dbo.user_roles.valid_from` and `valid_until` are SQL `date` columns and are mapped as `DateOnly`; `dbo.user_roles` does not have a `deleted_at` column.
+
+## Configure and run
+
+1. Replace the `HRMS` connection string in `appsettings.json`, or set it without committing secrets:
+
+   ```bash
+   export ConnectionStrings__HRMS='Server=YOUR_SERVER;Database=YOUR_DATABASE;User Id=YOUR_USER;Password=YOUR_PASSWORD;Encrypt=True;TrustServerCertificate=True'
+   ```
+
+2. Create or update all five demonstration role accounts. The password is supplied only through an environment variable and is hashed by ASP.NET Core before `SaveChanges`:
+
+   ```bash
+   export HRMS_DEMO_ACCOUNTS_PASSWORD='Demo!Pass123'
+   dotnet run -- --seed-role-demo-accounts
+   unset HRMS_DEMO_ACCOUNTS_PASSWORD
+   ```
+
+   The command reuses the existing `SUPER_ADMIN` and `HR_MANAGER` roles, creates only the missing role records, and gives each test account exactly one primary role. New role, user and user-role IDs are allocated by SQL Server sequences using the latest supplied format (`PREFIX-100`, incrementing by 100).
+
+3. Start the application:
+
+   ```bash
+   dotnet run
+   ```
+
+4. Open `/Login`. Every demonstration account uses `Demo!Pass123`:
+
+   | Role | Email |
+   | --- | --- |
+   | System Developer | `system.developer@hrms.local` |
+   | Super Admin | `super.admin@hrms.local` |
+   | HR Manager | `hr.manager@hrms.local` |
+   | Manager / Supervisor | `manager.supervisor@hrms.local` |
+   | Employee | `employee@hrms.local` |
+
+## Security behavior
+
+- ASP.NET Core cookie authentication; no credentials or login state in local storage.
+- `PasswordHasher<UserAccount>` verifies and hashes passwords using ASP.NET Core's versioned PBKDF format.
+- Generic invalid-credential response prevents email enumeration.
+- Inactive, soft-deleted, and locked users cannot sign in.
+- Failed password attempts increment `failed_login_attempts`; the configured threshold sets `locked_at`.
+- Successful login resets the failure count and updates `last_login_at` and `last_login_ip`.
+- Claims include user ID, employee ID (when present), email, role code, and role name.
+- `/Dashboard` is protected with `[Authorize]` and anonymous requests are redirected to `/Login`.
+
+## Forgot Password
+
+`/ForgotPassword` currently provides the requested direct password-update form. It:
+
+1. Validates the email format.
+2. Checks the existing `dbo.users` row is active and not soft-deleted.
+3. Requires matching New Password and Confirm New Password fields.
+4. Enforces at least 12 characters with uppercase, lowercase, number and symbol.
+5. Hashes the new password with `PasswordHasher<UserAccount>` before saving it to `password_hash`.
+6. Updates `password_changed_at`, clears failed attempts and lock state, and sets `must_change_password` to false.
+
+The earlier token/email services remain isolated for a future verified-email flow, but the current Forgot Password UI does not use them or require `dbo.password_reset_tokens`. For a production internet-facing deployment, replace this direct update flow with the verified token/email flow before release.
+
+## Login interactions
+
+- The left panel contains exactly three slides and advances every five seconds. Clicking a dot changes slides and restarts the timer.
+- The progress rail begins at checkpoint 1, moves to checkpoint 2 only when both a valid email and password are present, and reserves checkpoint 3 for a successful server authentication response. The final point shows a green pulse/check effect before redirecting to the dashboard.
+- Desktop dimensions use capped, viewport-aware sizing so the complete third slide and all three dots remain visible on normal laptop and fullscreen displays.
+- Entrance transitions use short fades, upward movement, and a restrained illustration scale. `prefers-reduced-motion` disables automatic motion.
+
+## Role-specific dashboards
+
+Successful sign-in creates the role claim from the primary, currently valid `dbo.user_roles` record and redirects to one of these protected routes:
+
+- `/Dashboard/system-developer`
+- `/Dashboard/super-admin`
+- `/Dashboard/hr-manager`
+- `/Dashboard/manager-supervisor`
+- `/Dashboard/employee`
+
+`Services/DashboardNavigation.cs` is the role/menu catalogue based on the supplied HRMS access matrix. Each menu link opens a protected placeholder at `/Dashboard/{role}/module/{page}`. Both the role landing page and module handler compare the URL to the authenticated role, so typing another role's route does not grant access.
+
+The shared dashboard layout provides the collapsible/mobile sidebar, module search, profile menu and sign-out action. The current role's menu groups are rendered server-side; hidden links are not treated as authorization. As real modules are added, keep the page-level role/policy checks and replace individual placeholders with their production Razor Pages.
+
+## Global colour themes
+
+The System Developer dashboard includes a protected theme picker in the header with Blue, Green, Brown and Black presets. Blue is the original default. A selection is saved as the global `ui.theme` value in the existing `dbo.system_settings` table and is immediately applied to all role dashboards and anonymous authentication pages. The picker and its POST endpoint are restricted to the `SYSTEM_DEVELOPER` role.
