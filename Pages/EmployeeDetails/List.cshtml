@@ -12,9 +12,30 @@
             Manage employees and payroll information
         </div>
     </div>
-    <button type="submit" class="btn btn-primary" onclick="openEmployeePopup()">
-        + Add Employee
-    </button>
+
+    <div style="display:flex; gap:10px; align-items:center;">
+        <form method="get" style="display:flex; gap:10px; align-items:center; margin:0;">
+
+            <select asp-for="SelectedCompanyId" asp-items="Model.CompanyOptions" class="form-control"
+                    style="min-width:220px;">
+                <option value="">All Companies</option>
+            </select>
+
+            <button type="submit" class="btn btn-primary">
+                Filter
+            </button>
+
+            <a asp-page="./List" class="btn btn-secondary">
+                Clear
+            </a>
+
+        </form>
+
+        <button type="button" class="btn btn-primary" onclick="openEmployeePopup()">
+            + Add Employee
+        </button>
+
+    </div>
 </header>
 
 <!-- SUCCESS / ERROR MESSAGE -->

@@ -1,5 +1,6 @@
 using HQHRMS.Data;
 using HQHRMS.Models;
+using HQHRMS.Models.Setup;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -17,26 +18,16 @@ public class EmployeeListModel : PageModel
         _context = context;
     }
 
-
-    // =====================================================
-    // EMPLOYEE LIST
-    // =====================================================
-
     public List<Employee> Employees { get; set; } = new();
-
-
-    // =====================================================
-    // DROPDOWNS
-    // =====================================================
 
     public List<SelectListItem> DepartmentOptions { get; set; } = new();
 
     public List<SelectListItem> ManagerOptions { get; set; } = new();
 
+    public List<SelectListItem> CompanyOptions { get; set; } = new();
 
-    // =====================================================
-    // MESSAGE
-    // =====================================================
+    [BindProperty(SupportsGet = true)]
+    public Guid? SelectedCompanyId { get; set; }
 
     [TempData]
     public string? Message { get; set; }
@@ -44,37 +35,19 @@ public class EmployeeListModel : PageModel
     [TempData]
     public bool IsSuccess { get; set; }
 
-
-    // =====================================================
-    // FORM
-    // =====================================================
-
     [BindProperty]
     public EmployeeInputModel Input { get; set; } = new();
-
-
-    // =====================================================
-    // GET
-    // =====================================================
 
     public async Task OnGetAsync()
     {
         await LoadPageDataAsync();
     }
 
-
-    // =====================================================
-    // ADD EMPLOYEE
-    // =====================================================
-
     public async Task<IActionResult> OnPostAddEmployeeAsync()
     {
-        // Check duplicate employee code
-
         bool employeeCodeExists =
             await _context.Employees
-                .AnyAsync(e =>
-                    e.EmployeeCode == Input.EmployeeCode);
+                .AnyAsync(e => e.EmployeeCode == Input.EmployeeCode);
 
         if (employeeCodeExists)
         {
@@ -83,13 +56,9 @@ public class EmployeeListModel : PageModel
                 "This employee code already exists.");
         }
 
-
-        // Check duplicate email
-
         bool emailExists =
             await _context.Employees
-                .AnyAsync(e =>
-                    e.Email == Input.Email);
+                .AnyAsync(e => e.Email == Input.Email);
 
         if (emailExists)
         {
@@ -98,77 +67,58 @@ public class EmployeeListModel : PageModel
                 "This email is already registered.");
         }
 
-
-        // Stop if validation fails
-
         if (!ModelState.IsValid)
         {
             await LoadPageDataAsync();
-
             return Page();
         }
-
-
-        // Create employee
 
         var employee = new Employee
         {
             EmployeeCode = Input.EmployeeCode.Trim(),
-
             FullName = Input.FullName.Trim(),
-
             Email = Input.Email.Trim(),
-
             DepartmentID = Input.DepartmentID,
-
             Position = Input.Position.Trim(),
-
             HireDate = Input.HireDate,
-
             BaseSalary = Input.BaseSalary,
-
             ManagerID = Input.ManagerID,
-
             Status = Input.Status,
-
-            SiteId = Input.SiteId
+            SiteId = Input.SiteId,
+            CompanyId = Input.CompanyId
         };
-
-
-        // Save
 
         _context.Employees.Add(employee);
 
         await _context.SaveChangesAsync();
-
-
-        // Success message
 
         Message =
             $"Employee {employee.FullName} was added successfully.";
 
         IsSuccess = true;
 
-
         return RedirectToPage();
     }
 
-
-    // =====================================================
-    // LOAD PAGE DATA
-    // =====================================================
-
     private async Task LoadPageDataAsync()
     {
-        // Employees
+        var employeeQuery =
+            _context.Employees
+                .Include(e => e.Company)
+                .AsQueryable();
+
+        // Apply company filter when a company is selected
+        if (SelectedCompanyId.HasValue)
+        {
+            employeeQuery =
+                employeeQuery.Where(
+                    e => e.CompanyId == SelectedCompanyId.Value);
+        }
 
         Employees =
-            await _context.Employees
+            await employeeQuery
                 .OrderBy(e => e.EmployeeID)
                 .ToListAsync();
-
-
-        // Departments
 
         DepartmentOptions =
             await _context.Departments
@@ -180,9 +130,6 @@ public class EmployeeListModel : PageModel
                 })
                 .ToListAsync();
 
-
-        // Managers
-
         ManagerOptions =
             await _context.Employees
                 .Where(e => e.Status == "Active")
@@ -193,12 +140,18 @@ public class EmployeeListModel : PageModel
                     Text = e.FullName
                 })
                 .ToListAsync();
+
+        CompanyOptions =
+            await _context.Set<Company>()
+                .Where(c => c.IsActive)
+                .OrderBy(c => c.Name)
+                .Select(c => new SelectListItem
+                {
+                    Value = c.Id.ToString(),
+                    Text = c.Name
+                })
+                .ToListAsync();
     }
-
-
-    // =====================================================
-    // INPUT MODEL
-    // =====================================================
 
     public class EmployeeInputModel
     {
@@ -206,41 +159,34 @@ public class EmployeeListModel : PageModel
         [Display(Name = "Employee Code")]
         public string EmployeeCode { get; set; } = "";
 
-
         [Required]
         [Display(Name = "Full Name")]
         public string FullName { get; set; } = "";
-
 
         [Required]
         [EmailAddress]
         public string Email { get; set; } = "";
 
-
         public int? DepartmentID { get; set; }
-
 
         [Required]
         public string Position { get; set; } = "";
-
 
         [Required]
         [DataType(DataType.Date)]
         public DateOnly HireDate { get; set; }
             = DateOnly.FromDateTime(DateTime.Today);
 
-
         [Range(0, 999999999)]
         [Display(Name = "Basic Salary")]
         public decimal BaseSalary { get; set; }
 
-
         public int? ManagerID { get; set; }
-
 
         public string Status { get; set; } = "Active";
 
-
         public int? SiteId { get; set; }
+
+        public Guid? CompanyId { get; set; }
     }
 }

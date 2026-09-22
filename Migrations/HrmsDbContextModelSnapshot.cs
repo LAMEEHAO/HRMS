@@ -570,6 +570,9 @@ namespace HQHRMS.Migrations
                     b.Property<decimal>("BaseSalary")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<Guid?>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int?>("DepartmentID")
                         .HasColumnType("int");
 
@@ -609,6 +612,8 @@ namespace HQHRMS.Migrations
                         .HasColumnType("date");
 
                     b.HasKey("EmployeeID");
+
+                    b.HasIndex("CompanyId");
 
                     b.HasIndex("DepartmentID");
 
@@ -805,51 +810,6 @@ namespace HQHRMS.Migrations
                     b.HasIndex("LeaveTypeID");
 
                     b.ToTable("LeaveBalances");
-                });
-
-            modelBuilder.Entity("HQHRMS.Models.LeaveRequest", b =>
-                {
-                    b.Property<int>("RequestID")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("RequestID"));
-
-                    b.Property<DateTime?>("AppliedOn")
-                        .HasColumnType("datetime2");
-
-                    b.Property<int?>("ApproverID")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("EmployeeID")
-                        .HasColumnType("int");
-
-                    b.Property<DateTime>("EndDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<int?>("LeaveTypeID")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Reason")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTime>("StartDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("Status")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<decimal>("TotalDaysRequested")
-                        .HasColumnType("decimal(18,2)");
-
-                    b.HasKey("RequestID");
-
-                    b.HasIndex("EmployeeID");
-
-                    b.HasIndex("LeaveTypeID");
-
-                    b.ToTable("LeaveRequests");
                 });
 
             modelBuilder.Entity("HQHRMS.Models.LeaveType", b =>
@@ -2030,6 +1990,10 @@ namespace HQHRMS.Migrations
 
             modelBuilder.Entity("HQHRMS.Models.Employee", b =>
                 {
+                    b.HasOne("HQHRMS.Models.Setup.Company", "Company")
+                        .WithMany("Employees")
+                        .HasForeignKey("CompanyId");
+
                     b.HasOne("HQHRMS.Models.Department", "Department")
                         .WithMany("Employees")
                         .HasForeignKey("DepartmentID");
@@ -2043,6 +2007,8 @@ namespace HQHRMS.Migrations
                         .WithMany("Employees")
                         .HasForeignKey("SiteId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Company");
 
                     b.Navigation("Department");
 
@@ -2069,21 +2035,6 @@ namespace HQHRMS.Migrations
                 });
 
             modelBuilder.Entity("HQHRMS.Models.LeaveBalance", b =>
-                {
-                    b.HasOne("HQHRMS.Models.Employee", "Employee")
-                        .WithMany()
-                        .HasForeignKey("EmployeeID");
-
-                    b.HasOne("HQHRMS.Models.LeaveType", "LeaveType")
-                        .WithMany()
-                        .HasForeignKey("LeaveTypeID");
-
-                    b.Navigation("Employee");
-
-                    b.Navigation("LeaveType");
-                });
-
-            modelBuilder.Entity("HQHRMS.Models.LeaveRequest", b =>
                 {
                     b.HasOne("HQHRMS.Models.Employee", "Employee")
                         .WithMany()
@@ -2317,6 +2268,8 @@ namespace HQHRMS.Migrations
 
             modelBuilder.Entity("HQHRMS.Models.Setup.Company", b =>
                 {
+                    b.Navigation("Employees");
+
                     b.Navigation("LeavePolicyRules");
 
                     b.Navigation("PublicHolidays");

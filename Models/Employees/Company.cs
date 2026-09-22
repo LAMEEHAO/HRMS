@@ -25,4 +25,6 @@ public class Company
     // Navigation properties
     public virtual ICollection<PublicHoliday> PublicHolidays { get; set; } = new List<PublicHoliday>();
     public virtual ICollection<LeavePolicyRule> LeavePolicyRules { get; set; } = new List<LeavePolicyRule>();
+    public virtual ICollection<Employee> Employees { get; set; } = new List<Employee>();    
+
 }

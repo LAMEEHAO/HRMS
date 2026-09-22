@@ -28,4 +28,6 @@ public class PayrollRun
     public DateTime? ApprovedAt { get; set; }
     [MaxLength(1000)] public string? RejectionReason { get; set; }
     public ICollection<PayrollItem> PayrollItems { get; set; } = new List<PayrollItem>();
+
+
 }
