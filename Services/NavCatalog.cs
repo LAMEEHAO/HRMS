@@ -6,6 +6,7 @@ public record NavModule(string Id, string Label, string Short, string Href, stri
 public record KpiNavItem(string Href, string Label, string Match, string[] Roles);
 public record LearningNavItem(string Href, string Label, string Match, string[] Roles);
 public record PayrollNavItem(string Href, string Label, string Match, string[] Roles);
+public record eLeaveNavItem(string Href, string Label, string Match, string[] Roles);
 
 public static class NavCatalog
 {
@@ -14,7 +15,8 @@ public static class NavCatalog
         new("employee", "Employee List","EL","/EmployeeDetails/List", ["hr_manager","superadmin"]),
         new("recruitment", "Recruitment", "RC", "/Recruitment", ["hr_manager", "superadmin"]),
         new("kpi", "KPI & Appraisal", "KPI", "/Kpi", ["hr_manager", "building_manager", "staff", "superadmin"]),
-        new("payroll", "e-Leave & Payroll", "PR", "/HrPayroll/Leave/Leave", ["hr_manager", "building_manager", "staff", "superadmin"]),
+        new("payroll", "Payroll", "PR", "/HrPayroll/Payslip/Payslip", ["hr_manager", "building_manager", "staff", "superadmin"]),
+        new("e-leave", "E-Leaves", "EL", "/HrPayroll/Leave/Leave", ["hr_manager", "building_manager", "staff", "superadmin"]),
         new("learning", "Learning (LMS)", "LMS", "/Learning", ["hr_manager", "building_manager", "staff", "superadmin"]),
         new("tasks", "Task & Maintenance", "TM", "/Tasks", ["building_manager", "staff", "superadmin"]),
         new("applications", "My Applications", "AP", "/Applications", ["candidate"]),
@@ -23,7 +25,7 @@ public static class NavCatalog
 
     public static readonly KpiNavItem[] KpiSubnav =
       [
-          new("/Kpi", "Corporate KPI", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
+        new("/Kpi", "Corporate KPI", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
         new("/Kpi/Site", "Site Operational KPI", "prefix", ["hr_manager", "building_manager", "staff", "superadmin"]),
         new("/Kpi/Scorecard", "Staff Scorecard", "prefix", ["hr_manager", "building_manager", "staff", "superadmin"]),
         new("/Kpi/Appraisal", "360° Appraisal", "prefix", ["hr_manager", "building_manager", "staff", "superadmin"]),
@@ -55,14 +57,18 @@ public static class NavCatalog
 
     public static readonly PayrollNavItem[] PayrollSubnav =
     [
-        new("/HrPayroll/Leave/Leave", "My Leave", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
-        new("/HrPayroll/Leave/LeaveSetup", "LeaveSetup", "exact", ["hr_manager","superadmin"]),
-        new("/HrPayroll/Approval/LeaveApprovals", "Leave Approvals", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
         new("/HrPayroll/Payslip/Payslip", "My Payslips", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
         new("/HrPayroll/Payroll/Payroll", "Payroll Run", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
-        new("/HrPayroll/Leave/HolidayCalendar", "Holiday Calendar", "exact", ["hr_manager", "superadmin"]),
+        new("/HrPayroll/Payroll/PayrollSetup", "Payroll Setup", "exact", ["hr_manager", "building_manager", "staff", "superadmin"])
+    ];
+
+    public static readonly eLeaveNavItem[] eLeaveSubnav =
+    [
+        new("/HrPayroll/Leave/Leave", "My Leave", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
         new("/HrPayroll/Leave/LeavePolicy", "Leave Policy", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
-        new("/HrPayroll/Payroll/PayrollSetup", "Payroll Setup", "exact", ["hr_manager", "building_manager", "staff", "superadmin"]),
+        new("/HrPayroll/Leave/LeaveSetup", "LeaveSetup", "exact", ["hr_manager","superadmin"]),
+        new("/HrPayroll/Leave/HolidayCalendar", "Holiday Calendar", "exact", ["hr_manager", "superadmin"]),
+        new("/HrPayroll/Approval/LeaveApprovals", "Leave Approvals", "exact", ["hr_manager", "building_manager", "staff", "superadmin"])
 
     ];
 

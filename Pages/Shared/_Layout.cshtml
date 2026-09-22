@@ -7,10 +7,19 @@
     var fullName = User.FindFirstValue("FullName") ?? User.Identity?.Name ?? "";
     var isAuthed = User.Identity?.IsAuthenticated == true;
     var modules = isAuthed ? NavCatalog.ForRole(role).ToList() : new List<NavModule>();
+
+    // Route checks matching actual NavCatalog URLs
     var kpiOpen = path.StartsWith("/Kpi", StringComparison.OrdinalIgnoreCase);
     var learningOpen = path.StartsWith("/Learning", StringComparison.OrdinalIgnoreCase);
-    var payrollOpen = path.StartsWith("/HrPayroll", StringComparison.OrdinalIgnoreCase);
     var employeeOpen = path.StartsWith("/EmployeeDetails", StringComparison.OrdinalIgnoreCase);
+
+    // Specific sub-path checks under /HrPayroll
+    var payrollOpen = path.StartsWith("/HrPayroll/Payslip", StringComparison.OrdinalIgnoreCase)
+                   || path.StartsWith("/HrPayroll/Payroll", StringComparison.OrdinalIgnoreCase);
+
+    var eLeaveOpen = path.StartsWith("/HrPayroll/Leave", StringComparison.OrdinalIgnoreCase)
+                  || path.StartsWith("/HrPayroll/Approval", StringComparison.OrdinalIgnoreCase);
+
     var pageTitle = ViewData["Title"] as string ?? "Dashboard";
     var toast = TempData["Toast"] as string;
     var dbOk = ViewData["DbOk"] as bool? ?? true;
@@ -59,21 +68,50 @@
                         </svg>
                     </button>
                 </div>
+                <!--Module tabs-->
                 <nav class="sidebar-nav" aria-label="Main">
                     <a class="nav-item @(path == "/" ? "active" : "")" href="/" aria-label="Dashboard">
                         <span class="nav-icon">DB</span><span class="nav-label">Dashboard</span>
                     </a>
                     @foreach (var m in modules)
                     {
-                        var active = path.Equals(m.Href, StringComparison.OrdinalIgnoreCase)
-                            || path.StartsWith(m.Href + "/", StringComparison.OrdinalIgnoreCase)
-                            || (m.Id == "payroll" && path.StartsWith("/HrPayroll", StringComparison.OrdinalIgnoreCase))
-                            || (m.Href == "/Kpi" && path.StartsWith("/Kpi", StringComparison.OrdinalIgnoreCase));
+                        var active = (m.Id == "payroll" && payrollOpen)
+                                  || (m.Id == "e-leave" && eLeaveOpen)
+                                  || (m.Id == "kpi" && kpiOpen)
+                                  || (m.Id == "learning" && learningOpen)
+                                  || path.Equals(m.Href, StringComparison.OrdinalIgnoreCase)
+                                  || path.StartsWith(m.Href + "/", StringComparison.OrdinalIgnoreCase);
+
                         <div>
                             <a class="nav-item @(active ? "active" : "")" href="@m.Href" aria-label="@m.Label">
                                 <span class="nav-icon">@m.Short</span><span class="nav-label">@m.Label</span>
                             </a>
-                            @if (m.Id == "kpi" && (active || kpiOpen))
+
+                            @if (m.Id == "payroll" && payrollOpen)
+                            {
+                                <div class="kpi-subnav">
+                                    <div class="kpi-subnav-title">PAYROLL</div>
+                                    @foreach (var item in NavCatalog.PayrollSubnav.Where(x => x.Roles.Contains(role)))
+                                    {
+                                        var subActive = path.Equals(item.Href, StringComparison.OrdinalIgnoreCase);
+                                        <a class="kpi-subitem @(subActive ? "active" : "")" href="@item.Href">@item.Label</a>
+                                    }
+                                </div>
+                            }
+
+                            @if (m.Id == "e-leave" && eLeaveOpen)
+                            {
+                                <div class="kpi-subnav">
+                                    <div class="kpi-subnav-title">E-LEAVE</div>
+                                    @foreach (var item in NavCatalog.eLeaveSubnav.Where(x => x.Roles.Contains(role)))
+                                    {
+                                        var subActive = path.Equals(item.Href, StringComparison.OrdinalIgnoreCase);
+                                        <a class="kpi-subitem @(subActive ? "active" : "")" href="@item.Href">@item.Label</a>
+                                    }
+                                </div>
+                            }
+
+                            @if (m.Id == "kpi" && kpiOpen)
                             {
                                 <div class="kpi-subnav">
                                     <div class="kpi-subnav-title">KPI &amp; APPRAISAL</div>
@@ -82,12 +120,13 @@
                                         var subActive = item.Match == "exact"
                                             ? path.Equals(item.Href, StringComparison.OrdinalIgnoreCase)
                                             : path.Equals(item.Href, StringComparison.OrdinalIgnoreCase) || path.StartsWith(item.Href + "/",
-                        StringComparison.OrdinalIgnoreCase);
+                                            StringComparison.OrdinalIgnoreCase);
                                         <a class="kpi-subitem @(subActive ? "active" : "")" href="@item.Href">@item.Label</a>
                                     }
                                 </div>
                             }
-                            @if (m.Id == "learning" && (active || learningOpen))
+
+                            @if (m.Id == "learning" && learningOpen)
                             {
                                 <div class="kpi-subnav">
                                     <div class="kpi-subnav-title">LEARNING (LMS)</div>
@@ -98,25 +137,10 @@
                                             : path.Equals(item.Href, StringComparison.OrdinalIgnoreCase)
                                                 || (path.StartsWith(item.Href + "/", StringComparison.OrdinalIgnoreCase)
                                                     && !(item.Href == "/Learning/Catalog" && path.StartsWith("/Learning/Catalog/Certificates",
-                        StringComparison.OrdinalIgnoreCase)));
+                                            StringComparison.OrdinalIgnoreCase)));
                                         <a class="kpi-subitem @(subActive ? "active" : "")" href="@item.Href">@item.Label</a>
                                     }
                                 </div>
-                            }
-                            @if (m.Id == "payroll" && (active || payrollOpen))
-                            {
-                                <div class="kpi-subnav">
-                                    <div class="kpi-subnav-title">E-LEAVE &amp; PAYROLL</div>
-                                    @foreach (var item in NavCatalog.PayrollSubnav.Where(x => x.Roles.Contains(role)))
-                                    {
-                                        var subActive = path.Equals(item.Href, StringComparison.OrdinalIgnoreCase);
-                                        <a class="kpi-subitem @(subActive ? "active" : "")" href="@item.Href">@item.Label</a>
-                                    }
-                                </div>
-                            }
-                            @if (m.Id == "employee" && (active || employeeOpen))
-                            {
-                                <div class="kpi-subnav"></div>
                             }
                         </div>
                     }
