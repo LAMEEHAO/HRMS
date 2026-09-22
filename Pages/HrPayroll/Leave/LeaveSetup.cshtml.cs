@@ -38,11 +38,23 @@ public class LeaveSetupModel : PageModel
     // HANDLES BOTH CREATE AND UPDATE
     public async Task<IActionResult> OnPostSaveAsync()
     {
+        // 1. Check for duplicate name (case-insensitive)
+        var trimmedName = Input.Name?.Trim() ?? string.Empty;
+        bool nameExists = await _context.LeaveTypes
+            .AnyAsync(x => x.LeaveTypeID != Input.LeaveTypeID && 
+                           x.Name.ToLower() == trimmedName.ToLower());
+
+        if (nameExists)
+        {
+            ModelState.AddModelError("Input.Name", $"A leave type named '{trimmedName}' already exists.");
+        }
+
+        // 2. Validate ModelState
         if (!ModelState.IsValid)
         {
             IsSuccess = false;
             Message = "Please check your inputs and try again.";
-            await OnGetAsync();
+            await OnGetAsync(); // Reload table data for the view
             return Page();
         }
 
@@ -50,7 +62,7 @@ public class LeaveSetupModel : PageModel
         {
             var newLeave = new LeaveType
             {
-                Name = Input.Name,
+                Name = trimmedName,
                 Description = Input.Description,
                 DefaultDays = Input.DefaultDays,
                 IsPaid = Input.IsPaid,
@@ -67,7 +79,7 @@ public class LeaveSetupModel : PageModel
             var existing = await _context.LeaveTypes.FindAsync(Input.LeaveTypeID);
             if (existing == null) return NotFound();
 
-            existing.Name = Input.Name;
+            existing.Name = trimmedName;
             existing.Description = Input.Description;
             existing.DefaultDays = Input.DefaultDays;
             existing.IsPaid = Input.IsPaid;
@@ -108,6 +120,7 @@ public class LeaveSetupModel : PageModel
 
         return RedirectToPage();
     }
+
     public class LeaveTypeInputModel
     {
         public int LeaveTypeID { get; set; } // 0 means new
