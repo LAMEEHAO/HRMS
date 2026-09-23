@@ -2,8 +2,8 @@ namespace HrmsLogin.Models;
 
 public sealed class PasswordResetToken
 {
-    public string Id { get; set; } = string.Empty;
-    public string UserId { get; set; } = string.Empty;
+    public long Id { get; set; }
+    public long UserId { get; set; }
     public string TokenHash { get; set; } = string.Empty;
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset? UsedAt { get; set; }

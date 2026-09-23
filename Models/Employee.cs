@@ -2,7 +2,7 @@ namespace HrmsLogin.Models;
 
 public sealed class Employee
 {
-    public string Id { get; set; } = string.Empty;
+    public long Id { get; set; }
     public string? EmployeeNo { get; set; }
     public string? FullName { get; set; }
 }

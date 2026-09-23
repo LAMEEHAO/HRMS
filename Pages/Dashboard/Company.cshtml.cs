@@ -1,6 +1,5 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
-using System.Text.RegularExpressions;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
@@ -64,7 +63,7 @@ public sealed class CompanyModel(
     public async Task<IActionResult> OnGetAsync(
         string roleDashboard,
         string? mode,
-        string? id,
+        long? id,
         CancellationToken cancellationToken)
     {
         var accessResult = ValidateDashboardAccess(roleDashboard);
@@ -115,8 +114,8 @@ public sealed class CompanyModel(
 
         if (!ModelState.IsValid)
         {
-            SelectedMode = string.IsNullOrWhiteSpace(Input.Id) ? "add" : "edit";
-            if (!string.IsNullOrWhiteSpace(Input.Id))
+            SelectedMode = Input.Id.HasValue ? "edit" : "add";
+            if (Input.Id.HasValue)
             {
                 SelectedCompany = await FindCompanyAsync(Input.Id, cancellationToken);
             }
@@ -125,9 +124,9 @@ public sealed class CompanyModel(
         }
 
         var now = DateTimeOffset.UtcNow;
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var userId = GetAuthenticatedUserId();
         Company company;
-        var isNew = string.IsNullOrWhiteSpace(Input.Id);
+        var isNew = !Input.Id.HasValue;
 
         if (isNew)
         {
@@ -137,7 +136,7 @@ public sealed class CompanyModel(
 
             company = new Company
             {
-                Id = $"CO-{nextId}",
+                Id = nextId,
                 CreatedAt = now,
                 CreatedBy = userId,
                 DefaultCurrencyCode = "MYR",
@@ -196,7 +195,7 @@ public sealed class CompanyModel(
 
     public async Task<IActionResult> OnPostToggleStatusAsync(
         string roleDashboard,
-        string companyId,
+        long companyId,
         string? rowVersion,
         CancellationToken cancellationToken)
     {
@@ -223,7 +222,7 @@ public sealed class CompanyModel(
 
         company.IsActive = !company.IsActive;
         company.UpdatedAt = DateTimeOffset.UtcNow;
-        company.UpdatedBy = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        company.UpdatedBy = GetAuthenticatedUserId();
 
         try
         {
@@ -308,10 +307,13 @@ public sealed class CompanyModel(
             .ToListAsync(cancellationToken);
     }
 
-    private Task<Company?> FindCompanyAsync(string? id, CancellationToken cancellationToken) =>
-        string.IsNullOrWhiteSpace(id)
+    private Task<Company?> FindCompanyAsync(long? id, CancellationToken cancellationToken) =>
+        !id.HasValue
             ? Task.FromResult<Company?>(null)
-            : db.Companies.FirstOrDefaultAsync(company => company.Id == id && company.DeletedAt == null, cancellationToken);
+            : db.Companies.FirstOrDefaultAsync(company => company.Id == id.Value && company.DeletedAt == null, cancellationToken);
+
+    private long? GetAuthenticatedUserId() =>
+        long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) ? userId : null;
 
     private void NormalizeInput()
     {
@@ -372,11 +374,10 @@ public sealed class CompanyModel(
         }
     }
 
-    private async Task<string> SaveLogoAsync(string companyId, CancellationToken cancellationToken)
+    private async Task<string> SaveLogoAsync(long companyId, CancellationToken cancellationToken)
     {
         var extension = Path.GetExtension(LogoFile!.FileName).ToLowerInvariant();
-        var safeCompanyId = Regex.Replace(companyId, "[^A-Za-z0-9-]", string.Empty);
-        var fileName = $"{safeCompanyId}-{Guid.NewGuid():N}{extension}";
+        var fileName = $"{companyId}-{Guid.NewGuid():N}{extension}";
         var relativeDirectory = Path.Combine("uploads", "company-logos");
         var physicalDirectory = Path.Combine(environment.WebRootPath, relativeDirectory);
         Directory.CreateDirectory(physicalDirectory);
@@ -392,7 +393,7 @@ public sealed class CompanyModel(
 
     public sealed class CompanyInput
     {
-        public string? Id { get; set; }
+        public long? Id { get; set; }
 
         [Required(ErrorMessage = "Company Code is required.")]
         [StringLength(50)]

@@ -13,8 +13,8 @@ public sealed class RoleModel(
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public string Email { get; private set; } = string.Empty;
-    public string UserId { get; private set; } = string.Empty;
-    public string? EmployeeId { get; private set; }
+    public long UserId { get; private set; }
+    public long? EmployeeId { get; private set; }
     public int ModuleCount { get; private set; }
     public int PageCount { get; private set; }
 
@@ -30,8 +30,9 @@ public sealed class RoleModel(
         }
 
         Email = User.FindFirstValue(ClaimTypes.Email) ?? User.Identity?.Name ?? "Unknown";
-        UserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "Unknown";
-        EmployeeId = User.FindFirstValue("employee_id");
+        if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)) return Forbid();
+        UserId = userId;
+        EmployeeId = long.TryParse(User.FindFirstValue("employee_id"), out var employeeId) ? employeeId : null;
         ModuleCount = Definition.Groups.Count;
         PageCount = Definition.Groups.Sum(group => group.Items.Count(item => !item.IsSection));
         return Page();

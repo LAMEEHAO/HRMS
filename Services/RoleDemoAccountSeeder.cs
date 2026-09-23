@@ -1,9 +1,7 @@
-using System.Data;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 
 namespace HrmsLogin.Services;
 
@@ -58,14 +56,7 @@ public static class RoleDemoAccountSeeder
                 "Set HRMS_DEMO_ACCOUNTS_PASSWORD before running the role demo account seed. " +
                 "The plaintext password is never written to source or SQL.");
 
-        // Create the three database sequences outside the seed transaction. SQL Server
-        // takes schema locks while creating them; keeping those locks open for the full
-        // seed can block the later NEXT VALUE calls on some local/container setups.
-        Console.WriteLine("Preparing HRMS ID sequences...");
-        await EnsureSequenceAsync(db, "seq_roles");
-        await EnsureSequenceAsync(db, "seq_users");
-        await EnsureSequenceAsync(db, "seq_user_roles");
-        Console.WriteLine("ID sequences are ready. Updating role accounts...");
+        Console.WriteLine("Updating role accounts using database-generated bigint IDs...");
 
         var executionStrategy = db.Database.CreateExecutionStrategy();
         await executionStrategy.ExecuteAsync(async () =>
@@ -79,7 +70,7 @@ public static class RoleDemoAccountSeeder
                 .Select(x => x.StatusId)
                 .FirstOrDefaultAsync();
 
-            if (string.IsNullOrWhiteSpace(statusId))
+            if (!statusId.HasValue)
             {
                 throw new InvalidOperationException("No active status_id is available from the existing dbo.users records.");
             }
@@ -92,7 +83,6 @@ public static class RoleDemoAccountSeeder
                 {
                     role = new Role
                     {
-                        Id = await NextFormattedIdAsync(db, "ROL", "seq_roles"),
                         RoleCode = seed.RoleCode,
                         RoleName = seed.RoleName,
                         Description = seed.Description,
@@ -122,7 +112,6 @@ public static class RoleDemoAccountSeeder
                 {
                     user = new UserAccount
                     {
-                        Id = await NextFormattedIdAsync(db, "USR", "seq_users"),
                         Email = seed.Email,
                         StatusId = statusId,
                         IsActive = true,
@@ -149,20 +138,29 @@ public static class RoleDemoAccountSeeder
 
                 user.PasswordHash = hasher.HashPassword(user, password);
 
-                if (user.UserRoles.Count > 0)
+                var roleAssignment = user.UserRoles
+                    .SingleOrDefault(assignment => assignment.RoleId == role.Id && role.Id != 0);
+                var otherAssignments = user.UserRoles
+                    .Where(assignment => !ReferenceEquals(assignment, roleAssignment))
+                    .ToArray();
+                if (otherAssignments.Length > 0)
                 {
-                    db.UserRoles.RemoveRange(user.UserRoles.ToArray());
-                    user.UserRoles.Clear();
+                    db.UserRoles.RemoveRange(otherAssignments);
                 }
 
-                user.UserRoles.Add(new UserRole
+                if (roleAssignment is null)
                 {
-                    Id = await NextFormattedIdAsync(db, "UR", "seq_user_roles"),
-                    UserId = user.Id,
-                    RoleId = role.Id,
-                    IsPrimary = true,
-                    ValidFrom = today
-                });
+                    roleAssignment = new UserRole
+                    {
+                        User = user,
+                        Role = role
+                    };
+                    user.UserRoles.Add(roleAssignment);
+                }
+
+                roleAssignment.IsPrimary = true;
+                roleAssignment.ValidFrom = today;
+                roleAssignment.ValidUntil = null;
             }
 
             await db.SaveChangesAsync();
@@ -172,41 +170,7 @@ public static class RoleDemoAccountSeeder
 
         Console.WriteLine("Role demo accounts are ready:");
         foreach (var seed in seeds) Console.WriteLine($"  {seed.RoleName}: {seed.Email}");
-        Console.WriteLine("New IDs follow the HRMS standard (PREFIX-1, PREFIX-2, incrementing by 1).");
+        Console.WriteLine("Internal IDs are database-generated bigint values.");
         Console.WriteLine("Only ASP.NET Core PasswordHasher hashes are stored in dbo.users.password_hash.");
-    }
-
-    private static async Task EnsureSequenceAsync(HrmsDbContext db, string sequenceName)
-    {
-        ValidateSqlName(sequenceName);
-        var connection = db.Database.GetDbConnection();
-        if (connection.State != ConnectionState.Open) await connection.OpenAsync();
-
-        await using var command = connection.CreateCommand();
-        command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
-        command.CommandText = $"""
-            IF NOT EXISTS (SELECT 1 FROM sys.sequences WHERE name = N'{sequenceName}' AND schema_id = SCHEMA_ID(N'dbo'))
-                EXEC(N'CREATE SEQUENCE dbo.[{sequenceName}] AS BIGINT START WITH 1 INCREMENT BY 1;');
-            """;
-        await command.ExecuteNonQueryAsync();
-    }
-
-    private static async Task<string> NextFormattedIdAsync(HrmsDbContext db, string prefix, string sequenceName)
-    {
-        ValidateSqlName(sequenceName);
-        var connection = db.Database.GetDbConnection();
-        if (connection.State != ConnectionState.Open) await connection.OpenAsync();
-
-        await using var command = connection.CreateCommand();
-        command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
-        command.CommandText = $"SELECT NEXT VALUE FOR dbo.[{sequenceName}]";
-        var value = Convert.ToInt64(await command.ExecuteScalarAsync());
-        return $"{prefix}-{value}";
-    }
-
-    private static void ValidateSqlName(string value)
-    {
-        if (value.Length == 0 || value.Any(character => !(char.IsAsciiLetterOrDigit(character) || character == '_')))
-            throw new InvalidOperationException("Invalid SQL sequence name.");
     }
 }

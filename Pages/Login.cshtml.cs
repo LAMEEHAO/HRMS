@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Security.Claims;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authentication;
@@ -76,16 +77,16 @@ public sealed class LoginModel(
 
         var claims = new List<Claim>
         {
-            new(ClaimTypes.NameIdentifier, result.User.Id),
+            new(ClaimTypes.NameIdentifier, result.User.Id.ToString(CultureInfo.InvariantCulture)),
             new(ClaimTypes.Name, result.User.Email),
             new(ClaimTypes.Email, result.User.Email),
             new(ClaimTypes.Role, result.RoleCode),
             new("role_name", result.RoleName)
         };
 
-        if (!string.IsNullOrWhiteSpace(result.User.EmployeeId))
+        if (result.User.EmployeeId.HasValue)
         {
-            claims.Add(new Claim("employee_id", result.User.EmployeeId));
+            claims.Add(new Claim("employee_id", result.User.EmployeeId.Value.ToString(CultureInfo.InvariantCulture)));
         }
 
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);

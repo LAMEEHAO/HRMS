@@ -19,7 +19,9 @@ public sealed class ThemeModel(ISystemThemeService themeService) : PageModel
             return BadRequest(new { message = "That colour theme is not available." });
         }
 
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var userId = long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedUserId)
+            ? parsedUserId
+            : (long?)null;
         await themeService.SetThemeAsync(theme, userId, cancellationToken);
         var selectedTheme = SystemThemes.Normalize(theme);
 

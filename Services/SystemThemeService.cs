@@ -25,7 +25,7 @@ public static class SystemThemes
 public interface ISystemThemeService
 {
     Task<string> GetThemeAsync(CancellationToken cancellationToken = default);
-    Task SetThemeAsync(string theme, string? userId, CancellationToken cancellationToken = default);
+    Task SetThemeAsync(string theme, long? userId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -99,7 +99,7 @@ public sealed class SystemThemeService(HrmsDbContext db) : ISystemThemeService
 
     public async Task SetThemeAsync(
         string theme,
-        string? userId,
+        long? userId,
         CancellationToken cancellationToken = default)
     {
         if (!SystemThemes.IsAllowed(theme))
@@ -122,7 +122,7 @@ public sealed class SystemThemeService(HrmsDbContext db) : ISystemThemeService
             await using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = """
-                DECLARE @settingId varchar(40);
+                DECLARE @settingId bigint;
 
                 SELECT TOP (1) @settingId = id
                 FROM dbo.system_settings WITH (UPDLOCK, HOLDLOCK)
@@ -133,29 +133,11 @@ public sealed class SystemThemeService(HrmsDbContext db) : ISystemThemeService
 
                 IF @settingId IS NULL
                 BEGIN
-                    DECLARE @nextNumber bigint;
-
-                    IF OBJECT_ID(N'dbo.seq_system_settings', N'SO') IS NOT NULL
-                    BEGIN
-                        EXEC sys.sp_executesql
-                            N'SELECT @result = NEXT VALUE FOR dbo.seq_system_settings;',
-                            N'@result bigint OUTPUT',
-                            @result = @nextNumber OUTPUT;
-                    END
-                    ELSE
-                    BEGIN
-                        SELECT @nextNumber = ISNULL(MAX(TRY_CONVERT(bigint, SUBSTRING(id, 5, 36))), 0) + 1
-                        FROM dbo.system_settings WITH (UPDLOCK, HOLDLOCK)
-                        WHERE id LIKE 'SYS-%';
-                    END;
-
-                    SET @settingId = CONCAT('SYS-', @nextNumber);
-
                     INSERT INTO dbo.system_settings
-                        (id, company_id, setting_key, value_json, description, is_sensitive,
+                        (company_id, setting_key, value_json, description, is_sensitive,
                          is_active, created_at, updated_at, created_by, updated_by, deleted_at)
                     VALUES
-                        (@settingId, NULL, @settingKey, @valueJson,
+                        (NULL, @settingKey, @valueJson,
                          N'Global HRMS visual theme selected by a System Developer.', 0,
                          1, SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET(), @userId, @userId, NULL);
                 END
@@ -170,28 +152,6 @@ public sealed class SystemThemeService(HrmsDbContext db) : ISystemThemeService
                     WHERE id = @settingId;
                 END;
 
-                -- Older databases may have received a SYS-* row before the
-                -- standard sequence was introduced. Never leave the sequence
-                -- behind the greatest persisted identifier.
-                IF OBJECT_ID(N'dbo.seq_system_settings', N'SO') IS NOT NULL
-                BEGIN
-                    DECLARE @maximumId bigint;
-                    DECLARE @lastSequenceValue bigint;
-                    SELECT @maximumId = ISNULL(MAX(TRY_CONVERT(bigint, SUBSTRING(id, 5, 36))), 0)
-                    FROM dbo.system_settings
-                    WHERE id LIKE 'SYS-%';
-                    SELECT @lastSequenceValue = TRY_CONVERT(bigint, last_used_value)
-                    FROM sys.sequences
-                    WHERE object_id = OBJECT_ID(N'dbo.seq_system_settings');
-
-                    IF @lastSequenceValue IS NULL OR @lastSequenceValue < @maximumId
-                    BEGIN
-                        DECLARE @restartSql nvarchar(200) =
-                            N'ALTER SEQUENCE dbo.seq_system_settings RESTART WITH ' +
-                            CONVERT(nvarchar(30), @maximumId + 1) + N';';
-                        EXEC sys.sp_executesql @restartSql;
-                    END;
-                END;
                 """;
             command.Parameters.Add(new SqlParameter("@settingKey", SettingKey));
             command.Parameters.Add(new SqlParameter("@valueJson", valueJson));

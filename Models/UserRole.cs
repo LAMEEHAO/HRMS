@@ -2,9 +2,9 @@ namespace HrmsLogin.Models;
 
 public sealed class UserRole
 {
-    public string Id { get; set; } = string.Empty;
-    public string UserId { get; set; } = string.Empty;
-    public string RoleId { get; set; } = string.Empty;
+    public long Id { get; set; }
+    public long UserId { get; set; }
+    public long RoleId { get; set; }
     public bool IsPrimary { get; set; }
     // The existing SQL Server columns are date (not datetimeoffset).
     public DateOnly ValidFrom { get; set; }

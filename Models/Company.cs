@@ -2,7 +2,7 @@ namespace HrmsLogin.Models;
 
 public sealed class Company
 {
-    public string Id { get; set; } = string.Empty;
+    public long Id { get; set; }
     public string CompanyCode { get; set; } = string.Empty;
     public string CompanyName { get; set; } = string.Empty;
     public string? RegistrationNumber { get; set; }
@@ -19,8 +19,8 @@ public sealed class Company
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
-    public string? CreatedBy { get; set; }
-    public string? UpdatedBy { get; set; }
+    public long? CreatedBy { get; set; }
+    public long? UpdatedBy { get; set; }
     public byte[] RowVersion { get; set; } = [];
     public DateTimeOffset? DeletedAt { get; set; }
 }

@@ -10,13 +10,10 @@ using Microsoft.EntityFrameworkCore;
 
 var seedSystemDeveloper = args.Contains("--seed-system-developer", StringComparer.OrdinalIgnoreCase);
 var seedRoleDemoAccounts = args.Contains("--seed-role-demo-accounts", StringComparer.OrdinalIgnoreCase);
-var standardizeDatabaseIds = args.Contains("--standardize-database-ids", StringComparer.OrdinalIgnoreCase);
 
-if (seedSystemDeveloper || seedRoleDemoAccounts || standardizeDatabaseIds)
+if (seedSystemDeveloper || seedRoleDemoAccounts)
 {
-    Console.WriteLine(standardizeDatabaseIds
-        ? "Starting HRMS database ID standardization..."
-        : "Starting HRMS demo account setup...");
+    Console.WriteLine("Starting HRMS demo account setup...");
 
     var seedConfiguration = new ConfigurationManager();
     var seedEnvironment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production";
@@ -32,11 +29,7 @@ if (seedSystemDeveloper || seedRoleDemoAccounts || standardizeDatabaseIds)
         .UseSqlServer(seedConnectionString, sql => sql.EnableRetryOnFailure(3))
         .Options;
     await using var seedDb = new HrmsDbContext(seedOptions);
-    if (standardizeDatabaseIds)
-    {
-        await DatabaseIdStandardizer.StandardizeAsync(seedDb);
-    }
-    else if (seedSystemDeveloper)
+    if (seedSystemDeveloper)
     {
         IPasswordHasher<UserAccount> seedHasher = new PasswordHasher<UserAccount>();
         await RoleDemoAccountSeeder.SeedSystemDeveloperAsync(seedDb, seedHasher);

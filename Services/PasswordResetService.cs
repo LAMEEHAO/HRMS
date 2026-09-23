@@ -42,7 +42,6 @@ public sealed class PasswordResetService(
         var token = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         db.PasswordResetTokens.Add(new PasswordResetToken
         {
-            Id = NewPrefixedId("RESET"),
             UserId = user.Id,
             TokenHash = HashToken(token),
             ExpiresAt = now.AddMinutes(Math.Max(5, options.Value.PasswordResetTokenLifetimeMinutes)),
@@ -109,6 +108,4 @@ public sealed class PasswordResetService(
     private static string HashToken(string token) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
-    private static string NewPrefixedId(string prefix) =>
-        $"{prefix}-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}{RandomNumberGenerator.GetInt32(1000, 9999)}00";
 }
