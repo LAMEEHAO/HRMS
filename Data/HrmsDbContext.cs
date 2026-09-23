@@ -5,6 +5,7 @@ namespace HrmsLogin.Data;
 
 public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbContext(options)
 {
+    //Login, Employee, Roles
     public DbSet<UserAccount> Users => Set<UserAccount>();
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<Role> Roles => Set<Role>();
@@ -13,6 +14,21 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     public DbSet<ReferenceType> ReferenceTypes => Set<ReferenceType>();
     public DbSet<ReferenceValue> ReferenceValues => Set<ReferenceValue>();
     public DbSet<Company> Companies => Set<Company>();
+
+    //Leave
+    public DbSet<LeaveType> LeaveTypes => Set<LeaveType>();
+    public DbSet<LeaveBalance> LeaveBalances => Set<LeaveBalance>();
+    public DbSet<LeaveApplication> LeaveApplications => Set<LeaveApplication>();
+    public DbSet<PublicHoliday> PublicHolidays => Set<PublicHoliday>();
+    public DbSet<LeavePolicyRule> LeavePolicyRules => Set<LeavePolicyRule>();
+
+    //Payroll
+    public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
+    public DbSet<Payslip> Payslips => Set<Payslip>();
+    public DbSet<PayrollItem> PayrollItems => Set<PayrollItem>();
+    public DbSet<PayrollSetup> PayrollSetup => Set<PayrollSetup>();
+
+
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

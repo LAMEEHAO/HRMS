@@ -1,0 +1,218 @@
+@page
+@model HQHRMS.Pages.Leave.LeaveSetup.LeaveSetupModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Leave Setup";
+}
+
+<header class="employee-list-header d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <div class="page-title h3">Leave Setup</div>
+        <div class="page-subtitle text-muted">
+            Configure company leave policies and entitlements
+        </div>
+    </div>
+    <button type="button" class="btn btn-primary" onclick="openPopup()">
+        + Add Leave Type
+    </button>
+</header>
+
+@if (!string.IsNullOrEmpty(Model.Message))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger")">
+        @Model.Message
+    </div>
+}
+
+<div class="approval-table-wrapper table-responsive">
+    <table class="table approval-table table-hover">
+        <thead>
+            <tr>
+                <th>Leave Name</th>
+                <th>Default Entitlement</th>
+                <th>Paid / Unpaid</th>
+                <th>Carry Forward</th>
+                <th>Status</th>
+                <th class="text-end">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var leave in Model.LeaveTypes)
+            {
+                <tr>
+                    <td>
+                        <div class="fw-bold">@leave.Name</div>
+                        <div class="text-muted small">@leave.Description</div>
+                    </td>
+                    <td>@leave.DefaultDays Days</td>
+                    <td>
+                        @if (leave.IsPaid)
+                        {
+                            <span class="badge bg-success">Paid</span>
+                        }
+                        else
+                        {
+
+                            <span class="badge bg-warning text-dark">Unpaid</span>
+                        }
+                    </td>
+                    <td>
+                        @if (leave.CarryForwardAllowed)
+                        {
+                            <span>Up to @leave.MaxCarryForwardDays Days</span>
+                        }
+                        else
+                        {
+
+                            <span class="text-muted">—</span>
+                        }
+                    </td>
+                    <td>
+                        @if (leave.IsActive)
+                        {
+                            <span class="badge bg-primary">Active</span>
+                        }
+                        else
+                        {
+
+                            <span class="badge bg-secondary">Inactive</span>
+                        }
+                    </td>
+                    <td class="text-end">
+                        <button type="button" class="btn btn-sm btn-outline-secondary me-2"
+                                onclick="openPopup(@leave.LeaveTypeID, '@leave.Name', '@leave.Description', @leave.DefaultDays, @(leave.IsPaid.ToString().ToLower()), @(leave.CarryForwardAllowed.ToString().ToLower()), @leave.MaxCarryForwardDays, @(leave.IsActive.ToString().ToLower()))">
+                            Edit
+                        </button>
+                        <form method="post" asp-page-handler="Delete" class="d-inline"
+                              onsubmit="return confirm('Are you sure you want to deactivate this leave type?');">
+
+                            <input type="hidden" name="id" value="@leave.LeaveTypeID" />
+
+                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                                Deactivate
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<!-- ========================================================= -->
+<!-- ADD / EDIT LEAVE POPUP -->
+<!-- ========================================================= -->
+
+<div id="leavePopup" class="employee-popup-overlay"
+     style="display:none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1050; justify-content: center; align-items: center;">
+    
+    <div class="employee-popup bg-white p-4 rounded shadow-lg" style="width: 100%; max-width: 500px;">
+        <div class="employee-popup-header d-flex justify-content-between align-items-center mb-3">
+            <h4 id="popupTitle">Add Leave Type</h4>
+            <button type="button" class="btn-close" onclick="closePopup()"></button>
+        </div>
+
+        <form method="post" asp-page-handler="Save">
+            
+            <!-- Hidden ID field. 0 = Create, >0 = Update -->
+            <input type="hidden" asp-for="Input.LeaveTypeID" id="Input_LeaveTypeID" value="0" />
+
+            <div class="employee-popup-body">
+                
+                <div class="form-group mb-3">
+                    <label asp-for="Input.Name" class="form-label">Leave Name</label>
+                    <input asp-for="Input.Name" id="Input_Name" class="form-control" placeholder="e.g. Annual Leave"
+                           required />
+                    <span asp-validation-for="Input.Name" class="text-danger"></span>
+                </div>
+
+                <div class="form-group mb-3">
+                    <label asp-for="Input.Description" class="form-label">Description (Optional)</label>
+                    <input asp-for="Input.Description" id="Input_Description" class="form-control"
+                           placeholder="Brief description of policy" />
+                </div>
+
+                <div class="form-group mb-3">
+                    <label asp-for="Input.DefaultDays" class="form-label">Default Entitlement (Days/Year)</label>
+                    <input asp-for="Input.DefaultDays" id="Input_DefaultDays" type="number" min="0" class="form-control"
+                           required />
+                </div>
+
+                <div class="form-check form-switch mb-3">
+                    <input asp-for="Input.IsPaid" class="form-check-input" type="checkbox" id="Input_IsPaid" checked>
+                    <label class="form-check-label" for="Input_IsPaid">Paid Leave</label>
+                </div>
+
+                <div class="form-check form-switch mb-3">
+                    <input asp-for="Input.CarryForwardAllowed" class="form-check-input" type="checkbox"
+                           id="Input_CarryForwardAllowed" onchange="toggleCarryForward()">
+                    <label class="form-check-label" for="Input_CarryForwardAllowed">Allow Carry Forward</label>
+                </div>
+
+                <div class="form-group mb-3" id="carryForwardDaysDiv" style="display: none;">
+                    <label asp-for="Input.MaxCarryForwardDays" class="form-label">Max Carry Forward Days</label>
+                    <input asp-for="Input.MaxCarryForwardDays" id="Input_MaxCarryForwardDays" type="number" min="0"
+                           class="form-control" />
+                </div>
+
+                <div class="form-check form-switch mb-4">
+                    <input asp-for="Input.IsActive" class="form-check-input" type="checkbox" id="Input_IsActive"
+                           checked>
+                    <label class="form-check-label" for="Input_IsActive">Active Status</label>
+                </div>
+
+            </div>
+
+            <div class="employee-popup-actions d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-secondary" onclick="closePopup()">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="saveButton">Save Leave Type</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+
+    <script>
+        function openPopup(id = 0, name = '', desc = '', days = 14, isPaid = true, isCarryForward = false, maxCf = 0, isActive = true) {
+            
+            // Set Titles
+            document.getElementById('popupTitle').innerText = id === 0 ? "Add Leave Type" : "Edit Leave Type";
+            document.getElementById('saveButton').innerText = id === 0 ? "Add Leave Type" : "Update Leave Type";
+
+            // Populate Fields
+            document.getElementById('Input_LeaveTypeID').value = id;
+            document.getElementById('Input_Name').value = name;
+            document.getElementById('Input_Description').value = desc;
+            document.getElementById('Input_DefaultDays').value = days;
+            
+            document.getElementById('Input_IsPaid').checked = isPaid;
+            document.getElementById('Input_CarryForwardAllowed').checked = isCarryForward;
+            document.getElementById('Input_MaxCarryForwardDays').value = maxCf;
+            document.getElementById('Input_IsActive').checked = isActive;
+
+            // Trigger UI logic for carry forward
+            toggleCarryForward();
+
+            // Show Popup
+            document.getElementById('leavePopup').style.display = 'flex';
+        }
+
+        function closePopup() {
+            document.getElementById('leavePopup').style.display = 'none';
+        }
+
+        function toggleCarryForward() {
+            var isChecked = document.getElementById('Input_CarryForwardAllowed').checked;
+            document.getElementById('carryForwardDaysDiv').style.display = isChecked ? 'block' : 'none';
+        }
+
+        // Close modal when clicking outside of it
+        document.getElementById("leavePopup").addEventListener("click", function (event) {
+            if (event.target === this) {
+                closePopup();
+            }
+        });
+    </script>
+}
