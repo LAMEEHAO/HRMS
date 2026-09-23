@@ -60,6 +60,7 @@ The database sources are:
 - `Database/002_BaselineSchema.sql` — complete idempotent bigint schema.
 - `Database/003_DevelopmentSeed.sql` — current development data; runs only when companies and users are empty.
 - `Database/004_VerifyDatabase.sql` — bigint/FK/data integrity checks.
+- `Database/BranchSiteSupport.sql` — repeatable extension of the existing `dbo.branches` table for the Branch / Site master page.
 
 ## Demonstration logins
 
@@ -150,3 +151,15 @@ The System Developer dashboard includes a protected theme picker in the header w
 - Search, status filtering, company-type filtering, details, audit dates, validation, and optimistic concurrency are included.
 
 The page runs the same idempotent schema extension contained in `Database/CompanyMasterSupport.sql`. It only adds missing nullable master-data columns to the existing `dbo.companies` table; it does not create another company table.
+
+## Branch / Site master
+
+`HR Setup -> Branch / Site` reuses `dbo.branches`, `dbo.companies`, `dbo.employees`, and `dbo.seq_branches`.
+
+- Super Admin has full access and HR Manager can view/manage sites.
+- System Developer has technical support/read-only access.
+- Manager / Supervisor sees only the site assigned through their authenticated employee record's `branch_id`.
+- Company choices come from existing company records; site managers must be active employees of the selected company.
+- Search, company/status filtering, details, add/edit, activate/deactivate, duplicate code validation, audit dates, and optimistic concurrency are included.
+
+`Database/BranchSiteSupport.sql` adds only missing nullable site-master columns and an optional manager foreign key to the existing `dbo.branches` table. It is idempotent and is run by `scripts/setup-database.sh`; it never creates a second branch table.

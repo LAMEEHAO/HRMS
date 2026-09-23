@@ -100,6 +100,20 @@ IF OBJECT_ID(N'dbo.sp_next_hrms_business_number', N'P') IS NULL
     OR OBJECT_ID(N'dbo.business_number_counters', N'U') IS NULL
     THROW 52005, 'Business-number counter objects are missing.', 1;
 
+IF COL_LENGTH(N'dbo.branches', N'site_type') IS NULL
+    OR COL_LENGTH(N'dbo.branches', N'city') IS NULL
+    OR COL_LENGTH(N'dbo.branches', N'phone') IS NULL
+    OR COL_LENGTH(N'dbo.branches', N'email') IS NULL
+    OR COL_LENGTH(N'dbo.branches', N'site_manager_id') IS NULL
+    OR COL_LENGTH(N'dbo.branches', N'effective_date') IS NULL
+    THROW 52009, 'Branch / Site master columns are missing.', 1;
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.foreign_keys
+    WHERE name = N'FK_branches_site_manager'
+      AND parent_object_id = OBJECT_ID(N'dbo.branches'))
+    THROW 52010, 'Branch / Site manager foreign key is missing.', 1;
+
 DBCC CHECKCONSTRAINTS WITH ALL_CONSTRAINTS;
 GO
 

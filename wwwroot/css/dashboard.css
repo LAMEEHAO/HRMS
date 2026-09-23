@@ -461,6 +461,7 @@ button, summary { -webkit-tap-highlight-color: transparent; }
 .company-card-header h2 { margin: 0; font-size: 17px; }
 .company-card-header small { color: var(--dash-muted); font-size: 9px; }
 .company-filter-bar { display: grid; grid-template-columns: minmax(220px, 1fr) 130px 150px auto auto; align-items: center; gap: 8px; padding: 0 20px 15px; }
+.branch-site-filter-bar { grid-template-columns: minmax(230px, 1fr) minmax(150px, 190px) 130px auto auto; }
 .company-filter-bar select, .company-filter-bar input { width: 100%; height: 38px; color: var(--dash-ink); font-size: 10px; background: #fafbfe; border: 1px solid var(--dash-border); border-radius: 9px; outline: none; }
 .company-filter-bar select { padding: 0 10px; }
 .company-filter-bar input { padding: 0 11px 0 35px; }
@@ -520,10 +521,10 @@ button, summary { -webkit-tap-highlight-color: transparent; }
 .company-form-grid label { min-width: 0; display: grid; align-content: start; gap: 6px; }
 .company-form-grid label > span:first-child { color: #3c4653; font-size: 9px; font-weight: 720; }
 .company-form-grid label > span:first-child b { color: #e35650; }
-.company-form-grid input, .company-form-grid textarea { width: 100%; color: var(--dash-ink); font-size: 10px; background: #fff; border: 1px solid #dfe3ea; border-radius: 9px; outline: none; transition: border-color .15s ease, box-shadow .15s ease; }
-.company-form-grid input { height: 38px; padding: 0 11px; }
+.company-form-grid input, .company-form-grid select, .company-form-grid textarea { width: 100%; color: var(--dash-ink); font-size: 10px; background: #fff; border: 1px solid #dfe3ea; border-radius: 9px; outline: none; transition: border-color .15s ease, box-shadow .15s ease; }
+.company-form-grid input, .company-form-grid select { height: 38px; padding: 0 11px; }
 .company-form-grid textarea { resize: vertical; min-height: 72px; padding: 10px 11px; }
-.company-form-grid input:focus, .company-form-grid textarea:focus { border-color: var(--dash-blue); box-shadow: 0 0 0 3px rgba(var(--dash-accent-rgb), .09); }
+.company-form-grid input:focus, .company-form-grid select:focus, .company-form-grid textarea:focus { border-color: var(--dash-blue); box-shadow: 0 0 0 3px rgba(var(--dash-accent-rgb), .09); }
 .company-form-grid .field-validation-message { min-height: 11px; color: #c43d37; font-size: 8px; font-weight: 500; line-height: 1.35; }
 .company-form-grid .span-two { grid-column: 1 / -1; }
 .company-logo-upload { padding: 11px; background: #fafbfe; border: 1px dashed #d9deea; border-radius: 10px; }
@@ -614,6 +615,7 @@ button, summary { -webkit-tap-highlight-color: transparent; }
     .welcome-visual { display: none; }
     .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .company-filter-bar { grid-template-columns: minmax(200px, 1fr) 130px 150px; }
+    .branch-site-filter-bar { grid-template-columns: minmax(200px, 1fr) 150px 130px; }
     .company-filter-button, .company-clear-filter { justify-self: start; }
     .company-table-wrap { overflow-x: auto; }
     .company-table { min-width: 800px; }
@@ -643,6 +645,7 @@ button, summary { -webkit-tap-highlight-color: transparent; }
     .company-metric-grid { grid-template-columns: 1fr; gap: 8px; }
     .company-metric-grid article { min-height: 66px; }
     .company-filter-bar { grid-template-columns: 1fr 1fr; }
+    .branch-site-filter-bar { grid-template-columns: 1fr 1fr; }
     .company-search-field { grid-column: 1 / -1; }
     .company-form-grid, .company-details-list { grid-template-columns: 1fr; }
     .company-form-grid .span-two { grid-column: auto; }

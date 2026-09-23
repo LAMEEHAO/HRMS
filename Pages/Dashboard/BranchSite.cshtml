@@ -1,0 +1,261 @@
+@page "/Dashboard/{roleDashboard}/module/branch-site"
+@model HrmsLogin.Pages.Dashboard.BranchSiteModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Branch / Site";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "branch-site";
+    var roleDashboard = Model.Definition.Slug;
+    var editorOpen = Model.SelectedMode is "add" or "edit" or "details";
+}
+
+<div class="dashboard-enter company-page">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
+        <span>›</span><span>System Setup</span><span>›</span><strong>Branch / Site</strong>
+    </nav>
+
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">HR Setup</span>
+            <h1>Branch / Site master</h1>
+            <p>Manage company branches, offices and operational sites from one directory.</p>
+        </div>
+        <div class="company-heading-actions">
+            <span class="access-badge">@(Model.IsSupportOnly ? "Technical support / View" : Model.IsOwnSiteOnly ? "Own site / View" : "View / Manage")</span>
+            @if (Model.CanManage)
+            {
+                <a class="dashboard-button company-primary-button" asp-page="/Dashboard/BranchSite"
+                   asp-route-roleDashboard="@roleDashboard" asp-route-mode="add">
+                    <span aria-hidden="true">＋</span> Add branch / site
+                </a>
+            }
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
+    {
+        <div class="company-alert success" role="status"><span>✓</span><p>@Model.SuccessMessage</p></div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div>
+    }
+    @if (Model.IsSupportOnly || Model.IsOwnSiteOnly)
+    {
+        <div class="company-support-note">
+            <span aria-hidden="true">i</span>
+            @if (Model.IsOwnSiteOnly)
+            {
+                <p><strong>Own-site access</strong>You can inspect only the branch / site assigned to your employee record.</p>
+            }
+            else
+            {
+                <p><strong>Technical support access</strong>You can search and inspect site records. Business-data changes are reserved for Super Admin and HR Manager.</p>
+            }
+        </div>
+    }
+
+    <section class="company-metric-grid" aria-label="Branch and site summary">
+        <article><span class="company-metric-icon total">BS</span><div><strong>@Model.TotalSites</strong><small>Total sites</small></div></article>
+        <article><span class="company-metric-icon active">✓</span><div><strong>@Model.ActiveSites</strong><small>Active</small></div></article>
+        <article><span class="company-metric-icon inactive">–</span><div><strong>@Model.InactiveSites</strong><small>Inactive</small></div></article>
+    </section>
+
+    <div class="company-workspace @(editorOpen ? "editor-open" : string.Empty)">
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>Site directory</span><h2>Branches &amp; operational sites</h2></div>
+                <small>@Model.FilteredCount result@(Model.FilteredCount == 1 ? string.Empty : "s")</small>
+            </header>
+
+            <form method="get" class="company-filter-bar branch-site-filter-bar" asp-page="/Dashboard/BranchSite">
+                <input type="hidden" name="roleDashboard" value="@roleDashboard" />
+                <label class="company-search-field">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                    <span class="sr-only">Search branches and sites</span>
+                    <input type="search" name="Search" value="@Model.Search" placeholder="Search code, site, city, email or company" />
+                </label>
+                <label>
+                    <span class="sr-only">Company</span>
+                    <select name="CompanyFilter" disabled="@Model.IsOwnSiteOnly">
+                        <option value="">All companies</option>
+                        @foreach (var company in Model.Companies)
+                        {
+                            <option value="@company.Id" selected="@(Model.CompanyFilter == company.Id)">@company.CompanyName</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    <span class="sr-only">Status</span>
+                    <select name="Status">
+                        <option value="all" selected="@(Model.Status == "all")">All statuses</option>
+                        <option value="active" selected="@(Model.Status == "active")">Active</option>
+                        <option value="inactive" selected="@(Model.Status == "inactive")">Inactive</option>
+                    </select>
+                </label>
+                <button type="submit" class="company-filter-button">Filter</button>
+                <a class="company-clear-filter" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard">Clear</a>
+            </form>
+
+            <div class="company-table-wrap">
+                <table class="company-table branch-site-table">
+                    <thead><tr><th>Site</th><th>Company</th><th>Location</th><th>Manager</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+                    <tbody>
+                    @if (Model.Sites.Count == 0)
+                    {
+                        <tr><td colspan="6"><div class="company-empty"><span>⌕</span><strong>No branches or sites found</strong><small>Try changing your search or filters.</small></div></td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var site in Model.Sites)
+                        {
+                            var initials = string.Concat(site.SiteName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(value => char.ToUpperInvariant(value[0])));
+                            <tr>
+                                <td>
+                                    <div class="company-identity">
+                                        <span class="company-logo initials">@initials</span>
+                                        <div><strong>@site.SiteName</strong><small>@site.SiteCode · @(site.SiteType ?? "Type not set")</small></div>
+                                    </div>
+                                </td>
+                                <td><strong class="company-cell-primary">@site.Company.CompanyName</strong><small>@site.Company.CompanyCode</small></td>
+                                <td><strong class="company-cell-primary">@(site.City ?? site.State ?? "—")</strong><small>@string.Join(", ", new[] { site.State, site.Country }.Where(value => !string.IsNullOrWhiteSpace(value)))</small></td>
+                                <td><strong class="company-cell-primary">@(site.SiteManager?.FullName ?? "Not assigned")</strong><small>@(site.SiteManager?.EmployeeNo ?? "—")</small></td>
+                                <td><span class="company-status @(site.IsActive ? "active" : "inactive")"><i></i>@(site.IsActive ? "Active" : "Inactive")</span></td>
+                                <td>
+                                    <details class="company-row-menu">
+                                        <summary aria-label="Actions for @site.SiteName">•••</summary>
+                                        <div>
+                                            <a asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" asp-route-mode="details" asp-route-id="@site.Id">View details</a>
+                                            @if (Model.CanManage)
+                                            {
+                                                <a asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@site.Id">Edit branch / site</a>
+                                                <form method="post" asp-page="/Dashboard/BranchSite" asp-page-handler="ToggleStatus" asp-route-roleDashboard="@roleDashboard">
+                                                    <input type="hidden" name="siteId" value="@site.Id" />
+                                                    <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(site.RowVersion)" />
+                                                    <button type="submit">@(site.IsActive ? "Deactivate" : "Activate")</button>
+                                                </form>
+                                            }
+                                        </div>
+                                    </details>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (Model.TotalPages > 1)
+            {
+                <footer class="company-pagination">
+                    <span>Page @Model.PageNumber of @Model.TotalPages</span>
+                    <div>
+                        <a class="@(Model.PageNumber == 1 ? "disabled" : string.Empty)" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard"
+                           asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-CompanyFilter="@Model.CompanyFilter" asp-route-PageNumber="@(Model.PageNumber - 1)">‹</a>
+                        <a class="@(Model.PageNumber == Model.TotalPages ? "disabled" : string.Empty)" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard"
+                           asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-CompanyFilter="@Model.CompanyFilter" asp-route-PageNumber="@(Model.PageNumber + 1)">›</a>
+                    </div>
+                </footer>
+            }
+        </section>
+
+        @if (Model.SelectedMode is "add" or "edit")
+        {
+            <aside class="content-card company-editor" aria-label="@(Model.SelectedMode == "add" ? "Add branch or site" : "Edit branch or site")">
+                <header>
+                    <div><span>@(Model.SelectedMode == "add" ? "New record" : Model.Input.SiteCode)</span><h2>@(Model.SelectedMode == "add" ? "Add branch / site" : "Edit branch / site")</h2></div>
+                    <a asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" aria-label="Close branch or site form">×</a>
+                </header>
+                <form method="post" asp-page="/Dashboard/BranchSite" asp-page-handler="Save" asp-route-roleDashboard="@roleDashboard" class="company-form" data-branch-site-form>
+                    <div asp-validation-summary="All" class="company-validation-summary"></div>
+                    <input asp-for="Input.Id" type="hidden" />
+                    <input asp-for="Input.RowVersion" type="hidden" />
+
+                    <div class="company-form-grid">
+                        <label><span>Site Code <b>*</b></span><input asp-for="Input.SiteCode" placeholder="e.g. KLHQ" autocomplete="off" /><span class="field-validation-message" asp-validation-for="Input.SiteCode"></span></label>
+                        <label><span>Site Name <b>*</b></span><input asp-for="Input.SiteName" placeholder="Branch or office name" /><span class="field-validation-message" asp-validation-for="Input.SiteName"></span></label>
+                        <label class="span-two"><span>Company <b>*</b></span><select asp-for="Input.CompanyId" data-site-company><option value="0">Select company</option>@foreach (var company in Model.Companies.Where(value => value.IsActive || value.Id == Model.Input.CompanyId)){<option value="@company.Id">@company.CompanyName (@company.CompanyCode)</option>}</select><span class="field-validation-message" asp-validation-for="Input.CompanyId"></span></label>
+                        <label><span>Site Type <b>*</b></span><select asp-for="Input.SiteType"><option value="">Select type</option><option>Head Office</option><option>Branch Office</option><option>Regional Office</option><option>Operational Site</option><option>Warehouse</option><option>Remote Office</option><option>Other</option></select><span class="field-validation-message" asp-validation-for="Input.SiteType"></span></label>
+                        <label><span>Effective Date <b>*</b></span><input asp-for="Input.EffectiveDate" type="date" /><span class="field-validation-message" asp-validation-for="Input.EffectiveDate"></span></label>
+                        <label class="span-two"><span>Address <b>*</b></span><textarea asp-for="Input.Address" rows="3" placeholder="Street address"></textarea><span class="field-validation-message" asp-validation-for="Input.Address"></span></label>
+                        <label><span>Country <b>*</b></span><input asp-for="Input.Country" placeholder="Country" /><span class="field-validation-message" asp-validation-for="Input.Country"></span></label>
+                        <label><span>State <b>*</b></span><input asp-for="Input.State" placeholder="State / Province" /><span class="field-validation-message" asp-validation-for="Input.State"></span></label>
+                        <label><span>City <b>*</b></span><input asp-for="Input.City" placeholder="City" /><span class="field-validation-message" asp-validation-for="Input.City"></span></label>
+                        <label><span>Phone <b>*</b></span><input asp-for="Input.Phone" type="tel" placeholder="+60 3-1234 5678" /><span class="field-validation-message" asp-validation-for="Input.Phone"></span></label>
+                        <label class="span-two"><span>Email <b>*</b></span><input asp-for="Input.Email" type="email" placeholder="site@company.com" /><span class="field-validation-message" asp-validation-for="Input.Email"></span></label>
+                        <label class="span-two"><span>Site Manager</span><select asp-for="Input.SiteManagerId" data-site-manager><option value="">Not assigned</option>@foreach (var employee in Model.SiteManagers){<option value="@employee.Id" data-company-id="@employee.CompanyId">@employee.FullName (@employee.EmployeeNo)</option>}</select><span class="field-validation-message" asp-validation-for="Input.SiteManagerId"></span></label>
+                    </div>
+
+                    <label class="company-status-toggle">
+                        <input asp-for="Input.IsActive" type="checkbox" />
+                        <span><i></i></span>
+                        <p><strong>Active branch / site</strong><small>Inactive sites remain available in history but should not be used for new assignments.</small></p>
+                    </label>
+
+                    <footer>
+                        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard">Cancel</a>
+                        <button class="dashboard-button company-primary-button" type="submit">@(Model.SelectedMode == "add" ? "Add branch / site" : "Save changes")</button>
+                    </footer>
+                </form>
+            </aside>
+        }
+        else if (Model.SelectedMode == "details" && Model.SelectedSite is not null)
+        {
+            var site = Model.SelectedSite;
+            var initials = string.Concat(site.SiteName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(value => char.ToUpperInvariant(value[0])));
+            <aside class="content-card company-editor company-details" aria-label="Branch or site details">
+                <header>
+                    <div><span>Branch / Site details</span><h2>@site.SiteName</h2></div>
+                    <a asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" aria-label="Close branch or site details">×</a>
+                </header>
+                <div class="company-details-hero">
+                    <span class="company-detail-logo initials">@initials</span>
+                    <div><strong>@site.SiteName</strong><small>@site.SiteCode · @(site.SiteType ?? "Type not set")</small></div>
+                    <span class="company-status @(site.IsActive ? "active" : "inactive")"><i></i>@(site.IsActive ? "Active" : "Inactive")</span>
+                </div>
+                <dl class="company-details-list">
+                    <div><dt>Company</dt><dd>@site.Company.CompanyName</dd></div>
+                    <div><dt>Site Manager</dt><dd>@(site.SiteManager?.FullName ?? "Not assigned")</dd></div>
+                    <div><dt>Address</dt><dd>@(site.Address ?? "—")</dd></div>
+                    <div><dt>City / State</dt><dd>@string.Join(", ", new[] { site.City, site.State }.Where(value => !string.IsNullOrWhiteSpace(value)))</dd></div>
+                    <div><dt>Country</dt><dd>@(site.Country ?? "—")</dd></div>
+                    <div><dt>Phone</dt><dd>@(site.Phone ?? "—")</dd></div>
+                    <div><dt>Email</dt><dd>@(site.Email ?? "—")</dd></div>
+                    <div><dt>Effective Date</dt><dd>@(site.EffectiveDate?.ToString("dd MMM yyyy") ?? "—")</dd></div>
+                    <div><dt>Created Date</dt><dd>@site.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</dd></div>
+                    <div><dt>Updated Date</dt><dd>@(site.UpdatedAt?.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") ?? "Not updated")</dd></div>
+                </dl>
+                <footer>
+                    <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard">Close</a>
+                    @if (Model.CanManage)
+                    {
+                        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@site.Id">Edit branch / site</a>
+                    }
+                </footer>
+            </aside>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const form = document.querySelector('[data-branch-site-form]');
+            if (!form) return;
+            const company = form.querySelector('[data-site-company]');
+            const manager = form.querySelector('[data-site-manager]');
+            const filterManagers = () => {
+                const companyId = company?.value;
+                [...(manager?.options ?? [])].forEach((option) => {
+                    if (!option.value) return;
+                    option.hidden = option.dataset.companyId !== companyId;
+                    option.disabled = option.hidden;
+                });
+                if (manager?.selectedOptions[0]?.disabled) manager.value = '';
+            };
+            company?.addEventListener('change', filterManagers);
+            filterManagers();
+        })();
+    </script>
+}

@@ -14,21 +14,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     public DbSet<ReferenceType> ReferenceTypes => Set<ReferenceType>();
     public DbSet<ReferenceValue> ReferenceValues => Set<ReferenceValue>();
     public DbSet<Company> Companies => Set<Company>();
-
-    //Leave
-    public DbSet<LeaveType> LeaveTypes => Set<LeaveType>();
-    public DbSet<LeaveBalance> LeaveBalances => Set<LeaveBalance>();
-    public DbSet<LeaveApplication> LeaveApplications => Set<LeaveApplication>();
-    public DbSet<PublicHoliday> PublicHolidays => Set<PublicHoliday>();
-    public DbSet<LeavePolicyRule> LeavePolicyRules => Set<LeavePolicyRule>();
-
-    //Payroll
-    public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
-    public DbSet<Payslip> Payslips => Set<Payslip>();
-    public DbSet<PayrollItem> PayrollItems => Set<PayrollItem>();
-    public DbSet<PayrollSetup> PayrollSetup => Set<PayrollSetup>();
-
-
+    public DbSet<BranchSite> BranchSites => Set<BranchSite>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -40,6 +26,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         builder.HasSequence<long>("seq_reference_types", "dbo");
         builder.HasSequence<long>("seq_reference_values", "dbo");
         builder.HasSequence<long>("seq_companies", "dbo");
+        builder.HasSequence<long>("seq_branches", "dbo");
 
         builder.Entity<UserAccount>(entity =>
         {
@@ -72,8 +59,12 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).HasColumnName("id")
                 .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_employees])").ValueGeneratedOnAdd();
+            entity.Property(x => x.CompanyId).HasColumnName("company_id");
+            entity.Property(x => x.BranchId).HasColumnName("branch_id");
             entity.Property(x => x.EmployeeNo).HasColumnName("employee_no").HasMaxLength(40);
             entity.Property(x => x.FullName).HasColumnName("full_name").HasMaxLength(200);
+            entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
         });
 
         builder.Entity<Role>(entity =>
@@ -178,6 +169,37 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
             entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
             entity.HasIndex(x => x.CompanyCode).IsUnique();
+        });
+
+        builder.Entity<BranchSite>(entity =>
+        {
+            entity.ToTable("branches", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_branches])").ValueGeneratedOnAdd();
+            entity.Property(x => x.CompanyId).HasColumnName("company_id");
+            entity.Property(x => x.SiteCode).HasColumnName("branch_code").HasMaxLength(50);
+            entity.Property(x => x.SiteName).HasColumnName("branch_name").HasMaxLength(200);
+            entity.Property(x => x.SiteType).HasColumnName("site_type").HasMaxLength(100);
+            entity.Property(x => x.Address).HasColumnName("address").HasMaxLength(500);
+            entity.Property(x => x.Country).HasColumnName("country").HasMaxLength(100);
+            entity.Property(x => x.State).HasColumnName("state").HasMaxLength(100);
+            entity.Property(x => x.City).HasColumnName("city").HasMaxLength(100);
+            entity.Property(x => x.Phone).HasColumnName("phone").HasMaxLength(50);
+            entity.Property(x => x.Email).HasColumnName("email").HasMaxLength(320);
+            entity.Property(x => x.SiteManagerId).HasColumnName("site_manager_id");
+            entity.Property(x => x.EffectiveDate).HasColumnName("effective_date");
+            entity.Property(x => x.IsHeadOffice).HasColumnName("is_head_office");
+            entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(x => x.CreatedBy).HasColumnName("created_by");
+            entity.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+            entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
+            entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
+            entity.HasIndex(x => new { x.CompanyId, x.SiteCode }).IsUnique();
+            entity.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.SiteManager).WithMany().HasForeignKey(x => x.SiteManagerId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

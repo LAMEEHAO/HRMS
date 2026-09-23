@@ -56,8 +56,10 @@ run_sql_file() {
 # repeatable converter for sequence/counter reconciliation, and seed only when empty.
 run_sql_file Database/001_ConvertStringIdsToBigInt.sql
 run_sql_file Database/002_BaselineSchema.sql
+run_sql_file Database/BranchSiteSupport.sql
 run_sql_file Database/001_ConvertStringIdsToBigInt.sql
 run_sql_file Database/003_DevelopmentSeed.sql
+run_sql_file Database/BranchSiteSupport.sql
 run_sql_file Database/004_VerifyDatabase.sql
 
 port="${MSSQL_PORT:-1434}"

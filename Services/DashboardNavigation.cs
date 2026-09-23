@@ -223,6 +223,9 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
             "Lead your team with clarity.",
             "Review subordinate information, approvals, performance and learning while keeping sensitive data appropriately scoped.",
             [
+                Group("System Setup", "settings",
+                    Section("HR Setup"),
+                    Item("Branch / Site", "branch-site", "Own site / View")),
                 Group("Employee Management", "people",
                     Item("My Profile", "my-profile", "Own"),
                     Section("My Team"),
