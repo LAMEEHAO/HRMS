@@ -48,7 +48,7 @@ public sealed class BranchSiteSchemaService(HrmsDbContext db) : IBranchSiteSchem
 
                 EXEC(N'
                     UPDATE dbo.branches
-                    SET site_type = CASE WHEN is_head_office = 1 THEN N''''Head Office'''' ELSE N''''Branch Office'''' END
+                    SET site_type = CASE WHEN is_head_office = 1 THEN N''Head Office'' ELSE N''Branch Office'' END
                     WHERE site_type IS NULL;
 
                     UPDATE dbo.branches
