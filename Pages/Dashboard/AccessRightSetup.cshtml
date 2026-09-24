@@ -11,7 +11,7 @@
     var canEdit = Model.CanEdit;
 }
 
-<div class="dashboard-enter">
+<div class="dashboard-enter setup-page it-setup-page">
     <nav class="breadcrumb" aria-label="Breadcrumb">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
         <span>›</span><span>System Setup</span><span>›</span><span>IT Setup</span><span>›</span><strong>Access Right Setup</strong>
@@ -40,8 +40,8 @@
         <p>
             <strong>A module caps what can be granted</strong>
             Actions a page does not support are greyed out, and <em>Sensitive</em> is only available on modules
-            flagged sensitive in Module Setup. Ticking any action automatically grants View. The live sidebar
-            does not read this yet.
+            flagged sensitive in Module Setup. Ticking any action automatically grants View. Saved changes
+            apply to the live sidebar and direct access to implemented HR and IT pages.
         </p>
     </div>
 

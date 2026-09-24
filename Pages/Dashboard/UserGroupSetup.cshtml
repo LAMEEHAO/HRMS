@@ -16,7 +16,7 @@
     var editorOpen = !membersMode;
 }
 
-<div class="dashboard-enter">
+<div class="dashboard-enter setup-page it-setup-page">
     <nav class="breadcrumb" aria-label="Breadcrumb">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
         <span>›</span><span>System Setup</span><span>›</span><span>IT Setup</span><span>›</span><strong>User Group Setup</strong>
@@ -60,7 +60,7 @@
                 <strong>A user group is a permission bundle</strong>
                 It decides what its members may do. Module rights are ticked in <em>Access Right Setup</em>.
                 Members are added with <em>Members</em> below, or per person in <em>User Access Group Setup</em>.
-                Nothing in the live sidebar changes yet.
+                Their combined group permissions update the live sidebar and protected pages.
             </p>
         </div>
 
@@ -537,7 +537,7 @@
                         <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
                         <input type="hidden" name="activate" value="@((!selected.IsActive).ToString().ToLowerInvariant())" />
                         <button type="submit" class="dashboard-button company-cancel-button"
-                                data-ms-confirm="@($"{(selected.IsActive ? "Deactivate" : "Activate")} \"{selected.GroupName}\"? {selected.AssignedUserCount} member(s) are affected in later phases.")">
+                                data-ms-confirm="@($"{(selected.IsActive ? "Deactivate" : "Activate")} \"{selected.GroupName}\"? {selected.AssignedUserCount} member(s) may have their live access changed.")">
                             @(selected.IsActive ? "Deactivate" : "Activate")
                         </button>
                     </form>

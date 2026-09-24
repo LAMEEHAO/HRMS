@@ -937,3 +937,319 @@ button, summary { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 650px) {
     .ms-actions { grid-template-columns: 1fr; }
 }
+
+/* --------------------------------------------------------------------------
+   Finished-product polish shared by HR Setup and IT Setup.
+   Keeps the existing layout and theme palette while aligning type, controls,
+   cards, tables, and responsive behavior across every implemented setup page.
+---------------------------------------------------------------------------- */
+.setup-page {
+    --setup-card-shadow: 0 14px 36px rgba(28, 38, 80, .065);
+    --setup-card-shadow-hover: 0 18px 42px rgba(28, 38, 80, .09);
+    --setup-control-bg: #fbfcff;
+    --setup-divider: #edf0f6;
+}
+
+.setup-page .breadcrumb {
+    gap: 9px;
+    margin-bottom: 20px;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.setup-page .breadcrumb > span { color: #a1a9b5; }
+.setup-page .breadcrumb a { padding: 4px 0; }
+.setup-page .breadcrumb strong { font-weight: 750; }
+
+.setup-page .company-page-heading {
+    min-height: 112px;
+    align-items: center;
+    margin-bottom: 22px;
+    padding: 8px 2px 24px;
+    border-bottom: 1px solid var(--dash-border);
+}
+
+.setup-page .page-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    letter-spacing: .15em;
+}
+
+.setup-page .page-kicker::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    background: var(--dash-blue);
+    border-radius: 50%;
+    box-shadow: 0 0 0 5px rgba(var(--dash-accent-rgb), .1);
+}
+
+.setup-page .company-page-heading h1,
+.setup-page .ms-page-heading h1 {
+    margin: 9px 0 7px;
+    font-size: clamp(30px, 2.7vw, 42px);
+    line-height: 1.06;
+    letter-spacing: -1.15px;
+}
+
+.setup-page .company-page-heading p,
+.setup-page .ms-page-heading p {
+    max-width: 760px;
+    font-size: 15px;
+    line-height: 1.6;
+}
+
+.setup-page .company-heading-actions { flex-wrap: wrap; justify-content: flex-end; }
+.setup-page .access-badge {
+    padding: 9px 14px;
+    font-size: 11px;
+    letter-spacing: .01em;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .55);
+}
+
+.setup-page .dashboard-button,
+.setup-page .company-primary-button,
+.setup-page .company-cancel-button,
+.setup-page .company-filter-button,
+.setup-page .ms-mini-button {
+    min-height: 44px;
+    padding-inline: 17px;
+    font-size: 13px;
+    font-weight: 750;
+    line-height: 1;
+    border-radius: 11px;
+    transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease, background .16s ease;
+}
+
+.setup-page .company-primary-button,
+.setup-page .ms-mini-button.primary {
+    box-shadow: 0 10px 22px rgba(var(--dash-accent-rgb), .22);
+}
+
+.setup-page .company-primary-button:hover,
+.setup-page .ms-mini-button.primary:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 14px 27px rgba(var(--dash-accent-rgb), .27);
+}
+
+.setup-page :is(a, button, input, select, textarea, summary):focus-visible {
+    outline: 3px solid rgba(var(--dash-accent-rgb), .2);
+    outline-offset: 2px;
+}
+
+.setup-page .company-alert {
+    min-height: 50px;
+    margin-bottom: 18px;
+    padding: 12px 16px;
+    font-size: 13px;
+    border-radius: 13px;
+    box-shadow: 0 7px 18px rgba(28, 38, 80, .035);
+}
+
+.setup-page .company-support-note {
+    gap: 13px;
+    margin-bottom: 20px;
+    padding: 15px 17px;
+    border-radius: 14px;
+    box-shadow: inset 3px 0 0 var(--dash-blue);
+}
+
+.setup-page .company-support-note > span { width: 24px; height: 24px; font-size: 11px; }
+.setup-page .company-support-note p { gap: 4px; font-size: 12px; line-height: 1.6; }
+.setup-page .company-support-note strong { font-size: 13px; }
+
+.setup-page .company-metric-grid { gap: 14px; margin-bottom: 20px; }
+.setup-page .company-metric-grid article {
+    min-height: 90px;
+    gap: 14px;
+    padding: 17px 19px;
+    border-radius: 16px;
+    box-shadow: 0 10px 25px rgba(28, 38, 80, .045);
+    transition: transform .17s ease, box-shadow .17s ease, border-color .17s ease;
+}
+
+.setup-page .company-metric-grid article:hover {
+    transform: translateY(-2px);
+    border-color: var(--dash-accent-border);
+    box-shadow: var(--setup-card-shadow-hover);
+}
+
+.setup-page .company-metric-icon { width: 44px; height: 44px; font-size: 11px; border-radius: 13px; }
+.setup-page .company-metric-grid strong { font-size: 23px; }
+.setup-page .company-metric-grid small { font-size: 11px; line-height: 1.4; }
+
+.setup-page .company-workspace,
+.setup-page .ms-workspace { gap: 20px; }
+
+.setup-page .content-card {
+    border-color: #e5e9f1;
+    border-radius: 18px;
+    box-shadow: var(--setup-card-shadow);
+}
+
+.setup-page .company-card-header {
+    min-height: 80px;
+    align-items: center;
+    padding: 21px 24px 17px;
+}
+
+.setup-page .company-card-header > div { gap: 5px; }
+.setup-page .company-card-header span { font-size: 10px; letter-spacing: .14em; }
+.setup-page .company-card-header h2 { font-size: 21px; letter-spacing: -.4px; }
+.setup-page .company-card-header small { font-size: 11px; line-height: 1.4; }
+
+.setup-page .company-filter-bar {
+    gap: 10px;
+    padding: 15px 20px 17px;
+    background: linear-gradient(180deg, #fbfcff, #f8f9fc);
+    border-top: 1px solid var(--setup-divider);
+}
+
+.setup-page .company-filter-bar input,
+.setup-page .company-filter-bar select,
+.setup-page .ms-search input,
+.setup-page .ug-filter select,
+.setup-page .ar-copy-form select,
+.setup-page .ms-move-parent select {
+    height: 46px;
+    color: var(--dash-ink);
+    font-size: 13px;
+    background-color: #fff;
+    border-color: #dce1eb;
+    border-radius: 11px;
+}
+
+.setup-page .company-search-field svg,
+.setup-page .ms-search svg { top: 13px; }
+
+.setup-page .company-filter-actions { gap: 8px; }
+.setup-page .company-filter-button { height: 46px; min-width: 78px; }
+.setup-page .company-clear-filter {
+    min-height: 46px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 13px;
+    font-size: 13px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+}
+
+.setup-page .company-clear-filter:hover { background: var(--dash-blue-soft); border-color: var(--dash-accent-border); }
+
+/* Keep the searchable reference-type picker visually level with the other filters. */
+.setup-page .reference-type-picker > summary {
+    min-height: 46px;
+    padding: 7px 12px;
+    background: #fff;
+    border-color: #dce1eb;
+    border-radius: 11px;
+}
+
+.setup-page .reference-type-picker > summary strong { font-size: 12px; }
+.setup-page .reference-type-picker > summary small { font-size: 9px; }
+.setup-page .reference-type-picker-panel { padding: 12px; border-radius: 14px; }
+.setup-page .reference-type-picker-search input { height: 40px; font-size: 12px; }
+.setup-page .reference-type-group > header strong { font-size: 10px; }
+.setup-page .reference-type-group > header small { font-size: 9px; }
+.setup-page .reference-type-option { padding: 10px 11px; }
+.setup-page .reference-type-option > span { font-size: 12px; }
+.setup-page .reference-type-option > small { font-size: 9px; }
+
+.setup-page .company-table-wrap { border-top-color: var(--setup-divider); }
+.setup-page .company-table th {
+    padding: 13px 16px;
+    font-size: 10px;
+    letter-spacing: .1em;
+    background: #f7f8fb;
+}
+
+.setup-page .company-table td { padding: 15px 16px; font-size: 13px; line-height: 1.45; }
+.setup-page .company-table tbody tr:hover { background: #f9faff; }
+.setup-page .company-table tbody tr:last-child td { border-bottom: 0; }
+.setup-page .company-cell-primary,
+.setup-page .company-identity strong { font-size: 13px; }
+.setup-page .company-identity small,
+.setup-page .company-table td > small { font-size: 11px; line-height: 1.4; }
+.setup-page .company-logo { width: 39px; height: 39px; border-radius: 11px; }
+.setup-page .company-status { padding: 7px 10px; font-size: 10px; }
+.setup-page .company-row-menu summary { width: 34px; height: 34px; }
+.setup-page .company-row-menu > div { width: 165px; top: 38px; padding: 7px; border-radius: 12px; }
+.setup-page .company-row-menu a,
+.setup-page .company-row-menu button { padding: 10px; font-size: 12px; }
+
+.setup-page .company-pagination { min-height: 54px; padding: 13px 20px; font-size: 11px; border-top: 1px solid var(--setup-divider); }
+.setup-page .company-empty { min-height: 250px; gap: 7px; }
+.setup-page .company-empty > span { width: 50px; height: 50px; border-radius: 14px; }
+.setup-page .company-empty strong { font-size: 14px; }
+.setup-page .company-empty small { font-size: 11px; }
+
+.setup-page .company-editor { border-radius: 18px; }
+.setup-page .company-editor > header { min-height: 80px; align-items: center; padding: 20px 22px 16px; }
+.setup-page .company-editor > header span { font-size: 10px; }
+.setup-page .company-editor > header h2 { font-size: 21px; }
+.setup-page .company-editor > header > a { width: 34px; height: 34px; border-radius: 10px; }
+.setup-page .company-form { padding: 20px 22px 23px; }
+.setup-page .company-form-grid { gap: 14px 13px; }
+.setup-page .company-form-grid label { gap: 7px; }
+.setup-page .company-form-grid label > span:first-child,
+.setup-page .company-field-label { font-size: 12px; }
+.setup-page .company-form-grid input,
+.setup-page .company-form-grid select { height: 46px; font-size: 13px; border-radius: 11px; }
+.setup-page .company-form-grid textarea { min-height: 92px; padding: 12px 13px; font-size: 13px; border-radius: 11px; }
+.setup-page .company-form-grid .field-validation-message { font-size: 10px; }
+.setup-page .company-status-toggle { margin-top: 16px; padding: 14px; border-radius: 12px; }
+.setup-page .company-status-toggle strong { font-size: 12px; }
+.setup-page .company-status-toggle small { font-size: 10px; }
+.setup-page .company-form footer,
+.setup-page .company-details > footer { gap: 10px; margin-top: 20px; }
+
+.setup-page .company-details-list { padding-top: 10px; }
+.setup-page .company-details-list div { padding-block: 14px; }
+.setup-page .company-details-list dt { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.setup-page .company-details-list dd { font-size: 12px; }
+
+/* IT Setup-specific alignment. */
+.it-setup-page .ms-tree-toolbar { padding: 15px 22px; background: #fafbfe; border-top: 1px solid var(--setup-divider); }
+.it-setup-page .ms-add-bar { padding: 0 22px 16px; background: #fafbfe; }
+.it-setup-page .ms-tree-scroll { padding: 12px 16px 20px; }
+.it-setup-page .ms-tree-row { min-height: 52px; padding-block: 11px; }
+.it-setup-page .ms-tree-row:hover { background: #f4f6fc; }
+.it-setup-page .ms-tree-name { font-size: 14px; }
+.it-setup-page .ms-badge { padding: 4px 9px; font-size: 9px; }
+.it-setup-page .ms-actions { border-radius: 13px; }
+.it-setup-page .ar-group-list { gap: 9px; padding: 8px 18px 20px; }
+.it-setup-page .ar-group-list a { padding: 14px 16px; border-radius: 12px; }
+.it-setup-page .ar-group-list a.selected { box-shadow: inset 4px 0 0 var(--dash-blue), 0 8px 18px rgba(var(--dash-accent-rgb), .08); }
+.it-setup-page .ar-table thead th { height: 46px; background: #f7f8fb; }
+.it-setup-page .ar-table td { padding-block: 12px; }
+.it-setup-page .ar-save-bar { background: #fbfcff; }
+.it-setup-page .uag-group-list li,
+.it-setup-page .ug-member-list li,
+.it-setup-page .ug-position { border-radius: 13px; }
+.it-setup-page .uag-group-list li.is-assigned { box-shadow: inset 3px 0 0 var(--dash-blue); }
+
+@media (max-width: 900px) {
+    .setup-page .company-page-heading { align-items: flex-start; }
+    .setup-page .company-heading-actions { width: 100%; justify-content: flex-start; }
+    .setup-page .company-metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 650px) {
+    .setup-page .company-page-heading { min-height: 0; padding-bottom: 19px; }
+    .setup-page .company-page-heading h1,
+    .setup-page .ms-page-heading h1 { font-size: 30px; }
+    .setup-page .company-heading-actions { align-items: stretch; }
+    .setup-page .company-heading-actions > * { flex: 1 1 auto; }
+    .setup-page .company-metric-grid { grid-template-columns: 1fr; }
+    .setup-page .company-metric-grid article { min-height: 76px; }
+    .setup-page .company-card-header { min-height: 70px; padding-inline: 18px; }
+    .setup-page .company-filter-bar { padding-inline: 14px; }
+    .setup-page .company-filter-actions { grid-column: 1 / -1; }
+    .setup-page .company-filter-button,
+    .setup-page .company-clear-filter { flex: 1 1 0; }
+    .setup-page .company-form { padding-inline: 18px; }
+    .it-setup-page .ms-tree-toolbar { padding-inline: 16px; }
+}

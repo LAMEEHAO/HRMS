@@ -11,7 +11,7 @@
     var canEdit = Model.CanEdit;
 }
 
-<div class="dashboard-enter">
+<div class="dashboard-enter setup-page it-setup-page">
     <nav class="breadcrumb" aria-label="Breadcrumb">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
         <span>›</span><span>System Setup</span><span>›</span><span>IT Setup</span><span>›</span><strong>User Access Group Setup</strong>
@@ -40,7 +40,7 @@
         <p>
             <strong>This is the per-person view</strong>
             To fill a group from a whole position instead, use <em>User Group Setup → Manage members</em>.
-            Only the <strong>primary</strong> group drives the sidebar today, so a second group has no effect yet.
+            Access is combined across every assigned group; the primary group remains the user's main role label.
         </p>
     </div>
 

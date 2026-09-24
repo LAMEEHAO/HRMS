@@ -69,7 +69,7 @@
     }
 }
 
-<div class="dashboard-enter">
+<div class="dashboard-enter setup-page it-setup-page">
     <nav class="breadcrumb" aria-label="Breadcrumb">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
         <span>›</span><span>System Setup</span><span>›</span><span>IT Setup</span><span>›</span><strong>Module Setup</strong>
@@ -79,7 +79,7 @@
         <div>
             <span class="page-kicker">IT Setup</span>
             <h1>Module Setup</h1>
-            <p>Define and maintain the module (menu) tree that later phases use to build the sidebar and access matrix.</p>
+            <p>Define the module tree that drives the live sidebar, page visibility and access matrix.</p>
         </div>
         <span class="access-badge">@(canStructure ? "Full control" : "Manage")</span>
     </header>
@@ -96,9 +96,9 @@
     <div class="company-support-note">
         <span aria-hidden="true">i</span>
         <p>
-            <strong>Changes here shape later phases only</strong>
-            Editing modules, activation, sensitivity and supported actions is saved for the upcoming access-right work.
-            The live sidebar and dashboards do not change yet.
+            <strong>Changes here shape navigation and access</strong>
+            Module names, order, activation, sensitivity and supported actions are used by the live sidebar and
+            Access Right Setup. Review user-group permissions after changing the module tree.
         </p>
     </div>
 
@@ -126,7 +126,7 @@
                     <a class="ms-mini-button primary" asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard"
                        asp-route-mode="add"
                        asp-route-selectedId="@(selected?.ModuleType == ModuleSetupConstants.TypeGroup ? selected?.Id : null)">
-                        <span aria-hidden="true">＋</span> Add
+                        <span aria-hidden="true">＋</span> Add module
                     </a>
                     <span class="ms-add-hint">
                         @if (selected?.ModuleType == ModuleSetupConstants.TypeGroup)
@@ -303,7 +303,7 @@
                     <label class="company-status-toggle">
                         <input asp-for="Input.IsActive" type="checkbox" />
                         <span><i></i></span>
-                        <p><strong>Active</strong><small>Inactive modules are kept but greyed in later phases.</small></p>
+                        <p><strong>Active</strong><small>Inactive modules remain stored but are hidden from live navigation.</small></p>
                     </label>
 
                     <footer>
@@ -366,7 +366,7 @@
                         <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
                         <input type="hidden" name="activate" value="@((!selected.IsActive).ToString().ToLowerInvariant())" />
                         <button type="submit" class="dashboard-button company-cancel-button"
-                                data-ms-confirm="@($"{(selected.IsActive ? "Deactivate" : "Activate")} \"{selected.ModuleName}\"? This affects later phases only and does not cascade in the database.")">
+                                data-ms-confirm="@($"{(selected.IsActive ? "Deactivate" : "Activate")} \"{selected.ModuleName}\"? This updates live navigation and does not change child records.")">
                             @(selected.IsActive ? "Deactivate" : "Activate")
                         </button>
                     </form>
