@@ -64,6 +64,7 @@ The database sources are:
 - `Database/DepartmentSupport.sql` — repeatable extension of the existing `dbo.departments` table for the Department master page.
 - `Database/PositionSupport.sql` — repeatable extension of the existing `dbo.positions` table for the Position master page.
 - `Database/JobGradeSupport.sql` — repeatable extension and safe hierarchy alignment for the Job Grade master page.
+- `Database/ReferenceDataSupport.sql` — repeatable extension and uniqueness enforcement for the generic HR Reference Data master.
 
 ## Demonstration logins
 
@@ -203,3 +204,15 @@ The page runs the same idempotent schema extension contained in `Database/Compan
 - Duplicate Grade Codes, invalid salary ranges, and concurrent edits are rejected.
 
 `Database/JobGradeSupport.sql` adds only the missing description field. When it detects the exact untouched G1-G7 demonstration hierarchy, it safely aligns it to the requested Malaysian corporate structure (`E4`, `E3`, `E2`, `E1`, `M3`, `M2`, `M1`, `SM`) and keeps current Position and Employee grade assignments consistent. Custom grade structures are never overwritten.
+
+## HR Reference Data master
+
+`HR Setup -> HR Reference Data` reuses the existing `dbo.reference_types` and `dbo.reference_values` generic lookup structure. It does not create a table for every dropdown.
+
+- Super Admin and HR Manager can view, add, edit, activate, and deactivate reference values.
+- System Developer has technical support/read-only access.
+- Values can be searched and filtered by Reference Type and status, and are sorted by Reference Type then Display Order.
+- Reference Codes are unique inside their Reference Type. System-owned codes and types are protected during editing so existing module integrations remain stable.
+- The generic values are ready for Employee Management and other module dropdowns.
+
+`Database/ReferenceDataSupport.sql` adds only the missing value-description column, reconciles existing sequences, and enforces the per-type code uniqueness rule on the existing table.

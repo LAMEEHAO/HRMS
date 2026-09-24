@@ -1,0 +1,426 @@
+using System.ComponentModel.DataAnnotations;
+using System.Data;
+using System.Security.Claims;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace HrmsLogin.Pages.Dashboard;
+
+[Authorize(Roles = "SYSTEM_DEVELOPER,SUPER_ADMIN,HR_MANAGER")]
+public sealed class HrReferenceDataModel(
+    HrmsDbContext db,
+    IRoleDashboardCatalog catalog,
+    IRoleDashboardResolver dashboardResolver,
+    IReferenceDataSchemaService referenceDataSchema) : PageModel
+{
+    private const int PageSize = 12;
+    private string _roleCode = string.Empty;
+
+    public RoleDashboardDefinition Definition { get; private set; } = null!;
+    public IReadOnlyList<ReferenceValue> ReferenceValues { get; private set; } = [];
+    public IReadOnlyList<ReferenceType> ReferenceTypes { get; private set; } = [];
+    public ReferenceValue? SelectedReferenceValue { get; private set; }
+    public string SelectedMode { get; private set; } = string.Empty;
+    public bool CanManage { get; private set; }
+    public bool IsSupportOnly { get; private set; }
+    public int TotalReferenceValues { get; private set; }
+    public int ActiveReferenceValues { get; private set; }
+    public int InactiveReferenceValues { get; private set; }
+    public int ReferenceTypeCount { get; private set; }
+    public int FilteredCount { get; private set; }
+    public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)PageSize));
+
+    [BindProperty(SupportsGet = true)]
+    public string? Search { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public long? ReferenceTypeFilter { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public string Status { get; set; } = "all";
+
+    [BindProperty(SupportsGet = true)]
+    public int PageNumber { get; set; } = 1;
+
+    [BindProperty]
+    public ReferenceValueInput Input { get; set; } = new();
+
+    [TempData]
+    public string? SuccessMessage { get; set; }
+
+    [TempData]
+    public string? ErrorMessage { get; set; }
+
+    public async Task<IActionResult> OnGetAsync(
+        string roleDashboard,
+        string? mode,
+        long? id,
+        CancellationToken cancellationToken)
+    {
+        var accessResult = ValidateDashboardAccess(roleDashboard);
+        if (accessResult is not null) return accessResult;
+
+        await referenceDataSchema.EnsureReadyAsync(cancellationToken);
+        await LoadPageDataAsync(cancellationToken);
+
+        SelectedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
+        if (SelectedMode == "add")
+        {
+            if (!CanManage) return Forbid();
+            Input = new ReferenceValueInput
+            {
+                ReferenceTypeId = ReferenceTypeFilter
+                    ?? ReferenceTypes.FirstOrDefault(value => value.IsActive)?.Id
+                    ?? 0,
+                DisplayOrder = 1,
+                IsActive = true
+            };
+        }
+        else if (SelectedMode is "edit" or "details")
+        {
+            if (SelectedMode == "edit" && !CanManage) return Forbid();
+            SelectedReferenceValue = await FindReferenceValueAsync(id, cancellationToken);
+            if (SelectedReferenceValue is null) return NotFound();
+            Input = ReferenceValueInput.From(SelectedReferenceValue);
+        }
+        else
+        {
+            SelectedMode = string.Empty;
+        }
+
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostSaveAsync(string roleDashboard, CancellationToken cancellationToken)
+    {
+        var accessResult = ValidateDashboardAccess(roleDashboard);
+        if (accessResult is not null) return accessResult;
+        if (!CanManage) return Forbid();
+
+        await referenceDataSchema.EnsureReadyAsync(cancellationToken);
+        NormalizeInput();
+
+        ReferenceValue? referenceValue = null;
+        if (Input.Id.HasValue)
+        {
+            referenceValue = await FindReferenceValueAsync(Input.Id, cancellationToken);
+            if (referenceValue is null) return NotFound();
+
+            // System codes are application contracts. Their labels, order,
+            // description and status remain maintainable, but code/type do not.
+            if (referenceValue.IsSystem)
+            {
+                Input.ReferenceTypeId = referenceValue.ReferenceTypeId;
+                Input.ReferenceCode = referenceValue.ValueCode;
+            }
+        }
+
+        await ValidateBusinessRulesAsync(cancellationToken);
+        if (!ModelState.IsValid)
+        {
+            await PrepareInvalidFormAsync(referenceValue, cancellationToken);
+            return Page();
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var userId = GetAuthenticatedUserId();
+        var isNew = referenceValue is null;
+
+        if (isNew)
+        {
+            referenceValue = new ReferenceValue
+            {
+                Id = await NextSequenceValueAsync(cancellationToken),
+                CompanyId = null,
+                IsSystem = false,
+                CreatedAt = now,
+                CreatedBy = userId
+            };
+            db.ReferenceValues.Add(referenceValue);
+        }
+        else if (!TrySetSubmittedRowVersion(referenceValue!))
+        {
+            await PrepareInvalidFormAsync(referenceValue, cancellationToken);
+            return Page();
+        }
+
+        var savedReferenceValue = referenceValue!;
+        ApplyInput(savedReferenceValue);
+        savedReferenceValue.UpdatedAt = now;
+        savedReferenceValue.UpdatedBy = userId;
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            ModelState.AddModelError(string.Empty, "This reference value was updated by another user. Refresh and try again.");
+            await PrepareInvalidFormAsync(savedReferenceValue, cancellationToken);
+            return Page();
+        }
+        catch (DbUpdateException exception) when (IsDuplicateReferenceCode(exception))
+        {
+            ModelState.AddModelError("Input.ReferenceCode", "This Reference Code already exists inside the selected Reference Type.");
+            await PrepareInvalidFormAsync(isNew ? null : savedReferenceValue, cancellationToken);
+            return Page();
+        }
+
+        SuccessMessage = isNew
+            ? $"{savedReferenceValue.ValueCode} · {savedReferenceValue.ValueName} was added successfully."
+            : $"{savedReferenceValue.ValueCode} · {savedReferenceValue.ValueName} was updated successfully.";
+        return RedirectToPage("/Dashboard/HrReferenceData", new { roleDashboard });
+    }
+
+    public async Task<IActionResult> OnPostToggleStatusAsync(
+        string roleDashboard,
+        long referenceValueId,
+        string? rowVersion,
+        CancellationToken cancellationToken)
+    {
+        var accessResult = ValidateDashboardAccess(roleDashboard);
+        if (accessResult is not null) return accessResult;
+        if (!CanManage) return Forbid();
+
+        await referenceDataSchema.EnsureReadyAsync(cancellationToken);
+        var referenceValue = await FindReferenceValueAsync(referenceValueId, cancellationToken);
+        if (referenceValue is null) return NotFound();
+
+        if (!string.IsNullOrWhiteSpace(rowVersion))
+        {
+            try
+            {
+                db.Entry(referenceValue).Property(value => value.RowVersion).OriginalValue = Convert.FromBase64String(rowVersion);
+            }
+            catch (FormatException)
+            {
+                ErrorMessage = "The reference value is out of date. Refresh and try again.";
+                return RedirectToPage("/Dashboard/HrReferenceData", new { roleDashboard });
+            }
+        }
+
+        referenceValue.IsActive = !referenceValue.IsActive;
+        referenceValue.UpdatedAt = DateTimeOffset.UtcNow;
+        referenceValue.UpdatedBy = GetAuthenticatedUserId();
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            SuccessMessage = $"{referenceValue.ValueCode} is now {(referenceValue.IsActive ? "active" : "inactive")}.";
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            ErrorMessage = "The reference value was changed by another user. Refresh and try again.";
+        }
+
+        return RedirectToPage("/Dashboard/HrReferenceData", new { roleDashboard });
+    }
+
+    private IActionResult? ValidateDashboardAccess(string roleDashboard)
+    {
+        _roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+        Definition = catalog.FindByRoleCode(_roleCode)!;
+        if (Definition is null) return Forbid();
+
+        if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
+            return LocalRedirect(dashboardResolver.Resolve(_roleCode));
+
+        CanManage = _roleCode is "SUPER_ADMIN" or "HR_MANAGER";
+        IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER";
+        return null;
+    }
+
+    private async Task LoadPageDataAsync(CancellationToken cancellationToken)
+    {
+        ReferenceTypes = await db.ReferenceTypes.AsNoTracking()
+            .Where(value => value.DeletedAt == null)
+            .OrderBy(value => value.Name)
+            .ThenBy(value => value.TypeCode)
+            .ToListAsync(cancellationToken);
+
+        var allValues = db.ReferenceValues.AsNoTracking()
+            .Include(value => value.ReferenceType)
+            .Where(value => value.DeletedAt == null && value.ReferenceType.DeletedAt == null);
+
+        TotalReferenceValues = await allValues.CountAsync(cancellationToken);
+        ActiveReferenceValues = await allValues.CountAsync(value => value.IsActive, cancellationToken);
+        InactiveReferenceValues = TotalReferenceValues - ActiveReferenceValues;
+        ReferenceTypeCount = ReferenceTypes.Count;
+
+        var query = allValues;
+        var normalizedSearch = Search?.Trim();
+        if (!string.IsNullOrWhiteSpace(normalizedSearch))
+        {
+            var pattern = $"%{normalizedSearch}%";
+            query = query.Where(value =>
+                EF.Functions.Like(value.ValueCode, pattern)
+                || EF.Functions.Like(value.ValueName, pattern)
+                || (value.Description != null && EF.Functions.Like(value.Description, pattern))
+                || EF.Functions.Like(value.ReferenceType.Name, pattern)
+                || EF.Functions.Like(value.ReferenceType.TypeCode, pattern));
+        }
+
+        if (ReferenceTypeFilter.HasValue)
+            query = query.Where(value => value.ReferenceTypeId == ReferenceTypeFilter.Value);
+
+        Status = (Status ?? "all").Trim().ToLowerInvariant();
+        query = Status switch
+        {
+            "active" => query.Where(value => value.IsActive),
+            "inactive" => query.Where(value => !value.IsActive),
+            _ => query
+        };
+
+        FilteredCount = await query.CountAsync(cancellationToken);
+        PageNumber = Math.Clamp(PageNumber, 1, TotalPages);
+        ReferenceValues = await query
+            .OrderBy(value => value.ReferenceType.Name)
+            .ThenBy(value => value.SortOrder)
+            .ThenBy(value => value.ValueName)
+            .Skip((PageNumber - 1) * PageSize)
+            .Take(PageSize)
+            .ToListAsync(cancellationToken);
+    }
+
+    private Task<ReferenceValue?> FindReferenceValueAsync(long? id, CancellationToken cancellationToken)
+    {
+        if (!id.HasValue) return Task.FromResult<ReferenceValue?>(null);
+        return db.ReferenceValues
+            .Include(value => value.ReferenceType)
+            .Where(value => value.DeletedAt == null && value.ReferenceType.DeletedAt == null)
+            .FirstOrDefaultAsync(value => value.Id == id.Value, cancellationToken);
+    }
+
+    private async Task ValidateBusinessRulesAsync(CancellationToken cancellationToken)
+    {
+        var typeExists = await db.ReferenceTypes.AsNoTracking().AnyAsync(value =>
+            value.Id == Input.ReferenceTypeId
+            && value.DeletedAt == null,
+            cancellationToken);
+        if (!typeExists)
+            ModelState.AddModelError("Input.ReferenceTypeId", "Select an available Reference Type.");
+
+        if (await db.ReferenceValues.AsNoTracking().AnyAsync(value =>
+                value.DeletedAt == null
+                && value.ReferenceTypeId == Input.ReferenceTypeId
+                && value.ValueCode == Input.ReferenceCode
+                && value.Id != Input.Id,
+                cancellationToken))
+        {
+            ModelState.AddModelError("Input.ReferenceCode", "This Reference Code already exists inside the selected Reference Type.");
+        }
+    }
+
+    private async Task PrepareInvalidFormAsync(ReferenceValue? referenceValue, CancellationToken cancellationToken)
+    {
+        SelectedMode = Input.Id.HasValue ? "edit" : "add";
+        SelectedReferenceValue = referenceValue;
+        await LoadPageDataAsync(cancellationToken);
+    }
+
+    private async Task<long> NextSequenceValueAsync(CancellationToken cancellationToken)
+    {
+        var connection = db.Database.GetDbConnection();
+        var shouldClose = connection.State != ConnectionState.Open;
+        if (shouldClose) await connection.OpenAsync(cancellationToken);
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+            command.CommandText = "SELECT NEXT VALUE FOR dbo.seq_reference_values;";
+            var result = await command.ExecuteScalarAsync(cancellationToken);
+            return Convert.ToInt64(result);
+        }
+        finally
+        {
+            if (shouldClose) await connection.CloseAsync();
+        }
+    }
+
+    private void NormalizeInput()
+    {
+        Input.ReferenceCode = Input.ReferenceCode?.Trim().ToUpperInvariant().Replace(' ', '_') ?? string.Empty;
+        Input.ReferenceValue = Input.ReferenceValue?.Trim() ?? string.Empty;
+        Input.Description = string.IsNullOrWhiteSpace(Input.Description) ? null : Input.Description.Trim();
+    }
+
+    private void ApplyInput(ReferenceValue referenceValue)
+    {
+        if (!referenceValue.IsSystem)
+        {
+            referenceValue.ReferenceTypeId = Input.ReferenceTypeId;
+            referenceValue.ValueCode = Input.ReferenceCode;
+        }
+
+        referenceValue.ValueName = Input.ReferenceValue;
+        referenceValue.Description = Input.Description;
+        referenceValue.SortOrder = Input.DisplayOrder;
+        referenceValue.IsActive = Input.IsActive;
+    }
+
+    private bool TrySetSubmittedRowVersion(ReferenceValue referenceValue)
+    {
+        if (string.IsNullOrWhiteSpace(Input.RowVersion)) return true;
+        try
+        {
+            db.Entry(referenceValue).Property(value => value.RowVersion).OriginalValue = Convert.FromBase64String(Input.RowVersion);
+            return true;
+        }
+        catch (FormatException)
+        {
+            ModelState.AddModelError(string.Empty, "The reference value is out of date. Refresh and try again.");
+            return false;
+        }
+    }
+
+    private long? GetAuthenticatedUserId() =>
+        long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var value) ? value : null;
+
+    private static bool IsDuplicateReferenceCode(DbUpdateException exception) =>
+        exception.InnerException?.Message.Contains("UQ_reference_values_type_code", StringComparison.OrdinalIgnoreCase) == true
+        || exception.InnerException?.Message.Contains("duplicate", StringComparison.OrdinalIgnoreCase) == true;
+
+    public sealed class ReferenceValueInput
+    {
+        public long? Id { get; set; }
+
+        [Range(1, long.MaxValue, ErrorMessage = "Reference Type is required.")]
+        public long ReferenceTypeId { get; set; }
+
+        [Required(ErrorMessage = "Reference Code is required.")]
+        [StringLength(100)]
+        [RegularExpression("^[A-Za-z0-9][A-Za-z0-9_-]*$", ErrorMessage = "Use letters, numbers, underscores and hyphens only.")]
+        public string ReferenceCode { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Reference Value is required.")]
+        [StringLength(200)]
+        public string ReferenceValue { get; set; } = string.Empty;
+
+        [StringLength(1000)]
+        public string? Description { get; set; }
+
+        [Range(0, 99999, ErrorMessage = "Display Order must be between 0 and 99,999.")]
+        public int DisplayOrder { get; set; }
+
+        public bool IsActive { get; set; } = true;
+        public string? RowVersion { get; set; }
+
+        public static ReferenceValueInput From(ReferenceValue referenceValue) => new()
+        {
+            Id = referenceValue.Id,
+            ReferenceTypeId = referenceValue.ReferenceTypeId,
+            ReferenceCode = referenceValue.ValueCode,
+            ReferenceValue = referenceValue.ValueName,
+            Description = referenceValue.Description,
+            DisplayOrder = referenceValue.SortOrder,
+            IsActive = referenceValue.IsActive,
+            RowVersion = Convert.ToBase64String(referenceValue.RowVersion)
+        };
+    }
+}

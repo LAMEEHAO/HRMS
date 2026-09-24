@@ -1961,6 +1961,7 @@ CREATE TABLE [dbo].[reference_values](
 	[company_id] [bigint] NULL,
 	[value_code] [varchar](100) NOT NULL,
 	[value_name] [nvarchar](200) NOT NULL,
+	[description] [nvarchar](1000) NULL,
 	[sort_order] [int] NOT NULL,
 	[metadata] [nvarchar](max) NULL,
 	[is_system] [bit] NOT NULL,
@@ -2865,6 +2866,15 @@ CREATE NONCLUSTERED INDEX [IX_reference_values_reference_type] ON [dbo].[referen
 (
 	[reference_type_id] ASC
 )WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, SORT_IN_TEMPDB = OFF, DROP_EXISTING = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+GO
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[reference_values]') AND name = N'UQ_reference_values_type_code')
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_reference_values_type_code] ON [dbo].[reference_values]
+(
+	[reference_type_id] ASC,
+	[value_code] ASC
+)
+WHERE ([deleted_at] IS NULL)
+WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, SORT_IN_TEMPDB = OFF, DROP_EXISTING = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
 GO
 IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[system_settings]') AND name = N'IX_system_settings_company')
 CREATE NONCLUSTERED INDEX [IX_system_settings_company] ON [dbo].[system_settings]

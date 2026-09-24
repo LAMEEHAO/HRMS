@@ -55,6 +55,12 @@ public sealed class ModuleModel(
             return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard });
         }
 
+        if (moduleSlug.Equals("hr-reference-data", StringComparison.OrdinalIgnoreCase)
+            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")
+        {
+            return RedirectToPage("/Dashboard/HrReferenceData", new { roleDashboard });
+        }
+
         Module = catalog.FindModule(roleCode, moduleSlug)!;
         return Module is null ? Forbid() : Page();
     }

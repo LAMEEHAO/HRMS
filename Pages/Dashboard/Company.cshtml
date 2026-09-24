@@ -87,8 +87,10 @@
                         }
                     </select>
                 </label>
-                <button type="submit" class="company-filter-button">Filter</button>
-                <a class="company-clear-filter" asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard">Clear</a>
+                <div class="company-filter-actions">
+                    <button type="submit" class="company-filter-button">Filter</button>
+                    <a class="company-clear-filter" asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard">Clear</a>
+                </div>
             </form>
 
             <div class="company-table-wrap">

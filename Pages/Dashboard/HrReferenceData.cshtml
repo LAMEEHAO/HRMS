@@ -1,0 +1,245 @@
+@page "/Dashboard/{roleDashboard}/module/hr-reference-data"
+@model HrmsLogin.Pages.Dashboard.HrReferenceDataModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "HR Reference Data";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "hr-reference-data";
+    var roleDashboard = Model.Definition.Slug;
+    var editorOpen = Model.SelectedMode is "add" or "edit" or "details";
+    var selectedIsSystem = Model.SelectedReferenceValue?.IsSystem == true;
+}
+
+<div class="dashboard-enter company-page">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
+        <span>›</span><span>System Setup</span><span>›</span><strong>HR Reference Data</strong>
+    </nav>
+
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">HR Setup</span>
+            <h1>HR Reference Data</h1>
+            <p>Maintain reusable lookup values for Employee Management and connected HR modules.</p>
+        </div>
+        <div class="company-heading-actions">
+            <span class="access-badge">@(Model.IsSupportOnly ? "Technical support / View" : "View / Manage")</span>
+            @if (Model.CanManage)
+            {
+                <a class="dashboard-button company-primary-button" asp-page="/Dashboard/HrReferenceData"
+                   asp-route-roleDashboard="@roleDashboard" asp-route-mode="add"
+                   asp-route-ReferenceTypeFilter="@Model.ReferenceTypeFilter">
+                    <span aria-hidden="true">＋</span> Add reference value
+                </a>
+            }
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
+    {
+        <div class="company-alert success" role="status"><span>✓</span><p>@Model.SuccessMessage</p></div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div>
+    }
+    @if (Model.IsSupportOnly)
+    {
+        <div class="company-support-note">
+            <span aria-hidden="true">i</span>
+            <p><strong>Technical support access</strong>You can search and inspect reference values. HR business-data changes are reserved for Super Admin and HR Manager.</p>
+        </div>
+    }
+
+    <section class="company-metric-grid" aria-label="HR Reference Data summary">
+        <article><span class="company-metric-icon total">RF</span><div><strong>@Model.TotalReferenceValues</strong><small>Total values</small></div></article>
+        <article><span class="company-metric-icon active">✓</span><div><strong>@Model.ActiveReferenceValues</strong><small>Active values</small></div></article>
+        <article><span class="company-metric-icon inactive">@Model.ReferenceTypeCount</span><div><strong>@Model.InactiveReferenceValues</strong><small>Inactive · @Model.ReferenceTypeCount types</small></div></article>
+    </section>
+
+    <div class="company-workspace @(editorOpen ? "editor-open" : string.Empty)">
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>Shared lookup directory</span><h2>Reference values</h2></div>
+                <small>@Model.FilteredCount result@(Model.FilteredCount == 1 ? string.Empty : "s") · sorted by Display Order</small>
+            </header>
+
+            <form method="get" class="company-filter-bar reference-data-filter-bar" asp-page="/Dashboard/HrReferenceData">
+                <input type="hidden" name="roleDashboard" value="@roleDashboard" />
+                <label class="company-search-field">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                    <span class="sr-only">Search reference values</span>
+                    <input type="search" name="Search" value="@Model.Search" placeholder="Search type, code, value or description" />
+                </label>
+                <label>
+                    <span class="sr-only">Reference Type</span>
+                    <select name="ReferenceTypeFilter">
+                        <option value="">All Reference Types</option>
+                        @foreach (var type in Model.ReferenceTypes)
+                        {
+                            <option value="@type.Id" selected="@(Model.ReferenceTypeFilter == type.Id)">@type.Name</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    <span class="sr-only">Status</span>
+                    <select name="Status">
+                        <option value="all" selected="@(Model.Status == "all")">All statuses</option>
+                        <option value="active" selected="@(Model.Status == "active")">Active</option>
+                        <option value="inactive" selected="@(Model.Status == "inactive")">Inactive</option>
+                    </select>
+                </label>
+                <div class="company-filter-actions">
+                    <button type="submit" class="company-filter-button">Filter</button>
+                    <a class="company-clear-filter" asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard">Clear</a>
+                </div>
+            </form>
+
+            <div class="company-table-wrap">
+                <table class="company-table reference-data-table">
+                    <thead><tr><th>Reference Type</th><th>Reference Value</th><th>Description</th><th>Order</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+                    <tbody>
+                    @if (Model.ReferenceValues.Count == 0)
+                    {
+                        <tr><td colspan="6"><div class="company-empty"><span>⌕</span><strong>No reference values found</strong><small>Try changing your search or filters.</small></div></td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var value in Model.ReferenceValues)
+                        {
+                            var initials = string.Concat(value.ReferenceType.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
+                            <tr>
+                                <td>
+                                    <div class="company-identity reference-type-identity">
+                                        <span class="company-logo initials">@initials</span>
+                                        <div><strong>@value.ReferenceType.Name</strong><small>@value.ReferenceType.TypeCode</small></div>
+                                    </div>
+                                </td>
+                                <td><strong class="company-cell-primary">@value.ValueName</strong><small>@value.ValueCode @(value.IsSystem ? "· System" : string.Empty)</small></td>
+                                <td><strong class="company-cell-primary reference-description">@(value.Description ?? "—")</strong></td>
+                                <td><span class="grade-level-chip">@value.SortOrder</span></td>
+                                <td><span class="company-status @(value.IsActive ? "active" : "inactive")"><i></i>@(value.IsActive ? "Active" : "Inactive")</span></td>
+                                <td>
+                                    <details class="company-row-menu">
+                                        <summary aria-label="Actions for @value.ValueCode">•••</summary>
+                                        <div>
+                                            <a asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard" asp-route-mode="details" asp-route-id="@value.Id">View details</a>
+                                            @if (Model.CanManage)
+                                            {
+                                                <a asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@value.Id">Edit reference value</a>
+                                                <form method="post" asp-page="/Dashboard/HrReferenceData" asp-page-handler="ToggleStatus" asp-route-roleDashboard="@roleDashboard">
+                                                    <input type="hidden" name="referenceValueId" value="@value.Id" />
+                                                    <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(value.RowVersion)" />
+                                                    <button type="submit">@(value.IsActive ? "Deactivate" : "Activate")</button>
+                                                </form>
+                                            }
+                                        </div>
+                                    </details>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (Model.TotalPages > 1)
+            {
+                <footer class="company-pagination">
+                    <span>Page @Model.PageNumber of @Model.TotalPages</span>
+                    <div>
+                        <a class="@(Model.PageNumber == 1 ? "disabled" : string.Empty)" asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard"
+                           asp-route-Search="@Model.Search" asp-route-ReferenceTypeFilter="@Model.ReferenceTypeFilter" asp-route-Status="@Model.Status" asp-route-PageNumber="@(Model.PageNumber - 1)">‹</a>
+                        <a class="@(Model.PageNumber == Model.TotalPages ? "disabled" : string.Empty)" asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard"
+                           asp-route-Search="@Model.Search" asp-route-ReferenceTypeFilter="@Model.ReferenceTypeFilter" asp-route-Status="@Model.Status" asp-route-PageNumber="@(Model.PageNumber + 1)">›</a>
+                    </div>
+                </footer>
+            }
+        </section>
+
+        @if (Model.SelectedMode is "add" or "edit")
+        {
+            <aside class="content-card company-editor" aria-label="@(Model.SelectedMode == "add" ? "Add reference value" : "Edit reference value")">
+                <header>
+                    <div><span>@(Model.SelectedMode == "add" ? "New lookup value" : Model.Input.ReferenceCode)</span><h2>@(Model.SelectedMode == "add" ? "Add reference value" : "Edit reference value")</h2></div>
+                    <a asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard" aria-label="Close reference value form">×</a>
+                </header>
+                <form method="post" asp-page="/Dashboard/HrReferenceData" asp-page-handler="Save" asp-route-roleDashboard="@roleDashboard" class="company-form">
+                    <div asp-validation-summary="All" class="company-validation-summary"></div>
+                    <input asp-for="Input.Id" type="hidden" />
+                    <input asp-for="Input.RowVersion" type="hidden" />
+
+                    @if (selectedIsSystem)
+                    {
+                        <div class="company-support-note reference-system-note">
+                            <span aria-hidden="true">i</span>
+                            <p><strong>System reference</strong>Its type and code are protected because application dropdowns may depend on them.</p>
+                        </div>
+                    }
+
+                    <div class="company-form-grid">
+                        <label class="span-two"><span>Reference Type <b>*</b></span>
+                            <select asp-for="Input.ReferenceTypeId" disabled="@selectedIsSystem">
+                                <option value="">Select Reference Type</option>
+                                @foreach (var type in Model.ReferenceTypes.Where(value => value.IsActive || value.Id == Model.Input.ReferenceTypeId))
+                                {
+                                    <option value="@type.Id">@type.Name · @type.TypeCode</option>
+                                }
+                            </select>
+                            @if (selectedIsSystem) { <input asp-for="Input.ReferenceTypeId" type="hidden" /> }
+                            <span class="field-validation-message" asp-validation-for="Input.ReferenceTypeId"></span>
+                        </label>
+                        <label><span>Reference Code <b>*</b></span><input asp-for="Input.ReferenceCode" readonly="@selectedIsSystem" placeholder="e.g. FULL_TIME" autocomplete="off" /><span class="field-validation-message" asp-validation-for="Input.ReferenceCode"></span></label>
+                        <label><span>Display Order <b>*</b></span><input asp-for="Input.DisplayOrder" type="number" min="0" max="99999" /><span class="field-validation-message" asp-validation-for="Input.DisplayOrder"></span></label>
+                        <label class="span-two"><span>Reference Value <b>*</b></span><input asp-for="Input.ReferenceValue" placeholder="e.g. Full Time" /><span class="field-validation-message" asp-validation-for="Input.ReferenceValue"></span></label>
+                        <label class="span-two"><span>Description</span><textarea asp-for="Input.Description" rows="4" placeholder="Where and how this lookup value is used"></textarea><span class="field-validation-message" asp-validation-for="Input.Description"></span></label>
+                    </div>
+
+                    <label class="company-status-toggle">
+                        <input asp-for="Input.IsActive" type="checkbox" />
+                        <span><i></i></span>
+                        <p><strong>Active Reference Value</strong><small>Active values are available to dropdowns throughout the HRMS.</small></p>
+                    </label>
+
+                    <footer>
+                        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard">Cancel</a>
+                        <button class="dashboard-button company-primary-button" type="submit">@(Model.SelectedMode == "add" ? "Add reference value" : "Save changes")</button>
+                    </footer>
+                </form>
+            </aside>
+        }
+        else if (Model.SelectedMode == "details" && Model.SelectedReferenceValue is not null)
+        {
+            var value = Model.SelectedReferenceValue;
+            <aside class="content-card company-editor company-details" aria-label="Reference value details">
+                <header>
+                    <div><span>Reference value details</span><h2>@value.ValueCode</h2></div>
+                    <a asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard" aria-label="Close reference value details">×</a>
+                </header>
+                <div class="company-details-hero">
+                    <span class="company-detail-logo initials">RF</span>
+                    <div><strong>@value.ValueName</strong><small>@value.ReferenceType.Name</small></div>
+                    <span class="company-status @(value.IsActive ? "active" : "inactive")"><i></i>@(value.IsActive ? "Active" : "Inactive")</span>
+                </div>
+                <dl class="company-details-list">
+                    <div><dt>Reference Type</dt><dd>@value.ReferenceType.Name</dd></div>
+                    <div><dt>Type Code</dt><dd>@value.ReferenceType.TypeCode</dd></div>
+                    <div><dt>Reference Code</dt><dd>@value.ValueCode</dd></div>
+                    <div><dt>Display Order</dt><dd>@value.SortOrder</dd></div>
+                    <div><dt>Record Source</dt><dd>@(value.IsSystem ? "System" : "Custom")</dd></div>
+                    <div><dt>Scope</dt><dd>@(value.CompanyId.HasValue ? "Company" : "Global")</dd></div>
+                    <div class="details-span-two"><dt>Description</dt><dd class="position-description">@(value.Description ?? "—")</dd></div>
+                    <div><dt>Created Date</dt><dd>@value.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</dd></div>
+                    <div><dt>Updated Date</dt><dd>@(value.UpdatedAt?.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") ?? "Not updated")</dd></div>
+                </dl>
+                <footer>
+                    <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard">Close</a>
+                    @if (Model.CanManage)
+                    {
+                        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@value.Id">Edit reference value</a>
+                    }
+                </footer>
+            </aside>
+        }
+    </div>
+</div>

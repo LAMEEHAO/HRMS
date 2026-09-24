@@ -60,12 +60,14 @@ run_sql_file Database/BranchSiteSupport.sql
 run_sql_file Database/DepartmentSupport.sql
 run_sql_file Database/PositionSupport.sql
 run_sql_file Database/JobGradeSupport.sql
+run_sql_file Database/ReferenceDataSupport.sql
 run_sql_file Database/001_ConvertStringIdsToBigInt.sql
 run_sql_file Database/003_DevelopmentSeed.sql
 run_sql_file Database/BranchSiteSupport.sql
 run_sql_file Database/DepartmentSupport.sql
 run_sql_file Database/PositionSupport.sql
 run_sql_file Database/JobGradeSupport.sql
+run_sql_file Database/ReferenceDataSupport.sql
 run_sql_file Database/004_VerifyDatabase.sql
 
 port="${MSSQL_PORT:-1434}"

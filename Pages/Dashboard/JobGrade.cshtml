@@ -76,8 +76,10 @@
                     <span class="sr-only">Search Job Grades</span>
                     <input type="search" name="Search" value="@Model.Search" placeholder="Search Grade Code, name or description" />
                 </label>
-                <button type="submit" class="company-filter-button">Search</button>
-                <a class="company-clear-filter" asp-page="/Dashboard/JobGrade" asp-route-roleDashboard="@roleDashboard">Clear</a>
+                <div class="company-filter-actions">
+                    <button type="submit" class="company-filter-button">Search</button>
+                    <a class="company-clear-filter" asp-page="/Dashboard/JobGrade" asp-route-roleDashboard="@roleDashboard">Clear</a>
+                </div>
             </form>
 
             <div class="company-table-wrap">

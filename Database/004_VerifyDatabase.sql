@@ -147,6 +147,24 @@ IF EXISTS (
     HAVING COUNT(*) > 1)
     THROW 52016, 'Duplicate active Job Grade codes exist.', 1;
 
+IF COL_LENGTH(N'dbo.reference_values', N'description') IS NULL
+    THROW 52017, 'HR Reference Data description column is missing.', 1;
+
+IF EXISTS (
+    SELECT reference_type_id, value_code
+    FROM dbo.reference_values
+    WHERE deleted_at IS NULL
+    GROUP BY reference_type_id, value_code
+    HAVING COUNT(*) > 1)
+    THROW 52018, 'Duplicate active Reference Codes exist inside a Reference Type.', 1;
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.reference_values')
+      AND name = N'UQ_reference_values_type_code'
+      AND is_unique = 1)
+    THROW 52019, 'HR Reference Data type/code uniqueness index is missing.', 1;
+
 DBCC CHECKCONSTRAINTS WITH ALL_CONSTRAINTS;
 GO
 
