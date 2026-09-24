@@ -1,0 +1,323 @@
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Services;
+
+public interface IAccessRightSetupService
+{
+    /// <summary>The user groups that can be edited, for the selector.</summary>
+    Task<IReadOnlyList<UserGroupListItem>> GetGroupsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>The full module matrix for one group, with current rights applied.</summary>
+    Task<AccessRightMatrix?> GetMatrixAsync(long groupId, CancellationToken cancellationToken = default);
+
+    Task<AccessRightSaveResult> SaveAsync(
+        long groupId, IReadOnlyList<AccessRightPostedRow> rows,
+        long? actingUserId, bool canEdit, CancellationToken cancellationToken = default);
+
+    /// <summary>Copies every right from one group to another, replacing the target's rights.</summary>
+    Task<AccessRightSaveResult> CopyFromAsync(
+        long targetGroupId, long sourceGroupId,
+        long? actingUserId, bool canEdit, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Edits dbo.role_module_permissions: which modules a user group may see and what
+/// it may do on each. A module's supports_* flags cap what can be granted, and
+/// is_sensitive gates can_view_sensitive.
+/// </summary>
+public sealed class AccessRightSetupService(
+    HrmsDbContext db,
+    IHrmsAuditWriter audit,
+    INavigationCacheSignal navigationCache) : IAccessRightSetupService
+{
+    private const string EntityType = "AccessRight";
+
+    private async Task<T> ExecuteInTransactionAsync<T>(
+        Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken)
+    {
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async ct =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var result = await work(ct);
+            await tx.CommitAsync(ct);
+            return result;
+        }, cancellationToken);
+    }
+
+    // ---------------------------------------------------------------- reads
+
+    public async Task<IReadOnlyList<UserGroupListItem>> GetGroupsAsync(
+        CancellationToken cancellationToken = default) =>
+        await db.Roles.AsNoTracking()
+            .Where(r => r.DeletedAt == null)
+            .OrderBy(r => r.RoleName)
+            .Select(r => new UserGroupListItem
+            {
+                Id = r.Id,
+                GroupCode = r.RoleCode,
+                GroupName = r.RoleName,
+                Description = r.Description,
+                IsSystem = r.IsSystemRole,
+                IsCrossCompany = r.IsCrossCompany,
+                IsActive = r.IsActive,
+                AssignedUserCount = db.UserRoles.Count(ur => ur.RoleId == r.Id),
+                ModuleCount = db.RoleModulePermissions.Count(p => p.RoleId == r.Id && p.CanView),
+                CreatedAt = r.CreatedAt,
+                UpdatedAt = r.UpdatedAt,
+                RowVersion = Convert.ToBase64String(r.RowVersion)
+            })
+            .ToListAsync(cancellationToken);
+
+    public async Task<AccessRightMatrix?> GetMatrixAsync(
+        long groupId, CancellationToken cancellationToken = default)
+    {
+        var group = await db.Roles.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == groupId && r.DeletedAt == null, cancellationToken);
+        if (group is null) return null;
+
+        var modules = await db.Modules.AsNoTracking()
+            .Where(m => m.DeletedAt == null)
+            .Select(m => new
+            {
+                m.Id, m.ModuleCode, m.ModuleName, m.ParentModuleId, m.ModuleType, m.RouteSlug,
+                m.SortOrder, m.IsActive, m.SupportsCreate, m.SupportsEdit, m.SupportsDelete,
+                m.SupportsApprove, m.SupportsExport, m.IsSensitive
+            })
+            .ToListAsync(cancellationToken);
+
+        var existing = await db.RoleModulePermissions.AsNoTracking()
+            .Where(p => p.RoleId == groupId)
+            .ToDictionaryAsync(p => p.ModuleId, cancellationToken);
+
+        var memberCount = await db.UserRoles.CountAsync(ur => ur.RoleId == groupId, cancellationToken);
+
+        // Order the flat list as a depth-first tree so the matrix reads top-down.
+        var childrenByParent = modules
+            .GroupBy(m => m.ParentModuleId ?? 0)
+            .ToDictionary(g => g.Key, g => g.OrderBy(m => m.SortOrder).ThenBy(m => m.ModuleName).ToList());
+
+        var rows = new List<AccessRightRow>();
+
+        void Walk(long parentKey, int depth)
+        {
+            if (!childrenByParent.TryGetValue(parentKey, out var children)) return;
+            foreach (var m in children)
+            {
+                var flags = existing.TryGetValue(m.Id, out var p)
+                    ? new ModulePermissionFlags
+                    {
+                        CanView = p.CanView,
+                        CanCreate = p.CanCreate,
+                        CanEdit = p.CanEdit,
+                        CanDelete = p.CanDelete,
+                        CanApprove = p.CanApprove,
+                        CanExport = p.CanExport,
+                        CanViewSensitive = p.CanViewSensitive
+                    }
+                    : new ModulePermissionFlags();
+
+                rows.Add(new AccessRightRow
+                {
+                    ModuleId = m.Id,
+                    ModuleCode = m.ModuleCode,
+                    ModuleName = m.ModuleName,
+                    ModuleType = m.ModuleType,
+                    RouteSlug = m.RouteSlug,
+                    Depth = depth,
+                    IsModuleActive = m.IsActive,
+                    SupportsCreate = m.SupportsCreate,
+                    SupportsEdit = m.SupportsEdit,
+                    SupportsDelete = m.SupportsDelete,
+                    SupportsApprove = m.SupportsApprove,
+                    SupportsExport = m.SupportsExport,
+                    IsSensitive = m.IsSensitive,
+                    Flags = flags
+                });
+
+                Walk(m.Id, depth + 1);
+            }
+        }
+
+        Walk(0, 0);
+
+        return new AccessRightMatrix
+        {
+            GroupId = group.Id,
+            GroupCode = group.RoleCode,
+            GroupName = group.RoleName,
+            IsGroupActive = group.IsActive,
+            IsProtected = AccessRightSetupPermissions.IsProtectedGroup(group.RoleCode),
+            MemberCount = memberCount,
+            Rows = rows
+        };
+    }
+
+    // -------------------------------------------------------------- mutations
+
+    public async Task<AccessRightSaveResult> SaveAsync(
+        long groupId, IReadOnlyList<AccessRightPostedRow> rows,
+        long? actingUserId, bool canEdit, CancellationToken cancellationToken = default)
+    {
+        if (!canEdit)
+            return AccessRightSaveResult.Fail("You do not have permission to change access rights.");
+
+        var matrix = await GetMatrixAsync(groupId, cancellationToken);
+        if (matrix is null)
+            return AccessRightSaveResult.Fail("This user group no longer exists.");
+
+        var rowByModule = matrix.Rows.ToDictionary(r => r.ModuleId);
+        var postedByModule = rows
+            .Where(r => rowByModule.ContainsKey(r.ModuleId))
+            .GroupBy(r => r.ModuleId)
+            .ToDictionary(g => g.Key, g => g.Last());
+
+        var existing = await db.RoleModulePermissions
+            .Where(p => p.RoleId == groupId)
+            .ToDictionaryAsync(p => p.ModuleId, cancellationToken);
+
+        var changes = new List<string>();
+        int added = 0, updated = 0, removed = 0;
+
+        foreach (var (moduleId, row) in rowByModule)
+        {
+            // A module absent from the post means "nothing granted" (all boxes clear).
+            var desired = postedByModule.TryGetValue(moduleId, out var posted)
+                ? new ModulePermissionFlags
+                {
+                    CanView = posted.CanView,
+                    CanCreate = posted.CanCreate,
+                    CanEdit = posted.CanEdit,
+                    CanDelete = posted.CanDelete,
+                    CanApprove = posted.CanApprove,
+                    CanExport = posted.CanExport,
+                    CanViewSensitive = posted.CanViewSensitive
+                }
+                : new ModulePermissionFlags();
+
+            // Caps the request to what the module supports and applies view-implied.
+            desired.Normalize(row);
+
+            var before = row.Flags;
+            existing.TryGetValue(moduleId, out var entity);
+
+            if (!desired.GrantsAnything)
+            {
+                if (entity is not null)
+                {
+                    db.RoleModulePermissions.Remove(entity);
+                    removed++;
+                    changes.Add($"{row.ModuleCode}: {before} -> none");
+                }
+                continue;
+            }
+
+            if (entity is null)
+            {
+                // Id is left unset: the table has a DB default
+                // (DF_role_module_permissions_id = NEXT VALUE FOR seq_role_module_permissions).
+                db.RoleModulePermissions.Add(new RoleModulePermission
+                {
+                    RoleId = groupId,
+                    ModuleId = moduleId,
+                    CanView = desired.CanView,
+                    CanCreate = desired.CanCreate,
+                    CanEdit = desired.CanEdit,
+                    CanDelete = desired.CanDelete,
+                    CanApprove = desired.CanApprove,
+                    CanExport = desired.CanExport,
+                    CanViewSensitive = desired.CanViewSensitive
+                });
+                added++;
+                changes.Add($"{row.ModuleCode}: none -> {desired}");
+                continue;
+            }
+
+            var unchanged =
+                entity.CanView == desired.CanView
+                && entity.CanCreate == desired.CanCreate
+                && entity.CanEdit == desired.CanEdit
+                && entity.CanDelete == desired.CanDelete
+                && entity.CanApprove == desired.CanApprove
+                && entity.CanExport == desired.CanExport
+                && entity.CanViewSensitive == desired.CanViewSensitive;
+            if (unchanged) continue;
+
+            entity.CanView = desired.CanView;
+            entity.CanCreate = desired.CanCreate;
+            entity.CanEdit = desired.CanEdit;
+            entity.CanDelete = desired.CanDelete;
+            entity.CanApprove = desired.CanApprove;
+            entity.CanExport = desired.CanExport;
+            entity.CanViewSensitive = desired.CanViewSensitive;
+            updated++;
+            changes.Add($"{row.ModuleCode}: {before} -> {desired}");
+        }
+
+        if (added == 0 && updated == 0 && removed == 0)
+        {
+            return AccessRightSaveResult.Ok(0, 0, 0, [], "No changes to save.");
+        }
+
+        return await ExecuteInTransactionAsync(async ct =>
+        {
+            audit.Record(EntityType, AuditAction.Update, groupId,
+                $"Updated access rights for user group '{matrix.GroupName}' ({matrix.GroupCode}): "
+                + $"{added} added, {updated} changed, {removed} removed.",
+                new
+                {
+                    groupId,
+                    groupCode = matrix.GroupCode,
+                    added,
+                    updated,
+                    removed,
+                    changes = changes.Take(100).ToList()
+                });
+
+            await db.SaveChangesAsync(ct);
+
+            // Drop every cached sidebar so the change is visible on the next request
+            // instead of after the cache TTL.
+            navigationCache.Invalidate();
+
+            return AccessRightSaveResult.Ok(added, updated, removed, changes,
+                $"Access rights saved for {matrix.GroupName}: {added} added, {updated} changed, {removed} removed.");
+        }, cancellationToken);
+    }
+
+    public async Task<AccessRightSaveResult> CopyFromAsync(
+        long targetGroupId, long sourceGroupId,
+        long? actingUserId, bool canEdit, CancellationToken cancellationToken = default)
+    {
+        if (!canEdit)
+            return AccessRightSaveResult.Fail("You do not have permission to change access rights.");
+        if (targetGroupId == sourceGroupId)
+            return AccessRightSaveResult.Fail("Choose a different group to copy from.");
+
+        var source = await GetMatrixAsync(sourceGroupId, cancellationToken);
+        if (source is null) return AccessRightSaveResult.Fail("The group to copy from no longer exists.");
+
+        var posted = source.Rows
+            .Where(r => r.Flags.GrantsAnything)
+            .Select(r => new AccessRightPostedRow
+            {
+                ModuleId = r.ModuleId,
+                CanView = r.Flags.CanView,
+                CanCreate = r.Flags.CanCreate,
+                CanEdit = r.Flags.CanEdit,
+                CanDelete = r.Flags.CanDelete,
+                CanApprove = r.Flags.CanApprove,
+                CanExport = r.Flags.CanExport,
+                CanViewSensitive = r.Flags.CanViewSensitive
+            })
+            .ToList();
+
+        var result = await SaveAsync(targetGroupId, posted, actingUserId, canEdit, cancellationToken);
+        return result.Succeeded
+            ? AccessRightSaveResult.Ok(result.AddedRows, result.UpdatedRows, result.RemovedRows,
+                result.Changes, $"Copied access rights from {source.GroupName}.")
+            : result;
+    }
+}

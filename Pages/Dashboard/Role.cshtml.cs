@@ -8,7 +8,7 @@ namespace HrmsLogin.Pages.Dashboard;
 
 [Authorize]
 public sealed class RoleModel(
-    IRoleDashboardCatalog catalog,
+    INavigationPermissionService navigation,
     IRoleDashboardResolver dashboardResolver) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
@@ -18,10 +18,10 @@ public sealed class RoleModel(
     public int ModuleCount { get; private set; }
     public int PageCount { get; private set; }
 
-    public IActionResult OnGet(string roleDashboard)
+    public async Task<IActionResult> OnGetAsync(string roleDashboard, CancellationToken cancellationToken)
     {
         var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        Definition = catalog.FindByRoleCode(roleCode)!;
+        Definition = (await navigation.GetDefinitionAsync(User, cancellationToken))!;
         if (Definition is null) return Forbid();
 
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))

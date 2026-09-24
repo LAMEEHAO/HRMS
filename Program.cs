@@ -11,6 +11,13 @@ using Microsoft.EntityFrameworkCore;
 var seedSystemDeveloper = args.Contains("--seed-system-developer", StringComparer.OrdinalIgnoreCase);
 var seedRoleDemoAccounts = args.Contains("--seed-role-demo-accounts", StringComparer.OrdinalIgnoreCase);
 
+
+
+
+
+
+
+
 if (seedSystemDeveloper || seedRoleDemoAccounts)
 {
     Console.WriteLine("Starting HRMS demo account setup...");
@@ -54,6 +61,9 @@ builder.Services.AddDbContext<HrmsDbContext>(options =>
 builder.Services.Configure<AuthenticationOptions>(
     builder.Configuration.GetSection(AuthenticationOptions.SectionName));
 
+builder.Services.Configure<NavigationOptions>(
+    builder.Configuration.GetSection(NavigationOptions.SectionName));
+
 builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(
         Path.Combine(builder.Environment.ContentRootPath, ".data-protection")));
@@ -87,8 +97,17 @@ builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 builder.Services.AddScoped<IHrmsEmailSender, NotConfiguredEmailSender>();
 builder.Services.AddScoped<ISystemThemeService, SystemThemeService>();
 builder.Services.AddScoped<ICompanySchemaService, CompanySchemaService>();
+builder.Services.AddScoped<IHrmsAuditWriter, HrmsAuditWriter>();
+builder.Services.AddScoped<IModuleAuditWriter, ModuleAuditWriter>();
+builder.Services.AddScoped<IModuleSetupService, ModuleSetupService>();
+builder.Services.AddScoped<IUserGroupSetupService, UserGroupSetupService>();
+builder.Services.AddScoped<IAccessRightSetupService, AccessRightSetupService>();
+builder.Services.AddScoped<IUserAccessGroupService, UserAccessGroupService>();
 builder.Services.AddSingleton<IRoleDashboardCatalog, RoleDashboardCatalog>();
 builder.Services.AddSingleton<IRoleDashboardResolver, RoleDashboardResolver>();
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<INavigationCacheSignal, NavigationCacheSignal>();
+builder.Services.AddScoped<INavigationPermissionService, NavigationPermissionService>();
 
 var app = builder.Build();
 

@@ -1,0 +1,220 @@
+@page "/Dashboard/{roleDashboard}/module/user-access-group-setup"
+@using HrmsLogin.Services
+@model HrmsLogin.Pages.Dashboard.UserAccessGroupSetupModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "User Access Group Setup";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "user-access-group-setup";
+    var roleDashboard = Model.Definition.Slug;
+    var selected = Model.Selected;
+    var canEdit = Model.CanEdit;
+}
+
+<div class="dashboard-enter">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
+        <span>›</span><span>System Setup</span><span>›</span><span>IT Setup</span><span>›</span><strong>User Access Group Setup</strong>
+    </nav>
+
+    <header class="page-heading company-page-heading ms-page-heading">
+        <div>
+            <span class="page-kicker">IT Setup</span>
+            <h1>User Access Group Setup</h1>
+            <p>Pick a person and set every user group they belong to, including which one is primary.</p>
+        </div>
+        <span class="access-badge">@(canEdit ? "Full control" : "View only")</span>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
+    {
+        <div class="company-alert success" role="status"><span>✓</span><p>@Model.SuccessMessage</p></div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div>
+    }
+
+    <div class="company-support-note">
+        <span aria-hidden="true">i</span>
+        <p>
+            <strong>This is the per-person view</strong>
+            To fill a group from a whole position instead, use <em>User Group Setup → Manage members</em>.
+            Only the <strong>primary</strong> group drives the sidebar today, so a second group has no effect yet.
+        </p>
+    </div>
+
+    <div class="ms-workspace editor-open" data-ms-root>
+        <section class="content-card ar-group-card">
+            <header class="company-card-header">
+                <div><span>Step 1</span><h2>Pick a person</h2></div>
+                <small>@Model.Users.Count user@(Model.Users.Count == 1 ? "" : "s")</small>
+            </header>
+
+            <form method="get" class="ug-picker-filter uag-filter" asp-page="/Dashboard/UserAccessGroupSetup">
+                <input type="hidden" name="roleDashboard" value="@roleDashboard" />
+                <label class="company-search-field ms-search">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                    <span class="sr-only">Search users</span>
+                    <input type="search" name="Search" value="@Model.Search" placeholder="Search name, email, employee no, position" />
+                </label>
+                <button type="submit" class="ms-mini-button">Search</button>
+                <a class="ms-mini-button" asp-page="/Dashboard/UserAccessGroupSetup" asp-route-roleDashboard="@roleDashboard">Clear</a>
+            </form>
+
+            @if (Model.Users.Count == 0)
+            {
+                <p class="ug-empty-note">No users match that search.</p>
+            }
+            else
+            {
+                <ul class="ar-group-list uag-user-list">
+                    @foreach (var user in Model.Users)
+                    {
+                        <li>
+                            <a class="@(Model.UserId == user.UserId ? "selected" : string.Empty)"
+                               asp-page="/Dashboard/UserAccessGroupSetup" asp-route-roleDashboard="@roleDashboard"
+                               asp-route-userId="@user.UserId" asp-route-search="@Model.Search">
+                                <span class="ar-group-name">@user.DisplayName</span>
+                                <small>@user.Email</small>
+                                <small>
+                                    @if (!string.IsNullOrWhiteSpace(user.PositionTitle))
+                                    {
+                                        <text>@user.PositionTitle</text>
+                                        @if (!string.IsNullOrWhiteSpace(user.Company))
+                                        {
+                                            <text> · @user.Company</text>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <text>No employee record</text>
+                                    }
+                                </small>
+                                <div class="uag-user-badges">
+                                    <span class="ms-badge ms-badge-type @(user.GroupCount > 0 ? "group" : "page")">
+                                        @user.GroupCount group@(user.GroupCount == 1 ? "" : "s")
+                                    </span>
+                                    @if (!string.IsNullOrWhiteSpace(user.PrimaryGroupName))
+                                    {
+                                        <span class="ms-badge ms-badge-active">@user.PrimaryGroupName</span>
+                                    }
+                                    @if (!user.IsActive)
+                                    {
+                                        <span class="ms-badge ms-badge-inactive">Inactive</span>
+                                    }
+                                </div>
+                            </a>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+
+        @if (selected is null)
+        {
+            <aside class="content-card ms-editor ms-empty-editor" aria-label="No user selected">
+                <div class="ms-empty-state">
+                    <span aria-hidden="true">👤</span>
+                    <strong>Select a person</strong>
+                    <p>Choose someone on the left to see and change their user groups.</p>
+                </div>
+            </aside>
+        }
+        else
+        {
+            <aside class="content-card company-editor ms-editor" aria-label="Group assignments">
+                <header>
+                    <div>
+                        <span>@selected.Email</span>
+                        <h2>@selected.DisplayName</h2>
+                    </div>
+                    <a asp-page="/Dashboard/UserAccessGroupSetup" asp-route-roleDashboard="@roleDashboard"
+                       asp-route-search="@Model.Search" aria-label="Close">×</a>
+                </header>
+
+                <dl class="company-details-list">
+                    <div><dt>Employee no</dt><dd>@(selected.EmployeeNo ?? "—")</dd></div>
+                    <div><dt>Position</dt><dd>@(selected.PositionTitle ?? "—")</dd></div>
+                    <div><dt>Department</dt><dd>@(selected.Department ?? "—")</dd></div>
+                    <div><dt>Company</dt><dd>@(selected.Company ?? "—")</dd></div>
+                    <div><dt>Login status</dt><dd>@(selected.IsActive ? "Active" : "Inactive")</dd></div>
+                    <div><dt>Groups assigned</dt><dd>@selected.AssignedCount</dd></div>
+                </dl>
+
+                <form method="post" asp-page="/Dashboard/UserAccessGroupSetup" asp-page-handler="Save"
+                      asp-route-roleDashboard="@roleDashboard" class="company-form uag-form">
+                    <input type="hidden" name="userId" value="@selected.UserId" />
+                    <input type="hidden" name="Search" value="@Model.Search" />
+
+                    <h3 class="uag-section-title">User groups</h3>
+
+                    <ul class="uag-group-list">
+                        @foreach (var group in selected.Groups)
+                        {
+                            <li class="@(group.IsAssigned ? "is-assigned" : string.Empty)">
+                                <label class="uag-group-check">
+                                    @if (canEdit)
+                                    {
+                                        <input type="checkbox" name="groupIds" value="@group.GroupId"
+                                               checked="@group.IsAssigned" data-uag-group="@group.GroupId" />
+                                    }
+                                    else
+                                    {
+                                        <span class="ar-static">@(group.IsAssigned ? "✓" : "—")</span>
+                                    }
+                                    <span class="uag-group-info">
+                                        <strong>@group.GroupName</strong>
+                                        <small>
+                                            <code>@group.GroupCode</code>
+                                            · @group.ModuleCount module@(group.ModuleCount == 1 ? "" : "s")
+                                        </small>
+                                    </span>
+                                </label>
+
+                                <label class="uag-primary-pick" title="Primary group drives the sidebar">
+                                    @if (canEdit)
+                                    {
+                                        <input type="radio" name="primaryGroupId" value="@group.GroupId"
+                                               checked="@group.IsPrimary" />
+                                    }
+                                    else if (group.IsPrimary)
+                                    {
+                                        <span class="ms-badge ms-badge-type group">Primary</span>
+                                    }
+                                    @if (canEdit)
+                                    {
+                                        <span>Primary</span>
+                                    }
+                                </label>
+
+                                @if (!group.IsGroupActive)
+                                {
+                                    <span class="ms-badge ms-badge-inactive">Inactive</span>
+                                }
+                            </li>
+                        }
+                    </ul>
+
+                    @if (canEdit)
+                    {
+                        <footer>
+                            <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/UserAccessGroupSetup"
+                               asp-route-roleDashboard="@roleDashboard" asp-route-userId="@selected.UserId"
+                               asp-route-search="@Model.Search">Reset</a>
+                            <button type="submit" class="dashboard-button company-primary-button"
+                                    data-ms-confirm="Save group assignments for @selected.DisplayName? This changes what they can access.">
+                                Save assignments
+                            </button>
+                        </footer>
+                        <p class="ms-field-hint">
+                            Unticking every group leaves the person with no access at all. You cannot do this to your own account.
+                        </p>
+                    }
+                </form>
+            </aside>
+        }
+    </div>
+</div>
+
+<script src="~/js/module-setup.js" asp-append-version="true"></script>

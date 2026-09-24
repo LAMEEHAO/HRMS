@@ -4,6 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>HrmsLogin</RootNamespace>
+    <UserSecretsId>hqhrms-fukit-local</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1,0 +1,587 @@
+@page "/Dashboard/{roleDashboard}/module/user-group-setup"
+@using HrmsLogin.Services
+@model HrmsLogin.Pages.Dashboard.UserGroupSetupModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "User Group Setup";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "user-group-setup";
+    var roleDashboard = Model.Definition.Slug;
+    var canStructure = Model.CanEditStructure;
+    var selected = Model.Selected;
+    var membersMode = Model.SelectedMode == "members" && selected is not null;
+    // The right-hand column always renders something (editor, details, or the
+    // "select a group" placeholder), so keep two columns except in members mode,
+    // which takes the full width.
+    var editorOpen = !membersMode;
+}
+
+<div class="dashboard-enter">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
+        <span>›</span><span>System Setup</span><span>›</span><span>IT Setup</span><span>›</span><strong>User Group Setup</strong>
+    </nav>
+
+    <header class="page-heading company-page-heading ms-page-heading">
+        <div>
+            <span class="page-kicker">IT Setup</span>
+            <h1>User Group Setup</h1>
+            <p>Define the permission groups that Access Right Setup will map to modules, and that users are later assigned to.</p>
+        </div>
+        <span class="access-badge">@(canStructure ? "Full control" : "Manage")</span>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
+    {
+        <div class="company-alert success" role="status"><span>✓</span><p>@Model.SuccessMessage</p></div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div>
+    }
+
+    @if (membersMode)
+    {
+        <div class="company-support-note">
+            <span aria-hidden="true">i</span>
+            <p>
+                <strong>Adding members is always explicit</strong>
+                Picking a position only ticks the boxes for you. Nothing is saved until you press
+                <em>Add to group</em>, and it stores each person individually — future hires in that
+                position are never added automatically.
+            </p>
+        </div>
+    }
+    else
+    {
+        <div class="company-support-note">
+            <span aria-hidden="true">i</span>
+            <p>
+                <strong>A user group is a permission bundle</strong>
+                It decides what its members may do. Module rights are ticked in <em>Access Right Setup</em>.
+                Members are added with <em>Members</em> below, or per person in <em>User Access Group Setup</em>.
+                Nothing in the live sidebar changes yet.
+            </p>
+        </div>
+
+        <section class="company-metric-grid" aria-label="User group summary">
+            <article><span class="company-metric-icon total">UG</span><div><strong>@Model.TotalGroups</strong><small>Total user groups</small></div></article>
+            <article><span class="company-metric-icon active">✓</span><div><strong>@Model.ActiveGroups</strong><small>Active</small></div></article>
+            <article><span class="company-metric-icon inactive">–</span><div><strong>@Model.InactiveGroups</strong><small>Inactive</small></div></article>
+        </section>
+    }
+
+    <div class="ms-workspace @(editorOpen ? "editor-open" : string.Empty) @(membersMode ? "ug-members-mode" : string.Empty)" data-ms-root>
+        @if (!membersMode)
+        {
+        <section class="content-card ms-tree-card ug-list-card">
+            <header class="company-card-header">
+                <div><span>Permission groups</span><h2>User groups</h2></div>
+                <small>@Model.Groups.Count result@(Model.Groups.Count == 1 ? string.Empty : "s")</small>
+            </header>
+
+            <div class="ms-tree-toolbar">
+                <form method="get" class="ug-filter" asp-page="/Dashboard/UserGroupSetup">
+                    <input type="hidden" name="roleDashboard" value="@roleDashboard" />
+                    <label class="company-search-field ms-search">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                        <span class="sr-only">Search user groups</span>
+                        <input type="search" name="Search" value="@Model.Search" placeholder="Search by name, code or description" />
+                    </label>
+                    <label>
+                        <span class="sr-only">Status</span>
+                        <select name="Status">
+                            <option value="all" selected="@(Model.Status == "all")">All statuses</option>
+                            <option value="active" selected="@(Model.Status == "active")">Active</option>
+                            <option value="inactive" selected="@(Model.Status == "inactive")">Inactive</option>
+                        </select>
+                    </label>
+                    <button type="submit" class="ms-mini-button">Filter</button>
+                    <a class="ms-mini-button" asp-page="/Dashboard/UserGroupSetup" asp-route-roleDashboard="@roleDashboard">Clear</a>
+                </form>
+
+                @if (canStructure)
+                {
+                    <a class="ms-mini-button primary" asp-page="/Dashboard/UserGroupSetup"
+                       asp-route-roleDashboard="@roleDashboard" asp-route-mode="add">
+                        <span aria-hidden="true">＋</span> Add user group
+                    </a>
+                }
+            </div>
+
+            <div class="company-table-wrap">
+                <table class="company-table ug-table">
+                    <thead>
+                        <tr>
+                            <th>User group</th>
+                            <th>Members</th>
+                            <th>Modules</th>
+                            <th>Status</th>
+                            <th><span class="sr-only">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @if (Model.Groups.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="5">
+                                <div class="company-empty">
+                                    <span>⌕</span><strong>No user groups found</strong><small>Try changing your search or filter.</small>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var group in Model.Groups)
+                        {
+                            <tr class="@(Model.SelectedId == group.Id ? "ug-row-selected" : string.Empty)">
+                                <td>
+                                    <div class="ug-identity">
+                                        <strong>@group.GroupName</strong>
+                                        <div class="ug-identity-badges">
+                                            <code>@group.GroupCode</code>
+                                            @if (group.IsSystem)
+                                            {
+                                                <span class="ms-badge ms-badge-system" title="Built-in group">System</span>
+                                            }
+                                            @if (group.IsCrossCompany)
+                                            {
+                                                <span class="ms-badge ms-badge-type group" title="Applies to both companies">Both companies</span>
+                                            }
+                                        </div>
+                                        @if (!string.IsNullOrWhiteSpace(group.Description))
+                                        {
+                                            <small>@group.Description</small>
+                                        }
+                                    </div>
+                                </td>
+                                <td><strong class="ug-count">@group.AssignedUserCount</strong></td>
+                                <td><strong class="ug-count">@group.ModuleCount</strong></td>
+                                <td>
+                                    <span class="company-status @(group.IsActive ? "active" : "inactive")">
+                                        <i></i>@(group.IsActive ? "Active" : "Inactive")
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="ug-row-actions">
+                                        @if (Model.CanManageMembers)
+                                        {
+                                            <a class="ms-mini-button primary" asp-page="/Dashboard/UserGroupSetup"
+                                               asp-route-roleDashboard="@roleDashboard" asp-route-mode="members" asp-route-selectedId="@group.Id">
+                                                Members (@group.AssignedUserCount)
+                                            </a>
+                                        }
+                                        <a class="ms-mini-button" asp-page="/Dashboard/UserGroupSetup"
+                                           asp-route-roleDashboard="@roleDashboard" asp-route-selectedId="@group.Id">View</a>
+                                        <a class="ms-mini-button" asp-page="/Dashboard/UserGroupSetup"
+                                           asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-selectedId="@group.Id">Edit</a>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        }
+
+        @if (membersMode && selected is not null)
+        {
+            <section class="content-card ug-members-panel" aria-label="Manage members">
+                <header class="company-card-header">
+                    <div>
+                        <span>@selected.GroupCode</span>
+                        <h2>Members of @selected.GroupName</h2>
+                        <small>@Model.Members.Count current member@(Model.Members.Count == 1 ? "" : "s")</small>
+                    </div>
+                    <a class="ms-mini-button" asp-page="/Dashboard/UserGroupSetup"
+                       asp-route-roleDashboard="@roleDashboard" asp-route-selectedId="@selected.Id">← Back to group</a>
+                </header>
+
+                <div class="ug-members-grid">
+                    <!-- ============ current members ============ -->
+                    <div class="ug-current-members">
+                        <h3>Current members</h3>
+                        @if (Model.Members.Count == 0)
+                        {
+                            <p class="ug-empty-note">No one is in this group yet. Add members from the picker on the right.</p>
+                        }
+                        else
+                        {
+                            <ul class="ug-member-list">
+                                @foreach (var member in Model.Members)
+                                {
+                                    <li>
+                                        <div class="ug-member-info">
+                                            <strong>@(member.FullName ?? member.Email)</strong>
+                                            <small>
+                                                @member.Email
+                                                @if (!string.IsNullOrWhiteSpace(member.PositionTitle))
+                                                {
+                                                    <text> · @member.PositionTitle</text>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(member.Department))
+                                                {
+                                                    <text> · @member.Department</text>
+                                                }
+                                            </small>
+                                            <div class="ug-member-badges">
+                                                @if (member.IsPrimary)
+                                                {
+                                                    <span class="ms-badge ms-badge-type group" title="Drives this user's sidebar">Primary</span>
+                                                }
+                                                @if (member.IsOnlyGroup)
+                                                {
+                                                    <span class="ms-badge ms-badge-sensitive" title="Removing this leaves the user with no group">Only group</span>
+                                                }
+                                            </div>
+                                        </div>
+                                        <form method="post" asp-page="/Dashboard/UserGroupSetup" asp-page-handler="RemoveMember"
+                                              asp-route-roleDashboard="@roleDashboard">
+                                            <input type="hidden" name="id" value="@selected.Id" />
+                                            <input type="hidden" name="userId" value="@member.UserId" />
+                                            <button type="submit" class="ms-mini-button"
+                                                    data-ms-confirm="@($"Remove {member.FullName ?? member.Email} from {selected.GroupName}?{(member.IsOnlyGroup ? " This is their only group, so they will lose all access." : "")}")">
+                                                Remove
+                                            </button>
+                                        </form>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </div>
+
+                    <!-- ============ add members picker ============ -->
+                    <div class="ug-picker">
+                        @{
+                            var allCandidates = Model.Candidates.SelectMany(p => p.Candidates).ToList();
+                            var selectableCount = allCandidates.Count(c => c.CanBeSelected);
+                            var noLoginCount = allCandidates.Count(c => c.UserId is null);
+                            var alreadyCount = allCandidates.Count(c => c.IsAlreadyMember);
+                        }
+                        <h3>Add members</h3>
+
+                        @if (allCandidates.Count > 0)
+                        {
+                            <div class="ug-picker-summary @(selectableCount == 0 ? "is-empty" : string.Empty)">
+                                <strong>@selectableCount of @allCandidates.Count employees can be added.</strong>
+                                @if (noLoginCount > 0)
+                                {
+                                    <span>
+                                        @noLoginCount @(noLoginCount == 1 ? "has" : "have") <b>no login account</b>,
+                                        so they cannot join a user group. Create a login for them first.
+                                    </span>
+                                }
+                                @if (alreadyCount > 0)
+                                {
+                                    <span>@alreadyCount @(alreadyCount == 1 ? "is" : "are") already a member of this group.</span>
+                                }
+                            </div>
+                        }
+
+                        <form method="get" class="ug-picker-filter" asp-page="/Dashboard/UserGroupSetup">
+                            <input type="hidden" name="roleDashboard" value="@roleDashboard" />
+                            <input type="hidden" name="mode" value="members" />
+                            <input type="hidden" name="selectedId" value="@selected.Id" />
+                            <label class="company-search-field ms-search">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                                <span class="sr-only">Search employees</span>
+                                <input type="search" name="MemberSearch" value="@Model.MemberSearch"
+                                       placeholder="Search employee name, number, email or position" />
+                            </label>
+                            <button type="submit" class="ms-mini-button">Search</button>
+                            <a class="ms-mini-button" asp-page="/Dashboard/UserGroupSetup" asp-route-roleDashboard="@roleDashboard"
+                               asp-route-mode="members" asp-route-selectedId="@selected.Id">Clear</a>
+                        </form>
+
+                        <form method="post" asp-page="/Dashboard/UserGroupSetup" asp-page-handler="AddMembers"
+                              asp-route-roleDashboard="@roleDashboard" data-ug-picker-form>
+                            <input type="hidden" name="id" value="@selected.Id" />
+
+                            @if (Model.Candidates.Count == 0)
+                            {
+                                <p class="ug-empty-note">No employees match. Try clearing the search.</p>
+                            }
+                            else
+                            {
+                                <div class="ug-position-list">
+                                    @foreach (var position in Model.Candidates)
+                                    {
+                                        <details class="ug-position" open>
+                                            <summary>
+                                                <span class="ug-position-all">
+                                                    @if (position.SelectableCount > 0)
+                                                    {
+                                                        <input type="checkbox" data-ug-select-all="@position.PositionId"
+                                                               title="Select all @position.SelectableCount in @position.PositionTitle"
+                                                               aria-label="Select all @position.SelectableCount employees in @position.PositionTitle" />
+                                                    }
+                                                    else
+                                                    {
+                                                        <input type="checkbox" disabled
+                                                               title="Nobody in this position can be added"
+                                                               aria-label="No selectable employees in @position.PositionTitle" />
+                                                    }
+                                                </span>
+                                                <span class="ug-position-title">@position.PositionTitle</span>
+                                                <span class="ug-position-meta">@position.Company · @position.Department · @position.PositionCode</span>
+                                                <span class="ms-badge ms-badge-type @(position.SelectableCount > 0 ? "group" : "page")"
+                                                      title="@position.SelectableCount selectable of @position.Candidates.Count">
+                                                    @position.SelectableCount / @position.Candidates.Count
+                                                </span>
+                                            </summary>
+
+                                            @if (position.SelectableCount == 0)
+                                            {
+                                                <p class="ug-position-empty">
+                                                    @if (position.Candidates.All(c => c.IsAlreadyMember))
+                                                    {
+                                                        <text>Everyone in this position is already a member.</text>
+                                                    }
+                                                    else
+                                                    {
+                                                        <text>No one in this position has a login account yet, so nobody here can be added.</text>
+                                                    }
+                                                </p>
+                                            }
+
+                                            <ul class="ug-candidate-list">
+                                                @foreach (var candidate in position.Candidates)
+                                                {
+                                                    <li class="@(candidate.CanBeSelected ? "" : "is-blocked")">
+                                                        @if (candidate.CanBeSelected)
+                                                        {
+                                                            <label>
+                                                                <input type="checkbox" name="userIds" value="@candidate.UserId"
+                                                                       data-ug-position="@position.PositionId" />
+                                                                <span class="ug-candidate-name">@candidate.FullName</span>
+                                                                <small>@candidate.EmployeeNo · @candidate.JobGrade · @candidate.Email</small>
+                                                                @if (candidate.CurrentGroups.Count > 0)
+                                                                {
+                                                                    <small class="ug-current-groups">Currently in: @string.Join(", ", candidate.CurrentGroups)</small>
+                                                                }
+                                                            </label>
+                                                        }
+                                                        else
+                                                        {
+                                                            <div class="ug-blocked-row">
+                                                                <span class="ug-candidate-name">@candidate.FullName</span>
+                                                                <small>@candidate.EmployeeNo · @candidate.JobGrade</small>
+                                                                <span class="ms-badge ms-badge-inactive">@candidate.BlockedReason</span>
+                                                            </div>
+                                                        }
+                                                    </li>
+                                                }
+                                            </ul>
+                                        </details>
+                                    }
+                                </div>
+
+                                <div class="ug-picker-actions">
+                                    <p class="ug-picker-count"><strong data-ug-count>0</strong> selected</p>
+                                    <div class="ug-picker-buttons">
+                                        <button type="submit" name="assignMode" value="add"
+                                                class="dashboard-button company-primary-button"
+                                                data-ms-confirm="Add the selected employees to @selected.GroupName? They keep any groups they already have.">
+                                            Add to group
+                                        </button>
+                                        <button type="submit" name="assignMode" value="replace"
+                                                class="dashboard-button company-cancel-button"
+                                                data-ms-confirm="Move the selected employees into @selected.GroupName and REMOVE their other groups? This changes what they can access.">
+                                            Replace their groups
+                                        </button>
+                                    </div>
+                                </div>
+                                <p class="ms-field-hint">
+                                    <strong>Add</strong> keeps existing groups. <strong>Replace</strong> removes their other groups so this becomes their only one.
+                                    Employees without a login account cannot be added.
+                                </p>
+                            }
+                        </form>
+                    </div>
+                </div>
+            </section>
+        }
+        else if (Model.SelectedMode is "add" or "edit")
+        {
+            var isAdd = Model.SelectedMode == "add";
+            <aside class="content-card company-editor ms-editor" aria-label="@(isAdd ? "Add user group" : "Edit user group")">
+                <header>
+                    <div>
+                        <span>@(isAdd ? "New user group" : Model.Input.GroupCode)</span>
+                        <h2>@(isAdd ? "Add user group" : "Edit user group")</h2>
+                    </div>
+                    <a asp-page="/Dashboard/UserGroupSetup" asp-route-roleDashboard="@roleDashboard"
+                       asp-route-selectedId="@Model.Input.Id" aria-label="Close form">×</a>
+                </header>
+
+                <form method="post" asp-page="/Dashboard/UserGroupSetup" asp-page-handler="Save"
+                      asp-route-roleDashboard="@roleDashboard" class="company-form">
+                    <div asp-validation-summary="All" class="company-validation-summary"></div>
+                    <input asp-for="Input.Id" type="hidden" />
+                    <input asp-for="Input.RowVersion" type="hidden" />
+
+                    <div class="company-form-grid">
+                        <label class="span-two">
+                            <span>Name <b>*</b></span>
+                            <input asp-for="Input.GroupName" maxlength="200" placeholder="e.g. HR Officer" />
+                            <span class="field-validation-message" asp-validation-for="Input.GroupName"></span>
+                        </label>
+
+                        <label class="span-two">
+                            <span>Code <b>*</b></span>
+                            @if (isAdd)
+                            {
+                                <input asp-for="Input.GroupCode" placeholder="e.g. HR_OFFICER" autocomplete="off" />
+                                <span class="ms-field-hint">3–100 chars. Start with a letter, then A–Z, 0–9 or underscore. Cannot be changed later.</span>
+                            }
+                            else
+                            {
+                                <input asp-for="Input.GroupCode" autocomplete="off" readonly />
+                                <span class="ms-field-hint">Code cannot be changed after creation, because permissions depend on it.</span>
+                            }
+                            <span class="field-validation-message" asp-validation-for="Input.GroupCode"></span>
+                        </label>
+
+                        <label class="span-two">
+                            <span>Description</span>
+                            <textarea asp-for="Input.Description" rows="3" maxlength="500" placeholder="What is this group for?"></textarea>
+                            <span class="field-validation-message" asp-validation-for="Input.Description"></span>
+                        </label>
+                    </div>
+
+                    <label class="company-status-toggle @(canStructure ? "" : "ms-disabled")">
+                        @if (canStructure)
+                        {
+                            <input asp-for="Input.IsCrossCompany" type="checkbox" />
+                        }
+                        else
+                        {
+                            <input asp-for="Input.IsCrossCompany" type="checkbox" disabled />
+                        }
+                        <span><i></i></span>
+                        <p><strong>Applies to both companies</strong><small>Members of this group work across Original Intelligence and i-Ruma.</small></p>
+                    </label>
+
+                    <label class="company-status-toggle">
+                        <input asp-for="Input.IsActive" type="checkbox" />
+                        <span><i></i></span>
+                        <p><strong>Active</strong><small>Inactive groups are kept but cannot be used for new assignments.</small></p>
+                    </label>
+
+                    <footer>
+                        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/UserGroupSetup"
+                           asp-route-roleDashboard="@roleDashboard" asp-route-selectedId="@Model.Input.Id">Cancel</a>
+                        <button class="dashboard-button company-primary-button" type="submit">@(isAdd ? "Add user group" : "Save changes")</button>
+                    </footer>
+                </form>
+            </aside>
+        }
+        else if (Model.SelectedMode == "details" && selected is not null)
+        {
+            <aside class="content-card company-editor ms-editor" aria-label="User group details">
+                <header>
+                    <div><span>@selected.GroupCode</span><h2>@selected.GroupName</h2></div>
+                    <a asp-page="/Dashboard/UserGroupSetup" asp-route-roleDashboard="@roleDashboard" aria-label="Close details">×</a>
+                </header>
+
+                <div class="ms-detail-badges">
+                    @if (selected.IsSystem) { <span class="ms-badge ms-badge-system">System</span> }
+                    @if (selected.IsCrossCompany) { <span class="ms-badge ms-badge-type group">Both companies</span> }
+                    <span class="ms-badge @(selected.IsActive ? "ms-badge-active" : "ms-badge-inactive")">@(selected.IsActive ? "Active" : "Inactive")</span>
+                </div>
+
+                <dl class="company-details-list">
+                    <div><dt>Code</dt><dd>@selected.GroupCode</dd></div>
+                    <div><dt>Members</dt><dd>@selected.AssignedUserCount user@(selected.AssignedUserCount == 1 ? "" : "s") (@selected.ActiveAssignedUserCount current)</dd></div>
+                    <div><dt>Modules granted</dt><dd>@selected.ModuleCount viewable</dd></div>
+                    <div><dt>Permission rows</dt><dd>@selected.PermissionRowCount</dd></div>
+                    <div class="span-two"><dt>Description</dt><dd>@(selected.Description ?? "—")</dd></div>
+                    <div><dt>Created</dt><dd>@selected.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</dd></div>
+                    <div><dt>Updated</dt><dd>@(selected.UpdatedAt?.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") ?? "Not updated")</dd></div>
+                </dl>
+
+                @if (selected.SampleMembers.Count > 0)
+                {
+                    <div class="ug-members">
+                        <span>Members</span>
+                        <ul>
+                            @foreach (var member in selected.SampleMembers)
+                            {
+                                <li>@member</li>
+                            }
+                        </ul>
+                        @if (selected.AssignedUserCount > selected.SampleMembers.Count)
+                        {
+                            <small>and @(selected.AssignedUserCount - selected.SampleMembers.Count) more</small>
+                        }
+                    </div>
+                }
+
+                <div class="ms-detail-actions">
+                    <a class="dashboard-button company-primary-button" asp-page="/Dashboard/UserGroupSetup"
+                       asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-selectedId="@selected.Id">Edit</a>
+
+                    @if (Model.CanManageMembers)
+                    {
+                        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/UserGroupSetup"
+                           asp-route-roleDashboard="@roleDashboard" asp-route-mode="members" asp-route-selectedId="@selected.Id">
+                            Manage members (@selected.AssignedUserCount)
+                        </a>
+                    }
+
+                    <form method="post" asp-page="/Dashboard/UserGroupSetup" asp-page-handler="ToggleActive" asp-route-roleDashboard="@roleDashboard">
+                        <input type="hidden" name="id" value="@selected.Id" />
+                        <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
+                        <input type="hidden" name="activate" value="@((!selected.IsActive).ToString().ToLowerInvariant())" />
+                        <button type="submit" class="dashboard-button company-cancel-button"
+                                data-ms-confirm="@($"{(selected.IsActive ? "Deactivate" : "Activate")} \"{selected.GroupName}\"? {selected.AssignedUserCount} member(s) are affected in later phases.")">
+                            @(selected.IsActive ? "Deactivate" : "Activate")
+                        </button>
+                    </form>
+
+                    @if (canStructure)
+                    {
+                        <form method="post" asp-page="/Dashboard/UserGroupSetup" asp-page-handler="Delete" asp-route-roleDashboard="@roleDashboard">
+                            <input type="hidden" name="id" value="@selected.Id" />
+                            <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
+                            <button type="submit" class="dashboard-button ms-delete-button"
+                                    @(selected.CanBeDeleted ? "" : "disabled")
+                                    data-ms-confirm="Delete &quot;@selected.GroupName&quot;? This is a soft delete.">
+                                Delete
+                            </button>
+                        </form>
+                    }
+                </div>
+
+                @if (canStructure && !selected.CanBeDeleted)
+                {
+                    <p class="ms-delete-hint">
+                        @if (selected.IsSystem)
+                        {
+                            <text>Built-in user groups cannot be deleted. Deactivate instead.</text>
+                        }
+                        else
+                        {
+                            <text>@selected.AssignedUserCount user@(selected.AssignedUserCount == 1 ? " is" : "s are") still assigned to this group. Remove them first, or deactivate instead.</text>
+                        }
+                    </p>
+                }
+            </aside>
+        }
+        else
+        {
+            <aside class="content-card company-editor ms-editor ms-empty-editor" aria-label="No user group selected">
+                <div class="ms-empty-state">
+                    <span aria-hidden="true">☰</span>
+                    <strong>Select a user group</strong>
+                    <p>Pick a group from the list to view or edit it@(canStructure ? ", or add a new one." : ".")</p>
+                </div>
+            </aside>
+        }
+    </div>
+</div>
+
+<script src="~/js/module-setup.js" asp-append-version="true"></script>

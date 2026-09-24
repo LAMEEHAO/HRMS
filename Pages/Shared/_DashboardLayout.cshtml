@@ -1,10 +1,17 @@
 @using System.Security.Claims
 @using HrmsLogin.Services
 @inject IRoleDashboardCatalog DashboardCatalog
+@inject INavigationPermissionService Navigation
 @inject ISystemThemeService ThemeService
 @{
     var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-    var definition = ViewData["DashboardDefinition"] as RoleDashboardDefinition ?? DashboardCatalog.FindByRoleCode(roleCode);
+    // The navigation service returns the hard-coded definition unchanged while
+    // Navigation:DatabaseDriven is false, and a definition whose Groups come from
+    // role_module_permissions once it is switched on. ViewData stays as a fallback
+    // for pages that supply their own definition.
+    var definition = await Navigation.GetDefinitionAsync(User, Context.RequestAborted)
+        ?? ViewData["DashboardDefinition"] as RoleDashboardDefinition
+        ?? DashboardCatalog.FindByRoleCode(roleCode);
     var email = User.FindFirstValue(ClaimTypes.Email) ?? User.Identity?.Name ?? "Unknown";
     var roleName = User.FindFirstValue("role_name") ?? definition?.RoleName ?? roleCode;
     var currentModule = ViewData["CurrentModule"]?.ToString()
