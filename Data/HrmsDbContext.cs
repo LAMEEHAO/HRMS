@@ -1,0 +1,167 @@
+using HrmsLogin.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Data;
+
+public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbContext(options)
+{
+    public DbSet<UserAccount> Users => Set<UserAccount>();
+    public DbSet<Employee> Employees => Set<Employee>();
+    public DbSet<Role> Roles => Set<Role>();
+    public DbSet<UserRole> UserRoles => Set<UserRole>();
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
+    public DbSet<ReferenceType> ReferenceTypes => Set<ReferenceType>();
+    public DbSet<ReferenceValue> ReferenceValues => Set<ReferenceValue>();
+    public DbSet<Company> Companies => Set<Company>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        builder.HasSequence<long>("seq_users", "dbo");
+        builder.HasSequence<long>("seq_employees", "dbo");
+        builder.HasSequence<long>("seq_roles", "dbo");
+        builder.HasSequence<long>("seq_user_roles", "dbo");
+        builder.HasSequence<long>("seq_password_reset_tokens", "dbo");
+        builder.HasSequence<long>("seq_reference_types", "dbo");
+        builder.HasSequence<long>("seq_reference_values", "dbo");
+        builder.HasSequence<long>("seq_companies", "dbo");
+
+        builder.Entity<UserAccount>(entity =>
+        {
+            entity.ToTable("users", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_users])").ValueGeneratedOnAdd();
+            entity.Property(x => x.EmployeeId).HasColumnName("employee_id");
+            entity.Property(x => x.Email).HasColumnName("email").HasMaxLength(320);
+            entity.Property(x => x.PasswordHash).HasColumnName("password_hash");
+            entity.Property(x => x.StatusId).HasColumnName("status_id");
+            entity.Property(x => x.FailedLoginAttempts).HasColumnName("failed_login_attempts");
+            entity.Property(x => x.LockedAt).HasColumnName("locked_at");
+            entity.Property(x => x.LockReasonId).HasColumnName("lock_reason_id");
+            entity.Property(x => x.LastLoginAt).HasColumnName("last_login_at");
+            entity.Property(x => x.LastLoginIp).HasColumnName("last_login_ip").HasMaxLength(45);
+            entity.Property(x => x.PasswordChangedAt).HasColumnName("password_changed_at");
+            entity.Property(x => x.MustChangePassword).HasColumnName("must_change_password");
+            entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(x => x.CreatedBy).HasColumnName("created_by");
+            entity.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+            entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
+        });
+
+        builder.Entity<Employee>(entity =>
+        {
+            entity.ToTable("employees", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_employees])").ValueGeneratedOnAdd();
+            entity.Property(x => x.EmployeeNo).HasColumnName("employee_no").HasMaxLength(40);
+            entity.Property(x => x.FullName).HasColumnName("full_name").HasMaxLength(200);
+        });
+
+        builder.Entity<Role>(entity =>
+        {
+            entity.ToTable("roles", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_roles])").ValueGeneratedOnAdd();
+            entity.Property(x => x.RoleCode).HasColumnName("role_code").HasMaxLength(60);
+            entity.Property(x => x.RoleName).HasColumnName("role_name").HasMaxLength(120);
+            entity.Property(x => x.Description).HasColumnName("description").HasMaxLength(500);
+            entity.Property(x => x.IsSystemRole).HasColumnName("is_system_role");
+            entity.Property(x => x.IsCrossCompany).HasColumnName("is_cross_company");
+            entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(x => x.CreatedBy).HasColumnName("created_by");
+            entity.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+            entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
+        });
+
+        builder.Entity<UserRole>(entity =>
+        {
+            entity.ToTable("user_roles", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_user_roles])").ValueGeneratedOnAdd();
+            entity.Property(x => x.UserId).HasColumnName("user_id");
+            entity.Property(x => x.RoleId).HasColumnName("role_id");
+            entity.Property(x => x.IsPrimary).HasColumnName("is_primary");
+            entity.Property(x => x.ValidFrom).HasColumnName("valid_from");
+            entity.Property(x => x.ValidUntil).HasColumnName("valid_until");
+            entity.HasOne(x => x.User).WithMany(x => x.UserRoles).HasForeignKey(x => x.UserId);
+            entity.HasOne(x => x.Role).WithMany(x => x.UserRoles).HasForeignKey(x => x.RoleId);
+        });
+
+        builder.Entity<PasswordResetToken>(entity =>
+        {
+            entity.ToTable("password_reset_tokens", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_password_reset_tokens])").ValueGeneratedOnAdd();
+            entity.Property(x => x.UserId).HasColumnName("user_id");
+            entity.Property(x => x.TokenHash).HasColumnName("token_hash").HasMaxLength(64);
+            entity.Property(x => x.ExpiresAt).HasColumnName("expires_at");
+            entity.Property(x => x.UsedAt).HasColumnName("used_at");
+            entity.Property(x => x.RequestedIpAddress).HasColumnName("requested_ip_address").HasMaxLength(45);
+            entity.Property(x => x.RevokedAt).HasColumnName("revoked_at");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
+            entity.HasIndex(x => x.TokenHash).IsUnique();
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ReferenceType>(entity =>
+        {
+            entity.ToTable("reference_types", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_reference_types])").ValueGeneratedOnAdd();
+            entity.Property(x => x.TypeCode).HasColumnName("type_code").HasMaxLength(80);
+        });
+
+        builder.Entity<ReferenceValue>(entity =>
+        {
+            entity.ToTable("reference_values", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_reference_values])").ValueGeneratedOnAdd();
+            entity.Property(x => x.ReferenceTypeId).HasColumnName("reference_type_id");
+            entity.Property(x => x.ValueCode).HasColumnName("value_code").HasMaxLength(80);
+            entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
+            entity.HasOne(x => x.ReferenceType).WithMany().HasForeignKey(x => x.ReferenceTypeId);
+        });
+
+        builder.Entity<Company>(entity =>
+        {
+            entity.ToTable("companies", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_companies])").ValueGeneratedOnAdd();
+            entity.Property(x => x.CompanyCode).HasColumnName("company_code").HasMaxLength(50);
+            entity.Property(x => x.CompanyName).HasColumnName("company_name").HasMaxLength(200);
+            entity.Property(x => x.RegistrationNumber).HasColumnName("registration_no").HasMaxLength(100);
+            entity.Property(x => x.CompanyType).HasColumnName("company_type").HasMaxLength(100);
+            entity.Property(x => x.Address).HasColumnName("address").HasMaxLength(500);
+            entity.Property(x => x.Country).HasColumnName("country").HasMaxLength(100);
+            entity.Property(x => x.State).HasColumnName("state").HasMaxLength(100);
+            entity.Property(x => x.Phone).HasColumnName("phone").HasMaxLength(50);
+            entity.Property(x => x.Email).HasColumnName("email").HasMaxLength(320);
+            entity.Property(x => x.Website).HasColumnName("website").HasMaxLength(500);
+            entity.Property(x => x.LogoUrl).HasColumnName("logo_url").HasMaxLength(500);
+            entity.Property(x => x.DefaultCurrencyCode).HasColumnName("default_currency_code").HasMaxLength(3).IsFixedLength();
+            entity.Property(x => x.Timezone).HasColumnName("timezone").HasMaxLength(100);
+            entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(x => x.CreatedBy).HasColumnName("created_by");
+            entity.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+            entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
+            entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
+            entity.HasIndex(x => x.CompanyCode).IsUnique();
+        });
+    }
+}
