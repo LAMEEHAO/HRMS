@@ -12,12 +12,13 @@
     var initialParts = email.Split('@')[0].Split('.', StringSplitOptions.RemoveEmptyEntries);
     var initials = string.Concat(initialParts.Take(2).Select(x => char.ToUpperInvariant(x[0])));
     if (string.IsNullOrWhiteSpace(initials)) initials = "HQ";
-    var currentTheme = await ThemeService.GetThemeAsync(Context.RequestAborted);
+    var themeState = await ThemeService.GetThemeStateAsync(Context.RequestAborted);
+    var currentTheme = themeState.Theme;
     var isSystemDeveloper = string.Equals(roleCode, "SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase);
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
 }
 <!DOCTYPE html>
-<html lang="en" data-theme="@currentTheme">
+<html lang="en" data-theme="@currentTheme" style="--custom-accent: @themeState.CustomColor; --custom-accent-rgb: @themeState.CustomColorRgb">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -111,7 +112,8 @@
                                     <circle cx="7.5" cy="10" r="1"/><circle cx="10" cy="6.8" r="1"/><circle cx="14.2" cy="6.6" r="1"/><circle cx="17" cy="9.4" r="1"/>
                                 </svg>
                                 <span class="theme-trigger-copy">Theme</span>
-                                <span class="theme-current-swatch theme-swatch-@currentTheme" aria-hidden="true"></span>
+                                <span class="theme-current-swatch theme-swatch-@currentTheme" aria-hidden="true"
+                                      style="@(themeState.IsCustom ? $"background: {themeState.CustomColor}" : null)"></span>
                             </summary>
                             <div class="theme-dropdown">
                                 <div class="theme-dropdown-heading">
@@ -131,6 +133,33 @@
                                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 12 3.2 3.2L17.5 8"/></svg>
                                         </button>
                                     }
+                                    <section class="theme-custom-panel" data-custom-theme-panel>
+                                        <div class="theme-custom-heading">
+                                            <div><strong>Custom palette</strong><small>Choose a coordinated system colour</small></div>
+                                            <label class="theme-color-input" title="Choose any colour">
+                                                <span class="sr-only">Custom system colour</span>
+                                                <input type="color" name="customColor" value="@themeState.CustomColor" data-theme-color />
+                                            </label>
+                                        </div>
+                                        <div class="theme-palette" aria-label="Suggested system colours">
+                                            @foreach (var color in SystemThemes.Palette)
+                                            {
+                                                var isCurrentColor = themeState.IsCustom && string.Equals(themeState.CustomColor, color, StringComparison.OrdinalIgnoreCase);
+                                                <button type="button" class="theme-palette-color @(isCurrentColor ? "selected" : "")"
+                                                        style="--palette-color: @color" data-palette-color="@color"
+                                                        aria-label="Choose @color" aria-pressed="@isCurrentColor.ToString().ToLowerInvariant()"></button>
+                                            }
+                                        </div>
+                                        <div class="theme-custom-preview" style="--preview-color: @themeState.CustomColor" data-theme-custom-preview>
+                                            <i></i><span><b></b><em></em></span>
+                                        </div>
+                                        <button type="submit" name="theme" value="custom"
+                                                class="theme-custom-apply @(themeState.IsCustom ? "selected" : "")"
+                                                aria-pressed="@themeState.IsCustom.ToString().ToLowerInvariant()" data-theme-option>
+                                            <span>Apply custom colour</span>
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 12 3.2 3.2L17.5 8"/></svg>
+                                        </button>
+                                    </section>
                                     <p class="theme-save-status" role="status" aria-live="polite" data-theme-status></p>
                                 </form>
                             </div>

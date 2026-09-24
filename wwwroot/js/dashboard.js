@@ -88,6 +88,32 @@
     const themeMenu = shell.querySelector("[data-theme-menu]");
     const themeForm = shell.querySelector("[data-theme-form]");
     const themeStatus = shell.querySelector("[data-theme-status]");
+    const themeColorInput = themeForm?.querySelector("[data-theme-color]");
+    const themeCustomPreview = themeForm?.querySelector("[data-theme-custom-preview]");
+    const paletteColors = [...(themeForm?.querySelectorAll("[data-palette-color]") || [])];
+
+    const normalizeHex = (value) => /^#[0-9a-f]{6}$/i.test(value || "") ? value.toLowerCase() : "#4358ed";
+    const hexToRgb = (value) => {
+        const color = normalizeHex(value);
+        return [color.slice(1, 3), color.slice(3, 5), color.slice(5, 7)]
+            .map((part) => Number.parseInt(part, 16))
+            .join(", ");
+    };
+    const updateCustomPreview = (value) => {
+        const color = normalizeHex(value);
+        if (themeColorInput) themeColorInput.value = color;
+        themeCustomPreview?.style.setProperty("--preview-color", color);
+        paletteColors.forEach((option) => {
+            const selected = option.dataset.paletteColor?.toLowerCase() === color;
+            option.classList.toggle("selected", selected);
+            option.setAttribute("aria-pressed", selected.toString());
+        });
+    };
+
+    paletteColors.forEach((option) => {
+        option.addEventListener("click", () => updateCustomPreview(option.dataset.paletteColor));
+    });
+    themeColorInput?.addEventListener("input", () => updateCustomPreview(themeColorInput.value));
 
     themeForm?.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -115,6 +141,12 @@
 
             const result = await response.json();
             document.documentElement.dataset.theme = result.theme;
+            if (result.theme === "custom") {
+                const customColor = normalizeHex(result.customColor);
+                document.documentElement.style.setProperty("--custom-accent", customColor);
+                document.documentElement.style.setProperty("--custom-accent-rgb", hexToRgb(customColor));
+                updateCustomPreview(customColor);
+            }
             options.forEach((option) => {
                 const active = option.value === result.theme;
                 option.classList.toggle("selected", active);
@@ -124,6 +156,9 @@
             const currentSwatch = themeMenu?.querySelector(".theme-current-swatch");
             if (currentSwatch) {
                 currentSwatch.className = `theme-current-swatch theme-swatch-${result.theme}`;
+                currentSwatch.style.background = result.theme === "custom"
+                    ? normalizeHex(result.customColor)
+                    : "";
             }
 
             if (themeStatus) themeStatus.textContent = "Theme applied across HQ HRMS.";

@@ -8,6 +8,8 @@
     var roleDashboard = Model.Definition.Slug;
     var editorOpen = Model.SelectedMode is "add" or "edit" or "details";
     var selectedIsSystem = Model.SelectedReferenceValue?.IsSystem == true;
+    var selectedFilterType = Model.ReferenceTypes.FirstOrDefault(value => value.Id == Model.ReferenceTypeFilter);
+    var selectedInputType = Model.ReferenceTypes.FirstOrDefault(value => value.Id == Model.Input.ReferenceTypeId);
 }
 
 <div class="dashboard-enter company-page">
@@ -53,8 +55,8 @@
 
     <section class="company-metric-grid" aria-label="HR Reference Data summary">
         <article><span class="company-metric-icon total">RF</span><div><strong>@Model.TotalReferenceValues</strong><small>Total values</small></div></article>
-        <article><span class="company-metric-icon active">✓</span><div><strong>@Model.ActiveReferenceValues</strong><small>Active values</small></div></article>
-        <article><span class="company-metric-icon inactive">@Model.ReferenceTypeCount</span><div><strong>@Model.InactiveReferenceValues</strong><small>Inactive · @Model.ReferenceTypeCount types</small></div></article>
+        <article><span class="company-metric-icon total">TY</span><div><strong>@Model.ReferenceTypeCount</strong><small>Reference Types</small></div></article>
+        <article><span class="company-metric-icon active">✓</span><div><strong>@Model.ActiveReferenceValues</strong><small>Active · @Model.InactiveReferenceValues inactive</small></div></article>
     </section>
 
     <div class="company-workspace @(editorOpen ? "editor-open" : string.Empty)">
@@ -71,16 +73,44 @@
                     <span class="sr-only">Search reference values</span>
                     <input type="search" name="Search" value="@Model.Search" placeholder="Search type, code, value or description" />
                 </label>
-                <label>
-                    <span class="sr-only">Reference Type</span>
-                    <select name="ReferenceTypeFilter">
-                        <option value="">All Reference Types</option>
-                        @foreach (var type in Model.ReferenceTypes)
-                        {
-                            <option value="@type.Id" selected="@(Model.ReferenceTypeFilter == type.Id)">@type.Name</option>
-                        }
-                    </select>
-                </label>
+                <details class="reference-type-picker" data-reference-type-picker>
+                    <summary>
+                        <span>
+                            <strong data-reference-type-label>@(selectedFilterType?.Name ?? "All Reference Types")</strong>
+                            <small data-reference-type-help>@(selectedFilterType?.Description ?? "Browse by HR category or search by name")</small>
+                        </span>
+                        <b aria-hidden="true">⌄</b>
+                    </summary>
+                    <input type="hidden" name="ReferenceTypeFilter" value="@Model.ReferenceTypeFilter" data-reference-type-input />
+                    <div class="reference-type-picker-panel">
+                        <label class="reference-type-picker-search">
+                            <span class="sr-only">Search Reference Types</span>
+                            <input type="search" placeholder="Find a Reference Type…" autocomplete="off" data-reference-type-search />
+                        </label>
+                        <div class="reference-type-picker-options">
+                            <button type="button" class="reference-type-option @(selectedFilterType is null ? "selected" : string.Empty)"
+                                    data-reference-type-option data-value="" data-label="All Reference Types"
+                                    data-help="Browse by HR category or search by name" data-search="all reference types every HR lookup">
+                                <span>All Reference Types</span><small>Show values from every HR category</small>
+                            </button>
+                            @foreach (var group in Model.ReferenceTypeGroups)
+                            {
+                                <section class="reference-type-group" data-reference-type-group>
+                                    <header><strong>@group.Name</strong><small>@group.Description</small></header>
+                                    @foreach (var type in group.Types)
+                                    {
+                                        <button type="button" class="reference-type-option @(selectedFilterType?.Id == type.Id ? "selected" : string.Empty)"
+                                                data-reference-type-option data-value="@type.Id" data-label="@type.Name"
+                                                data-help="@type.Description" data-search="@group.Name @type.Name @type.TypeCode @type.Description">
+                                            <span>@type.Name</span><small>@type.Description</small>
+                                        </button>
+                                    }
+                                </section>
+                            }
+                            <p class="reference-type-picker-empty" data-reference-type-empty hidden>No matching Reference Type.</p>
+                        </div>
+                    </div>
+                </details>
                 <label>
                     <span class="sr-only">Status</span>
                     <select name="Status">
@@ -178,17 +208,47 @@
                     }
 
                     <div class="company-form-grid">
-                        <label class="span-two"><span>Reference Type <b>*</b></span>
-                            <select asp-for="Input.ReferenceTypeId" disabled="@selectedIsSystem">
-                                <option value="">Select Reference Type</option>
-                                @foreach (var type in Model.ReferenceTypes.Where(value => value.IsActive || value.Id == Model.Input.ReferenceTypeId))
-                                {
-                                    <option value="@type.Id">@type.Name · @type.TypeCode</option>
-                                }
-                            </select>
-                            @if (selectedIsSystem) { <input asp-for="Input.ReferenceTypeId" type="hidden" /> }
+                        <div class="span-two reference-type-field">
+                            <span class="company-field-label">Reference Type <b>*</b></span>
+                            <details class="reference-type-picker form-picker @(selectedIsSystem ? "is-disabled" : string.Empty)" data-reference-type-picker>
+                                <summary aria-disabled="@selectedIsSystem">
+                                    <span>
+                                        <strong data-reference-type-label>@(selectedInputType?.Name ?? "Select Reference Type")</strong>
+                                        <small data-reference-type-help>@(selectedInputType?.Description ?? "Choose the HR area where this value belongs")</small>
+                                    </span>
+                                    <b aria-hidden="true">⌄</b>
+                                </summary>
+                                <input asp-for="Input.ReferenceTypeId" type="hidden" data-reference-type-input />
+                                <div class="reference-type-picker-panel">
+                                    <label class="reference-type-picker-search">
+                                        <span class="sr-only">Search Reference Types</span>
+                                        <input type="search" placeholder="Find a Reference Type…" autocomplete="off" data-reference-type-search />
+                                    </label>
+                                    <div class="reference-type-picker-options">
+                                        @foreach (var group in Model.ReferenceTypeGroups)
+                                        {
+                                            var availableTypes = group.Types.Where(value => value.IsActive || value.Id == Model.Input.ReferenceTypeId).ToArray();
+                                            @if (availableTypes.Length > 0)
+                                            {
+                                                <section class="reference-type-group" data-reference-type-group>
+                                                    <header><strong>@group.Name</strong><small>@group.Description</small></header>
+                                                    @foreach (var type in availableTypes)
+                                                    {
+                                                        <button type="button" class="reference-type-option @(selectedInputType?.Id == type.Id ? "selected" : string.Empty)"
+                                                                data-reference-type-option data-value="@type.Id" data-label="@type.Name"
+                                                                data-help="@type.Description" data-search="@group.Name @type.Name @type.TypeCode @type.Description">
+                                                            <span>@type.Name</span><small>@type.Description</small>
+                                                        </button>
+                                                    }
+                                                </section>
+                                            }
+                                        }
+                                        <p class="reference-type-picker-empty" data-reference-type-empty hidden>No matching Reference Type.</p>
+                                    </div>
+                                </div>
+                            </details>
                             <span class="field-validation-message" asp-validation-for="Input.ReferenceTypeId"></span>
-                        </label>
+                        </div>
                         <label><span>Reference Code <b>*</b></span><input asp-for="Input.ReferenceCode" readonly="@selectedIsSystem" placeholder="e.g. FULL_TIME" autocomplete="off" /><span class="field-validation-message" asp-validation-for="Input.ReferenceCode"></span></label>
                         <label><span>Display Order <b>*</b></span><input asp-for="Input.DisplayOrder" type="number" min="0" max="99999" /><span class="field-validation-message" asp-validation-for="Input.DisplayOrder"></span></label>
                         <label class="span-two"><span>Reference Value <b>*</b></span><input asp-for="Input.ReferenceValue" placeholder="e.g. Full Time" /><span class="field-validation-message" asp-validation-for="Input.ReferenceValue"></span></label>
@@ -243,3 +303,57 @@
         }
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const pickers = document.querySelectorAll('[data-reference-type-picker]');
+
+            pickers.forEach((picker) => {
+                if (picker.classList.contains('is-disabled')) return;
+
+                const input = picker.querySelector('[data-reference-type-input]');
+                const label = picker.querySelector('[data-reference-type-label]');
+                const help = picker.querySelector('[data-reference-type-help]');
+                const search = picker.querySelector('[data-reference-type-search]');
+                const options = Array.from(picker.querySelectorAll('[data-reference-type-option]'));
+                const groups = Array.from(picker.querySelectorAll('[data-reference-type-group]'));
+                const empty = picker.querySelector('[data-reference-type-empty]');
+
+                options.forEach((option) => {
+                    option.addEventListener('click', () => {
+                        input.value = option.dataset.value ?? '';
+                        label.textContent = option.dataset.label ?? 'Select Reference Type';
+                        help.textContent = option.dataset.help || 'Choose the HR area where this value belongs';
+                        options.forEach((item) => item.classList.toggle('selected', item === option));
+                        picker.removeAttribute('open');
+                    });
+                });
+
+                search?.addEventListener('input', () => {
+                    const term = search.value.trim().toLowerCase();
+                    options.forEach((option) => {
+                        option.hidden = term.length > 0 && !(option.dataset.search ?? '').toLowerCase().includes(term);
+                    });
+                    groups.forEach((group) => {
+                        group.hidden = !Array.from(group.querySelectorAll('[data-reference-type-option]')).some((option) => !option.hidden);
+                    });
+                    if (empty) empty.hidden = options.some((option) => !option.hidden);
+                });
+
+                picker.addEventListener('toggle', () => {
+                    if (!picker.open || !search) return;
+                    search.value = '';
+                    search.dispatchEvent(new Event('input'));
+                    window.setTimeout(() => search.focus(), 0);
+                });
+            });
+
+            document.addEventListener('click', (event) => {
+                pickers.forEach((picker) => {
+                    if (picker.open && !picker.contains(event.target)) picker.removeAttribute('open');
+                });
+            });
+        })();
+    </script>
+}

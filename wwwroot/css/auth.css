@@ -139,6 +139,39 @@ html[data-theme="black"] {
     --compact-card-shadow: rgba(0, 0, 0, .34);
 }
 
+html[data-theme="custom"] {
+    --blue: var(--custom-accent);
+    --blue-dark: color-mix(in srgb, var(--custom-accent), #111827 48%);
+    --panel: color-mix(in srgb, var(--custom-accent), #182130 20%);
+    --accent-rgb: var(--custom-accent-rgb);
+    --auth-page-glow: color-mix(in srgb, var(--custom-accent), transparent 34%);
+    --auth-page-start: color-mix(in srgb, var(--custom-accent), #0b111d 58%);
+    --auth-page-mid: color-mix(in srgb, var(--custom-accent), #070c15 68%);
+    --auth-page-end: color-mix(in srgb, var(--custom-accent), #03060b 78%);
+    --auth-wave-start: color-mix(in srgb, var(--custom-accent), transparent 51%);
+    --auth-wave-end: color-mix(in srgb, var(--custom-accent), transparent 90%);
+    --panel-start: color-mix(in srgb, var(--custom-accent), #182130 18%);
+    --panel-mid: color-mix(in srgb, var(--custom-accent), #111927 30%);
+    --panel-end: color-mix(in srgb, var(--custom-accent), #0b111d 43%);
+    --brand-mark-accent: var(--custom-accent);
+    --quote-surface: color-mix(in srgb, var(--custom-accent), #070c15 58%);
+    --quote-shadow: rgba(5, 8, 14, .27);
+    --auth-soft: color-mix(in srgb, var(--custom-accent), white 90%);
+    --auth-button-start: color-mix(in srgb, var(--custom-accent), #182130 12%);
+    --auth-button-end: color-mix(in srgb, var(--custom-accent), #0b111d 30%);
+    --rocket-start: color-mix(in srgb, var(--custom-accent), white 60%);
+    --rocket-end: color-mix(in srgb, var(--custom-accent), white 18%);
+    --rocket-platform: color-mix(in srgb, var(--custom-accent), #172033 8%);
+    --rocket-fin: color-mix(in srgb, var(--custom-accent), #07101d 58%);
+    --rocket-window: color-mix(in srgb, var(--custom-accent), white 28%);
+    --rocket-flame: color-mix(in srgb, var(--custom-accent), white 62%);
+    --smoke-start: color-mix(in srgb, var(--custom-accent), white 93%);
+    --smoke-end: color-mix(in srgb, var(--custom-accent), white 70%);
+    --smoke-stroke: color-mix(in srgb, var(--custom-accent), white 86%);
+    --auth-card-shadow: rgba(3, 6, 11, .34);
+    --compact-card-shadow: rgba(3, 6, 11, .31);
+}
+
 * { box-sizing: border-box; }
 
 .sr-only {

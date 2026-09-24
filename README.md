@@ -142,7 +142,7 @@ The shared dashboard layout provides the collapsible/mobile sidebar, module sear
 
 ## Global colour themes
 
-The System Developer dashboard includes a protected theme picker in the header with Blue, Green, Brown and Black presets. Blue is the original default. A selection is saved as the global `ui.theme` value in the existing `dbo.system_settings` table and is immediately applied to all role dashboards and anonymous authentication pages. The picker and its POST endpoint are restricted to the `SYSTEM_DEVELOPER` role.
+The System Developer dashboard includes a protected theme picker in the header with Blue, Green, Brown and Black presets plus a coordinated custom-colour palette and native colour picker. Blue is the original fallback default and the four presets keep their original colour values. A selection, including the custom accent when used, is saved as the global `ui.theme` value in the existing `dbo.system_settings` table and is applied to all role dashboards and anonymous authentication pages. The picker and its POST endpoint are restricted to the `SYSTEM_DEVELOPER` role.
 
 ## Company master
 

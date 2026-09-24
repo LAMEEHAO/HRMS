@@ -1,5 +1,6 @@
 using System.Data;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using HrmsLogin.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -9,23 +10,56 @@ namespace HrmsLogin.Services;
 public static class SystemThemes
 {
     public const string Default = "blue";
+    public const string Custom = "custom";
+    public const string DefaultCustomColor = "#4358ed";
 
     public static readonly IReadOnlyList<string> All = [Default, "green", "brown", "black"];
 
+    public static readonly IReadOnlyList<string> Palette =
+    [
+        "#4358ed", "#2457a6", "#1d6f8a", "#168c91", "#198754",
+        "#4f942e", "#7c8f2e", "#b7791f", "#c25b2a", "#b73b45",
+        "#9f365f", "#7a3f91", "#5e4aa8", "#98613f", "#6d5145",
+        "#52606d", "#343b48", "#17233b"
+    ];
+
     public static bool IsAllowed(string? theme) =>
-        All.Contains(theme?.Trim().ToLowerInvariant() ?? string.Empty, StringComparer.Ordinal);
+        All.Append(Custom).Contains(theme?.Trim().ToLowerInvariant() ?? string.Empty, StringComparer.Ordinal);
 
     public static string Normalize(string? theme)
     {
         var normalized = theme?.Trim().ToLowerInvariant();
         return IsAllowed(normalized) ? normalized! : Default;
     }
+
+    public static bool IsValidColor(string? color) =>
+        !string.IsNullOrWhiteSpace(color) && Regex.IsMatch(color, "^#[0-9a-fA-F]{6}$");
+
+    public static string NormalizeColor(string? color) =>
+        IsValidColor(color) ? color!.ToLowerInvariant() : DefaultCustomColor;
+}
+
+public sealed record SystemThemeState(string Theme, string CustomColor)
+{
+    public bool IsCustom => string.Equals(Theme, SystemThemes.Custom, StringComparison.Ordinal);
+
+    public string CustomColorRgb => string.Join(", ", new[]
+    {
+        Convert.ToInt32(CustomColor[1..3], 16),
+        Convert.ToInt32(CustomColor[3..5], 16),
+        Convert.ToInt32(CustomColor[5..7], 16)
+    });
 }
 
 public interface ISystemThemeService
 {
     Task<string> GetThemeAsync(CancellationToken cancellationToken = default);
-    Task SetThemeAsync(string theme, long? userId, CancellationToken cancellationToken = default);
+    Task<SystemThemeState> GetThemeStateAsync(CancellationToken cancellationToken = default);
+    Task SetThemeAsync(
+        string theme,
+        string? customColor,
+        long? userId,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -37,7 +71,10 @@ public sealed class SystemThemeService(HrmsDbContext db) : ISystemThemeService
 {
     private const string SettingKey = "ui.theme";
 
-    public async Task<string> GetThemeAsync(CancellationToken cancellationToken = default)
+    public async Task<string> GetThemeAsync(CancellationToken cancellationToken = default) =>
+        (await GetThemeStateAsync(cancellationToken)).Theme;
+
+    public async Task<SystemThemeState> GetThemeStateAsync(CancellationToken cancellationToken = default)
     {
         var connection = db.Database.GetDbConnection();
         var openedHere = connection.State != ConnectionState.Open;
@@ -59,7 +96,7 @@ public sealed class SystemThemeService(HrmsDbContext db) : ISystemThemeService
             command.Parameters.Add(new SqlParameter("@settingKey", SettingKey));
 
             var storedValue = await command.ExecuteScalarAsync(cancellationToken) as string;
-            if (string.IsNullOrWhiteSpace(storedValue)) return SystemThemes.Default;
+            if (string.IsNullOrWhiteSpace(storedValue)) return DefaultState();
 
             try
             {
@@ -67,26 +104,34 @@ public sealed class SystemThemeService(HrmsDbContext db) : ISystemThemeService
                 if (document.RootElement.ValueKind == JsonValueKind.Object &&
                     document.RootElement.TryGetProperty("theme", out var themeProperty))
                 {
-                    return SystemThemes.Normalize(themeProperty.GetString());
+                    var theme = SystemThemes.Normalize(themeProperty.GetString());
+                    var customColor = document.RootElement.TryGetProperty("customColor", out var colorProperty)
+                        ? SystemThemes.NormalizeColor(colorProperty.GetString())
+                        : SystemThemes.DefaultCustomColor;
+                    return new SystemThemeState(theme, customColor);
                 }
 
                 if (document.RootElement.ValueKind == JsonValueKind.String)
                 {
-                    return SystemThemes.Normalize(document.RootElement.GetString());
+                    return new SystemThemeState(
+                        SystemThemes.Normalize(document.RootElement.GetString()),
+                        SystemThemes.DefaultCustomColor);
                 }
             }
             catch (JsonException)
             {
                 // Supports an older plain-string value if one was entered by an administrator.
-                return SystemThemes.Normalize(storedValue.Trim('"'));
+                return new SystemThemeState(
+                    SystemThemes.Normalize(storedValue.Trim('"')),
+                    SystemThemes.DefaultCustomColor);
             }
 
-            return SystemThemes.Default;
+            return DefaultState();
         }
         catch (SqlException)
         {
             // Theme lookup must never prevent the authentication pages from loading.
-            return SystemThemes.Default;
+            return DefaultState();
         }
         finally
         {
@@ -99,6 +144,7 @@ public sealed class SystemThemeService(HrmsDbContext db) : ISystemThemeService
 
     public async Task SetThemeAsync(
         string theme,
+        string? customColor,
         long? userId,
         CancellationToken cancellationToken = default)
     {
@@ -108,9 +154,20 @@ public sealed class SystemThemeService(HrmsDbContext db) : ISystemThemeService
         }
 
         var normalized = SystemThemes.Normalize(theme);
+        if (string.Equals(normalized, SystemThemes.Custom, StringComparison.Ordinal) &&
+            !SystemThemes.IsValidColor(customColor))
+        {
+            throw new ArgumentOutOfRangeException(nameof(customColor), "Choose a valid six-digit colour.");
+        }
+
+        var normalizedColor = SystemThemes.NormalizeColor(customColor);
         // SQL Server's ISJSON check in this schema accepts an object/array,
         // rather than a top-level JSON string scalar.
-        var valueJson = JsonSerializer.Serialize(new { theme = normalized });
+        var valueJson = JsonSerializer.Serialize(new
+        {
+            theme = normalized,
+            customColor = normalizedColor
+        });
         var connection = db.Database.GetDbConnection();
         var openedHere = connection.State != ConnectionState.Open;
 
@@ -173,4 +230,7 @@ public sealed class SystemThemeService(HrmsDbContext db) : ISystemThemeService
             }
         }
     }
+
+    private static SystemThemeState DefaultState() =>
+        new(SystemThemes.Default, SystemThemes.DefaultCustomColor);
 }

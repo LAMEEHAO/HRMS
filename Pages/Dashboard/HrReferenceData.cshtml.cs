@@ -25,6 +25,7 @@ public sealed class HrReferenceDataModel(
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public IReadOnlyList<ReferenceValue> ReferenceValues { get; private set; } = [];
     public IReadOnlyList<ReferenceType> ReferenceTypes { get; private set; } = [];
+    public IReadOnlyList<ReferenceTypeGroup> ReferenceTypeGroups { get; private set; } = [];
     public ReferenceValue? SelectedReferenceValue { get; private set; }
     public string SelectedMode { get; private set; } = string.Empty;
     public bool CanManage { get; private set; }
@@ -243,6 +244,14 @@ public sealed class HrReferenceDataModel(
             .OrderBy(value => value.Name)
             .ThenBy(value => value.TypeCode)
             .ToListAsync(cancellationToken);
+        ReferenceTypeGroups = ReferenceTypes
+            .GroupBy(value => GetReferenceTypeCategory(value.TypeCode))
+            .OrderBy(group => group.Key.Order)
+            .Select(group => new ReferenceTypeGroup(
+                group.Key.Name,
+                group.Key.Description,
+                group.OrderBy(value => value.Name).ToArray()))
+            .ToArray();
 
         var allValues = db.ReferenceValues.AsNoTracking()
             .Include(value => value.ReferenceType)
@@ -385,6 +394,40 @@ public sealed class HrReferenceDataModel(
     private static bool IsDuplicateReferenceCode(DbUpdateException exception) =>
         exception.InnerException?.Message.Contains("UQ_reference_values_type_code", StringComparison.OrdinalIgnoreCase) == true
         || exception.InnerException?.Message.Contains("duplicate", StringComparison.OrdinalIgnoreCase) == true;
+
+    private static (int Order, string Name, string Description) GetReferenceTypeCategory(string typeCode)
+    {
+        if (typeCode.StartsWith("APPRAISAL_", StringComparison.OrdinalIgnoreCase))
+            return (4, "Performance & appraisal", "Goals, reviews, outcomes and HR actions");
+
+        if (typeCode.StartsWith("APPLICATION_", StringComparison.OrdinalIgnoreCase)
+            || typeCode.StartsWith("INTERVIEW_", StringComparison.OrdinalIgnoreCase)
+            || typeCode is "OFFER_STATUS" or "VACANCY_STATUS" or "ONBOARDING_STATUS" or "TASK_STATUS")
+            return (3, "Recruitment & onboarding", "Candidates, interviews, offers and joining workflows");
+
+        if (typeCode.StartsWith("EMPLOYMENT_", StringComparison.OrdinalIgnoreCase)
+            || typeCode.StartsWith("EMPLOYEE_", StringComparison.OrdinalIgnoreCase)
+            || typeCode.StartsWith("SALARY_", StringComparison.OrdinalIgnoreCase))
+            return (1, "Employment & organisation", "Employment, employee changes and salary classifications");
+
+        if (typeCode is "LEAVE_TYPE" or "EXIT_TYPE" or "EXIT_REASON" or "CLEARANCE_STATUS")
+            return (5, "Leave & employee exit", "Time off, resignations, terminations and clearance");
+
+        if (typeCode.StartsWith("SENSITIVE_", StringComparison.OrdinalIgnoreCase)
+            || typeCode == "AUDIT_ACTION_TYPE")
+            return (6, "Security & audit", "Sensitive data handling and audit activity");
+
+        if (typeCode is "GENDER" or "MARITAL_STATUS" or "NATIONALITY" or "RACE" or "RELIGION"
+            or "RELATIONSHIP" or "DOCUMENT_TYPE" or "BANK" or "TAX_RESIDENCY" or "EDUCATION_LEVEL")
+            return (2, "Personal & profile", "Personal particulars, documents, education and banking");
+
+        return (7, "Other HR lookups", "Additional reusable HRMS reference values");
+    }
+
+    public sealed record ReferenceTypeGroup(
+        string Name,
+        string Description,
+        IReadOnlyList<ReferenceType> Types);
 
     public sealed class ReferenceValueInput
     {

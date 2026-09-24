@@ -11,6 +11,7 @@ public sealed class ThemeModel(ISystemThemeService themeService) : PageModel
 {
     public async Task<IActionResult> OnPostAsync(
         string theme,
+        string? customColor,
         string? returnUrl,
         CancellationToken cancellationToken)
     {
@@ -19,16 +20,23 @@ public sealed class ThemeModel(ISystemThemeService themeService) : PageModel
             return BadRequest(new { message = "That colour theme is not available." });
         }
 
+        if (string.Equals(theme, SystemThemes.Custom, StringComparison.OrdinalIgnoreCase) &&
+            !SystemThemes.IsValidColor(customColor))
+        {
+            return BadRequest(new { message = "Choose a valid custom colour." });
+        }
+
         var userId = long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedUserId)
             ? parsedUserId
             : (long?)null;
-        await themeService.SetThemeAsync(theme, userId, cancellationToken);
+        await themeService.SetThemeAsync(theme, customColor, userId, cancellationToken);
         var selectedTheme = SystemThemes.Normalize(theme);
+        var selectedColor = SystemThemes.NormalizeColor(customColor);
 
         if (Request.Headers.Accept.Any(value =>
                 value?.Contains("application/json", StringComparison.OrdinalIgnoreCase) == true))
         {
-            return new JsonResult(new { theme = selectedTheme });
+            return new JsonResult(new { theme = selectedTheme, customColor = selectedColor });
         }
 
         if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
