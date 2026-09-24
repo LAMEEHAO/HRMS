@@ -1,0 +1,114 @@
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using HrmsLogin.Options;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+
+var seedSystemDeveloper = args.Contains("--seed-system-developer", StringComparer.OrdinalIgnoreCase);
+var seedRoleDemoAccounts = args.Contains("--seed-role-demo-accounts", StringComparer.OrdinalIgnoreCase);
+
+if (seedSystemDeveloper || seedRoleDemoAccounts)
+{
+    Console.WriteLine("Starting HRMS demo account setup...");
+
+    var seedConfiguration = new ConfigurationManager();
+    var seedEnvironment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production";
+    seedConfiguration.SetBasePath(Directory.GetCurrentDirectory());
+    seedConfiguration.AddJsonFile("appsettings.json", optional: false);
+    seedConfiguration.AddJsonFile($"appsettings.{seedEnvironment}.json", optional: true);
+    seedConfiguration.AddEnvironmentVariables();
+
+    var seedConnectionString = seedConfiguration.GetConnectionString("HRMS")
+        ?? throw new InvalidOperationException("Connection string 'HRMS' is not configured.");
+
+    var seedOptions = new DbContextOptionsBuilder<HrmsDbContext>()
+        .UseSqlServer(seedConnectionString, sql => sql.EnableRetryOnFailure(3))
+        .Options;
+    await using var seedDb = new HrmsDbContext(seedOptions);
+    if (seedSystemDeveloper)
+    {
+        IPasswordHasher<UserAccount> seedHasher = new PasswordHasher<UserAccount>();
+        await RoleDemoAccountSeeder.SeedSystemDeveloperAsync(seedDb, seedHasher);
+    }
+    else
+    {
+        IPasswordHasher<UserAccount> seedHasher = new PasswordHasher<UserAccount>();
+        await RoleDemoAccountSeeder.SeedAsync(seedDb, seedHasher);
+    }
+
+    return;
+}
+
+var builder = WebApplication.CreateBuilder(args);
+
+var connectionString = builder.Configuration.GetConnectionString("HRMS")
+    ?? throw new InvalidOperationException("Connection string 'HRMS' is not configured.");
+
+builder.Services.AddDbContext<HrmsDbContext>(options =>
+    options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure(3)));
+
+builder.Services.Configure<AuthenticationOptions>(
+    builder.Configuration.GetSection(AuthenticationOptions.SectionName));
+
+builder.Services.AddDataProtection()
+    .PersistKeysToFileSystem(new DirectoryInfo(
+        Path.Combine(builder.Environment.ContentRootPath, ".data-protection")));
+
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.LoginPath = "/Login";
+        options.AccessDeniedPath = "/Login";
+        options.Cookie.Name = "HRMS.Auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true;
+    });
+
+builder.Services.AddAuthorization();
+builder.Services.AddRazorPages(options =>
+{
+    options.Conventions.AllowAnonymousToPage("/Login");
+    options.Conventions.AllowAnonymousToPage("/ForgotPassword");
+    options.Conventions.AllowAnonymousToPage("/ResetPassword");
+    options.Conventions.AuthorizeFolder("/Dashboard");
+    options.Conventions.AuthorizeFolder("/Leave");
+});
+
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();
+builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
+builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
+builder.Services.AddScoped<IHrmsEmailSender, NotConfiguredEmailSender>();
+builder.Services.AddScoped<ISystemThemeService, SystemThemeService>();
+builder.Services.AddScoped<ICompanySchemaService, CompanySchemaService>();
+builder.Services.AddScoped<IBranchSiteSchemaService, BranchSiteSchemaService>();
+builder.Services.AddSingleton<IRoleDashboardCatalog, RoleDashboardCatalog>();
+builder.Services.AddSingleton<IRoleDashboardResolver, RoleDashboardResolver>();
+
+var app = builder.Build();
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler("/Error");
+    app.UseHsts();
+}
+
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+});
+app.UseHttpsRedirection();
+app.UseStaticFiles();
+app.UseRouting();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapRazorPages();
+
+app.Run();

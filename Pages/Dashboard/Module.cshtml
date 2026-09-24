@@ -1,0 +1,49 @@
+@page "/Dashboard/{roleDashboard}/module/{moduleSlug}"
+@model HrmsLogin.Pages.Dashboard.ModuleModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = Model.Module.Item.Title;
+    ViewData["DashboardDefinition"] = Model.Definition;
+}
+
+<div class="dashboard-enter">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">Dashboard</a>
+        <span>›</span><span>@Model.Module.Group.Title</span><span>›</span><strong>@Model.Module.Item.Title</strong>
+    </nav>
+
+    <header class="page-heading module-page-heading">
+        <div>
+            <span class="page-kicker">@Model.Module.Group.Title</span>
+            <h1>@Model.Module.Item.Title</h1>
+            <p>This page is ready for the next HRMS implementation phase.</p>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(Model.Module.Item.AccessNote))
+        {
+            <span class="access-badge">@Model.Module.Item.AccessNote</span>
+        }
+    </header>
+
+    <section class="placeholder-panel">
+        <div class="placeholder-illustration" aria-hidden="true">
+            <span></span><span></span><span></span>
+        </div>
+        <span class="placeholder-kicker">Module page prepared</span>
+        <h2>@Model.Module.Item.Title</h2>
+        <p>The navigation, authentication and role access boundary are active. Business forms, tables and workflows can be added here later without changing the dashboard structure.</p>
+        <a class="dashboard-button primary" asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">Back to dashboard</a>
+    </section>
+
+    <section class="content-card related-pages-card">
+        <header class="card-heading"><div><span>@Model.Module.Group.Title</span><h2>Related pages</h2></div></header>
+        <div class="related-links">
+            @foreach (var item in Model.Module.Group.Items.Where(x => !x.IsSection))
+            {
+                <a class="@(item.Slug == Model.Module.Item.Slug ? "active" : "")" asp-page="/Dashboard/Module"
+                   asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@item.Slug">
+                    <span>@item.Title</span><small>@item.AccessNote</small>
+                </a>
+            }
+        </div>
+    </section>
+</div>

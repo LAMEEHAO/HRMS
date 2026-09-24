@@ -1,0 +1,247 @@
+@page "/Dashboard/{roleDashboard}/module/company"
+@model HrmsLogin.Pages.Dashboard.CompanyModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Company";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "company";
+    var roleDashboard = Model.Definition.Slug;
+    var editorOpen = Model.SelectedMode is "add" or "edit" or "details";
+}
+
+<div class="dashboard-enter company-page">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
+        <span>›</span><span>System Setup</span><span>›</span><strong>Company</strong>
+    </nav>
+
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">HR Setup</span>
+            <h1>Company master</h1>
+            <p>Maintain company identity, contact information, branding and operating status.</p>
+        </div>
+        <div class="company-heading-actions">
+            <span class="access-badge">@(Model.IsSupportOnly ? "Technical support / View" : "View / Manage")</span>
+            @if (Model.CanManage)
+            {
+                <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Company"
+                   asp-route-roleDashboard="@roleDashboard" asp-route-mode="add">
+                    <span aria-hidden="true">＋</span> Add company
+                </a>
+            }
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
+    {
+        <div class="company-alert success" role="status"><span>✓</span><p>@Model.SuccessMessage</p></div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div>
+    }
+    @if (Model.IsSupportOnly)
+    {
+        <div class="company-support-note">
+            <span aria-hidden="true">i</span>
+            <p><strong>Technical support access</strong>You can search and inspect company records. Business-data changes are reserved for Super Admin and HR Manager.</p>
+        </div>
+    }
+
+    <section class="company-metric-grid" aria-label="Company summary">
+        <article><span class="company-metric-icon total">CO</span><div><strong>@Model.TotalCompanies</strong><small>Total companies</small></div></article>
+        <article><span class="company-metric-icon active">✓</span><div><strong>@Model.ActiveCompanies</strong><small>Active</small></div></article>
+        <article><span class="company-metric-icon inactive">–</span><div><strong>@Model.InactiveCompanies</strong><small>Inactive</small></div></article>
+    </section>
+
+    <div class="company-workspace @(editorOpen ? "editor-open" : string.Empty)">
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>Company directory</span><h2>Companies</h2></div>
+                <small>@Model.FilteredCount result@(Model.FilteredCount == 1 ? string.Empty : "s")</small>
+            </header>
+
+            <form method="get" class="company-filter-bar" asp-page="/Dashboard/Company">
+                <input type="hidden" name="roleDashboard" value="@roleDashboard" />
+                <label class="company-search-field">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                    <span class="sr-only">Search companies</span>
+                    <input type="search" name="Search" value="@Model.Search" placeholder="Search code, name, registration or email" />
+                </label>
+                <label>
+                    <span class="sr-only">Status</span>
+                    <select name="Status">
+                        <option value="all" selected="@(Model.Status == "all")">All statuses</option>
+                        <option value="active" selected="@(Model.Status == "active")">Active</option>
+                        <option value="inactive" selected="@(Model.Status == "inactive")">Inactive</option>
+                    </select>
+                </label>
+                <label>
+                    <span class="sr-only">Company type</span>
+                    <select name="Type">
+                        <option value="">All company types</option>
+                        @foreach (var type in Model.CompanyTypes)
+                        {
+                            <option value="@type" selected="@(Model.Type == type)">@type</option>
+                        }
+                    </select>
+                </label>
+                <button type="submit" class="company-filter-button">Filter</button>
+                <a class="company-clear-filter" asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard">Clear</a>
+            </form>
+
+            <div class="company-table-wrap">
+                <table class="company-table">
+                    <thead><tr><th>Company</th><th>Registration</th><th>Location</th><th>Status</th><th>Updated</th><th><span class="sr-only">Actions</span></th></tr></thead>
+                    <tbody>
+                    @if (Model.Companies.Count == 0)
+                    {
+                        <tr><td colspan="6"><div class="company-empty"><span>⌕</span><strong>No companies found</strong><small>Try changing your search or filter.</small></div></td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var company in Model.Companies)
+                        {
+                            var initials = string.Concat(company.CompanyName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(value => char.ToUpperInvariant(value[0])));
+                            <tr>
+                                <td>
+                                    <div class="company-identity">
+                                        @if (!string.IsNullOrWhiteSpace(company.LogoUrl))
+                                        {
+                                            <span class="company-logo"><img src="@company.LogoUrl" alt="" /></span>
+                                        }
+                                        else
+                                        {
+                                            <span class="company-logo initials">@initials</span>
+                                        }
+                                        <div><strong>@company.CompanyName</strong><small>@company.CompanyCode · @company.CompanyType</small></div>
+                                    </div>
+                                </td>
+                                <td><strong class="company-cell-primary">@(company.RegistrationNumber ?? "—")</strong><small>@(company.Email ?? "No email")</small></td>
+                                <td><strong class="company-cell-primary">@(company.State ?? "—")</strong><small>@(company.Country ?? "No country")</small></td>
+                                <td><span class="company-status @(company.IsActive ? "active" : "inactive")"><i></i>@(company.IsActive ? "Active" : "Inactive")</span></td>
+                                <td><strong class="company-cell-primary">@((company.UpdatedAt ?? company.CreatedAt).ToLocalTime().ToString("dd MMM yyyy"))</strong><small>@((company.UpdatedAt ?? company.CreatedAt).ToLocalTime().ToString("h:mm tt"))</small></td>
+                                <td>
+                                    <details class="company-row-menu">
+                                        <summary aria-label="Actions for @company.CompanyName">•••</summary>
+                                        <div>
+                                            <a asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard" asp-route-mode="details" asp-route-id="@company.Id">View details</a>
+                                            @if (Model.CanManage)
+                                            {
+                                                <a asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@company.Id">Edit company</a>
+                                                <form method="post" asp-page="/Dashboard/Company" asp-page-handler="ToggleStatus" asp-route-roleDashboard="@roleDashboard">
+                                                    <input type="hidden" name="companyId" value="@company.Id" />
+                                                    <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(company.RowVersion)" />
+                                                    <button type="submit">@(company.IsActive ? "Deactivate" : "Activate")</button>
+                                                </form>
+                                            }
+                                        </div>
+                                    </details>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (Model.TotalPages > 1)
+            {
+                <footer class="company-pagination">
+                    <span>Page @Model.PageNumber of @Model.TotalPages</span>
+                    <div>
+                        <a class="@(Model.PageNumber == 1 ? "disabled" : string.Empty)" asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard"
+                           asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-Type="@Model.Type" asp-route-PageNumber="@(Model.PageNumber - 1)">‹</a>
+                        <a class="@(Model.PageNumber == Model.TotalPages ? "disabled" : string.Empty)" asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard"
+                           asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-Type="@Model.Type" asp-route-PageNumber="@(Model.PageNumber + 1)">›</a>
+                    </div>
+                </footer>
+            }
+        </section>
+
+        @if (Model.SelectedMode is "add" or "edit")
+        {
+            <aside class="content-card company-editor" aria-label="@(Model.SelectedMode == "add" ? "Add company" : "Edit company")">
+                <header>
+                    <div><span>@(Model.SelectedMode == "add" ? "New record" : Model.Input.CompanyCode)</span><h2>@(Model.SelectedMode == "add" ? "Add company" : "Edit company")</h2></div>
+                    <a asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard" aria-label="Close company form">×</a>
+                </header>
+                <form method="post" enctype="multipart/form-data" asp-page="/Dashboard/Company" asp-page-handler="Save" asp-route-roleDashboard="@roleDashboard" class="company-form">
+                    <div asp-validation-summary="All" class="company-validation-summary"></div>
+                    <input asp-for="Input.Id" type="hidden" />
+                    <input asp-for="Input.RowVersion" type="hidden" />
+
+                    <div class="company-form-grid">
+                        <label><span>Company Code <b>*</b></span><input asp-for="Input.CompanyCode" placeholder="e.g. HQ" autocomplete="off" /><span class="field-validation-message" asp-validation-for="Input.CompanyCode"></span></label>
+                        <label><span>Company Name <b>*</b></span><input asp-for="Input.CompanyName" placeholder="Registered company name" /><span class="field-validation-message" asp-validation-for="Input.CompanyName"></span></label>
+                        <label><span>Registration Number <b>*</b></span><input asp-for="Input.RegistrationNumber" placeholder="Company registration number" /><span class="field-validation-message" asp-validation-for="Input.RegistrationNumber"></span></label>
+                        <label><span>Company Type <b>*</b></span><input asp-for="Input.CompanyType" list="company-type-options" placeholder="e.g. Sdn Bhd" /><span class="field-validation-message" asp-validation-for="Input.CompanyType"></span></label>
+                        <label class="span-two"><span>Address <b>*</b></span><textarea asp-for="Input.Address" rows="3" placeholder="Registered business address"></textarea><span class="field-validation-message" asp-validation-for="Input.Address"></span></label>
+                        <label><span>Country <b>*</b></span><input asp-for="Input.Country" placeholder="Country" /><span class="field-validation-message" asp-validation-for="Input.Country"></span></label>
+                        <label><span>State <b>*</b></span><input asp-for="Input.State" placeholder="State / Province" /><span class="field-validation-message" asp-validation-for="Input.State"></span></label>
+                        <label><span>Phone <b>*</b></span><input asp-for="Input.Phone" type="tel" placeholder="+60 3-1234 5678" /><span class="field-validation-message" asp-validation-for="Input.Phone"></span></label>
+                        <label><span>Email <b>*</b></span><input asp-for="Input.Email" type="email" placeholder="hello@company.com" /><span class="field-validation-message" asp-validation-for="Input.Email"></span></label>
+                        <label class="span-two"><span>Website</span><input asp-for="Input.Website" type="url" placeholder="https://company.com" /><span class="field-validation-message" asp-validation-for="Input.Website"></span></label>
+                        <label class="span-two company-logo-upload"><span>Company Logo</span><input asp-for="LogoFile" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" /><em>PNG, JPG or WebP · maximum 2 MB</em><span class="field-validation-message" asp-validation-for="LogoFile"></span></label>
+                    </div>
+
+                    <label class="company-status-toggle">
+                        <input asp-for="Input.IsActive" type="checkbox" />
+                        <span><i></i></span>
+                        <p><strong>Active company</strong><small>Inactive companies remain in history but cannot be selected for new records.</small></p>
+                    </label>
+
+                    <footer>
+                        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard">Cancel</a>
+                        <button class="dashboard-button company-primary-button" type="submit">@(Model.SelectedMode == "add" ? "Add company" : "Save changes")</button>
+                    </footer>
+                </form>
+                <datalist id="company-type-options">
+                    <option value="Sdn Bhd"></option><option value="Berhad"></option><option value="Sole Proprietorship"></option>
+                    <option value="Partnership"></option><option value="Non-Profit"></option><option value="Government"></option><option value="Other"></option>
+                </datalist>
+            </aside>
+        }
+        else if (Model.SelectedMode == "details" && Model.SelectedCompany is not null)
+        {
+            var company = Model.SelectedCompany;
+            var initials = string.Concat(company.CompanyName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(value => char.ToUpperInvariant(value[0])));
+            <aside class="content-card company-editor company-details" aria-label="Company details">
+                <header>
+                    <div><span>Company details</span><h2>@company.CompanyName</h2></div>
+                    <a asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard" aria-label="Close company details">×</a>
+                </header>
+                <div class="company-details-hero">
+                    @if (!string.IsNullOrWhiteSpace(company.LogoUrl))
+                    {
+                        <span class="company-detail-logo"><img src="@company.LogoUrl" alt="@company.CompanyName logo" /></span>
+                    }
+                    else
+                    {
+                        <span class="company-detail-logo initials">@initials</span>
+                    }
+                    <div><strong>@company.CompanyName</strong><small>@company.CompanyCode · @(company.CompanyType ?? "Type not set")</small></div>
+                    <span class="company-status @(company.IsActive ? "active" : "inactive")"><i></i>@(company.IsActive ? "Active" : "Inactive")</span>
+                </div>
+                <dl class="company-details-list">
+                    <div><dt>Registration Number</dt><dd>@(company.RegistrationNumber ?? "—")</dd></div>
+                    <div><dt>Address</dt><dd>@(company.Address ?? "—")</dd></div>
+                    <div><dt>Country / State</dt><dd>@(string.Join(", ", new[] { company.State, company.Country }.Where(value => !string.IsNullOrWhiteSpace(value))))</dd></div>
+                    <div><dt>Phone</dt><dd>@(company.Phone ?? "—")</dd></div>
+                    <div><dt>Email</dt><dd>@(company.Email ?? "—")</dd></div>
+                    <div><dt>Website</dt><dd>@(company.Website ?? "—")</dd></div>
+                    <div><dt>Created Date</dt><dd>@company.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</dd></div>
+                    <div><dt>Updated Date</dt><dd>@(company.UpdatedAt?.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") ?? "Not updated")</dd></div>
+                </dl>
+                <footer>
+                    <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard">Close</a>
+                    @if (Model.CanManage)
+                    {
+                        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@company.Id">Edit company</a>
+                    }
+                </footer>
+            </aside>
+        }
+    </div>
+</div>

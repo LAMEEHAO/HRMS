@@ -1,0 +1,20 @@
+@using HrmsLogin.Services
+@inject ISystemThemeService ThemeService
+@{
+    var currentTheme = await ThemeService.GetThemeAsync(Context.RequestAborted);
+}
+<!DOCTYPE html>
+<html lang="en" data-theme="@currentTheme">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] - HQ HRMS</title>
+    <meta name="description" content="Secure HQ HRMS account access" />
+    <link rel="stylesheet" href="~/css/auth.css" asp-append-version="true" />
+</head>
+<body>
+    @RenderBody()
+    <script src="~/js/auth.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>
