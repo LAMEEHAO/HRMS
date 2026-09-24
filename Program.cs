@@ -88,6 +88,7 @@ builder.Services.AddScoped<IHrmsEmailSender, NotConfiguredEmailSender>();
 builder.Services.AddScoped<ISystemThemeService, SystemThemeService>();
 builder.Services.AddScoped<ICompanySchemaService, CompanySchemaService>();
 builder.Services.AddScoped<IBranchSiteSchemaService, BranchSiteSchemaService>();
+builder.Services.AddScoped<IDepartmentSchemaService, DepartmentSchemaService>();
 builder.Services.AddSingleton<IRoleDashboardCatalog, RoleDashboardCatalog>();
 builder.Services.AddSingleton<IRoleDashboardResolver, RoleDashboardResolver>();
 

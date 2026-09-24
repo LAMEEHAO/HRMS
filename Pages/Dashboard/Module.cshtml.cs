@@ -37,6 +37,12 @@ public sealed class ModuleModel(
             return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard });
         }
 
+        if (moduleSlug.Equals("department", StringComparison.OrdinalIgnoreCase)
+            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER" or "MANAGER_SUPERVISOR")
+        {
+            return RedirectToPage("/Dashboard/Department", new { roleDashboard });
+        }
+
         Module = catalog.FindModule(roleCode, moduleSlug)!;
         return Module is null ? Forbid() : Page();
     }

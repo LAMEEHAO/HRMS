@@ -61,6 +61,7 @@ The database sources are:
 - `Database/003_DevelopmentSeed.sql` — current development data; runs only when companies and users are empty.
 - `Database/004_VerifyDatabase.sql` — bigint/FK/data integrity checks.
 - `Database/BranchSiteSupport.sql` — repeatable extension of the existing `dbo.branches` table for the Branch / Site master page.
+- `Database/DepartmentSupport.sql` — repeatable extension of the existing `dbo.departments` table for the Department master page.
 
 ## Demonstration logins
 
@@ -163,3 +164,15 @@ The page runs the same idempotent schema extension contained in `Database/Compan
 - Search, company/status filtering, details, add/edit, activate/deactivate, duplicate code validation, audit dates, and optimistic concurrency are included.
 
 `Database/BranchSiteSupport.sql` adds only missing nullable site-master columns and an optional manager foreign key to the existing `dbo.branches` table. It is idempotent and is run by `scripts/setup-database.sh`; it never creates a second branch table.
+
+## Department master
+
+`HR Setup -> Department` reuses `dbo.departments`, `dbo.companies`, `dbo.branches`, `dbo.employees`, and `dbo.seq_departments`.
+
+- Super Admin and HR Manager can view, add, edit, activate, and deactivate departments.
+- System Developer has technical support/read-only access.
+- Manager / Supervisor sees only the department assigned through the authenticated employee record's `department_id`.
+- Company and Branch / Site choices come from the existing HR Setup records. Parent departments and department heads are limited to the selected company and site.
+- Search, company/site/status filtering, optional hierarchy, details, duplicate-code validation, audit dates, cycle prevention, and optimistic concurrency are included.
+
+`Database/DepartmentSupport.sql` adds only the missing `branch_id`, `description`, and `effective_date` fields plus the branch foreign key to the existing `dbo.departments` table. Existing rows are matched to their current employee or company site where possible. It is idempotent and is run by `scripts/setup-database.sh`; it never creates a second department table.

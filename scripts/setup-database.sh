@@ -57,9 +57,11 @@ run_sql_file() {
 run_sql_file Database/001_ConvertStringIdsToBigInt.sql
 run_sql_file Database/002_BaselineSchema.sql
 run_sql_file Database/BranchSiteSupport.sql
+run_sql_file Database/DepartmentSupport.sql
 run_sql_file Database/001_ConvertStringIdsToBigInt.sql
 run_sql_file Database/003_DevelopmentSeed.sql
 run_sql_file Database/BranchSiteSupport.sql
+run_sql_file Database/DepartmentSupport.sql
 run_sql_file Database/004_VerifyDatabase.sql
 
 port="${MSSQL_PORT:-1434}"

@@ -462,6 +462,7 @@ button, summary { -webkit-tap-highlight-color: transparent; }
 .company-card-header small { color: var(--dash-muted); font-size: 9px; }
 .company-filter-bar { display: grid; grid-template-columns: minmax(220px, 1fr) 130px 150px auto auto; align-items: center; gap: 8px; padding: 0 20px 15px; }
 .branch-site-filter-bar { grid-template-columns: minmax(230px, 1fr) minmax(150px, 190px) 130px auto auto; }
+.department-filter-bar { grid-template-columns: minmax(230px, 1.35fr) minmax(145px, .8fr) minmax(145px, .8fr) 120px auto auto; }
 .company-filter-bar select, .company-filter-bar input { width: 100%; height: 38px; color: var(--dash-ink); font-size: 10px; background: #fafbfe; border: 1px solid var(--dash-border); border-radius: 9px; outline: none; }
 .company-filter-bar select { padding: 0 10px; }
 .company-filter-bar input { padding: 0 11px 0 35px; }
@@ -616,6 +617,7 @@ button, summary { -webkit-tap-highlight-color: transparent; }
     .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .company-filter-bar { grid-template-columns: minmax(200px, 1fr) 130px 150px; }
     .branch-site-filter-bar { grid-template-columns: minmax(200px, 1fr) 150px 130px; }
+    .department-filter-bar { grid-template-columns: minmax(200px, 1fr) 145px 145px; }
     .company-filter-button, .company-clear-filter { justify-self: start; }
     .company-table-wrap { overflow-x: auto; }
     .company-table { min-width: 800px; }
@@ -646,6 +648,7 @@ button, summary { -webkit-tap-highlight-color: transparent; }
     .company-metric-grid article { min-height: 66px; }
     .company-filter-bar { grid-template-columns: 1fr 1fr; }
     .branch-site-filter-bar { grid-template-columns: 1fr 1fr; }
+    .department-filter-bar { grid-template-columns: 1fr 1fr; }
     .company-search-field { grid-column: 1 / -1; }
     .company-form-grid, .company-details-list { grid-template-columns: 1fr; }
     .company-form-grid .span-two { grid-column: auto; }

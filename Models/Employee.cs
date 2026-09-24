@@ -5,6 +5,7 @@ public sealed class Employee
     public long Id { get; set; }
     public long CompanyId { get; set; }
     public long BranchId { get; set; }
+    public long DepartmentId { get; set; }
     public string? EmployeeNo { get; set; }
     public string? FullName { get; set; }
     public bool IsActive { get; set; }

@@ -114,6 +114,17 @@ IF NOT EXISTS (
       AND parent_object_id = OBJECT_ID(N'dbo.branches'))
     THROW 52010, 'Branch / Site manager foreign key is missing.', 1;
 
+IF COL_LENGTH(N'dbo.departments', N'branch_id') IS NULL
+    OR COL_LENGTH(N'dbo.departments', N'description') IS NULL
+    OR COL_LENGTH(N'dbo.departments', N'effective_date') IS NULL
+    THROW 52011, 'Department master columns are missing.', 1;
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.foreign_keys
+    WHERE name = N'FK_departments_branch'
+      AND parent_object_id = OBJECT_ID(N'dbo.departments'))
+    THROW 52012, 'Department branch foreign key is missing.', 1;
+
 DBCC CHECKCONSTRAINTS WITH ALL_CONSTRAINTS;
 GO
 

@@ -1097,7 +1097,10 @@ CREATE TABLE [dbo].[departments](
 	[department_name] [nvarchar](200) NOT NULL,
 	[parent_department_id] [bigint] NULL,
 	[department_head_id] [bigint] NULL,
+	[branch_id] [bigint] NULL,
 	[cost_center_code] [varchar](50) NULL,
+	[description] [nvarchar](1000) NULL,
+	[effective_date] [date] NULL,
 	[is_active] [bit] NOT NULL,
 	[created_at] [datetimeoffset](7) NOT NULL,
 	[updated_at] [datetimeoffset](7) NULL,
@@ -2434,6 +2437,12 @@ IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[de
 CREATE NONCLUSTERED INDEX [IX_departments_parent] ON [dbo].[departments]
 (
 	[parent_department_id] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, SORT_IN_TEMPDB = OFF, DROP_EXISTING = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+GO
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[departments]') AND name = N'IX_departments_branch')
+CREATE NONCLUSTERED INDEX [IX_departments_branch] ON [dbo].[departments]
+(
+	[branch_id] ASC
 )WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, SORT_IN_TEMPDB = OFF, DROP_EXISTING = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
 GO
 IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[companies]') AND name = N'IX_companies_active')
@@ -3982,6 +3991,13 @@ REFERENCES [dbo].[companies] ([id])
 GO
 IF  EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = OBJECT_ID(N'[dbo].[FK_departments_company]') AND parent_object_id = OBJECT_ID(N'[dbo].[departments]'))
 ALTER TABLE [dbo].[departments] CHECK CONSTRAINT [FK_departments_company]
+GO
+IF NOT EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = OBJECT_ID(N'[dbo].[FK_departments_branch]') AND parent_object_id = OBJECT_ID(N'[dbo].[departments]'))
+ALTER TABLE [dbo].[departments] WITH CHECK ADD CONSTRAINT [FK_departments_branch] FOREIGN KEY([branch_id])
+REFERENCES [dbo].[branches] ([id])
+GO
+IF EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = OBJECT_ID(N'[dbo].[FK_departments_branch]') AND parent_object_id = OBJECT_ID(N'[dbo].[departments]'))
+ALTER TABLE [dbo].[departments] CHECK CONSTRAINT [FK_departments_branch]
 GO
 IF NOT EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = OBJECT_ID(N'[dbo].[FK_departments_head]') AND parent_object_id = OBJECT_ID(N'[dbo].[departments]'))
 ALTER TABLE [dbo].[departments]  WITH CHECK ADD  CONSTRAINT [FK_departments_head] FOREIGN KEY([department_head_id])

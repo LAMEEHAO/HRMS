@@ -15,6 +15,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     public DbSet<ReferenceValue> ReferenceValues => Set<ReferenceValue>();
     public DbSet<Company> Companies => Set<Company>();
     public DbSet<BranchSite> BranchSites => Set<BranchSite>();
+    public DbSet<Department> Departments => Set<Department>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -27,6 +28,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         builder.HasSequence<long>("seq_reference_values", "dbo");
         builder.HasSequence<long>("seq_companies", "dbo");
         builder.HasSequence<long>("seq_branches", "dbo");
+        builder.HasSequence<long>("seq_departments", "dbo");
 
         builder.Entity<UserAccount>(entity =>
         {
@@ -61,6 +63,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
                 .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_employees])").ValueGeneratedOnAdd();
             entity.Property(x => x.CompanyId).HasColumnName("company_id");
             entity.Property(x => x.BranchId).HasColumnName("branch_id");
+            entity.Property(x => x.DepartmentId).HasColumnName("department_id");
             entity.Property(x => x.EmployeeNo).HasColumnName("employee_no").HasMaxLength(40);
             entity.Property(x => x.FullName).HasColumnName("full_name").HasMaxLength(200);
             entity.Property(x => x.IsActive).HasColumnName("is_active");
@@ -200,6 +203,37 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.HasIndex(x => new { x.CompanyId, x.SiteCode }).IsUnique();
             entity.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.SiteManager).WithMany().HasForeignKey(x => x.SiteManagerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Department>(entity =>
+        {
+            entity.ToTable("departments", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_departments])").ValueGeneratedOnAdd();
+            entity.Property(x => x.CompanyId).HasColumnName("company_id");
+            entity.Property(x => x.BranchId).HasColumnName("branch_id");
+            entity.Property(x => x.DepartmentCode).HasColumnName("department_code").HasMaxLength(50);
+            entity.Property(x => x.DepartmentName).HasColumnName("department_name").HasMaxLength(200);
+            entity.Property(x => x.ParentDepartmentId).HasColumnName("parent_department_id");
+            entity.Property(x => x.DepartmentHeadId).HasColumnName("department_head_id");
+            entity.Property(x => x.CostCenterCode).HasColumnName("cost_center_code").HasMaxLength(50);
+            entity.Property(x => x.Description).HasColumnName("description").HasMaxLength(1000);
+            entity.Property(x => x.EffectiveDate).HasColumnName("effective_date");
+            entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(x => x.CreatedBy).HasColumnName("created_by");
+            entity.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+            entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
+            entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
+            entity.HasIndex(x => new { x.CompanyId, x.DepartmentCode }).IsUnique();
+            entity.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Branch).WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.ParentDepartment).WithMany(x => x.ChildDepartments)
+                .HasForeignKey(x => x.ParentDepartmentId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.DepartmentHead).WithMany().HasForeignKey(x => x.DepartmentHeadId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

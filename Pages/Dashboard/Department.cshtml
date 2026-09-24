@@ -1,0 +1,301 @@
+@page "/Dashboard/{roleDashboard}/module/department"
+@model HrmsLogin.Pages.Dashboard.DepartmentModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Department";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "department";
+    var roleDashboard = Model.Definition.Slug;
+    var editorOpen = Model.SelectedMode is "add" or "edit" or "details";
+}
+
+<div class="dashboard-enter company-page">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
+        <span>›</span><span>System Setup</span><span>›</span><strong>Department</strong>
+    </nav>
+
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">HR Setup</span>
+            <h1>Department master</h1>
+            <p>Define organisational departments, reporting hierarchy and responsible department heads.</p>
+        </div>
+        <div class="company-heading-actions">
+            <span class="access-badge">@(Model.IsSupportOnly ? "Technical support / View" : Model.IsOwnDepartmentOnly ? "Own department / View" : "View / Manage")</span>
+            @if (Model.CanManage)
+            {
+                <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Department"
+                   asp-route-roleDashboard="@roleDashboard" asp-route-mode="add">
+                    <span aria-hidden="true">＋</span> Add department
+                </a>
+            }
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
+    {
+        <div class="company-alert success" role="status"><span>✓</span><p>@Model.SuccessMessage</p></div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div>
+    }
+    @if (Model.IsSupportOnly || Model.IsOwnDepartmentOnly)
+    {
+        <div class="company-support-note">
+            <span aria-hidden="true">i</span>
+            @if (Model.IsOwnDepartmentOnly)
+            {
+                <p><strong>Own-department access</strong>You can inspect only the department assigned to your employee record.</p>
+            }
+            else
+            {
+                <p><strong>Technical support access</strong>You can search and inspect department records. Business-data changes are reserved for Super Admin and HR Manager.</p>
+            }
+        </div>
+    }
+
+    <section class="company-metric-grid" aria-label="Department summary">
+        <article><span class="company-metric-icon total">DP</span><div><strong>@Model.TotalDepartments</strong><small>Total departments</small></div></article>
+        <article><span class="company-metric-icon active">✓</span><div><strong>@Model.ActiveDepartments</strong><small>Active</small></div></article>
+        <article><span class="company-metric-icon inactive">–</span><div><strong>@Model.InactiveDepartments</strong><small>Inactive</small></div></article>
+    </section>
+
+    <div class="company-workspace @(editorOpen ? "editor-open" : string.Empty)">
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>Organisation directory</span><h2>Departments</h2></div>
+                <small>@Model.FilteredCount result@(Model.FilteredCount == 1 ? string.Empty : "s")</small>
+            </header>
+
+            <form method="get" class="company-filter-bar department-filter-bar" asp-page="/Dashboard/Department">
+                <input type="hidden" name="roleDashboard" value="@roleDashboard" />
+                <label class="company-search-field">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                    <span class="sr-only">Search departments</span>
+                    <input type="search" name="Search" value="@Model.Search" placeholder="Search code, department, site or company" />
+                </label>
+                <label>
+                    <span class="sr-only">Company</span>
+                    <select name="CompanyFilter" data-filter-company disabled="@Model.IsOwnDepartmentOnly">
+                        <option value="">All companies</option>
+                        @foreach (var company in Model.Companies)
+                        {
+                            <option value="@company.Id" selected="@(Model.CompanyFilter == company.Id)">@company.CompanyName</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    <span class="sr-only">Branch or site</span>
+                    <select name="BranchFilter" data-filter-branch disabled="@Model.IsOwnDepartmentOnly">
+                        <option value="">All branches / sites</option>
+                        @foreach (var branch in Model.Branches)
+                        {
+                            <option value="@branch.Id" data-company-id="@branch.CompanyId" selected="@(Model.BranchFilter == branch.Id)">@branch.SiteName</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    <span class="sr-only">Status</span>
+                    <select name="Status">
+                        <option value="all" selected="@(Model.Status == "all")">All statuses</option>
+                        <option value="active" selected="@(Model.Status == "active")">Active</option>
+                        <option value="inactive" selected="@(Model.Status == "inactive")">Inactive</option>
+                    </select>
+                </label>
+                <button type="submit" class="company-filter-button">Filter</button>
+                <a class="company-clear-filter" asp-page="/Dashboard/Department" asp-route-roleDashboard="@roleDashboard">Clear</a>
+            </form>
+
+            <div class="company-table-wrap">
+                <table class="company-table department-table">
+                    <thead><tr><th>Department</th><th>Company / Site</th><th>Parent</th><th>Department Head</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+                    <tbody>
+                    @if (Model.Departments.Count == 0)
+                    {
+                        <tr><td colspan="6"><div class="company-empty"><span>⌕</span><strong>No departments found</strong><small>Try changing your search or filters.</small></div></td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var department in Model.Departments)
+                        {
+                            var initials = string.Concat(department.DepartmentName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(value => char.ToUpperInvariant(value[0])));
+                            <tr>
+                                <td>
+                                    <div class="company-identity">
+                                        <span class="company-logo initials">@initials</span>
+                                        <div><strong>@department.DepartmentName</strong><small>@department.DepartmentCode</small></div>
+                                    </div>
+                                </td>
+                                <td><strong class="company-cell-primary">@department.Company.CompanyName</strong><small>@(department.Branch?.SiteName ?? "Site not assigned")</small></td>
+                                <td><strong class="company-cell-primary">@(department.ParentDepartment?.DepartmentName ?? "Top level")</strong><small>@(department.ParentDepartment?.DepartmentCode ?? "—")</small></td>
+                                <td><strong class="company-cell-primary">@(department.DepartmentHead?.FullName ?? "Not assigned")</strong><small>@(department.DepartmentHead?.EmployeeNo ?? "—")</small></td>
+                                <td><span class="company-status @(department.IsActive ? "active" : "inactive")"><i></i>@(department.IsActive ? "Active" : "Inactive")</span></td>
+                                <td>
+                                    <details class="company-row-menu">
+                                        <summary aria-label="Actions for @department.DepartmentName">•••</summary>
+                                        <div>
+                                            <a asp-page="/Dashboard/Department" asp-route-roleDashboard="@roleDashboard" asp-route-mode="details" asp-route-id="@department.Id">View details</a>
+                                            @if (Model.CanManage)
+                                            {
+                                                <a asp-page="/Dashboard/Department" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@department.Id">Edit department</a>
+                                                <form method="post" asp-page="/Dashboard/Department" asp-page-handler="ToggleStatus" asp-route-roleDashboard="@roleDashboard">
+                                                    <input type="hidden" name="departmentId" value="@department.Id" />
+                                                    <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(department.RowVersion)" />
+                                                    <button type="submit">@(department.IsActive ? "Deactivate" : "Activate")</button>
+                                                </form>
+                                            }
+                                        </div>
+                                    </details>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (Model.TotalPages > 1)
+            {
+                <footer class="company-pagination">
+                    <span>Page @Model.PageNumber of @Model.TotalPages</span>
+                    <div>
+                        <a class="@(Model.PageNumber == 1 ? "disabled" : string.Empty)" asp-page="/Dashboard/Department" asp-route-roleDashboard="@roleDashboard"
+                           asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-CompanyFilter="@Model.CompanyFilter" asp-route-BranchFilter="@Model.BranchFilter" asp-route-PageNumber="@(Model.PageNumber - 1)">‹</a>
+                        <a class="@(Model.PageNumber == Model.TotalPages ? "disabled" : string.Empty)" asp-page="/Dashboard/Department" asp-route-roleDashboard="@roleDashboard"
+                           asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-CompanyFilter="@Model.CompanyFilter" asp-route-BranchFilter="@Model.BranchFilter" asp-route-PageNumber="@(Model.PageNumber + 1)">›</a>
+                    </div>
+                </footer>
+            }
+        </section>
+
+        @if (Model.SelectedMode is "add" or "edit")
+        {
+            <aside class="content-card company-editor" aria-label="@(Model.SelectedMode == "add" ? "Add department" : "Edit department")">
+                <header>
+                    <div><span>@(Model.SelectedMode == "add" ? "New record" : Model.Input.DepartmentCode)</span><h2>@(Model.SelectedMode == "add" ? "Add department" : "Edit department")</h2></div>
+                    <a asp-page="/Dashboard/Department" asp-route-roleDashboard="@roleDashboard" aria-label="Close department form">×</a>
+                </header>
+                <form method="post" asp-page="/Dashboard/Department" asp-page-handler="Save" asp-route-roleDashboard="@roleDashboard" class="company-form" data-department-form>
+                    <div asp-validation-summary="All" class="company-validation-summary"></div>
+                    <input asp-for="Input.Id" type="hidden" />
+                    <input asp-for="Input.RowVersion" type="hidden" />
+
+                    <div class="company-form-grid">
+                        <label><span>Department Code <b>*</b></span><input asp-for="Input.DepartmentCode" placeholder="e.g. HR" autocomplete="off" /><span class="field-validation-message" asp-validation-for="Input.DepartmentCode"></span></label>
+                        <label><span>Department Name <b>*</b></span><input asp-for="Input.DepartmentName" placeholder="Department name" /><span class="field-validation-message" asp-validation-for="Input.DepartmentName"></span></label>
+                        <label class="span-two"><span>Company <b>*</b></span><select asp-for="Input.CompanyId" data-department-company><option value="0">Select company</option>@foreach (var company in Model.Companies.Where(value => value.IsActive || value.Id == Model.Input.CompanyId)){<option value="@company.Id">@company.CompanyName (@company.CompanyCode)</option>}</select><span class="field-validation-message" asp-validation-for="Input.CompanyId"></span></label>
+                        <label class="span-two"><span>Branch / Site <b>*</b></span><select asp-for="Input.BranchId" data-department-branch><option value="0">Select branch / site</option>@foreach (var branch in Model.Branches.Where(value => value.IsActive || value.Id == Model.Input.BranchId)){<option value="@branch.Id" data-company-id="@branch.CompanyId">@branch.SiteName (@branch.SiteCode)</option>}</select><span class="field-validation-message" asp-validation-for="Input.BranchId"></span></label>
+                        <label class="span-two"><span>Parent Department</span><select asp-for="Input.ParentDepartmentId" data-parent-department><option value="">No parent department</option>@foreach (var department in Model.ParentDepartments){<option value="@department.Id" data-company-id="@department.CompanyId" data-branch-id="@department.BranchId" data-department-id="@department.Id">@department.DepartmentName (@department.DepartmentCode)</option>}</select><span class="field-validation-message" asp-validation-for="Input.ParentDepartmentId"></span></label>
+                        <label class="span-two"><span>Department Head / Manager</span><select asp-for="Input.DepartmentHeadId" data-department-head><option value="">Not assigned</option>@foreach (var employee in Model.DepartmentHeads){<option value="@employee.Id" data-company-id="@employee.CompanyId" data-branch-id="@employee.BranchId">@employee.FullName (@employee.EmployeeNo)</option>}</select><span class="field-validation-message" asp-validation-for="Input.DepartmentHeadId"></span></label>
+                        <label class="span-two"><span>Description</span><textarea asp-for="Input.Description" rows="4" placeholder="Department purpose and responsibilities"></textarea><span class="field-validation-message" asp-validation-for="Input.Description"></span></label>
+                        <label class="span-two"><span>Effective Date <b>*</b></span><input asp-for="Input.EffectiveDate" type="date" /><span class="field-validation-message" asp-validation-for="Input.EffectiveDate"></span></label>
+                    </div>
+
+                    <label class="company-status-toggle">
+                        <input asp-for="Input.IsActive" type="checkbox" />
+                        <span><i></i></span>
+                        <p><strong>Active department</strong><small>Inactive departments remain available in history but should not be used for new assignments.</small></p>
+                    </label>
+
+                    <footer>
+                        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Department" asp-route-roleDashboard="@roleDashboard">Cancel</a>
+                        <button class="dashboard-button company-primary-button" type="submit">@(Model.SelectedMode == "add" ? "Add department" : "Save changes")</button>
+                    </footer>
+                </form>
+            </aside>
+        }
+        else if (Model.SelectedMode == "details" && Model.SelectedDepartment is not null)
+        {
+            var department = Model.SelectedDepartment;
+            var initials = string.Concat(department.DepartmentName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(value => char.ToUpperInvariant(value[0])));
+            <aside class="content-card company-editor company-details" aria-label="Department details">
+                <header>
+                    <div><span>Department details</span><h2>@department.DepartmentName</h2></div>
+                    <a asp-page="/Dashboard/Department" asp-route-roleDashboard="@roleDashboard" aria-label="Close department details">×</a>
+                </header>
+                <div class="company-details-hero">
+                    <span class="company-detail-logo initials">@initials</span>
+                    <div><strong>@department.DepartmentName</strong><small>@department.DepartmentCode</small></div>
+                    <span class="company-status @(department.IsActive ? "active" : "inactive")"><i></i>@(department.IsActive ? "Active" : "Inactive")</span>
+                </div>
+                <dl class="company-details-list">
+                    <div><dt>Company</dt><dd>@department.Company.CompanyName</dd></div>
+                    <div><dt>Branch / Site</dt><dd>@(department.Branch?.SiteName ?? "Not assigned")</dd></div>
+                    <div><dt>Parent Department</dt><dd>@(department.ParentDepartment?.DepartmentName ?? "Top level")</dd></div>
+                    <div><dt>Department Head</dt><dd>@(department.DepartmentHead?.FullName ?? "Not assigned")</dd></div>
+                    <div><dt>Effective Date</dt><dd>@(department.EffectiveDate?.ToString("dd MMM yyyy") ?? "—")</dd></div>
+                    <div><dt>Description</dt><dd>@(department.Description ?? "—")</dd></div>
+                    <div><dt>Created Date</dt><dd>@department.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</dd></div>
+                    <div><dt>Updated Date</dt><dd>@(department.UpdatedAt?.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") ?? "Not updated")</dd></div>
+                </dl>
+                <footer>
+                    <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Department" asp-route-roleDashboard="@roleDashboard">Close</a>
+                    @if (Model.CanManage)
+                    {
+                        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Department" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@department.Id">Edit department</a>
+                    }
+                </footer>
+            </aside>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const filterCompany = document.querySelector('[data-filter-company]');
+            const filterBranch = document.querySelector('[data-filter-branch]');
+            const filterBranchOptions = () => {
+                const companyId = filterCompany?.value;
+                [...(filterBranch?.options ?? [])].forEach((option) => {
+                    if (!option.value) return;
+                    option.hidden = Boolean(companyId) && option.dataset.companyId !== companyId;
+                });
+                if (filterBranch?.selectedOptions[0]?.hidden) filterBranch.value = '';
+            };
+            filterCompany?.addEventListener('change', filterBranchOptions);
+            filterBranchOptions();
+
+            const form = document.querySelector('[data-department-form]');
+            if (!form) return;
+            const company = form.querySelector('[data-department-company]');
+            const branch = form.querySelector('[data-department-branch]');
+            const parent = form.querySelector('[data-parent-department]');
+            const head = form.querySelector('[data-department-head]');
+            const currentDepartmentId = form.querySelector('[name="Input.Id"]')?.value;
+
+            const filterReferences = () => {
+                const companyId = company?.value;
+                [...(branch?.options ?? [])].forEach((option) => {
+                    if (!option.value) return;
+                    option.hidden = option.dataset.companyId !== companyId;
+                    option.disabled = option.hidden;
+                });
+                if (branch?.selectedOptions[0]?.disabled) branch.value = '0';
+
+                const branchId = branch?.value;
+                [...(parent?.options ?? [])].forEach((option) => {
+                    if (!option.value) return;
+                    option.hidden = option.dataset.companyId !== companyId
+                        || option.dataset.branchId !== branchId
+                        || option.dataset.departmentId === currentDepartmentId;
+                    option.disabled = option.hidden;
+                });
+                if (parent?.selectedOptions[0]?.disabled) parent.value = '';
+
+                [...(head?.options ?? [])].forEach((option) => {
+                    if (!option.value) return;
+                    option.hidden = option.dataset.companyId !== companyId || option.dataset.branchId !== branchId;
+                    option.disabled = option.hidden;
+                });
+                if (head?.selectedOptions[0]?.disabled) head.value = '';
+            };
+
+            company?.addEventListener('change', filterReferences);
+            branch?.addEventListener('change', filterReferences);
+            filterReferences();
+        })();
+    </script>
+}

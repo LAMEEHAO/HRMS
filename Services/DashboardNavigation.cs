@@ -225,7 +225,8 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
             [
                 Group("System Setup", "settings",
                     Section("HR Setup"),
-                    Item("Branch / Site", "branch-site", "Own site / View")),
+                    Item("Branch / Site", "branch-site", "Own site / View"),
+                    Item("Department", "department", "Own department / View")),
                 Group("Employee Management", "people",
                     Item("My Profile", "my-profile", "Own"),
                     Section("My Team"),
