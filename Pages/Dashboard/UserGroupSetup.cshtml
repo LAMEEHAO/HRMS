@@ -119,80 +119,64 @@
                 </div>
             </div>
 
-            <div class="company-table-wrap">
-                <table class="company-table ug-table">
-                    <thead>
-                        <tr>
-                            <th>User group</th>
-                            <th>Members</th>
-                            <th>Modules</th>
-                            <th>Status</th>
-                            <th><span class="sr-only">Actions</span></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                    @if (Model.Groups.Count == 0)
+            <div class="ug-group-list">
+                @if (Model.Groups.Count == 0)
+                {
+                    <div class="company-empty">
+                        <span>⌕</span><strong>No user groups found</strong><small>Try changing your search or filter.</small>
+                    </div>
+                }
+                else
+                {
+                    @foreach (var group in Model.Groups)
                     {
-                        <tr>
-                            <td colspan="5">
-                                <div class="company-empty">
-                                    <span>⌕</span><strong>No user groups found</strong><small>Try changing your search or filter.</small>
+                        <article class="ug-group-card @(Model.SelectedId == group.Id ? "selected" : string.Empty)">
+                            <div class="ug-group-card-heading">
+                                <div class="ug-identity">
+                                    <strong>@group.GroupName</strong>
+                                    <div class="ug-identity-badges">
+                                        <code>@group.GroupCode</code>
+                                        @if (group.IsSystem)
+                                        {
+                                            <span class="ms-badge ms-badge-system" title="Built-in group">System</span>
+                                        }
+                                        @if (group.IsCrossCompany)
+                                        {
+                                            <span class="ms-badge ms-badge-type group" title="Applies to both companies">Both companies</span>
+                                        }
+                                    </div>
                                 </div>
-                            </td>
-                        </tr>
+                                <span class="company-status @(group.IsActive ? "active" : "inactive")">
+                                    <i></i>@(group.IsActive ? "Active" : "Inactive")
+                                </span>
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(group.Description))
+                            {
+                                <p class="ug-group-description">@group.Description</p>
+                            }
+
+                            <dl class="ug-group-stats">
+                                <div><dt>Members</dt><dd>@group.AssignedUserCount</dd></div>
+                                <div><dt>Modules</dt><dd>@group.ModuleCount</dd></div>
+                            </dl>
+
+                            <div class="ug-group-card-actions">
+                                @if (Model.CanManageMembers)
+                                {
+                                    <a class="ms-mini-button primary" asp-page="/Dashboard/UserGroupSetup"
+                                       asp-route-roleDashboard="@roleDashboard" asp-route-mode="members" asp-route-selectedId="@group.Id">
+                                        Members (@group.AssignedUserCount)
+                                    </a>
+                                }
+                                <a class="ms-mini-button" asp-page="/Dashboard/UserGroupSetup"
+                                   asp-route-roleDashboard="@roleDashboard" asp-route-selectedId="@group.Id">View</a>
+                                <a class="ms-mini-button" asp-page="/Dashboard/UserGroupSetup"
+                                   asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-selectedId="@group.Id">Edit</a>
+                            </div>
+                        </article>
                     }
-                    else
-                    {
-                        @foreach (var group in Model.Groups)
-                        {
-                            <tr class="@(Model.SelectedId == group.Id ? "ug-row-selected" : string.Empty)">
-                                <td>
-                                    <div class="ug-identity">
-                                        <strong>@group.GroupName</strong>
-                                        <div class="ug-identity-badges">
-                                            <code>@group.GroupCode</code>
-                                            @if (group.IsSystem)
-                                            {
-                                                <span class="ms-badge ms-badge-system" title="Built-in group">System</span>
-                                            }
-                                            @if (group.IsCrossCompany)
-                                            {
-                                                <span class="ms-badge ms-badge-type group" title="Applies to both companies">Both companies</span>
-                                            }
-                                        </div>
-                                        @if (!string.IsNullOrWhiteSpace(group.Description))
-                                        {
-                                            <small>@group.Description</small>
-                                        }
-                                    </div>
-                                </td>
-                                <td><strong class="ug-count">@group.AssignedUserCount</strong></td>
-                                <td><strong class="ug-count">@group.ModuleCount</strong></td>
-                                <td>
-                                    <span class="company-status @(group.IsActive ? "active" : "inactive")">
-                                        <i></i>@(group.IsActive ? "Active" : "Inactive")
-                                    </span>
-                                </td>
-                                <td>
-                                    <div class="ug-row-actions">
-                                        @if (Model.CanManageMembers)
-                                        {
-                                            <a class="ms-mini-button primary" asp-page="/Dashboard/UserGroupSetup"
-                                               asp-route-roleDashboard="@roleDashboard" asp-route-mode="members" asp-route-selectedId="@group.Id">
-                                                Members (@group.AssignedUserCount)
-                                            </a>
-                                        }
-                                        <a class="ms-mini-button" asp-page="/Dashboard/UserGroupSetup"
-                                           asp-route-roleDashboard="@roleDashboard" asp-route-selectedId="@group.Id">View</a>
-                                        <a class="ms-mini-button" asp-page="/Dashboard/UserGroupSetup"
-                                           asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-selectedId="@group.Id">Edit</a>
-                                    </div>
-                                </td>
-                            </tr>
-                        }
-                    }
-                    </tbody>
-                </table>
+                }
             </div>
         </section>
         }
