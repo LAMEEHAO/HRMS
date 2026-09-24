@@ -1,0 +1,147 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.Data.SqlClient;
+
+const string UserSecretsId = "hqhrms-eehao-local";
+
+var projectDirectory = ReadArgument(args, "--project-dir") ?? Directory.GetCurrentDirectory();
+projectDirectory = Path.GetFullPath(projectDirectory);
+
+var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__HRMS")
+    ?? ReadUserSecret(UserSecretsId, "ConnectionStrings:HRMS")
+    ?? throw new InvalidOperationException(
+        "ConnectionStrings:HRMS is not configured. Run the dotnet user-secrets command shown in README.md, "
+        + "or set the ConnectionStrings__HRMS environment variable, and try again.");
+
+var builder = new SqlConnectionStringBuilder(connectionString);
+if (string.IsNullOrWhiteSpace(builder.InitialCatalog))
+    throw new InvalidOperationException("The HRMS connection string must include Database=HRMS (or another database name).");
+
+Console.WriteLine($"Connecting to SQL Server '{builder.DataSource}' and database '{builder.InitialCatalog}'...");
+
+await using var connection = new SqlConnection(builder.ConnectionString);
+await connection.OpenAsync();
+
+await GuardAgainstLegacyStringIdsAsync(connection);
+
+var scripts = new[]
+{
+    "Database/002_BaselineSchema.sql",
+    "Database/BranchSiteSupport.sql",
+    "Database/DepartmentSupport.sql",
+    "Database/PositionSupport.sql",
+    "Database/JobGradeSupport.sql",
+    "Database/ReferenceDataSupport.sql",
+    "Database/003_DevelopmentSeed.sql",
+    "Database/BranchSiteSupport.sql",
+    "Database/DepartmentSupport.sql",
+    "Database/PositionSupport.sql",
+    "Database/JobGradeSupport.sql",
+    "Database/ReferenceDataSupport.sql",
+    "Database/005_ModuleSetup.sql",
+    "Database/006_NavigationPermissions.sql",
+    "Database/007_VerifyItSetup.sql"
+};
+
+foreach (var relativePath in scripts)
+{
+    var fullPath = Path.Combine(projectDirectory, relativePath);
+    if (!File.Exists(fullPath))
+        throw new FileNotFoundException($"Database script not found: {relativePath}", fullPath);
+
+    Console.WriteLine($"Applying {relativePath}");
+    var sql = await File.ReadAllTextAsync(fullPath);
+    var batches = Regex.Split(
+        sql,
+        @"^\s*GO\s*(?:--.*)?$",
+        RegexOptions.Multiline | RegexOptions.IgnoreCase);
+
+    try
+    {
+        foreach (var batch in batches.Where(batch => !string.IsNullOrWhiteSpace(batch)))
+        {
+            await using var command = new SqlCommand(batch, connection) { CommandTimeout = 180 };
+            await command.ExecuteNonQueryAsync();
+        }
+    }
+    catch (SqlException exception)
+    {
+        throw new InvalidOperationException(
+            $"{relativePath} failed with SQL Server error {exception.Number}: {exception.Message}",
+            exception);
+    }
+}
+
+await using var summaryCommand = new SqlCommand(@"
+SELECT
+    (SELECT COUNT(*) FROM dbo.companies) AS company_count,
+    (SELECT COUNT(*) FROM dbo.users) AS user_count,
+    (SELECT COUNT(*) FROM dbo.modules WHERE deleted_at IS NULL) AS module_count,
+    (SELECT COUNT(*) FROM dbo.role_module_permissions) AS permission_count;", connection);
+await using var summary = await summaryCommand.ExecuteReaderAsync();
+await summary.ReadAsync();
+
+Console.WriteLine();
+Console.WriteLine("HQ HRMS database setup completed successfully.");
+Console.WriteLine(
+    $"Verified companies={summary.GetInt32(0)}, users={summary.GetInt32(1)}, "
+    + $"modules={summary.GetInt32(2)}, permissions={summary.GetInt32(3)}.");
+
+return;
+
+static string? ReadArgument(string[] arguments, string name)
+{
+    for (var index = 0; index < arguments.Length - 1; index++)
+    {
+        if (string.Equals(arguments[index], name, StringComparison.OrdinalIgnoreCase))
+            return arguments[index + 1];
+    }
+
+    return null;
+}
+
+static string? ReadUserSecret(string userSecretsId, string key)
+{
+    var candidates = new List<string>();
+    var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+    if (!string.IsNullOrWhiteSpace(appData))
+        candidates.Add(Path.Combine(appData, "Microsoft", "UserSecrets", userSecretsId, "secrets.json"));
+
+    var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    if (!string.IsNullOrWhiteSpace(profile))
+        candidates.Add(Path.Combine(profile, ".microsoft", "usersecrets", userSecretsId, "secrets.json"));
+
+    foreach (var path in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+    {
+        if (!File.Exists(path)) continue;
+
+        using var document = JsonDocument.Parse(File.ReadAllText(path));
+        if (document.RootElement.TryGetProperty(key, out var flatValue))
+            return flatValue.GetString();
+
+        if (document.RootElement.TryGetProperty("ConnectionStrings", out var section)
+            && section.TryGetProperty("HRMS", out var nestedValue))
+            return nestedValue.GetString();
+    }
+
+    return null;
+}
+
+static async Task GuardAgainstLegacyStringIdsAsync(SqlConnection connection)
+{
+    await using var command = new SqlCommand(@"
+IF OBJECT_ID(N'dbo.users', N'U') IS NULL
+    SELECT CAST(NULL AS sysname);
+ELSE
+    SELECT TYPE_NAME(system_type_id)
+    FROM sys.columns
+    WHERE object_id = OBJECT_ID(N'dbo.users') AND name = N'id';", connection);
+
+    var type = (await command.ExecuteScalarAsync()) as string;
+    if (type is not null && !string.Equals(type, "bigint", StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException(
+            "This database still uses legacy text IDs. Back it up, then run "
+            + "Database/001_ConvertStringIdsToBigInt.sql explicitly before running setup again.");
+    }
+}

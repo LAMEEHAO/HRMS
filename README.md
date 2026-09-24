@@ -12,7 +12,24 @@ This is a focused, merge-ready authentication implementation for the existing SQ
 
 The mappings were checked against the connected HRMS database. In particular, `dbo.user_roles.valid_from` and `valid_until` are SQL `date` columns and are mapped as `DateOnly`; `dbo.user_roles` does not have a `deleted_at` column.
 
-## One-command development database
+## Existing Microsoft SQL Server (recommended for this branch)
+
+The setup script now uses the same `ConnectionStrings:HRMS` user secret as the web application. Configure it once from the repository folder, using straight quotation marks and your own SQL Server password:
+
+```bash
+dotnet user-secrets set "ConnectionStrings:HRMS" "Server=YOUR_SERVER,1433;Database=HRMS;User Id=YOUR_USER;Password=YOUR_PASSWORD;Encrypt=True;TrustServerCertificate=True" --project HRMS.Login.csproj
+```
+
+Then install or update the HR and IT Setup database objects and start the website:
+
+```bash
+./scripts/setup-database.sh
+dotnet run
+```
+
+Open `http://localhost:7248/Login`. The installer does not print or commit the connection string. It refuses to automatically convert a remote legacy string-ID database; back up that database and run the supplied conversion explicitly if the guard reports that condition.
+
+## One-command Docker development database
 
 The repository includes the complete bigint SQL Server schema and the same development data used by the current application: two companies, fourteen employees, the five role accounts, role assignments, reference data, and the existing recruitment/onboarding/appraisal examples. Passwords are stored only as ASP.NET Core hashes.
 
@@ -28,7 +45,7 @@ Docker is the simplest setup for a teammate pulling this branch:
 2. Create/start SQL Server and install or upgrade the database:
 
    ```bash
-   ./scripts/setup-database.sh
+   ./scripts/setup-database.sh --docker
    ```
 
    The setup is repeatable. It creates only missing objects/data, upgrades legacy string identifiers when found, validates every relationship, and does not replace a populated database. It uses the `hqhrms-sqlserver` container and port `1434` by default; both can be changed in `.env`.
@@ -51,7 +68,7 @@ The same installer can target an already-running SQL Server container, including
 export MSSQL_SA_PASSWORD='YOUR_LOCAL_PASSWORD'
 export HRMS_SQL_CONTAINER='Test_Server'
 export HRMS_DATABASE='HRMS'
-./scripts/setup-database.sh
+./scripts/setup-database.sh --docker
 ```
 
 The database sources are:

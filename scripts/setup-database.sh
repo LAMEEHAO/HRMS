@@ -11,7 +11,33 @@ if [[ -f .env ]]; then
     set +a
 fi
 
-: "${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD or create .env from .env.example.}"
+# The default mode targets the same existing SQL Server configured for the web
+# application through ASP.NET user secrets (or ConnectionStrings__HRMS). Docker
+# remains available explicitly for teammates who want an isolated local server.
+if [[ "${1:-}" != "--docker" ]]; then
+    if [[ -n "${1:-}" && "${1:-}" != "--existing" ]]; then
+        echo "Usage: ./scripts/setup-database.sh [--existing|--docker]" >&2
+        exit 2
+    fi
+
+    echo "Using the HRMS connection from ASP.NET user secrets or ConnectionStrings__HRMS."
+    dotnet run \
+        --project Tools/DatabaseSetup/Hrms.DatabaseSetup.csproj \
+        -- \
+        --project-dir "$project_dir"
+
+    echo
+    echo "Database setup is complete. Start the website with:"
+    echo "dotnet run"
+    exit 0
+fi
+
+: "${MSSQL_SA_PASSWORD:?Docker mode requires MSSQL_SA_PASSWORD or a .env copied from .env.example.}"
+
+if ! command -v docker >/dev/null 2>&1; then
+    echo "Docker was not found. Install Docker Desktop or run setup without --docker to use your configured SQL Server." >&2
+    exit 1
+fi
 
 sql_container="${HRMS_SQL_CONTAINER:-hqhrms-sqlserver}"
 database_name="${HRMS_DATABASE:-HRMS}"
@@ -75,6 +101,6 @@ run_sql_file Database/007_VerifyItSetup.sql
 
 port="${MSSQL_PORT:-1434}"
 echo
-echo "HQ HRMS database setup is complete."
+echo "HQ HRMS Docker database setup is complete."
 echo "For this terminal, configure the app with:"
 echo "export ConnectionStrings__HRMS='Server=localhost,$port;Database=$database_name;User Id=sa;Password=<the password from .env>;Encrypt=True;TrustServerCertificate=True'"
