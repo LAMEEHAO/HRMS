@@ -1,0 +1,148 @@
+using System.Security.Claims;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+
+namespace HrmsLogin.Pages.Dashboard;
+
+[Authorize(Roles = "SYSTEM_DEVELOPER,SUPER_ADMIN")]
+public sealed class AccessRightSetupModel(
+    IAccessRightSetupService accessRightService,
+    IRoleDashboardCatalog catalog,
+    IRoleDashboardResolver dashboardResolver) : PageModel
+{
+    public RoleDashboardDefinition Definition { get; private set; } = null!;
+
+    public IReadOnlyList<UserGroupListItem> Groups { get; private set; } = [];
+    public AccessRightMatrix? Matrix { get; private set; }
+    public bool CanEdit { get; private set; }
+
+    [BindProperty(SupportsGet = true)]
+    public long? GroupId { get; set; }
+
+    [TempData] public string? SuccessMessage { get; set; }
+    [TempData] public string? ErrorMessage { get; set; }
+
+    // ------------------------------------------------------------------ GET
+
+    public async Task<IActionResult> OnGetAsync(string roleDashboard, CancellationToken cancellationToken)
+    {
+        var gate = ResolveAccess(roleDashboard);
+        if (gate is not null) return gate;
+
+        await LoadAsync(cancellationToken);
+        return Page();
+    }
+
+    // ----------------------------------------------------------------- POST
+
+    /// <summary>
+    /// Checkboxes only post when ticked, so each permission column arrives as a
+    /// list of module ids. Anything absent means "not granted", which is exactly
+    /// how the service interprets a missing row.
+    /// </summary>
+    public async Task<IActionResult> OnPostSaveAsync(
+        string roleDashboard,
+        long groupId,
+        long[]? viewIds,
+        long[]? createIds,
+        long[]? editIds,
+        long[]? deleteIds,
+        long[]? approveIds,
+        long[]? exportIds,
+        long[]? sensitiveIds,
+        long[]? presentIds,
+        CancellationToken cancellationToken)
+    {
+        var gate = ResolveAccess(roleDashboard);
+        if (gate is not null) return gate;
+
+        var view = (viewIds ?? []).ToHashSet();
+        var create = (createIds ?? []).ToHashSet();
+        var edit = (editIds ?? []).ToHashSet();
+        var del = (deleteIds ?? []).ToHashSet();
+        var approve = (approveIds ?? []).ToHashSet();
+        var export = (exportIds ?? []).ToHashSet();
+        var sensitive = (sensitiveIds ?? []).ToHashSet();
+
+        // presentIds lists every module rendered on the page, so modules the user
+        // cleared are still considered (and their rows removed).
+        var present = (presentIds ?? []).ToHashSet();
+        foreach (var id in view.Concat(create).Concat(edit).Concat(del)
+            .Concat(approve).Concat(export).Concat(sensitive))
+        {
+            present.Add(id);
+        }
+
+        var rows = present
+            .Select(id => new AccessRightPostedRow
+            {
+                ModuleId = id,
+                CanView = view.Contains(id),
+                CanCreate = create.Contains(id),
+                CanEdit = edit.Contains(id),
+                CanDelete = del.Contains(id),
+                CanApprove = approve.Contains(id),
+                CanExport = export.Contains(id),
+                CanViewSensitive = sensitive.Contains(id)
+            })
+            .ToList();
+
+        var result = await accessRightService.SaveAsync(
+            groupId, rows, GetUserId(), CanEdit, cancellationToken);
+
+        if (result.Succeeded) SuccessMessage = result.Message;
+        else ErrorMessage = result.Message;
+
+        return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, groupId });
+    }
+
+    public async Task<IActionResult> OnPostCopyFromAsync(
+        string roleDashboard, long groupId, long sourceGroupId, CancellationToken cancellationToken)
+    {
+        var gate = ResolveAccess(roleDashboard);
+        if (gate is not null) return gate;
+
+        var result = await accessRightService.CopyFromAsync(
+            groupId, sourceGroupId, GetUserId(), CanEdit, cancellationToken);
+
+        if (result.Succeeded) SuccessMessage = result.Message;
+        else ErrorMessage = result.Message;
+
+        return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, groupId });
+    }
+
+    // --------------------------------------------------------------- helpers
+
+    private IActionResult? ResolveAccess(string roleDashboard)
+    {
+        var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+        Definition = catalog.FindByRoleCode(roleCode)!;
+        if (Definition is null) return Forbid();
+
+        if (!AccessRightSetupPermissions.CanOpen(roleCode)) return Forbid();
+
+        if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
+        {
+            return LocalRedirect(dashboardResolver.Resolve(roleCode));
+        }
+
+        CanEdit = AccessRightSetupPermissions.CanEdit(roleCode);
+        return null;
+    }
+
+    private async Task LoadAsync(CancellationToken cancellationToken)
+    {
+        Groups = await accessRightService.GetGroupsAsync(cancellationToken);
+
+        if (GroupId is { } id)
+        {
+            Matrix = await accessRightService.GetMatrixAsync(id, cancellationToken);
+            if (Matrix is null) GroupId = null;
+        }
+    }
+
+    private long? GetUserId() =>
+        long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) ? userId : null;
+}

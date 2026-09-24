@@ -1,0 +1,259 @@
+@page "/Dashboard/{roleDashboard}/module/access-right-setup"
+@using HrmsLogin.Services
+@model HrmsLogin.Pages.Dashboard.AccessRightSetupModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Access Right Setup";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "access-right-setup";
+    var roleDashboard = Model.Definition.Slug;
+    var matrix = Model.Matrix;
+    var canEdit = Model.CanEdit;
+}
+
+<div class="dashboard-enter">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
+        <span>›</span><span>System Setup</span><span>›</span><span>IT Setup</span><span>›</span><strong>Access Right Setup</strong>
+    </nav>
+
+    <header class="page-heading company-page-heading ms-page-heading">
+        <div>
+            <span class="page-kicker">IT Setup</span>
+            <h1>Access Right Setup</h1>
+            <p>Decide which modules each user group may see, and what it may do on each one.</p>
+        </div>
+        <span class="access-badge">@(canEdit ? "Full control" : "View only")</span>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
+    {
+        <div class="company-alert success" role="status"><span>✓</span><p>@Model.SuccessMessage</p></div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div>
+    }
+
+    <div class="company-support-note">
+        <span aria-hidden="true">i</span>
+        <p>
+            <strong>A module caps what can be granted</strong>
+            Actions a page does not support are greyed out, and <em>Sensitive</em> is only available on modules
+            flagged sensitive in Module Setup. Ticking any action automatically grants View. The live sidebar
+            does not read this yet.
+        </p>
+    </div>
+
+    <div class="ms-workspace @(matrix is not null ? "ar-matrix-open" : string.Empty)" data-ms-root>
+        <section class="content-card ar-group-card">
+            <header class="company-card-header">
+                <div><span>Step 1</span><h2>Pick a user group</h2></div>
+                <small>@Model.Groups.Count group@(Model.Groups.Count == 1 ? "" : "s")</small>
+            </header>
+
+            <ul class="ar-group-list">
+                @foreach (var group in Model.Groups)
+                {
+                    <li>
+                        <a class="@(Model.GroupId == group.Id ? "selected" : string.Empty)"
+                           asp-page="/Dashboard/AccessRightSetup" asp-route-roleDashboard="@roleDashboard"
+                           asp-route-groupId="@group.Id">
+                            <span class="ar-group-name">@group.GroupName</span>
+                            <code>@group.GroupCode</code>
+                            <small>@group.ModuleCount module@(group.ModuleCount == 1 ? "" : "s") · @group.AssignedUserCount member@(group.AssignedUserCount == 1 ? "" : "s")</small>
+                            @if (!group.IsActive)
+                            {
+                                <span class="ms-badge ms-badge-inactive">Inactive</span>
+                            }
+                        </a>
+                    </li>
+                }
+            </ul>
+        </section>
+
+        @if (matrix is null)
+        {
+            <aside class="content-card ms-editor ms-empty-editor" aria-label="No group selected">
+                <div class="ms-empty-state">
+                    <span aria-hidden="true">🔑</span>
+                    <strong>Select a user group</strong>
+                    <p>Choose a group on the left to edit which modules it can reach.</p>
+                </div>
+            </aside>
+        }
+        else
+        {
+            <section class="content-card ar-matrix-card" aria-label="Access rights">
+                <header class="company-card-header">
+                    <div>
+                        <span>@matrix.GroupCode</span>
+                        <h2>@matrix.GroupName</h2>
+                        <small>
+                            @matrix.ViewableCount of @matrix.Rows.Count modules viewable ·
+                            @matrix.MemberCount member@(matrix.MemberCount == 1 ? "" : "s")
+                        </small>
+                    </div>
+                    <div class="ar-header-badges">
+                        @if (!matrix.IsGroupActive)
+                        {
+                            <span class="ms-badge ms-badge-inactive">Group inactive</span>
+                        }
+                        @if (matrix.IsProtected)
+                        {
+                            <span class="ms-badge ms-badge-system" title="Built-in platform group">Protected</span>
+                        }
+                    </div>
+                </header>
+
+                @if (canEdit && Model.Groups.Count > 1)
+                {
+                    <form method="post" class="ar-copy-form" asp-page="/Dashboard/AccessRightSetup"
+                          asp-page-handler="CopyFrom" asp-route-roleDashboard="@roleDashboard">
+                        <input type="hidden" name="groupId" value="@matrix.GroupId" />
+                        <label>
+                            <span class="sr-only">Copy rights from</span>
+                            <select name="sourceGroupId" required>
+                                <option value="">Copy rights from another group…</option>
+                                @foreach (var group in Model.Groups.Where(g => g.Id != matrix.GroupId))
+                                {
+                                    <option value="@group.Id">@group.GroupName (@group.ModuleCount modules)</option>
+                                }
+                            </select>
+                        </label>
+                        <button type="submit" class="ms-mini-button"
+                                data-ms-confirm="Replace @matrix.GroupName's access rights with the selected group's rights? Current rights for this group will be overwritten.">
+                            Copy
+                        </button>
+                    </form>
+                }
+
+                <form method="post" asp-page="/Dashboard/AccessRightSetup" asp-page-handler="Save"
+                      asp-route-roleDashboard="@roleDashboard" data-ar-form>
+                    <input type="hidden" name="groupId" value="@matrix.GroupId" />
+
+                    @if (canEdit)
+                    {
+                        <div class="ar-bulk-bar">
+                            <button type="button" class="ms-mini-button" data-ar-check-column="view">Grant view to all</button>
+                            <button type="button" class="ms-mini-button" data-ar-clear-all>Clear everything</button>
+                            <span class="ms-field-hint">Unsupported actions stay disabled.</span>
+                            <strong class="ar-live-count" role="status" aria-live="polite">
+                                <span data-ar-view-count>@matrix.Rows.Count(r => r.Flags.CanView)</span>
+                                of @matrix.Rows.Count modules ticked for View
+                            </strong>
+                        </div>
+                    }
+
+                    <div class="ar-table-wrap">
+                        <table class="ar-table">
+                            <thead>
+                                <tr>
+                                    <th class="ar-module-col">Module</th>
+                                    <th>View</th>
+                                    <th>Create</th>
+                                    <th>Edit</th>
+                                    <th>Delete</th>
+                                    <th>Approve</th>
+                                    <th>Export</th>
+                                    <th title="Bank, statutory, identity or salary data">Sensitive</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            @foreach (var row in matrix.Rows)
+                            {
+                                <input type="hidden" name="presentIds" value="@row.ModuleId" />
+                                <tr class="@(row.IsGroup ? "ar-row-group" : string.Empty) @(row.IsModuleActive ? string.Empty : "ar-row-inactive")">
+                                    <td class="ar-module-col">
+                                        <div class="ar-module-cell" style="--ms-depth: @row.Depth;">
+                                            <span class="ar-module-name">@row.ModuleName</span>
+                                            <span class="ms-badge ms-badge-type @(row.IsGroup ? "group" : "page")">@(row.IsGroup ? "Group" : "Page")</span>
+                                            @if (row.IsSensitive)
+                                            {
+                                                <span class="ms-badge ms-badge-sensitive">Sensitive</span>
+                                            }
+                                            @if (!row.IsModuleActive)
+                                            {
+                                                <span class="ms-badge ms-badge-inactive">Inactive</span>
+                                            }
+                                            @if (!string.IsNullOrWhiteSpace(row.RouteSlug))
+                                            {
+                                                <code>@row.RouteSlug</code>
+                                            }
+                                        </div>
+                                    </td>
+
+                                    <td>
+                                        @if (canEdit)
+                                        {
+                                            <input type="checkbox" name="viewIds" value="@row.ModuleId"
+                                                   checked="@row.Flags.CanView" data-ar-col="view" data-ar-row="@row.ModuleId" />
+                                        }
+                                        else
+                                        {
+                                            <span class="ar-static">@(row.Flags.CanView ? "✓" : "—")</span>
+                                        }
+                                    </td>
+
+                                    @{
+                                        var actionColumns = new (string Name, bool Supported, bool Checked)[]
+                                        {
+                                            ("createIds", row.SupportsCreate, row.Flags.CanCreate),
+                                            ("editIds", row.SupportsEdit, row.Flags.CanEdit),
+                                            ("deleteIds", row.SupportsDelete, row.Flags.CanDelete),
+                                            ("approveIds", row.SupportsApprove, row.Flags.CanApprove),
+                                            ("exportIds", row.SupportsExport, row.Flags.CanExport),
+                                            ("sensitiveIds", row.IsSensitive, row.Flags.CanViewSensitive)
+                                        };
+                                    }
+                                    @foreach (var col in actionColumns)
+                                    {
+                                        <td>
+                                            @if (!col.Supported)
+                                            {
+                                                <span class="ar-unsupported" title="This module does not support that action">—</span>
+                                            }
+                                            else if (canEdit)
+                                            {
+                                                <input type="checkbox" name="@col.Name" value="@row.ModuleId"
+                                                       checked="@col.Checked" data-ar-action data-ar-row="@row.ModuleId" />
+                                            }
+                                            else
+                                            {
+                                                <span class="ar-static">@(col.Checked ? "✓" : "—")</span>
+                                            }
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    @if (canEdit)
+                    {
+                        <footer class="ar-save-bar">
+                            <p class="ms-field-hint">
+                                Clearing <strong>View</strong> on a module removes its permission row entirely.
+                                Nothing is saved until you press Save, and the banner afterwards reports
+                                exactly how many rows changed.
+                            </p>
+                            <p class="ar-empty-warning" data-ar-empty-warning hidden>
+                                <span aria-hidden="true">!</span>
+                                No module is ticked for View. Saving now leaves this group with an empty
+                                sidebar &mdash; only the Dashboard link will remain.
+                            </p>
+                            <div>
+                                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/AccessRightSetup"
+                                   asp-route-roleDashboard="@roleDashboard" asp-route-groupId="@matrix.GroupId">Reset</a>
+                                <button type="submit" class="dashboard-button company-primary-button">Save access rights</button>
+                            </div>
+                        </footer>
+                    }
+                </form>
+            </section>
+        }
+    </div>
+</div>
+
+<script src="~/js/module-setup.js" asp-append-version="true"></script>

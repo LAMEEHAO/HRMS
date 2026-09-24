@@ -13,6 +13,7 @@ public sealed class Role
     public DateTimeOffset? UpdatedAt { get; set; }
     public long? CreatedBy { get; set; }
     public long? UpdatedBy { get; set; }
+    public byte[] RowVersion { get; set; } = [];
     public DateTimeOffset? DeletedAt { get; set; }
 
     public ICollection<UserRole> UserRoles { get; set; } = [];

@@ -65,6 +65,9 @@ The database sources are:
 - `Database/PositionSupport.sql` — repeatable extension of the existing `dbo.positions` table for the Position master page.
 - `Database/JobGradeSupport.sql` — repeatable extension and safe hierarchy alignment for the Job Grade master page.
 - `Database/ReferenceDataSupport.sql` — repeatable extension and uniqueness enforcement for the generic HR Reference Data master.
+- `Database/005_ModuleSetup.sql` — repeatable IT Setup module tree, action capabilities, and audit metadata.
+- `Database/006_NavigationPermissions.sql` — repeatable role/module grants used by the shared sidebar and direct-page authorization.
+- `Database/007_VerifyItSetup.sql` — read-only integrity checks for the IT Setup and navigation permission schema.
 
 ## Demonstration logins
 
@@ -143,6 +146,14 @@ The shared dashboard layout provides the collapsible/mobile sidebar, module sear
 ## Global colour themes
 
 The System Developer dashboard includes a protected theme picker in the header with Blue, Green, Brown and Black presets plus a coordinated custom-colour palette and native colour picker. Blue is the original fallback default and the four presets keep their original colour values. A selection, including the custom accent when used, is saved as the global `ui.theme` value in the existing `dbo.system_settings` table and is applied to all role dashboards and anonymous authentication pages. The picker and its POST endpoint are restricted to the `SYSTEM_DEVELOPER` role.
+
+## IT Setup and database-driven access
+
+The merged IT Setup provides Module Setup, User Group Setup, Access Right Setup, and User Access Group Setup. The earlier Menu Setup concept is intentionally consolidated into Module Setup, which owns the module hierarchy, page route, ordering, status, supported actions, and sensitivity metadata.
+
+`Navigation:DatabaseDriven` is enabled by default. The shared sidebar and protected HR/IT pages resolve visibility from `dbo.modules` and `dbo.role_module_permissions`; changing a group's access therefore affects the wider system, not only the Access Right screen. Existing role checks remain as an additional business-level gate, and System Developer retains the configured technical-support bypass.
+
+Run `./scripts/setup-database.sh` after pulling this branch. It installs the IT Setup schema and seed permissions after the shared HRMS seed, then validates both the core database and the IT navigation relationships. Database credentials are never committed: configure them through `.env`, an environment variable, or ASP.NET Core user secrets.
 
 ## Company master
 

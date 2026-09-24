@@ -1,0 +1,134 @@
+namespace HrmsLogin.Services;
+
+/// <summary>Constants shared across the Module Setup feature.</summary>
+public static class ModuleSetupConstants
+{
+    public const string TypeGroup = "GROUP";
+    public const string TypePage = "PAGE";
+    public const int MaxDepth = 4;
+
+    public static readonly string[] IconKeys =
+        ["settings", "people", "briefcase", "target", "calendar", "wallet", "learning"];
+}
+
+/// <summary>A single node in the module tree, with computed display state.</summary>
+public sealed class ModuleTreeNode
+{
+    public long Id { get; init; }
+    public string ModuleCode { get; init; } = string.Empty;
+    public string ModuleName { get; init; } = string.Empty;
+    public long? ParentModuleId { get; init; }
+    public string ModuleType { get; init; } = ModuleSetupConstants.TypePage;
+    public string? RouteSlug { get; init; }
+    public string? IconKey { get; init; }
+    public int SortOrder { get; init; }
+    public bool IsActive { get; init; }
+    public bool IsSensitive { get; init; }
+    public bool IsSystem { get; init; }
+    public int Depth { get; init; }
+
+    /// <summary>True when this node or any ancestor is inactive (computed, not stored).</summary>
+    public bool EffectivelyHidden { get; set; }
+
+    public List<ModuleTreeNode> Children { get; } = [];
+}
+
+/// <summary>Full detail for the right-hand form, including read-only info.</summary>
+public sealed class ModuleDetail
+{
+    public long Id { get; init; }
+    public string ModuleCode { get; init; } = string.Empty;
+    public string ModuleName { get; init; } = string.Empty;
+    public long? ParentModuleId { get; init; }
+    public string ModuleType { get; init; } = ModuleSetupConstants.TypePage;
+    public string? RouteSlug { get; init; }
+    public string? IconKey { get; init; }
+    public string? Description { get; init; }
+    public int SortOrder { get; init; }
+    public bool IsActive { get; init; }
+    public bool IsSensitive { get; init; }
+    public bool IsSystem { get; init; }
+    public bool SupportsCreate { get; init; }
+    public bool SupportsEdit { get; init; }
+    public bool SupportsDelete { get; init; }
+    public bool SupportsApprove { get; init; }
+    public bool SupportsExport { get; init; }
+    public bool IsTopLevel { get; init; }
+    public bool HasChildren { get; init; }
+    public int UsedByRoleCount { get; init; }
+    public int ReferencingPermissionCount { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset? UpdatedAt { get; init; }
+    public string RowVersion { get; init; } = string.Empty;
+}
+
+/// <summary>Candidate parent for the parent dropdown.</summary>
+public sealed record ModuleParentOption(long Id, string Label, int Depth);
+
+/// <summary>Input for create / update. The service enforces which fields a role may change.</summary>
+public sealed class ModuleSaveInput
+{
+    public long? Id { get; set; }
+    public string ModuleName { get; set; } = string.Empty;
+    public string ModuleCode { get; set; } = string.Empty;
+    public string ModuleType { get; set; } = ModuleSetupConstants.TypePage;
+    public long? ParentModuleId { get; set; }
+    public string? RouteSlug { get; set; }
+    public string? IconKey { get; set; }
+    public string? Description { get; set; }
+    public bool IsActive { get; set; } = true;
+    public bool IsSensitive { get; set; }
+    public bool SupportsCreate { get; set; }
+    public bool SupportsEdit { get; set; }
+    public bool SupportsDelete { get; set; }
+    public bool SupportsApprove { get; set; }
+    public bool SupportsExport { get; set; }
+    public string? RowVersion { get; set; }
+}
+
+/// <summary>Result object returned by the service instead of throwing for business-rule failures.</summary>
+public sealed class ModuleOperationResult
+{
+    public bool Succeeded { get; private init; }
+    public long? ModuleId { get; private init; }
+    public string? Message { get; private init; }
+    public bool IsConcurrencyConflict { get; private init; }
+    public IReadOnlyDictionary<string, string> FieldErrors { get; private init; } =
+        new Dictionary<string, string>();
+
+    public static ModuleOperationResult Ok(long moduleId, string message) =>
+        new() { Succeeded = true, ModuleId = moduleId, Message = message };
+
+    public static ModuleOperationResult Fail(string message) =>
+        new() { Succeeded = false, Message = message };
+
+    public static ModuleOperationResult FieldFail(string field, string message) =>
+        new()
+        {
+            Succeeded = false,
+            Message = message,
+            FieldErrors = new Dictionary<string, string> { [field] = message }
+        };
+
+    public static ModuleOperationResult FieldFail(IReadOnlyDictionary<string, string> errors) =>
+        new()
+        {
+            Succeeded = false,
+            Message = "Please correct the highlighted fields.",
+            FieldErrors = errors
+        };
+
+    public static ModuleOperationResult Conflict() =>
+        new()
+        {
+            Succeeded = false,
+            IsConcurrencyConflict = true,
+            Message = "Someone else changed this module. Reload the page and try again."
+        };
+}
+
+public enum ModuleMoveDirection
+{
+    Up,
+    Down
+}

@@ -1,0 +1,265 @@
+// Module Setup page: tree filtering, expand/collapse, add-page shortcut,
+// type-driven field visibility, icon preview, and confirmation prompts.
+// Progressive enhancement only. All rules are enforced again on the server.
+(function () {
+    "use strict";
+
+    var root = document.querySelector("[data-ms-root]");
+    if (!root) return;
+
+    // ---- Expand / collapse -------------------------------------------------
+    function setCollapsed(item, collapsed) {
+        var children = item.querySelector(":scope > .ms-tree-children");
+        if (!children) return;
+        children.hidden = collapsed;
+        item.setAttribute("aria-expanded", collapsed ? "false" : "true");
+        var toggle = item.querySelector(":scope > .ms-tree-row [data-ms-toggle]");
+        if (toggle) toggle.classList.toggle("collapsed", collapsed);
+    }
+
+    root.addEventListener("click", function (event) {
+        var toggle = event.target.closest("[data-ms-toggle]");
+        if (toggle) {
+            event.preventDefault();
+            var item = toggle.closest(".ms-tree-item");
+            var children = item.querySelector(":scope > .ms-tree-children");
+            setCollapsed(item, children ? !children.hidden : false);
+        }
+    });
+
+    var expandAll = root.querySelector("[data-ms-expand-all]");
+    var collapseAll = root.querySelector("[data-ms-collapse-all]");
+    if (expandAll) {
+        expandAll.addEventListener("click", function () {
+            root.querySelectorAll(".ms-tree-item").forEach(function (i) { setCollapsed(i, false); });
+        });
+    }
+    if (collapseAll) {
+        collapseAll.addEventListener("click", function () {
+            // Collapse every group, including the top-level ones.
+            root.querySelectorAll(".ms-tree-item").forEach(function (i) { setCollapsed(i, true); });
+        });
+    }
+
+    // ---- Search / filter ---------------------------------------------------
+    var filterInput = root.querySelector("[data-ms-filter]");
+    var noMatches = root.querySelector("[data-ms-no-matches]");
+    if (filterInput) {
+        filterInput.addEventListener("input", function () {
+            var term = filterInput.value.trim().toLowerCase();
+            var rows = root.querySelectorAll(".ms-tree-row");
+            var anyVisible = false;
+
+            if (term === "") {
+                root.querySelectorAll(".ms-tree-item").forEach(function (i) {
+                    i.hidden = false;
+                    setCollapsed(i, false);
+                });
+                if (noMatches) noMatches.hidden = true;
+                return;
+            }
+
+            // Hide everything first.
+            root.querySelectorAll(".ms-tree-item").forEach(function (i) { i.hidden = true; });
+
+            rows.forEach(function (row) {
+                var hay = row.getAttribute("data-ms-search") || "";
+                if (hay.indexOf(term) === -1) return;
+                anyVisible = true;
+                // Reveal this node and all ancestors, expanding them.
+                var item = row.closest(".ms-tree-item");
+                while (item) {
+                    item.hidden = false;
+                    var children = item.querySelector(":scope > .ms-tree-children");
+                    if (children) { children.hidden = false; item.setAttribute("aria-expanded", "true"); }
+                    item = item.parentElement ? item.parentElement.closest(".ms-tree-item") : null;
+                }
+            });
+
+            if (noMatches) noMatches.hidden = anyVisible;
+        });
+    }
+
+    // ---- Keyboard: arrow keys move between rows, Enter selects -------------
+    root.addEventListener("keydown", function (event) {
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        var links = Array.prototype.slice.call(root.querySelectorAll(".ms-tree-item:not([hidden]) > .ms-tree-row .ms-tree-link"));
+        var index = links.indexOf(document.activeElement);
+        if (index === -1) return;
+        event.preventDefault();
+        var next = event.key === "ArrowDown" ? index + 1 : index - 1;
+        if (next >= 0 && next < links.length) links[next].focus();
+    });
+
+    // ---- Reveal the currently selected node (expand ancestors, scroll to it) ----
+    (function revealSelected() {
+        var sel = root.querySelector(".ms-tree-row.selected");
+        if (!sel) return;
+        var item = sel.closest(".ms-tree-item");
+        var ancestor = item ? item.parentElement.closest(".ms-tree-item") : null;
+        while (ancestor) {
+            setCollapsed(ancestor, false);
+            ancestor = ancestor.parentElement ? ancestor.parentElement.closest(".ms-tree-item") : null;
+        }
+        // Briefly highlight so a freshly added/selected node is obvious.
+        sel.classList.add("just-selected");
+        try { sel.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { /* ignore */ }
+        setTimeout(function () { sel.classList.remove("just-selected"); }, 2200);
+    })();
+
+    // ---- Form: type-driven field visibility + icon preview -----------------
+    var form = root.querySelector("[data-ms-form]");
+    if (form) {
+        var typeSelect = form.querySelector("[data-ms-type]");
+        var slugField = form.querySelector("[data-ms-slug-field]");
+        var iconField = form.querySelector("[data-ms-icon-field]");
+        var parentSelect = form.querySelector("[name='Input.ParentModuleId']");
+        var iconSelect = form.querySelector("[data-ms-icon-select]");
+        var iconPreview = form.querySelector("[data-ms-icon-preview]");
+
+        function refreshVisibility() {
+            var isGroup = typeSelect ? typeSelect.value === "GROUP" : false;
+            var isTopLevel = parentSelect ? !parentSelect.value : true;
+            if (slugField) slugField.hidden = isGroup;
+            if (iconField) iconField.hidden = !(isGroup && isTopLevel);
+        }
+
+        if (typeSelect) typeSelect.addEventListener("change", refreshVisibility);
+        if (parentSelect) parentSelect.addEventListener("change", refreshVisibility);
+
+        if (iconSelect && iconPreview) {
+            iconSelect.addEventListener("change", function () {
+                // Preview text label; the SVG is rendered server-side on reload.
+                iconPreview.textContent = iconSelect.value || "";
+            });
+        }
+
+        refreshVisibility();
+    }
+
+    // ---- User group member picker: select-all per position + live count ----
+    var pickerForm = root.querySelector("[data-ug-picker-form]");
+    if (pickerForm) {
+        var countEl = pickerForm.querySelector("[data-ug-count]");
+
+        function refreshCount() {
+            if (!countEl) return;
+            countEl.textContent = pickerForm.querySelectorAll("input[name='userIds']:checked").length;
+        }
+
+        // Keeps each position's header checkbox in sync: ticked when every
+        // selectable person is chosen, indeterminate when only some are.
+        function refreshPositionState(positionId) {
+            var header = pickerForm.querySelector("[data-ug-select-all='" + positionId + "']");
+            if (!header || header.disabled) return;
+            var boxes = pickerForm.querySelectorAll("input[data-ug-position='" + positionId + "']");
+            if (boxes.length === 0) return;
+            var checked = 0;
+            boxes.forEach(function (b) { if (b.checked) checked++; });
+            header.checked = checked === boxes.length;
+            header.indeterminate = checked > 0 && checked < boxes.length;
+        }
+
+        function refreshAllPositions() {
+            pickerForm.querySelectorAll("[data-ug-select-all]").forEach(function (header) {
+                refreshPositionState(header.getAttribute("data-ug-select-all"));
+            });
+        }
+
+        // The header checkbox lives inside <summary>, so stop its click from
+        // opening/closing the position section.
+        pickerForm.querySelectorAll("[data-ug-select-all]").forEach(function (header) {
+            header.addEventListener("click", function (event) { event.stopPropagation(); });
+        });
+
+        pickerForm.addEventListener("change", function (event) {
+            var selectAll = event.target.closest("[data-ug-select-all]");
+            if (selectAll) {
+                var positionId = selectAll.getAttribute("data-ug-select-all");
+                pickerForm
+                    .querySelectorAll("input[data-ug-position='" + positionId + "']")
+                    .forEach(function (box) { box.checked = selectAll.checked; });
+                selectAll.indeterminate = false;
+            } else if (event.target.hasAttribute("data-ug-position")) {
+                refreshPositionState(event.target.getAttribute("data-ug-position"));
+            }
+            refreshCount();
+        });
+
+        refreshAllPositions();
+        refreshCount();
+    }
+
+    // ---- Access right matrix: view-implied rule + bulk helpers -------------
+    var arForm = root.querySelector("[data-ar-form]");
+    if (arForm) {
+        function rowBoxes(moduleId) {
+            return arForm.querySelectorAll("[data-ar-row='" + moduleId + "']");
+        }
+        function viewBox(moduleId) {
+            return arForm.querySelector("[data-ar-col='view'][data-ar-row='" + moduleId + "']");
+        }
+
+        // Live feedback: without it there is no way to tell whether a bulk action
+        // or an individual untick actually registered before pressing Save.
+        var viewCountEl = arForm.querySelector("[data-ar-view-count]");
+        var emptyWarning = arForm.querySelector("[data-ar-empty-warning]");
+
+        function refreshViewCount() {
+            var checked = arForm.querySelectorAll("[data-ar-col='view']:checked").length;
+            if (viewCountEl) viewCountEl.textContent = checked;
+            if (emptyWarning) emptyWarning.hidden = checked !== 0;
+        }
+
+        arForm.addEventListener("change", function (event) {
+            var box = event.target;
+            if (box.type !== "checkbox") return;
+            var moduleId = box.getAttribute("data-ar-row");
+            if (!moduleId) return;
+
+            // Any action implies view; clearing view clears the whole row.
+            if (box.hasAttribute("data-ar-action") && box.checked) {
+                var v = viewBox(moduleId);
+                if (v) v.checked = true;
+            } else if (box.getAttribute("data-ar-col") === "view" && !box.checked) {
+                rowBoxes(moduleId).forEach(function (b) {
+                    if (b.hasAttribute("data-ar-action")) b.checked = false;
+                });
+            }
+
+            refreshViewCount();
+        });
+
+        var grantView = arForm.querySelector("[data-ar-check-column='view']");
+        if (grantView) {
+            grantView.addEventListener("click", function () {
+                arForm.querySelectorAll("[data-ar-col='view']").forEach(function (b) {
+                    if (!b.disabled) b.checked = true;
+                });
+                refreshViewCount();
+            });
+        }
+
+        var clearAll = arForm.querySelector("[data-ar-clear-all]");
+        if (clearAll) {
+            clearAll.addEventListener("click", function () {
+                arForm.querySelectorAll("input[type='checkbox']").forEach(function (b) {
+                    if (!b.disabled) b.checked = false;
+                });
+                refreshViewCount();
+            });
+        }
+
+        refreshViewCount();
+    }
+
+    // ---- Confirmation prompts ---------------------------------------------
+    document.addEventListener("submit", function (event) {
+        var button = event.submitter;
+        if (!button) return;
+        var message = button.getAttribute("data-ms-confirm");
+        if (message && !window.confirm(message)) {
+            event.preventDefault();
+        }
+    });
+})();

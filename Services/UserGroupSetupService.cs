@@ -1,0 +1,774 @@
+using System.Text.RegularExpressions;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Services;
+
+public interface IUserGroupSetupService
+{
+    Task<IReadOnlyList<UserGroupListItem>> GetListAsync(
+        string? search, string? status, CancellationToken cancellationToken = default);
+
+    Task<UserGroupDetail?> GetAsync(long id, CancellationToken cancellationToken = default);
+
+    Task<UserGroupOperationResult> CreateAsync(
+        UserGroupSaveInput input, long? userId, bool canEditStructure, CancellationToken cancellationToken = default);
+
+    Task<UserGroupOperationResult> UpdateAsync(
+        UserGroupSaveInput input, long? userId, bool canEditStructure, CancellationToken cancellationToken = default);
+
+    Task<UserGroupOperationResult> SetActiveAsync(
+        long id, bool isActive, string? rowVersion, long? userId, CancellationToken cancellationToken = default);
+
+    Task<UserGroupOperationResult> DeleteAsync(
+        long id, string? rowVersion, long? userId, bool canEditStructure, CancellationToken cancellationToken = default);
+
+    // ---- members ----
+
+    Task<IReadOnlyList<GroupMember>> GetMembersAsync(
+        long groupId, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<PositionCandidateGroup>> GetCandidatesByPositionAsync(
+        long groupId, string? search, long? positionId, CancellationToken cancellationToken = default);
+
+    Task<MemberAssignResult> AddMembersAsync(
+        long groupId, IReadOnlyList<long> userIds, MemberAssignMode mode,
+        long? actingUserId, bool canManage, CancellationToken cancellationToken = default);
+
+    Task<UserGroupOperationResult> RemoveMemberAsync(
+        long groupId, long userId, long? actingUserId, bool canManage, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// A "user group" is a permission bundle stored in dbo.roles. Access Right Setup
+/// will map these groups to modules, and User Access Group Setup will assign users
+/// to them. All business rules live here; page models stay thin.
+/// </summary>
+public sealed partial class UserGroupSetupService(HrmsDbContext db, IHrmsAuditWriter audit) : IUserGroupSetupService
+{
+    private const string EntityType = "UserGroup";
+
+    [GeneratedRegex("^[A-Z][A-Z0-9_]{2,99}$")]
+    private static partial Regex CodeRegex();
+
+    // Runs the given work inside a transaction, compatible with the connection's
+    // retrying execution strategy (EnableRetryOnFailure). Calling
+    // BeginTransactionAsync directly is not allowed when a retry strategy is set.
+    private async Task<UserGroupOperationResult> ExecuteInTransactionAsync(
+        Func<CancellationToken, Task<UserGroupOperationResult>> work, CancellationToken cancellationToken)
+    {
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async ct =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var result = await work(ct);
+            if (result.Succeeded) await tx.CommitAsync(ct);
+            else await tx.RollbackAsync(ct);
+            return result;
+        }, cancellationToken);
+    }
+
+    // ---------------------------------------------------------------- reads
+
+    public async Task<IReadOnlyList<UserGroupListItem>> GetListAsync(
+        string? search, string? status, CancellationToken cancellationToken = default)
+    {
+        var query = db.Roles.AsNoTracking().Where(r => r.DeletedAt == null);
+
+        var term = search?.Trim();
+        if (!string.IsNullOrWhiteSpace(term))
+        {
+            var pattern = $"%{term}%";
+            query = query.Where(r =>
+                EF.Functions.Like(r.RoleCode, pattern)
+                || EF.Functions.Like(r.RoleName, pattern)
+                || (r.Description != null && EF.Functions.Like(r.Description, pattern)));
+        }
+
+        if (string.Equals(status, "active", StringComparison.OrdinalIgnoreCase))
+            query = query.Where(r => r.IsActive);
+        else if (string.Equals(status, "inactive", StringComparison.OrdinalIgnoreCase))
+            query = query.Where(r => !r.IsActive);
+
+        return await query
+            .OrderBy(r => r.RoleName)
+            .Select(r => new UserGroupListItem
+            {
+                Id = r.Id,
+                GroupCode = r.RoleCode,
+                GroupName = r.RoleName,
+                Description = r.Description,
+                IsSystem = r.IsSystemRole,
+                IsCrossCompany = r.IsCrossCompany,
+                IsActive = r.IsActive,
+                AssignedUserCount = db.UserRoles.Count(ur => ur.RoleId == r.Id),
+                ModuleCount = db.RoleModulePermissions.Count(p => p.RoleId == r.Id && p.CanView),
+                CreatedAt = r.CreatedAt,
+                UpdatedAt = r.UpdatedAt,
+                RowVersion = Convert.ToBase64String(r.RowVersion)
+            })
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<UserGroupDetail?> GetAsync(long id, CancellationToken cancellationToken = default)
+    {
+        var role = await db.Roles.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == id && r.DeletedAt == null, cancellationToken);
+        if (role is null) return null;
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var assigned = await db.UserRoles.CountAsync(ur => ur.RoleId == id, cancellationToken);
+        var activeAssigned = await db.UserRoles.CountAsync(
+            ur => ur.RoleId == id
+                && (ur.ValidUntil == null || ur.ValidUntil >= today),
+            cancellationToken);
+        var moduleCount = await db.RoleModulePermissions
+            .CountAsync(p => p.RoleId == id && p.CanView, cancellationToken);
+        var permissionRows = await db.RoleModulePermissions
+            .CountAsync(p => p.RoleId == id, cancellationToken);
+
+        var sampleMembers = await db.UserRoles.AsNoTracking()
+            .Where(ur => ur.RoleId == id)
+            .OrderBy(ur => ur.Id)
+            .Take(5)
+            .Join(db.Users.AsNoTracking(), ur => ur.UserId, u => u.Id, (ur, u) => u.Email)
+            .ToListAsync(cancellationToken);
+
+        return new UserGroupDetail
+        {
+            Id = role.Id,
+            GroupCode = role.RoleCode,
+            GroupName = role.RoleName,
+            Description = role.Description,
+            IsSystem = role.IsSystemRole,
+            IsCrossCompany = role.IsCrossCompany,
+            IsActive = role.IsActive,
+            AssignedUserCount = assigned,
+            ActiveAssignedUserCount = activeAssigned,
+            ModuleCount = moduleCount,
+            PermissionRowCount = permissionRows,
+            CreatedAt = role.CreatedAt,
+            UpdatedAt = role.UpdatedAt,
+            RowVersion = Convert.ToBase64String(role.RowVersion),
+            SampleMembers = sampleMembers
+        };
+    }
+
+    // -------------------------------------------------------------- mutations
+
+    public async Task<UserGroupOperationResult> CreateAsync(
+        UserGroupSaveInput input, long? userId, bool canEditStructure, CancellationToken cancellationToken = default)
+    {
+        if (!canEditStructure)
+            return UserGroupOperationResult.Fail("You do not have permission to create user groups.");
+
+        Normalize(input);
+        var errors = await ValidateAsync(input, isNew: true, cancellationToken);
+        if (errors.Count > 0) return UserGroupOperationResult.FieldFail(errors);
+
+        return await ExecuteInTransactionAsync(async ct =>
+        {
+            // Id is left unset: dbo.roles has a DB default
+            // (DF_roles_id = NEXT VALUE FOR seq_roles) and EF maps it as
+            // store-generated, so the database assigns it and EF reads it back.
+            var role = new Role
+            {
+                RoleCode = input.GroupCode,
+                RoleName = input.GroupName,
+                Description = input.Description,
+                IsSystemRole = false,
+                IsCrossCompany = input.IsCrossCompany,
+                IsActive = input.IsActive,
+                CreatedAt = DateTimeOffset.UtcNow,
+                CreatedBy = userId
+            };
+            db.Roles.Add(role);
+
+            try
+            {
+                // Save first so the database assigns role.Id.
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+            {
+                db.ChangeTracker.Clear();
+                return UserGroupOperationResult.FieldFail(
+                    nameof(input.GroupCode), "This code is already in use.");
+            }
+
+            audit.Record(EntityType, AuditAction.Create, role.Id,
+                $"Created user group '{role.RoleName}' ({role.RoleCode}).",
+                new
+                {
+                    after = new
+                    {
+                        role.RoleCode,
+                        role.RoleName,
+                        role.Description,
+                        role.IsCrossCompany,
+                        role.IsActive
+                    }
+                });
+            await db.SaveChangesAsync(ct);
+
+            return UserGroupOperationResult.Ok(role.Id, $"{role.RoleName} was created.");
+        }, cancellationToken);
+    }
+
+    public async Task<UserGroupOperationResult> UpdateAsync(
+        UserGroupSaveInput input, long? userId, bool canEditStructure, CancellationToken cancellationToken = default)
+    {
+        if (input.Id is not { } id)
+            return UserGroupOperationResult.Fail("The user group to update was not specified.");
+
+        var role = await db.Roles.FirstOrDefaultAsync(r => r.Id == id && r.DeletedAt == null, cancellationToken);
+        if (role is null) return UserGroupOperationResult.Fail("This user group no longer exists.");
+
+        if (!SetOriginalRowVersion(role, input.RowVersion, out var rowVersionError))
+            return rowVersionError!;
+
+        Normalize(input);
+
+        // Name, description and active status are editable by both roles.
+        // Code never changes after creation. The cross-company flag is structural.
+        var errors = new Dictionary<string, string>();
+        if (string.IsNullOrWhiteSpace(input.GroupName) || input.GroupName.Length > UserGroupSetupConstants.NameMaxLength)
+            errors[nameof(input.GroupName)] = $"Name is required and must be {UserGroupSetupConstants.NameMaxLength} characters or fewer.";
+        if (input.Description is { Length: > UserGroupSetupConstants.DescriptionMaxLength })
+            errors[nameof(input.Description)] = $"Description must be {UserGroupSetupConstants.DescriptionMaxLength} characters or fewer.";
+        if (errors.Count > 0) return UserGroupOperationResult.FieldFail(errors);
+
+        var before = Snapshot(role);
+
+        role.RoleName = input.GroupName;
+        role.Description = input.Description;
+        role.IsActive = input.IsActive;
+        if (canEditStructure)
+        {
+            role.IsCrossCompany = input.IsCrossCompany;
+        }
+        role.UpdatedAt = DateTimeOffset.UtcNow;
+        role.UpdatedBy = userId;
+
+        audit.Record(EntityType, AuditAction.Update, role.Id,
+            $"Updated user group '{role.RoleName}' ({role.RoleCode}).",
+            new { before, after = Snapshot(role) });
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return UserGroupOperationResult.Conflict();
+        }
+
+        return UserGroupOperationResult.Ok(role.Id, $"{role.RoleName} was saved.");
+    }
+
+    public async Task<UserGroupOperationResult> SetActiveAsync(
+        long id, bool isActive, string? rowVersion, long? userId, CancellationToken cancellationToken = default)
+    {
+        var role = await db.Roles.FirstOrDefaultAsync(r => r.Id == id && r.DeletedAt == null, cancellationToken);
+        if (role is null) return UserGroupOperationResult.Fail("This user group no longer exists.");
+
+        if (!SetOriginalRowVersion(role, rowVersion, out var rowVersionError))
+            return rowVersionError!;
+
+        if (role.IsActive == isActive)
+            return UserGroupOperationResult.Ok(role.Id, "No change.");
+
+        role.IsActive = isActive;
+        role.UpdatedAt = DateTimeOffset.UtcNow;
+        role.UpdatedBy = userId;
+
+        audit.Record(EntityType, AuditAction.Update, role.Id,
+            $"{(isActive ? "Activated" : "Deactivated")} user group '{role.RoleName}' ({role.RoleCode}).",
+            new { groupId = role.Id, isActive });
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return UserGroupOperationResult.Conflict();
+        }
+
+        return UserGroupOperationResult.Ok(
+            role.Id, $"{role.RoleName} is now {(isActive ? "active" : "inactive")}.");
+    }
+
+    public async Task<UserGroupOperationResult> DeleteAsync(
+        long id, string? rowVersion, long? userId, bool canEditStructure, CancellationToken cancellationToken = default)
+    {
+        if (!canEditStructure)
+            return UserGroupOperationResult.Fail("You do not have permission to delete user groups.");
+
+        var role = await db.Roles.FirstOrDefaultAsync(r => r.Id == id && r.DeletedAt == null, cancellationToken);
+        if (role is null) return UserGroupOperationResult.Fail("This user group no longer exists.");
+
+        if (role.IsSystemRole)
+            return UserGroupOperationResult.Fail(
+                "Built-in user groups cannot be deleted. Deactivate it instead.");
+
+        var assigned = await db.UserRoles.CountAsync(ur => ur.RoleId == id, cancellationToken);
+        if (assigned > 0)
+            return UserGroupOperationResult.Fail(
+                $"{assigned} user{(assigned == 1 ? " is" : "s are")} still assigned to this group. Remove them first, or deactivate the group instead.");
+
+        if (!SetOriginalRowVersion(role, rowVersion, out var rowVersionError))
+            return rowVersionError!;
+
+        return await ExecuteInTransactionAsync(async ct =>
+        {
+            // Soft delete, consistent with the rest of the schema.
+            role.DeletedAt = DateTimeOffset.UtcNow;
+            role.IsActive = false;
+            role.UpdatedAt = DateTimeOffset.UtcNow;
+            role.UpdatedBy = userId;
+
+            var permissionRows = await db.RoleModulePermissions
+                .CountAsync(p => p.RoleId == id, ct);
+
+            audit.Record(EntityType, AuditAction.Delete, role.Id,
+                $"Deleted user group '{role.RoleName}' ({role.RoleCode}).",
+                new { before = Snapshot(role), orphanedPermissionRows = permissionRows });
+
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return UserGroupOperationResult.Conflict();
+            }
+
+            return UserGroupOperationResult.Ok(role.Id, $"{role.RoleName} was deleted.");
+        }, cancellationToken);
+    }
+
+    // ---------------------------------------------------------------- members
+
+    public async Task<IReadOnlyList<GroupMember>> GetMembersAsync(
+        long groupId, CancellationToken cancellationToken = default)
+    {
+        // Number of groups each user belongs to, so the UI can warn when it is
+        // about to remove someone's only group.
+        var groupCounts = await db.UserRoles.AsNoTracking()
+            .GroupBy(ur => ur.UserId)
+            .Select(g => new { UserId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.UserId, x => x.Count, cancellationToken);
+
+        // Loaded as flat lists and composed in memory: chained GroupJoins do not
+        // translate to SQL, and these lookup sets are small.
+        var assignments = await db.UserRoles.AsNoTracking()
+            .Where(ur => ur.RoleId == groupId)
+            .Select(ur => new { ur.UserId, ur.IsPrimary, ur.ValidFrom, ur.ValidUntil })
+            .ToListAsync(cancellationToken);
+        if (assignments.Count == 0) return [];
+
+        var memberUserIds = assignments.Select(a => a.UserId).ToList();
+
+        var users = await db.Users.AsNoTracking()
+            .Where(u => memberUserIds.Contains(u.Id))
+            .Select(u => new { u.Id, u.Email, u.EmployeeId })
+            .ToListAsync(cancellationToken);
+        var userById = users.ToDictionary(u => u.Id);
+
+        var employeeIds = users.Where(u => u.EmployeeId.HasValue).Select(u => u.EmployeeId!.Value).ToList();
+        var employees = await db.Employees.AsNoTracking()
+            .Where(e => employeeIds.Contains(e.Id))
+            .Select(e => new { e.Id, e.FullName, e.EmployeeNo, e.PositionId, e.DepartmentId })
+            .ToListAsync(cancellationToken);
+        var employeeById = employees.ToDictionary(e => e.Id);
+
+        var positionById = await db.Positions.AsNoTracking()
+            .Where(p => employees.Select(e => e.PositionId).Contains(p.Id))
+            .Select(p => new { p.Id, p.PositionTitle })
+            .ToDictionaryAsync(p => p.Id, p => p.PositionTitle, cancellationToken);
+
+        var departmentById = await db.Departments.AsNoTracking()
+            .Where(d => employees.Select(e => e.DepartmentId).Contains(d.Id))
+            .Select(d => new { d.Id, d.DepartmentName })
+            .ToDictionaryAsync(d => d.Id, d => d.DepartmentName, cancellationToken);
+
+        var result = new List<GroupMember>();
+        foreach (var a in assignments)
+        {
+            if (!userById.TryGetValue(a.UserId, out var user)) continue;
+
+            var emp = user.EmployeeId.HasValue && employeeById.TryGetValue(user.EmployeeId.Value, out var e)
+                ? e
+                : null;
+
+            result.Add(new GroupMember
+            {
+                UserId = user.Id,
+                Email = user.Email,
+                EmployeeId = emp?.Id,
+                FullName = emp?.FullName,
+                EmployeeNo = emp?.EmployeeNo,
+                PositionTitle = emp is not null && positionById.TryGetValue(emp.PositionId, out var title) ? title : null,
+                Department = emp is not null && departmentById.TryGetValue(emp.DepartmentId, out var dept) ? dept : null,
+                IsPrimary = a.IsPrimary,
+                ValidFrom = a.ValidFrom,
+                ValidUntil = a.ValidUntil,
+                IsOnlyGroup = groupCounts.TryGetValue(user.Id, out var c) && c <= 1
+            });
+        }
+
+        return result.OrderBy(m => m.FullName ?? m.Email).ToList();
+    }
+
+    public async Task<IReadOnlyList<PositionCandidateGroup>> GetCandidatesByPositionAsync(
+        long groupId, string? search, long? positionId, CancellationToken cancellationToken = default)
+    {
+        var term = search?.Trim();
+
+        var employeeQuery = db.Employees.AsNoTracking()
+            .Where(e => e.DeletedAt == null && e.IsActive);
+        if (positionId is { } pid)
+        {
+            employeeQuery = employeeQuery.Where(e => e.PositionId == pid);
+        }
+
+        // Loaded as flat lists and composed in memory: chained GroupJoins do not
+        // translate to SQL, and these lookup sets are small.
+        var employeeRows = await employeeQuery
+            .Select(e => new
+            {
+                e.Id, e.FullName, e.EmployeeNo, e.PositionId, e.DepartmentId, e.JobGradeId, e.CompanyId
+            })
+            .ToListAsync(cancellationToken);
+        if (employeeRows.Count == 0) return [];
+
+        var employeeIds = employeeRows.Select(e => e.Id).ToList();
+
+        // Left join equivalent: employees without a login simply have no entry.
+        var userByEmployeeId = await db.Users.AsNoTracking()
+            .Where(u => u.DeletedAt == null && u.EmployeeId != null && employeeIds.Contains(u.EmployeeId!.Value))
+            .Select(u => new { u.Id, u.Email, EmployeeId = u.EmployeeId!.Value })
+            .ToDictionaryAsync(u => u.EmployeeId, cancellationToken);
+
+        var positionById = await db.Positions.AsNoTracking()
+            .Where(p => employeeRows.Select(e => e.PositionId).Contains(p.Id))
+            .Select(p => new { p.Id, p.PositionTitle, p.PositionCode })
+            .ToDictionaryAsync(p => p.Id, cancellationToken);
+
+        var departmentById = await db.Departments.AsNoTracking()
+            .Where(d => employeeRows.Select(e => e.DepartmentId).Contains(d.Id))
+            .Select(d => new { d.Id, d.DepartmentName })
+            .ToDictionaryAsync(d => d.Id, d => d.DepartmentName, cancellationToken);
+
+        var gradeById = await db.JobGrades.AsNoTracking()
+            .Where(g => employeeRows.Select(e => e.JobGradeId).Contains(g.Id))
+            .Select(g => new { g.Id, g.GradeCode })
+            .ToDictionaryAsync(g => g.Id, g => g.GradeCode, cancellationToken);
+
+        var companyById = await db.Companies.AsNoTracking()
+            .Where(c => employeeRows.Select(e => e.CompanyId).Contains(c.Id))
+            .Select(c => new { c.Id, c.CompanyCode })
+            .ToDictionaryAsync(c => c.Id, c => c.CompanyCode, cancellationToken);
+
+        var raw = employeeRows
+            .Select(e => new
+            {
+                e,
+                user = userByEmployeeId.TryGetValue(e.Id, out var u) ? u : null,
+                pos = positionById.TryGetValue(e.PositionId, out var p) ? p : null,
+                dep = departmentById.TryGetValue(e.DepartmentId, out var d) ? d : null,
+                grade = gradeById.TryGetValue(e.JobGradeId, out var g) ? g : null,
+                comp = companyById.TryGetValue(e.CompanyId, out var c) ? c : null
+            })
+            .Where(x => x.pos is not null)
+            .ToList();
+
+        if (!string.IsNullOrWhiteSpace(term))
+        {
+            raw = raw.Where(x =>
+                    (x.e.FullName ?? string.Empty).Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || (x.e.EmployeeNo ?? string.Empty).Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || (x.user != null && x.user.Email.Contains(term, StringComparison.OrdinalIgnoreCase))
+                    || x.pos!.PositionTitle.Contains(term, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        // Existing membership and each user's other groups, for the badges.
+        var userIds = raw.Where(x => x.user != null).Select(x => x.user!.Id).Distinct().ToList();
+
+        var membership = await db.UserRoles.AsNoTracking()
+            .Where(ur => userIds.Contains(ur.UserId))
+            .Join(db.Roles.AsNoTracking(), ur => ur.RoleId, r => r.Id,
+                (ur, r) => new { ur.UserId, ur.RoleId, r.RoleName })
+            .ToListAsync(cancellationToken);
+
+        var alreadyInGroup = membership
+            .Where(m => m.RoleId == groupId)
+            .Select(m => m.UserId)
+            .ToHashSet();
+
+        var otherGroups = membership
+            .Where(m => m.RoleId != groupId)
+            .GroupBy(m => m.UserId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(x => x.RoleName).OrderBy(x => x).ToList());
+
+        return raw
+            .GroupBy(x => new
+            {
+                x.pos!.Id,
+                x.pos!.PositionTitle,
+                x.pos!.PositionCode,
+                Department = x.dep ?? string.Empty,
+                Company = x.comp ?? string.Empty
+            })
+            .Select(g => new PositionCandidateGroup
+            {
+                PositionId = g.Key.Id,
+                PositionTitle = g.Key.PositionTitle,
+                PositionCode = g.Key.PositionCode,
+                Department = g.Key.Department,
+                Company = g.Key.Company,
+                Candidates = g
+                    .Select(x => new MemberCandidate
+                    {
+                        EmployeeId = x.e.Id,
+                        EmployeeNo = x.e.EmployeeNo ?? string.Empty,
+                        FullName = x.e.FullName ?? string.Empty,
+                        JobGrade = x.grade ?? string.Empty,
+                        Department = x.dep ?? string.Empty,
+                        Company = x.comp ?? string.Empty,
+                        UserId = x.user?.Id,
+                        Email = x.user?.Email,
+                        IsAlreadyMember = x.user != null && alreadyInGroup.Contains(x.user.Id),
+                        CurrentGroups = x.user != null && otherGroups.TryGetValue(x.user.Id, out var gs)
+                            ? gs
+                            : []
+                    })
+                    .OrderBy(c => c.FullName)
+                    .ToList()
+            })
+            .OrderBy(p => p.Company)
+            .ThenBy(p => p.Department)
+            .ThenBy(p => p.PositionTitle)
+            .ToList();
+    }
+
+    public async Task<MemberAssignResult> AddMembersAsync(
+        long groupId, IReadOnlyList<long> userIds, MemberAssignMode mode,
+        long? actingUserId, bool canManage, CancellationToken cancellationToken = default)
+    {
+        if (!canManage)
+            return MemberAssignResult.Fail("You do not have permission to change group members.");
+
+        if (userIds.Count == 0)
+            return MemberAssignResult.Fail("Select at least one employee to add.");
+
+        var group = await db.Roles.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == groupId && r.DeletedAt == null, cancellationToken);
+        if (group is null)
+            return MemberAssignResult.Fail("This user group no longer exists.");
+
+        var distinctIds = userIds.Distinct().ToList();
+
+        var validUsers = await db.Users.AsNoTracking()
+            .Where(u => distinctIds.Contains(u.Id) && u.DeletedAt == null)
+            .Select(u => new { u.Id, u.Email })
+            .ToListAsync(cancellationToken);
+
+        var existing = await db.UserRoles.AsNoTracking()
+            .Where(ur => distinctIds.Contains(ur.UserId))
+            .Select(ur => new { ur.UserId, ur.RoleId })
+            .ToListAsync(cancellationToken);
+
+        var alreadyMembers = existing.Where(e => e.RoleId == groupId).Select(e => e.UserId).ToHashSet();
+        var skipped = new List<string>();
+
+        foreach (var missing in distinctIds.Where(id => validUsers.All(u => u.Id != id)))
+        {
+            skipped.Add($"user {missing}: no login account found");
+        }
+        foreach (var dupe in validUsers.Where(u => alreadyMembers.Contains(u.Id)))
+        {
+            skipped.Add($"{dupe.Email}: already a member");
+        }
+
+        var toAdd = validUsers.Where(u => !alreadyMembers.Contains(u.Id)).ToList();
+        if (toAdd.Count == 0)
+        {
+            return MemberAssignResult.Ok(0, skipped.Count, skipped,
+                "Nothing to add. Everyone selected is already a member.");
+        }
+
+        var result = await ExecuteInTransactionAsync(async ct =>
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+            foreach (var user in toAdd)
+            {
+                var otherRoleIds = existing
+                    .Where(e => e.UserId == user.Id && e.RoleId != groupId)
+                    .Select(e => e.RoleId)
+                    .ToList();
+
+                if (mode == MemberAssignMode.Replace && otherRoleIds.Count > 0)
+                {
+                    var rowsToRemove = await db.UserRoles
+                        .Where(ur => ur.UserId == user.Id && ur.RoleId != groupId)
+                        .ToListAsync(ct);
+                    db.UserRoles.RemoveRange(rowsToRemove);
+                }
+
+                // Id is left unset: dbo.user_roles has a DB default
+                // (DF_user_roles_id = NEXT VALUE FOR seq_user_roles).
+                db.UserRoles.Add(new UserRole
+                {
+                    UserId = user.Id,
+                    RoleId = groupId,
+                    // Becomes their primary group when it is their only one, or
+                    // when Replace removed the others.
+                    IsPrimary = mode == MemberAssignMode.Replace || otherRoleIds.Count == 0,
+                    ValidFrom = today
+                });
+
+                audit.Record(EntityType, AuditAction.Update, groupId,
+                    $"Added {user.Email} to user group '{group.RoleName}' ({group.RoleCode}).",
+                    new
+                    {
+                        action = "AddMember",
+                        groupId,
+                        groupCode = group.RoleCode,
+                        userId = user.Id,
+                        email = user.Email,
+                        mode = mode.ToString(),
+                        removedOtherGroupIds = mode == MemberAssignMode.Replace ? otherRoleIds : []
+                    });
+            }
+
+            await db.SaveChangesAsync(ct);
+            return UserGroupOperationResult.Ok(groupId, "members added");
+        }, cancellationToken);
+
+        if (!result.Succeeded)
+            return MemberAssignResult.Fail(result.Message ?? "Could not add members.");
+
+        var verb = mode == MemberAssignMode.Replace ? "moved to" : "added to";
+        var message = $"{toAdd.Count} member{(toAdd.Count == 1 ? "" : "s")} {verb} {group.RoleName}."
+            + (skipped.Count > 0 ? $" {skipped.Count} skipped." : string.Empty);
+
+        return MemberAssignResult.Ok(toAdd.Count, skipped.Count, skipped, message);
+    }
+
+    public async Task<UserGroupOperationResult> RemoveMemberAsync(
+        long groupId, long userId, long? actingUserId, bool canManage, CancellationToken cancellationToken = default)
+    {
+        if (!canManage)
+            return UserGroupOperationResult.Fail("You do not have permission to change group members.");
+
+        // Safety rail: do not let an administrator remove their own access.
+        if (actingUserId is { } acting && acting == userId)
+            return UserGroupOperationResult.Fail(
+                "You cannot remove yourself from a user group. Ask another administrator to do it.");
+
+        var group = await db.Roles.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == groupId && r.DeletedAt == null, cancellationToken);
+        if (group is null)
+            return UserGroupOperationResult.Fail("This user group no longer exists.");
+
+        var row = await db.UserRoles
+            .FirstOrDefaultAsync(ur => ur.RoleId == groupId && ur.UserId == userId, cancellationToken);
+        if (row is null)
+            return UserGroupOperationResult.Fail("That user is not a member of this group.");
+
+        var email = await db.Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.Email)
+            .FirstOrDefaultAsync(cancellationToken) ?? $"user {userId}";
+
+        return await ExecuteInTransactionAsync(async ct =>
+        {
+            db.UserRoles.Remove(row);
+
+            audit.Record(EntityType, AuditAction.Update, groupId,
+                $"Removed {email} from user group '{group.RoleName}' ({group.RoleCode}).",
+                new
+                {
+                    action = "RemoveMember",
+                    groupId,
+                    groupCode = group.RoleCode,
+                    userId,
+                    email,
+                    wasPrimary = row.IsPrimary
+                });
+
+            await db.SaveChangesAsync(ct);
+            return UserGroupOperationResult.Ok(groupId, $"{email} was removed from {group.RoleName}.");
+        }, cancellationToken);
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static void Normalize(UserGroupSaveInput input)
+    {
+        input.GroupName = input.GroupName?.Trim() ?? string.Empty;
+        input.GroupCode = input.GroupCode?.Trim().ToUpperInvariant() ?? string.Empty;
+        input.Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim();
+    }
+
+    private async Task<Dictionary<string, string>> ValidateAsync(
+        UserGroupSaveInput input, bool isNew, CancellationToken cancellationToken)
+    {
+        var errors = new Dictionary<string, string>();
+
+        if (string.IsNullOrWhiteSpace(input.GroupName) || input.GroupName.Length > UserGroupSetupConstants.NameMaxLength)
+            errors[nameof(input.GroupName)] = $"Name is required and must be {UserGroupSetupConstants.NameMaxLength} characters or fewer.";
+
+        if (!CodeRegex().IsMatch(input.GroupCode))
+        {
+            errors[nameof(input.GroupCode)] =
+                $"Code must be {UserGroupSetupConstants.CodeMinLength}-{UserGroupSetupConstants.CodeMaxLength} characters: start with a letter, then uppercase letters, digits or underscores.";
+        }
+        else if (isNew && await db.Roles.AnyAsync(r => r.RoleCode == input.GroupCode, cancellationToken))
+        {
+            // Uniqueness includes soft-deleted rows, because permissions and later
+            // code may still reference the code.
+            errors[nameof(input.GroupCode)] = "This code is already in use.";
+        }
+
+        if (input.Description is { Length: > UserGroupSetupConstants.DescriptionMaxLength })
+            errors[nameof(input.Description)] = $"Description must be {UserGroupSetupConstants.DescriptionMaxLength} characters or fewer.";
+
+        return errors;
+    }
+
+    private bool SetOriginalRowVersion(Role role, string? rowVersion, out UserGroupOperationResult? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(rowVersion)) return true;
+        try
+        {
+            db.Entry(role).Property(x => x.RowVersion).OriginalValue = Convert.FromBase64String(rowVersion);
+            return true;
+        }
+        catch (FormatException)
+        {
+            error = UserGroupOperationResult.Conflict();
+            return false;
+        }
+    }
+
+    private static object Snapshot(Role role) => new
+    {
+        role.RoleCode,
+        role.RoleName,
+        role.Description,
+        role.IsCrossCompany,
+        role.IsActive,
+        role.IsSystemRole
+    };
+
+    private static bool IsUniqueViolation(DbUpdateException ex) =>
+        ex.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 };
+}

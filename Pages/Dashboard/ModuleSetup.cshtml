@@ -1,0 +1,443 @@
+@page "/Dashboard/{roleDashboard}/module/module-setup"
+@using HrmsLogin.Services
+@model HrmsLogin.Pages.Dashboard.ModuleSetupModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Module Setup";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "module-setup";
+    var roleDashboard = Model.Definition.Slug;
+    var canStructure = Model.CanEditStructure;
+    var editorOpen = Model.SelectedMode is "add" or "edit" or "details";
+    var selected = Model.Selected;
+}
+
+@functions {
+    async Task RenderNodeAsync(HrmsLogin.Services.ModuleTreeNode node)
+    {
+        var slug = Model.Definition.Slug;
+        var isGroup = node.ModuleType == HrmsLogin.Services.ModuleSetupConstants.TypeGroup;
+        var isSelected = Model.SelectedId == node.Id;
+        var searchText = $"{node.ModuleName} {node.ModuleCode} {node.RouteSlug}".Trim();
+        <li class="ms-tree-item" role="treeitem" aria-expanded="@(node.Children.Count > 0 ? "true" : null)">
+            <div class="ms-tree-row @(isSelected ? "selected" : "") @(node.EffectivelyHidden ? "ancestor-hidden" : "")"
+                 data-ms-search="@searchText.ToLowerInvariant()" style="--ms-depth: @node.Depth;">
+                @if (node.Children.Count > 0)
+                {
+                    <button type="button" class="ms-tree-toggle" data-ms-toggle aria-label="Expand or collapse">⌄</button>
+                }
+                else
+                {
+                    <span class="ms-tree-toggle ms-tree-toggle-empty" aria-hidden="true"></span>
+                }
+                <a class="ms-tree-link" asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@slug"
+                   asp-route-selectedId="@node.Id">
+                    @if (node.Depth == 0 && !string.IsNullOrWhiteSpace(node.IconKey))
+                    {
+                        <span class="ms-tree-icon">@await Html.PartialAsync("_DashboardIcon", node.IconKey)</span>
+                    }
+                    <span class="ms-tree-name">@node.ModuleName</span>
+                    <span class="ms-badge ms-badge-type @(isGroup ? "group" : "page")">@(isGroup ? "Group" : "Page")</span>
+                    @if (node.IsSystem)
+                    {
+                        <span class="ms-badge ms-badge-system" title="Seeded, protected module">System</span>
+                    }
+                    @if (node.IsSensitive)
+                    {
+                        <span class="ms-badge ms-badge-sensitive" title="Shows sensitive data">Sensitive</span>
+                    }
+                    @if (!node.IsActive)
+                    {
+                        <span class="ms-badge ms-badge-inactive">Inactive</span>
+                    }
+                    @if (node.EffectivelyHidden)
+                    {
+                        <small class="ms-tree-hint">hidden because parent is inactive</small>
+                    }
+                </a>
+            </div>
+            @if (node.Children.Count > 0)
+            {
+                <ul class="ms-tree-children" role="group">
+                    @foreach (var child in node.Children)
+                    {
+                        await RenderNodeAsync(child);
+                    }
+                </ul>
+            }
+        </li>
+    }
+}
+
+<div class="dashboard-enter">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
+        <span>›</span><span>System Setup</span><span>›</span><span>IT Setup</span><span>›</span><strong>Module Setup</strong>
+    </nav>
+
+    <header class="page-heading company-page-heading ms-page-heading">
+        <div>
+            <span class="page-kicker">IT Setup</span>
+            <h1>Module Setup</h1>
+            <p>Define and maintain the module (menu) tree that later phases use to build the sidebar and access matrix.</p>
+        </div>
+        <span class="access-badge">@(canStructure ? "Full control" : "Manage")</span>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
+    {
+        <div class="company-alert success" role="status"><span>✓</span><p>@Model.SuccessMessage</p></div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div>
+    }
+
+    <div class="company-support-note">
+        <span aria-hidden="true">i</span>
+        <p>
+            <strong>Changes here shape later phases only</strong>
+            Editing modules, activation, sensitivity and supported actions is saved for the upcoming access-right work.
+            The live sidebar and dashboards do not change yet.
+        </p>
+    </div>
+
+    <div class="ms-workspace @(editorOpen ? "editor-open" : string.Empty)" data-ms-root>
+        <section class="content-card ms-tree-card">
+            <header class="company-card-header">
+                <div><span>Module tree</span><h2>Modules</h2></div>
+            </header>
+
+            <div class="ms-tree-toolbar">
+                <label class="company-search-field ms-search">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                    <span class="sr-only">Search modules</span>
+                    <input type="search" placeholder="Search by name or code" data-ms-filter autocomplete="off" />
+                </label>
+                <div class="ms-toolbar-actions">
+                    <button type="button" class="ms-mini-button" data-ms-expand-all>Expand all</button>
+                    <button type="button" class="ms-mini-button" data-ms-collapse-all>Collapse all</button>
+                </div>
+            </div>
+
+            @if (canStructure)
+            {
+                <div class="ms-add-bar">
+                    <a class="ms-mini-button primary" asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard"
+                       asp-route-mode="add"
+                       asp-route-selectedId="@(selected?.ModuleType == ModuleSetupConstants.TypeGroup ? selected?.Id : null)">
+                        <span aria-hidden="true">＋</span> Add
+                    </a>
+                    <span class="ms-add-hint">
+                        @if (selected?.ModuleType == ModuleSetupConstants.TypeGroup)
+                        {
+                            <text>Adds under <strong>@selected.ModuleName</strong>. Choose Group or Page in the form.</text>
+                        }
+                        else
+                        {
+                            <text>Adds at top level. Select a group first to add inside it.</text>
+                        }
+                    </span>
+                </div>
+            }
+
+            <div class="ms-tree-scroll">
+                @if (Model.Tree.Count == 0)
+                {
+                    <div class="company-empty"><span>⌕</span><strong>No modules yet</strong><small>Add a group to begin.</small></div>
+                }
+                else
+                {
+                    <ul class="ms-tree" role="tree" data-ms-tree>
+                        @foreach (var node in Model.Tree)
+                        {
+                            await RenderNodeAsync(node);
+                        }
+                    </ul>
+                    <p class="ms-tree-empty-filter" data-ms-no-matches hidden>No modules match your search.</p>
+                }
+            </div>
+        </section>
+
+        @if (Model.SelectedMode is "add" or "edit")
+        {
+            var isAdd = Model.SelectedMode == "add";
+            var isGroupForm = string.Equals(Model.Input.ModuleType, ModuleSetupConstants.TypeGroup, StringComparison.OrdinalIgnoreCase);
+            var isTopLevelForm = Model.Input.ParentModuleId is null;
+            <aside class="content-card company-editor ms-editor" aria-label="@(isAdd ? "Add module" : "Edit module")">
+                <header>
+                    <div>
+                        <span>@(isAdd ? "New module" : Model.Input.ModuleCode)</span>
+                        <h2>@(isAdd ? "Add module" : "Edit module")</h2>
+                    </div>
+                    <a asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard"
+                       asp-route-selectedId="@Model.Input.Id" aria-label="Close form">×</a>
+                </header>
+
+                <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Save"
+                      asp-route-roleDashboard="@roleDashboard" class="company-form" data-ms-form>
+                    <div asp-validation-summary="All" class="company-validation-summary"></div>
+                    <input asp-for="Input.Id" type="hidden" />
+                    <input asp-for="Input.RowVersion" type="hidden" />
+
+                    <div class="company-form-grid">
+                        <label class="span-two">
+                            <span>Name <b>*</b></span>
+                            <input asp-for="Input.ModuleName" maxlength="200" placeholder="Menu label" />
+                            <span class="field-validation-message" asp-validation-for="Input.ModuleName"></span>
+                        </label>
+
+                        <label>
+                            <span>Code <b>*</b></span>
+                            @if (isAdd)
+                            {
+                                <input asp-for="Input.ModuleCode" placeholder="e.g. LEAVE_TYPES" autocomplete="off" />
+                                <span class="ms-field-hint">3–100 chars. Start with a letter, then A–Z, 0–9 or underscore. Cannot be changed later.</span>
+                            }
+                            else
+                            {
+                                <input asp-for="Input.ModuleCode" autocomplete="off" readonly />
+                            }
+                            <span class="field-validation-message" asp-validation-for="Input.ModuleCode"></span>
+                        </label>
+
+                        <label>
+                            <span>Type</span>
+                            @if (isAdd)
+                            {
+                                <select asp-for="Input.ModuleType" data-ms-type>
+                                    <option value="PAGE" selected="@(!isGroupForm)">Page</option>
+                                    <option value="GROUP" selected="@isGroupForm">Group</option>
+                                </select>
+                            }
+                            else
+                            {
+                                <input value="@(isGroupForm ? "Group" : "Page")" readonly />
+                                <input asp-for="Input.ModuleType" type="hidden" />
+                            }
+                        </label>
+
+                        <label class="span-two">
+                            <span>Parent</span>
+                            @if (canStructure)
+                            {
+                                <select asp-for="Input.ParentModuleId">
+                                    <option value="">— Top level —</option>
+                                    @foreach (var option in Model.ParentOptions)
+                                    {
+                                        <option value="@option.Id" selected="@(Model.Input.ParentModuleId == option.Id)">@option.Label</option>
+                                    }
+                                </select>
+                            }
+                            else
+                            {
+                                <input value="@(Model.ParentOptions.FirstOrDefault(o => o.Id == Model.Input.ParentModuleId)?.Label ?? "Top level")" readonly />
+                                <input asp-for="Input.ParentModuleId" type="hidden" />
+                            }
+                        </label>
+
+                        <label class="span-two" data-ms-slug-field hidden="@(isGroupForm ? "hidden" : null)">
+                            <span>Route slug @(isGroupForm ? "" : "*")</span>
+                            @if (isAdd)
+                            {
+                                <input asp-for="Input.RouteSlug" placeholder="e.g. employee-list" />
+                                <span class="ms-field-hint">Required for a Page. Lowercase kebab-case, e.g. <code>leave-types</code>. Cannot be changed later.</span>
+                            }
+                            else
+                            {
+                                <input asp-for="Input.RouteSlug" readonly />
+                            }
+                            <span class="field-validation-message" asp-validation-for="Input.RouteSlug"></span>
+                        </label>
+
+                        <label class="span-two" data-ms-icon-field hidden="@(isGroupForm && isTopLevelForm ? null : "hidden")">
+                            <span>Icon (top-level groups)</span>
+                            <select asp-for="Input.IconKey" data-ms-icon-select>
+                                <option value="">— None —</option>
+                                @foreach (var key in Model.IconKeys)
+                                {
+                                    <option value="@key" selected="@(Model.Input.IconKey == key)">@key</option>
+                                }
+                            </select>
+                            <span class="ms-icon-preview" data-ms-icon-preview aria-hidden="true">
+                                @if (!string.IsNullOrWhiteSpace(Model.Input.IconKey))
+                                {
+                                    @await Html.PartialAsync("_DashboardIcon", Model.Input.IconKey)
+                                }
+                            </span>
+                        </label>
+
+                        <label class="span-two">
+                            <span>Description</span>
+                            <textarea asp-for="Input.Description" rows="3" maxlength="500" placeholder="Optional notes"></textarea>
+                            <span class="field-validation-message" asp-validation-for="Input.Description"></span>
+                        </label>
+                    </div>
+
+                    @if (!isGroupForm)
+                    {
+                        <fieldset class="ms-actions" @(canStructure ? "" : "disabled")>
+                            <legend>Supported actions</legend>
+                            <label class="ms-check ms-check-locked"><input type="checkbox" checked disabled /> View <small>always supported</small></label>
+                            <label class="ms-check"><input asp-for="Input.SupportsCreate" type="checkbox" /> Create</label>
+                            <label class="ms-check"><input asp-for="Input.SupportsEdit" type="checkbox" /> Edit</label>
+                            <label class="ms-check"><input asp-for="Input.SupportsDelete" type="checkbox" /> Delete</label>
+                            <label class="ms-check"><input asp-for="Input.SupportsApprove" type="checkbox" /> Approve</label>
+                            <label class="ms-check"><input asp-for="Input.SupportsExport" type="checkbox" /> Export</label>
+                        </fieldset>
+
+                        <label class="company-status-toggle @(canStructure ? "" : "ms-disabled")">
+                            @if (canStructure)
+                            {
+                                <input asp-for="Input.IsSensitive" type="checkbox" />
+                            }
+                            else
+                            {
+                                <input asp-for="Input.IsSensitive" type="checkbox" disabled />
+                            }
+                            <span><i></i></span>
+                            <p><strong>Sensitive data</strong><small>Bank, statutory, identity or salary. Maps to view-sensitive later.</small></p>
+                        </label>
+                    }
+
+                    <label class="company-status-toggle">
+                        <input asp-for="Input.IsActive" type="checkbox" />
+                        <span><i></i></span>
+                        <p><strong>Active</strong><small>Inactive modules are kept but greyed in later phases.</small></p>
+                    </label>
+
+                    <footer>
+                        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/ModuleSetup"
+                           asp-route-roleDashboard="@roleDashboard" asp-route-selectedId="@Model.Input.Id">Cancel</a>
+                        <button class="dashboard-button company-primary-button" type="submit">@(isAdd ? "Add module" : "Save changes")</button>
+                    </footer>
+                </form>
+            </aside>
+        }
+        else if (Model.SelectedMode == "details" && selected is not null)
+        {
+            var isGroup = selected.ModuleType == ModuleSetupConstants.TypeGroup;
+            <aside class="content-card company-editor ms-editor" aria-label="Module details">
+                <header>
+                    <div><span>@selected.ModuleCode</span><h2>@selected.ModuleName</h2></div>
+                    <a asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard" aria-label="Close details">×</a>
+                </header>
+
+                <div class="ms-detail-badges">
+                    <span class="ms-badge ms-badge-type @(isGroup ? "group" : "page")">@(isGroup ? "Group" : "Page")</span>
+                    @if (selected.IsSystem) { <span class="ms-badge ms-badge-system">System</span> }
+                    @if (selected.IsSensitive) { <span class="ms-badge ms-badge-sensitive">Sensitive</span> }
+                    <span class="ms-badge @(selected.IsActive ? "ms-badge-active" : "ms-badge-inactive")">@(selected.IsActive ? "Active" : "Inactive")</span>
+                </div>
+
+                <dl class="company-details-list">
+                    <div><dt>Code</dt><dd>@selected.ModuleCode</dd></div>
+                    <div><dt>Type</dt><dd>@(isGroup ? "Group" : "Page")</dd></div>
+                    @if (!isGroup)
+                    {
+                        <div><dt>Route slug</dt><dd>@(selected.RouteSlug ?? "—")</dd></div>
+                    }
+                    <div><dt>Sort order</dt><dd>@selected.SortOrder</dd></div>
+                    @if (!isGroup)
+                    {
+                        <div><dt>Supported actions</dt>
+                            <dd>@{
+                                var acts = new List<string> { "View" };
+                                if (selected.SupportsCreate) acts.Add("Create");
+                                if (selected.SupportsEdit) acts.Add("Edit");
+                                if (selected.SupportsDelete) acts.Add("Delete");
+                                if (selected.SupportsApprove) acts.Add("Approve");
+                                if (selected.SupportsExport) acts.Add("Export");
+                            }@string.Join(", ", acts)</dd>
+                        </div>
+                    }
+                    <div><dt>Used by roles</dt><dd>@selected.UsedByRoleCount role@(selected.UsedByRoleCount == 1 ? "" : "s") (view)</dd></div>
+                    <div class="span-two"><dt>Description</dt><dd>@(selected.Description ?? "—")</dd></div>
+                    <div><dt>Created</dt><dd>@selected.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</dd></div>
+                    <div><dt>Updated</dt><dd>@(selected.UpdatedAt?.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") ?? "Not updated")</dd></div>
+                </dl>
+
+                <div class="ms-detail-actions">
+                    <a class="dashboard-button company-primary-button" asp-page="/Dashboard/ModuleSetup"
+                       asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-selectedId="@selected.Id">Edit</a>
+
+                    <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="ToggleActive" asp-route-roleDashboard="@roleDashboard">
+                        <input type="hidden" name="id" value="@selected.Id" />
+                        <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
+                        <input type="hidden" name="activate" value="@((!selected.IsActive).ToString().ToLowerInvariant())" />
+                        <button type="submit" class="dashboard-button company-cancel-button"
+                                data-ms-confirm="@($"{(selected.IsActive ? "Deactivate" : "Activate")} \"{selected.ModuleName}\"? This affects later phases only and does not cascade in the database.")">
+                            @(selected.IsActive ? "Deactivate" : "Activate")
+                        </button>
+                    </form>
+
+                    <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Move" asp-route-roleDashboard="@roleDashboard">
+                        <input type="hidden" name="id" value="@selected.Id" />
+                        <input type="hidden" name="direction" value="up" />
+                        <button type="submit" class="dashboard-button company-cancel-button" aria-label="Move up">↑ Up</button>
+                    </form>
+                    <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Move" asp-route-roleDashboard="@roleDashboard">
+                        <input type="hidden" name="id" value="@selected.Id" />
+                        <input type="hidden" name="direction" value="down" />
+                        <button type="submit" class="dashboard-button company-cancel-button" aria-label="Move down">↓ Down</button>
+                    </form>
+
+                    @if (canStructure)
+                    {
+                        <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="MoveToParent" asp-route-roleDashboard="@roleDashboard" class="ms-move-parent">
+                            <input type="hidden" name="id" value="@selected.Id" />
+                            <select name="newParentId">
+                                <option value="">— Top level —</option>
+                                @foreach (var option in Model.ParentOptions)
+                                {
+                                    <option value="@option.Id" selected="@(selected.ParentModuleId == option.Id)">@option.Label</option>
+                                }
+                            </select>
+                            <button type="submit" class="dashboard-button company-cancel-button">Move to parent</button>
+                        </form>
+
+                        <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Delete" asp-route-roleDashboard="@roleDashboard">
+                            <input type="hidden" name="id" value="@selected.Id" />
+                            <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
+                            <button type="submit" class="dashboard-button ms-delete-button"
+                                    @(selected.IsSystem || selected.HasChildren || selected.ReferencingPermissionCount > 0 ? "disabled" : "")
+                                    data-ms-confirm="Delete &quot;@selected.ModuleName&quot;? This is a soft delete.">
+                                Delete
+                            </button>
+                        </form>
+                    }
+                </div>
+
+                @if (canStructure && (selected.IsSystem || selected.HasChildren || selected.ReferencingPermissionCount > 0))
+                {
+                    <p class="ms-delete-hint">
+                        @if (selected.IsSystem)
+                        {
+                            <text>System modules cannot be deleted. Deactivate instead.</text>
+                        }
+                        else if (selected.HasChildren)
+                        {
+                            <text>This module has child modules. Move or remove them first, or deactivate instead.</text>
+                        }
+                        else
+                        {
+                            <text>This module is referenced by @selected.ReferencingPermissionCount role permission row@(selected.ReferencingPermissionCount == 1 ? "" : "s"). Deactivate instead.</text>
+                        }
+                    </p>
+                }
+            </aside>
+        }
+        else
+        {
+            <aside class="content-card company-editor ms-editor ms-empty-editor" aria-label="No module selected">
+                <div class="ms-empty-state">
+                    <span aria-hidden="true">☰</span>
+                    <strong>Select a module</strong>
+                    <p>Pick a module from the tree to view or edit its details@(canStructure ? ", or add a new group or page." : ".")</p>
+                </div>
+            </aside>
+        }
+    </div>
+</div>
+
+<script src="~/js/module-setup.js" asp-append-version="true"></script>

@@ -19,6 +19,9 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     public DbSet<Position> Positions => Set<Position>();
     public DbSet<JobGrade> JobGrades => Set<JobGrade>();
     public DbSet<CompanyJobGrade> CompanyJobGrades => Set<CompanyJobGrade>();
+    public DbSet<Module> Modules => Set<Module>();
+    public DbSet<RoleModulePermission> RoleModulePermissions => Set<RoleModulePermission>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -35,6 +38,9 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         builder.HasSequence<long>("seq_positions", "dbo");
         builder.HasSequence<long>("seq_job_grades", "dbo");
         builder.HasSequence<long>("seq_company_job_grades", "dbo");
+        builder.HasSequence<long>("seq_modules", "dbo");
+        builder.HasSequence<long>("seq_role_module_permissions", "dbo");
+        builder.HasSequence<long>("seq_audit_logs", "dbo");
 
         builder.Entity<UserAccount>(entity =>
         {
@@ -84,8 +90,8 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).HasColumnName("id")
                 .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_roles])").ValueGeneratedOnAdd();
-            entity.Property(x => x.RoleCode).HasColumnName("role_code").HasMaxLength(60);
-            entity.Property(x => x.RoleName).HasColumnName("role_name").HasMaxLength(120);
+            entity.Property(x => x.RoleCode).HasColumnName("role_code").HasMaxLength(100);
+            entity.Property(x => x.RoleName).HasColumnName("role_name").HasMaxLength(200);
             entity.Property(x => x.Description).HasColumnName("description").HasMaxLength(500);
             entity.Property(x => x.IsSystemRole).HasColumnName("is_system_role");
             entity.Property(x => x.IsCrossCompany).HasColumnName("is_cross_company");
@@ -94,7 +100,9 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
             entity.Property(x => x.CreatedBy).HasColumnName("created_by");
             entity.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+            entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
             entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
+            entity.HasIndex(x => x.RoleCode).IsUnique();
         });
 
         builder.Entity<UserRole>(entity =>
@@ -344,6 +352,74 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
                 .HasForeignKey(x => x.ReportsToPositionId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.EmploymentCategory).WithMany()
                 .HasForeignKey(x => x.EmploymentCategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Module>(entity =>
+        {
+            entity.ToTable("modules", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_modules])").ValueGeneratedOnAdd();
+            entity.Property(x => x.ModuleCode).HasColumnName("module_code").HasMaxLength(100);
+            entity.Property(x => x.ModuleName).HasColumnName("module_name").HasMaxLength(200);
+            entity.Property(x => x.ParentModuleId).HasColumnName("parent_module_id");
+            entity.Property(x => x.Description).HasColumnName("description").HasMaxLength(500);
+            entity.Property(x => x.SortOrder).HasColumnName("sort_order");
+            entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.ModuleType).HasColumnName("module_type").HasMaxLength(10);
+            entity.Property(x => x.RouteSlug).HasColumnName("route_slug").HasMaxLength(150);
+            entity.Property(x => x.IconKey).HasColumnName("icon_key").HasMaxLength(50);
+            entity.Property(x => x.SupportsCreate).HasColumnName("supports_create");
+            entity.Property(x => x.SupportsEdit).HasColumnName("supports_edit");
+            entity.Property(x => x.SupportsDelete).HasColumnName("supports_delete");
+            entity.Property(x => x.SupportsApprove).HasColumnName("supports_approve");
+            entity.Property(x => x.SupportsExport).HasColumnName("supports_export");
+            entity.Property(x => x.IsSensitive).HasColumnName("is_sensitive");
+            entity.Property(x => x.IsSystem).HasColumnName("is_system");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(x => x.CreatedBy).HasColumnName("created_by");
+            entity.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+            entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
+            entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
+            entity.HasIndex(x => x.ModuleCode).IsUnique();
+        });
+
+        builder.Entity<RoleModulePermission>(entity =>
+        {
+            entity.ToTable("role_module_permissions", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_role_module_permissions])").ValueGeneratedOnAdd();
+            entity.Property(x => x.RoleId).HasColumnName("role_id");
+            entity.Property(x => x.ModuleId).HasColumnName("module_id");
+            entity.Property(x => x.CanView).HasColumnName("can_view");
+            entity.Property(x => x.CanCreate).HasColumnName("can_create");
+            entity.Property(x => x.CanEdit).HasColumnName("can_edit");
+            entity.Property(x => x.CanDelete).HasColumnName("can_delete");
+            entity.Property(x => x.CanApprove).HasColumnName("can_approve");
+            entity.Property(x => x.CanExport).HasColumnName("can_export");
+            entity.Property(x => x.CanViewSensitive).HasColumnName("can_view_sensitive");
+            entity.HasIndex(x => new { x.RoleId, x.ModuleId }).IsUnique();
+        });
+
+        builder.Entity<AuditLog>(entity =>
+        {
+            entity.ToTable("audit_logs", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_audit_logs])").ValueGeneratedOnAdd();
+            entity.Property(x => x.UserId).HasColumnName("user_id");
+            entity.Property(x => x.CompanyId).HasColumnName("company_id");
+            entity.Property(x => x.ActionTypeId).HasColumnName("action_type_id");
+            entity.Property(x => x.EntityType).HasColumnName("entity_type").HasMaxLength(200);
+            entity.Property(x => x.EntityId).HasColumnName("entity_id");
+            entity.Property(x => x.ActionDescription).HasColumnName("action_description").HasMaxLength(1000);
+            entity.Property(x => x.RequestId).HasColumnName("request_id").HasMaxLength(100);
+            entity.Property(x => x.IpAddress).HasColumnName("ip_address").HasMaxLength(45);
+            entity.Property(x => x.UserAgent).HasColumnName("user_agent").HasMaxLength(1000);
+            entity.Property(x => x.MetadataJson).HasColumnName("metadata_json");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
         });
     }
 }
