@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
-namespace HrmsLogin.Pages.Leave;
+namespace HrmsLogin.Pages.Leave.MyLeave;
 
 public class LeaveModel : PageModel
 {
