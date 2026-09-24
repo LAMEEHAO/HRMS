@@ -244,7 +244,7 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Review Subordinates", "review-subordinates", "Team"),
                     Item("Assigned 360° Reviews", "assigned-360-reviews", "Assigned")),
                 Group("e-Leave", "calendar",
-                    Item("My Leave", "my-leave", "Own"))
+                    Item("My Leave", "my-leave", "Own"),
                     Item("Team Leave", "team-leave", "Team / View"),
                     Item("Leave Approval", "leave-approval", "Team / Approve")),
                 Group("Payroll", "wallet",
@@ -283,7 +283,7 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Self Assessment", "self-assessment", "Own"),
                     Item("Assigned Peer Reviews", "assigned-peer-reviews", "Assigned")),
                 Group("e-Leave", "calendar",
-                    Item("My Leave", "my-leave", "Own"))
+                    Item("My Leave", "my-leave", "Own"),
                     Item("My Leave Applications", "my-leave-applications", "Own"),
                     Item("My Leave Balance", "my-leave-balance", "Own / View"),
                     Item("My Leave History", "my-leave-history", "Own / View")),
