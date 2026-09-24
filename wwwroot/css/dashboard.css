@@ -1231,10 +1231,210 @@ button, summary { -webkit-tap-highlight-color: transparent; }
 .it-setup-page .ug-position { border-radius: 13px; }
 .it-setup-page .uag-group-list li.is-assigned { box-shadow: inset 3px 0 0 var(--dash-blue); }
 
+/* Expandable setup guidance keeps help readable without occupying the page. */
+.setup-page details.setup-guidance {
+    display: block;
+    padding: 0;
+    overflow: hidden;
+}
+
+.setup-page .setup-guidance > summary {
+    min-height: 64px;
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 13px;
+    padding: 13px 17px;
+    cursor: pointer;
+    list-style: none;
+}
+
+.setup-page .setup-guidance > summary::-webkit-details-marker { display: none; }
+.setup-page .setup-guidance > summary:hover { background: rgba(var(--dash-accent-rgb), .035); }
+.setup-page .setup-guidance-icon {
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 850;
+    background: var(--dash-blue);
+    border-radius: 50%;
+}
+
+.setup-page .setup-guidance-heading { min-width: 0; display: grid; gap: 2px; }
+.setup-page .setup-guidance-heading strong { color: var(--dash-ink); font-size: 14px; line-height: 1.35; }
+.setup-page .setup-guidance-heading small { color: var(--dash-muted); font-size: 11px; line-height: 1.4; }
+.setup-page .setup-guidance-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--dash-blue);
+    font-size: 11px;
+    font-weight: 750;
+    white-space: nowrap;
+}
+
+.setup-page .setup-guidance-action::before { content: "Minimize"; }
+.setup-page .setup-guidance-action::after { content: "⌃"; font-size: 14px; }
+.setup-page .setup-guidance:not([open]) .setup-guidance-action::before { content: "Read guidance"; }
+.setup-page .setup-guidance:not([open]) .setup-guidance-action::after { content: "⌄"; }
+.setup-page .setup-guidance-body { padding: 0 58px 16px; border-top: 1px solid rgba(var(--dash-accent-rgb), .1); }
+.setup-page .setup-guidance-body p {
+    display: block;
+    max-width: 980px;
+    margin: 13px 0 0;
+    color: #4f5e76;
+    font-size: 12px;
+    line-height: 1.65;
+}
+
+/* User Group toolbar and table actions stay aligned at every workspace width. */
+.it-setup-page .ug-list-card .ms-tree-toolbar { align-items: stretch; }
+.it-setup-page .ug-list-card .ug-filter {
+    min-width: 0;
+    flex: 1 1 560px;
+    display: grid;
+    grid-template-columns: minmax(230px, 1fr) 145px auto;
+    align-items: center;
+    gap: 10px;
+}
+
+.it-setup-page .ug-list-card .ug-filter .ms-search { min-width: 0; max-width: none; }
+.it-setup-page .ug-list-card .ug-filter select { width: 100%; }
+.it-setup-page .ug-toolbar-actions {
+    display: flex;
+    align-items: stretch;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.it-setup-page .ug-toolbar-actions .ms-mini-button { justify-content: center; white-space: nowrap; }
+.it-setup-page .ug-list-card .ug-table { min-width: 900px; }
+.it-setup-page .ug-table th:last-child,
+.it-setup-page .ug-table td:last-child { min-width: 282px; }
+.it-setup-page .ug-row-actions { align-items: center; justify-content: flex-end; flex-wrap: nowrap; }
+.it-setup-page .ug-row-actions .ms-mini-button {
+    min-width: 72px;
+    justify-content: center;
+    white-space: nowrap;
+}
+
+.it-setup-page .ug-row-actions .ms-mini-button.primary { min-width: 126px; }
+
+/* Long group names and editor titles wrap inside their cards instead of touching edges. */
+.it-setup-page .company-card-header > div,
+.it-setup-page .ms-editor > header > div { min-width: 0; }
+.it-setup-page .company-card-header h2,
+.it-setup-page .ms-editor > header h2 {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: normal;
+}
+
+/* Member management uses clear zones and deliberate spacing, not a compressed list. */
+.it-setup-page .ug-members-panel .company-card-header { gap: 22px; flex-wrap: wrap; }
+.it-setup-page .ug-members-panel .company-card-header > div { flex: 1 1 420px; }
+.it-setup-page .ug-members-panel .company-card-header > .ms-mini-button { margin-left: auto; white-space: nowrap; }
+.it-setup-page .ug-members-grid {
+    grid-template-columns: minmax(270px, 330px) minmax(520px, 1fr);
+    gap: 30px;
+    padding: 24px 26px 28px;
+}
+
+.it-setup-page .ug-current-members,
+.it-setup-page .ug-picker { min-width: 0; }
+.it-setup-page .ug-current-members {
+    min-height: 180px;
+    padding: 19px;
+    background: #fafbfe;
+    border: 1px solid var(--setup-divider);
+    border-radius: 14px;
+}
+
+.it-setup-page .ug-empty-note {
+    margin: 0;
+    color: var(--dash-muted);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.it-setup-page .ug-picker-summary {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 5px 9px;
+    margin: -2px 0 15px;
+    padding: 12px 14px;
+    color: #4f5e76;
+    font-size: 12px;
+    line-height: 1.55;
+    background: var(--dash-blue-soft);
+    border: 1px solid var(--dash-accent-border);
+    border-radius: 12px;
+}
+
+.it-setup-page .ug-picker-summary strong { color: var(--dash-ink); font-size: 13px; }
+.it-setup-page .ug-picker-summary.is-empty { background: #fff8ee; border-color: #f2dcc0; }
+.it-setup-page .ug-picker-filter {
+    display: grid;
+    grid-template-columns: minmax(260px, 1fr) auto auto;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 17px;
+}
+
+.it-setup-page .ug-picker-filter .ms-search { min-width: 0; max-width: none; }
+.it-setup-page .ug-picker-filter .ms-mini-button { min-width: 86px; justify-content: center; }
+.it-setup-page .uag-filter { margin: 0; padding: 0 18px 18px; }
+.it-setup-page .ug-position-list { gap: 14px; padding-right: 6px; }
+.it-setup-page .ug-position > summary {
+    display: grid;
+    grid-template-columns: 22px minmax(150px, auto) minmax(180px, 1fr) auto;
+    gap: 8px 12px;
+    padding: 14px 17px;
+}
+
+.it-setup-page .ug-position-title,
+.it-setup-page .ug-position-meta { min-width: 0; }
+.it-setup-page .ug-position-empty {
+    margin: 0;
+    padding: 13px 17px;
+    color: #687489;
+    font-size: 12px;
+    line-height: 1.55;
+    background: #fffaf3;
+    border-top: 1px solid #f2e9dc;
+}
+
+.it-setup-page .ug-candidate-list label { gap: 5px 12px; padding: 13px 17px; }
+.it-setup-page .ug-blocked-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 12px;
+    padding: 13px 17px;
+}
+
+.it-setup-page .ug-blocked-row > small { grid-column: 1; color: var(--dash-muted); }
+.it-setup-page .ug-blocked-row > .ms-badge { grid-column: 2; grid-row: 1 / span 2; justify-self: end; }
+.it-setup-page .ug-picker-actions { margin-top: 20px; padding-top: 18px; }
+
+@media (max-width: 1180px) {
+    .it-setup-page .ug-members-grid { grid-template-columns: 1fr; }
+    .it-setup-page .ug-current-members { min-height: 0; }
+}
+
 @media (max-width: 900px) {
     .setup-page .company-page-heading { align-items: flex-start; }
     .setup-page .company-heading-actions { width: 100%; justify-content: flex-start; }
     .setup-page .company-metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .it-setup-page .ug-list-card .ms-tree-toolbar { display: grid; grid-template-columns: 1fr; }
+    .it-setup-page .ug-list-card .ug-filter { width: 100%; }
+    .it-setup-page .ug-toolbar-actions { width: 100%; margin-left: 0; justify-content: space-between; }
+    .it-setup-page .ug-toolbar-actions .primary { flex: 1 1 auto; }
 }
 
 @media (max-width: 650px) {
@@ -1252,4 +1452,16 @@ button, summary { -webkit-tap-highlight-color: transparent; }
     .setup-page .company-clear-filter { flex: 1 1 0; }
     .setup-page .company-form { padding-inline: 18px; }
     .it-setup-page .ms-tree-toolbar { padding-inline: 16px; }
+    .setup-page .setup-guidance > summary { grid-template-columns: 28px minmax(0, 1fr); padding-inline: 14px; }
+    .setup-page .setup-guidance-action { grid-column: 2; justify-self: start; }
+    .setup-page .setup-guidance-body { padding: 0 14px 15px 55px; }
+    .it-setup-page .ug-list-card .ug-filter { grid-template-columns: 1fr 1fr; }
+    .it-setup-page .ug-list-card .ug-filter .ms-search { grid-column: 1 / -1; }
+    .it-setup-page .ug-toolbar-actions .ms-mini-button { min-width: 0; }
+    .it-setup-page .ug-members-grid { padding: 18px 15px 21px; }
+    .it-setup-page .ug-members-panel .company-card-header > .ms-mini-button { width: 100%; margin-left: 0; justify-content: center; }
+    .it-setup-page .ug-picker-filter { grid-template-columns: 1fr 1fr; }
+    .it-setup-page .ug-picker-filter .ms-search { grid-column: 1 / -1; }
+    .it-setup-page .ug-position > summary { grid-template-columns: 22px minmax(0, 1fr) auto; }
+    .it-setup-page .ug-position-meta { grid-column: 2 / -1; }
 }

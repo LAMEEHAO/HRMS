@@ -35,14 +35,19 @@
         <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div>
     }
 
-    <div class="company-support-note">
-        <span aria-hidden="true">i</span>
-        <p>
-            <strong>This is the per-person view</strong>
-            To fill a group from a whole position instead, use <em>User Group Setup → Manage members</em>.
-            Access is combined across every assigned group; the primary group remains the user's main role label.
-        </p>
-    </div>
+    <details class="company-support-note setup-guidance" open>
+        <summary>
+            <span class="setup-guidance-icon" aria-hidden="true">i</span>
+            <span class="setup-guidance-heading">
+                <strong>This is the per-person view</strong>
+                <small>Assign groups to one user at a time</small>
+            </span>
+            <span class="setup-guidance-action" aria-hidden="true"></span>
+        </summary>
+        <div class="setup-guidance-body">
+            <p>To add several employees from one position, use <strong>User Group Setup → Members</strong>. A person's access combines every assigned group; the primary group remains their main role label.</p>
+        </div>
+    </details>
 
     <div class="ms-workspace editor-open" data-ms-root>
         <section class="content-card ar-group-card">

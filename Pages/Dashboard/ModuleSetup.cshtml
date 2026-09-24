@@ -93,14 +93,19 @@
         <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div>
     }
 
-    <div class="company-support-note">
-        <span aria-hidden="true">i</span>
-        <p>
-            <strong>Changes here shape navigation and access</strong>
-            Module names, order, activation, sensitivity and supported actions are used by the live sidebar and
-            Access Right Setup. Review user-group permissions after changing the module tree.
-        </p>
-    </div>
+    <details class="company-support-note setup-guidance" open>
+        <summary>
+            <span class="setup-guidance-icon" aria-hidden="true">i</span>
+            <span class="setup-guidance-heading">
+                <strong>Changes here shape navigation and access</strong>
+                <small>How module changes affect the rest of HRMS</small>
+            </span>
+            <span class="setup-guidance-action" aria-hidden="true"></span>
+        </summary>
+        <div class="setup-guidance-body">
+            <p>Module names, order, activation, sensitivity and supported actions are used by the live sidebar and Access Right Setup. Review user-group permissions after changing the module tree.</p>
+        </div>
+    </details>
 
     <div class="ms-workspace @(editorOpen ? "editor-open" : string.Empty)" data-ms-root>
         <section class="content-card ms-tree-card">

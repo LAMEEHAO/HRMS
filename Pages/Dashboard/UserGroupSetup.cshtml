@@ -42,27 +42,35 @@
 
     @if (membersMode)
     {
-        <div class="company-support-note">
-            <span aria-hidden="true">i</span>
-            <p>
-                <strong>Adding members is always explicit</strong>
-                Picking a position only ticks the boxes for you. Nothing is saved until you press
-                <em>Add to group</em>, and it stores each person individually — future hires in that
-                position are never added automatically.
-            </p>
-        </div>
+        <details class="company-support-note setup-guidance" open>
+            <summary>
+                <span class="setup-guidance-icon" aria-hidden="true">i</span>
+                <span class="setup-guidance-heading">
+                    <strong>Adding members is always explicit</strong>
+                    <small>What happens when you select employees</small>
+                </span>
+                <span class="setup-guidance-action" aria-hidden="true"></span>
+            </summary>
+            <div class="setup-guidance-body">
+                <p>Picking a position only selects its available employees. Nothing is saved until you choose <strong>Add to group</strong>. Each person is stored individually, so future hires are never added automatically.</p>
+            </div>
+        </details>
     }
     else
     {
-        <div class="company-support-note">
-            <span aria-hidden="true">i</span>
-            <p>
-                <strong>A user group is a permission bundle</strong>
-                It decides what its members may do. Module rights are ticked in <em>Access Right Setup</em>.
-                Members are added with <em>Members</em> below, or per person in <em>User Access Group Setup</em>.
-                Their combined group permissions update the live sidebar and protected pages.
-            </p>
-        </div>
+        <details class="company-support-note setup-guidance" open>
+            <summary>
+                <span class="setup-guidance-icon" aria-hidden="true">i</span>
+                <span class="setup-guidance-heading">
+                    <strong>A user group is a permission bundle</strong>
+                    <small>How groups control access across HRMS</small>
+                </span>
+                <span class="setup-guidance-action" aria-hidden="true"></span>
+            </summary>
+            <div class="setup-guidance-body">
+                <p>A group decides what its members may view or manage. Configure module permissions in <strong>Access Right Setup</strong>, then add people through <strong>Members</strong> or <strong>User Access Group Setup</strong>. A user's combined group permissions update the live sidebar and protected pages.</p>
+            </div>
+        </details>
 
         <section class="company-metric-grid" aria-label="User group summary">
             <article><span class="company-metric-icon total">UG</span><div><strong>@Model.TotalGroups</strong><small>Total user groups</small></div></article>
@@ -97,16 +105,18 @@
                         </select>
                     </label>
                     <button type="submit" class="ms-mini-button">Filter</button>
-                    <a class="ms-mini-button" asp-page="/Dashboard/UserGroupSetup" asp-route-roleDashboard="@roleDashboard">Clear</a>
                 </form>
 
-                @if (canStructure)
-                {
-                    <a class="ms-mini-button primary" asp-page="/Dashboard/UserGroupSetup"
-                       asp-route-roleDashboard="@roleDashboard" asp-route-mode="add">
-                        <span aria-hidden="true">＋</span> Add user group
-                    </a>
-                }
+                <div class="ug-toolbar-actions">
+                    @if (canStructure)
+                    {
+                        <a class="ms-mini-button primary" asp-page="/Dashboard/UserGroupSetup"
+                           asp-route-roleDashboard="@roleDashboard" asp-route-mode="add">
+                            <span aria-hidden="true">＋</span> Add user group
+                        </a>
+                    }
+                    <a class="ms-mini-button" asp-page="/Dashboard/UserGroupSetup" asp-route-roleDashboard="@roleDashboard">Clear</a>
+                </div>
             </div>
 
             <div class="company-table-wrap">

@@ -35,15 +35,19 @@
         <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div>
     }
 
-    <div class="company-support-note">
-        <span aria-hidden="true">i</span>
-        <p>
-            <strong>A module caps what can be granted</strong>
-            Actions a page does not support are greyed out, and <em>Sensitive</em> is only available on modules
-            flagged sensitive in Module Setup. Ticking any action automatically grants View. Saved changes
-            apply to the live sidebar and direct access to implemented HR and IT pages.
-        </p>
-    </div>
+    <details class="company-support-note setup-guidance" open>
+        <summary>
+            <span class="setup-guidance-icon" aria-hidden="true">i</span>
+            <span class="setup-guidance-heading">
+                <strong>A module limits what can be granted</strong>
+                <small>How permission checkboxes behave</small>
+            </span>
+            <span class="setup-guidance-action" aria-hidden="true"></span>
+        </summary>
+        <div class="setup-guidance-body">
+            <p>Unsupported actions are disabled. <strong>Sensitive</strong> is available only for modules marked sensitive in Module Setup, and selecting any action automatically grants <strong>View</strong>. Saved permissions apply to the live sidebar and protected HR and IT pages.</p>
+        </div>
+    </details>
 
     <div class="ms-workspace @(matrix is not null ? "ar-matrix-open" : string.Empty)" data-ms-root>
         <section class="content-card ar-group-card">
