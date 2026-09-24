@@ -125,6 +125,17 @@ IF NOT EXISTS (
       AND parent_object_id = OBJECT_ID(N'dbo.departments'))
     THROW 52012, 'Department branch foreign key is missing.', 1;
 
+IF COL_LENGTH(N'dbo.positions', N'employment_category_id') IS NULL
+    OR COL_LENGTH(N'dbo.positions', N'job_description') IS NULL
+    OR COL_LENGTH(N'dbo.positions', N'minimum_headcount') IS NULL
+    THROW 52013, 'Position master columns are missing.', 1;
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.foreign_keys
+    WHERE name = N'FK_positions_employment_category'
+      AND parent_object_id = OBJECT_ID(N'dbo.positions'))
+    THROW 52014, 'Position employment category foreign key is missing.', 1;
+
 DBCC CHECKCONSTRAINTS WITH ALL_CONSTRAINTS;
 GO
 

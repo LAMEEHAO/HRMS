@@ -16,6 +16,9 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     public DbSet<Company> Companies => Set<Company>();
     public DbSet<BranchSite> BranchSites => Set<BranchSite>();
     public DbSet<Department> Departments => Set<Department>();
+    public DbSet<Position> Positions => Set<Position>();
+    public DbSet<JobGrade> JobGrades => Set<JobGrade>();
+    public DbSet<CompanyJobGrade> CompanyJobGrades => Set<CompanyJobGrade>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -29,6 +32,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         builder.HasSequence<long>("seq_companies", "dbo");
         builder.HasSequence<long>("seq_branches", "dbo");
         builder.HasSequence<long>("seq_departments", "dbo");
+        builder.HasSequence<long>("seq_positions", "dbo");
 
         builder.Entity<UserAccount>(entity =>
         {
@@ -64,6 +68,8 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.CompanyId).HasColumnName("company_id");
             entity.Property(x => x.BranchId).HasColumnName("branch_id");
             entity.Property(x => x.DepartmentId).HasColumnName("department_id");
+            entity.Property(x => x.PositionId).HasColumnName("position_id");
+            entity.Property(x => x.JobGradeId).HasColumnName("job_grade_id");
             entity.Property(x => x.EmployeeNo).HasColumnName("employee_no").HasMaxLength(40);
             entity.Property(x => x.FullName).HasColumnName("full_name").HasMaxLength(200);
             entity.Property(x => x.IsActive).HasColumnName("is_active");
@@ -129,7 +135,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).HasColumnName("id")
                 .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_reference_types])").ValueGeneratedOnAdd();
-            entity.Property(x => x.TypeCode).HasColumnName("type_code").HasMaxLength(80);
+            entity.Property(x => x.TypeCode).HasColumnName("type_code").HasMaxLength(100);
         });
 
         builder.Entity<ReferenceValue>(entity =>
@@ -139,7 +145,9 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.Id).HasColumnName("id")
                 .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_reference_values])").ValueGeneratedOnAdd();
             entity.Property(x => x.ReferenceTypeId).HasColumnName("reference_type_id");
-            entity.Property(x => x.ValueCode).HasColumnName("value_code").HasMaxLength(80);
+            entity.Property(x => x.ValueCode).HasColumnName("value_code").HasMaxLength(100);
+            entity.Property(x => x.ValueName).HasColumnName("value_name").HasMaxLength(200);
+            entity.Property(x => x.SortOrder).HasColumnName("sort_order");
             entity.Property(x => x.IsActive).HasColumnName("is_active");
             entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
             entity.HasOne(x => x.ReferenceType).WithMany().HasForeignKey(x => x.ReferenceTypeId);
@@ -234,6 +242,65 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
                 .HasForeignKey(x => x.ParentDepartmentId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.DepartmentHead).WithMany().HasForeignKey(x => x.DepartmentHeadId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<JobGrade>(entity =>
+        {
+            entity.ToTable("job_grades", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.GradeCode).HasColumnName("grade_code").HasMaxLength(50);
+            entity.Property(x => x.GradeName).HasColumnName("grade_name").HasMaxLength(200);
+            entity.Property(x => x.GradeCategoryId).HasColumnName("grade_category_id");
+            entity.Property(x => x.GradeLevel).HasColumnName("grade_level");
+            entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
+        });
+
+        builder.Entity<CompanyJobGrade>(entity =>
+        {
+            entity.ToTable("company_job_grades", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.CompanyId).HasColumnName("company_id");
+            entity.Property(x => x.JobGradeId).HasColumnName("job_grade_id");
+            entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
+            entity.HasOne(x => x.JobGrade).WithMany().HasForeignKey(x => x.JobGradeId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Position>(entity =>
+        {
+            entity.ToTable("positions", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_positions])").ValueGeneratedOnAdd();
+            entity.Property(x => x.CompanyId).HasColumnName("company_id");
+            entity.Property(x => x.DepartmentId).HasColumnName("department_id");
+            entity.Property(x => x.JobGradeId).HasColumnName("job_grade_id");
+            entity.Property(x => x.PositionCode).HasColumnName("position_code").HasMaxLength(50);
+            entity.Property(x => x.PositionTitle).HasColumnName("position_title").HasMaxLength(200);
+            entity.Property(x => x.ReportsToPositionId).HasColumnName("reports_to_position_id");
+            entity.Property(x => x.EmploymentCategoryId).HasColumnName("employment_category_id");
+            entity.Property(x => x.JobDescription).HasColumnName("job_description");
+            entity.Property(x => x.MinimumHeadcount).HasColumnName("minimum_headcount");
+            entity.Property(x => x.MaximumHeadcount).HasColumnName("headcount_limit");
+            entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(x => x.CreatedBy).HasColumnName("created_by");
+            entity.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+            entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
+            entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
+            entity.HasIndex(x => new { x.CompanyId, x.PositionCode }).IsUnique();
+            entity.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Department).WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.JobGrade).WithMany().HasForeignKey(x => x.JobGradeId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.ReportsToPosition).WithMany(x => x.DirectReports)
+                .HasForeignKey(x => x.ReportsToPositionId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.EmploymentCategory).WithMany()
+                .HasForeignKey(x => x.EmploymentCategoryId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

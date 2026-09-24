@@ -1,0 +1,283 @@
+@page "/Dashboard/{roleDashboard}/module/position"
+@model HrmsLogin.Pages.Dashboard.PositionModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Position";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "position";
+    var roleDashboard = Model.Definition.Slug;
+    var editorOpen = Model.SelectedMode is "add" or "edit" or "details";
+}
+
+<div class="dashboard-enter company-page">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
+        <span>›</span><span>System Setup</span><span>›</span><strong>Position</strong>
+    </nav>
+
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">HR Setup</span>
+            <h1>Position master</h1>
+            <p>Maintain job positions, approved headcount and organisation reporting relationships.</p>
+        </div>
+        <div class="company-heading-actions">
+            <span class="access-badge">@(Model.IsSupportOnly ? "Technical support / View" : Model.IsManagerViewOnly ? "View only" : "View / Manage")</span>
+            @if (Model.CanManage)
+            {
+                <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Position"
+                   asp-route-roleDashboard="@roleDashboard" asp-route-mode="add">
+                    <span aria-hidden="true">＋</span> Add position
+                </a>
+            }
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
+    {
+        <div class="company-alert success" role="status"><span>✓</span><p>@Model.SuccessMessage</p></div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div>
+    }
+    @if (Model.IsSupportOnly || Model.IsManagerViewOnly)
+    {
+        <div class="company-support-note">
+            <span aria-hidden="true">i</span>
+            @if (Model.IsManagerViewOnly)
+            {
+                <p><strong>Manager / Supervisor access</strong>You can search and inspect position records. Position maintenance is reserved for Super Admin and HR Manager.</p>
+            }
+            else
+            {
+                <p><strong>Technical support access</strong>You can search and inspect position records without changing HR business data.</p>
+            }
+        </div>
+    }
+
+    <section class="company-metric-grid" aria-label="Position summary">
+        <article><span class="company-metric-icon total">PO</span><div><strong>@Model.TotalPositions</strong><small>Total positions</small></div></article>
+        <article><span class="company-metric-icon active">✓</span><div><strong>@Model.ActivePositions</strong><small>Active</small></div></article>
+        <article><span class="company-metric-icon inactive">–</span><div><strong>@Model.InactivePositions</strong><small>Inactive</small></div></article>
+    </section>
+
+    <div class="company-workspace @(editorOpen ? "editor-open" : string.Empty)">
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>Organisation directory</span><h2>Positions</h2></div>
+                <small>@Model.FilteredCount result@(Model.FilteredCount == 1 ? string.Empty : "s")</small>
+            </header>
+
+            <form method="get" class="company-filter-bar position-filter-bar" asp-page="/Dashboard/Position">
+                <input type="hidden" name="roleDashboard" value="@roleDashboard" />
+                <label class="company-search-field">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                    <span class="sr-only">Search positions</span>
+                    <input type="search" name="Search" value="@Model.Search" placeholder="Search code, title, department or grade" />
+                </label>
+                <label>
+                    <span class="sr-only">Department</span>
+                    <select name="DepartmentFilter">
+                        <option value="">All departments</option>
+                        @foreach (var department in Model.Departments)
+                        {
+                            <option value="@department.Id" selected="@(Model.DepartmentFilter == department.Id)">@department.DepartmentName</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    <span class="sr-only">Job Grade</span>
+                    <select name="JobGradeFilter">
+                        <option value="">All Job Grades</option>
+                        @foreach (var grade in Model.JobGrades)
+                        {
+                            <option value="@grade.Id" selected="@(Model.JobGradeFilter == grade.Id)">@grade.GradeCode · @grade.GradeName</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    <span class="sr-only">Status</span>
+                    <select name="Status">
+                        <option value="all" selected="@(Model.Status == "all")">All statuses</option>
+                        <option value="active" selected="@(Model.Status == "active")">Active</option>
+                        <option value="inactive" selected="@(Model.Status == "inactive")">Inactive</option>
+                    </select>
+                </label>
+                <button type="submit" class="company-filter-button">Filter</button>
+                <a class="company-clear-filter" asp-page="/Dashboard/Position" asp-route-roleDashboard="@roleDashboard">Clear</a>
+            </form>
+
+            <div class="company-table-wrap">
+                <table class="company-table position-table">
+                    <thead><tr><th>Position</th><th>Department</th><th>Job Grade</th><th>Reports To</th><th>Headcount</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+                    <tbody>
+                    @if (Model.Positions.Count == 0)
+                    {
+                        <tr><td colspan="7"><div class="company-empty"><span>⌕</span><strong>No positions found</strong><small>Try changing your search or filters.</small></div></td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var position in Model.Positions)
+                        {
+                            var initials = string.Concat(position.PositionTitle.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(value => char.ToUpperInvariant(value[0])));
+                            var occupied = Model.OccupiedHeadcounts.GetValueOrDefault(position.Id);
+                            <tr>
+                                <td>
+                                    <div class="company-identity">
+                                        <span class="company-logo initials">@initials</span>
+                                        <div><strong>@position.PositionTitle</strong><small>@position.PositionCode · @(position.EmploymentCategory?.ValueName ?? "Not assigned")</small></div>
+                                    </div>
+                                </td>
+                                <td><strong class="company-cell-primary">@position.Department.DepartmentName</strong><small>@position.Company.CompanyName</small></td>
+                                <td><strong class="company-cell-primary">@position.JobGrade.GradeCode</strong><small>@position.JobGrade.GradeName</small></td>
+                                <td><strong class="company-cell-primary">@(position.ReportsToPosition?.PositionTitle ?? "Top level")</strong><small>@(position.ReportsToPosition?.PositionCode ?? "—")</small></td>
+                                <td><strong class="company-cell-primary">@occupied / @(position.MaximumHeadcount?.ToString() ?? "—")</strong><small>Minimum @position.MinimumHeadcount</small></td>
+                                <td><span class="company-status @(position.IsActive ? "active" : "inactive")"><i></i>@(position.IsActive ? "Active" : "Inactive")</span></td>
+                                <td>
+                                    <details class="company-row-menu">
+                                        <summary aria-label="Actions for @position.PositionTitle">•••</summary>
+                                        <div>
+                                            <a asp-page="/Dashboard/Position" asp-route-roleDashboard="@roleDashboard" asp-route-mode="details" asp-route-id="@position.Id">View details</a>
+                                            @if (Model.CanManage)
+                                            {
+                                                <a asp-page="/Dashboard/Position" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@position.Id">Edit position</a>
+                                                <form method="post" asp-page="/Dashboard/Position" asp-page-handler="ToggleStatus" asp-route-roleDashboard="@roleDashboard">
+                                                    <input type="hidden" name="positionId" value="@position.Id" />
+                                                    <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(position.RowVersion)" />
+                                                    <button type="submit">@(position.IsActive ? "Deactivate" : "Activate")</button>
+                                                </form>
+                                            }
+                                        </div>
+                                    </details>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (Model.TotalPages > 1)
+            {
+                <footer class="company-pagination">
+                    <span>Page @Model.PageNumber of @Model.TotalPages</span>
+                    <div>
+                        <a class="@(Model.PageNumber == 1 ? "disabled" : string.Empty)" asp-page="/Dashboard/Position" asp-route-roleDashboard="@roleDashboard"
+                           asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-DepartmentFilter="@Model.DepartmentFilter" asp-route-JobGradeFilter="@Model.JobGradeFilter" asp-route-PageNumber="@(Model.PageNumber - 1)">‹</a>
+                        <a class="@(Model.PageNumber == Model.TotalPages ? "disabled" : string.Empty)" asp-page="/Dashboard/Position" asp-route-roleDashboard="@roleDashboard"
+                           asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-DepartmentFilter="@Model.DepartmentFilter" asp-route-JobGradeFilter="@Model.JobGradeFilter" asp-route-PageNumber="@(Model.PageNumber + 1)">›</a>
+                    </div>
+                </footer>
+            }
+        </section>
+
+        @if (Model.SelectedMode is "add" or "edit")
+        {
+            <aside class="content-card company-editor" aria-label="@(Model.SelectedMode == "add" ? "Add position" : "Edit position")">
+                <header>
+                    <div><span>@(Model.SelectedMode == "add" ? "New record" : Model.Input.PositionCode)</span><h2>@(Model.SelectedMode == "add" ? "Add position" : "Edit position")</h2></div>
+                    <a asp-page="/Dashboard/Position" asp-route-roleDashboard="@roleDashboard" aria-label="Close position form">×</a>
+                </header>
+                <form method="post" asp-page="/Dashboard/Position" asp-page-handler="Save" asp-route-roleDashboard="@roleDashboard" class="company-form" data-position-form>
+                    <div asp-validation-summary="All" class="company-validation-summary"></div>
+                    <input asp-for="Input.Id" type="hidden" />
+                    <input asp-for="Input.RowVersion" type="hidden" />
+
+                    <div class="company-form-grid">
+                        <label><span>Position Code <b>*</b></span><input asp-for="Input.PositionCode" placeholder="e.g. HR-MGR" autocomplete="off" /><span class="field-validation-message" asp-validation-for="Input.PositionCode"></span></label>
+                        <label><span>Position Title <b>*</b></span><input asp-for="Input.PositionTitle" placeholder="Position title" /><span class="field-validation-message" asp-validation-for="Input.PositionTitle"></span></label>
+                        <label class="span-two"><span>Department <b>*</b></span><select asp-for="Input.DepartmentId" data-position-department><option value="0">Select department</option>@foreach (var department in Model.Departments.Where(value => value.IsActive || value.Id == Model.Input.DepartmentId)){<option value="@department.Id" data-company-id="@department.CompanyId">@department.DepartmentName · @department.Company.CompanyName</option>}</select><span class="field-validation-message" asp-validation-for="Input.DepartmentId"></span></label>
+                        <label class="span-two"><span>Job Grade <b>*</b></span><select asp-for="Input.JobGradeId" data-position-grade><option value="0">Select Job Grade</option>@foreach (var grade in Model.JobGrades.Where(value => value.IsActive || value.Id == Model.Input.JobGradeId)){var companyIds = "," + string.Join(",", Model.AvailableJobGrades.Where(value => value.JobGradeId == grade.Id && value.IsActive).Select(value => value.CompanyId)) + ",";<option value="@grade.Id" data-company-ids="@companyIds">@grade.GradeCode · @grade.GradeName</option>}</select><span class="field-validation-message" asp-validation-for="Input.JobGradeId"></span></label>
+                        <label class="span-two"><span>Reports To Position</span><select asp-for="Input.ReportsToPositionId" data-reports-to-position><option value="">No reporting position</option>@foreach (var reportingPosition in Model.ReportingPositions){<option value="@reportingPosition.Id" data-company-id="@reportingPosition.CompanyId" data-position-id="@reportingPosition.Id">@reportingPosition.PositionTitle (@reportingPosition.PositionCode)</option>}</select><span class="field-validation-message" asp-validation-for="Input.ReportsToPositionId"></span></label>
+                        <label class="span-two"><span>Employment Category <b>*</b></span><select asp-for="Input.EmploymentCategoryId"><option value="0">Select employment category</option>@foreach (var category in Model.EmploymentCategories){<option value="@category.Id">@category.ValueName</option>}</select><span class="field-validation-message" asp-validation-for="Input.EmploymentCategoryId"></span></label>
+                        <label><span>Minimum Headcount <b>*</b></span><input asp-for="Input.MinimumHeadcount" type="number" min="0" max="100000" /><span class="field-validation-message" asp-validation-for="Input.MinimumHeadcount"></span></label>
+                        <label><span>Maximum Headcount <b>*</b></span><input asp-for="Input.MaximumHeadcount" type="number" min="1" max="100000" /><span class="field-validation-message" asp-validation-for="Input.MaximumHeadcount"></span></label>
+                        <label class="span-two"><span>Job Description</span><textarea asp-for="Input.JobDescription" rows="6" placeholder="Role purpose, responsibilities and requirements"></textarea><span class="field-validation-message" asp-validation-for="Input.JobDescription"></span></label>
+                    </div>
+
+                    <label class="company-status-toggle">
+                        <input asp-for="Input.IsActive" type="checkbox" />
+                        <span><i></i></span>
+                        <p><strong>Active position</strong><small>Inactive positions remain available in history but should not be used for new assignments.</small></p>
+                    </label>
+
+                    <footer>
+                        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Position" asp-route-roleDashboard="@roleDashboard">Cancel</a>
+                        <button class="dashboard-button company-primary-button" type="submit">@(Model.SelectedMode == "add" ? "Add position" : "Save changes")</button>
+                    </footer>
+                </form>
+            </aside>
+        }
+        else if (Model.SelectedMode == "details" && Model.SelectedPosition is not null)
+        {
+            var position = Model.SelectedPosition;
+            var initials = string.Concat(position.PositionTitle.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(value => char.ToUpperInvariant(value[0])));
+            var occupied = Model.SelectedOccupiedHeadcount;
+            <aside class="content-card company-editor company-details" aria-label="Position details">
+                <header>
+                    <div><span>Position details</span><h2>@position.PositionTitle</h2></div>
+                    <a asp-page="/Dashboard/Position" asp-route-roleDashboard="@roleDashboard" aria-label="Close position details">×</a>
+                </header>
+                <div class="company-details-hero">
+                    <span class="company-detail-logo initials">@initials</span>
+                    <div><strong>@position.PositionTitle</strong><small>@position.PositionCode</small></div>
+                    <span class="company-status @(position.IsActive ? "active" : "inactive")"><i></i>@(position.IsActive ? "Active" : "Inactive")</span>
+                </div>
+                <dl class="company-details-list">
+                    <div><dt>Department</dt><dd>@position.Department.DepartmentName</dd></div>
+                    <div><dt>Company</dt><dd>@position.Company.CompanyName</dd></div>
+                    <div><dt>Job Grade</dt><dd>@position.JobGrade.GradeCode · @position.JobGrade.GradeName</dd></div>
+                    <div><dt>Reports To</dt><dd>@(position.ReportsToPosition?.PositionTitle ?? "Top level")</dd></div>
+                    <div><dt>Employment Category</dt><dd>@(position.EmploymentCategory?.ValueName ?? "Not assigned")</dd></div>
+                    <div><dt>Headcount</dt><dd>@occupied occupied · minimum @position.MinimumHeadcount · maximum @(position.MaximumHeadcount?.ToString() ?? "—")</dd></div>
+                    <div><dt>Job Description</dt><dd class="position-description">@(position.JobDescription ?? "—")</dd></div>
+                    <div><dt>Created Date</dt><dd>@position.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</dd></div>
+                    <div><dt>Updated Date</dt><dd>@(position.UpdatedAt?.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") ?? "Not updated")</dd></div>
+                </dl>
+                <footer>
+                    <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Position" asp-route-roleDashboard="@roleDashboard">Close</a>
+                    @if (Model.CanManage)
+                    {
+                        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Position" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@position.Id">Edit position</a>
+                    }
+                </footer>
+            </aside>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const form = document.querySelector('[data-position-form]');
+            if (!form) return;
+            const department = form.querySelector('[data-position-department]');
+            const grade = form.querySelector('[data-position-grade]');
+            const reportsTo = form.querySelector('[data-reports-to-position]');
+            const currentPositionId = form.querySelector('[name="Input.Id"]')?.value;
+
+            const filterReferences = () => {
+                const companyId = department?.selectedOptions[0]?.dataset.companyId;
+                [...(grade?.options ?? [])].forEach((option) => {
+                    if (!option.value) return;
+                    option.hidden = !companyId || !option.dataset.companyIds?.includes(`,${companyId},`);
+                    option.disabled = option.hidden;
+                });
+                if (grade?.selectedOptions[0]?.disabled) grade.value = '0';
+
+                [...(reportsTo?.options ?? [])].forEach((option) => {
+                    if (!option.value) return;
+                    option.hidden = !companyId
+                        || option.dataset.companyId !== companyId
+                        || option.dataset.positionId === currentPositionId;
+                    option.disabled = option.hidden;
+                });
+                if (reportsTo?.selectedOptions[0]?.disabled) reportsTo.value = '';
+            };
+
+            department?.addEventListener('change', filterReferences);
+            filterReferences();
+        })();
+    </script>
+}

@@ -62,6 +62,7 @@ The database sources are:
 - `Database/004_VerifyDatabase.sql` — bigint/FK/data integrity checks.
 - `Database/BranchSiteSupport.sql` — repeatable extension of the existing `dbo.branches` table for the Branch / Site master page.
 - `Database/DepartmentSupport.sql` — repeatable extension of the existing `dbo.departments` table for the Department master page.
+- `Database/PositionSupport.sql` — repeatable extension of the existing `dbo.positions` table for the Position master page.
 
 ## Demonstration logins
 
@@ -176,3 +177,16 @@ The page runs the same idempotent schema extension contained in `Database/Compan
 - Search, company/site/status filtering, optional hierarchy, details, duplicate-code validation, audit dates, cycle prevention, and optimistic concurrency are included.
 
 `Database/DepartmentSupport.sql` adds only the missing `branch_id`, `description`, and `effective_date` fields plus the branch foreign key to the existing `dbo.departments` table. Existing rows are matched to their current employee or company site where possible. It is idempotent and is run by `scripts/setup-database.sh`; it never creates a second department table.
+
+## Position master
+
+`HR Setup -> Position` reuses `dbo.positions`, `dbo.departments`, `dbo.job_grades`, `dbo.company_job_grades`, `dbo.reference_values`, and `dbo.seq_positions`.
+
+- Super Admin and HR Manager can view, add, edit, activate, and deactivate positions.
+- System Developer has technical support/read-only access, while Manager / Supervisor has view-only access.
+- Departments come from the Department master. Job Grades are limited to grades configured for the selected department's company.
+- Employment Category uses the existing `EMPLOYMENT_TYPE` reference values.
+- The optional Reports To Position relationship supports a reporting hierarchy and rejects direct or indirect cycles.
+- Search, department/job-grade/status filtering, details, duplicate-code validation, headcount limits, current occupancy, audit dates, and optimistic concurrency are included.
+
+`Database/PositionSupport.sql` adds only the missing employment-category, job-description, and minimum-headcount fields to the existing `dbo.positions` table. The existing `headcount_limit` field remains the maximum headcount. Existing positions are assigned the active Full Time employment category where available. The script is idempotent and never creates a second position table.

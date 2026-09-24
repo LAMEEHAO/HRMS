@@ -2087,6 +2087,9 @@ CREATE TABLE [dbo].[positions](
 	[position_code] [varchar](50) NOT NULL,
 	[position_title] [nvarchar](200) NOT NULL,
 	[reports_to_position_id] [bigint] NULL,
+	[employment_category_id] [bigint] NULL,
+	[job_description] [nvarchar](max) NULL,
+	[minimum_headcount] [int] NOT NULL,
 	[headcount_limit] [int] NULL,
 	[is_active] [bit] NOT NULL,
 	[created_at] [datetimeoffset](7) NOT NULL,
@@ -2922,6 +2925,12 @@ CREATE NONCLUSTERED INDEX [IX_positions_reports_to] ON [dbo].[positions]
 	[reports_to_position_id] ASC
 )WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, SORT_IN_TEMPDB = OFF, DROP_EXISTING = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
 GO
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[positions]') AND name = N'IX_positions_employment_category')
+CREATE NONCLUSTERED INDEX [IX_positions_employment_category] ON [dbo].[positions]
+(
+	[employment_category_id] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, SORT_IN_TEMPDB = OFF, DROP_EXISTING = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+GO
 IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[employees]') AND name = N'IX_employees_active')
 CREATE NONCLUSTERED INDEX [IX_employees_active] ON [dbo].[employees]
 (
@@ -3755,6 +3764,11 @@ GO
 IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[DF_positions_active]') AND type = 'D')
 BEGIN
 ALTER TABLE [dbo].[positions] ADD  CONSTRAINT [DF_positions_active]  DEFAULT ((1)) FOR [is_active]
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.default_constraints dc JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id WHERE dc.parent_object_id = OBJECT_ID(N'[dbo].[positions]') AND c.name = N'minimum_headcount')
+BEGIN
+ALTER TABLE [dbo].[positions] ADD CONSTRAINT [DF_positions_minimum_headcount] DEFAULT ((0)) FOR [minimum_headcount]
 END
 GO
 IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[DF_positions_created]') AND type = 'D')
@@ -4734,6 +4748,13 @@ GO
 IF  EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = OBJECT_ID(N'[dbo].[FK_positions_reports_to]') AND parent_object_id = OBJECT_ID(N'[dbo].[positions]'))
 ALTER TABLE [dbo].[positions] CHECK CONSTRAINT [FK_positions_reports_to]
 GO
+IF NOT EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = OBJECT_ID(N'[dbo].[FK_positions_employment_category]') AND parent_object_id = OBJECT_ID(N'[dbo].[positions]'))
+ALTER TABLE [dbo].[positions] WITH CHECK ADD CONSTRAINT [FK_positions_employment_category] FOREIGN KEY([employment_category_id])
+REFERENCES [dbo].[reference_values] ([id])
+GO
+IF EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = OBJECT_ID(N'[dbo].[FK_positions_employment_category]') AND parent_object_id = OBJECT_ID(N'[dbo].[positions]'))
+ALTER TABLE [dbo].[positions] CHECK CONSTRAINT [FK_positions_employment_category]
+GO
 IF NOT EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = OBJECT_ID(N'[dbo].[FK_employees_branch]') AND parent_object_id = OBJECT_ID(N'[dbo].[employees]'))
 ALTER TABLE [dbo].[employees]  WITH CHECK ADD  CONSTRAINT [FK_employees_branch] FOREIGN KEY([branch_id])
 REFERENCES [dbo].[branches] ([id])
@@ -5219,6 +5240,18 @@ ALTER TABLE [dbo].[positions]  WITH CHECK ADD  CONSTRAINT [CK_positions_headcoun
 GO
 IF  EXISTS (SELECT * FROM sys.check_constraints WHERE object_id = OBJECT_ID(N'[dbo].[CK_positions_headcount]') AND parent_object_id = OBJECT_ID(N'[dbo].[positions]'))
 ALTER TABLE [dbo].[positions] CHECK CONSTRAINT [CK_positions_headcount]
+GO
+IF NOT EXISTS (SELECT * FROM sys.check_constraints WHERE object_id = OBJECT_ID(N'[dbo].[CK_positions_minimum_headcount]') AND parent_object_id = OBJECT_ID(N'[dbo].[positions]'))
+ALTER TABLE [dbo].[positions] WITH CHECK ADD CONSTRAINT [CK_positions_minimum_headcount] CHECK (([minimum_headcount]>=(0)))
+GO
+IF EXISTS (SELECT * FROM sys.check_constraints WHERE object_id = OBJECT_ID(N'[dbo].[CK_positions_minimum_headcount]') AND parent_object_id = OBJECT_ID(N'[dbo].[positions]'))
+ALTER TABLE [dbo].[positions] CHECK CONSTRAINT [CK_positions_minimum_headcount]
+GO
+IF NOT EXISTS (SELECT * FROM sys.check_constraints WHERE object_id = OBJECT_ID(N'[dbo].[CK_positions_headcount_range]') AND parent_object_id = OBJECT_ID(N'[dbo].[positions]'))
+ALTER TABLE [dbo].[positions] WITH CHECK ADD CONSTRAINT [CK_positions_headcount_range] CHECK (([headcount_limit] IS NULL OR [headcount_limit]>=[minimum_headcount]))
+GO
+IF EXISTS (SELECT * FROM sys.check_constraints WHERE object_id = OBJECT_ID(N'[dbo].[CK_positions_headcount_range]') AND parent_object_id = OBJECT_ID(N'[dbo].[positions]'))
+ALTER TABLE [dbo].[positions] CHECK CONSTRAINT [CK_positions_headcount_range]
 GO
 IF NOT EXISTS (SELECT * FROM sys.check_constraints WHERE object_id = OBJECT_ID(N'[dbo].[CK_employees_confirmation]') AND parent_object_id = OBJECT_ID(N'[dbo].[employees]'))
 ALTER TABLE [dbo].[employees]  WITH CHECK ADD  CONSTRAINT [CK_employees_confirmation] CHECK  (([confirmation_date] IS NULL OR [confirmation_date]>=[date_of_joining]))
