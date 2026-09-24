@@ -90,6 +90,7 @@ builder.Services.AddScoped<ICompanySchemaService, CompanySchemaService>();
 builder.Services.AddScoped<IBranchSiteSchemaService, BranchSiteSchemaService>();
 builder.Services.AddScoped<IDepartmentSchemaService, DepartmentSchemaService>();
 builder.Services.AddScoped<IPositionSchemaService, PositionSchemaService>();
+builder.Services.AddScoped<IJobGradeSchemaService, JobGradeSchemaService>();
 builder.Services.AddSingleton<IRoleDashboardCatalog, RoleDashboardCatalog>();
 builder.Services.AddSingleton<IRoleDashboardResolver, RoleDashboardResolver>();
 

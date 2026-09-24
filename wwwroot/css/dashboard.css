@@ -464,7 +464,17 @@ button, summary { -webkit-tap-highlight-color: transparent; }
 .branch-site-filter-bar { grid-template-columns: minmax(230px, 1fr) minmax(150px, 190px) 130px auto auto; }
 .department-filter-bar { grid-template-columns: minmax(230px, 1.35fr) minmax(145px, .8fr) minmax(145px, .8fr) 120px auto auto; }
 .position-filter-bar { grid-template-columns: minmax(230px, 1.35fr) minmax(145px, .8fr) minmax(145px, .8fr) 120px auto auto; }
+.job-grade-filter-bar { grid-template-columns: minmax(230px, 1fr) auto auto; }
+.company-filter-bar > * { min-width: 0; }
+.company-workspace.editor-open .company-filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.company-workspace.editor-open .company-search-field { grid-column: 1 / -1; }
+.company-workspace.editor-open .company-filter-button,
+.company-workspace.editor-open .company-clear-filter { justify-self: start; }
 .position-description { white-space: pre-line; }
+.grade-level-chip { width: 28px; height: 28px; display: grid; place-items: center; color: var(--dash-blue); font-size: 10px; font-weight: 850; background: var(--dash-blue-soft); border: 1px solid var(--dash-accent-border); border-radius: 9px; }
+.job-grade-identity { min-width: 225px; }
+.job-grade-identity .company-logo { width: 42px; padding-inline: 3px; }
+.job-grade-identity small { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .company-filter-bar select, .company-filter-bar input { width: 100%; height: 38px; color: var(--dash-ink); font-size: 10px; background: #fafbfe; border: 1px solid var(--dash-border); border-radius: 9px; outline: none; }
 .company-filter-bar select { padding: 0 10px; }
 .company-filter-bar input { padding: 0 11px 0 35px; }
@@ -553,6 +563,7 @@ button, summary { -webkit-tap-highlight-color: transparent; }
 .company-details-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: 8px 20px 0; }
 .company-details-list div { min-width: 0; padding: 12px 8px 12px 0; border-bottom: 1px solid var(--dash-border); }
 .company-details-list div:nth-child(even) { padding-left: 8px; }
+.company-details-list .details-span-two { grid-column: 1 / -1; padding-left: 0; }
 .company-details-list dt { margin-bottom: 5px; color: var(--dash-muted); font-size: 8px; }
 .company-details-list dd { overflow-wrap: anywhere; margin: 0; font-size: 9px; font-weight: 650; line-height: 1.5; }
 .company-details > footer { padding-inline: 20px; }
@@ -621,6 +632,7 @@ button, summary { -webkit-tap-highlight-color: transparent; }
     .branch-site-filter-bar { grid-template-columns: minmax(200px, 1fr) 150px 130px; }
     .department-filter-bar { grid-template-columns: minmax(200px, 1fr) 145px 145px; }
     .position-filter-bar { grid-template-columns: minmax(200px, 1fr) 145px 145px; }
+    .job-grade-filter-bar { grid-template-columns: minmax(200px, 1fr) auto auto; }
     .company-filter-button, .company-clear-filter { justify-self: start; }
     .company-table-wrap { overflow-x: auto; }
     .company-table { min-width: 800px; }
@@ -653,6 +665,7 @@ button, summary { -webkit-tap-highlight-color: transparent; }
     .branch-site-filter-bar { grid-template-columns: 1fr 1fr; }
     .department-filter-bar { grid-template-columns: 1fr 1fr; }
     .position-filter-bar { grid-template-columns: 1fr 1fr; }
+    .job-grade-filter-bar { grid-template-columns: 1fr 1fr; }
     .company-search-field { grid-column: 1 / -1; }
     .company-form-grid, .company-details-list { grid-template-columns: 1fr; }
     .company-form-grid .span-two { grid-column: auto; }

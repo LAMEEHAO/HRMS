@@ -63,6 +63,7 @@ The database sources are:
 - `Database/BranchSiteSupport.sql` — repeatable extension of the existing `dbo.branches` table for the Branch / Site master page.
 - `Database/DepartmentSupport.sql` — repeatable extension of the existing `dbo.departments` table for the Department master page.
 - `Database/PositionSupport.sql` — repeatable extension of the existing `dbo.positions` table for the Position master page.
+- `Database/JobGradeSupport.sql` — repeatable extension and safe hierarchy alignment for the Job Grade master page.
 
 ## Demonstration logins
 
@@ -190,3 +191,15 @@ The page runs the same idempotent schema extension contained in `Database/Compan
 - Search, department/job-grade/status filtering, details, duplicate-code validation, headcount limits, current occupancy, audit dates, and optimistic concurrency are included.
 
 `Database/PositionSupport.sql` adds only the missing employment-category, job-description, and minimum-headcount fields to the existing `dbo.positions` table. The existing `headcount_limit` field remains the maximum headcount. Existing positions are assigned the active Full Time employment category where available. The script is idempotent and never creates a second position table.
+
+## Job Grade master
+
+`HR Setup -> Job Grade` reuses `dbo.job_grades` and the existing `dbo.company_job_grades` salary/availability relationship.
+
+- Super Admin and HR Manager can view, add, edit, activate, and deactivate Job Grades.
+- Manager / Supervisor and System Developer have view-only access appropriate to their roles.
+- Grades are always sorted by Grade Level and are searchable by code, name, or description.
+- Minimum and maximum salary are optional; when supplied, the range is synchronized to every active company so the grade is selectable from Position and future Employee Management forms.
+- Duplicate Grade Codes, invalid salary ranges, and concurrent edits are rejected.
+
+`Database/JobGradeSupport.sql` adds only the missing description field. When it detects the exact untouched G1-G7 demonstration hierarchy, it safely aligns it to the requested Malaysian corporate structure (`E4`, `E3`, `E2`, `E1`, `M3`, `M2`, `M1`, `SM`) and keeps current Position and Employee grade assignments consistent. Custom grade structures are never overwritten.

@@ -2231,6 +2231,7 @@ CREATE TABLE [dbo].[job_grades](
 	[grade_name] [nvarchar](200) NOT NULL,
 	[grade_category_id] [bigint] NULL,
 	[grade_level] [int] NOT NULL,
+	[description] [nvarchar](2000) NULL,
 	[is_active] [bit] NOT NULL,
 	[created_at] [datetimeoffset](7) NOT NULL,
 	[updated_at] [datetimeoffset](7) NULL,

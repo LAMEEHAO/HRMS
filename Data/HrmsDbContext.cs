@@ -33,6 +33,8 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         builder.HasSequence<long>("seq_branches", "dbo");
         builder.HasSequence<long>("seq_departments", "dbo");
         builder.HasSequence<long>("seq_positions", "dbo");
+        builder.HasSequence<long>("seq_job_grades", "dbo");
+        builder.HasSequence<long>("seq_company_job_grades", "dbo");
 
         builder.Entity<UserAccount>(entity =>
         {
@@ -248,25 +250,44 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         {
             entity.ToTable("job_grades", "dbo");
             entity.HasKey(x => x.Id);
-            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_job_grades])").ValueGeneratedOnAdd();
             entity.Property(x => x.GradeCode).HasColumnName("grade_code").HasMaxLength(50);
             entity.Property(x => x.GradeName).HasColumnName("grade_name").HasMaxLength(200);
             entity.Property(x => x.GradeCategoryId).HasColumnName("grade_category_id");
             entity.Property(x => x.GradeLevel).HasColumnName("grade_level");
+            entity.Property(x => x.Description).HasColumnName("description").HasMaxLength(2000);
             entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(x => x.CreatedBy).HasColumnName("created_by");
+            entity.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+            entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
             entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
+            entity.HasIndex(x => x.GradeCode).IsUnique();
         });
 
         builder.Entity<CompanyJobGrade>(entity =>
         {
             entity.ToTable("company_job_grades", "dbo");
             entity.HasKey(x => x.Id);
-            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_company_job_grades])").ValueGeneratedOnAdd();
             entity.Property(x => x.CompanyId).HasColumnName("company_id");
             entity.Property(x => x.JobGradeId).HasColumnName("job_grade_id");
+            entity.Property(x => x.MinimumSalary).HasColumnName("min_salary").HasPrecision(14, 2);
+            entity.Property(x => x.MaximumSalary).HasColumnName("max_salary").HasPrecision(14, 2);
             entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(x => x.CreatedBy).HasColumnName("created_by");
+            entity.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+            entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
             entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
-            entity.HasOne(x => x.JobGrade).WithMany().HasForeignKey(x => x.JobGradeId)
+            entity.HasIndex(x => new { x.CompanyId, x.JobGradeId }).IsUnique();
+            entity.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.JobGrade).WithMany(x => x.CompanyAssignments).HasForeignKey(x => x.JobGradeId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 

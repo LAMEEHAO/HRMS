@@ -136,6 +136,17 @@ IF NOT EXISTS (
       AND parent_object_id = OBJECT_ID(N'dbo.positions'))
     THROW 52014, 'Position employment category foreign key is missing.', 1;
 
+IF COL_LENGTH(N'dbo.job_grades', N'description') IS NULL
+    THROW 52015, 'Job Grade description column is missing.', 1;
+
+IF EXISTS (
+    SELECT grade_code
+    FROM dbo.job_grades
+    WHERE deleted_at IS NULL
+    GROUP BY grade_code
+    HAVING COUNT(*) > 1)
+    THROW 52016, 'Duplicate active Job Grade codes exist.', 1;
+
 DBCC CHECKCONSTRAINTS WITH ALL_CONSTRAINTS;
 GO
 

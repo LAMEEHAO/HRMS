@@ -1,0 +1,216 @@
+@page "/Dashboard/{roleDashboard}/module/job-grade"
+@model HrmsLogin.Pages.Dashboard.JobGradeModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Job Grade";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "job-grade";
+    var roleDashboard = Model.Definition.Slug;
+    var editorOpen = Model.SelectedMode is "add" or "edit" or "details";
+}
+
+<div class="dashboard-enter company-page">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
+        <span>›</span><span>System Setup</span><span>›</span><strong>Job Grade</strong>
+    </nav>
+
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">HR Setup</span>
+            <h1>Job Grade master</h1>
+            <p>Maintain the employee and job seniority structure used by Position and Employee Management.</p>
+        </div>
+        <div class="company-heading-actions">
+            <span class="access-badge">@(Model.IsSupportOnly ? "Technical support / View" : Model.IsManagerViewOnly ? "View only" : "View / Manage")</span>
+            @if (Model.CanManage)
+            {
+                <a class="dashboard-button company-primary-button" asp-page="/Dashboard/JobGrade"
+                   asp-route-roleDashboard="@roleDashboard" asp-route-mode="add">
+                    <span aria-hidden="true">＋</span> Add Job Grade
+                </a>
+            }
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
+    {
+        <div class="company-alert success" role="status"><span>✓</span><p>@Model.SuccessMessage</p></div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div>
+    }
+    @if (Model.IsSupportOnly || Model.IsManagerViewOnly)
+    {
+        <div class="company-support-note">
+            <span aria-hidden="true">i</span>
+            @if (Model.IsManagerViewOnly)
+            {
+                <p><strong>Manager / Supervisor access</strong>You can search and inspect the grading structure. Maintenance is reserved for Super Admin and HR Manager.</p>
+            }
+            else
+            {
+                <p><strong>Technical support access</strong>You can search and inspect Job Grades without changing HR business data.</p>
+            }
+        </div>
+    }
+
+    <section class="company-metric-grid" aria-label="Job Grade summary">
+        <article><span class="company-metric-icon total">JG</span><div><strong>@Model.TotalJobGrades</strong><small>Total grades</small></div></article>
+        <article><span class="company-metric-icon active">✓</span><div><strong>@Model.ActiveJobGrades</strong><small>Active</small></div></article>
+        <article><span class="company-metric-icon inactive">–</span><div><strong>@Model.InactiveJobGrades</strong><small>Inactive</small></div></article>
+    </section>
+
+    <div class="company-workspace @(editorOpen ? "editor-open" : string.Empty)">
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>Seniority structure</span><h2>Job Grades</h2></div>
+                <small>@Model.FilteredCount result@(Model.FilteredCount == 1 ? string.Empty : "s") · sorted by Grade Level</small>
+            </header>
+
+            <form method="get" class="company-filter-bar job-grade-filter-bar" asp-page="/Dashboard/JobGrade">
+                <input type="hidden" name="roleDashboard" value="@roleDashboard" />
+                <label class="company-search-field">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                    <span class="sr-only">Search Job Grades</span>
+                    <input type="search" name="Search" value="@Model.Search" placeholder="Search Grade Code, name or description" />
+                </label>
+                <button type="submit" class="company-filter-button">Search</button>
+                <a class="company-clear-filter" asp-page="/Dashboard/JobGrade" asp-route-roleDashboard="@roleDashboard">Clear</a>
+            </form>
+
+            <div class="company-table-wrap">
+                <table class="company-table job-grade-table">
+                    <thead><tr><th>Level</th><th>Grade</th><th>Salary Range</th><th>Positions</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+                    <tbody>
+                    @if (Model.JobGrades.Count == 0)
+                    {
+                        <tr><td colspan="6"><div class="company-empty"><span>⌕</span><strong>No Job Grades found</strong><small>Try changing your search.</small></div></td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var grade in Model.JobGrades)
+                        {
+                            var salary = Model.GetSalaryRange(grade);
+                            var positionCount = Model.PositionCounts.GetValueOrDefault(grade.Id);
+                            <tr>
+                                <td><span class="grade-level-chip">@grade.GradeLevel</span></td>
+                                <td>
+                                    <div class="company-identity job-grade-identity">
+                                        <span class="company-logo initials">@grade.GradeCode</span>
+                                        <div><strong>@grade.GradeName</strong><small>@(grade.Description ?? "No description")</small></div>
+                                    </div>
+                                </td>
+                                <td><strong class="company-cell-primary">@(salary.Minimum.HasValue ? $"RM {salary.Minimum:N2}" : "Not set")</strong><small>@(salary.Maximum.HasValue ? $"to RM {salary.Maximum:N2}" : "Optional")</small></td>
+                                <td><strong class="company-cell-primary">@positionCount</strong><small>assigned position@(positionCount == 1 ? string.Empty : "s")</small></td>
+                                <td><span class="company-status @(grade.IsActive ? "active" : "inactive")"><i></i>@(grade.IsActive ? "Active" : "Inactive")</span></td>
+                                <td>
+                                    <details class="company-row-menu">
+                                        <summary aria-label="Actions for @grade.GradeCode">•••</summary>
+                                        <div>
+                                            <a asp-page="/Dashboard/JobGrade" asp-route-roleDashboard="@roleDashboard" asp-route-mode="details" asp-route-id="@grade.Id">View details</a>
+                                            @if (Model.CanManage)
+                                            {
+                                                <a asp-page="/Dashboard/JobGrade" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@grade.Id">Edit Job Grade</a>
+                                                <form method="post" asp-page="/Dashboard/JobGrade" asp-page-handler="ToggleStatus" asp-route-roleDashboard="@roleDashboard">
+                                                    <input type="hidden" name="jobGradeId" value="@grade.Id" />
+                                                    <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(grade.RowVersion)" />
+                                                    <button type="submit">@(grade.IsActive ? "Deactivate" : "Activate")</button>
+                                                </form>
+                                            }
+                                        </div>
+                                    </details>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (Model.TotalPages > 1)
+            {
+                <footer class="company-pagination">
+                    <span>Page @Model.PageNumber of @Model.TotalPages</span>
+                    <div>
+                        <a class="@(Model.PageNumber == 1 ? "disabled" : string.Empty)" asp-page="/Dashboard/JobGrade" asp-route-roleDashboard="@roleDashboard"
+                           asp-route-Search="@Model.Search" asp-route-PageNumber="@(Model.PageNumber - 1)">‹</a>
+                        <a class="@(Model.PageNumber == Model.TotalPages ? "disabled" : string.Empty)" asp-page="/Dashboard/JobGrade" asp-route-roleDashboard="@roleDashboard"
+                           asp-route-Search="@Model.Search" asp-route-PageNumber="@(Model.PageNumber + 1)">›</a>
+                    </div>
+                </footer>
+            }
+        </section>
+
+        @if (Model.SelectedMode is "add" or "edit")
+        {
+            <aside class="content-card company-editor" aria-label="@(Model.SelectedMode == "add" ? "Add Job Grade" : "Edit Job Grade")">
+                <header>
+                    <div><span>@(Model.SelectedMode == "add" ? "New record" : Model.Input.GradeCode)</span><h2>@(Model.SelectedMode == "add" ? "Add Job Grade" : "Edit Job Grade")</h2></div>
+                    <a asp-page="/Dashboard/JobGrade" asp-route-roleDashboard="@roleDashboard" aria-label="Close Job Grade form">×</a>
+                </header>
+                <form method="post" asp-page="/Dashboard/JobGrade" asp-page-handler="Save" asp-route-roleDashboard="@roleDashboard" class="company-form">
+                    <div asp-validation-summary="All" class="company-validation-summary"></div>
+                    <input asp-for="Input.Id" type="hidden" />
+                    <input asp-for="Input.RowVersion" type="hidden" />
+
+                    <div class="company-form-grid">
+                        <label><span>Grade Code <b>*</b></span><input asp-for="Input.GradeCode" placeholder="e.g. E4" autocomplete="off" /><span class="field-validation-message" asp-validation-for="Input.GradeCode"></span></label>
+                        <label><span>Grade Level <b>*</b></span><input asp-for="Input.GradeLevel" type="number" min="1" max="999" /><span class="field-validation-message" asp-validation-for="Input.GradeLevel"></span></label>
+                        <label class="span-two"><span>Grade Name <b>*</b></span><input asp-for="Input.GradeName" placeholder="e.g. Executive / Associate" /><span class="field-validation-message" asp-validation-for="Input.GradeName"></span></label>
+                        <label><span>Minimum Salary</span><input asp-for="Input.MinimumSalary" type="number" min="0" step="0.01" placeholder="Optional" /><span class="field-validation-message" asp-validation-for="Input.MinimumSalary"></span></label>
+                        <label><span>Maximum Salary</span><input asp-for="Input.MaximumSalary" type="number" min="0" step="0.01" placeholder="Optional" /><span class="field-validation-message" asp-validation-for="Input.MaximumSalary"></span></label>
+                        <label class="span-two"><span>Description</span><textarea asp-for="Input.Description" rows="5" placeholder="Purpose and typical seniority of this grade"></textarea><span class="field-validation-message" asp-validation-for="Input.Description"></span></label>
+                    </div>
+
+                    <label class="company-status-toggle">
+                        <input asp-for="Input.IsActive" type="checkbox" />
+                        <span><i></i></span>
+                        <p><strong>Active Job Grade</strong><small>Active grades are available in Position and future Employee Management assignment forms.</small></p>
+                    </label>
+
+                    <footer>
+                        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/JobGrade" asp-route-roleDashboard="@roleDashboard">Cancel</a>
+                        <button class="dashboard-button company-primary-button" type="submit">@(Model.SelectedMode == "add" ? "Add Job Grade" : "Save changes")</button>
+                    </footer>
+                </form>
+            </aside>
+        }
+        else if (Model.SelectedMode == "details" && Model.SelectedJobGrade is not null)
+        {
+            var grade = Model.SelectedJobGrade;
+            var salary = Model.GetSalaryRange(grade);
+            var positionCount = Model.SelectedPositionCount;
+            <aside class="content-card company-editor company-details" aria-label="Job Grade details">
+                <header>
+                    <div><span>Job Grade details</span><h2>@grade.GradeCode</h2></div>
+                    <a asp-page="/Dashboard/JobGrade" asp-route-roleDashboard="@roleDashboard" aria-label="Close Job Grade details">×</a>
+                </header>
+                <div class="company-details-hero">
+                    <span class="company-detail-logo initials">@grade.GradeCode</span>
+                    <div><strong>@grade.GradeName</strong><small>Grade Level @grade.GradeLevel</small></div>
+                    <span class="company-status @(grade.IsActive ? "active" : "inactive")"><i></i>@(grade.IsActive ? "Active" : "Inactive")</span>
+                </div>
+                <dl class="company-details-list">
+                    <div><dt>Grade Code</dt><dd>@grade.GradeCode</dd></div>
+                    <div><dt>Grade Level</dt><dd>@grade.GradeLevel</dd></div>
+                    <div><dt>Minimum Salary</dt><dd>@(salary.Minimum.HasValue ? $"RM {salary.Minimum:N2}" : "Not set")</dd></div>
+                    <div><dt>Maximum Salary</dt><dd>@(salary.Maximum.HasValue ? $"RM {salary.Maximum:N2}" : "Not set")</dd></div>
+                    <div><dt>Assigned Positions</dt><dd>@positionCount</dd></div>
+                    <div><dt>Available Companies</dt><dd>@grade.CompanyAssignments.Count(value => value.DeletedAt == null && value.IsActive)</dd></div>
+                    <div class="details-span-two"><dt>Description</dt><dd class="position-description">@(grade.Description ?? "—")</dd></div>
+                    <div><dt>Created Date</dt><dd>@grade.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</dd></div>
+                    <div><dt>Updated Date</dt><dd>@(grade.UpdatedAt?.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") ?? "Not updated")</dd></div>
+                </dl>
+                <footer>
+                    <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/JobGrade" asp-route-roleDashboard="@roleDashboard">Close</a>
+                    @if (Model.CanManage)
+                    {
+                        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/JobGrade" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@grade.Id">Edit Job Grade</a>
+                    }
+                </footer>
+            </aside>
+        }
+    </div>
+</div>
