@@ -6,12 +6,14 @@ public sealed record DashboardNavItem(
     string AccessNote = "",
     bool IsSection = false,
     string? PagePath = null,
-    string[]? AllowedRoles = null); // <-- Added AllowedRoles
+    string[]? AllowedRoles = null
+); // <-- Added AllowedRoles
 
 public sealed record DashboardNavGroup(
     string Title,
     string Icon,
-    IReadOnlyList<DashboardNavItem> Items);
+    IReadOnlyList<DashboardNavItem> Items
+);
 
 public sealed record RoleDashboardDefinition(
     string RoleCode,
@@ -21,11 +23,10 @@ public sealed record RoleDashboardDefinition(
     string Eyebrow,
     string WelcomeTitle,
     string Description,
-    IReadOnlyList<DashboardNavGroup> Groups);
+    IReadOnlyList<DashboardNavGroup> Groups
+);
 
-public sealed record DashboardModuleMatch(
-    DashboardNavGroup Group,
-    DashboardNavItem Item);
+public sealed record DashboardModuleMatch(DashboardNavGroup Group, DashboardNavItem Item);
 
 public interface IRoleDashboardCatalog
 {
@@ -38,14 +39,21 @@ public interface IRoleDashboardCatalog
 public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
 {
     // Updated helper to accept optional pagePath
-    private static DashboardNavItem Item(string title, string slug, string access = "", string? pagePath = null) =>
-        new(title, slug, access, false, pagePath);
+    private static DashboardNavItem Item(
+        string title,
+        string slug,
+        string access = "",
+        string? pagePath = null
+    ) => new(title, slug, access, false, pagePath);
 
     private static DashboardNavItem Section(string title) =>
         new(title, string.Empty, string.Empty, true);
 
-    private static DashboardNavGroup Group(string title, string icon, params DashboardNavItem[] items) =>
-        new(title, icon, items);
+    private static DashboardNavGroup Group(
+        string title,
+        string icon,
+        params DashboardNavItem[] items
+    ) => new(title, icon, items);
 
     private static readonly RoleDashboardDefinition[] Definitions =
     [
@@ -58,7 +66,9 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
             "Keep every HRMS service connected.",
             "Configure the platform, manage access controls and support HR modules without taking over HR business authority.",
             [
-                Group("System Setup", "settings",
+                Group(
+                    "System Setup",
+                    "settings",
                     Section("IT Setup"),
                     Item("Menu Setup", "menu-setup", "Full"),
                     Item("Module Setup", "module-setup", "Full"),
@@ -69,27 +79,55 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Section("HR Setup"),
                     // PagePath explicitly mapped for custom standalone pages
                     Item("Company", "company", "Support / View", pagePath: "/Dashboard/Company"),
-                    Item("Branch / Site", "branch-site", "Support / View", pagePath: "/Dashboard/BranchSite"),
+                    Item(
+                        "Branch / Site",
+                        "branch-site",
+                        "Support / View",
+                        pagePath: "/Dashboard/BranchSite"
+                    ),
                     Item("Department", "department", "Support / View"),
                     Item("Position", "position", "Support / View"),
                     Item("Job Grade", "job-grade", "Support / View"),
-                    Item("HR Reference Data", "hr-reference-data", "Support / View")),
-                Group("Employee Management", "people",
-                    Item("Technical Support / View", "employee-management-support", "Support / View")),
-                Group("Recruitment", "briefcase",
-                    Item("Technical Support", "recruitment-support", "Support")),
-                Group("KPI & Appraisal", "target",
-                    Item("Technical Support", "kpi-appraisal-support", "Support")),
-                Group("e-Leave", "calendar",
+                    Item("HR Reference Data", "hr-reference-data", "Support / View")
+                ),
+                Group(
+                    "Employee Management",
+                    "people",
+                    Item(
+                        "Technical Support / View",
+                        "employee-management-support",
+                        "Support / View"
+                    )
+                ),
+                Group(
+                    "Recruitment",
+                    "briefcase",
+                    Item("Technical Support", "recruitment-support", "Support")
+                ),
+                Group(
+                    "KPI & Appraisal",
+                    "target",
+                    Item("Technical Support", "kpi-appraisal-support", "Support")
+                ),
+                Group(
+                    "e-Leave",
+                    "calendar",
                     Item("My Leave", "my-leave", "Own"),
-                    Item("Technical Support", "leave-support", "Support")),
-                Group("Payroll", "wallet",
+                    Item("Technical Support", "leave-support", "Support")
+                ),
+                Group(
+                    "Payroll",
+                    "wallet",
                     Item("My Payslip", "my-payslip", "Own"),
-                    Item("Technical Support", "payroll-support", "Support")),
-                Group("Learning (LMS)", "learning",
-                    Item("Technical Support", "learning-support", "Support"))
-            ]),
-
+                    Item("Technical Support", "payroll-support", "Support")
+                ),
+                Group(
+                    "Learning (LMS)",
+                    "learning",
+                    Item("Technical Support", "learning-support", "Support")
+                ),
+            ]
+        ),
         new(
             "SUPER_ADMIN",
             "Super Admin",
@@ -99,7 +137,9 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
             "Your HRMS command centre is ready.",
             "Manage system setup and every HR business module across the organisation from one connected workspace.",
             [
-                Group("System Setup", "settings",
+                Group(
+                    "System Setup",
+                    "settings",
                     Section("IT Setup"),
                     Item("Menu Setup", "menu-setup", "Manage"),
                     Item("Module Setup", "module-setup", "Manage"),
@@ -113,46 +153,65 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Department", "department", "Full"),
                     Item("Position", "position", "Full"),
                     Item("Job Grade", "job-grade", "Full"),
-                    Item("HR Reference Data", "hr-reference-data", "Full")),
-                Group("Employee Management", "people",
-                    Item("Employee Directory", "employee-directory", "Full"),
+                    Item("HR Reference Data", "hr-reference-data", "Full")
+                ),
+                Group(
+                    "Employee Management",
+                    "people",
+                    Item("Employee Directory", "employee-list", "Full"),
                     Item("Employee Profile", "employee-profile", "Full"),
                     Item("Employment Management", "employment-management", "Full"),
-                    Item("Employee Exit", "employee-exit", "Full")),
-                Group("Recruitment", "briefcase",
+                    Item("Employee Exit", "employee-exit", "Full")
+                ),
+                Group(
+                    "Recruitment",
+                    "briefcase",
                     Item("Job Vacancies", "job-vacancies", "Full"),
                     Item("Candidates / Applicants", "candidates-applicants", "Full"),
                     Item("Interviews", "interviews", "Full"),
                     Item("Job Offers", "job-offers", "Full"),
-                    Item("Recruitment Records", "recruitment-records", "Full")),
-                Group("KPI & Appraisal", "target",
+                    Item("Recruitment Records", "recruitment-records", "Full")
+                ),
+                Group(
+                    "KPI & Appraisal",
+                    "target",
                     Item("Corporate KPI", "corporate-kpi", "Full"),
                     Item("Site Operational KPI", "site-operational-kpi", "Full"),
                     Item("Staff Scorecard", "staff-scorecard", "Full"),
                     Item("360° Appraisal", "360-appraisal", "Full"),
-                    Item("Appraisal Cycles", "appraisal-cycles", "Full")),
-                Group("e-Leave", "calendar",
+                    Item("Appraisal Cycles", "appraisal-cycles", "Full")
+                ),
+                Group(
+                    "e-Leave",
+                    "calendar",
                     Item("My Leave", "my-leave", "Own"),
                     Item("Leave Approval", "leave-approval", "Full"),
                     Item("Leave Balance", "leave-balance", "Full"),
                     Item("Leave Records", "leave-records", "Full"),
                     Item("Holiday Calendar", "holiday-calendar", "Full"),
-                    Item("Leave Setup", "leave-setup", "Full")),
-                Group("Payroll", "wallet",
+                    Item("Leave Setup", "leave-setup", "Full")
+                ),
+                Group(
+                    "Payroll",
+                    "wallet",
                     Item("My Payslip", "my-payslip", "Own"),
-                    Item("Salary Information", "salary-information", "Full"),
                     Item("Payroll Run", "payroll-run", "Full"),
-                    Item("Allowances / Deductions", "allowances-deductions", "Full"),
                     Item("Payroll Setup", "payroll-setup", "Full"),
-                    Item("Payroll Records", "payroll-records", "Full")),
-                Group("Learning (LMS)", "learning",
+                    Item("Allowances / Deductions", "allowances-deductions", "Full"),
+                    Item("Payroll Records", "payroll-records", "Full"),
+                    Item("Salary Information", "salary-information", "Full")
+                ),
+                Group(
+                    "Learning (LMS)",
+                    "learning",
                     Item("Courses / Training", "courses-training", "Full"),
                     Item("Training Assignment", "training-assignment", "Full"),
                     Item("Enrollment", "enrollment", "Full"),
                     Item("Training Progress", "training-progress", "Full"),
-                    Item("Training Records", "training-records", "Full"))
-            ]),
-
+                    Item("Training Records", "training-records", "Full")
+                ),
+            ]
+        ),
         new(
             "HR_MANAGER",
             "HR Manager",
@@ -162,15 +221,25 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
             "Everything your people team needs.",
             "Coordinate employee records, recruitment, performance, leave, payroll and learning from a focused HR workspace.",
             [
-                Group("System Setup", "settings",
+                Group(
+                    "System Setup",
+                    "settings",
                     Section("HR Setup"),
                     Item("Company", "company", "View / Manage", pagePath: "/Dashboard/Company"),
-                    Item("Branch / Site", "branch-site", "Manage", pagePath: "/Dashboard/BranchSite"),
+                    Item(
+                        "Branch / Site",
+                        "branch-site",
+                        "Manage",
+                        pagePath: "/Dashboard/BranchSite"
+                    ),
                     Item("Department", "department", "Manage"),
                     Item("Position", "position", "Manage"),
                     Item("Job Grade", "job-grade", "Manage"),
-                    Item("HR Reference Data", "hr-reference-data", "Manage")),
-                Group("Employee Management", "people",
+                    Item("HR Reference Data", "hr-reference-data", "Manage")
+                ),
+                Group(
+                    "Employee Management",
+                    "people",
                     Item("Employee List", "employee-list", "Full"),
                     Section("Employee Profile"),
                     Item("Employment Information", "employment-information", "Full"),
@@ -189,38 +258,55 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Section("Employee Exit"),
                     Item("Resignation / Termination", "resignation-termination", "Full"),
                     Item("Exit Details", "exit-details", "Full"),
-                    Item("Clearance", "clearance", "Full")),
-                Group("Recruitment", "briefcase",
+                    Item("Clearance", "clearance", "Full")
+                ),
+                Group(
+                    "Recruitment",
+                    "briefcase",
                     Item("Job Vacancies", "job-vacancies", "Full"),
                     Item("Candidates / Applicants", "candidates-applicants", "Full"),
                     Item("Interviews", "interviews", "Full"),
                     Item("Job Offers", "job-offers", "Full"),
-                    Item("Recruitment Records", "recruitment-records", "Full")),
-                Group("KPI & Appraisal", "target",
+                    Item("Recruitment Records", "recruitment-records", "Full")
+                ),
+                Group(
+                    "KPI & Appraisal",
+                    "target",
                     Item("Corporate KPI", "corporate-kpi", "Full"),
                     Item("Site Operational KPI", "site-operational-kpi", "Full"),
                     Item("Staff Scorecard", "staff-scorecard", "Full"),
                     Item("360° Appraisal", "360-appraisal", "Full"),
-                    Item("Appraisal Cycles", "appraisal-cycles", "Full")),
-                Group("e-Leave", "calendar",
+                    Item("Appraisal Cycles", "appraisal-cycles", "Full")
+                ),
+                Group(
+                    "e-Leave",
+                    "calendar",
                     Item("My Leave", "my-leave", "Own"),
                     Item("Leave Approval", "leave-approval", "Full"),
                     Item("Leave Balance", "leave-balance", "Full"),
-                    Item("Leave Records", "leave-records", "Full")),
-                Group("Payroll", "wallet",
+                    Item("Leave Records", "leave-records", "Full")
+                ),
+                Group(
+                    "Payroll",
+                    "wallet",
                     Item("My Payslip", "my-payslip", "Own"),
-                    Item("Salary Information", "salary-information", "Full"),
-                    Item("Payroll Processing", "payroll-processing", "Full"),
+                    Item("Payroll Run", "payroll-run", "Full"),
+                    Item("Payroll Setup", "payroll-setup", "Full"),
                     Item("Allowances / Deductions", "allowances-deductions", "Full"),
-                    Item("Payroll Records", "payroll-records", "Full")),
-                Group("Learning (LMS)", "learning",
+                    Item("Payroll Records", "payroll-records", "Full"),
+                    Item("Salary Information", "salary-information", "Full")
+                ),
+                Group(
+                    "Learning (LMS)",
+                    "learning",
                     Item("Courses / Training", "courses-training", "Full"),
                     Item("Training Assignment", "training-assignment", "Full"),
                     Item("Enrollment", "enrollment", "Full"),
                     Item("Training Progress", "training-progress", "Full"),
-                    Item("Training Records", "training-records", "Full"))
-            ]),
-
+                    Item("Training Records", "training-records", "Full")
+                ),
+            ]
+        ),
         new(
             "MANAGER_SUPERVISOR",
             "Manager / Supervisor",
@@ -230,39 +316,69 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
             "Lead your team with clarity.",
             "Review subordinate information, approvals, performance and learning while keeping sensitive data appropriately scoped.",
             [
-                Group("System Setup", "settings",
+                Group(
+                    "System Setup",
+                    "settings",
                     Section("HR Setup"),
-                    Item("Branch / Site", "branch-site", "Own site / View", pagePath: "/Dashboard/BranchSite")),
-                Group("Employee Management", "people",
+                    Item(
+                        "Branch / Site",
+                        "branch-site",
+                        "Own site / View",
+                        pagePath: "/Dashboard/BranchSite"
+                    )
+                ),
+                Group(
+                    "Employee Management",
+                    "people",
                     Item("My Profile", "my-profile", "Own"),
                     Section("My Team"),
                     Item("Employee List", "team-employee-list", "Subordinates only"),
-                    Item("Basic Employment Information", "team-employment-information", "Team / View"),
+                    Item(
+                        "Basic Employment Information",
+                        "team-employment-information",
+                        "Team / View"
+                    ),
                     Item("Contact Information", "team-contact-information", "Limited"),
-                    Item("Assignment History", "team-assignment-history", "Team / View")),
-                Group("Recruitment", "briefcase",
+                    Item("Assignment History", "team-assignment-history", "Team / View")
+                ),
+                Group(
+                    "Recruitment",
+                    "briefcase",
                     Item("Department Vacancies", "department-vacancies", "View / Request"),
                     Item("Candidates", "assigned-candidates", "Assigned only"),
-                    Item("Interviews", "assigned-interviews", "Assigned interviewer")),
-                Group("KPI & Appraisal", "target",
+                    Item("Interviews", "assigned-interviews", "Assigned interviewer")
+                ),
+                Group(
+                    "KPI & Appraisal",
+                    "target",
                     Item("My Appraisal", "my-appraisal", "Own"),
                     Item("Team Scorecards", "team-scorecards", "Team / View"),
                     Item("Team Appraisals", "team-appraisals", "Team / Limited"),
                     Item("Review Subordinates", "review-subordinates", "Team"),
-                    Item("Assigned 360° Reviews", "assigned-360-reviews", "Assigned")),
-                Group("e-Leave", "calendar",
+                    Item("Assigned 360° Reviews", "assigned-360-reviews", "Assigned")
+                ),
+                Group(
+                    "e-Leave",
+                    "calendar",
                     Item("My Leave", "my-leave", "Own"),
-                    Item("Team Leave", "team-leave", "Team / View"),
-                    Item("Leave Approval", "leave-approval", "Team / Approve")),
-                Group("Payroll", "wallet",
-                    Item("My Payslip", "my-payslip", "Own only")),
-                Group("Learning (LMS)", "learning",
+                    Item("Team Leave", "team-leave", "Team / View")
+                ),
+                Group(
+                    "Payroll",
+                    "wallet",
+                    Item("My Payslip", "my-payslip", "Own"),
+                    Item("Salary Information", "salary-information", "Own")
+                ),
+                Group(
+                    "Learning (LMS)",
+                    "learning",
                     Item("My Training", "my-training", "Own"),
                     Item("Team Training", "team-training", "Team / View"),
                     Item("Recommend / Request Training", "recommend-training", "Team / Limited"),
-                    Item("Team Training Progress", "team-training-progress", "Team / View"))
-            ]),
-
+                    Item("Team Training Progress", "team-training-progress", "Team / View")
+                ),
+            ]
+        ),
         new(
             "EMPLOYEE",
             "Employee",
@@ -272,7 +388,9 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
             "Your work life, organised in one place.",
             "Access your profile, leave, performance, payslips and learning records through a secure self-service workspace.",
             [
-                Group("Employee Management", "people",
+                Group(
+                    "Employee Management",
+                    "people",
                     Section("My Profile"),
                     Item("Employment Information", "my-employment-information", "Own / View"),
                     Item("Personal Information", "my-personal-information", "Own"),
@@ -281,26 +399,44 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Bank Information", "my-bank-information", "Own"),
                     Item("Statutory Information", "my-statutory-information", "Own / Limited"),
                     Item("Dependants", "my-dependants", "Own"),
-                    Item("Documents", "my-documents", "Own")),
-                Group("Recruitment", "briefcase",
-                    Item("Internal Job Vacancies", "internal-job-vacancies", "Optional")),
-                Group("KPI & Appraisal", "target",
+                    Item("Documents", "my-documents", "Own")
+                ),
+                Group(
+                    "Recruitment",
+                    "briefcase",
+                    Item("Internal Job Vacancies", "internal-job-vacancies", "Optional")
+                ),
+                Group(
+                    "KPI & Appraisal",
+                    "target",
                     Item("My Scorecard", "my-scorecard", "Own / View"),
                     Item("My Appraisal", "my-appraisal", "Own"),
                     Item("Self Assessment", "self-assessment", "Own"),
-                    Item("Assigned Peer Reviews", "assigned-peer-reviews", "Assigned")),
-                Group("e-Leave", "calendar",
-                    Item("My Leave", "my-leave", "Own")),
-                Group("Payroll", "wallet",
+                    Item("Assigned Peer Reviews", "assigned-peer-reviews", "Assigned")
+                ),
+                Group(
+                    "e-Leave",
+                    "calendar",
+                    Item("My Leave", "my-leave", "Own"),
+                    Item("Team Leave", "team-leave", "Team / View")
+                ),
+                Group(
+                    "Payroll",
+                    "wallet",
                     Item("My Payslip", "my-payslip", "Own only"),
-                    Item("My Payroll History", "my-payroll-history", "Own / View")),
-                Group("Learning (LMS)", "learning",
+                    Item("My Payroll History", "my-payroll-history", "Own / View")
+                ),
+                Group(
+                    "Learning (LMS)",
+                    "learning",
                     Item("Course Catalogue", "course-catalogue", "View"),
                     Item("My Training", "my-training", "Own"),
                     Item("My Enrollment", "my-enrollment", "Own"),
                     Item("My Training Progress", "my-training-progress", "Own / View"),
-                    Item("My Training History", "my-training-history", "Own / View"))
-            ])
+                    Item("My Training History", "my-training-history", "Own / View")
+                ),
+            ]
+        ),
     ];
 
     private static readonly IReadOnlyDictionary<string, RoleDashboardDefinition> ByRole =
@@ -324,13 +460,16 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
     public DashboardModuleMatch? FindModule(string? roleCode, string? moduleSlug)
     {
         var definition = FindByRoleCode(roleCode);
-        if (definition is null || string.IsNullOrWhiteSpace(moduleSlug)) return null;
+        if (definition is null || string.IsNullOrWhiteSpace(moduleSlug))
+            return null;
 
         foreach (var group in definition.Groups)
         {
             var item = group.Items.FirstOrDefault(x =>
-                !x.IsSection && x.Slug.Equals(moduleSlug, StringComparison.OrdinalIgnoreCase));
-            if (item is not null) return new DashboardModuleMatch(group, item);
+                !x.IsSection && x.Slug.Equals(moduleSlug, StringComparison.OrdinalIgnoreCase)
+            );
+            if (item is not null)
+                return new DashboardModuleMatch(group, item);
         }
 
         return null;

@@ -1,0 +1,228 @@
+@page
+@model HrmsLogin.Pages.Approval.LeaveApprovalsModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Team Leave";
+    ViewData["CurrentModule"] = "team-leave";
+}
+<!-- ======================================
+    PAGE HEADER
+    ====================================== -->
+<div class="page-header">
+    <div>
+        <div class="page-title">Team Leave</div>
+        <div class="page-subtitle">Team leaves calendar</div>
+    </div>
+</div>
+
+<!-- ==================================
+         TEAM LEAVE CALENDAR
+         ================================== -->
+
+<div class="card calendar-card">
+
+    <div class="section-header">
+
+        <h2 class="section-title">
+            Team Leave Calendar — @DateTime.Today.ToString("Y")
+        </h2>
+
+    </div>
+
+
+    <div class="calendar-body">
+
+
+        <!-- WEEKDAYS -->
+
+        <div class="calendar-weekdays">
+
+            <div class="weekday">MON</div>
+            <div class="weekday">TUE</div>
+            <div class="weekday">WED</div>
+            <div class="weekday">THU</div>
+            <div class="weekday">FRI</div>
+            <div class="weekday">SAT</div>
+            <div class="weekday">SUN</div>
+
+        </div>
+
+
+        <!-- CALENDAR -->
+
+        <div class="calendar-grid">
+
+            @{
+                var year = DateTime.Today.Year;
+                var month = DateTime.Today.Month;
+
+                var firstDay =
+                    new DateTime(year, month, 1);
+
+                // Convert Sunday=0 to Monday=0
+                var startOffset =
+                    ((int)firstDay.DayOfWeek + 6) % 7;
+
+                var daysInMonth =
+                    DateTime.DaysInMonth(year, month);
+
+                // Empty cells before June 1
+                for (int i = 0; i < startOffset; i++)
+                {
+                    <div class="calendar-day empty"></div>
+                }
+
+                for (int day = 1; day <= daysInMonth; day++)
+                {
+                    var currentDate =
+                        new DateTime(year, month, day);
+
+                    var leaves =
+                        Model.LeaveEntries
+                            .Where(x => x.Date.Date == currentDate.Date)
+                            .ToList();
+
+                    <div class="calendar-day">
+
+                        <div class="day-number
+                            @(day == 11 ? "today" : "")">
+
+                            @day
+
+                            @if (day == 11)
+                            {
+                                <span>•</span>
+                            }
+
+                        </div>
+
+
+                        @foreach (var leave in leaves)
+                        {
+                            string leaveClass =
+                                leave.LeaveType switch
+                                {
+                                    "Annual Leave" =>
+                                        "leave-annual",
+
+                                    "Medical Leave" =>
+                                        "leave-medical",
+
+                                    "Medical" =>
+                                        "leave-medical",
+
+                                    "Emergency Leave" =>
+                                        "leave-emergency",
+
+                                    "Emergency" =>
+                                        "leave-emergency",
+
+                                    "Other Leave" =>
+                                        "leave-other",
+
+                                    "Other Leaves" =>
+                                        "leave-other",
+
+                                    "Unpaid Leave" =>
+                                        "leave-unpaid",
+
+                                    _ =>
+                                        "leave-other"
+                                };
+                            <div class="leave-entry @leaveClass">
+
+                                @leave.EmployeeName · @leave.ShortCode
+
+                            </div>
+                        }
+
+                    </div>
+                }
+
+                // Fill remaining cells
+                var totalCells =
+                    startOffset + daysInMonth;
+
+                var remaining =
+                    (7 - (totalCells % 7)) % 7;
+
+                for (int i = 0; i < remaining; i++)
+                {
+                    <div class="calendar-day empty"></div>
+                }
+            }
+
+        </div>
+
+
+        <!-- LEGEND -->
+
+        <div class="calendar-legend">
+
+            <div class="legend-item">
+                <span class="legend-box legend-annual"></span>
+                Annual Leave
+            </div>
+
+            <div class="legend-item">
+                <span class="legend-box legend-medical"></span>
+                Medical
+            </div>
+
+            <div class="legend-item">
+                <span class="legend-box legend-emergency"></span>
+                Emergency
+            </div>
+
+            <div class="legend-item">
+                <span class="legend-box legend-other"></span>
+                Other Leaves
+            </div>
+
+            <div class="legend-item">
+                <span class="legend-box legend-unpaid"></span>
+                Unpaid Leaves
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+@if (TempData["Error"] != null)
+{
+    <div id="leaveErrorMessage" data-message="@TempData["Error"]">
+    </div>
+}
+
+@if (TempData["Success"] != null)
+{
+    <div id="leaveSuccessMessage" data-message="@TempData["Success"]">
+    </div>
+}
+
+@section Scripts {
+    <script>
+
+        document.addEventListener("DOMContentLoaded", function () {
+
+            const errorMessage =
+                document.getElementById("leaveErrorMessage");
+
+            if (errorMessage) {
+                alert(errorMessage.dataset.message);
+            }
+
+
+            const successMessage =
+                document.getElementById("leaveSuccessMessage");
+
+            if (successMessage) {
+                alert(successMessage.dataset.message);
+            }
+
+        });
+
+    </script>
+}

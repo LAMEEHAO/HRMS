@@ -44,13 +44,14 @@ public sealed class ModuleModel(
         }
 
         //general access
-        if (moduleSlug.Equals("my-leave", StringComparison.OrdinalIgnoreCase)
-            || moduleSlug.Equals("apply-leave", StringComparison.OrdinalIgnoreCase)
-            || moduleSlug.Equals("my-leave-applications", StringComparison.OrdinalIgnoreCase)
-            || moduleSlug.Equals("my-leave-balance", StringComparison.OrdinalIgnoreCase)
-            || moduleSlug.Equals("my-leave-history", StringComparison.OrdinalIgnoreCase))
+        if (moduleSlug.Equals("my-leave", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Leave/MyLeave", new { roleDashboard, activeModule = moduleSlug });
+        }
+
+        if (moduleSlug.Equals("team-leave", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Leave/TeamLeave", new { roleDashboard, activeModule = moduleSlug });
         }
 
         if (moduleSlug.Equals("my-payslip", StringComparison.OrdinalIgnoreCase))
