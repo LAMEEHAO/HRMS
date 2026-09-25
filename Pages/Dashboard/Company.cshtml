@@ -169,7 +169,7 @@
                     <div><span>@(Model.SelectedMode == "add" ? "New record" : Model.Input.CompanyCode)</span><h2>@(Model.SelectedMode == "add" ? "Add company" : "Edit company")</h2></div>
                     <a asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard" aria-label="Close company form">×</a>
                 </header>
-                <form method="post" enctype="multipart/form-data" asp-page="/Dashboard/Company" asp-page-handler="Save" asp-route-roleDashboard="@roleDashboard" class="company-form">
+                <form method="post" enctype="multipart/form-data" asp-page="/Dashboard/Company" asp-page-handler="Save" asp-route-roleDashboard="@roleDashboard" class="company-form" data-smooth-submit="company">
                     <div asp-validation-summary="All" class="company-validation-summary"></div>
                     <input asp-for="Input.Id" type="hidden" />
                     <input asp-for="Input.RowVersion" type="hidden" />

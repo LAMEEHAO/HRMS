@@ -207,6 +207,57 @@
     let navigationController = null;
     let navigationSequence = 0;
     let scrollStateQueued = false;
+    let navigationNotice = null;
+
+    const clearNavigationNotice = () => {
+        navigationNotice?.remove();
+        navigationNotice = null;
+    };
+
+    const showNavigationNotice = (message, retry) => {
+        clearNavigationNotice();
+        const notice = document.createElement("div");
+        notice.className = "dashboard-navigation-notice";
+        notice.setAttribute("role", "alert");
+        notice.setAttribute("aria-live", "assertive");
+
+        const icon = document.createElement("span");
+        icon.className = "dashboard-navigation-notice-icon";
+        icon.setAttribute("aria-hidden", "true");
+        icon.textContent = "!";
+
+        const copy = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = "Connection interrupted";
+        const detail = document.createElement("small");
+        detail.textContent = message;
+        copy.append(title, detail);
+
+        const actions = document.createElement("div");
+        if (retry) {
+            const retryButton = document.createElement("button");
+            retryButton.type = "button";
+            retryButton.textContent = "Try again";
+            retryButton.addEventListener("click", () => {
+                clearNavigationNotice();
+                retry();
+            }, { once: true });
+            actions.appendChild(retryButton);
+        }
+
+        const closeButton = document.createElement("button");
+        closeButton.type = "button";
+        closeButton.className = "dashboard-navigation-notice-close";
+        closeButton.setAttribute("aria-label", "Dismiss connection message");
+        closeButton.textContent = "×";
+        closeButton.addEventListener("click", clearNavigationNotice, { once: true });
+        actions.appendChild(closeButton);
+
+        notice.append(icon, copy, actions);
+        dashboardMain?.appendChild(notice);
+        navigationNotice = notice;
+        window.requestAnimationFrame(() => notice.classList.add("visible"));
+    };
 
     const isDashboardUrl = (url) =>
         url.origin === window.location.origin
@@ -343,6 +394,7 @@
 
         navigationController?.abort();
         navigationController = new AbortController();
+        clearNavigationNotice();
         dashboardMain?.classList.add("is-navigating");
         pageContent.setAttribute("aria-busy", "true");
 
@@ -407,8 +459,123 @@
             document.dispatchEvent(new CustomEvent("hrms:page-ready", { detail: { url: responseUrl.href } }));
         } catch (error) {
             if (error?.name === "AbortError") return;
-            window.location.assign(requestedUrl.href);
+            showNavigationNotice(
+                "The HRMS server did not respond. Your current page is still open, so no information was lost.",
+                () => navigateDashboard(requestedUrl.href, options));
         } finally {
+            if (sequence === navigationSequence) {
+                navigationController = null;
+                dashboardMain?.classList.remove("is-navigating");
+                pageContent.removeAttribute("aria-busy");
+            }
+        }
+    }
+
+    async function submitDashboardForm(form, submitter) {
+        if (!pageContent || !window.fetch || form.dataset.smoothSubmitting === "true") return;
+
+        const requestedUrl = new URL(form.action || window.location.href, window.location.href);
+        if (!isDashboardUrl(requestedUrl)) return;
+
+        const currentScroll = captureScrollState();
+        const sequence = ++navigationSequence;
+        const data = new FormData(form);
+        if (submitter?.name && !data.has(submitter.name)) {
+            data.append(submitter.name, submitter.value);
+        }
+
+        navigationController?.abort();
+        navigationController = new AbortController();
+        clearNavigationNotice();
+        form.dataset.smoothSubmitting = "true";
+        if (submitter) submitter.disabled = true;
+        dashboardMain?.classList.add("is-navigating");
+        pageContent.setAttribute("aria-busy", "true");
+
+        try {
+            const response = await window.fetch(requestedUrl.href, {
+                method: form.method || "POST",
+                body: data,
+                credentials: "same-origin",
+                signal: navigationController.signal,
+                headers: {
+                    Accept: "text/html",
+                    "X-Requested-With": "HRMS-Smooth-Navigation"
+                }
+            });
+            if (!response.ok) throw new Error(`Save failed with ${response.status}`);
+
+            const responseUrl = new URL(response.url, window.location.origin);
+            if (!isDashboardUrl(responseUrl)) {
+                window.location.assign(responseUrl.href);
+                return;
+            }
+
+            const nextDocument = new DOMParser().parseFromString(await response.text(), "text/html");
+            const nextContent = nextDocument.querySelector(".dashboard-page-content");
+            if (!nextContent) throw new Error("The save response is not a dashboard page");
+            const scripts = collectPageScripts(nextDocument);
+            nextContent.querySelectorAll("script").forEach((script) => script.remove());
+
+            const destinationScroll = response.redirected
+                ? { x: 0, y: 0, elements: {} }
+                : currentScroll;
+            const applyUpdate = () => {
+                if (response.redirected) {
+                    window.history.replaceState(
+                        { ...(window.history.state || {}), hrmsDashboard: true, scroll: currentScroll },
+                        "",
+                        window.location.href);
+                }
+
+                pageContent.replaceChildren(...[...nextContent.childNodes]
+                    .map((node) => document.importNode(node, true)));
+                document.title = nextDocument.title || document.title;
+
+                if (response.redirected && responseUrl.href !== window.location.href) {
+                    window.history.pushState(
+                        { hrmsDashboard: true, scroll: destinationScroll },
+                        "",
+                        responseUrl.href);
+                }
+
+                syncSidebarSelection(responseUrl);
+                const returnUrl = shell.querySelector("[data-theme-form] input[name='returnUrl']");
+                if (returnUrl) returnUrl.value = responseUrl.pathname + responseUrl.search;
+            };
+
+            if (document.startViewTransition && !reduceMotion.matches) {
+                const transition = document.startViewTransition(applyUpdate);
+                await transition.updateCallbackDone;
+            } else {
+                applyUpdate();
+            }
+
+            await runPageScripts(scripts);
+            restoreScrollState(destinationScroll);
+
+            const validationSummary = pageContent.querySelector(".company-validation-summary");
+            if (!response.redirected && validationSummary?.textContent.trim()) {
+                validationSummary.setAttribute("tabindex", "-1");
+                validationSummary.focus({ preventScroll: true });
+                validationSummary.scrollIntoView({
+                    block: "nearest",
+                    behavior: reduceMotion.matches ? "auto" : "smooth"
+                });
+            } else {
+                focusUpdatedContent(false);
+            }
+
+            document.dispatchEvent(new CustomEvent("hrms:page-ready", { detail: { url: responseUrl.href } }));
+        } catch (error) {
+            if (error?.name === "AbortError") return;
+            showNavigationNotice(
+                "The server did not confirm the save. Your form is still here; check the company list before submitting again.");
+        } finally {
+            if (form.isConnected) {
+                delete form.dataset.smoothSubmitting;
+                if (submitter) submitter.disabled = false;
+            }
             if (sequence === navigationSequence) {
                 navigationController = null;
                 dashboardMain?.classList.remove("is-navigating");
@@ -435,8 +602,16 @@
     document.addEventListener("submit", (event) => {
         if (event.defaultPrevented) return;
         const form = event.target;
-        if (!(form instanceof HTMLFormElement) || form.method.toLocaleLowerCase() !== "get") return;
+        if (!(form instanceof HTMLFormElement)) return;
         if (!pageContent.contains(form) || form.dataset.smoothNavigation === "off") return;
+
+        const method = form.method.toLocaleLowerCase();
+        if (method === "post" && form.hasAttribute("data-smooth-submit")) {
+            event.preventDefault();
+            submitDashboardForm(form, event.submitter);
+            return;
+        }
+        if (method !== "get") return;
 
         const url = new URL(form.action || window.location.href, window.location.href);
         if (!isDashboardUrl(url)) return;
