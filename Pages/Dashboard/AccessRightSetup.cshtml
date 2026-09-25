@@ -141,6 +141,11 @@
                         <div class="ar-bulk-bar">
                             <button type="button" class="ms-mini-button" data-ar-check-column="view">Grant view to all</button>
                             <button type="button" class="ms-mini-button" data-ar-clear-all>Clear everything</button>
+                            <span class="ar-history-actions" aria-label="Change history">
+                                <button type="button" class="ms-mini-button" data-ar-undo disabled title="Undo the last unsaved change">↶ Undo</button>
+                                <button type="button" class="ms-mini-button" data-ar-redo disabled title="Redo the last undone change">↷ Redo</button>
+                            </span>
+                            <span class="sr-only" data-ar-history-status aria-live="polite"></span>
                             <span class="ms-field-hint">Unsupported actions stay disabled.</span>
                             <strong class="ar-live-count" role="status" aria-live="polite">
                                 <span data-ar-view-count>@matrix.Rows.Count(r => r.Flags.CanView)</span>
@@ -167,7 +172,10 @@
                             @foreach (var row in matrix.Rows)
                             {
                                 <input type="hidden" name="presentIds" value="@row.ModuleId" />
-                                <tr class="@(row.IsGroup ? "ar-row-group" : string.Empty) @(row.IsModuleActive ? string.Empty : "ar-row-inactive")">
+                                <tr class="@(row.IsGroup ? "ar-row-group" : string.Empty) @(row.IsModuleActive ? string.Empty : "ar-row-inactive")"
+                                    data-ar-module-id="@row.ModuleId"
+                                    data-ar-parent-id="@row.ParentModuleId"
+                                    data-ar-is-group="@row.IsGroup.ToString().ToLowerInvariant()">
                                     <td class="ar-module-col">
                                         <div class="ar-module-cell" style="--ms-depth: @row.Depth;">
                                             <span class="ar-module-name">@row.ModuleName</span>

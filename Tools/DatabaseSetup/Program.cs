@@ -40,6 +40,7 @@ var scripts = new[]
     "Database/ReferenceDataSupport.sql",
     "Database/005_ModuleSetup.sql",
     "Database/006_NavigationPermissions.sql",
+    "Database/008_AccessMatrixDefaults.sql",
     "Database/007_VerifyItSetup.sql"
 };
 

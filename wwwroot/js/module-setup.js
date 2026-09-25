@@ -193,17 +193,86 @@
     // ---- Access right matrix: view-implied rule + bulk helpers -------------
     var arForm = root.querySelector("[data-ar-form]");
     if (arForm) {
+        var history = [];
+        var historyIndex = -1;
+        var restoringHistory = false;
+
         function rowBoxes(moduleId) {
             return arForm.querySelectorAll("[data-ar-row='" + moduleId + "']");
         }
         function viewBox(moduleId) {
             return arForm.querySelector("[data-ar-col='view'][data-ar-row='" + moduleId + "']");
         }
+        function rowElement(moduleId) {
+            return arForm.querySelector("[data-ar-module-id='" + moduleId + "']");
+        }
+        function clearRow(moduleId) {
+            rowBoxes(moduleId).forEach(function (box) {
+                if (!box.disabled) box.checked = false;
+            });
+        }
+        function clearDescendants(moduleId) {
+            arForm.querySelectorAll("[data-ar-parent-id='" + moduleId + "']").forEach(function (row) {
+                var childId = row.getAttribute("data-ar-module-id");
+                clearRow(childId);
+                clearDescendants(childId);
+            });
+        }
+        function ensureAncestors(moduleId) {
+            var row = rowElement(moduleId);
+            var parentId = row ? row.getAttribute("data-ar-parent-id") : "";
+            while (parentId) {
+                var parentView = viewBox(parentId);
+                if (parentView && !parentView.disabled) parentView.checked = true;
+                row = rowElement(parentId);
+                parentId = row ? row.getAttribute("data-ar-parent-id") : "";
+            }
+        }
 
         // Live feedback: without it there is no way to tell whether a bulk action
         // or an individual untick actually registered before pressing Save.
         var viewCountEl = arForm.querySelector("[data-ar-view-count]");
         var emptyWarning = arForm.querySelector("[data-ar-empty-warning]");
+        var undoButton = arForm.querySelector("[data-ar-undo]");
+        var redoButton = arForm.querySelector("[data-ar-redo]");
+        var historyStatus = arForm.querySelector("[data-ar-history-status]");
+
+        function snapshot() {
+            return Array.prototype.map.call(
+                arForm.querySelectorAll("input[type='checkbox'][data-ar-row]"),
+                function (box) { return box.checked; });
+        }
+        function sameState(left, right) {
+            return left.length === right.length && left.every(function (value, index) {
+                return value === right[index];
+            });
+        }
+        function updateHistoryButtons() {
+            if (undoButton) undoButton.disabled = historyIndex <= 0;
+            if (redoButton) redoButton.disabled = historyIndex >= history.length - 1;
+        }
+        function recordState(label) {
+            if (restoringHistory) return;
+            var state = snapshot();
+            if (historyIndex >= 0 && sameState(history[historyIndex].state, state)) return;
+            history = history.slice(0, historyIndex + 1);
+            history.push({ state: state, label: label || "Permission change" });
+            historyIndex = history.length - 1;
+            updateHistoryButtons();
+        }
+        function restoreState(index, actionLabel) {
+            if (index < 0 || index >= history.length) return;
+            restoringHistory = true;
+            var boxes = arForm.querySelectorAll("input[type='checkbox'][data-ar-row]");
+            boxes.forEach(function (box, boxIndex) {
+                box.checked = history[index].state[boxIndex];
+            });
+            historyIndex = index;
+            restoringHistory = false;
+            refreshViewCount();
+            updateHistoryButtons();
+            if (historyStatus) historyStatus.textContent = actionLabel + ": " + history[index].label;
+        }
 
         function refreshViewCount() {
             var checked = arForm.querySelectorAll("[data-ar-col='view']:checked").length;
@@ -221,13 +290,16 @@
             if (box.hasAttribute("data-ar-action") && box.checked) {
                 var v = viewBox(moduleId);
                 if (v) v.checked = true;
+                ensureAncestors(moduleId);
+            } else if (box.getAttribute("data-ar-col") === "view" && box.checked) {
+                ensureAncestors(moduleId);
             } else if (box.getAttribute("data-ar-col") === "view" && !box.checked) {
-                rowBoxes(moduleId).forEach(function (b) {
-                    if (b.hasAttribute("data-ar-action")) b.checked = false;
-                });
+                clearRow(moduleId);
+                clearDescendants(moduleId);
             }
 
             refreshViewCount();
+            recordState("Changed module access");
         });
 
         var grantView = arForm.querySelector("[data-ar-check-column='view']");
@@ -237,6 +309,7 @@
                     if (!b.disabled) b.checked = true;
                 });
                 refreshViewCount();
+                recordState("Granted view to all modules");
             });
         }
 
@@ -247,10 +320,32 @@
                     if (!b.disabled) b.checked = false;
                 });
                 refreshViewCount();
+                recordState("Cleared all module access");
             });
         }
 
+        if (undoButton) {
+            undoButton.addEventListener("click", function () {
+                if (historyIndex > 0) restoreState(historyIndex - 1, "Undid");
+            });
+        }
+        if (redoButton) {
+            redoButton.addEventListener("click", function () {
+                if (historyIndex < history.length - 1) restoreState(historyIndex + 1, "Redid");
+            });
+        }
+        arForm.addEventListener("keydown", function (event) {
+            if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "z") return;
+            event.preventDefault();
+            if (event.shiftKey) {
+                if (historyIndex < history.length - 1) restoreState(historyIndex + 1, "Redid");
+            } else if (historyIndex > 0) {
+                restoreState(historyIndex - 1, "Undid");
+            }
+        });
+
         refreshViewCount();
+        recordState("Loaded saved access rights");
     }
 
     // ---- Confirmation prompts ---------------------------------------------

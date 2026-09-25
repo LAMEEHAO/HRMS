@@ -122,6 +122,7 @@ public sealed class AccessRightSetupService(
                 rows.Add(new AccessRightRow
                 {
                     ModuleId = m.Id,
+                    ParentModuleId = m.ParentModuleId,
                     ModuleCode = m.ModuleCode,
                     ModuleName = m.ModuleName,
                     ModuleType = m.ModuleType,
@@ -174,16 +175,9 @@ public sealed class AccessRightSetupService(
             .GroupBy(r => r.ModuleId)
             .ToDictionary(g => g.Key, g => g.Last());
 
-        var existing = await db.RoleModulePermissions
-            .Where(p => p.RoleId == groupId)
-            .ToDictionaryAsync(p => p.ModuleId, cancellationToken);
-
-        var changes = new List<string>();
-        int added = 0, updated = 0, removed = 0;
-
+        var desiredByModule = new Dictionary<long, ModulePermissionFlags>();
         foreach (var (moduleId, row) in rowByModule)
         {
-            // A module absent from the post means "nothing granted" (all boxes clear).
             var desired = postedByModule.TryGetValue(moduleId, out var posted)
                 ? new ModulePermissionFlags
                 {
@@ -197,8 +191,33 @@ public sealed class AccessRightSetupService(
                 }
                 : new ModulePermissionFlags();
 
-            // Caps the request to what the module supports and applies view-implied.
             desired.Normalize(row);
+            desiredByModule[moduleId] = desired;
+        }
+
+        // A disabled group disables its entire branch. Rows are depth-first, so
+        // clearing a parent naturally clears children, grandchildren and every
+        // page beneath it. This is enforced server-side as well as in the UI.
+        foreach (var row in matrix.Rows)
+        {
+            if (row.ParentModuleId is { } parentId
+                && desiredByModule.TryGetValue(parentId, out var parent)
+                && !parent.CanView)
+            {
+                desiredByModule[row.ModuleId] = new ModulePermissionFlags();
+            }
+        }
+
+        var existing = await db.RoleModulePermissions
+            .Where(p => p.RoleId == groupId)
+            .ToDictionaryAsync(p => p.ModuleId, cancellationToken);
+
+        var changes = new List<string>();
+        int added = 0, updated = 0, removed = 0;
+
+        foreach (var (moduleId, row) in rowByModule)
+        {
+            var desired = desiredByModule[moduleId];
 
             var before = row.Flags;
             existing.TryGetValue(moduleId, out var entity);

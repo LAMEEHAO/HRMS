@@ -19,7 +19,10 @@ public interface IModuleSetupService
     Task<ModuleOperationResult> DeleteAsync(long id, string? rowVersion, long? userId, bool canEditStructure, CancellationToken cancellationToken = default);
 }
 
-public sealed partial class ModuleSetupService(HrmsDbContext db, IModuleAuditWriter audit) : IModuleSetupService
+public sealed partial class ModuleSetupService(
+    HrmsDbContext db,
+    IModuleAuditWriter audit,
+    INavigationCacheSignal navigationCache) : IModuleSetupService
 {
     [GeneratedRegex("^[A-Z][A-Z0-9_]{2,99}$")]
     private static partial Regex CodeRegex();
@@ -461,16 +464,52 @@ public sealed partial class ModuleSetupService(HrmsDbContext db, IModuleAuditWri
         if (!SetOriginalRowVersion(module, rowVersion, out var rowVersionError))
             return rowVersionError!;
 
-        if (module.IsActive == isActive)
+        var deactivatedChildren = new List<Module>();
+        if (!isActive && module.ModuleType == ModuleSetupConstants.TypeGroup)
+        {
+            var modules = await db.Modules
+                .Where(m => m.DeletedAt == null && m.Id != module.Id)
+                .ToListAsync(cancellationToken);
+            var childrenByParent = modules
+                .Where(m => m.ParentModuleId.HasValue)
+                .GroupBy(m => m.ParentModuleId!.Value)
+                .ToDictionary(group => group.Key, group => group.ToList());
+            var pending = new Queue<long>();
+            pending.Enqueue(module.Id);
+
+            while (pending.Count > 0)
+            {
+                var parentId = pending.Dequeue();
+                if (!childrenByParent.TryGetValue(parentId, out var children)) continue;
+                foreach (var child in children)
+                {
+                    pending.Enqueue(child.Id);
+                    if (child.IsActive) deactivatedChildren.Add(child);
+                }
+            }
+        }
+
+        if (module.IsActive == isActive && deactivatedChildren.Count == 0)
             return ModuleOperationResult.Ok(module.Id, "No change.");
 
         module.IsActive = isActive;
         module.UpdatedAt = DateTimeOffset.UtcNow;
         module.UpdatedBy = userId;
+        foreach (var child in deactivatedChildren)
+        {
+            child.IsActive = false;
+            child.UpdatedAt = DateTimeOffset.UtcNow;
+            child.UpdatedBy = userId;
+        }
 
         audit.Record(ModuleAuditAction.Update, module.Id,
             $"{(isActive ? "Activated" : "Deactivated")} module '{module.ModuleName}' ({module.ModuleCode}).",
-            new { moduleId = module.Id, isActive });
+            new
+            {
+                moduleId = module.Id,
+                isActive,
+                cascadedModuleIds = deactivatedChildren.Select(child => child.Id).ToList()
+            });
 
         try
         {
@@ -481,7 +520,13 @@ public sealed partial class ModuleSetupService(HrmsDbContext db, IModuleAuditWri
             return ModuleOperationResult.Conflict();
         }
 
-        return ModuleOperationResult.Ok(module.Id, $"{module.ModuleName} is now {(isActive ? "active" : "inactive")}.");
+        navigationCache.Invalidate();
+
+        var cascadeMessage = deactivatedChildren.Count == 0
+            ? string.Empty
+            : $" {deactivatedChildren.Count} child module{(deactivatedChildren.Count == 1 ? " was" : "s were")} also deactivated.";
+        return ModuleOperationResult.Ok(module.Id,
+            $"{module.ModuleName} is now {(isActive ? "active" : "inactive")}.{cascadeMessage}");
     }
 
     public async Task<ModuleOperationResult> DeleteAsync(

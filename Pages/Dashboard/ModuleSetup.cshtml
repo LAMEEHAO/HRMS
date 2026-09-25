@@ -11,7 +11,6 @@
     var canCreate = Model.CanCreate;
     var canEdit = Model.CanEdit;
     var canDelete = Model.CanDelete;
-    var editorOpen = Model.SelectedMode is "add" or "edit" or "details";
     var selected = Model.Selected;
 }
 
@@ -110,7 +109,8 @@
         </div>
     </details>
 
-    <div class="ms-workspace @(editorOpen ? "editor-open" : string.Empty)" data-ms-root>
+    @* Keep the details/empty panel beside the tree at all times. *@
+    <div class="ms-workspace editor-open" data-ms-root>
         <section class="content-card ms-tree-card">
             <header class="company-card-header">
                 <div><span>Module tree</span><h2>Modules</h2></div>
@@ -376,7 +376,7 @@
                             <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
                             <input type="hidden" name="activate" value="@((!selected.IsActive).ToString().ToLowerInvariant())" />
                             <button type="submit" class="dashboard-button company-cancel-button"
-                                    data-ms-confirm="@($"{(selected.IsActive ? "Deactivate" : "Activate")} \"{selected.ModuleName}\"? This updates live navigation and does not change child records.")">
+                                    data-ms-confirm="@($"{(selected.IsActive ? "Deactivate" : "Activate")} \"{selected.ModuleName}\"?{(selected.IsActive && selected.HasChildren ? " Every child module and page below it will also be deactivated." : " This updates live navigation immediately.")}")">
                                 @(selected.IsActive ? "Deactivate" : "Activate")
                             </button>
                         </form>
@@ -448,7 +448,7 @@
                 <div class="ms-empty-state">
                     <span aria-hidden="true">☰</span>
                     <strong>Select a module</strong>
-                    <p>Pick a module from the tree to view or edit its details@(canStructure ? ", or add a new group or page." : ".")</p>
+                    <p>Pick a module from the tree to view its details@(canCreate ? ", or use Add module to create a new group or page." : ".")</p>
                 </div>
             </aside>
         }

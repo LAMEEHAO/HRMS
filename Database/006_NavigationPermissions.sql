@@ -73,6 +73,19 @@ IF NOT EXISTS (SELECT 1 FROM dbo.modules WHERE module_code = 'IT_SETUP')
     THROW 52104, 'The module tree is not seeded. Run 005_ModuleSetup.sql first.', 1;
 GO
 
+/* The later PDF-matrix reconciliation is intentionally one-time. Once it has
+   run, a normal setup rerun must not recreate permissions an administrator
+   deliberately removed in Access Right Setup. */
+IF OBJECT_ID(N'dbo.hrms_setup_versions', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.hrms_setup_versions
+    (
+        version_key varchar(100) NOT NULL CONSTRAINT PK_hrms_setup_versions PRIMARY KEY,
+        applied_at datetimeoffset NOT NULL CONSTRAINT DF_hrms_setup_versions_applied_at DEFAULT sysdatetimeoffset()
+    );
+END;
+GO
+
 /* ---------------------------------------------------------------------------
    2. The scoped pages the Manager / Supervisor and Employee menus need.
 
@@ -381,7 +394,9 @@ FROM #grant_final g
 JOIN dbo.roles   r ON r.role_code   = g.role_code
 JOIN dbo.modules m ON m.module_code = g.module_code AND m.deleted_at IS NULL
 WHERE NOT EXISTS (SELECT 1 FROM dbo.role_module_permissions x
-                  WHERE x.role_id = r.id AND x.module_id = m.id);
+                  WHERE x.role_id = r.id AND x.module_id = m.id)
+  AND NOT EXISTS (SELECT 1 FROM dbo.hrms_setup_versions
+                  WHERE version_key = 'ACCESS_MATRIX_PDF_20260925_V1');
 
 /* Older coarse GROUP grants could contain action flags before modules declared
    their supported capabilities. Preserve every valid customized grant while

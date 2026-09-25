@@ -69,6 +69,7 @@ public sealed class ModulePermissionFlags
 public sealed class AccessRightRow
 {
     public long ModuleId { get; init; }
+    public long? ParentModuleId { get; init; }
     public string ModuleCode { get; init; } = string.Empty;
     public string ModuleName { get; init; } = string.Empty;
     public string ModuleType { get; init; } = ModuleSetupConstants.TypePage;

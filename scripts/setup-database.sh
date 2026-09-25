@@ -96,6 +96,7 @@ run_sql_file Database/JobGradeSupport.sql
 run_sql_file Database/ReferenceDataSupport.sql
 run_sql_file Database/005_ModuleSetup.sql
 run_sql_file Database/006_NavigationPermissions.sql
+run_sql_file Database/008_AccessMatrixDefaults.sql
 run_sql_file Database/004_VerifyDatabase.sql
 run_sql_file Database/007_VerifyItSetup.sql
 
