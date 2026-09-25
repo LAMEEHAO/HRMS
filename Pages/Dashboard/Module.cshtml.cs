@@ -43,6 +43,7 @@ public sealed class ModuleModel(
             return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard, activeModule = moduleSlug });
         }
 
+        //general access
         if (moduleSlug.Equals("my-leave", StringComparison.OrdinalIgnoreCase)
             || moduleSlug.Equals("apply-leave", StringComparison.OrdinalIgnoreCase)
             || moduleSlug.Equals("my-leave-applications", StringComparison.OrdinalIgnoreCase)
@@ -52,6 +53,12 @@ public sealed class ModuleModel(
             return RedirectToPage("/Leave/MyLeave", new { roleDashboard, activeModule = moduleSlug });
         }
 
+        if (moduleSlug.Equals("my-payslip", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/MyPayslip", new { roleDashboard, activeModule = moduleSlug });
+        }
+
+        //sys admin, hr manager, manager supervisor can  access
         if (moduleSlug.Equals("leave-approval", StringComparison.OrdinalIgnoreCase)
             && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER" or "MANAGER_SUPERVISOR")
         {
@@ -68,12 +75,6 @@ public sealed class ModuleModel(
             && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")
         {
             return RedirectToPage("/Leave/HolidayCalendar", new { roleDashboard, activeModule = moduleSlug });
-        }
-
-        if (moduleSlug.Equals("my-payslip", StringComparison.OrdinalIgnoreCase)
-            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")
-        {
-            return RedirectToPage("/Payroll/MyPayslip", new { roleDashboard, activeModule = moduleSlug });
         }
 
         if (moduleSlug.Equals("payroll-run", StringComparison.OrdinalIgnoreCase)
