@@ -60,6 +60,7 @@ The database sources are:
 - `Database/002_BaselineSchema.sql` — complete idempotent bigint schema.
 - `Database/003_DevelopmentSeed.sql` — current development data; runs only when companies and users are empty.
 - `Database/004_VerifyDatabase.sql` — bigint/FK/data integrity checks.
+- `Database/006_PayrollModuleSchema.sql` — payroll runs, items, payslips and setup tables.
 - `Database/BranchSiteSupport.sql` — repeatable extension of the existing `dbo.branches` table for the Branch / Site master page.
 
 ## Demonstration logins

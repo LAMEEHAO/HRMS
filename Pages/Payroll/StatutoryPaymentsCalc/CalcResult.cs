@@ -1,4 +1,4 @@
-namespace HQHRMS.Pages.Payroll.StatutoryPayments;
+namespace HrmsLogin.Pages.Payroll.StatutoryPayments;
 
 public class StatutoryResult
 {

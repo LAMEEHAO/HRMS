@@ -4,9 +4,9 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using System.ComponentModel.DataAnnotations;
 using System.Text;
 
-namespace HQHRMS.Pages.Payroll
+namespace HrmsLogin.Pages.Payroll
 {
-    [Authorize(Roles = "hr_manager, superadmin")]
+    [Authorize(Roles = "HR_MANAGER,SUPER_ADMIN")]
     public class PayrollRunModel : PageModel
     {
         public PayrollBatch CurrentBatch { get; set; }

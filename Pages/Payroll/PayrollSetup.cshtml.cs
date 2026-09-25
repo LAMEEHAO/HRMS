@@ -1,10 +1,10 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
-using HQHRMS.Data;
-using HQHRMS.Models;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
 
-namespace HQHRMS.Pages.PayrollSetups;
+namespace HrmsLogin.Pages.Payroll;
 
 public class PayrollSetupModel : PageModel
 {

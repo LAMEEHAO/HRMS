@@ -57,6 +57,7 @@ run_sql_file() {
 run_sql_file Database/001_ConvertStringIdsToBigInt.sql
 run_sql_file Database/002_BaselineSchema.sql
 run_sql_file Database/005_LeaveModuleSchema.sql
+run_sql_file Database/006_PayrollModuleSchema.sql
 run_sql_file Database/BranchSiteSupport.sql
 run_sql_file Database/001_ConvertStringIdsToBigInt.sql
 run_sql_file Database/003_DevelopmentSeed.sql

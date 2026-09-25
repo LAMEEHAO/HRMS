@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
-namespace HQHRMS.Models;
+namespace HrmsLogin.Models;
 
 [Table("PayrollSetup")]
 public class PayrollSetup

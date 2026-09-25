@@ -23,6 +23,12 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     public DbSet<PublicHoliday> PublicHolidays => Set<PublicHoliday>();
     public DbSet<LeavePolicyRule> LeavePolicyRules => Set<LeavePolicyRule>();
 
+    // Payroll
+    public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
+    public DbSet<PayrollItem> PayrollItems => Set<PayrollItem>();
+    public DbSet<Payslip> Payslips => Set<Payslip>();
+    public DbSet<PayrollSetup> PayrollSetup => Set<PayrollSetup>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.HasSequence<long>("seq_users", "dbo");

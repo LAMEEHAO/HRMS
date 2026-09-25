@@ -1,14 +1,14 @@
-using HQHRMS.Data;
-using HQHRMS.Models;
-using Microsoft.AspNetCore.Identity;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using System.Security.Claims;
 
-namespace HQHRMS.Pages.Payroll;
+namespace HrmsLogin.Pages.Payroll;
 
 public class PayslipModel : PageModel
 {
@@ -17,14 +17,10 @@ public class PayslipModel : PageModel
     // =========================================================
 
     private readonly HrmsDbContext _context;
-    private readonly UserManager<Employee> _userManager;
 
-    public PayslipModel(
-        HrmsDbContext context,
-        UserManager<Employee> userManager)
+    public PayslipModel(HrmsDbContext context)
     {
         _context = context;
-        _userManager = userManager;
     }
 
 
@@ -55,6 +51,30 @@ public class PayslipModel : PageModel
 
     public List<PayslipHistory> PayslipHistories { get; set; } = new();
 
+    private async Task<Employee?> GetCurrentEmployeeAsync()
+    {
+        long? employeeId = null;
+        var employeeClaim = User.FindFirstValue("employee_id");
+
+        if (long.TryParse(employeeClaim, out var claimEmployeeId))
+        {
+            employeeId = claimEmployeeId;
+        }
+        else if (long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            employeeId = await _context.Users
+                .Where(x => x.Id == userId)
+                .Select(x => x.EmployeeId)
+                .FirstOrDefaultAsync();
+        }
+
+        return employeeId.HasValue
+            ? await _context.Employees.FirstOrDefaultAsync(x => x.Id == employeeId.Value)
+            : null;
+    }
+
+    private static int GetPayrollEmployeeId(Employee employee) => checked((int)employee.Id);
+
 
     // =========================================================
     // GET PAYSLIP PAGE
@@ -66,31 +86,18 @@ public class PayslipModel : PageModel
         // GET CURRENT USER
         // ---------------------------------------------------------
 
-        var user = await _userManager.GetUserAsync(User);
-
-        if (user == null)
-            return;
-
-
         // ---------------------------------------------------------
         // DISPLAY USER INFORMATION
         // ---------------------------------------------------------
-
-        EmployeeName = user.FullName;
-
-
-        // ---------------------------------------------------------
-        // FIND EMPLOYEE
-        // ---------------------------------------------------------
-
-        var employee = await _context.Employees
-            .FirstOrDefaultAsync(x => x.Email == user.Email);
+        var employee = await GetCurrentEmployeeAsync();
 
         if (employee == null)
             return;
 
-        EmployeeId = employee.EmployeeCode;
-        JobTitle = employee.Position;
+        EmployeeName = employee.FullName ?? "";
+        EmployeeId = employee.EmployeeNo ?? "";
+        JobTitle = "";
+        var payrollEmployeeId = GetPayrollEmployeeId(employee);
 
 
         // =========================================================
@@ -99,7 +106,7 @@ public class PayslipModel : PageModel
 
         var latestPayslip = await _context.Payslips
             .Where(x =>
-                x.EmployeeID == employee.EmployeeID)
+                x.EmployeeID == payrollEmployeeId)
             .Join(
                 _context.PayrollRuns,
                 payslip => payslip.PayrollRunID,
@@ -139,7 +146,7 @@ public class PayslipModel : PageModel
 
         var payslips = await _context.Payslips
             .Where(x =>
-                x.EmployeeID == employee.EmployeeID)
+                x.EmployeeID == payrollEmployeeId)
             .Join(
                 _context.PayrollRuns,
                 payslip => payslip.PayrollRunID,
@@ -193,18 +200,11 @@ public class PayslipModel : PageModel
         // 1. GET CURRENT USER
         // ---------------------------------------------------------
 
-        var user = await _userManager.GetUserAsync(User);
-
-        if (user == null)
-            return Unauthorized();
-
-
         // ---------------------------------------------------------
         // 2. FIND EMPLOYEE
         // ---------------------------------------------------------
 
-        var employee = await _context.Employees
-            .FirstOrDefaultAsync(x => x.Email == user.Email);
+        var employee = await GetCurrentEmployeeAsync();
 
         if (employee == null)
         {
@@ -243,7 +243,7 @@ public class PayslipModel : PageModel
         var payrollItem = await _context.PayrollItems
             .FirstOrDefaultAsync(x =>
                 x.PayrollRunId == payroll.PayrollRunID &&
-                x.EmployeeId == employee.EmployeeID);
+                x.EmployeeId == GetPayrollEmployeeId(employee));
 
         if (payrollItem == null)
         {
@@ -261,7 +261,7 @@ public class PayslipModel : PageModel
         var existingPayslip = await _context.Payslips
             .FirstOrDefaultAsync(x =>
                 x.PayrollRunID == payroll.PayrollRunID &&
-                x.EmployeeID == employee.EmployeeID);
+                x.EmployeeID == GetPayrollEmployeeId(employee));
 
         if (existingPayslip != null)
         {
@@ -280,7 +280,7 @@ public class PayslipModel : PageModel
         {
             PayrollRunID = payroll.PayrollRunID,
 
-            EmployeeID = employee.EmployeeID,
+            EmployeeID = GetPayrollEmployeeId(employee),
 
             BasicSalary = payrollItem.BasicSalary,
 
@@ -328,14 +328,7 @@ public class PayslipModel : PageModel
 
     public async Task<IActionResult> OnGetDetailsAsync(int id)
     {
-        var user = await _userManager.GetUserAsync(User);
-
-        if (user == null)
-            return Unauthorized();
-
-
-        var employee = await _context.Employees
-            .FirstOrDefaultAsync(x => x.Email == user.Email);
+        var employee = await GetCurrentEmployeeAsync();
 
         if (employee == null)
             return NotFound();
@@ -343,7 +336,7 @@ public class PayslipModel : PageModel
 
         var payslip = await BuildPayslipDetailsAsync(
             id,
-            employee.EmployeeID);
+            GetPayrollEmployeeId(employee));
 
         if (payslip == null)
             return NotFound();
@@ -359,14 +352,7 @@ public class PayslipModel : PageModel
 
     public async Task<IActionResult> OnGetDownloadPdfAsync(int id)
     {
-        var user = await _userManager.GetUserAsync(User);
-
-        if (user == null)
-            return Unauthorized();
-
-
-        var employee = await _context.Employees
-            .FirstOrDefaultAsync(x => x.Email == user.Email);
+        var employee = await GetCurrentEmployeeAsync();
 
         if (employee == null)
             return NotFound();
@@ -374,7 +360,7 @@ public class PayslipModel : PageModel
 
         var payslip = await BuildPayslipDetailsAsync(
             id,
-            employee.EmployeeID);
+            GetPayrollEmployeeId(employee));
 
         if (payslip == null)
             return NotFound();
@@ -821,8 +807,7 @@ public class PayslipModel : PageModel
         // ---------------------------------------------------------
 
         var employee = await _context.Employees
-            .FirstOrDefaultAsync(x =>
-                x.EmployeeID == employeeId);
+            .FirstOrDefaultAsync(x => x.Id == employeeId);
 
         if (employee == null)
             return null;
@@ -913,11 +898,11 @@ public class PayslipModel : PageModel
 
             Year = year,
 
-            EmployeeName = employee.FullName,
+            EmployeeName = employee.FullName ?? "",
 
-            EmployeeId = employee.EmployeeCode,
+            EmployeeId = employee.EmployeeNo ?? "",
 
-            Position = employee.Position,
+            Position = "",
 
             Location = "N/A",
 
