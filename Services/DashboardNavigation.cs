@@ -4,7 +4,9 @@ public sealed record DashboardNavItem(
     string Title,
     string Slug,
     string AccessNote = "",
-    bool IsSection = false);
+    bool IsSection = false,
+    string? PagePath = null,
+    string[]? AllowedRoles = null); // <-- Added AllowedRoles
 
 public sealed record DashboardNavGroup(
     string Title,
@@ -35,8 +37,9 @@ public interface IRoleDashboardCatalog
 
 public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
 {
-    private static DashboardNavItem Item(string title, string slug, string access = "") =>
-        new(title, slug, access);
+    // Updated helper to accept optional pagePath
+    private static DashboardNavItem Item(string title, string slug, string access = "", string? pagePath = null) =>
+        new(title, slug, access, false, pagePath);
 
     private static DashboardNavItem Section(string title) =>
         new(title, string.Empty, string.Empty, true);
@@ -64,8 +67,9 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("User Access Group Setup", "user-access-group-setup", "Full"),
                     Item("System Parameter Setup", "system-parameter-setup", "Full"),
                     Section("HR Setup"),
-                    Item("Company", "company", "Support / View"),
-                    Item("Branch / Site", "branch-site", "Support / View"),
+                    // PagePath explicitly mapped for custom standalone pages
+                    Item("Company", "company", "Support / View", pagePath: "/Dashboard/Company"),
+                    Item("Branch / Site", "branch-site", "Support / View", pagePath: "/Dashboard/BranchSite"),
                     Item("Department", "department", "Support / View"),
                     Item("Position", "position", "Support / View"),
                     Item("Job Grade", "job-grade", "Support / View"),
@@ -102,8 +106,8 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("User Access Group Setup", "user-access-group-setup", "Full"),
                     Item("System Parameter Setup", "system-parameter-setup", "Full"),
                     Section("HR Setup"),
-                    Item("Company", "company", "Full"),
-                    Item("Branch / Site", "branch-site", "Full"),
+                    Item("Company", "company", "Full", pagePath: "/Dashboard/Company"),
+                    Item("Branch / Site", "branch-site", "Full", pagePath: "/Dashboard/BranchSite"),
                     Item("Department", "department", "Full"),
                     Item("Position", "position", "Full"),
                     Item("Job Grade", "job-grade", "Full"),
@@ -128,14 +132,16 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                 Group("e-Leave", "calendar",
                     Item("My Leave", "my-leave", "Own"),
                     Item("Leave Approval", "leave-approval", "Full"),
-                    Item("Leave Entitlement / Balance", "leave-entitlement-balance", "Full"),
-                    Item("Leave Types", "leave-types", "Full"),
-                    Item("Leave Records", "leave-records", "Full")),
+                    Item("Leave Balance", "leave-balance", "Full"),
+                    Item("Leave Records", "leave-records", "Full"),
+                    Item("Holiday Calendar", "holiday-calendar", "Full"),
+                    Item("Leave Setup", "leave-setup", "Full")),
                 Group("Payroll", "wallet",
                     Item("Salary Information", "salary-information", "Full"),
-                    Item("Payroll Processing", "payroll-processing", "Full"),
+                    Item("Payroll Run", "payroll-run", "Full"),
                     Item("Allowances / Deductions", "allowances-deductions", "Full"),
-                    Item("Payslips", "payslips", "Full"),
+                    Item("My Payslip", "my-payslip", "Own"),
+                    Item("Payroll Setup", "payroll-setup", "Full"),
                     Item("Payroll Records", "payroll-records", "Full")),
                 Group("Learning (LMS)", "learning",
                     Item("Courses / Training", "courses-training", "Full"),
@@ -156,8 +162,8 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
             [
                 Group("System Setup", "settings",
                     Section("HR Setup"),
-                    Item("Company", "company", "View / Manage"),
-                    Item("Branch / Site", "branch-site", "Manage"),
+                    Item("Company", "company", "View / Manage", pagePath: "/Dashboard/Company"),
+                    Item("Branch / Site", "branch-site", "Manage", pagePath: "/Dashboard/BranchSite"),
                     Item("Department", "department", "Manage"),
                     Item("Position", "position", "Manage"),
                     Item("Job Grade", "job-grade", "Manage"),
@@ -195,10 +201,9 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("360° Appraisal", "360-appraisal", "Full"),
                     Item("Appraisal Cycles", "appraisal-cycles", "Full")),
                 Group("e-Leave", "calendar",
-                    Item("My Leave", "my-leave", "Own"),
+                    Item("My Leave", "my-leave", "Own", pagePath: "/Leave/MyLeave"),
                     Item("Leave Approval", "leave-approval", "Full"),
-                    Item("Leave Entitlement / Balance", "leave-entitlement-balance", "Full"),
-                    Item("Leave Types", "leave-types", "Full"),
+                    Item("Leave Balance", "leave-balance", "Full"),
                     Item("Leave Records", "leave-records", "Full")),
                 Group("Payroll", "wallet",
                     Item("Salary Information", "salary-information", "Full"),
@@ -225,7 +230,7 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
             [
                 Group("System Setup", "settings",
                     Section("HR Setup"),
-                    Item("Branch / Site", "branch-site", "Own site / View")),
+                    Item("Branch / Site", "branch-site", "Own site / View", pagePath: "/Dashboard/BranchSite")),
                 Group("Employee Management", "people",
                     Item("My Profile", "my-profile", "Own"),
                     Section("My Team"),
@@ -244,9 +249,9 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Review Subordinates", "review-subordinates", "Team"),
                     Item("Assigned 360° Reviews", "assigned-360-reviews", "Assigned")),
                 Group("e-Leave", "calendar",
-                    Item("My Leave", "my-leave", "Own"),
+                    Item("My Leave", "my-leave", "Own", pagePath: "/Leave/MyLeave"),
                     Item("Team Leave", "team-leave", "Team / View"),
-                    Item("Leave Approval", "leave-approval", "Team / Approve")),
+                    Item("Leave Approval", "leave-approval", "Team / Approve", pagePath: "/Leave/LeaveApproval")),
                 Group("Payroll", "wallet",
                     Item("My Payslip", "my-payslip", "Own only")),
                 Group("Learning (LMS)", "learning",
@@ -283,10 +288,10 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Self Assessment", "self-assessment", "Own"),
                     Item("Assigned Peer Reviews", "assigned-peer-reviews", "Assigned")),
                 Group("e-Leave", "calendar",
-                    Item("My Leave", "my-leave", "Own"),
-                    Item("My Leave Applications", "my-leave-applications", "Own"),
-                    Item("My Leave Balance", "my-leave-balance", "Own / View"),
-                    Item("My Leave History", "my-leave-history", "Own / View")),
+                    Item("My Leave", "my-leave", "Own", pagePath: "/Leave/MyLeave"),
+                    Item("My Leave Applications", "my-leave-applications", "Own", pagePath: "/Leave/MyLeave"),
+                    Item("My Leave Balance", "my-leave-balance", "Own / View", pagePath: "/Leave/MyLeave"),
+                    Item("My Leave History", "my-leave-history", "Own / View", pagePath: "/Leave/MyLeave")),
                 Group("Payroll", "wallet",
                     Item("My Payslip", "my-payslip", "Own only"),
                     Item("My Payroll History", "my-payroll-history", "Own / View")),

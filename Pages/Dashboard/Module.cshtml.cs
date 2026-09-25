@@ -13,6 +13,7 @@ public sealed class ModuleModel(
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public DashboardModuleMatch Module { get; private set; } = null!;
+    public string ActiveModuleSlug { get; private set; } = string.Empty;
 
     public IActionResult OnGet(string roleDashboard, string moduleSlug)
     {
@@ -25,16 +26,21 @@ public sealed class ModuleModel(
             return LocalRedirect(dashboardResolver.Resolve(roleCode));
         }
 
+        // Store active navigation state
+        ActiveModuleSlug = moduleSlug;
+        ViewData["ActiveModule"] = moduleSlug;
+        ViewData["RoleDashboard"] = roleDashboard;
+
         if (moduleSlug.Equals("company", StringComparison.OrdinalIgnoreCase)
             && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")
         {
-            return RedirectToPage("/Dashboard/Company", new { roleDashboard });
+            return RedirectToPage("/Dashboard/Company", new { roleDashboard, activeModule = moduleSlug });
         }
 
         if (moduleSlug.Equals("branch-site", StringComparison.OrdinalIgnoreCase)
             && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER" or "MANAGER_SUPERVISOR")
         {
-            return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard });
+            return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard, activeModule = moduleSlug });
         }
 
         if (moduleSlug.Equals("my-leave", StringComparison.OrdinalIgnoreCase)
@@ -43,22 +49,50 @@ public sealed class ModuleModel(
             || moduleSlug.Equals("my-leave-balance", StringComparison.OrdinalIgnoreCase)
             || moduleSlug.Equals("my-leave-history", StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage("/Leave/MyLeave");
+            return RedirectToPage("/Leave/MyLeave", new { roleDashboard, activeModule = moduleSlug });
         }
 
         if (moduleSlug.Equals("leave-approval", StringComparison.OrdinalIgnoreCase)
             && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER" or "MANAGER_SUPERVISOR")
         {
-            return RedirectToPage("/Leave/LeaveApproval");
+            return RedirectToPage("/Leave/LeaveApproval", new { roleDashboard, activeModule = moduleSlug });
         }
 
-        if (moduleSlug.Equals("leave-types", StringComparison.OrdinalIgnoreCase)
+        if (moduleSlug.Equals("leave-setup", StringComparison.OrdinalIgnoreCase)
             && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")
         {
-            return RedirectToPage("/Leave/LeaveSetup");
+            return RedirectToPage("/Leave/LeaveSetup", new { roleDashboard, activeModule = moduleSlug });
         }
 
+        if (moduleSlug.Equals("holiday-calendar", StringComparison.OrdinalIgnoreCase)
+            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")
+        {
+            return RedirectToPage("/Leave/HolidayCalendar", new { roleDashboard, activeModule = moduleSlug });
+        }
+
+        if (moduleSlug.Equals("my-payslip", StringComparison.OrdinalIgnoreCase)
+            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")
+        {
+            return RedirectToPage("/Payroll/MyPayslip", new { roleDashboard, activeModule = moduleSlug });
+        }
+
+        if (moduleSlug.Equals("payroll-run", StringComparison.OrdinalIgnoreCase)
+            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")
+        {
+            return RedirectToPage("/Payroll/PayrollRun", new { roleDashboard, activeModule = moduleSlug });
+        }
+
+        if (moduleSlug.Equals("payroll-setup", StringComparison.OrdinalIgnoreCase)
+            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")
+        {
+            return RedirectToPage("/Payroll/PayrollSetup", new { roleDashboard, activeModule = moduleSlug });
+        }
         Module = catalog.FindModule(roleCode, moduleSlug)!;
-        return Module is null ? Forbid() : Page();
+        if (Module is null) return Forbid();
+
+        ViewData["ActiveGroup"] = Module.Group.Title;
+        ViewData["ActiveModuleTitle"] = Module.Item.Title;
+
+        return Page();
     }
 }

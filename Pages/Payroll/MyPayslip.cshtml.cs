@@ -8,7 +8,7 @@ using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 
-namespace HQHRMS.Pages.Payslips;
+namespace HQHRMS.Pages.Payroll;
 
 public class PayslipModel : PageModel
 {

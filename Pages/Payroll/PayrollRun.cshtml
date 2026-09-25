@@ -2,6 +2,8 @@
 @model HQHRMS.Pages.Payroll.PayrollRunModel
 @{
     ViewData["Title"] = "Payroll Run Control Panel";
+    ViewData["CurrentModule"] = "payroll-run";
+
     var currentStatus = Model.CurrentBatch?.Status ?? "";
     var currentStepIdx = PayrollRunModel.Stages.IndexOf(currentStatus);
 }
@@ -15,6 +17,7 @@
         margin: 24px 0 32px 0;
         position: relative;
     }
+
     .payroll-stepper::before {
         content: '';
         position: absolute;
@@ -25,6 +28,7 @@
         background: #e2e8f0;
         z-index: 1;
     }
+
     .step-item {
         position: relative;
         z-index: 2;
@@ -34,6 +38,7 @@
         flex-direction: column;
         align-items: center;
     }
+
     .step-circle {
         width: 36px;
         height: 36px;
@@ -47,24 +52,34 @@
         font-weight: bold;
         font-size: 14px;
     }
+
     .step-item.active .step-circle {
         background: #2563eb;
         border-color: #2563eb;
         color: white;
     }
+
     .step-item.completed .step-circle {
         background: #16a34a;
         border-color: #16a34a;
         color: white;
     }
+
     .step-label {
         font-size: 12px;
         margin-top: 6px;
         font-weight: 600;
         color: #64748b;
     }
-    .step-item.active .step-label { color: #1e293b; font-weight: 700; }
-    .step-item.completed .step-label { color: #16a34a; }
+
+    .step-item.active .step-label {
+        color: #1e293b;
+        font-weight: 700;
+    }
+
+    .step-item.completed .step-label {
+        color: #16a34a;
+    }
 </style>
 
 <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -72,7 +87,8 @@
     @if (Model.CurrentBatch == null || Model.CurrentBatch.Status == "Paid")
     {
         <form method="post" asp-page-handler="CalculateBatch">
-            <button type="submit" style="background:#2563eb; color:white; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer;">
+            <button type="submit"
+                    style="background:#2563eb; color:white; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer;">
                 + Start New Payroll Run
             </button>
         </form>
@@ -92,7 +108,15 @@
 
             <div class="step-item @stateClass">
                 <div class="step-circle">
-                    @if (isCompleted) { <span>✓</span> } else { <span>@(i + 1)</span> }
+                    @if (isCompleted)
+                    {
+                        <span>✓</span>
+                    }
+                    else
+                    {
+
+                        <span>@(i + 1)</span>
+                    }
                 </div>
                 <div class="step-label">@stageName</div>
             </div>
@@ -100,18 +124,36 @@
     </div>
 
     <!-- 2. ACTION CONTROLS FOR ACTIVE STEP -->
-    <div style="background:#f8fafc; border:1px solid #e2e8f0; padding:16px; border-radius:8px; margin-bottom:24px; display:flex; justify-content:space-between; align-items:center;">
+    <div
+        style="background:#f8fafc; border:1px solid #e2e8f0; padding:16px; border-radius:8px; margin-bottom:24px; display:flex; justify-content:space-between; align-items:center;">
         <div>
             <span style="font-size:13px; color:#64748b; display:block;">Current Action Needed:</span>
             <strong style="font-size:16px;">
                 @switch (currentStatus)
                 {
-                    case "Calculated": <text>Review &amp; Edit employee figures, then Validate.</text> break;
-                    case "Validated": <text>Verification complete. Submit for Manager Approval.</text> break;
-                    case "Approved": <text>Payroll locked. Generate Bank Disbursal File.</text> break;
-                    case "Bank File Generated": <text>Upload generated file to bank portal and confirm submission.</text> break;
-                    case "Bank File Sent": <text>Confirm payment clearance to publish payslips.</text> break;
-                    case "Paid": <text>Completed on @Model.CurrentBatch.PaidDate?.ToString("dd MMM yyyy HH:mm")</text> break;
+                    case "Calculated":
+                        <text>Review &amp; Edit employee figures, then Validate.</text>
+                        break;
+                    case "Validated":
+
+                        <text>Verification complete. Submit for Manager Approval.</text>
+                        break;
+                    case "Approved":
+
+                        <text>Payroll locked. Generate Bank Disbursal File.</text>
+                        break;
+                    case "Bank File Generated":
+
+                        <text>Upload generated file to bank portal and confirm submission.</text>
+                        break;
+                    case "Bank File Sent":
+
+                        <text>Confirm payment clearance to publish payslips.</text>
+                        break;
+                    case "Paid":
+
+                        <text>Completed on @Model.CurrentBatch.PaidDate?.ToString("dd MMM yyyy HH:mm")</text>
+                        break;
                 }
             </strong>
         </div>
@@ -121,7 +163,8 @@
             {
                 <form method="post" asp-page-handler="ValidateBatch" style="display:inline;">
                     <input type="hidden" name="batchId" value="@Model.CurrentBatch.Id" />
-                    <button type="submit" style="background:#ca8a04; color:white; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer;">
+                    <button type="submit"
+                            style="background:#ca8a04; color:white; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer;">
                         Validate Run &rarr;
                     </button>
                 </form>
@@ -130,7 +173,8 @@
             {
                 <form method="post" asp-page-handler="ApproveBatch" style="display:inline;">
                     <input type="hidden" name="batchId" value="@Model.CurrentBatch.Id" />
-                    <button type="submit" onclick="return confirm('Lock payroll and approve?');" style="background:#16a34a; color:white; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer;">
+                    <button type="submit" onclick="return confirm('Lock payroll and approve?');"
+                            style="background:#16a34a; color:white; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer;">
                         Approve Payroll &rarr;
                     </button>
                 </form>
@@ -139,7 +183,8 @@
             {
                 <form method="post" asp-page-handler="GenerateBankFile" style="display:inline; margin-right:8px;">
                     <input type="hidden" name="batchId" value="@Model.CurrentBatch.Id" />
-                    <button type="submit" style="background:#0284c7; color:white; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer;">
+                    <button type="submit"
+                            style="background:#0284c7; color:white; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer;">
                         ⬇ Download Bank File
                     </button>
                 </form>
@@ -147,7 +192,8 @@
                 {
                     <form method="post" asp-page-handler="MarkBankFileSent" style="display:inline;">
                         <input type="hidden" name="batchId" value="@Model.CurrentBatch.Id" />
-                        <button type="submit" style="background:#7c3aed; color:white; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer;">
+                        <button type="submit"
+                                style="background:#7c3aed; color:white; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer;">
                             Mark as Sent to Bank &rarr;
                         </button>
                     </form>
@@ -157,7 +203,8 @@
             {
                 <form method="post" asp-page-handler="MarkPaid" style="display:inline;">
                     <input type="hidden" name="batchId" value="@Model.CurrentBatch.Id" />
-                    <button type="submit" onclick="return confirm('Finalize payroll and publish payslips to employees?');" style="background:#16a34a; color:white; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer;">
+                    <button type="submit" onclick="return confirm('Finalize payroll and publish payslips to employees?');"
+                            style="background:#16a34a; color:white; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer;">
                         ✓ Complete Run &amp; Release Payslips
                     </button>
                 </form>
@@ -168,7 +215,8 @@
     <!-- 3. VALIDATION ANOMALIES REPORT -->
     @if (Model.ValidationErrors.Any())
     {
-        <div style="background:#fef2f2; border:1px solid #fecaca; color:#991b1b; padding:16px; border-radius:8px; margin-bottom:24px;">
+        <div
+            style="background:#fef2f2; border:1px solid #fecaca; color:#991b1b; padding:16px; border-radius:8px; margin-bottom:24px;">
             <h4 style="margin:0 0 8px 0;">Validation Warnings &amp; Errors</h4>
             <ul style="margin:0; padding-left:20px;">
                 @foreach (var err in Model.ValidationErrors)
@@ -184,18 +232,22 @@
     {
         <div style="background: #eff6ff; border: 1px solid #bfdbfe; padding: 16px; border-radius: 8px; margin-bottom: 24px;">
             <h4>Adjust Payslip: <strong>@Model.EditForm.EmployeeName</strong></h4>
-            <form method="post" asp-page-handler="UpdateRecord" style="display:flex; gap: 16px; align-items:flex-end; margin-top: 12px;">
+            <form method="post" asp-page-handler="UpdateRecord"
+                  style="display:flex; gap: 16px; align-items:flex-end; margin-top: 12px;">
                 <input type="hidden" asp-for="EditForm.RecordId" />
                 <div>
                     <label asp-for="EditForm.Allowances" style="display:block; font-size:12px; font-weight:bold;"></label>
-                    <input asp-for="EditForm.Allowances" type="number" step="0.01" style="padding:8px; border:1px solid #ccc; border-radius:4px;" />
+                    <input asp-for="EditForm.Allowances" type="number" step="0.01"
+                           style="padding:8px; border:1px solid #ccc; border-radius:4px;" />
                 </div>
                 <div>
                     <label asp-for="EditForm.Deductions" style="display:block; font-size:12px; font-weight:bold;"></label>
-                    <input asp-for="EditForm.Deductions" type="number" step="0.01" style="padding:8px; border:1px solid #ccc; border-radius:4px;" />
+                    <input asp-for="EditForm.Deductions" type="number" step="0.01"
+                           style="padding:8px; border:1px solid #ccc; border-radius:4px;" />
                 </div>
                 <div>
-                    <button type="submit" style="background:#2563eb; color:white; padding:8px 16px; border:none; border-radius:4px; cursor:pointer;">Save</button>
+                    <button type="submit"
+                            style="background:#2563eb; color:white; padding:8px 16px; border:none; border-radius:4px; cursor:pointer;">Save</button>
                     <a href="?" style="margin-left: 12px; color: #475569; text-decoration:none;">Cancel</a>
                 </div>
             </form>
@@ -203,7 +255,8 @@
     }
 
     <!-- 4. PAYROLL LINE-ITEMS TABLE -->
-    <table style="width: 100%; border-collapse: collapse; background: white; border: 1px solid #e5e7eb; border-radius: 8px;">
+    <table
+        style="width: 100%; border-collapse: collapse; background: white; border: 1px solid #e5e7eb; border-radius: 8px;">
         <thead style="background: #f8fafc; text-align: left; border-bottom: 2px solid #e5e7eb;">
             <tr>
                 <th style="padding: 12px;">Employee</th>
@@ -232,7 +285,8 @@
                         {
                             <form method="post" asp-page-handler="PrepareEdit" style="display:inline;">
                                 <input type="hidden" name="recordId" value="@record.Id" />
-                                <button type="submit" style="background:none; border:none; color:#2563eb; cursor:pointer; text-decoration:underline;">Edit</button>
+                                <button type="submit"
+                                        style="background:none; border:none; color:#2563eb; cursor:pointer; text-decoration:underline;">Edit</button>
                             </form>
                         }
                         else
