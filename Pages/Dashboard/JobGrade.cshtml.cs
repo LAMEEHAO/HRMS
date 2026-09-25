@@ -12,11 +12,12 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace HrmsLogin.Pages.Dashboard;
 
-[Authorize(Roles = "SYSTEM_DEVELOPER,SUPER_ADMIN,HR_MANAGER,MANAGER_SUPERVISOR")]
+[Authorize]
 public sealed class JobGradeModel(
     HrmsDbContext db,
     IRoleDashboardCatalog catalog,
     IRoleDashboardResolver dashboardResolver,
+    INavigationPermissionService navigation,
     IJobGradeSchemaService jobGradeSchema) : PageModel
 {
     private const int PageSize = 10;
@@ -28,7 +29,10 @@ public sealed class JobGradeModel(
     public JobGrade? SelectedJobGrade { get; private set; }
     public int SelectedPositionCount { get; private set; }
     public string SelectedMode { get; private set; } = string.Empty;
-    public bool CanManage { get; private set; }
+    public bool CanCreate { get; private set; }
+    public bool CanEdit { get; private set; }
+    public bool CanManage => CanCreate || CanEdit;
+    public string AccessLabel { get; private set; } = "View only";
     public bool IsSupportOnly { get; private set; }
     public bool IsManagerViewOnly { get; private set; }
     public int TotalJobGrades { get; private set; }
@@ -58,7 +62,7 @@ public sealed class JobGradeModel(
         long? id,
         CancellationToken cancellationToken)
     {
-        var accessResult = ValidateDashboardAccess(roleDashboard);
+        var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (accessResult is not null) return accessResult;
 
         await jobGradeSchema.EnsureReadyAsync(cancellationToken);
@@ -67,7 +71,7 @@ public sealed class JobGradeModel(
         SelectedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
         if (SelectedMode == "add")
         {
-            if (!CanManage) return Forbid();
+            if (!CanCreate) return Forbid();
             var nextLevel = await db.JobGrades.AsNoTracking()
                 .Where(value => value.DeletedAt == null)
                 .Select(value => (int?)value.GradeLevel)
@@ -80,7 +84,7 @@ public sealed class JobGradeModel(
         }
         else if (SelectedMode is "edit" or "details")
         {
-            if (SelectedMode == "edit" && !CanManage) return Forbid();
+            if (SelectedMode == "edit" && !CanEdit) return Forbid();
             SelectedJobGrade = await FindJobGradeAsync(id, cancellationToken);
             if (SelectedJobGrade is null) return NotFound();
             SelectedPositionCount = await db.Positions.AsNoTracking().CountAsync(value =>
@@ -98,9 +102,9 @@ public sealed class JobGradeModel(
 
     public async Task<IActionResult> OnPostSaveAsync(string roleDashboard, CancellationToken cancellationToken)
     {
-        var accessResult = ValidateDashboardAccess(roleDashboard);
+        var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (accessResult is not null) return accessResult;
-        if (!CanManage) return Forbid();
+        if (Input.Id.HasValue ? !CanEdit : !CanCreate) return Forbid();
 
         await jobGradeSchema.EnsureReadyAsync(cancellationToken);
         NormalizeInput();
@@ -181,9 +185,9 @@ public sealed class JobGradeModel(
         string? rowVersion,
         CancellationToken cancellationToken)
     {
-        var accessResult = ValidateDashboardAccess(roleDashboard);
+        var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (accessResult is not null) return accessResult;
-        if (!CanManage) return Forbid();
+        if (!CanEdit) return Forbid();
 
         await jobGradeSchema.EnsureReadyAsync(cancellationToken);
         var jobGrade = await FindJobGradeAsync(jobGradeId, cancellationToken);
@@ -236,18 +240,34 @@ public sealed class JobGradeModel(
         return (assignments.Min(value => value.MinimumSalary), assignments.Max(value => value.MaximumSalary));
     }
 
-    private IActionResult? ValidateDashboardAccess(string roleDashboard)
+    private async Task<IActionResult?> ValidateDashboardAccessAsync(
+        string roleDashboard,
+        CancellationToken cancellationToken)
     {
         _roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        Definition = catalog.FindByRoleCode(_roleCode)!;
+        Definition = (await navigation.GetDefinitionAsync(User, cancellationToken))
+            ?? catalog.FindByRoleCode(_roleCode)!;
         if (Definition is null) return Forbid();
 
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
             return LocalRedirect(dashboardResolver.Resolve(_roleCode));
 
-        CanManage = _roleCode is "SUPER_ADMIN" or "HR_MANAGER";
-        IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER";
+        if (navigation.IsDatabaseDriven)
+        {
+            var access = await navigation.GetModuleAccessAsync(User, "job-grade", cancellationToken);
+            if (access is null) return Forbid();
+            CanCreate = access.CanCreate;
+            CanEdit = access.CanEdit;
+        }
+        else
+        {
+            if (_roleCode is not ("SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER" or "MANAGER_SUPERVISOR")) return Forbid();
+            CanCreate = CanEdit = _roleCode is "SUPER_ADMIN" or "HR_MANAGER";
+        }
+
+        IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER" && !CanManage;
         IsManagerViewOnly = _roleCode == "MANAGER_SUPERVISOR";
+        AccessLabel = CanManage ? "View / Manage" : IsSupportOnly ? "Technical support / View" : "View only";
         return null;
     }
 

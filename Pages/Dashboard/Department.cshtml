@@ -22,8 +22,8 @@
             <p>Define organisational departments, reporting hierarchy and responsible department heads.</p>
         </div>
         <div class="company-heading-actions">
-            <span class="access-badge">@(Model.IsSupportOnly ? "Technical support / View" : Model.IsOwnDepartmentOnly ? "Own department / View" : "View / Manage")</span>
-            @if (Model.CanManage)
+            <span class="access-badge">@Model.AccessLabel</span>
+            @if (Model.CanCreate)
             {
                 <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Department"
                    asp-route-roleDashboard="@roleDashboard" asp-route-mode="add">
@@ -139,7 +139,7 @@
                                         <summary aria-label="Actions for @department.DepartmentName">•••</summary>
                                         <div>
                                             <a asp-page="/Dashboard/Department" asp-route-roleDashboard="@roleDashboard" asp-route-mode="details" asp-route-id="@department.Id">View details</a>
-                                            @if (Model.CanManage)
+                                            @if (Model.CanEdit)
                                             {
                                                 <a asp-page="/Dashboard/Department" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@department.Id">Edit department</a>
                                                 <form method="post" asp-page="/Dashboard/Department" asp-page-handler="ToggleStatus" asp-route-roleDashboard="@roleDashboard">
@@ -234,7 +234,7 @@
                 </dl>
                 <footer>
                     <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Department" asp-route-roleDashboard="@roleDashboard">Close</a>
-                    @if (Model.CanManage)
+                    @if (Model.CanEdit)
                     {
                         <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Department" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@department.Id">Edit department</a>
                     }

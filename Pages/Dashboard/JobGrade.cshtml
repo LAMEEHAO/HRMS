@@ -22,8 +22,8 @@
             <p>Maintain the employee and job seniority structure used by Position and Employee Management.</p>
         </div>
         <div class="company-heading-actions">
-            <span class="access-badge">@(Model.IsSupportOnly ? "Technical support / View" : Model.IsManagerViewOnly ? "View only" : "View / Manage")</span>
-            @if (Model.CanManage)
+            <span class="access-badge">@Model.AccessLabel</span>
+            @if (Model.CanCreate)
             {
                 <a class="dashboard-button company-primary-button" asp-page="/Dashboard/JobGrade"
                    asp-route-roleDashboard="@roleDashboard" asp-route-mode="add">
@@ -112,7 +112,7 @@
                                         <summary aria-label="Actions for @grade.GradeCode">•••</summary>
                                         <div>
                                             <a asp-page="/Dashboard/JobGrade" asp-route-roleDashboard="@roleDashboard" asp-route-mode="details" asp-route-id="@grade.Id">View details</a>
-                                            @if (Model.CanManage)
+                                            @if (Model.CanEdit)
                                             {
                                                 <a asp-page="/Dashboard/JobGrade" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@grade.Id">Edit Job Grade</a>
                                                 <form method="post" asp-page="/Dashboard/JobGrade" asp-page-handler="ToggleStatus" asp-route-roleDashboard="@roleDashboard">
@@ -207,7 +207,7 @@
                 </dl>
                 <footer>
                     <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/JobGrade" asp-route-roleDashboard="@roleDashboard">Close</a>
-                    @if (Model.CanManage)
+                    @if (Model.CanEdit)
                     {
                         <a class="dashboard-button company-primary-button" asp-page="/Dashboard/JobGrade" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@grade.Id">Edit Job Grade</a>
                     }

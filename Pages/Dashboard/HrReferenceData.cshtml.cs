@@ -12,11 +12,12 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace HrmsLogin.Pages.Dashboard;
 
-[Authorize(Roles = "SYSTEM_DEVELOPER,SUPER_ADMIN,HR_MANAGER")]
+[Authorize]
 public sealed class HrReferenceDataModel(
     HrmsDbContext db,
     IRoleDashboardCatalog catalog,
     IRoleDashboardResolver dashboardResolver,
+    INavigationPermissionService navigation,
     IReferenceDataSchemaService referenceDataSchema) : PageModel
 {
     private const int PageSize = 12;
@@ -28,7 +29,10 @@ public sealed class HrReferenceDataModel(
     public IReadOnlyList<ReferenceTypeGroup> ReferenceTypeGroups { get; private set; } = [];
     public ReferenceValue? SelectedReferenceValue { get; private set; }
     public string SelectedMode { get; private set; } = string.Empty;
-    public bool CanManage { get; private set; }
+    public bool CanCreate { get; private set; }
+    public bool CanEdit { get; private set; }
+    public bool CanManage => CanCreate || CanEdit;
+    public string AccessLabel { get; private set; } = "View only";
     public bool IsSupportOnly { get; private set; }
     public int TotalReferenceValues { get; private set; }
     public int ActiveReferenceValues { get; private set; }
@@ -64,7 +68,7 @@ public sealed class HrReferenceDataModel(
         long? id,
         CancellationToken cancellationToken)
     {
-        var accessResult = ValidateDashboardAccess(roleDashboard);
+        var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (accessResult is not null) return accessResult;
 
         await referenceDataSchema.EnsureReadyAsync(cancellationToken);
@@ -73,7 +77,7 @@ public sealed class HrReferenceDataModel(
         SelectedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
         if (SelectedMode == "add")
         {
-            if (!CanManage) return Forbid();
+            if (!CanCreate) return Forbid();
             Input = new ReferenceValueInput
             {
                 ReferenceTypeId = ReferenceTypeFilter
@@ -85,7 +89,7 @@ public sealed class HrReferenceDataModel(
         }
         else if (SelectedMode is "edit" or "details")
         {
-            if (SelectedMode == "edit" && !CanManage) return Forbid();
+            if (SelectedMode == "edit" && !CanEdit) return Forbid();
             SelectedReferenceValue = await FindReferenceValueAsync(id, cancellationToken);
             if (SelectedReferenceValue is null) return NotFound();
             Input = ReferenceValueInput.From(SelectedReferenceValue);
@@ -100,9 +104,9 @@ public sealed class HrReferenceDataModel(
 
     public async Task<IActionResult> OnPostSaveAsync(string roleDashboard, CancellationToken cancellationToken)
     {
-        var accessResult = ValidateDashboardAccess(roleDashboard);
+        var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (accessResult is not null) return accessResult;
-        if (!CanManage) return Forbid();
+        if (Input.Id.HasValue ? !CanEdit : !CanCreate) return Forbid();
 
         await referenceDataSchema.EnsureReadyAsync(cancellationToken);
         NormalizeInput();
@@ -185,9 +189,9 @@ public sealed class HrReferenceDataModel(
         string? rowVersion,
         CancellationToken cancellationToken)
     {
-        var accessResult = ValidateDashboardAccess(roleDashboard);
+        var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (accessResult is not null) return accessResult;
-        if (!CanManage) return Forbid();
+        if (!CanEdit) return Forbid();
 
         await referenceDataSchema.EnsureReadyAsync(cancellationToken);
         var referenceValue = await FindReferenceValueAsync(referenceValueId, cancellationToken);
@@ -223,17 +227,33 @@ public sealed class HrReferenceDataModel(
         return RedirectToPage("/Dashboard/HrReferenceData", new { roleDashboard });
     }
 
-    private IActionResult? ValidateDashboardAccess(string roleDashboard)
+    private async Task<IActionResult?> ValidateDashboardAccessAsync(
+        string roleDashboard,
+        CancellationToken cancellationToken)
     {
         _roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        Definition = catalog.FindByRoleCode(_roleCode)!;
+        Definition = (await navigation.GetDefinitionAsync(User, cancellationToken))
+            ?? catalog.FindByRoleCode(_roleCode)!;
         if (Definition is null) return Forbid();
 
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
             return LocalRedirect(dashboardResolver.Resolve(_roleCode));
 
-        CanManage = _roleCode is "SUPER_ADMIN" or "HR_MANAGER";
-        IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER";
+        if (navigation.IsDatabaseDriven)
+        {
+            var access = await navigation.GetModuleAccessAsync(User, "hr-reference-data", cancellationToken);
+            if (access is null) return Forbid();
+            CanCreate = access.CanCreate;
+            CanEdit = access.CanEdit;
+        }
+        else
+        {
+            if (_roleCode is not ("SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")) return Forbid();
+            CanCreate = CanEdit = _roleCode is "SUPER_ADMIN" or "HR_MANAGER";
+        }
+
+        IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER" && !CanManage;
+        AccessLabel = CanManage ? "View / Manage" : IsSupportOnly ? "Technical support / View" : "View only";
         return null;
     }
 

@@ -22,8 +22,8 @@
             <p>Manage company branches, offices and operational sites from one directory.</p>
         </div>
         <div class="company-heading-actions">
-            <span class="access-badge">@(Model.IsSupportOnly ? "Technical support / View" : Model.IsOwnSiteOnly ? "Own site / View" : "View / Manage")</span>
-            @if (Model.CanManage)
+            <span class="access-badge">@Model.AccessLabel</span>
+            @if (Model.CanCreate)
             {
                 <a class="dashboard-button company-primary-button" asp-page="/Dashboard/BranchSite"
                    asp-route-roleDashboard="@roleDashboard" asp-route-mode="add">
@@ -129,7 +129,7 @@
                                         <summary aria-label="Actions for @site.SiteName">•••</summary>
                                         <div>
                                             <a asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" asp-route-mode="details" asp-route-id="@site.Id">View details</a>
-                                            @if (Model.CanManage)
+                                            @if (Model.CanEdit)
                                             {
                                                 <a asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@site.Id">Edit branch / site</a>
                                                 <form method="post" asp-page="/Dashboard/BranchSite" asp-page-handler="ToggleStatus" asp-route-roleDashboard="@roleDashboard">
@@ -230,7 +230,7 @@
                 </dl>
                 <footer>
                     <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard">Close</a>
-                    @if (Model.CanManage)
+                    @if (Model.CanEdit)
                     {
                         <a class="dashboard-button company-primary-button" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@site.Id">Edit branch / site</a>
                     }

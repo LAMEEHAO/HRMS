@@ -156,15 +156,17 @@ public sealed class NavigationPermissionService(
             var bypass = _options.BypassRoleCodes
                 .Any(x => string.Equals(x, roleCode, StringComparison.OrdinalIgnoreCase));
 
-            List<long> roleIds = bypass
-                ? []
-                : await ResolveRoleIdsAsync(user, roleCode, cancellationToken);
+            // Bypass roles still read their saved capability flags. The bypass only
+            // guarantees visibility so a platform administrator cannot lose the
+            // navigation needed to repair permissions; it must not silently turn
+            // View into Create/Edit/Delete access on business pages.
+            List<long> roleIds = await ResolveRoleIdsAsync(user, roleCode, cancellationToken);
             if (!bypass && roleIds.Count == 0) return null;
 
             // The version stamp means an Access Right Setup save invalidates every
             // cached menu at once, so changes are visible on the next page load.
             var cacheKey = bypass
-                ? $"navigation:v{cacheSignal.Version}:bypass"
+                ? $"navigation:v{cacheSignal.Version}:bypass:" + string.Join(',', roleIds)
                 : $"navigation:v{cacheSignal.Version}:roles:" + string.Join(',', roleIds);
 
             if (_options.CacheSeconds > 0 && cache.TryGetValue(cacheKey, out NavigationSnapshot? cached) && cached is not null)
@@ -269,33 +271,13 @@ public sealed class NavigationPermissionService(
 
         // Union the grants: any group that allows something allows it.
         var rights = new Dictionary<long, Rights>();
-        var configured = true;
-        if (bypass)
-        {
-            // The bypass is about visibility, not about inventing capabilities, so
-            // the rights are still clamped to what each module declares it supports.
-            foreach (var module in modules)
-            {
-                rights[module.Id] = new Rights
-                {
-                    Create = module.SupportsCreate,
-                    Edit = module.SupportsEdit,
-                    Delete = module.SupportsDelete,
-                    Approve = module.SupportsApprove,
-                    Export = module.SupportsExport,
-                    Sensitive = true
-                };
-            }
-        }
-        else
-        {
-            // Clearing every box on a group DELETES its rows, so "this group has no
-            // rows" cannot be used to detect an unmigrated database. The honest test
-            // is whether the permission table holds anything at all: if it is empty
-            // the migration never ran; if it has rows the system is configured and a
-            // group with nothing granted genuinely means nothing granted.
-            configured = await db.RoleModulePermissions.AnyAsync(cancellationToken);
+        // Clearing every box on a group DELETES its rows, so "this group has no
+        // rows" cannot be used to detect an unmigrated database. The honest test
+        // is whether the permission table holds anything at all.
+        var configured = await db.RoleModulePermissions.AnyAsync(cancellationToken);
 
+        if (roleIds.Count > 0)
+        {
             var grants = await db.RoleModulePermissions
                 .AsNoTracking()
                 .Where(x => roleIds.Contains(x.RoleId) && x.CanView)
@@ -320,6 +302,15 @@ public sealed class NavigationPermissionService(
                 merged.Export |= grant.CanExport;
                 merged.Sensitive |= grant.CanViewSensitive;
             }
+        }
+
+        if (bypass)
+        {
+            // Visibility-only safety net. Saved permission rows still decide every
+            // action capability, so HR pages remain read-only unless explicitly
+            // granted Create/Edit/etc.
+            foreach (var module in modules)
+                rights.TryAdd(module.Id, new Rights());
         }
 
         var childrenOf = modules

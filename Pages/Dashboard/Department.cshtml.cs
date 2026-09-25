@@ -10,11 +10,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Dashboard;
 
-[Authorize(Roles = "SYSTEM_DEVELOPER,SUPER_ADMIN,HR_MANAGER,MANAGER_SUPERVISOR")]
+[Authorize]
 public sealed class DepartmentModel(
     HrmsDbContext db,
     IRoleDashboardCatalog catalog,
     IRoleDashboardResolver dashboardResolver,
+    INavigationPermissionService navigation,
     IDepartmentSchemaService departmentSchema) : PageModel
 {
     private const int PageSize = 10;
@@ -29,7 +30,10 @@ public sealed class DepartmentModel(
     public IReadOnlyList<Employee> DepartmentHeads { get; private set; } = [];
     public Department? SelectedDepartment { get; private set; }
     public string SelectedMode { get; private set; } = string.Empty;
-    public bool CanManage { get; private set; }
+    public bool CanCreate { get; private set; }
+    public bool CanEdit { get; private set; }
+    public bool CanManage => CanCreate || CanEdit;
+    public string AccessLabel { get; private set; } = "View only";
     public bool IsSupportOnly { get; private set; }
     public bool IsOwnDepartmentOnly { get; private set; }
     public int TotalDepartments { get; private set; }
@@ -78,7 +82,7 @@ public sealed class DepartmentModel(
         SelectedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
         if (SelectedMode == "add")
         {
-            if (!CanManage) return Forbid();
+            if (!CanCreate) return Forbid();
             var companyId = CompanyFilter ?? Companies.FirstOrDefault(company => company.IsActive)?.Id ?? 0;
             Input = new DepartmentInput
             {
@@ -92,7 +96,7 @@ public sealed class DepartmentModel(
         }
         else if (SelectedMode is "edit" or "details")
         {
-            if (SelectedMode == "edit" && !CanManage) return Forbid();
+            if (SelectedMode == "edit" && !CanEdit) return Forbid();
             SelectedDepartment = await FindDepartmentAsync(id, cancellationToken);
             if (SelectedDepartment is null) return NotFound();
             Input = DepartmentInput.From(SelectedDepartment);
@@ -109,7 +113,7 @@ public sealed class DepartmentModel(
     {
         var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (accessResult is not null) return accessResult;
-        if (!CanManage) return Forbid();
+        if (Input.Id.HasValue ? !CanEdit : !CanCreate) return Forbid();
 
         await departmentSchema.EnsureReadyAsync(cancellationToken);
         NormalizeInput();
@@ -197,7 +201,7 @@ public sealed class DepartmentModel(
     {
         var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (accessResult is not null) return accessResult;
-        if (!CanManage) return Forbid();
+        if (!CanEdit) return Forbid();
 
         await departmentSchema.EnsureReadyAsync(cancellationToken);
         var department = await FindDepartmentAsync(departmentId, cancellationToken);
@@ -238,15 +242,33 @@ public sealed class DepartmentModel(
         CancellationToken cancellationToken)
     {
         _roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        Definition = catalog.FindByRoleCode(_roleCode)!;
+        Definition = (await navigation.GetDefinitionAsync(User, cancellationToken))
+            ?? catalog.FindByRoleCode(_roleCode)!;
         if (Definition is null) return Forbid();
 
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
             return LocalRedirect(dashboardResolver.Resolve(_roleCode));
 
-        CanManage = _roleCode is "SUPER_ADMIN" or "HR_MANAGER";
-        IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER";
+        if (navigation.IsDatabaseDriven)
+        {
+            var access = await navigation.GetModuleAccessAsync(User, "department", cancellationToken);
+            if (access is null) return Forbid();
+            CanCreate = access.CanCreate;
+            CanEdit = access.CanEdit;
+        }
+        else
+        {
+            if (_roleCode is not ("SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER" or "MANAGER_SUPERVISOR")) return Forbid();
+            CanCreate = CanEdit = _roleCode is "SUPER_ADMIN" or "HR_MANAGER";
+        }
+
+        IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER" && !CanManage;
         IsOwnDepartmentOnly = _roleCode == "MANAGER_SUPERVISOR";
+        AccessLabel = CanManage
+            ? "View / Manage"
+            : IsSupportOnly
+                ? "Technical support / View"
+                : IsOwnDepartmentOnly ? "Own department / View" : "View only";
 
         if (IsOwnDepartmentOnly)
         {

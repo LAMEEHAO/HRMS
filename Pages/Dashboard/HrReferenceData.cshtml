@@ -25,8 +25,8 @@
             <p>Maintain reusable lookup values for Employee Management and connected HR modules.</p>
         </div>
         <div class="company-heading-actions">
-            <span class="access-badge">@(Model.IsSupportOnly ? "Technical support / View" : "View / Manage")</span>
-            @if (Model.CanManage)
+            <span class="access-badge">@Model.AccessLabel</span>
+            @if (Model.CanCreate)
             {
                 <a class="dashboard-button company-primary-button" asp-page="/Dashboard/HrReferenceData"
                    asp-route-roleDashboard="@roleDashboard" asp-route-mode="add"
@@ -154,7 +154,7 @@
                                         <summary aria-label="Actions for @value.ValueCode">•••</summary>
                                         <div>
                                             <a asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard" asp-route-mode="details" asp-route-id="@value.Id">View details</a>
-                                            @if (Model.CanManage)
+                                            @if (Model.CanEdit)
                                             {
                                                 <a asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@value.Id">Edit reference value</a>
                                                 <form method="post" asp-page="/Dashboard/HrReferenceData" asp-page-handler="ToggleStatus" asp-route-roleDashboard="@roleDashboard">
@@ -294,7 +294,7 @@
                 </dl>
                 <footer>
                     <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard">Close</a>
-                    @if (Model.CanManage)
+                    @if (Model.CanEdit)
                     {
                         <a class="dashboard-button company-primary-button" asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@value.Id">Edit reference value</a>
                     }

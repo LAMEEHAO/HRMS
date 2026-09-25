@@ -10,11 +10,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Dashboard;
 
-[Authorize(Roles = "SYSTEM_DEVELOPER,SUPER_ADMIN,HR_MANAGER,MANAGER_SUPERVISOR")]
+[Authorize]
 public sealed class BranchSiteModel(
     HrmsDbContext db,
     IRoleDashboardCatalog catalog,
     IRoleDashboardResolver dashboardResolver,
+    INavigationPermissionService navigation,
     IBranchSiteSchemaService branchSiteSchema) : PageModel
 {
     private const int PageSize = 10;
@@ -27,7 +28,10 @@ public sealed class BranchSiteModel(
     public IReadOnlyList<Employee> SiteManagers { get; private set; } = [];
     public BranchSite? SelectedSite { get; private set; }
     public string SelectedMode { get; private set; } = string.Empty;
-    public bool CanManage { get; private set; }
+    public bool CanCreate { get; private set; }
+    public bool CanEdit { get; private set; }
+    public bool CanManage => CanCreate || CanEdit;
+    public string AccessLabel { get; private set; } = "View only";
     public bool IsSupportOnly { get; private set; }
     public bool IsOwnSiteOnly { get; private set; }
     public int TotalSites { get; private set; }
@@ -73,7 +77,7 @@ public sealed class BranchSiteModel(
         SelectedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
         if (SelectedMode == "add")
         {
-            if (!CanManage) return Forbid();
+            if (!CanCreate) return Forbid();
             Input = new BranchSiteInput
             {
                 IsActive = true,
@@ -84,7 +88,7 @@ public sealed class BranchSiteModel(
         }
         else if (SelectedMode is "edit" or "details")
         {
-            if (SelectedMode == "edit" && !CanManage) return Forbid();
+            if (SelectedMode == "edit" && !CanEdit) return Forbid();
             SelectedSite = await FindSiteAsync(id, cancellationToken);
             if (SelectedSite is null) return NotFound();
             Input = BranchSiteInput.From(SelectedSite);
@@ -101,7 +105,7 @@ public sealed class BranchSiteModel(
     {
         var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (accessResult is not null) return accessResult;
-        if (!CanManage) return Forbid();
+        if (Input.Id.HasValue ? !CanEdit : !CanCreate) return Forbid();
 
         await branchSiteSchema.EnsureReadyAsync(cancellationToken);
         NormalizeInput();
@@ -189,7 +193,7 @@ public sealed class BranchSiteModel(
     {
         var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (accessResult is not null) return accessResult;
-        if (!CanManage) return Forbid();
+        if (!CanEdit) return Forbid();
 
         await branchSiteSchema.EnsureReadyAsync(cancellationToken);
         var site = await FindSiteAsync(siteId, cancellationToken);
@@ -230,7 +234,8 @@ public sealed class BranchSiteModel(
         CancellationToken cancellationToken)
     {
         _roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        Definition = catalog.FindByRoleCode(_roleCode)!;
+        Definition = (await navigation.GetDefinitionAsync(User, cancellationToken))
+            ?? catalog.FindByRoleCode(_roleCode)!;
         if (Definition is null) return Forbid();
 
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
@@ -238,9 +243,26 @@ public sealed class BranchSiteModel(
             return LocalRedirect(dashboardResolver.Resolve(_roleCode));
         }
 
-        CanManage = _roleCode is "SUPER_ADMIN" or "HR_MANAGER";
-        IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER";
+        if (navigation.IsDatabaseDriven)
+        {
+            var access = await navigation.GetModuleAccessAsync(User, "branch-site", cancellationToken);
+            if (access is null) return Forbid();
+            CanCreate = access.CanCreate;
+            CanEdit = access.CanEdit;
+        }
+        else
+        {
+            if (_roleCode is not ("SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER" or "MANAGER_SUPERVISOR")) return Forbid();
+            CanCreate = CanEdit = _roleCode is "SUPER_ADMIN" or "HR_MANAGER";
+        }
+
+        IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER" && !CanManage;
         IsOwnSiteOnly = _roleCode == "MANAGER_SUPERVISOR";
+        AccessLabel = CanManage
+            ? "View / Manage"
+            : IsSupportOnly
+                ? "Technical support / View"
+                : IsOwnSiteOnly ? "Own site / View" : "View only";
 
         if (IsOwnSiteOnly)
         {

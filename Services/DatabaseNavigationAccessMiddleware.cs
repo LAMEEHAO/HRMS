@@ -5,7 +5,8 @@ namespace HrmsLogin.Services;
 /// <summary>
 /// Enforces database-driven module visibility for implemented dashboard pages,
 /// including direct URLs that do not pass through the generic Module Razor Page.
-/// The page's own role checks remain in place as a second, business-level gate.
+/// Individual page handlers use the same resolved capability flags for Create,
+/// Edit and other mutations, so sidebar visibility and direct access agree.
 /// </summary>
 public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
 {
@@ -27,10 +28,15 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
     public async Task InvokeAsync(HttpContext context, INavigationPermissionService navigation)
     {
         var requestPath = (context.Request.Path.Value ?? string.Empty).TrimEnd('/');
+        var razorPage = context.Request.RouteValues.TryGetValue("page", out var pageValue)
+            ? pageValue?.ToString()
+            : null;
+        var protectedPage = !string.IsNullOrWhiteSpace(razorPage) ? razorPage : requestPath;
 
         if (navigation.IsDatabaseDriven &&
             context.User.Identity?.IsAuthenticated == true &&
-            PageModules.TryGetValue(requestPath, out var moduleSlug))
+            protectedPage is not null &&
+            PageModules.TryGetValue(protectedPage, out var moduleSlug))
         {
             var access = await navigation.GetModuleAccessAsync(
                 context.User,

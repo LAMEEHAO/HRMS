@@ -10,11 +10,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Dashboard;
 
-[Authorize(Roles = "SYSTEM_DEVELOPER,SUPER_ADMIN,HR_MANAGER,MANAGER_SUPERVISOR")]
+[Authorize]
 public sealed class PositionModel(
     HrmsDbContext db,
     IRoleDashboardCatalog catalog,
     IRoleDashboardResolver dashboardResolver,
+    INavigationPermissionService navigation,
     IPositionSchemaService positionSchema) : PageModel
 {
     private const int PageSize = 10;
@@ -31,7 +32,10 @@ public sealed class PositionModel(
     public Position? SelectedPosition { get; private set; }
     public int SelectedOccupiedHeadcount { get; private set; }
     public string SelectedMode { get; private set; } = string.Empty;
-    public bool CanManage { get; private set; }
+    public bool CanCreate { get; private set; }
+    public bool CanEdit { get; private set; }
+    public bool CanManage => CanCreate || CanEdit;
+    public string AccessLabel { get; private set; } = "View only";
     public bool IsSupportOnly { get; private set; }
     public bool IsManagerViewOnly { get; private set; }
     public int TotalPositions { get; private set; }
@@ -70,7 +74,7 @@ public sealed class PositionModel(
         long? id,
         CancellationToken cancellationToken)
     {
-        var accessResult = ValidateDashboardAccess(roleDashboard);
+        var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (accessResult is not null) return accessResult;
 
         await positionSchema.EnsureReadyAsync(cancellationToken);
@@ -80,7 +84,7 @@ public sealed class PositionModel(
         SelectedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
         if (SelectedMode == "add")
         {
-            if (!CanManage) return Forbid();
+            if (!CanCreate) return Forbid();
             var department = DepartmentFilter.HasValue
                 ? Departments.FirstOrDefault(value => value.Id == DepartmentFilter.Value)
                 : Departments.FirstOrDefault(value => value.IsActive);
@@ -100,7 +104,7 @@ public sealed class PositionModel(
         }
         else if (SelectedMode is "edit" or "details")
         {
-            if (SelectedMode == "edit" && !CanManage) return Forbid();
+            if (SelectedMode == "edit" && !CanEdit) return Forbid();
             SelectedPosition = await FindPositionAsync(id, cancellationToken);
             if (SelectedPosition is null) return NotFound();
             SelectedOccupiedHeadcount = await db.Employees.AsNoTracking().CountAsync(value =>
@@ -118,9 +122,9 @@ public sealed class PositionModel(
 
     public async Task<IActionResult> OnPostSaveAsync(string roleDashboard, CancellationToken cancellationToken)
     {
-        var accessResult = ValidateDashboardAccess(roleDashboard);
+        var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (accessResult is not null) return accessResult;
-        if (!CanManage) return Forbid();
+        if (Input.Id.HasValue ? !CanEdit : !CanCreate) return Forbid();
 
         await positionSchema.EnsureReadyAsync(cancellationToken);
         NormalizeInput();
@@ -206,9 +210,9 @@ public sealed class PositionModel(
         string? rowVersion,
         CancellationToken cancellationToken)
     {
-        var accessResult = ValidateDashboardAccess(roleDashboard);
+        var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (accessResult is not null) return accessResult;
-        if (!CanManage) return Forbid();
+        if (!CanEdit) return Forbid();
 
         await positionSchema.EnsureReadyAsync(cancellationToken);
         var position = await FindPositionAsync(positionId, cancellationToken);
@@ -244,18 +248,34 @@ public sealed class PositionModel(
         return RedirectToPage("/Dashboard/Position", new { roleDashboard });
     }
 
-    private IActionResult? ValidateDashboardAccess(string roleDashboard)
+    private async Task<IActionResult?> ValidateDashboardAccessAsync(
+        string roleDashboard,
+        CancellationToken cancellationToken)
     {
         _roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        Definition = catalog.FindByRoleCode(_roleCode)!;
+        Definition = (await navigation.GetDefinitionAsync(User, cancellationToken))
+            ?? catalog.FindByRoleCode(_roleCode)!;
         if (Definition is null) return Forbid();
 
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
             return LocalRedirect(dashboardResolver.Resolve(_roleCode));
 
-        CanManage = _roleCode is "SUPER_ADMIN" or "HR_MANAGER";
-        IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER";
+        if (navigation.IsDatabaseDriven)
+        {
+            var access = await navigation.GetModuleAccessAsync(User, "position", cancellationToken);
+            if (access is null) return Forbid();
+            CanCreate = access.CanCreate;
+            CanEdit = access.CanEdit;
+        }
+        else
+        {
+            if (_roleCode is not ("SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER" or "MANAGER_SUPERVISOR")) return Forbid();
+            CanCreate = CanEdit = _roleCode is "SUPER_ADMIN" or "HR_MANAGER";
+        }
+
+        IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER" && !CanManage;
         IsManagerViewOnly = _roleCode == "MANAGER_SUPERVISOR";
+        AccessLabel = CanManage ? "View / Manage" : IsSupportOnly ? "Technical support / View" : "View only";
         return null;
     }
 

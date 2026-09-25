@@ -22,8 +22,8 @@
             <p>Maintain job positions, approved headcount and organisation reporting relationships.</p>
         </div>
         <div class="company-heading-actions">
-            <span class="access-badge">@(Model.IsSupportOnly ? "Technical support / View" : Model.IsManagerViewOnly ? "View only" : "View / Manage")</span>
-            @if (Model.CanManage)
+            <span class="access-badge">@Model.AccessLabel</span>
+            @if (Model.CanCreate)
             {
                 <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Position"
                    asp-route-roleDashboard="@roleDashboard" asp-route-mode="add">
@@ -141,7 +141,7 @@
                                         <summary aria-label="Actions for @position.PositionTitle">•••</summary>
                                         <div>
                                             <a asp-page="/Dashboard/Position" asp-route-roleDashboard="@roleDashboard" asp-route-mode="details" asp-route-id="@position.Id">View details</a>
-                                            @if (Model.CanManage)
+                                            @if (Model.CanEdit)
                                             {
                                                 <a asp-page="/Dashboard/Position" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@position.Id">Edit position</a>
                                                 <form method="post" asp-page="/Dashboard/Position" asp-page-handler="ToggleStatus" asp-route-roleDashboard="@roleDashboard">
@@ -239,7 +239,7 @@
                 </dl>
                 <footer>
                     <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Position" asp-route-roleDashboard="@roleDashboard">Close</a>
-                    @if (Model.CanManage)
+                    @if (Model.CanEdit)
                     {
                         <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Position" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@position.Id">Edit position</a>
                     }

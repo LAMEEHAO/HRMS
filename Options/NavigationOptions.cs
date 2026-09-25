@@ -18,9 +18,8 @@ public sealed class NavigationOptions
 
     /// <summary>
     /// Role codes that always see the complete module tree, whatever the permission
-    /// table says. This is a lockout guard: the System Developer maintains Access
-    /// Right Setup itself, so a mistake there must never cost them the menu they
-    /// need in order to fix it.
+    /// table says. This is a visibility-only lockout guard: saved permission rows
+    /// still determine Create/Edit/Delete and other actions.
     /// </summary>
     public string[] BypassRoleCodes { get; set; } = ["SYSTEM_DEVELOPER"];
 

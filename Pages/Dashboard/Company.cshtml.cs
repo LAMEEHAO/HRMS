@@ -10,11 +10,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Dashboard;
 
-[Authorize(Roles = "SYSTEM_DEVELOPER,SUPER_ADMIN,HR_MANAGER")]
+[Authorize]
 public sealed class CompanyModel(
     HrmsDbContext db,
     IRoleDashboardCatalog catalog,
     IRoleDashboardResolver dashboardResolver,
+    INavigationPermissionService navigation,
     ICompanySchemaService companySchema,
     IWebHostEnvironment environment) : PageModel
 {
@@ -28,7 +29,10 @@ public sealed class CompanyModel(
     public IReadOnlyList<string> CompanyTypes { get; private set; } = [];
     public Company? SelectedCompany { get; private set; }
     public string SelectedMode { get; private set; } = string.Empty;
-    public bool CanManage { get; private set; }
+    public bool CanCreate { get; private set; }
+    public bool CanEdit { get; private set; }
+    public bool CanManage => CanCreate || CanEdit;
+    public string AccessLabel { get; private set; } = "View only";
     public bool IsSupportOnly { get; private set; }
     public int TotalCompanies { get; private set; }
     public int ActiveCompanies { get; private set; }
@@ -66,7 +70,7 @@ public sealed class CompanyModel(
         long? id,
         CancellationToken cancellationToken)
     {
-        var accessResult = ValidateDashboardAccess(roleDashboard);
+        var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (accessResult is not null) return accessResult;
 
         await companySchema.EnsureReadyAsync(cancellationToken);
@@ -75,12 +79,12 @@ public sealed class CompanyModel(
         SelectedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
         if (SelectedMode == "add")
         {
-            if (!CanManage) return Forbid();
+            if (!CanCreate) return Forbid();
             Input = new CompanyInput { IsActive = true, Country = "Malaysia" };
         }
         else if (SelectedMode is "edit" or "details")
         {
-            if (SelectedMode == "edit" && !CanManage) return Forbid();
+            if (SelectedMode == "edit" && !CanEdit) return Forbid();
             SelectedCompany = await FindCompanyAsync(id, cancellationToken);
             if (SelectedCompany is null) return NotFound();
             Input = CompanyInput.From(SelectedCompany);
@@ -95,9 +99,9 @@ public sealed class CompanyModel(
 
     public async Task<IActionResult> OnPostSaveAsync(string roleDashboard, CancellationToken cancellationToken)
     {
-        var accessResult = ValidateDashboardAccess(roleDashboard);
+        var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (accessResult is not null) return accessResult;
-        if (!CanManage) return Forbid();
+        if (Input.Id.HasValue ? !CanEdit : !CanCreate) return Forbid();
 
         await companySchema.EnsureReadyAsync(cancellationToken);
         NormalizeInput();
@@ -199,9 +203,9 @@ public sealed class CompanyModel(
         string? rowVersion,
         CancellationToken cancellationToken)
     {
-        var accessResult = ValidateDashboardAccess(roleDashboard);
+        var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (accessResult is not null) return accessResult;
-        if (!CanManage) return Forbid();
+        if (!CanEdit) return Forbid();
 
         await companySchema.EnsureReadyAsync(cancellationToken);
         var company = await FindCompanyAsync(companyId, cancellationToken);
@@ -237,10 +241,13 @@ public sealed class CompanyModel(
         return RedirectToPage("/Dashboard/Company", new { roleDashboard });
     }
 
-    private IActionResult? ValidateDashboardAccess(string roleDashboard)
+    private async Task<IActionResult?> ValidateDashboardAccessAsync(
+        string roleDashboard,
+        CancellationToken cancellationToken)
     {
         var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        Definition = catalog.FindByRoleCode(roleCode)!;
+        Definition = (await navigation.GetDefinitionAsync(User, cancellationToken))
+            ?? catalog.FindByRoleCode(roleCode)!;
         if (Definition is null) return Forbid();
 
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
@@ -248,8 +255,21 @@ public sealed class CompanyModel(
             return LocalRedirect(dashboardResolver.Resolve(roleCode));
         }
 
-        CanManage = roleCode is "SUPER_ADMIN" or "HR_MANAGER";
-        IsSupportOnly = roleCode == "SYSTEM_DEVELOPER";
+        if (navigation.IsDatabaseDriven)
+        {
+            var access = await navigation.GetModuleAccessAsync(User, "company", cancellationToken);
+            if (access is null) return Forbid();
+            CanCreate = access.CanCreate;
+            CanEdit = access.CanEdit;
+        }
+        else
+        {
+            if (roleCode is not ("SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")) return Forbid();
+            CanCreate = CanEdit = roleCode is "SUPER_ADMIN" or "HR_MANAGER";
+        }
+
+        IsSupportOnly = roleCode == "SYSTEM_DEVELOPER" && !CanManage;
+        AccessLabel = CanManage ? "View / Manage" : IsSupportOnly ? "Technical support / View" : "View only";
         return null;
     }
 
