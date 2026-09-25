@@ -7,10 +7,10 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace HrmsLogin.Pages.Dashboard;
 
-[Authorize(Roles = "SYSTEM_DEVELOPER,SUPER_ADMIN")]
+[Authorize]
 public sealed class UserGroupSetupModel(
     IUserGroupSetupService groupService,
-    IRoleDashboardCatalog catalog,
+    INavigationPermissionService navigation,
     IRoleDashboardResolver dashboardResolver) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
@@ -22,6 +22,9 @@ public sealed class UserGroupSetupModel(
     public IReadOnlyList<PositionCandidateGroup> Candidates { get; private set; } = [];
 
     public bool CanEditStructure { get; private set; }
+    public bool CanCreate { get; private set; }
+    public bool CanEdit { get; private set; }
+    public bool CanDelete { get; private set; }
     public UserGroupSetupAccessLevel AccessLevel { get; private set; }
 
     /// <summary>
@@ -70,7 +73,7 @@ public sealed class UserGroupSetupModel(
 
     public async Task<IActionResult> OnGetAsync(string roleDashboard, CancellationToken cancellationToken)
     {
-        var gate = ResolveAccess(roleDashboard);
+        var gate = await ResolveAccessAsync(roleDashboard, cancellationToken);
         if (gate is not null) return gate;
 
         await LoadAsync(cancellationToken);
@@ -81,8 +84,10 @@ public sealed class UserGroupSetupModel(
 
     public async Task<IActionResult> OnPostSaveAsync(string roleDashboard, CancellationToken cancellationToken)
     {
-        var gate = ResolveAccess(roleDashboard);
+        var gate = await ResolveAccessAsync(roleDashboard, cancellationToken);
         if (gate is not null) return gate;
+
+        if (Input.Id.HasValue ? !CanEdit : !CanCreate) return Forbid();
 
         var save = new UserGroupSaveInput
         {
@@ -98,7 +103,7 @@ public sealed class UserGroupSetupModel(
         var userId = GetUserId();
         var result = Input.Id.HasValue
             ? await groupService.UpdateAsync(save, userId, CanEditStructure, cancellationToken)
-            : await groupService.CreateAsync(save, userId, CanEditStructure, cancellationToken);
+            : await groupService.CreateAsync(save, userId, CanCreate, cancellationToken);
 
         if (result.Succeeded)
         {
@@ -134,8 +139,9 @@ public sealed class UserGroupSetupModel(
     public async Task<IActionResult> OnPostToggleActiveAsync(
         string roleDashboard, long id, bool activate, string? rowVersion, CancellationToken cancellationToken)
     {
-        var gate = ResolveAccess(roleDashboard);
+        var gate = await ResolveAccessAsync(roleDashboard, cancellationToken);
         if (gate is not null) return gate;
+        if (!CanEdit) return Forbid();
 
         var result = await groupService.SetActiveAsync(id, activate, rowVersion, GetUserId(), cancellationToken);
         SetFlash(result);
@@ -145,8 +151,9 @@ public sealed class UserGroupSetupModel(
     public async Task<IActionResult> OnPostAddMembersAsync(
         string roleDashboard, long id, long[]? userIds, string? assignMode, CancellationToken cancellationToken)
     {
-        var gate = ResolveAccess(roleDashboard);
+        var gate = await ResolveAccessAsync(roleDashboard, cancellationToken);
         if (gate is not null) return gate;
+        if (!CanManageMembers) return Forbid();
 
         var mode = string.Equals(assignMode, "replace", StringComparison.OrdinalIgnoreCase)
             ? MemberAssignMode.Replace
@@ -173,8 +180,9 @@ public sealed class UserGroupSetupModel(
     public async Task<IActionResult> OnPostRemoveMemberAsync(
         string roleDashboard, long id, long userId, CancellationToken cancellationToken)
     {
-        var gate = ResolveAccess(roleDashboard);
+        var gate = await ResolveAccessAsync(roleDashboard, cancellationToken);
         if (gate is not null) return gate;
+        if (!CanManageMembers) return Forbid();
 
         var result = await groupService.RemoveMemberAsync(
             id, userId, GetUserId(), CanManageMembers, cancellationToken);
@@ -187,13 +195,12 @@ public sealed class UserGroupSetupModel(
     public async Task<IActionResult> OnPostDeleteAsync(
         string roleDashboard, long id, string? rowVersion, CancellationToken cancellationToken)
     {
-        var gate = ResolveAccess(roleDashboard);
+        var gate = await ResolveAccessAsync(roleDashboard, cancellationToken);
         if (gate is not null) return gate;
 
-        // Delete is structural: reject for non-privileged roles server-side.
-        if (!CanEditStructure) return Forbid();
+        if (!CanDelete) return Forbid();
 
-        var result = await groupService.DeleteAsync(id, rowVersion, GetUserId(), CanEditStructure, cancellationToken);
+        var result = await groupService.DeleteAsync(id, rowVersion, GetUserId(), CanDelete, cancellationToken);
         SetFlash(result);
         return result.Succeeded
             ? RedirectToPage("/Dashboard/UserGroupSetup", new { roleDashboard })
@@ -202,20 +209,40 @@ public sealed class UserGroupSetupModel(
 
     // --------------------------------------------------------------- helpers
 
-    private IActionResult? ResolveAccess(string roleDashboard)
+    private async Task<IActionResult?> ResolveAccessAsync(
+        string roleDashboard, CancellationToken cancellationToken)
     {
         var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        Definition = catalog.FindByRoleCode(roleCode)!;
+        Definition = (await navigation.GetDefinitionAsync(User, cancellationToken))!;
         if (Definition is null) return Forbid();
-
-        AccessLevel = UserGroupSetupPermissions.Level(roleCode);
-        if (AccessLevel is UserGroupSetupAccessLevel.None) return Forbid();
 
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
         {
             return LocalRedirect(dashboardResolver.Resolve(roleCode));
         }
 
+        if (navigation.IsDatabaseDriven)
+        {
+            var access = await navigation.GetModuleAccessAsync(User, "user-group-setup", cancellationToken);
+            if (access is null) return Forbid();
+
+            CanCreate = access.CanCreate;
+            CanEdit = access.CanEdit;
+            CanDelete = access.CanDelete;
+            CanEditStructure = CanEdit;
+            CanManageMembers = CanEdit;
+            AccessLevel = CanCreate || CanEdit || CanDelete
+                ? UserGroupSetupAccessLevel.Full
+                : UserGroupSetupAccessLevel.Manage;
+            return null;
+        }
+
+        AccessLevel = UserGroupSetupPermissions.Level(roleCode);
+        if (AccessLevel is UserGroupSetupAccessLevel.None) return Forbid();
+
+        CanCreate = UserGroupSetupPermissions.CanEditStructure(roleCode);
+        CanEdit = UserGroupSetupPermissions.CanManage(roleCode);
+        CanDelete = UserGroupSetupPermissions.CanEditStructure(roleCode);
         CanEditStructure = UserGroupSetupPermissions.CanEditStructure(roleCode);
         CanManageMembers = UserGroupSetupPermissions.CanManage(roleCode);
         return null;
@@ -240,7 +267,7 @@ public sealed class UserGroupSetupModel(
 
         if (SelectedMode == "add")
         {
-            if (!CanEditStructure)
+            if (!CanCreate)
             {
                 SelectedMode = string.Empty;
                 return;
@@ -263,12 +290,22 @@ public sealed class UserGroupSetupModel(
 
             if (SelectedMode == "members")
             {
+                if (!CanManageMembers)
+                {
+                    SelectedMode = "details";
+                    return;
+                }
                 Members = await groupService.GetMembersAsync(id, cancellationToken);
                 Candidates = await groupService.GetCandidatesByPositionAsync(
                     id, MemberSearch, FilterPositionId, cancellationToken);
             }
             else if (SelectedMode == "edit")
             {
+                if (!CanEdit)
+                {
+                    SelectedMode = "details";
+                    return;
+                }
                 if (!keepInput) Input = UserGroupFormInput.From(Selected);
             }
             else

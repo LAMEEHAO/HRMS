@@ -8,6 +8,9 @@
     ViewData["CurrentModule"] = "module-setup";
     var roleDashboard = Model.Definition.Slug;
     var canStructure = Model.CanEditStructure;
+    var canCreate = Model.CanCreate;
+    var canEdit = Model.CanEdit;
+    var canDelete = Model.CanDelete;
     var editorOpen = Model.SelectedMode is "add" or "edit" or "details";
     var selected = Model.Selected;
 }
@@ -81,7 +84,7 @@
             <h1>Module Setup</h1>
             <p>Define the module tree that drives the live sidebar, page visibility and access matrix.</p>
         </div>
-        <span class="access-badge">@(canStructure ? "Full control" : "Manage")</span>
+        <span class="access-badge">@(canCreate || canEdit || canDelete ? "Manage" : "View only")</span>
     </header>
 
     @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
@@ -125,7 +128,7 @@
                 </div>
             </div>
 
-            @if (canStructure)
+            @if (canCreate)
             {
                 <div class="ms-add-bar">
                     <a class="ms-mini-button primary" asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard"
@@ -363,44 +366,51 @@
                 </dl>
 
                 <div class="ms-detail-actions">
-                    <a class="dashboard-button company-primary-button" asp-page="/Dashboard/ModuleSetup"
-                       asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-selectedId="@selected.Id">Edit</a>
-
-                    <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="ToggleActive" asp-route-roleDashboard="@roleDashboard">
-                        <input type="hidden" name="id" value="@selected.Id" />
-                        <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
-                        <input type="hidden" name="activate" value="@((!selected.IsActive).ToString().ToLowerInvariant())" />
-                        <button type="submit" class="dashboard-button company-cancel-button"
-                                data-ms-confirm="@($"{(selected.IsActive ? "Deactivate" : "Activate")} \"{selected.ModuleName}\"? This updates live navigation and does not change child records.")">
-                            @(selected.IsActive ? "Deactivate" : "Activate")
-                        </button>
-                    </form>
-
-                    <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Move" asp-route-roleDashboard="@roleDashboard">
-                        <input type="hidden" name="id" value="@selected.Id" />
-                        <input type="hidden" name="direction" value="up" />
-                        <button type="submit" class="dashboard-button company-cancel-button" aria-label="Move up">↑ Up</button>
-                    </form>
-                    <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Move" asp-route-roleDashboard="@roleDashboard">
-                        <input type="hidden" name="id" value="@selected.Id" />
-                        <input type="hidden" name="direction" value="down" />
-                        <button type="submit" class="dashboard-button company-cancel-button" aria-label="Move down">↓ Down</button>
-                    </form>
-
-                    @if (canStructure)
+                    @if (canEdit)
                     {
-                        <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="MoveToParent" asp-route-roleDashboard="@roleDashboard" class="ms-move-parent">
+                        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/ModuleSetup"
+                           asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-selectedId="@selected.Id">Edit</a>
+
+                        <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="ToggleActive" asp-route-roleDashboard="@roleDashboard">
                             <input type="hidden" name="id" value="@selected.Id" />
-                            <select name="newParentId">
-                                <option value="">— Top level —</option>
-                                @foreach (var option in Model.ParentOptions)
-                                {
-                                    <option value="@option.Id" selected="@(selected.ParentModuleId == option.Id)">@option.Label</option>
-                                }
-                            </select>
-                            <button type="submit" class="dashboard-button company-cancel-button">Move to parent</button>
+                            <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
+                            <input type="hidden" name="activate" value="@((!selected.IsActive).ToString().ToLowerInvariant())" />
+                            <button type="submit" class="dashboard-button company-cancel-button"
+                                    data-ms-confirm="@($"{(selected.IsActive ? "Deactivate" : "Activate")} \"{selected.ModuleName}\"? This updates live navigation and does not change child records.")">
+                                @(selected.IsActive ? "Deactivate" : "Activate")
+                            </button>
                         </form>
 
+                        <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Move" asp-route-roleDashboard="@roleDashboard">
+                            <input type="hidden" name="id" value="@selected.Id" />
+                            <input type="hidden" name="direction" value="up" />
+                            <button type="submit" class="dashboard-button company-cancel-button" aria-label="Move up">↑ Up</button>
+                        </form>
+                        <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Move" asp-route-roleDashboard="@roleDashboard">
+                            <input type="hidden" name="id" value="@selected.Id" />
+                            <input type="hidden" name="direction" value="down" />
+                            <button type="submit" class="dashboard-button company-cancel-button" aria-label="Move down">↓ Down</button>
+                        </form>
+
+                        @if (canStructure)
+                        {
+                            <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="MoveToParent" asp-route-roleDashboard="@roleDashboard" class="ms-move-parent">
+                                <input type="hidden" name="id" value="@selected.Id" />
+                                <select name="newParentId">
+                                    <option value="">— Top level —</option>
+                                    @foreach (var option in Model.ParentOptions)
+                                    {
+                                        <option value="@option.Id" selected="@(selected.ParentModuleId == option.Id)">@option.Label</option>
+                                    }
+                                </select>
+                                <button type="submit" class="dashboard-button company-cancel-button">Move to parent</button>
+                            </form>
+                        }
+
+                    }
+
+                    @if (canDelete)
+                    {
                         <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Delete" asp-route-roleDashboard="@roleDashboard">
                             <input type="hidden" name="id" value="@selected.Id" />
                             <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
@@ -413,7 +423,7 @@
                     }
                 </div>
 
-                @if (canStructure && (selected.IsSystem || selected.HasChildren || selected.ReferencingPermissionCount > 0))
+                @if (canDelete && (selected.IsSystem || selected.HasChildren || selected.ReferencingPermissionCount > 0))
                 {
                     <p class="ms-delete-hint">
                         @if (selected.IsSystem)

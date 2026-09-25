@@ -6,10 +6,10 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace HrmsLogin.Pages.Dashboard;
 
-[Authorize(Roles = "SYSTEM_DEVELOPER,SUPER_ADMIN")]
+[Authorize]
 public sealed class AccessRightSetupModel(
     IAccessRightSetupService accessRightService,
-    IRoleDashboardCatalog catalog,
+    INavigationPermissionService navigation,
     IRoleDashboardResolver dashboardResolver) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
@@ -28,7 +28,7 @@ public sealed class AccessRightSetupModel(
 
     public async Task<IActionResult> OnGetAsync(string roleDashboard, CancellationToken cancellationToken)
     {
-        var gate = ResolveAccess(roleDashboard);
+        var gate = await ResolveAccessAsync(roleDashboard, cancellationToken);
         if (gate is not null) return gate;
 
         await LoadAsync(cancellationToken);
@@ -55,8 +55,9 @@ public sealed class AccessRightSetupModel(
         long[]? presentIds,
         CancellationToken cancellationToken)
     {
-        var gate = ResolveAccess(roleDashboard);
+        var gate = await ResolveAccessAsync(roleDashboard, cancellationToken);
         if (gate is not null) return gate;
+        if (!CanEdit) return Forbid();
 
         var view = (viewIds ?? []).ToHashSet();
         var create = (createIds ?? []).ToHashSet();
@@ -101,8 +102,9 @@ public sealed class AccessRightSetupModel(
     public async Task<IActionResult> OnPostCopyFromAsync(
         string roleDashboard, long groupId, long sourceGroupId, CancellationToken cancellationToken)
     {
-        var gate = ResolveAccess(roleDashboard);
+        var gate = await ResolveAccessAsync(roleDashboard, cancellationToken);
         if (gate is not null) return gate;
+        if (!CanEdit) return Forbid();
 
         var result = await accessRightService.CopyFromAsync(
             groupId, sourceGroupId, GetUserId(), CanEdit, cancellationToken);
@@ -115,19 +117,27 @@ public sealed class AccessRightSetupModel(
 
     // --------------------------------------------------------------- helpers
 
-    private IActionResult? ResolveAccess(string roleDashboard)
+    private async Task<IActionResult?> ResolveAccessAsync(
+        string roleDashboard, CancellationToken cancellationToken)
     {
         var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        Definition = catalog.FindByRoleCode(roleCode)!;
+        Definition = (await navigation.GetDefinitionAsync(User, cancellationToken))!;
         if (Definition is null) return Forbid();
-
-        if (!AccessRightSetupPermissions.CanOpen(roleCode)) return Forbid();
 
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
         {
             return LocalRedirect(dashboardResolver.Resolve(roleCode));
         }
 
+        if (navigation.IsDatabaseDriven)
+        {
+            var access = await navigation.GetModuleAccessAsync(User, "access-right-setup", cancellationToken);
+            if (access is null) return Forbid();
+            CanEdit = access.CanEdit;
+            return null;
+        }
+
+        if (!AccessRightSetupPermissions.CanOpen(roleCode)) return Forbid();
         CanEdit = AccessRightSetupPermissions.CanEdit(roleCode);
         return null;
     }
