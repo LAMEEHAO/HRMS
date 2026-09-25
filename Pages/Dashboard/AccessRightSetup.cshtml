@@ -57,7 +57,7 @@
                 <small>@Model.Groups.Count group@(Model.Groups.Count == 1 ? "" : "s")</small>
             </header>
 
-            <ul class="ar-group-list">
+            <ul class="ar-group-list" data-smooth-scroll-key="access-right-groups">
                 @foreach (var group in Model.Groups)
                 {
                     <li>

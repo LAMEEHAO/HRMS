@@ -349,11 +349,14 @@
                 });
             });
 
-            document.addEventListener('click', (event) => {
-                pickers.forEach((picker) => {
-                    if (picker.open && !picker.contains(event.target)) picker.removeAttribute('open');
+            if (!document.documentElement.hasAttribute('data-reference-picker-dismiss-bound')) {
+                document.documentElement.setAttribute('data-reference-picker-dismiss-bound', '');
+                document.addEventListener('click', (event) => {
+                    document.querySelectorAll('[data-reference-type-picker][open]').forEach((picker) => {
+                        if (!picker.contains(event.target)) picker.removeAttribute('open');
+                    });
                 });
-            });
+            }
         })();
     </script>
 }

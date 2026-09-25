@@ -42,7 +42,7 @@
             group.open = true;
 
             const firstPage = group.querySelector(".nav-submenu a[href]");
-            if (firstPage) window.location.assign(firstPage.href);
+            if (firstPage) navigateDashboard(firstPage.href);
         });
     });
 
@@ -196,4 +196,265 @@
     window.addEventListener("resize", () => {
         if (window.innerWidth > 920) setMobileOpen(false);
     });
+
+    // Smooth dashboard navigation -------------------------------------------------
+    // GET navigation stays inside the existing dashboard shell. The server still
+    // renders every destination normally, so direct links, refresh, authentication,
+    // authorization and browsers without fetch keep their original behaviour.
+    const dashboardMain = shell.querySelector(".dashboard-main");
+    const pageContent = shell.querySelector(".dashboard-page-content");
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let navigationController = null;
+    let navigationSequence = 0;
+    let scrollStateQueued = false;
+
+    const isDashboardUrl = (url) =>
+        url.origin === window.location.origin
+        && url.pathname.toLocaleLowerCase().startsWith("/dashboard");
+
+    const captureScrollState = () => {
+        const elements = {};
+        document.querySelectorAll("[data-smooth-scroll-key]").forEach((element) => {
+            const key = element.dataset.smoothScrollKey;
+            if (!key) return;
+            elements[key] = { top: element.scrollTop, left: element.scrollLeft };
+        });
+        return { x: window.scrollX, y: window.scrollY, elements };
+    };
+
+    const rememberCurrentScroll = () => {
+        const state = { ...(window.history.state || {}), hrmsDashboard: true, scroll: captureScrollState() };
+        window.history.replaceState(state, "", window.location.href);
+    };
+
+    const queueScrollState = () => {
+        if (scrollStateQueued) return;
+        scrollStateQueued = true;
+        window.requestAnimationFrame(() => {
+            scrollStateQueued = false;
+            rememberCurrentScroll();
+        });
+    };
+
+    const restoreScrollState = (state) => {
+        const scroll = state || { x: 0, y: 0, elements: {} };
+        window.requestAnimationFrame(() => {
+            Object.entries(scroll.elements || {}).forEach(([key, position]) => {
+                const element = [...document.querySelectorAll("[data-smooth-scroll-key]")]
+                    .find((candidate) => candidate.dataset.smoothScrollKey === key);
+                if (element) {
+                    element.scrollTop = position.top || 0;
+                    element.scrollLeft = position.left || 0;
+                }
+            });
+            window.scrollTo(scroll.x || 0, scroll.y || 0);
+        });
+    };
+
+    const syncSidebarSelection = (url) => {
+        const targetPath = url.pathname.replace(/\/$/, "").toLocaleLowerCase();
+        let activeLink = null;
+        shell.querySelectorAll(".sidebar-navigation a[href]").forEach((link) => {
+            const linkPath = new URL(link.href, window.location.origin).pathname
+                .replace(/\/$/, "")
+                .toLocaleLowerCase();
+            const active = linkPath === targetPath;
+            link.classList.toggle("active", active);
+            if (active) {
+                link.setAttribute("aria-current", "page");
+                activeLink = link;
+            } else {
+                link.removeAttribute("aria-current");
+            }
+        });
+
+        shell.querySelectorAll(".nav-group-summary").forEach((summary) => summary.classList.remove("active"));
+        const activeGroup = activeLink?.closest(".nav-group");
+        if (activeGroup) {
+            activeGroup.open = true;
+            activeGroup.querySelector(":scope > .nav-group-summary")?.classList.add("active");
+        }
+    };
+
+    const collectPageScripts = (nextDocument) => [...nextDocument.scripts]
+        .filter((script) => {
+            const type = (script.type || "").toLocaleLowerCase();
+            if (type && type !== "text/javascript" && type !== "module") return false;
+            if (!script.src) return script.textContent.trim().length > 0;
+            const path = new URL(script.src, window.location.origin).pathname.toLocaleLowerCase();
+            return !path.endsWith("/js/dashboard.js");
+        })
+        .map((script) => ({
+            src: script.src,
+            text: script.textContent,
+            type: script.type,
+            noModule: script.noModule
+        }));
+
+    const runPageScripts = async (scripts) => {
+        document.querySelectorAll("script[data-smooth-page-script]").forEach((script) => script.remove());
+        for (const descriptor of scripts) {
+            await new Promise((resolve, reject) => {
+                const script = document.createElement("script");
+                script.dataset.smoothPageScript = "";
+                if (descriptor.type) script.type = descriptor.type;
+                if (descriptor.noModule) script.noModule = true;
+                if (descriptor.src) {
+                    script.src = descriptor.src;
+                    script.onload = resolve;
+                    script.onerror = reject;
+                } else {
+                    script.textContent = descriptor.text;
+                }
+                document.body.appendChild(script);
+                if (!descriptor.src) resolve();
+            });
+        }
+    };
+
+    const focusUpdatedContent = (samePath) => {
+        const preferred = samePath
+            ? pageContent?.querySelector(".ar-group-list a.selected, .ms-tree-row.selected a, .ug-group-card.selected a, .uag-user-list a.selected")
+            : pageContent?.querySelector("h1");
+        if (!preferred) return;
+        const hadTabIndex = preferred.hasAttribute("tabindex");
+        if (!hadTabIndex) preferred.setAttribute("tabindex", "-1");
+        preferred.focus({ preventScroll: true });
+        if (!hadTabIndex) preferred.addEventListener("blur", () => preferred.removeAttribute("tabindex"), { once: true });
+    };
+
+    async function navigateDashboard(rawUrl, options = {}) {
+        if (!pageContent || !window.fetch) {
+            window.location.assign(rawUrl);
+            return;
+        }
+
+        const requestedUrl = new URL(rawUrl, window.location.href);
+        if (!isDashboardUrl(requestedUrl)) {
+            window.location.assign(requestedUrl.href);
+            return;
+        }
+
+        const samePath = requestedUrl.pathname === window.location.pathname;
+        const currentScroll = captureScrollState();
+        const destinationScroll = options.restoreScroll
+            || (samePath ? currentScroll : { x: 0, y: 0, elements: {} });
+        const sequence = ++navigationSequence;
+
+        navigationController?.abort();
+        navigationController = new AbortController();
+        dashboardMain?.classList.add("is-navigating");
+        pageContent.setAttribute("aria-busy", "true");
+
+        try {
+            const response = await window.fetch(requestedUrl.href, {
+                method: "GET",
+                credentials: "same-origin",
+                signal: navigationController.signal,
+                headers: {
+                    Accept: "text/html",
+                    "X-Requested-With": "HRMS-Smooth-Navigation"
+                }
+            });
+            if (!response.ok) throw new Error(`Navigation failed with ${response.status}`);
+
+            const responseUrl = new URL(response.url, window.location.origin);
+            if (!isDashboardUrl(responseUrl)) {
+                window.location.assign(responseUrl.href);
+                return;
+            }
+
+            const nextDocument = new DOMParser().parseFromString(await response.text(), "text/html");
+            const nextContent = nextDocument.querySelector(".dashboard-page-content");
+            if (!nextContent) throw new Error("The destination is not a dashboard page");
+            const scripts = collectPageScripts(nextDocument);
+            nextContent.querySelectorAll("script").forEach((script) => script.remove());
+
+            const applyUpdate = () => {
+                if (options.historyMode !== "pop") {
+                    window.history.replaceState(
+                        { ...(window.history.state || {}), hrmsDashboard: true, scroll: currentScroll },
+                        "",
+                        window.location.href);
+                }
+
+                pageContent.replaceChildren(...[...nextContent.childNodes]
+                    .map((node) => document.importNode(node, true)));
+                document.title = nextDocument.title || document.title;
+
+                if (options.historyMode !== "pop") {
+                    window.history.pushState(
+                        { hrmsDashboard: true, scroll: destinationScroll },
+                        "",
+                        responseUrl.href);
+                }
+
+                syncSidebarSelection(responseUrl);
+                const returnUrl = shell.querySelector("[data-theme-form] input[name='returnUrl']");
+                if (returnUrl) returnUrl.value = responseUrl.pathname + responseUrl.search;
+            };
+
+            if (document.startViewTransition && !reduceMotion.matches) {
+                const transition = document.startViewTransition(applyUpdate);
+                await transition.updateCallbackDone;
+            } else {
+                applyUpdate();
+            }
+
+            await runPageScripts(scripts);
+            restoreScrollState(destinationScroll);
+            focusUpdatedContent(samePath);
+            document.dispatchEvent(new CustomEvent("hrms:page-ready", { detail: { url: responseUrl.href } }));
+        } catch (error) {
+            if (error?.name === "AbortError") return;
+            window.location.assign(requestedUrl.href);
+        } finally {
+            if (sequence === navigationSequence) {
+                navigationController = null;
+                dashboardMain?.classList.remove("is-navigating");
+                pageContent.removeAttribute("aria-busy");
+            }
+        }
+    }
+
+    document.addEventListener("click", (event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const link = event.target.closest("a[href]");
+        if (!link || link.target || link.hasAttribute("download") || link.dataset.smoothNavigation === "off") return;
+
+        const url = new URL(link.href, window.location.href);
+        if (!isDashboardUrl(url)) return;
+        if (url.pathname === window.location.pathname && url.search === window.location.search && url.hash) return;
+
+        event.preventDefault();
+        setMobileOpen(false);
+        if (url.href === window.location.href) return;
+        navigateDashboard(url.href);
+    });
+
+    document.addEventListener("submit", (event) => {
+        if (event.defaultPrevented) return;
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || form.method.toLocaleLowerCase() !== "get") return;
+        if (!pageContent.contains(form) || form.dataset.smoothNavigation === "off") return;
+
+        const url = new URL(form.action || window.location.href, window.location.href);
+        if (!isDashboardUrl(url)) return;
+        const data = new FormData(form, event.submitter || undefined);
+        url.search = new URLSearchParams([...data.entries()].map(([key, value]) => [key, String(value)])).toString();
+        event.preventDefault();
+        navigateDashboard(url.href);
+    });
+
+    window.addEventListener("popstate", (event) => {
+        navigateDashboard(window.location.href, {
+            historyMode: "pop",
+            restoreScroll: event.state?.scroll
+        });
+    });
+    window.addEventListener("scroll", queueScrollState, { passive: true });
+    document.addEventListener("scroll", queueScrollState, { passive: true, capture: true });
+
+    rememberCurrentScroll();
+    window.requestAnimationFrame(() => shell.classList.add("smooth-navigation-ready"));
 })();

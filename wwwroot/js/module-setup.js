@@ -101,9 +101,21 @@
             setCollapsed(ancestor, false);
             ancestor = ancestor.parentElement ? ancestor.parentElement.closest(".ms-tree-item") : null;
         }
-        // Briefly highlight so a freshly added/selected node is obvious.
+        // Briefly highlight so a freshly added/selected node is obvious. Keep
+        // movement inside the tree scroller; scrollIntoView also moves the
+        // document and made the whole dashboard appear to jump after a click.
         sel.classList.add("just-selected");
-        try { sel.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { /* ignore */ }
+        var scroller = sel.closest(".ms-tree-scroll");
+        if (scroller) {
+            var selectedRect = sel.getBoundingClientRect();
+            var scrollerRect = scroller.getBoundingClientRect();
+            if (selectedRect.top < scrollerRect.top || selectedRect.bottom > scrollerRect.bottom) {
+                var nextTop = scroller.scrollTop
+                    + selectedRect.top - scrollerRect.top
+                    - (scroller.clientHeight - selectedRect.height) / 2;
+                scroller.scrollTo({ top: Math.max(0, nextTop), behavior: "smooth" });
+            }
+        }
         setTimeout(function () { sel.classList.remove("just-selected"); }, 2200);
     })();
 
@@ -349,12 +361,15 @@
     }
 
     // ---- Confirmation prompts ---------------------------------------------
-    document.addEventListener("submit", function (event) {
-        var button = event.submitter;
-        if (!button) return;
-        var message = button.getAttribute("data-ms-confirm");
-        if (message && !window.confirm(message)) {
-            event.preventDefault();
-        }
-    });
+    if (!document.documentElement.hasAttribute("data-ms-confirm-bound")) {
+        document.documentElement.setAttribute("data-ms-confirm-bound", "");
+        document.addEventListener("submit", function (event) {
+            var button = event.submitter;
+            if (!button) return;
+            var message = button.getAttribute("data-ms-confirm");
+            if (message && !window.confirm(message)) {
+                event.preventDefault();
+            }
+        });
+    }
 })();
