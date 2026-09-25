@@ -44,7 +44,7 @@ public sealed class CompanyModel(
     public string? Search { get; set; }
 
     [BindProperty(SupportsGet = true)]
-    public string Status { get; set; } = "all";
+    public string? Status { get; set; } = "all";
 
     [BindProperty(SupportsGet = true)]
     public string? Type { get; set; }
@@ -299,11 +299,11 @@ public sealed class CompanyModel(
                 || (company.Email != null && EF.Functions.Like(company.Email, pattern)));
         }
 
-        if (Status.Equals("active", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(Status, "active", StringComparison.OrdinalIgnoreCase))
         {
             query = query.Where(company => company.IsActive);
         }
-        else if (Status.Equals("inactive", StringComparison.OrdinalIgnoreCase))
+        else if (string.Equals(Status, "inactive", StringComparison.OrdinalIgnoreCase))
         {
             query = query.Where(company => !company.IsActive);
         }

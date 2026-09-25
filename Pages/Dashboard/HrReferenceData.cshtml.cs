@@ -48,7 +48,7 @@ public sealed class HrReferenceDataModel(
     public long? ReferenceTypeFilter { get; set; }
 
     [BindProperty(SupportsGet = true)]
-    public string Status { get; set; } = "all";
+    public string? Status { get; set; } = "all";
 
     [BindProperty(SupportsGet = true)]
     public int PageNumber { get; set; } = 1;

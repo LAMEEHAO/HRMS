@@ -50,7 +50,7 @@ public sealed class UserGroupSetupModel(
     public string? Search { get; set; }
 
     [BindProperty(SupportsGet = true)]
-    public string Status { get; set; } = "all";
+    public string? Status { get; set; } = "all";
 
     /// <summary>Search inside the "add members" picker.</summary>
     [BindProperty(SupportsGet = true)]

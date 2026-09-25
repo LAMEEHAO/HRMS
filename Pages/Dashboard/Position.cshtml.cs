@@ -48,7 +48,7 @@ public sealed class PositionModel(
     public string? Search { get; set; }
 
     [BindProperty(SupportsGet = true)]
-    public string Status { get; set; } = "all";
+    public string? Status { get; set; } = "all";
 
     [BindProperty(SupportsGet = true)]
     public long? DepartmentFilter { get; set; }
@@ -344,9 +344,9 @@ public sealed class PositionModel(
                 || (value.JobDescription != null && EF.Functions.Like(value.JobDescription, pattern)));
         }
 
-        if (Status.Equals("active", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(Status, "active", StringComparison.OrdinalIgnoreCase))
             query = query.Where(value => value.IsActive);
-        else if (Status.Equals("inactive", StringComparison.OrdinalIgnoreCase))
+        else if (string.Equals(Status, "inactive", StringComparison.OrdinalIgnoreCase))
             query = query.Where(value => !value.IsActive);
         else
             Status = "all";

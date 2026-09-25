@@ -44,7 +44,7 @@ public sealed class BranchSiteModel(
     public string? Search { get; set; }
 
     [BindProperty(SupportsGet = true)]
-    public string Status { get; set; } = "all";
+    public string? Status { get; set; } = "all";
 
     [BindProperty(SupportsGet = true)]
     public long? CompanyFilter { get; set; }
@@ -329,9 +329,9 @@ public sealed class BranchSiteModel(
                 || EF.Functions.Like(site.Company.CompanyName, pattern));
         }
 
-        if (Status.Equals("active", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(Status, "active", StringComparison.OrdinalIgnoreCase))
             query = query.Where(site => site.IsActive);
-        else if (Status.Equals("inactive", StringComparison.OrdinalIgnoreCase))
+        else if (string.Equals(Status, "inactive", StringComparison.OrdinalIgnoreCase))
             query = query.Where(site => !site.IsActive);
         else
             Status = "all";
