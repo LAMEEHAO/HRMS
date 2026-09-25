@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
 
-const string UserSecretsId = "hqhrms-eehao-local";
+const string UserSecretsId = "hqhrms-local-development";
 
 var projectDirectory = ReadArgument(args, "--project-dir") ?? Directory.GetCurrentDirectory();
 projectDirectory = Path.GetFullPath(projectDirectory);

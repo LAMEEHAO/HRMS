@@ -20,6 +20,8 @@ The setup script now uses the same `ConnectionStrings:HRMS` user secret as the w
 dotnet user-secrets set "ConnectionStrings:HRMS" "Server=YOUR_SERVER,1433;Database=HRMS;User Id=YOUR_USER;Password=YOUR_PASSWORD;Encrypt=True;TrustServerCertificate=True" --project HRMS.Login.csproj
 ```
 
+The project uses the stable user-secrets identifier `hqhrms-local-development` on every branch and clone. Each developer runs the command once on their own computer; the connection string remains outside Git and is shared by the web application and database setup tool.
+
 Then install or update the HR and IT Setup database objects and start the website:
 
 ```bash

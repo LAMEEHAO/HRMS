@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>HrmsLogin</RootNamespace>
-    <UserSecretsId>hqhrms-eehao-local</UserSecretsId>
+    <UserSecretsId>hqhrms-local-development</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

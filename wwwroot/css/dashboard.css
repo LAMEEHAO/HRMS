@@ -932,12 +932,13 @@ button, summary { -webkit-tap-highlight-color: transparent; }
 .company-page .company-row-menu a, .company-page .company-row-menu button, .company-page .company-pagination { font-size: 12px; }
 
 @media (max-width: 1180px) {
-    .ms-workspace.ar-matrix-open, .ug-members-grid { grid-template-columns: 1fr; }
-    .ar-table-wrap, .ar-group-list, .ug-position-list { max-height: none; }
+    .ug-members-grid { grid-template-columns: 1fr; }
+    .ug-position-list { max-height: none; }
 }
 @media (max-width: 1080px) {
-    .ms-workspace.editor-open { grid-template-columns: 1fr; }
+    .ms-workspace.editor-open, .ms-workspace.ar-matrix-open { grid-template-columns: 1fr; }
     .ms-editor { position: static; }
+    .ar-table-wrap, .ar-group-list { max-height: none; }
 }
 @media (max-width: 650px) {
     .ms-actions { grid-template-columns: 1fr; }
