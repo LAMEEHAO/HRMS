@@ -213,7 +213,9 @@ public sealed class NavigationPermissionService(
                 .AsNoTracking()
                 .Where(x => x.UserId == userId
                     && x.ValidFrom <= today
-                    && (x.ValidUntil == null || x.ValidUntil >= today))
+                    && (x.ValidUntil == null || x.ValidUntil >= today)
+                    && x.Role.IsActive
+                    && x.Role.DeletedAt == null)
                 .Select(x => x.RoleId)
                 .Distinct()
                 .ToListAsync(cancellationToken);
@@ -231,7 +233,7 @@ public sealed class NavigationPermissionService(
 
         return await db.Roles
             .AsNoTracking()
-            .Where(x => x.RoleCode == roleCode && x.DeletedAt == null)
+            .Where(x => x.RoleCode == roleCode && x.IsActive && x.DeletedAt == null)
             .Select(x => x.Id)
             .ToListAsync(cancellationToken);
     }
@@ -249,7 +251,8 @@ public sealed class NavigationPermissionService(
         bool SupportsEdit,
         bool SupportsDelete,
         bool SupportsApprove,
-        bool SupportsExport);
+        bool SupportsExport,
+        bool IsSensitive);
 
     private sealed class Rights
     {
@@ -266,7 +269,7 @@ public sealed class NavigationPermissionService(
             .Where(x => x.IsActive && x.DeletedAt == null)
             .Select(x => new ModuleRow(
                 x.Id, x.ModuleCode, x.ModuleName, x.ParentModuleId, x.ModuleType, x.RouteSlug, x.IconKey, x.SortOrder,
-                x.SupportsCreate, x.SupportsEdit, x.SupportsDelete, x.SupportsApprove, x.SupportsExport))
+                x.SupportsCreate, x.SupportsEdit, x.SupportsDelete, x.SupportsApprove, x.SupportsExport, x.IsSensitive))
             .ToListAsync(cancellationToken);
 
         // Union the grants: any group that allows something allows it.
@@ -403,12 +406,12 @@ public sealed class NavigationPermissionService(
             module.ModuleName,
             module.RouteSlug ?? string.Empty,
             groupTitle,
-            rights.Create,
-            rights.Edit,
-            rights.Delete,
-            rights.Approve,
-            rights.Export,
-            rights.Sensitive);
+            rights.Create && module.SupportsCreate,
+            rights.Edit && module.SupportsEdit,
+            rights.Delete && module.SupportsDelete,
+            rights.Approve && module.SupportsApprove,
+            rights.Export && module.SupportsExport,
+            rights.Sensitive && module.IsSensitive);
 
     /// <summary>
     /// The small grey label under each sidebar link. The hard-coded catalog used
@@ -417,16 +420,22 @@ public sealed class NavigationPermissionService(
     /// </summary>
     private static string AccessNote(ModuleRow module, Rights rights)
     {
-        var everythingSupported =
-            rights.Create == module.SupportsCreate &&
-            rights.Edit == module.SupportsEdit &&
-            rights.Delete == module.SupportsDelete &&
-            rights.Approve == module.SupportsApprove &&
-            rights.Export == module.SupportsExport;
+        var canCreate = rights.Create && module.SupportsCreate;
+        var canEdit = rights.Edit && module.SupportsEdit;
+        var canDelete = rights.Delete && module.SupportsDelete;
+        var canApprove = rights.Approve && module.SupportsApprove;
+        var canExport = rights.Export && module.SupportsExport;
 
-        var hasWrite = rights.Create || rights.Edit || rights.Delete || rights.Approve;
+        var everythingSupported =
+            canCreate == module.SupportsCreate &&
+            canEdit == module.SupportsEdit &&
+            canDelete == module.SupportsDelete &&
+            canApprove == module.SupportsApprove &&
+            canExport == module.SupportsExport;
+
+        var hasWrite = canCreate || canEdit || canDelete || canApprove;
 
         if (hasWrite) return everythingSupported ? "Full" : "Manage";
-        return rights.Export ? "View / Export" : "View";
+        return canExport ? "View / Export" : "View";
     }
 }

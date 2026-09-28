@@ -6,6 +6,7 @@ const string UserSecretsId = "hqhrms-local-development";
 
 var projectDirectory = ReadArgument(args, "--project-dir") ?? Directory.GetCurrentDirectory();
 projectDirectory = Path.GetFullPath(projectDirectory);
+var verifyOnly = args.Contains("--verify-only", StringComparer.OrdinalIgnoreCase);
 
 var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__HRMS")
     ?? ReadUserSecret(UserSecretsId, "ConnectionStrings:HRMS")
@@ -24,15 +25,19 @@ await connection.OpenAsync();
 
 await GuardAgainstLegacyStringIdsAsync(connection);
 
-var scripts = new[]
+var setupScripts = new[]
 {
     "Database/002_BaselineSchema.sql",
+    "Database/AuthenticationSupport.sql",
+    "Database/CompanyMasterSupport.sql",
     "Database/BranchSiteSupport.sql",
     "Database/DepartmentSupport.sql",
     "Database/PositionSupport.sql",
     "Database/JobGradeSupport.sql",
     "Database/ReferenceDataSupport.sql",
     "Database/003_DevelopmentSeed.sql",
+    "Database/AuthenticationSupport.sql",
+    "Database/CompanyMasterSupport.sql",
     "Database/BranchSiteSupport.sql",
     "Database/DepartmentSupport.sql",
     "Database/PositionSupport.sql",
@@ -41,10 +46,16 @@ var scripts = new[]
     "Database/005_ModuleSetup.sql",
     "Database/006_NavigationPermissions.sql",
     "Database/008_AccessMatrixDefaults.sql",
-    "Database/009_SystemParameterSetup.sql",
-    "Database/007_VerifyItSetup.sql"
+    "Database/009_SystemParameterSetup.sql"
 };
 
+var verificationScripts = new[]
+{
+    "Database/007_VerifyItSetup.sql",
+    "Database/010_VerifySystemSetup.sql"
+};
+
+var scripts = verifyOnly ? verificationScripts : setupScripts.Concat(verificationScripts);
 foreach (var relativePath in scripts)
 {
     var fullPath = Path.Combine(projectDirectory, relativePath);
@@ -84,7 +95,9 @@ await using var summary = await summaryCommand.ExecuteReaderAsync();
 await summary.ReadAsync();
 
 Console.WriteLine();
-Console.WriteLine("HQ HRMS database setup completed successfully.");
+Console.WriteLine(verifyOnly
+    ? "HQ HRMS System Setup verification completed successfully."
+    : "HQ HRMS database setup completed successfully.");
 Console.WriteLine(
     $"Verified companies={summary.GetInt32(0)}, users={summary.GetInt32(1)}, "
     + $"modules={summary.GetInt32(2)}, permissions={summary.GetInt32(3)}.");

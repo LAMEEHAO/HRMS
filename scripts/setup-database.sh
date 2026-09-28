@@ -82,6 +82,8 @@ run_sql_file() {
 # repeatable converter for sequence/counter reconciliation, and seed only when empty.
 run_sql_file Database/001_ConvertStringIdsToBigInt.sql
 run_sql_file Database/002_BaselineSchema.sql
+run_sql_file Database/AuthenticationSupport.sql
+run_sql_file Database/CompanyMasterSupport.sql
 run_sql_file Database/BranchSiteSupport.sql
 run_sql_file Database/DepartmentSupport.sql
 run_sql_file Database/PositionSupport.sql
@@ -89,6 +91,8 @@ run_sql_file Database/JobGradeSupport.sql
 run_sql_file Database/ReferenceDataSupport.sql
 run_sql_file Database/001_ConvertStringIdsToBigInt.sql
 run_sql_file Database/003_DevelopmentSeed.sql
+run_sql_file Database/AuthenticationSupport.sql
+run_sql_file Database/CompanyMasterSupport.sql
 run_sql_file Database/BranchSiteSupport.sql
 run_sql_file Database/DepartmentSupport.sql
 run_sql_file Database/PositionSupport.sql
@@ -100,6 +104,7 @@ run_sql_file Database/008_AccessMatrixDefaults.sql
 run_sql_file Database/009_SystemParameterSetup.sql
 run_sql_file Database/004_VerifyDatabase.sql
 run_sql_file Database/007_VerifyItSetup.sql
+run_sql_file Database/010_VerifySystemSetup.sql
 
 port="${MSSQL_PORT:-1434}"
 echo

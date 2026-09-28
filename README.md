@@ -26,10 +26,13 @@ Then install or update the HR and IT Setup database objects and start the websit
 
 ```bash
 ./scripts/setup-database.sh
+./scripts/verify-system-setup.sh
 dotnet run
 ```
 
 Open `http://localhost:7248/Login`. The installer does not print or commit the connection string. It refuses to automatically convert a remote legacy string-ID database; back up that database and run the supplied conversion explicitly if the guard reports that condition.
+
+`verify-system-setup.sh` is a read-only functional check. It compiles the application, confirms that all five IT Setup and six HR Setup pages have their required database handlers, and validates their schema, routes, permission invariants, and safe system-parameter records against the configured database.
 
 ## One-command Docker development database
 
@@ -87,6 +90,7 @@ The database sources are:
 - `Database/005_ModuleSetup.sql` — repeatable IT Setup module tree, action capabilities, and audit metadata.
 - `Database/006_NavigationPermissions.sql` — repeatable role/module grants used by the shared sidebar and direct-page authorization.
 - `Database/007_VerifyItSetup.sql` — read-only integrity checks for the IT Setup and navigation permission schema.
+- `Database/010_VerifySystemSetup.sql` — read-only integrity checks covering every implemented IT and HR System Setup page.
 
 ## Demonstration logins
 

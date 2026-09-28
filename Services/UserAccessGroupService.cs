@@ -192,18 +192,29 @@ public sealed class UserAccessGroupService(HrmsDbContext db, IHrmsAuditWriter au
 
         var desired = groupIds.Distinct().ToList();
 
-        // Only real, non-deleted groups may be assigned.
-        var validGroups = await db.Roles.AsNoTracking()
-            .Where(r => desired.Contains(r.Id) && r.DeletedAt == null)
-            .Select(r => new { r.Id, r.RoleName })
-            .ToListAsync(cancellationToken);
-        var validIds = validGroups.Select(g => g.Id).ToHashSet();
-        var groupNameById = validGroups.ToDictionary(g => g.Id, g => g.RoleName);
-
         var existing = await db.UserRoles
             .Where(ur => ur.UserId == userId)
             .ToListAsync(cancellationToken);
         var existingIds = existing.Select(ur => ur.RoleId).ToHashSet();
+
+        // New assignments must target active groups. Existing inactive groups may
+        // remain selected long enough for an administrator to review or remove
+        // them, but NavigationPermissionService never grants access through them.
+        var validGroups = await db.Roles.AsNoTracking()
+            .Where(r => desired.Contains(r.Id)
+                && r.DeletedAt == null
+                && (r.IsActive || existingIds.Contains(r.Id)))
+            .Select(r => new { r.Id, r.RoleName, r.IsActive })
+            .ToListAsync(cancellationToken);
+        var validIds = validGroups.Select(g => g.Id).ToHashSet();
+        var groupNameById = validGroups.ToDictionary(g => g.Id, g => g.RoleName);
+
+        var unavailableIds = desired.Where(id => !validIds.Contains(id)).ToList();
+        if (unavailableIds.Count > 0)
+        {
+            return UserAccessSaveResult.Fail(
+                "One or more selected groups are inactive or no longer exist. Reload the page and choose active groups.");
+        }
 
         // Safety rail: an administrator must not strip their own access.
         if (actingUserId is { } acting && acting == userId && validIds.Count == 0)
@@ -216,9 +227,16 @@ public sealed class UserAccessGroupService(HrmsDbContext db, IHrmsAuditWriter au
         var toRemove = existing.Where(ur => !validIds.Contains(ur.RoleId)).ToList();
 
         // Resolve which group should be primary.
-        var primary = primaryGroupId is { } p && validIds.Contains(p)
+        var activeIds = validGroups.Where(group => group.IsActive).Select(group => group.Id).ToHashSet();
+        var existingPrimaryId = existing.FirstOrDefault(row => row.IsPrimary && validIds.Contains(row.RoleId))?.RoleId;
+        var firstActiveId = activeIds.FirstOrDefault();
+        var primary = primaryGroupId is { } p && activeIds.Contains(p)
             ? p
-            : validIds.FirstOrDefault();
+            : existingPrimaryId is { } current && activeIds.Contains(current)
+                ? current
+                : firstActiveId != 0
+                    ? firstActiveId
+                    : existingPrimaryId ?? validIds.FirstOrDefault();
 
         var changes = new List<string>();
         var primaryChanged = false;

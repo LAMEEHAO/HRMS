@@ -162,7 +162,9 @@
                                     @if (canEdit)
                                     {
                                         <input type="checkbox" name="groupIds" value="@group.GroupId"
-                                               checked="@group.IsAssigned" data-uag-group="@group.GroupId" />
+                                               checked="@group.IsAssigned"
+                                               disabled="@(!group.IsGroupActive && !group.IsAssigned)"
+                                               data-uag-group="@group.GroupId" />
                                     }
                                     else
                                     {
@@ -181,7 +183,7 @@
                                     @if (canEdit)
                                     {
                                         <input type="radio" name="primaryGroupId" value="@group.GroupId"
-                                               checked="@group.IsPrimary" />
+                                               checked="@group.IsPrimary" disabled="@(!group.IsGroupActive)" />
                                     }
                                     else if (group.IsPrimary)
                                     {

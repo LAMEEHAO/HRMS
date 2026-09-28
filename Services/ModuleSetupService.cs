@@ -215,7 +215,7 @@ public sealed partial class ModuleSetupService(
         var validation = await ValidateAsync(input, isNew: true, cancellationToken);
         if (validation.Count > 0) return ModuleOperationResult.FieldFail(validation);
 
-        return await ExecuteInTransactionAsync(async ct =>
+        var result = await ExecuteInTransactionAsync(async ct =>
         {
             var siblingCount = await db.Modules
                 .CountAsync(m => m.ParentModuleId == input.ParentModuleId && m.DeletedAt == null, ct);
@@ -276,6 +276,9 @@ public sealed partial class ModuleSetupService(
 
             return ModuleOperationResult.Ok(module.Id, $"{module.ModuleName} was created.");
         }, cancellationToken);
+
+        if (result.Succeeded) navigationCache.Invalidate();
+        return result;
     }
 
     private static bool IsUniqueViolation(DbUpdateException ex) =>
@@ -334,6 +337,23 @@ public sealed partial class ModuleSetupService(
             module.SupportsDelete = input.SupportsDelete;
             module.SupportsApprove = input.SupportsApprove;
             module.SupportsExport = input.SupportsExport;
+
+            // Module capabilities are the upper boundary for every role. If an
+            // action is removed here, clear any older grants in the same save so
+            // the permission table, Access Right Setup and live page guards stay
+            // in sync immediately.
+            var grants = await db.RoleModulePermissions
+                .Where(permission => permission.ModuleId == module.Id)
+                .ToListAsync(cancellationToken);
+            foreach (var grant in grants)
+            {
+                if (!module.SupportsCreate) grant.CanCreate = false;
+                if (!module.SupportsEdit) grant.CanEdit = false;
+                if (!module.SupportsDelete) grant.CanDelete = false;
+                if (!module.SupportsApprove) grant.CanApprove = false;
+                if (!module.SupportsExport) grant.CanExport = false;
+                if (!module.IsSensitive) grant.CanViewSensitive = false;
+            }
         }
 
         module.UpdatedAt = DateTimeOffset.UtcNow;
@@ -352,6 +372,7 @@ public sealed partial class ModuleSetupService(
             return ModuleOperationResult.Conflict();
         }
 
+        navigationCache.Invalidate();
         return ModuleOperationResult.Ok(module.Id, $"{module.ModuleName} was saved.");
     }
 
@@ -361,7 +382,7 @@ public sealed partial class ModuleSetupService(
         var module = await db.Modules.FirstOrDefaultAsync(m => m.Id == id && m.DeletedAt == null, cancellationToken);
         if (module is null) return ModuleOperationResult.Fail("This module no longer exists.");
 
-        return await ExecuteInTransactionAsync(async ct =>
+        var result = await ExecuteInTransactionAsync(async ct =>
         {
             var siblings = await db.Modules
                 .Where(m => m.ParentModuleId == module.ParentModuleId && m.DeletedAt == null)
@@ -391,6 +412,9 @@ public sealed partial class ModuleSetupService(
             await db.SaveChangesAsync(ct);
             return ModuleOperationResult.Ok(module.Id, "Order updated.");
         }, cancellationToken);
+
+        if (result.Succeeded) navigationCache.Invalidate();
+        return result;
     }
 
     public async Task<ModuleOperationResult> MoveToParentAsync(
@@ -427,7 +451,7 @@ public sealed partial class ModuleSetupService(
                 return ModuleOperationResult.Fail($"That move would exceed the maximum depth of {ModuleSetupConstants.MaxDepth} levels.");
         }
 
-        return await ExecuteInTransactionAsync(async ct =>
+        var result = await ExecuteInTransactionAsync(async ct =>
         {
             var tracked = await db.Modules.FirstAsync(m => m.Id == id, ct);
             var oldParent = tracked.ParentModuleId;
@@ -454,6 +478,9 @@ public sealed partial class ModuleSetupService(
             await db.SaveChangesAsync(ct);
             return ModuleOperationResult.Ok(tracked.Id, $"{tracked.ModuleName} was moved.");
         }, cancellationToken);
+
+        if (result.Succeeded) navigationCache.Invalidate();
+        return result;
     }
 
     public async Task<ModuleOperationResult> SetActiveAsync(
@@ -553,7 +580,7 @@ public sealed partial class ModuleSetupService(
         if (!SetOriginalRowVersion(module, rowVersion, out var rowVersionError))
             return rowVersionError!;
 
-        return await ExecuteInTransactionAsync(async ct =>
+        var result = await ExecuteInTransactionAsync(async ct =>
         {
             var parentId = module.ParentModuleId;
             module.DeletedAt = DateTimeOffset.UtcNow;
@@ -584,6 +611,9 @@ public sealed partial class ModuleSetupService(
 
             return ModuleOperationResult.Ok(module.Id, $"{module.ModuleName} was deleted.");
         }, cancellationToken);
+
+        if (result.Succeeded) navigationCache.Invalidate();
+        return result;
     }
 
     // ---------------------------------------------------------------- helpers
