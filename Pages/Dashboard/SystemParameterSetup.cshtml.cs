@@ -1,0 +1,250 @@
+using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
+using HrmsLogin.Data;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Pages.Dashboard;
+
+[Authorize]
+public sealed class SystemParameterSetupModel(
+    HrmsDbContext db,
+    IRoleDashboardCatalog catalog,
+    IRoleDashboardResolver dashboardResolver,
+    INavigationPermissionService navigation,
+    ISystemParameterService parameters,
+    IHrmsAuditWriter audit) : PageModel
+{
+    private string _roleCode = string.Empty;
+
+    public RoleDashboardDefinition Definition { get; private set; } = null!;
+    public IReadOnlyList<SystemParameterView> Parameters { get; private set; } = [];
+    public IReadOnlyList<string> Categories => parameters.Categories;
+    public IReadOnlyList<string> VisibleCategories => parameters.Categories
+        .Where(value => !IsHrManager || parameters.HrCategories.Contains(value)).ToArray();
+    public IReadOnlyList<(long Id, string Name)> Companies { get; private set; } = [];
+    public SystemParameterView? SelectedParameter { get; private set; }
+    public string SelectedMode { get; private set; } = string.Empty;
+    public bool CanEdit { get; private set; }
+    public bool IsHrManager => _roleCode == "HR_MANAGER";
+    public string AccessLabel => CanEdit ? IsHrManager ? "Manage HR parameters" : "Full access" : "View only";
+    public int TotalCount { get; private set; }
+    public int ActiveCount { get; private set; }
+    public int EditableCount { get; private set; }
+
+    [BindProperty(SupportsGet = true)] public string? Search { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Category { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Status { get; set; }
+    [BindProperty] public ParameterInput Input { get; set; } = new();
+
+    [TempData] public string? SuccessMessage { get; set; }
+    [TempData] public string? ErrorMessage { get; set; }
+
+    public async Task<IActionResult> OnGetAsync(
+        string roleDashboard, string? mode, long? id, CancellationToken cancellationToken)
+    {
+        var access = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
+        if (access is not null) return access;
+        await parameters.EnsureReadyAsync(cancellationToken);
+        await LoadAsync(cancellationToken);
+
+        SelectedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
+        if (SelectedMode is "edit" or "details")
+        {
+            SelectedParameter = (await parameters.GetSafeParametersAsync(cancellationToken))
+                .FirstOrDefault(value => value.Id == id);
+            if (SelectedParameter is null) return NotFound();
+            if (!CanAccessCategory(SelectedParameter.Category)) return Forbid();
+            if (SelectedMode == "edit" && (!CanEdit || !SelectedParameter.Editable)) return Forbid();
+            Input = ParameterInput.From(SelectedParameter);
+        }
+        else
+        {
+            SelectedMode = string.Empty;
+        }
+
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostSaveAsync(string roleDashboard, CancellationToken cancellationToken)
+    {
+        var access = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
+        if (access is not null) return access;
+        if (!CanEdit) return Forbid();
+        await parameters.EnsureReadyAsync(cancellationToken);
+
+        var setting = await parameters.FindSafeSettingAsync(Input.Id, cancellationToken);
+        if (setting is null) return NotFound();
+        var parameter = parameters.ToView(setting);
+        if (parameter is null || !CanAccessCategory(parameter.Category) || !parameter.Editable) return Forbid();
+
+        var validationError = parameters.ValidateValue(parameter, Input.Value);
+        if (validationError is not null) ModelState.AddModelError("Input.Value", validationError);
+        if (!TryApplyRowVersion(setting, Input.RowVersion))
+            ModelState.AddModelError(string.Empty, "The parameter version is invalid. Refresh and try again.");
+
+        if (!ModelState.IsValid)
+        {
+            SelectedMode = "edit";
+            SelectedParameter = parameter;
+            await LoadAsync(cancellationToken);
+            return Page();
+        }
+
+        var oldValue = parameter.Value;
+        var normalized = parameters.NormalizeValue(parameter, Input.Value);
+        setting.ValueJson = parameters.ReplaceValue(setting, normalized);
+        setting.UpdatedAt = DateTimeOffset.UtcNow;
+        setting.UpdatedBy = CurrentUserId();
+        audit.Record("SystemSetting", AuditAction.Update, setting.Id,
+            $"Updated safe system parameter {parameter.Code}.",
+            new { parameter.Code, OldValue = oldValue, NewValue = normalized, parameter.Category });
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            ModelState.AddModelError(string.Empty, "This parameter was changed by another user. Refresh and try again.");
+            db.ChangeTracker.Clear();
+            await LoadFailedEditorAsync(setting.Id, cancellationToken);
+            return Page();
+        }
+
+        SuccessMessage = $"{parameter.Name} was updated successfully.";
+        return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard });
+    }
+
+    public async Task<IActionResult> OnPostToggleStatusAsync(
+        string roleDashboard, long parameterId, string rowVersion, CancellationToken cancellationToken)
+    {
+        var access = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
+        if (access is not null) return access;
+        if (!CanEdit) return Forbid();
+        await parameters.EnsureReadyAsync(cancellationToken);
+
+        var setting = await parameters.FindSafeSettingAsync(parameterId, cancellationToken);
+        if (setting is null) return NotFound();
+        var parameter = parameters.ToView(setting);
+        if (parameter is null || !parameter.Editable || !CanAccessCategory(parameter.Category)) return Forbid();
+        if (!TryApplyRowVersion(setting, rowVersion))
+        {
+            ErrorMessage = "The parameter changed before your request completed. Refresh and try again.";
+            return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard });
+        }
+
+        setting.IsActive = !setting.IsActive;
+        setting.UpdatedAt = DateTimeOffset.UtcNow;
+        setting.UpdatedBy = CurrentUserId();
+        audit.Record("SystemSetting", AuditAction.Update, setting.Id,
+            $"{(setting.IsActive ? "Activated" : "Deactivated")} safe system parameter {parameter.Code}.",
+            new { parameter.Code, IsActive = setting.IsActive, parameter.Category });
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            ErrorMessage = "The parameter was changed by another user. Refresh and try again.";
+            return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard });
+        }
+
+        SuccessMessage = $"{parameter.Name} is now {(setting.IsActive ? "active" : "inactive")}.";
+        return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard });
+    }
+
+    private async Task<IActionResult?> ValidateDashboardAccessAsync(string roleDashboard, CancellationToken cancellationToken)
+    {
+        _roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+        Definition = (await navigation.GetDefinitionAsync(User, cancellationToken))
+            ?? catalog.FindByRoleCode(_roleCode)!;
+        if (Definition is null) return Forbid();
+        if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
+            return LocalRedirect(dashboardResolver.Resolve(_roleCode));
+
+        if (navigation.IsDatabaseDriven)
+        {
+            var moduleAccess = await navigation.GetModuleAccessAsync(User, "system-parameter-setup", cancellationToken);
+            if (moduleAccess is null) return Forbid();
+            CanEdit = moduleAccess.CanEdit;
+        }
+        else
+        {
+            if (_roleCode is not ("SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")) return Forbid();
+            CanEdit = true;
+        }
+        return null;
+    }
+
+    private async Task LoadAsync(CancellationToken cancellationToken)
+    {
+        var all = (await parameters.GetSafeParametersAsync(cancellationToken))
+            .Where(value => CanAccessCategory(value.Category)).ToArray();
+        TotalCount = all.Length;
+        ActiveCount = all.Count(value => value.IsActive);
+        EditableCount = all.Count(value => value.Editable && CanEdit);
+
+        IEnumerable<SystemParameterView> query = all;
+        if (!string.IsNullOrWhiteSpace(Search))
+        {
+            var search = Search.Trim();
+            query = query.Where(value => value.Code.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || value.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || value.Description.Contains(search, StringComparison.OrdinalIgnoreCase));
+        }
+        if (!string.IsNullOrWhiteSpace(Category))
+            query = query.Where(value => value.Category.Equals(Category, StringComparison.OrdinalIgnoreCase));
+        if (Status == "active") query = query.Where(value => value.IsActive);
+        if (Status == "inactive") query = query.Where(value => !value.IsActive);
+        Parameters = query.ToArray();
+
+        Companies = (await db.Companies.AsNoTracking()
+            .Where(value => value.DeletedAt == null && value.IsActive)
+            .OrderBy(value => value.CompanyName)
+            .Select(value => new { value.Id, value.CompanyName })
+            .ToListAsync(cancellationToken))
+            .Select(value => (value.Id, value.CompanyName)).ToArray();
+    }
+
+    private async Task LoadFailedEditorAsync(long id, CancellationToken cancellationToken)
+    {
+        SelectedMode = "edit";
+        await LoadAsync(cancellationToken);
+        SelectedParameter = (await parameters.GetSafeParametersAsync(cancellationToken)).FirstOrDefault(value => value.Id == id);
+        if (SelectedParameter is not null) Input.RowVersion = Convert.ToBase64String(SelectedParameter.RowVersion);
+    }
+
+    private bool CanAccessCategory(string category) => !IsHrManager || parameters.HrCategories.Contains(category);
+
+    private bool TryApplyRowVersion(Models.SystemSetting setting, string? encoded)
+    {
+        try
+        {
+            var rowVersion = Convert.FromBase64String(encoded ?? string.Empty);
+            if (rowVersion.Length == 0) return false;
+            db.Entry(setting).Property(value => value.RowVersion).OriginalValue = rowVersion;
+            return true;
+        }
+        catch (FormatException) { return false; }
+    }
+
+    private long? CurrentUserId() => long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
+
+    public sealed class ParameterInput
+    {
+        public long Id { get; set; }
+        public string RowVersion { get; set; } = string.Empty;
+        [Required, StringLength(200)] public string Value { get; set; } = string.Empty;
+
+        public static ParameterInput From(SystemParameterView value) => new()
+        {
+            Id = value.Id,
+            RowVersion = Convert.ToBase64String(value.RowVersion),
+            Value = value.Value
+        };
+    }
+}

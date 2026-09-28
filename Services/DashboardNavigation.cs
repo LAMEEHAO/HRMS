@@ -155,6 +155,8 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
             "Coordinate employee records, recruitment, performance, leave, payroll and learning from a focused HR workspace.",
             [
                 Group("System Setup", "settings",
+                    Section("IT Setup"),
+                    Item("System Parameter Setup", "system-parameter-setup", "HR parameters"),
                     Section("HR Setup"),
                     Item("Company", "company", "View / Manage"),
                     Item("Branch / Site", "branch-site", "Manage"),

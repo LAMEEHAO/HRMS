@@ -94,6 +94,7 @@ builder.Services.AddScoped<IDepartmentSchemaService, DepartmentSchemaService>();
 builder.Services.AddScoped<IPositionSchemaService, PositionSchemaService>();
 builder.Services.AddScoped<IJobGradeSchemaService, JobGradeSchemaService>();
 builder.Services.AddScoped<IReferenceDataSchemaService, ReferenceDataSchemaService>();
+builder.Services.AddScoped<ISystemParameterService, SystemParameterService>();
 builder.Services.AddScoped<IHrmsAuditWriter, HrmsAuditWriter>();
 builder.Services.AddScoped<IModuleAuditWriter, ModuleAuditWriter>();
 builder.Services.AddScoped<IModuleSetupService, ModuleSetupService>();

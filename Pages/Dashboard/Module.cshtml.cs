@@ -96,6 +96,12 @@ public sealed class ModuleModel(
             return RedirectToPage("/Dashboard/UserAccessGroupSetup", new { roleDashboard });
         }
 
+        if (moduleSlug.Equals("system-parameter-setup", StringComparison.OrdinalIgnoreCase)
+            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN", "HR_MANAGER"))
+        {
+            return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard });
+        }
+
         Module = FindModule(roleCode, moduleSlug)!;
         return Module is null ? Forbid() : Page();
     }

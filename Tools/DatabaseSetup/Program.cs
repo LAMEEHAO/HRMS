@@ -41,6 +41,7 @@ var scripts = new[]
     "Database/005_ModuleSetup.sql",
     "Database/006_NavigationPermissions.sql",
     "Database/008_AccessMatrixDefaults.sql",
+    "Database/009_SystemParameterSetup.sql",
     "Database/007_VerifyItSetup.sql"
 };
 

@@ -22,6 +22,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     public DbSet<Module> Modules => Set<Module>();
     public DbSet<RoleModulePermission> RoleModulePermissions => Set<RoleModulePermission>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -41,6 +42,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         builder.HasSequence<long>("seq_modules", "dbo");
         builder.HasSequence<long>("seq_role_module_permissions", "dbo");
         builder.HasSequence<long>("seq_audit_logs", "dbo");
+        builder.HasSequence<long>("seq_system_settings", "dbo");
 
         builder.Entity<UserAccount>(entity =>
         {
@@ -420,6 +422,26 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.UserAgent).HasColumnName("user_agent").HasMaxLength(1000);
             entity.Property(x => x.MetadataJson).HasColumnName("metadata_json");
             entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+        });
+
+        builder.Entity<SystemSetting>(entity =>
+        {
+            entity.ToTable("system_settings", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_system_settings])").ValueGeneratedOnAdd();
+            entity.Property(x => x.CompanyId).HasColumnName("company_id");
+            entity.Property(x => x.SettingKey).HasColumnName("setting_key").HasMaxLength(150);
+            entity.Property(x => x.ValueJson).HasColumnName("value_json");
+            entity.Property(x => x.Description).HasColumnName("description").HasMaxLength(500);
+            entity.Property(x => x.IsSensitive).HasColumnName("is_sensitive");
+            entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(x => x.CreatedBy).HasColumnName("created_by");
+            entity.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+            entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
+            entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
         });
     }
 }

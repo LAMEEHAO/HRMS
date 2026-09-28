@@ -1,0 +1,225 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Services;
+
+public sealed record SystemParameterDefinition(
+    string Code,
+    string Name,
+    string Category,
+    string DataType,
+    string DefaultValue,
+    string Description,
+    bool Editable = true);
+
+public sealed record SystemParameterView(
+    long Id,
+    string Code,
+    string Name,
+    string Category,
+    string Value,
+    string DataType,
+    string Description,
+    bool Editable,
+    bool IsActive,
+    DateTimeOffset UpdatedDate,
+    long? UpdatedBy,
+    string UpdatedByName,
+    byte[] RowVersion);
+
+public interface ISystemParameterService
+{
+    IReadOnlyList<string> Categories { get; }
+    IReadOnlySet<string> HrCategories { get; }
+    Task EnsureReadyAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<SystemParameterView>> GetSafeParametersAsync(CancellationToken cancellationToken = default);
+    Task<SystemSetting?> FindSafeSettingAsync(long id, CancellationToken cancellationToken = default);
+    SystemParameterView? ToView(SystemSetting setting, IReadOnlyDictionary<long, string>? userNames = null);
+    string? ValidateValue(SystemParameterView parameter, string? value);
+    string NormalizeValue(SystemParameterView parameter, string value);
+    string ReplaceValue(SystemSetting setting, string value);
+}
+
+/// <summary>
+/// Owns the explicit allow-list for settings that may be shown in the browser.
+/// It never reads arbitrary appsettings keys, environment variables, secrets,
+/// connection strings, API keys, or rows marked sensitive.
+/// </summary>
+public sealed class SystemParameterService(HrmsDbContext db) : ISystemParameterService
+{
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+    private static bool _isReady;
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    private static readonly SystemParameterDefinition[] Definitions =
+    [
+        new("SYSTEM_NAME", "System Name", "General", "Text", "HQ HRMS", "Name displayed for the HRMS platform."),
+        new("EMPLOYEE_ID_PREFIX", "Employee ID Prefix", "Employee", "Prefix", "EMP", "Prefix used when employee numbers are generated."),
+        new("DEFAULT_COMPANY", "Default Company", "General", "Company", "", "Company selected by default in organisation-wide forms."),
+        new("DEFAULT_COUNTRY", "Default Country", "General", "Country", "Malaysia", "Country preselected for new organisation and employee records."),
+        new("DEFAULT_CURRENCY", "Default Currency", "Payroll", "Currency", "MYR", "ISO currency code used for monetary values."),
+        new("DATE_FORMAT", "Date Format", "General", "Date Format", "dd MMM yyyy", "Standard display format for dates across the HRMS."),
+        new("DEFAULT_PAGE_SIZE", "Default Page Size", "General", "Integer", "20", "Default number of records shown in a list."),
+        new("SESSION_TIMEOUT", "Session Timeout", "Security", "Minutes", "480", "Idle session duration in minutes before re-authentication is required."),
+        new("DEFAULT_LEAVE_YEAR", "Default Leave Year", "Leave", "Year", DateTime.UtcNow.Year.ToString(CultureInfo.InvariantCulture), "Leave year selected by default for leave administration.")
+    ];
+
+    private static readonly IReadOnlyDictionary<string, SystemParameterDefinition> ByKey = Definitions
+        .ToDictionary(value => Key(value.Code), StringComparer.OrdinalIgnoreCase);
+    private static readonly string[] SafeKeys = Definitions.Select(value => Key(value.Code)).ToArray();
+
+    public IReadOnlyList<string> Categories { get; } =
+        ["General", "HR", "Employee", "Leave", "Payroll", "KPI/Appraisal", "LMS", "Security"];
+
+    public IReadOnlySet<string> HrCategories { get; } = new HashSet<string>(
+        ["HR", "Employee", "Leave", "Payroll", "KPI/Appraisal", "LMS"],
+        StringComparer.OrdinalIgnoreCase);
+
+    public async Task EnsureReadyAsync(CancellationToken cancellationToken = default)
+    {
+        if (_isReady) return;
+        await Gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (_isReady) return;
+            await db.Database.ExecuteSqlRawAsync(
+                """
+                IF OBJECT_ID(N'dbo.system_settings', N'U') IS NULL
+                    THROW 52600, 'dbo.system_settings is required for System Parameter Setup.', 1;
+                IF OBJECT_ID(N'dbo.seq_system_settings', N'SO') IS NULL
+                    THROW 52601, 'dbo.seq_system_settings is required for System Parameter Setup.', 1;
+                """, cancellationToken);
+
+            var existing = await db.SystemSettings
+                .Where(value => value.CompanyId == null && value.DeletedAt == null)
+                .Select(value => value.SettingKey)
+                .ToListAsync(cancellationToken);
+            var existingKeys = existing.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var now = DateTimeOffset.UtcNow;
+            var defaultCompany = await db.Companies.AsNoTracking()
+                .Where(value => value.DeletedAt == null && value.IsActive)
+                .OrderBy(value => value.Id)
+                .Select(value => value.Id.ToString())
+                .FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
+
+            foreach (var definition in Definitions)
+            {
+                var key = Key(definition.Code);
+                if (existingKeys.Contains(key)) continue;
+                var initial = definition.Code == "DEFAULT_COMPANY" ? defaultCompany : definition.DefaultValue;
+                db.SystemSettings.Add(new SystemSetting
+                {
+                    SettingKey = key,
+                    ValueJson = Serialize(definition, initial),
+                    Description = definition.Description,
+                    IsSensitive = false,
+                    IsActive = true,
+                    CreatedAt = now
+                });
+            }
+
+            if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync(cancellationToken);
+            _isReady = true;
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    public async Task<IReadOnlyList<SystemParameterView>> GetSafeParametersAsync(CancellationToken cancellationToken = default)
+    {
+        var settings = await db.SystemSettings.AsNoTracking()
+            .Where(value => value.CompanyId == null && !value.IsSensitive && value.DeletedAt == null)
+            .ToListAsync(cancellationToken);
+        var userIds = settings.Select(value => value.UpdatedBy ?? value.CreatedBy).Where(value => value.HasValue)
+            .Select(value => value!.Value).Distinct().ToArray();
+        var users = await db.Users.AsNoTracking().Where(value => userIds.Contains(value.Id))
+            .ToDictionaryAsync(value => value.Id, value => value.Email, cancellationToken);
+        return settings.Select(value => ToView(value, users)).Where(value => value is not null)
+            .Cast<SystemParameterView>()
+            .OrderBy(value => Array.IndexOf(Categories.ToArray(), value.Category))
+            .ThenBy(value => value.Name)
+            .ToArray();
+    }
+
+    public Task<SystemSetting?> FindSafeSettingAsync(long id, CancellationToken cancellationToken = default) =>
+        db.SystemSettings.FirstOrDefaultAsync(value => value.Id == id
+            && value.CompanyId == null && !value.IsSensitive && value.DeletedAt == null
+            && SafeKeys.Contains(value.SettingKey), cancellationToken);
+
+    public SystemParameterView? ToView(SystemSetting setting, IReadOnlyDictionary<long, string>? userNames = null)
+    {
+        if (setting.IsSensitive || setting.CompanyId is not null || !ByKey.TryGetValue(setting.SettingKey, out var definition)) return null;
+        var metadata = ReadMetadata(setting.ValueJson);
+        var actorId = setting.UpdatedBy ?? setting.CreatedBy;
+        var actor = actorId.HasValue && userNames is not null && userNames.TryGetValue(actorId.Value, out var name)
+            ? name : actorId.HasValue ? $"User #{actorId}" : "System";
+        return new SystemParameterView(
+            setting.Id, definition.Code, metadata.Name ?? definition.Name,
+            metadata.Category ?? definition.Category, metadata.Value ?? string.Empty,
+            metadata.DataType ?? definition.DataType, setting.Description ?? definition.Description,
+            metadata.Editable ?? definition.Editable, setting.IsActive,
+            setting.UpdatedAt ?? setting.CreatedAt, setting.UpdatedBy, actor, setting.RowVersion);
+    }
+
+    public string? ValidateValue(SystemParameterView parameter, string? value)
+    {
+        var normalized = value?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(normalized)) return parameter.Code == "DEFAULT_COMPANY" ? null : "A parameter value is required.";
+        if (normalized.Length > 200) return "The value cannot exceed 200 characters.";
+
+        return parameter.DataType switch
+        {
+            "Integer" when !int.TryParse(normalized, NumberStyles.Integer, CultureInfo.InvariantCulture, out _) => "Enter a whole number.",
+            "Minutes" when !int.TryParse(normalized, out var minutes) || minutes is < 5 or > 1440 => "Enter a session timeout from 5 to 1,440 minutes.",
+            "Year" when !int.TryParse(normalized, out var year) || year is < 2000 or > 2100 => "Enter a year from 2000 to 2100.",
+            "Currency" when !Regex.IsMatch(normalized, "^[A-Za-z]{3}$") => "Enter a 3-letter ISO currency code, for example MYR.",
+            "Prefix" when !Regex.IsMatch(normalized, "^[A-Za-z0-9-]{1,10}$") => "Use 1–10 letters, numbers, or hyphens.",
+            "Country" when !Regex.IsMatch(normalized, "^[\\p{L} .'-]{2,100}$") => "Enter a valid country name.",
+            "Date Format" when normalized is not ("dd MMM yyyy" or "dd/MM/yyyy" or "MM/dd/yyyy" or "yyyy-MM-dd") => "Choose one of the supported date formats.",
+            "Company" when normalized.Length > 0 && (!long.TryParse(normalized, out var companyId) || !db.Companies.Any(value => value.Id == companyId && value.IsActive && value.DeletedAt == null)) => "Choose an active company.",
+            "Integer" when parameter.Code == "DEFAULT_PAGE_SIZE" && int.Parse(normalized, CultureInfo.InvariantCulture) is < 10 or > 200 => "Enter a page size from 10 to 200.",
+            _ => null
+        };
+    }
+
+    public string NormalizeValue(SystemParameterView parameter, string value) => parameter.DataType switch
+    {
+        "Currency" or "Prefix" => value.Trim().ToUpperInvariant(),
+        _ => value.Trim()
+    };
+
+    public string ReplaceValue(SystemSetting setting, string value)
+    {
+        var definition = ByKey[setting.SettingKey];
+        var metadata = ReadMetadata(setting.ValueJson);
+        return JsonSerializer.Serialize(new ParameterMetadata(
+            metadata.Name ?? definition.Name,
+            metadata.Category ?? definition.Category,
+            value,
+            metadata.DataType ?? definition.DataType,
+            metadata.Editable ?? definition.Editable), JsonOptions);
+    }
+
+    private static string Key(string code) => "parameter." + code.ToLowerInvariant();
+    private static string Serialize(SystemParameterDefinition definition, string value) => JsonSerializer.Serialize(
+        new ParameterMetadata(definition.Name, definition.Category, value, definition.DataType, definition.Editable), JsonOptions);
+
+    private static ParameterMetadata ReadMetadata(string json)
+    {
+        try { return JsonSerializer.Deserialize<ParameterMetadata>(json, JsonOptions) ?? new(); }
+        catch (JsonException) { return new(); }
+    }
+
+    private sealed record ParameterMetadata(
+        string? Name = null,
+        string? Category = null,
+        string? Value = null,
+        string? DataType = null,
+        bool? Editable = null);
+}

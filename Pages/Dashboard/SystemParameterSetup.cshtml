@@ -1,0 +1,162 @@
+@page "/Dashboard/{roleDashboard}/module/system-parameter-setup"
+@model HrmsLogin.Pages.Dashboard.SystemParameterSetupModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "System Parameter Setup";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "system-parameter-setup";
+    var roleDashboard = Model.Definition.Slug;
+    var editorOpen = Model.SelectedMode is "edit" or "details";
+}
+
+<div class="dashboard-enter company-page setup-page it-setup-page parameter-page">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
+        <span>›</span><span>System Setup</span><span>›</span><span>IT Setup</span><span>›</span><strong>System Parameter Setup</strong>
+    </nav>
+
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">IT Setup</span>
+            <h1>System Parameter Setup</h1>
+            <p>Manage safe application defaults without changing source code or exposing server secrets.</p>
+        </div>
+        <div class="company-heading-actions"><span class="access-badge">@Model.AccessLabel</span></div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
+    { <div class="company-alert success" role="status"><span>✓</span><p>@Model.SuccessMessage</p></div> }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    { <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div> }
+
+    <details class="setup-guidance">
+        <summary>
+            <span class="setup-guidance-icon" aria-hidden="true">i</span>
+            <span><strong>Only safe application preferences appear here</strong><small>Database credentials, connection strings, API keys and authentication secrets remain in secure server configuration.</small></span>
+            <span class="setup-guidance-action">Show guidance</span>
+        </summary>
+        <div class="setup-guidance-body">Values are validated by their data type before saving. Changes are audited with the user and update time. HR Managers only see HR-related categories.</div>
+    </details>
+
+    <section class="company-metric-grid" aria-label="Parameter summary">
+        <article><span class="company-metric-icon total">SP</span><div><strong>@Model.TotalCount</strong><small>Visible parameters</small></div></article>
+        <article><span class="company-metric-icon active">✓</span><div><strong>@Model.ActiveCount</strong><small>Active</small></div></article>
+        <article><span class="company-metric-icon inactive">✎</span><div><strong>@Model.EditableCount</strong><small>Editable by you</small></div></article>
+    </section>
+
+    <div class="company-workspace @(editorOpen ? "editor-open" : string.Empty)">
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>Configuration directory</span><h2>System parameters</h2></div>
+                <small>@Model.Parameters.Count result@(Model.Parameters.Count == 1 ? "" : "s")</small>
+            </header>
+
+            <form method="get" class="company-filter-bar parameter-filter-bar" asp-page="/Dashboard/SystemParameterSetup">
+                <input type="hidden" name="roleDashboard" value="@roleDashboard" />
+                <label class="company-search-field">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                    <span class="sr-only">Search parameters</span>
+                    <input type="search" name="Search" value="@Model.Search" placeholder="Search code, name or description" />
+                </label>
+                <select name="Category" aria-label="Filter by category">
+                    <option value="">All categories</option>
+                    @foreach (var category in Model.VisibleCategories)
+                    { <option value="@category" selected="@(Model.Category == category)">@category</option> }
+                </select>
+                <select name="Status" aria-label="Filter by status">
+                    <option value="">All statuses</option>
+                    <option value="active" selected="@(Model.Status == "active")">Active</option>
+                    <option value="inactive" selected="@(Model.Status == "inactive")">Inactive</option>
+                </select>
+                <div class="company-filter-actions">
+                    <button type="submit" class="company-filter-button">Filter</button>
+                    <a class="company-clear-filter" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard">Clear</a>
+                </div>
+            </form>
+
+            <div class="parameter-list">
+                @if (Model.Parameters.Count == 0)
+                {
+                    <div class="company-empty"><span>⌕</span><strong>No parameters found</strong><small>Try changing your search or filters.</small></div>
+                }
+                @foreach (var parameter in Model.Parameters)
+                {
+                    <article class="parameter-row">
+                        <div class="parameter-main">
+                            <span class="parameter-category">@parameter.Category</span>
+                            <div><strong>@parameter.Name</strong><code>@parameter.Code</code></div>
+                            <p>@parameter.Description</p>
+                        </div>
+                        <div class="parameter-value"><small>Current value</small><strong>@(string.IsNullOrWhiteSpace(parameter.Value) ? "Not set" : parameter.DataType == "Company" ? Model.Companies.FirstOrDefault(value => value.Id.ToString() == parameter.Value).Name ?? "Not set" : parameter.Value)</strong><span>@parameter.DataType</span></div>
+                        <div class="parameter-audit"><small>Last updated</small><strong>@parameter.UpdatedDate.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</strong><span>@parameter.UpdatedByName</span></div>
+                        <div class="parameter-actions">
+                            <span class="company-status @(parameter.IsActive ? "active" : "inactive")"><i></i>@(parameter.IsActive ? "Active" : "Inactive")</span>
+                            <a class="ms-mini-button" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-mode="details" asp-route-id="@parameter.Id">View</a>
+                            @if (Model.CanEdit && parameter.Editable)
+                            {
+                                <a class="ms-mini-button primary" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@parameter.Id">Edit</a>
+                            }
+                        </div>
+                    </article>
+                }
+            </div>
+        </section>
+
+        @if (Model.SelectedParameter is not null)
+        {
+            var parameter = Model.SelectedParameter;
+            <aside class="content-card company-editor parameter-editor" aria-label="@parameter.Name details">
+                <header>
+                    <div><span>@parameter.Code</span><h2>@parameter.Name</h2></div>
+                    <a asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" aria-label="Close parameter details">×</a>
+                </header>
+                @if (Model.SelectedMode == "edit")
+                {
+                    <form method="post" asp-page="/Dashboard/SystemParameterSetup" asp-page-handler="Save" asp-route-roleDashboard="@roleDashboard" class="company-form">
+                        <div asp-validation-summary="All" class="company-validation-summary"></div>
+                        <input asp-for="Input.Id" type="hidden" /><input asp-for="Input.RowVersion" type="hidden" />
+                        <div class="parameter-readonly-grid">
+                            <div><small>Category</small><strong>@parameter.Category</strong></div>
+                            <div><small>Data type</small><strong>@parameter.DataType</strong></div>
+                        </div>
+                        <label class="parameter-value-field">
+                            <span>Parameter Value <b>*</b></span>
+                            @if (parameter.DataType == "Company")
+                            {
+                                <select asp-for="Input.Value"><option value="">Not set</option>@foreach (var company in Model.Companies) { <option value="@company.Id">@company.Name</option> }</select>
+                            }
+                            else if (parameter.DataType == "Date Format")
+                            {
+                                <select asp-for="Input.Value"><option>dd MMM yyyy</option><option>dd/MM/yyyy</option><option>MM/dd/yyyy</option><option>yyyy-MM-dd</option></select>
+                            }
+                            else
+                            {
+                                <input asp-for="Input.Value" autocomplete="off" inputmode="@(parameter.DataType is "Integer" or "Minutes" or "Year" ? "numeric" : "text")" />
+                            }
+                            <span asp-validation-for="Input.Value" class="field-validation-message"></span>
+                            <small>@parameter.Description</small>
+                        </label>
+                        <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard">Cancel</a><button class="dashboard-button company-primary-button" type="submit">Save changes</button></footer>
+                    </form>
+                }
+                else
+                {
+                    <div class="parameter-detail-body">
+                        <div class="parameter-detail-value"><small>Current value</small><strong>@(string.IsNullOrWhiteSpace(parameter.Value) ? "Not set" : parameter.Value)</strong></div>
+                        <dl><div><dt>Category</dt><dd>@parameter.Category</dd></div><div><dt>Data type</dt><dd>@parameter.DataType</dd></div><div><dt>Editable</dt><dd>@(parameter.Editable ? "Yes" : "No")</dd></div><div><dt>Status</dt><dd>@(parameter.IsActive ? "Active" : "Inactive")</dd></div><div><dt>Updated by</dt><dd>@parameter.UpdatedByName</dd></div><div><dt>Updated date</dt><dd>@parameter.UpdatedDate.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</dd></div></dl>
+                        <p>@parameter.Description</p>
+                        @if (Model.CanEdit && parameter.Editable)
+                        {
+                            <div class="parameter-detail-actions">
+                                <a class="dashboard-button company-primary-button" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@parameter.Id">Edit value</a>
+                                <form method="post" asp-page="/Dashboard/SystemParameterSetup" asp-page-handler="ToggleStatus" asp-route-roleDashboard="@roleDashboard"><input type="hidden" name="parameterId" value="@parameter.Id" /><input type="hidden" name="rowVersion" value="@Convert.ToBase64String(parameter.RowVersion)" /><button class="dashboard-button company-cancel-button" type="submit">@(parameter.IsActive ? "Deactivate" : "Activate")</button></form>
+                            </div>
+                        }
+                    </div>
+                }
+            </aside>
+        }
+    </div>
+</div>
+
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }
