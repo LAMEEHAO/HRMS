@@ -633,6 +633,111 @@
     window.addEventListener("scroll", queueScrollState, { passive: true });
     document.addEventListener("scroll", queueScrollState, { passive: true, capture: true });
 
+    const setupDashboardHighlights = (root = document) => {
+        root.querySelectorAll("[data-dashboard-highlights]:not([data-dashboard-ready])").forEach((carousel) => {
+            carousel.dataset.dashboardReady = "true";
+
+            const slides = [...carousel.querySelectorAll("[data-dashboard-slide]")];
+            const dots = [...carousel.querySelectorAll("[data-dashboard-dot]")];
+            const cards = [...carousel.querySelectorAll("[data-highlight-card]")];
+            const previous = carousel.querySelector("[data-dashboard-previous]");
+            const next = carousel.querySelector("[data-dashboard-next]");
+            const status = carousel.querySelector("[data-dashboard-status]");
+            if (slides.length < 2) return;
+
+            let currentIndex = 0;
+            let timerId;
+            let paused = false;
+
+            const showSlide = (requestedIndex) => {
+                currentIndex = (requestedIndex + slides.length) % slides.length;
+                slides.forEach((slide, index) => {
+                    const current = index === currentIndex;
+                    slide.classList.toggle("is-current", current);
+                    slide.setAttribute("aria-hidden", (!current).toString());
+                    slide.toggleAttribute("inert", !current);
+                });
+                dots.forEach((dot, index) => {
+                    const current = index === currentIndex;
+                    dot.classList.toggle("is-current", current);
+                    dot.setAttribute("aria-selected", current.toString());
+                });
+                cards.forEach((card, index) => card.classList.toggle("is-highlighted", index === currentIndex));
+                if (status) status.textContent = `Highlight ${currentIndex + 1} of ${slides.length}`;
+            };
+
+            const scheduleNext = () => {
+                window.clearTimeout(timerId);
+                if (reduceMotion.matches || paused || document.hidden || !carousel.isConnected) return;
+                timerId = window.setTimeout(() => {
+                    showSlide(currentIndex + 1);
+                    scheduleNext();
+                }, 6000);
+            };
+
+            dots.forEach((dot, index) => {
+                dot.addEventListener("click", () => {
+                    showSlide(index);
+                    scheduleNext();
+                });
+            });
+            previous?.addEventListener("click", () => {
+                showSlide(currentIndex - 1);
+                scheduleNext();
+            });
+            next?.addEventListener("click", () => {
+                showSlide(currentIndex + 1);
+                scheduleNext();
+            });
+            cards.forEach((card) => {
+                const index = Number.parseInt(card.dataset.highlightCard || "", 10);
+                if (Number.isNaN(index)) return;
+                card.addEventListener("pointerenter", () => showSlide(index));
+                card.addEventListener("focus", () => showSlide(index));
+            });
+
+            carousel.addEventListener("pointerenter", () => {
+                paused = true;
+                window.clearTimeout(timerId);
+            });
+            carousel.addEventListener("pointerleave", () => {
+                paused = false;
+                scheduleNext();
+            });
+            carousel.addEventListener("focusin", () => {
+                paused = true;
+                window.clearTimeout(timerId);
+            });
+            carousel.addEventListener("focusout", (event) => {
+                if (carousel.contains(event.relatedTarget)) return;
+                paused = false;
+                scheduleNext();
+            });
+            carousel.addEventListener("keydown", (event) => {
+                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                event.preventDefault();
+                showSlide(currentIndex + (event.key === "ArrowRight" ? 1 : -1));
+                scheduleNext();
+            });
+
+            const handleVisibilityChange = () => {
+                if (!carousel.isConnected) {
+                    window.clearTimeout(timerId);
+                    document.removeEventListener("visibilitychange", handleVisibilityChange);
+                    return;
+                }
+                scheduleNext();
+            };
+            document.addEventListener("visibilitychange", handleVisibilityChange);
+
+            showSlide(0);
+            scheduleNext();
+        });
+    };
+
+    setupDashboardHighlights();
+    document.addEventListener("hrms:page-ready", () => setupDashboardHighlights(pageContent));
+
     rememberCurrentScroll();
     window.requestAnimationFrame(() => shell.classList.add("smooth-navigation-ready"));
 })();

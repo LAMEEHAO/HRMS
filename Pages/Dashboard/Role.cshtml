@@ -16,46 +16,96 @@
         <span class="role-pill">@Model.Definition.RoleName</span>
     </header>
 
-    <section class="welcome-banner">
+    <section class="welcome-banner" data-dashboard-highlights aria-roledescription="carousel" aria-label="Workspace highlights">
         <div class="welcome-copy">
-            <span>@Model.Definition.Eyebrow</span>
-            <h2>@Model.Definition.WelcomeTitle</h2>
-            <p>@Model.Definition.Description</p>
-            <div class="welcome-actions">
-                @if (Model.Definition.Groups.FirstOrDefault()?.Items.FirstOrDefault(x => !x.IsSection) is { } firstItem)
-                {
-                    <a class="dashboard-button primary" asp-page="/Dashboard/Module"
-                       asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@firstItem.Slug">
-                        Open @firstItem.Title
-                    </a>
-                }
-                <a class="dashboard-button secondary" href="#module-overview">View modules</a>
+            <div class="welcome-slides">
+                <article class="welcome-slide is-current" data-dashboard-slide aria-hidden="false">
+                    <span>@Model.Definition.Eyebrow</span>
+                    <h2>@Model.Definition.WelcomeTitle</h2>
+                    <p>@Model.Definition.Description</p>
+                    <div class="welcome-actions">
+                        @if (Model.FirstPage is not null)
+                        {
+                            <a class="dashboard-button primary" asp-page="/Dashboard/Module"
+                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.FirstPage.Slug">
+                                Open @Model.FirstPage.Title
+                            </a>
+                        }
+                        <a class="dashboard-button secondary" href="#module-overview">View modules</a>
+                    </div>
+                </article>
+
+                <article class="welcome-slide" data-dashboard-slide aria-hidden="true">
+                    <span>Access at a glance</span>
+                    <h2>@Model.PageCount pages, organised around your role.</h2>
+                    <p>Your workspace only shows modules available to @Model.Definition.RoleName, keeping daily work focused and easier to navigate.</p>
+                    <div class="welcome-actions">
+                        <a class="dashboard-button primary" href="#module-overview">Explore my modules</a>
+                        <a class="dashboard-button secondary" href="#access-details">Review access</a>
+                    </div>
+                </article>
+
+                <article class="welcome-slide" data-dashboard-slide aria-hidden="true">
+                    <span>Connected workspace</span>
+                    <h2>Move from setup to people operations with fewer steps.</h2>
+                    <p>Use the live shortcuts to jump into an available area. Every destination follows the same database-driven access rules as the sidebar.</p>
+                    <div class="welcome-actions">
+                        @if (Model.FeaturedShortcuts.Count > 0)
+                        {
+                            <a class="dashboard-button primary" asp-page="/Dashboard/Module"
+                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.FeaturedShortcuts[0].Slug">
+                                Open @Model.FeaturedShortcuts[0].GroupTitle
+                            </a>
+                        }
+                        <a class="dashboard-button secondary" href="#module-overview">View all modules</a>
+                    </div>
+                </article>
+            </div>
+
+            <div class="welcome-carousel-controls" aria-label="Choose a workspace highlight">
+                <button type="button" class="welcome-carousel-arrow" data-dashboard-previous aria-label="Previous highlight">←</button>
+                <div class="welcome-carousel-dots" role="tablist">
+                    <button type="button" class="is-current" role="tab" aria-label="Show highlight 1" aria-selected="true" data-dashboard-dot="0"></button>
+                    <button type="button" role="tab" aria-label="Show highlight 2" aria-selected="false" data-dashboard-dot="1"></button>
+                    <button type="button" role="tab" aria-label="Show highlight 3" aria-selected="false" data-dashboard-dot="2"></button>
+                </div>
+                <button type="button" class="welcome-carousel-arrow" data-dashboard-next aria-label="Next highlight">→</button>
+                <span class="sr-only" aria-live="polite" data-dashboard-status>Highlight 1 of 3</span>
             </div>
         </div>
-        <div class="welcome-visual" aria-hidden="true">
-            <span class="orbit orbit-one"></span>
-            <span class="orbit orbit-two"></span>
-            <div class="people-card person-a"><i>HR</i><b>People</b></div>
-            <div class="people-card person-b"><i>✓</i><b>Ready</b></div>
-            <div class="people-card person-c"><i>↗</i><b>Grow</b></div>
-        </div>
+
+        <nav class="welcome-visual" aria-label="Quick module shortcuts">
+            <span class="orbit orbit-one" aria-hidden="true"></span>
+            <span class="orbit orbit-two" aria-hidden="true"></span>
+            @foreach (var shortcut in Model.FeaturedShortcuts)
+            {
+                <a class="people-card" asp-page="/Dashboard/Module"
+                   asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@shortcut.Slug"
+                   data-highlight-card="@shortcut.Index" aria-label="Open @shortcut.GroupTitle">
+                    <i>@shortcut.Initial</i><b>@shortcut.GroupTitle</b><small>Open →</small>
+                </a>
+            }
+        </nav>
     </section>
 
     <section class="metric-grid" aria-label="Workspace summary">
-        <article class="metric-card blue">
+        <a class="metric-card interactive blue" href="#module-overview">
             <span class="metric-icon">▦</span>
             <div><strong>@Model.ModuleCount</strong><span>Module groups</span></div>
-        </article>
-        <article class="metric-card green">
+            <span class="metric-link-icon" aria-hidden="true">↘</span>
+        </a>
+        <a class="metric-card interactive green" href="#module-overview">
             <span class="metric-icon">✓</span>
             <div><strong>@Model.PageCount</strong><span>Available pages</span></div>
-        </article>
-        <article class="metric-card amber scope-card">
+            <span class="metric-link-icon" aria-hidden="true">↘</span>
+        </a>
+        <a class="metric-card interactive amber scope-card" href="#access-details">
             <span class="metric-icon">◎</span>
-            <div><strong>@Model.Definition.ScopeLabel.Split('/')[0].Trim()</strong><span>Primary data scope</span></div>
-        </article>
+            <div><strong>@Model.Definition.ScopeLabel</strong><span>Primary data scope</span></div>
+            <span class="metric-link-icon" aria-hidden="true">↘</span>
+        </a>
         <article class="metric-card cyan">
-            <span class="metric-icon">◷</span>
+            <span class="metric-icon session-pulse">◷</span>
             <div><strong>Active</strong><span>Secure session</span></div>
         </article>
     </section>
@@ -67,26 +117,22 @@
                 <small>Based on @Model.Definition.RoleName access</small>
             </header>
             <div class="module-card-grid" data-module-results>
-                @foreach (var group in Model.Definition.Groups)
+                @foreach (var summary in Model.ModuleSummaries)
                 {
-                    var firstPage = group.Items.FirstOrDefault(x => !x.IsSection);
-                    <article class="module-summary-card" data-module-card data-search-text="@group.Title @string.Join(" ", group.Items.Select(x => x.Title))">
-                        <span class="module-summary-icon">@group.Title[..1]</span>
+                    <article class="module-summary-card" data-module-card data-search-text="@summary.SearchText">
+                        <span class="module-summary-icon">@summary.Initial</span>
                         <div>
-                            <h3>@group.Title</h3>
-                            <p>@group.Items.Count(x => !x.IsSection) page@(group.Items.Count(x => !x.IsSection) == 1 ? "" : "s") available</p>
+                            <h3>@summary.Title</h3>
+                            <p>@summary.PageCount pages available</p>
                         </div>
-                        @if (firstPage is not null)
-                        {
-                            <a asp-page="/Dashboard/Module" asp-route-roleDashboard="@Model.Definition.Slug"
-                               asp-route-moduleSlug="@firstPage.Slug" aria-label="Open @group.Title">→</a>
-                        }
+                        <a asp-page="/Dashboard/Module" asp-route-roleDashboard="@Model.Definition.Slug"
+                           asp-route-moduleSlug="@summary.FirstPageSlug" aria-label="Open @summary.Title">→</a>
                     </article>
                 }
             </div>
         </div>
 
-        <aside class="content-card access-card">
+        <aside class="content-card access-card" id="access-details">
             <header class="card-heading"><div><span>Signed-in profile</span><h2>Access details</h2></div></header>
             <dl class="access-details">
                 <div><dt>Email</dt><dd>@Model.Email</dd></div>
