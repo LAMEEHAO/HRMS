@@ -16,7 +16,7 @@ public sealed class UserAccount
     public bool MustChangePassword { get; set; }
     public bool IsActive { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
-    public DateTimeOffset UpdatedAt { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
     public long? CreatedBy { get; set; }
     public long? UpdatedBy { get; set; }
     public DateTimeOffset? DeletedAt { get; set; }
