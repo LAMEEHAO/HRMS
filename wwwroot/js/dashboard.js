@@ -209,6 +209,7 @@
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let navigationController = null;
     let navigationSequence = 0;
+    let pendingNavigationUrl = null;
     let scrollStateQueued = false;
     let navigationNotice = null;
 
@@ -389,6 +390,8 @@
             return;
         }
 
+        if (navigationController && pendingNavigationUrl === requestedUrl.href) return;
+
         const samePath = requestedUrl.pathname === window.location.pathname;
         const currentScroll = captureScrollState();
         const destinationScroll = options.restoreScroll
@@ -396,7 +399,9 @@
         const sequence = ++navigationSequence;
 
         navigationController?.abort();
-        navigationController = new AbortController();
+        const controller = new AbortController();
+        navigationController = controller;
+        pendingNavigationUrl = requestedUrl.href;
         clearNavigationNotice();
         dashboardMain?.classList.add("is-navigating");
         pageContent.setAttribute("aria-busy", "true");
@@ -405,12 +410,13 @@
             const response = await window.fetch(requestedUrl.href, {
                 method: "GET",
                 credentials: "same-origin",
-                signal: navigationController.signal,
+                signal: controller.signal,
                 headers: {
                     Accept: "text/html",
                     "X-Requested-With": "HRMS-Smooth-Navigation"
                 }
             });
+            if (sequence !== navigationSequence || controller.signal.aborted) return;
             if (!response.ok) throw new Error(`Navigation failed with ${response.status}`);
 
             const responseUrl = new URL(response.url, window.location.origin);
@@ -419,13 +425,18 @@
                 return;
             }
 
-            const nextDocument = new DOMParser().parseFromString(await response.text(), "text/html");
+            const responseHtml = await response.text();
+            if (sequence !== navigationSequence || controller.signal.aborted) return;
+
+            const nextDocument = new DOMParser().parseFromString(responseHtml, "text/html");
             const nextContent = nextDocument.querySelector(".dashboard-page-content");
             if (!nextContent) throw new Error("The destination is not a dashboard page");
             const scripts = collectPageScripts(nextDocument);
             nextContent.querySelectorAll("script").forEach((script) => script.remove());
 
             const applyUpdate = () => {
+                if (sequence !== navigationSequence || controller.signal.aborted) return false;
+
                 if (options.historyMode !== "pop") {
                     window.history.replaceState(
                         { ...(window.history.state || {}), hrmsDashboard: true, scroll: currentScroll },
@@ -447,15 +458,15 @@
                 syncSidebarSelection(responseUrl);
                 const returnUrl = shell.querySelector("[data-theme-form] input[name='returnUrl']");
                 if (returnUrl) returnUrl.value = responseUrl.pathname + responseUrl.search;
+                return true;
             };
 
-            if (document.startViewTransition && !reduceMotion.matches) {
-                let updateApplied = false;
+            let updateApplied = false;
+            if (options.useViewTransition !== false && document.startViewTransition && !reduceMotion.matches) {
                 let updateError = null;
                 const applyTransitionUpdate = () => {
                     try {
-                        applyUpdate();
-                        updateApplied = true;
+                        updateApplied = applyUpdate();
                     } catch (error) {
                         updateError = error;
                         throw error;
@@ -468,13 +479,15 @@
                     await transition.updateCallbackDone;
                 } catch (error) {
                     if (updateError) throw updateError;
-                    if (!updateApplied) applyUpdate();
+                    if (!updateApplied) updateApplied = applyUpdate();
                 }
             } else {
-                applyUpdate();
+                updateApplied = applyUpdate();
             }
 
+            if (!updateApplied || sequence !== navigationSequence || controller.signal.aborted) return;
             await runPageScripts(scripts);
+            if (sequence !== navigationSequence || controller.signal.aborted) return;
             restoreScrollState(destinationScroll);
             focusUpdatedContent(samePath);
             document.dispatchEvent(new CustomEvent("hrms:page-ready", { detail: { url: responseUrl.href } }));
@@ -486,6 +499,7 @@
         } finally {
             if (sequence === navigationSequence) {
                 navigationController = null;
+                pendingNavigationUrl = null;
                 dashboardMain?.classList.remove("is-navigating");
                 pageContent.removeAttribute("aria-busy");
             }
@@ -616,11 +630,10 @@
 
         event.preventDefault();
         setMobileOpen(false);
-        if (link.closest(".sidebar-navigation")) {
-            navigationController?.abort();
-        }
         if (url.href === window.location.href) return;
-        navigateDashboard(url.href);
+        navigateDashboard(url.href, {
+            useViewTransition: !link.closest(".sidebar-navigation")
+        });
     });
 
     document.addEventListener("submit", (event) => {
