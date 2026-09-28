@@ -450,8 +450,26 @@
             };
 
             if (document.startViewTransition && !reduceMotion.matches) {
-                const transition = document.startViewTransition(applyUpdate);
-                await transition.updateCallbackDone;
+                let updateApplied = false;
+                let updateError = null;
+                const applyTransitionUpdate = () => {
+                    try {
+                        applyUpdate();
+                        updateApplied = true;
+                    } catch (error) {
+                        updateError = error;
+                        throw error;
+                    }
+                };
+
+                try {
+                    const transition = document.startViewTransition(applyTransitionUpdate);
+                    transition.finished.catch(() => { });
+                    await transition.updateCallbackDone;
+                } catch (error) {
+                    if (updateError) throw updateError;
+                    if (!updateApplied) applyUpdate();
+                }
             } else {
                 applyUpdate();
             }
@@ -598,6 +616,9 @@
 
         event.preventDefault();
         setMobileOpen(false);
+        if (link.closest(".sidebar-navigation")) {
+            navigationController?.abort();
+        }
         if (url.href === window.location.href) return;
         navigateDashboard(url.href);
     });

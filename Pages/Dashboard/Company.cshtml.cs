@@ -279,28 +279,32 @@ public sealed class CompanyModel(
 
     private async Task LoadListAsync(CancellationToken cancellationToken)
     {
-        var allCompanies = db.Companies.AsNoTracking().Where(company => company.DeletedAt == null);
-        TotalCompanies = await allCompanies.CountAsync(cancellationToken);
-        ActiveCompanies = await allCompanies.CountAsync(company => company.IsActive, cancellationToken);
-        InactiveCompanies = TotalCompanies - ActiveCompanies;
-
-        CompanyTypes = await allCompanies
-            .Where(company => company.CompanyType != null && company.CompanyType != "")
-            .Select(company => company.CompanyType!)
-            .Distinct()
-            .OrderBy(value => value)
+        // Company is a small master-data set. Loading it once avoids five sequential
+        // round-trips to the remote SQL Server every time this page is opened.
+        var allCompanies = await db.Companies.AsNoTracking()
+            .Where(company => company.DeletedAt == null)
             .ToListAsync(cancellationToken);
 
-        var query = allCompanies;
+        TotalCompanies = allCompanies.Count;
+        ActiveCompanies = allCompanies.Count(company => company.IsActive);
+        InactiveCompanies = TotalCompanies - ActiveCompanies;
+
+        CompanyTypes = allCompanies
+            .Where(company => company.CompanyType != null && company.CompanyType != "")
+            .Select(company => company.CompanyType!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(value => value)
+            .ToArray();
+
+        IEnumerable<Company> query = allCompanies;
         var normalizedSearch = Search?.Trim();
         if (!string.IsNullOrWhiteSpace(normalizedSearch))
         {
-            var pattern = $"%{normalizedSearch}%";
             query = query.Where(company =>
-                EF.Functions.Like(company.CompanyCode, pattern)
-                || EF.Functions.Like(company.CompanyName, pattern)
-                || (company.RegistrationNumber != null && EF.Functions.Like(company.RegistrationNumber, pattern))
-                || (company.Email != null && EF.Functions.Like(company.Email, pattern)));
+                company.CompanyCode.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase)
+                || company.CompanyName.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase)
+                || (company.RegistrationNumber?.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (company.Email?.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase) ?? false));
         }
 
         if (string.Equals(Status, "active", StringComparison.OrdinalIgnoreCase))
@@ -321,14 +325,17 @@ public sealed class CompanyModel(
             query = query.Where(company => company.CompanyType == Type);
         }
 
-        FilteredCount = await query.CountAsync(cancellationToken);
-        PageNumber = Math.Clamp(PageNumber, 1, TotalPages);
-        Companies = await query
+        var filteredCompanies = query
             .OrderBy(company => company.CompanyName)
             .ThenBy(company => company.CreatedAt)
+            .ToList();
+
+        FilteredCount = filteredCompanies.Count;
+        PageNumber = Math.Clamp(PageNumber, 1, TotalPages);
+        Companies = filteredCompanies
             .Skip((PageNumber - 1) * _pageSize)
             .Take(_pageSize)
-            .ToListAsync(cancellationToken);
+            .ToArray();
     }
 
     private async Task LoadRuntimeParametersAsync(CancellationToken cancellationToken)

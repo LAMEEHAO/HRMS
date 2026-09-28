@@ -397,9 +397,14 @@ button, summary { -webkit-tap-highlight-color: transparent; }
 .profile-role-row b { color: var(--dash-ink); font-size: 11px; }
 
 .dashboard-page-content { width: min(100%, 1640px); margin: 0 auto; padding: 28px clamp(24px, 3.1vw, 48px) 48px; view-transition-name: dashboard-page; }
+::view-transition-old(dashboard-page), ::view-transition-new(dashboard-page) { mix-blend-mode: normal; animation-duration: .18s; animation-timing-function: ease-out; }
+::view-transition-old(dashboard-page) { animation-name: dashboard-page-out; }
+::view-transition-new(dashboard-page) { animation-name: dashboard-page-in; }
+@keyframes dashboard-page-out { to { opacity: .92; transform: translateY(-2px); } }
+@keyframes dashboard-page-in { from { opacity: .92; transform: translateY(3px); } }
 .dashboard-enter { animation: dashboard-enter .55s cubic-bezier(.2,.75,.2,1) both; }
 .dashboard-shell.smooth-navigation-ready .dashboard-enter { animation: none; }
-.dashboard-main.is-navigating .dashboard-page-content { pointer-events: none; }
+.dashboard-main.is-navigating .dashboard-page-content { cursor: progress; }
 .dashboard-topbar::after {
     content: "";
     height: 2px;
