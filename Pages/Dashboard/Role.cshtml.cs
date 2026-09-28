@@ -26,6 +26,8 @@ public sealed class RoleModel(
     public long? EmployeeId { get; private set; }
     public int ModuleCount { get; private set; }
     public int PageCount { get; private set; }
+    public string? ModuleSetupSlug { get; private set; }
+    public string? AccessRightSetupSlug { get; private set; }
     public IReadOnlyList<DashboardShortcut> FeaturedShortcuts { get; private set; } = [];
     public IReadOnlyList<DashboardModuleSummary> ModuleSummaries { get; private set; } = [];
 
@@ -54,6 +56,11 @@ public sealed class RoleModel(
             var pages = group.Items.Where(item => !item.IsSection).ToList();
             var firstPage = pages.FirstOrDefault();
             if (firstPage is null) continue;
+
+            ModuleSetupSlug ??= pages.FirstOrDefault(page =>
+                page.Slug.Equals("module-setup", StringComparison.OrdinalIgnoreCase))?.Slug;
+            AccessRightSetupSlug ??= pages.FirstOrDefault(page =>
+                page.Slug.Equals("access-right-setup", StringComparison.OrdinalIgnoreCase))?.Slug;
 
             summaries.Add(new DashboardModuleSummary(
                 group.Title,

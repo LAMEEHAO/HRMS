@@ -31,7 +31,16 @@
                                 Open @Model.FeaturedShortcuts[0].GroupTitle
                             </a>
                         }
-                        <a class="dashboard-button secondary" href="#module-overview">View modules</a>
+                        @if (Model.ModuleSetupSlug is not null)
+                        {
+                            <a class="dashboard-button secondary" asp-page="/Dashboard/Module"
+                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.ModuleSetupSlug">View modules</a>
+                        }
+                        else
+                        {
+                            <a class="dashboard-button secondary" href="#module-overview"
+                               data-dashboard-section-target="module-overview" aria-controls="module-overview">View modules</a>
+                        }
                     </div>
                 </article>
 
@@ -51,7 +60,16 @@
                         {
                             <a class="dashboard-button primary" href="#module-overview">Explore my modules</a>
                         }
-                        <a class="dashboard-button secondary" href="#access-details">Review access</a>
+                        @if (Model.AccessRightSetupSlug is not null)
+                        {
+                            <a class="dashboard-button secondary" asp-page="/Dashboard/Module"
+                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.AccessRightSetupSlug">Review access</a>
+                        }
+                        else
+                        {
+                            <a class="dashboard-button secondary" href="#access-details"
+                               data-dashboard-section-target="access-details" aria-controls="access-details">Review access</a>
+                        }
                     </div>
                 </article>
 
@@ -71,7 +89,16 @@
                         {
                             <a class="dashboard-button primary" href="#module-overview">Explore my modules</a>
                         }
-                        <a class="dashboard-button secondary" href="#module-overview">View all modules</a>
+                        @if (Model.ModuleSetupSlug is not null)
+                        {
+                            <a class="dashboard-button secondary" asp-page="/Dashboard/Module"
+                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.ModuleSetupSlug">View all modules</a>
+                        }
+                        else
+                        {
+                            <a class="dashboard-button secondary" href="#module-overview"
+                               data-dashboard-section-target="module-overview" aria-controls="module-overview">View all modules</a>
+                        }
                     </div>
                 </article>
             </div>

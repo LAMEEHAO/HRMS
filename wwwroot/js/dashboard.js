@@ -734,8 +734,45 @@
         });
     };
 
+    const setupDashboardSectionActions = (root = document) => {
+        root.querySelectorAll("[data-dashboard-section-target]:not([data-dashboard-section-ready])").forEach((link) => {
+            link.dataset.dashboardSectionReady = "true";
+            link.addEventListener("click", (event) => {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+                const targetId = link.dataset.dashboardSectionTarget;
+                const target = targetId ? document.getElementById(targetId) : null;
+                if (!target) return;
+
+                event.preventDefault();
+                const revealCard = targetId === "module-overview"
+                    ? target.querySelector(".module-overview-card")
+                    : target;
+
+                target.setAttribute("tabindex", "-1");
+                target.scrollIntoView({
+                    behavior: reduceMotion.matches ? "auto" : "smooth",
+                    block: targetId === "access-details" ? "center" : "start"
+                });
+                target.focus({ preventScroll: true });
+
+                if (revealCard) {
+                    revealCard.classList.remove("is-section-revealed");
+                    window.requestAnimationFrame(() => revealCard.classList.add("is-section-revealed"));
+                    window.setTimeout(() => revealCard.classList.remove("is-section-revealed"), 1100);
+                }
+
+                window.history.replaceState(window.history.state, "", `#${targetId}`);
+            });
+        });
+    };
+
     setupDashboardHighlights();
-    document.addEventListener("hrms:page-ready", () => setupDashboardHighlights(pageContent));
+    setupDashboardSectionActions();
+    document.addEventListener("hrms:page-ready", () => {
+        setupDashboardHighlights(pageContent);
+        setupDashboardSectionActions(pageContent);
+    });
 
     rememberCurrentScroll();
     window.requestAnimationFrame(() => shell.classList.add("smooth-navigation-ready"));
