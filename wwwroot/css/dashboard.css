@@ -5109,6 +5109,26 @@ body.modal-open {
   font-size: 14px;
 }
 
+.submit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 16px;
+  color: #fff;
+  background: #4f46e5;
+  border: 0;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 7px 18px rgba(79, 70, 229, .20);
+}
+
+.submit-btn:hover {
+  background: #4338ca;
+}
+
 .holiday-page .holiday-add-button {
   display: inline-flex;
   align-items: center;

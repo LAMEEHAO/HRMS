@@ -92,6 +92,8 @@ builder.Services.AddScoped<IBranchSiteSchemaService, BranchSiteSchemaService>();
 builder.Services.AddSingleton<IRoleDashboardCatalog, RoleDashboardCatalog>();
 builder.Services.AddSingleton<IRoleDashboardResolver, RoleDashboardResolver>();
 
+builder.Services.AddScoped<ILeaveBalanceService, LeaveBalanceService>();
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())

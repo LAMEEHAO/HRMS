@@ -214,5 +214,10 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.SiteManager).WithMany().HasForeignKey(x => x.SiteManagerId).OnDelete(DeleteBehavior.Restrict);
         });
+    
+        builder.Entity<LeaveApplication>()
+            .Property(e => e.SubmittedAt)
+            .HasDefaultValueSql("GETDATE()");
+
     }
 }
