@@ -26,7 +26,6 @@ public sealed class RoleModel(
     public long? EmployeeId { get; private set; }
     public int ModuleCount { get; private set; }
     public int PageCount { get; private set; }
-    public DashboardNavItem? FirstPage { get; private set; }
     public IReadOnlyList<DashboardShortcut> FeaturedShortcuts { get; private set; } = [];
     public IReadOnlyList<DashboardModuleSummary> ModuleSummaries { get; private set; } = [];
 
@@ -56,7 +55,6 @@ public sealed class RoleModel(
             var firstPage = pages.FirstOrDefault();
             if (firstPage is null) continue;
 
-            FirstPage ??= firstPage;
             summaries.Add(new DashboardModuleSummary(
                 group.Title,
                 group.Title[..1],

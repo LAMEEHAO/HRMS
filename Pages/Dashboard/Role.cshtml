@@ -24,11 +24,11 @@
                     <h2>@Model.Definition.WelcomeTitle</h2>
                     <p>@Model.Definition.Description</p>
                     <div class="welcome-actions">
-                        @if (Model.FirstPage is not null)
+                        @if (Model.FeaturedShortcuts.Count > 0)
                         {
                             <a class="dashboard-button primary" asp-page="/Dashboard/Module"
-                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.FirstPage.Slug">
-                                Open @Model.FirstPage.Title
+                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.FeaturedShortcuts[0].Slug">
+                                Open @Model.FeaturedShortcuts[0].GroupTitle
                             </a>
                         }
                         <a class="dashboard-button secondary" href="#module-overview">View modules</a>
@@ -40,7 +40,17 @@
                     <h2>@Model.PageCount pages, organised around your role.</h2>
                     <p>Your workspace only shows modules available to @Model.Definition.RoleName, keeping daily work focused and easier to navigate.</p>
                     <div class="welcome-actions">
-                        <a class="dashboard-button primary" href="#module-overview">Explore my modules</a>
+                        @if (Model.FeaturedShortcuts.Count > 1)
+                        {
+                            <a class="dashboard-button primary" asp-page="/Dashboard/Module"
+                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.FeaturedShortcuts[1].Slug">
+                                Open @Model.FeaturedShortcuts[1].GroupTitle
+                            </a>
+                        }
+                        else
+                        {
+                            <a class="dashboard-button primary" href="#module-overview">Explore my modules</a>
+                        }
                         <a class="dashboard-button secondary" href="#access-details">Review access</a>
                     </div>
                 </article>
@@ -50,12 +60,16 @@
                     <h2>Move from setup to people operations with fewer steps.</h2>
                     <p>Use the live shortcuts to jump into an available area. Every destination follows the same database-driven access rules as the sidebar.</p>
                     <div class="welcome-actions">
-                        @if (Model.FeaturedShortcuts.Count > 0)
+                        @if (Model.FeaturedShortcuts.Count > 2)
                         {
                             <a class="dashboard-button primary" asp-page="/Dashboard/Module"
-                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.FeaturedShortcuts[0].Slug">
-                                Open @Model.FeaturedShortcuts[0].GroupTitle
+                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.FeaturedShortcuts[2].Slug">
+                                Open @Model.FeaturedShortcuts[2].GroupTitle
                             </a>
+                        }
+                        else
+                        {
+                            <a class="dashboard-button primary" href="#module-overview">Explore my modules</a>
                         }
                         <a class="dashboard-button secondary" href="#module-overview">View all modules</a>
                     </div>
@@ -89,22 +103,19 @@
     </section>
 
     <section class="metric-grid" aria-label="Workspace summary">
-        <a class="metric-card interactive blue" href="#module-overview">
+        <article class="metric-card hoverable blue">
             <span class="metric-icon">▦</span>
             <div><strong>@Model.ModuleCount</strong><span>Module groups</span></div>
-            <span class="metric-link-icon" aria-hidden="true">↘</span>
-        </a>
-        <a class="metric-card interactive green" href="#module-overview">
+        </article>
+        <article class="metric-card hoverable green">
             <span class="metric-icon">✓</span>
             <div><strong>@Model.PageCount</strong><span>Available pages</span></div>
-            <span class="metric-link-icon" aria-hidden="true">↘</span>
-        </a>
-        <a class="metric-card interactive amber scope-card" href="#access-details">
+        </article>
+        <article class="metric-card hoverable amber scope-card">
             <span class="metric-icon">◎</span>
             <div><strong>@Model.Definition.ScopeLabel</strong><span>Primary data scope</span></div>
-            <span class="metric-link-icon" aria-hidden="true">↘</span>
-        </a>
-        <article class="metric-card cyan">
+        </article>
+        <article class="metric-card hoverable cyan">
             <span class="metric-icon session-pulse">◷</span>
             <div><strong>Active</strong><span>Secure session</span></div>
         </article>

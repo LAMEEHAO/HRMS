@@ -662,7 +662,6 @@
                     dot.classList.toggle("is-current", current);
                     dot.setAttribute("aria-selected", current.toString());
                 });
-                cards.forEach((card, index) => card.classList.toggle("is-highlighted", index === currentIndex));
                 if (status) status.textContent = `Highlight ${currentIndex + 1} of ${slides.length}`;
             };
 
