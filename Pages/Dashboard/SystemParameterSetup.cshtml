@@ -85,21 +85,25 @@
                 @foreach (var parameter in Model.Parameters)
                 {
                     <article class="parameter-row">
-                        <div class="parameter-main">
-                            <span class="parameter-category">@parameter.Category</span>
-                            <div><strong>@parameter.Name</strong><code>@parameter.Code</code></div>
-                            <p>@parameter.Description</p>
-                        </div>
-                        <div class="parameter-value"><small>Current value</small><strong>@(string.IsNullOrWhiteSpace(parameter.Value) ? "Not set" : parameter.DataType == "Company" ? Model.Companies.FirstOrDefault(value => value.Id.ToString() == parameter.Value).Name ?? "Not set" : parameter.Value)</strong><span>@parameter.DataType</span></div>
-                        <div class="parameter-audit"><small>Last updated</small><strong>@parameter.UpdatedDate.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</strong><span>@parameter.UpdatedByName</span></div>
-                        <div class="parameter-actions">
+                        <div class="parameter-card-heading">
+                            <div class="parameter-main">
+                                <span class="parameter-category">@parameter.Category</span>
+                                <div><strong>@parameter.Name</strong><code>@parameter.Code</code></div>
+                                <p>@parameter.Description</p>
+                            </div>
                             <span class="company-status @(parameter.IsActive ? "active" : "inactive")"><i></i>@(parameter.IsActive ? "Active" : "Inactive")</span>
+                        </div>
+                        <div class="parameter-facts">
+                            <div class="parameter-value"><small>Current value</small><strong>@(string.IsNullOrWhiteSpace(parameter.Value) ? "Not set" : parameter.DataType == "Company" ? Model.Companies.FirstOrDefault(value => value.Id.ToString() == parameter.Value).Name ?? "Not set" : parameter.Value)</strong><span>@parameter.DataType</span></div>
+                            <div class="parameter-audit"><small>Last updated</small><strong>@parameter.UpdatedDate.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</strong><span>@parameter.UpdatedByName</span></div>
+                        </div>
+                        <footer class="parameter-actions">
                             <a class="ms-mini-button" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-mode="details" asp-route-id="@parameter.Id">View</a>
                             @if (Model.CanEdit && parameter.Editable)
                             {
                                 <a class="ms-mini-button primary" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@parameter.Id">Edit</a>
                             }
-                        </div>
+                        </footer>
                     </article>
                 }
             </div>
