@@ -18,9 +18,10 @@ public sealed class HrReferenceDataModel(
     IRoleDashboardCatalog catalog,
     IRoleDashboardResolver dashboardResolver,
     INavigationPermissionService navigation,
-    IReferenceDataSchemaService referenceDataSchema) : PageModel
+    IReferenceDataSchemaService referenceDataSchema,
+    ISystemParameterService systemParameters) : PageModel
 {
-    private const int PageSize = 12;
+    private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private string _roleCode = string.Empty;
 
     public RoleDashboardDefinition Definition { get; private set; } = null!;
@@ -39,7 +40,7 @@ public sealed class HrReferenceDataModel(
     public int InactiveReferenceValues { get; private set; }
     public int ReferenceTypeCount { get; private set; }
     public int FilteredCount { get; private set; }
-    public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)PageSize));
+    public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)_pageSize));
 
     [BindProperty(SupportsGet = true)]
     public string? Search { get; set; }
@@ -72,6 +73,7 @@ public sealed class HrReferenceDataModel(
         if (accessResult is not null) return accessResult;
 
         await referenceDataSchema.EnsureReadyAsync(cancellationToken);
+        await LoadRuntimeParametersAsync(cancellationToken);
         await LoadPageDataAsync(cancellationToken);
 
         SelectedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
@@ -109,6 +111,7 @@ public sealed class HrReferenceDataModel(
         if (Input.Id.HasValue ? !CanEdit : !CanCreate) return Forbid();
 
         await referenceDataSchema.EnsureReadyAsync(cancellationToken);
+        await LoadRuntimeParametersAsync(cancellationToken);
         NormalizeInput();
 
         ReferenceValue? referenceValue = null;
@@ -312,10 +315,13 @@ public sealed class HrReferenceDataModel(
             .OrderBy(value => value.ReferenceType.Name)
             .ThenBy(value => value.SortOrder)
             .ThenBy(value => value.ValueName)
-            .Skip((PageNumber - 1) * PageSize)
-            .Take(PageSize)
+            .Skip((PageNumber - 1) * _pageSize)
+            .Take(_pageSize)
             .ToListAsync(cancellationToken);
     }
+
+    private async Task LoadRuntimeParametersAsync(CancellationToken cancellationToken) =>
+        _pageSize = (await systemParameters.GetRuntimeValuesAsync(cancellationToken)).DefaultPageSize;
 
     private Task<ReferenceValue?> FindReferenceValueAsync(long? id, CancellationToken cancellationToken)
     {

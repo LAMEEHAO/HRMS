@@ -17,9 +17,11 @@ public sealed class CompanyModel(
     IRoleDashboardResolver dashboardResolver,
     INavigationPermissionService navigation,
     ICompanySchemaService companySchema,
+    ISystemParameterService systemParameters,
     IWebHostEnvironment environment) : PageModel
 {
-    private const int PageSize = 10;
+    private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
+    private SystemParameterRuntimeValues _runtimeParameters = SystemParameterRuntimeValues.Defaults;
     private const long MaximumLogoBytes = 2 * 1024 * 1024;
     private static readonly HashSet<string> AllowedLogoExtensions =
         new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".webp" };
@@ -38,7 +40,7 @@ public sealed class CompanyModel(
     public int ActiveCompanies { get; private set; }
     public int InactiveCompanies { get; private set; }
     public int FilteredCount { get; private set; }
-    public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)PageSize));
+    public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)_pageSize));
 
     [BindProperty(SupportsGet = true)]
     public string? Search { get; set; }
@@ -74,13 +76,14 @@ public sealed class CompanyModel(
         if (accessResult is not null) return accessResult;
 
         await companySchema.EnsureReadyAsync(cancellationToken);
+        await LoadRuntimeParametersAsync(cancellationToken);
         await LoadListAsync(cancellationToken);
 
         SelectedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
         if (SelectedMode == "add")
         {
             if (!CanCreate) return Forbid();
-            Input = new CompanyInput { IsActive = true, Country = "Malaysia" };
+            Input = new CompanyInput { IsActive = true, Country = _runtimeParameters.DefaultCountry };
         }
         else if (SelectedMode is "edit" or "details")
         {
@@ -104,6 +107,7 @@ public sealed class CompanyModel(
         if (Input.Id.HasValue ? !CanEdit : !CanCreate) return Forbid();
 
         await companySchema.EnsureReadyAsync(cancellationToken);
+        await LoadRuntimeParametersAsync(cancellationToken);
         NormalizeInput();
         ValidateLogo();
 
@@ -143,7 +147,7 @@ public sealed class CompanyModel(
                 Id = nextId,
                 CreatedAt = now,
                 CreatedBy = userId,
-                DefaultCurrencyCode = "MYR",
+                DefaultCurrencyCode = _runtimeParameters.DefaultCurrency,
                 Timezone = "Asia/Kuala_Lumpur"
             };
             db.Companies.Add(company);
@@ -322,9 +326,15 @@ public sealed class CompanyModel(
         Companies = await query
             .OrderBy(company => company.CompanyName)
             .ThenBy(company => company.CreatedAt)
-            .Skip((PageNumber - 1) * PageSize)
-            .Take(PageSize)
+            .Skip((PageNumber - 1) * _pageSize)
+            .Take(_pageSize)
             .ToListAsync(cancellationToken);
+    }
+
+    private async Task LoadRuntimeParametersAsync(CancellationToken cancellationToken)
+    {
+        _runtimeParameters = await systemParameters.GetRuntimeValuesAsync(cancellationToken);
+        _pageSize = _runtimeParameters.DefaultPageSize;
     }
 
     private Task<Company?> FindCompanyAsync(long? id, CancellationToken cancellationToken) =>

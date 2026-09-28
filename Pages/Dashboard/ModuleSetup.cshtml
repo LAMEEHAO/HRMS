@@ -1,6 +1,7 @@
 @page "/Dashboard/{roleDashboard}/module/module-setup"
 @using HrmsLogin.Services
 @model HrmsLogin.Pages.Dashboard.ModuleSetupModel
+@inject ISystemParameterService SystemParameters
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = "Module Setup";
@@ -12,6 +13,7 @@
     var canEdit = Model.CanEdit;
     var canDelete = Model.CanDelete;
     var selected = Model.Selected;
+    var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted);
 }
 
 @functions {
@@ -361,8 +363,8 @@
                     }
                     <div><dt>Used by roles</dt><dd>@selected.UsedByRoleCount role@(selected.UsedByRoleCount == 1 ? "" : "s") (view)</dd></div>
                     <div class="span-two"><dt>Description</dt><dd>@(selected.Description ?? "—")</dd></div>
-                    <div><dt>Created</dt><dd>@selected.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</dd></div>
-                    <div><dt>Updated</dt><dd>@(selected.UpdatedAt?.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") ?? "Not updated")</dd></div>
+                    <div><dt>Created</dt><dd>@runtimeParameters.FormatDateTime(selected.CreatedAt)</dd></div>
+                    <div><dt>Updated</dt><dd>@(selected.UpdatedAt.HasValue ? runtimeParameters.FormatDateTime(selected.UpdatedAt.Value) : "Not updated")</dd></div>
                 </dl>
 
                 <div class="ms-detail-actions">

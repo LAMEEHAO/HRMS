@@ -161,7 +161,10 @@
                     : "";
             }
 
-            if (themeStatus) themeStatus.textContent = "Theme applied across HQ HRMS.";
+            if (themeStatus) {
+                const systemName = document.documentElement.dataset.systemName || "HQ HRMS";
+                themeStatus.textContent = `Theme applied across ${systemName}.`;
+            }
             window.setTimeout(() => themeMenu?.removeAttribute("open"), 700);
         } catch {
             if (themeStatus) {

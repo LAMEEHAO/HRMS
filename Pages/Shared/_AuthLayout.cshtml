@@ -1,15 +1,18 @@
 @using HrmsLogin.Services
 @inject ISystemThemeService ThemeService
+@inject ISystemParameterService SystemParameters
 @{
     var themeState = await ThemeService.GetThemeStateAsync(Context.RequestAborted);
+    var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(Context.RequestAborted);
+    var systemName = runtimeParameters.SystemName;
 }
 <!DOCTYPE html>
-<html lang="en" data-theme="@themeState.Theme" style="--custom-accent: @themeState.CustomColor; --custom-accent-rgb: @themeState.CustomColorRgb">
+<html lang="en" data-theme="@themeState.Theme" data-system-name="@systemName" style="--custom-accent: @themeState.CustomColor; --custom-accent-rgb: @themeState.CustomColorRgb">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>@ViewData["Title"] - HQ HRMS</title>
-    <meta name="description" content="Secure HQ HRMS account access" />
+    <title>@ViewData["Title"] - @systemName</title>
+    <meta name="description" content="Secure @systemName account access" />
     <link rel="stylesheet" href="~/css/auth.css" asp-append-version="true" />
 </head>
 <body>

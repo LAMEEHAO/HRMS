@@ -1,5 +1,6 @@
 @page "/Dashboard/{roleDashboard}/module/position"
 @model HrmsLogin.Pages.Dashboard.PositionModel
+@inject HrmsLogin.Services.ISystemParameterService SystemParameters
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = "Position";
@@ -7,6 +8,7 @@
     ViewData["CurrentModule"] = "position";
     var roleDashboard = Model.Definition.Slug;
     var editorOpen = Model.SelectedMode is "add" or "edit" or "details";
+    var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted);
 }
 
 <div class="dashboard-enter company-page setup-page hr-setup-page">
@@ -234,8 +236,8 @@
                     <div><dt>Employment Category</dt><dd>@(position.EmploymentCategory?.ValueName ?? "Not assigned")</dd></div>
                     <div><dt>Headcount</dt><dd>@occupied occupied · minimum @position.MinimumHeadcount · maximum @(position.MaximumHeadcount?.ToString() ?? "—")</dd></div>
                     <div><dt>Job Description</dt><dd class="position-description">@(position.JobDescription ?? "—")</dd></div>
-                    <div><dt>Created Date</dt><dd>@position.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</dd></div>
-                    <div><dt>Updated Date</dt><dd>@(position.UpdatedAt?.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") ?? "Not updated")</dd></div>
+                    <div><dt>Created Date</dt><dd>@runtimeParameters.FormatDateTime(position.CreatedAt)</dd></div>
+                    <div><dt>Updated Date</dt><dd>@(position.UpdatedAt.HasValue ? runtimeParameters.FormatDateTime(position.UpdatedAt.Value) : "Not updated")</dd></div>
                 </dl>
                 <footer>
                     <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Position" asp-route-roleDashboard="@roleDashboard">Close</a>

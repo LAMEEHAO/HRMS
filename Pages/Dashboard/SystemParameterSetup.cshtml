@@ -1,5 +1,6 @@
 @page "/Dashboard/{roleDashboard}/module/system-parameter-setup"
 @model HrmsLogin.Pages.Dashboard.SystemParameterSetupModel
+@inject HrmsLogin.Services.ISystemParameterService SystemParameters
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = "System Parameter Setup";
@@ -7,6 +8,7 @@
     ViewData["CurrentModule"] = "system-parameter-setup";
     var roleDashboard = Model.Definition.Slug;
     var editorOpen = Model.SelectedMode is "edit" or "details";
+    var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted);
 }
 
 <div class="dashboard-enter company-page setup-page it-setup-page parameter-page">
@@ -29,7 +31,7 @@
     @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
     { <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div> }
 
-    <details class="setup-guidance">
+    <details class="company-support-note setup-guidance" open>
         <summary>
             <span class="setup-guidance-icon" aria-hidden="true">i</span>
             <span class="setup-guidance-heading">
@@ -95,7 +97,7 @@
                         </div>
                         <div class="parameter-facts">
                             <div class="parameter-value"><small>Current value</small><strong>@(string.IsNullOrWhiteSpace(parameter.Value) ? "Not set" : parameter.DataType == "Company" ? Model.Companies.FirstOrDefault(value => value.Id.ToString() == parameter.Value).Name ?? "Not set" : parameter.Value)</strong><span>@parameter.DataType</span></div>
-                            <div class="parameter-audit"><small>Last updated</small><strong>@parameter.UpdatedDate.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</strong><span>@parameter.UpdatedByName</span></div>
+                            <div class="parameter-audit"><small>Last updated</small><strong>@runtimeParameters.FormatDateTime(parameter.UpdatedDate)</strong><span>@parameter.UpdatedByName</span></div>
                         </div>
                         <footer class="parameter-actions">
                             <a class="ms-mini-button" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-mode="details" asp-route-id="@parameter.Id">View</a>
@@ -150,7 +152,7 @@
                 {
                     <div class="parameter-detail-body">
                         <div class="parameter-detail-value"><small>Current value</small><strong>@(string.IsNullOrWhiteSpace(parameter.Value) ? "Not set" : parameter.Value)</strong></div>
-                        <dl><div><dt>Category</dt><dd>@parameter.Category</dd></div><div><dt>Data type</dt><dd>@parameter.DataType</dd></div><div><dt>Editable</dt><dd>@(parameter.Editable ? "Yes" : "No")</dd></div><div><dt>Status</dt><dd>@(parameter.IsActive ? "Active" : "Inactive")</dd></div><div><dt>Updated by</dt><dd>@parameter.UpdatedByName</dd></div><div><dt>Updated date</dt><dd>@parameter.UpdatedDate.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</dd></div></dl>
+                        <dl><div><dt>Category</dt><dd>@parameter.Category</dd></div><div><dt>Data type</dt><dd>@parameter.DataType</dd></div><div><dt>Editable</dt><dd>@(parameter.Editable ? "Yes" : "No")</dd></div><div><dt>Status</dt><dd>@(parameter.IsActive ? "Active" : "Inactive")</dd></div><div><dt>Updated by</dt><dd>@parameter.UpdatedByName</dd></div><div><dt>Updated date</dt><dd>@runtimeParameters.FormatDateTime(parameter.UpdatedDate)</dd></div></dl>
                         <p>@parameter.Description</p>
                         @if (Model.CanEdit && parameter.Editable)
                         {

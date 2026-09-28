@@ -16,9 +16,11 @@ public sealed class BranchSiteModel(
     IRoleDashboardCatalog catalog,
     IRoleDashboardResolver dashboardResolver,
     INavigationPermissionService navigation,
-    IBranchSiteSchemaService branchSiteSchema) : PageModel
+    IBranchSiteSchemaService branchSiteSchema,
+    ISystemParameterService systemParameters) : PageModel
 {
-    private const int PageSize = 10;
+    private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
+    private SystemParameterRuntimeValues _runtimeParameters = SystemParameterRuntimeValues.Defaults;
     private string _roleCode = string.Empty;
     private long? _ownBranchId;
 
@@ -38,7 +40,7 @@ public sealed class BranchSiteModel(
     public int ActiveSites { get; private set; }
     public int InactiveSites { get; private set; }
     public int FilteredCount { get; private set; }
-    public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)PageSize));
+    public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)_pageSize));
 
     [BindProperty(SupportsGet = true)]
     public string? Search { get; set; }
@@ -71,6 +73,7 @@ public sealed class BranchSiteModel(
         if (accessResult is not null) return accessResult;
 
         await branchSiteSchema.EnsureReadyAsync(cancellationToken);
+        await LoadRuntimeParametersAsync(cancellationToken);
         await LoadReferenceDataAsync(cancellationToken);
         await LoadListAsync(cancellationToken);
 
@@ -78,12 +81,16 @@ public sealed class BranchSiteModel(
         if (SelectedMode == "add")
         {
             if (!CanCreate) return Forbid();
+            var defaultCompanyId = CompanyFilter
+                ?? Companies.FirstOrDefault(company => company.Id == _runtimeParameters.DefaultCompanyId && company.IsActive)?.Id
+                ?? Companies.FirstOrDefault(company => company.IsActive)?.Id
+                ?? 0;
             Input = new BranchSiteInput
             {
                 IsActive = true,
-                Country = "Malaysia",
+                Country = _runtimeParameters.DefaultCountry,
                 EffectiveDate = DateOnly.FromDateTime(DateTime.Today),
-                CompanyId = CompanyFilter ?? Companies.FirstOrDefault(company => company.IsActive)?.Id ?? 0
+                CompanyId = defaultCompanyId
             };
         }
         else if (SelectedMode is "edit" or "details")
@@ -108,6 +115,7 @@ public sealed class BranchSiteModel(
         if (Input.Id.HasValue ? !CanEdit : !CanCreate) return Forbid();
 
         await branchSiteSchema.EnsureReadyAsync(cancellationToken);
+        await LoadRuntimeParametersAsync(cancellationToken);
         NormalizeInput();
         await ValidateBusinessRulesAsync(cancellationToken);
 
@@ -344,9 +352,15 @@ public sealed class BranchSiteModel(
         Sites = await query
             .OrderBy(site => site.Company.CompanyName)
             .ThenBy(site => site.SiteName)
-            .Skip((PageNumber - 1) * PageSize)
-            .Take(PageSize)
+            .Skip((PageNumber - 1) * _pageSize)
+            .Take(_pageSize)
             .ToListAsync(cancellationToken);
+    }
+
+    private async Task LoadRuntimeParametersAsync(CancellationToken cancellationToken)
+    {
+        _runtimeParameters = await systemParameters.GetRuntimeValuesAsync(cancellationToken);
+        _pageSize = _runtimeParameters.DefaultPageSize;
     }
 
     private Task<BranchSite?> FindSiteAsync(long? id, CancellationToken cancellationToken)

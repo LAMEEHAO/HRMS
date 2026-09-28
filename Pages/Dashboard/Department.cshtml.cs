@@ -16,9 +16,11 @@ public sealed class DepartmentModel(
     IRoleDashboardCatalog catalog,
     IRoleDashboardResolver dashboardResolver,
     INavigationPermissionService navigation,
-    IDepartmentSchemaService departmentSchema) : PageModel
+    IDepartmentSchemaService departmentSchema,
+    ISystemParameterService systemParameters) : PageModel
 {
-    private const int PageSize = 10;
+    private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
+    private SystemParameterRuntimeValues _runtimeParameters = SystemParameterRuntimeValues.Defaults;
     private string _roleCode = string.Empty;
     private long? _ownDepartmentId;
 
@@ -40,7 +42,7 @@ public sealed class DepartmentModel(
     public int ActiveDepartments { get; private set; }
     public int InactiveDepartments { get; private set; }
     public int FilteredCount { get; private set; }
-    public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)PageSize));
+    public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)_pageSize));
 
     [BindProperty(SupportsGet = true)]
     public string? Search { get; set; }
@@ -76,6 +78,7 @@ public sealed class DepartmentModel(
         if (accessResult is not null) return accessResult;
 
         await departmentSchema.EnsureReadyAsync(cancellationToken);
+        await LoadRuntimeParametersAsync(cancellationToken);
         await LoadReferenceDataAsync(cancellationToken);
         await LoadListAsync(cancellationToken);
 
@@ -83,7 +86,10 @@ public sealed class DepartmentModel(
         if (SelectedMode == "add")
         {
             if (!CanCreate) return Forbid();
-            var companyId = CompanyFilter ?? Companies.FirstOrDefault(company => company.IsActive)?.Id ?? 0;
+            var companyId = CompanyFilter
+                ?? Companies.FirstOrDefault(company => company.Id == _runtimeParameters.DefaultCompanyId && company.IsActive)?.Id
+                ?? Companies.FirstOrDefault(company => company.IsActive)?.Id
+                ?? 0;
             Input = new DepartmentInput
             {
                 IsActive = true,
@@ -116,6 +122,7 @@ public sealed class DepartmentModel(
         if (Input.Id.HasValue ? !CanEdit : !CanCreate) return Forbid();
 
         await departmentSchema.EnsureReadyAsync(cancellationToken);
+        await LoadRuntimeParametersAsync(cancellationToken);
         NormalizeInput();
         await ValidateBusinessRulesAsync(cancellationToken);
 
@@ -365,9 +372,15 @@ public sealed class DepartmentModel(
             .OrderBy(department => department.Company.CompanyName)
             .ThenBy(department => department.Branch!.SiteName)
             .ThenBy(department => department.DepartmentName)
-            .Skip((PageNumber - 1) * PageSize)
-            .Take(PageSize)
+            .Skip((PageNumber - 1) * _pageSize)
+            .Take(_pageSize)
             .ToListAsync(cancellationToken);
+    }
+
+    private async Task LoadRuntimeParametersAsync(CancellationToken cancellationToken)
+    {
+        _runtimeParameters = await systemParameters.GetRuntimeValuesAsync(cancellationToken);
+        _pageSize = _runtimeParameters.DefaultPageSize;
     }
 
     private Task<Department?> FindDepartmentAsync(long? id, CancellationToken cancellationToken)

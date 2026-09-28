@@ -31,11 +31,34 @@ public sealed record SystemParameterView(
     string UpdatedByName,
     byte[] RowVersion);
 
+public sealed record SystemParameterRuntimeValues(
+    string SystemName,
+    string EmployeeIdPrefix,
+    long? DefaultCompanyId,
+    string DefaultCountry,
+    string DefaultCurrency,
+    string DateFormat,
+    int DefaultPageSize,
+    int SessionTimeoutMinutes,
+    int DefaultLeaveYear)
+{
+    public static SystemParameterRuntimeValues Defaults { get; } = new(
+        "HQ HRMS", "EMP", null, "Malaysia", "MYR", "dd MMM yyyy", 20, 480, DateTime.UtcNow.Year);
+
+    public string FormatDate(DateOnly value) => value.ToString(DateFormat, CultureInfo.InvariantCulture);
+    public string FormatDate(DateTime value) => value.ToString(DateFormat, CultureInfo.InvariantCulture);
+    public string FormatDate(DateTimeOffset value) => value.ToLocalTime().ToString(DateFormat, CultureInfo.InvariantCulture);
+    public string FormatDateTime(DateTimeOffset value) =>
+        value.ToLocalTime().ToString($"{DateFormat}, h:mm tt", CultureInfo.InvariantCulture);
+    public string FormatTime(DateTimeOffset value) => value.ToLocalTime().ToString("h:mm tt", CultureInfo.InvariantCulture);
+}
+
 public interface ISystemParameterService
 {
     IReadOnlyList<string> Categories { get; }
     IReadOnlySet<string> HrCategories { get; }
     Task EnsureReadyAsync(CancellationToken cancellationToken = default);
+    Task<SystemParameterRuntimeValues> GetRuntimeValuesAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<SystemParameterView>> GetSafeParametersAsync(CancellationToken cancellationToken = default);
     Task<SystemSetting?> FindSafeSettingAsync(long id, CancellationToken cancellationToken = default);
     SystemParameterView? ToView(SystemSetting setting, IReadOnlyDictionary<long, string>? userNames = null);
@@ -54,6 +77,7 @@ public sealed class SystemParameterService(HrmsDbContext db) : ISystemParameterS
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static bool _isReady;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private SystemParameterRuntimeValues? _runtimeValues;
 
     private static readonly SystemParameterDefinition[] Definitions =
     [
@@ -145,6 +169,43 @@ public sealed class SystemParameterService(HrmsDbContext db) : ISystemParameterS
             .OrderBy(value => Array.IndexOf(Categories.ToArray(), value.Category))
             .ThenBy(value => value.Name)
             .ToArray();
+    }
+
+    public async Task<SystemParameterRuntimeValues> GetRuntimeValuesAsync(CancellationToken cancellationToken = default)
+    {
+        if (_runtimeValues is not null) return _runtimeValues;
+
+        await EnsureReadyAsync(cancellationToken);
+        var active = (await GetSafeParametersAsync(cancellationToken))
+            .Where(value => value.IsActive)
+            .ToDictionary(value => value.Code, value => value.Value, StringComparer.OrdinalIgnoreCase);
+
+        static string Read(
+            IReadOnlyDictionary<string, string> values,
+            string code,
+            string fallback) =>
+            values.TryGetValue(code, out var value) && !string.IsNullOrWhiteSpace(value) ? value.Trim() : fallback;
+
+        var defaults = SystemParameterRuntimeValues.Defaults;
+        var companyValue = Read(active, "DEFAULT_COMPANY", string.Empty);
+        var pageSizeValue = Read(active, "DEFAULT_PAGE_SIZE", defaults.DefaultPageSize.ToString(CultureInfo.InvariantCulture));
+        var timeoutValue = Read(active, "SESSION_TIMEOUT", defaults.SessionTimeoutMinutes.ToString(CultureInfo.InvariantCulture));
+        var leaveYearValue = Read(active, "DEFAULT_LEAVE_YEAR", defaults.DefaultLeaveYear.ToString(CultureInfo.InvariantCulture));
+
+        _runtimeValues = new SystemParameterRuntimeValues(
+            Read(active, "SYSTEM_NAME", defaults.SystemName),
+            Read(active, "EMPLOYEE_ID_PREFIX", defaults.EmployeeIdPrefix).ToUpperInvariant(),
+            long.TryParse(companyValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var companyId) ? companyId : null,
+            Read(active, "DEFAULT_COUNTRY", defaults.DefaultCountry),
+            Read(active, "DEFAULT_CURRENCY", defaults.DefaultCurrency).ToUpperInvariant(),
+            Read(active, "DATE_FORMAT", defaults.DateFormat),
+            int.TryParse(pageSizeValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var pageSize)
+                ? Math.Clamp(pageSize, 10, 200) : defaults.DefaultPageSize,
+            int.TryParse(timeoutValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var timeout)
+                ? Math.Clamp(timeout, 5, 1440) : defaults.SessionTimeoutMinutes,
+            int.TryParse(leaveYearValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var leaveYear)
+                ? Math.Clamp(leaveYear, 2000, 2100) : defaults.DefaultLeaveYear);
+        return _runtimeValues;
     }
 
     public Task<SystemSetting?> FindSafeSettingAsync(long id, CancellationToken cancellationToken = default) =>

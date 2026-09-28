@@ -1,20 +1,22 @@
 @page
 @model LoginModel
+@inject HrmsLogin.Services.ISystemParameterService SystemParameters
 @{
     ViewData["Title"] = "Sign in";
+    var systemName = (await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted)).SystemName;
 }
 
 <main class="auth-page">
     <section class="auth-card" aria-labelledby="login-title">
-        <aside class="brand-panel" aria-label="HQ HRMS introduction">
-            <a class="brand" href="/" aria-label="HQ HRMS home">
+        <aside class="brand-panel" aria-label="@systemName introduction">
+            <a class="brand" href="/" aria-label="@systemName home">
                 <span class="brand-mark" aria-hidden="true">
                     <svg viewBox="0 0 42 42" role="img">
                         <path d="M21 4.5 25.4 8l5.6-.3 1.8 5.3 4.7 3-.9 5.5 2.5 5-4 3.9-.5 5.6-5.5.9-3.4 4.4-5.2-2-5.2 2-3.4-4.4-5.5-.9-.5-5.6-4-3.9 2.5-5-.9-5.5 4.7-3L11 7.7l5.6.3L21 4.5Z" fill="currentColor"/>
                         <circle cx="21" cy="22" r="7" fill="var(--brand-mark-accent)"/>
                     </svg>
                 </span>
-                <span>HQ HRMS</span>
+                <span>@systemName</span>
             </a>
 
             <div class="rocket-art" aria-hidden="true">
@@ -43,7 +45,7 @@
                 </svg>
             </div>
 
-            <div class="brand-carousel" data-brand-carousel aria-roledescription="carousel" aria-label="HQ HRMS highlights">
+            <div class="brand-carousel" data-brand-carousel aria-roledescription="carousel" aria-label="@systemName highlights">
                 <div class="carousel-slides">
                     <section class="brand-slide is-current" data-carousel-slide aria-hidden="false">
                         <div class="brand-copy">

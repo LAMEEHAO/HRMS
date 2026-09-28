@@ -1,5 +1,6 @@
 @page "/Dashboard/{roleDashboard}/module/job-grade"
 @model HrmsLogin.Pages.Dashboard.JobGradeModel
+@inject HrmsLogin.Services.ISystemParameterService SystemParameters
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = "Job Grade";
@@ -7,6 +8,7 @@
     ViewData["CurrentModule"] = "job-grade";
     var roleDashboard = Model.Definition.Slug;
     var editorOpen = Model.SelectedMode is "add" or "edit" or "details";
+    var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted);
 }
 
 <div class="dashboard-enter company-page setup-page hr-setup-page">
@@ -202,8 +204,8 @@
                     <div><dt>Assigned Positions</dt><dd>@positionCount</dd></div>
                     <div><dt>Available Companies</dt><dd>@grade.CompanyAssignments.Count(value => value.DeletedAt == null && value.IsActive)</dd></div>
                     <div class="details-span-two"><dt>Description</dt><dd class="position-description">@(grade.Description ?? "—")</dd></div>
-                    <div><dt>Created Date</dt><dd>@grade.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</dd></div>
-                    <div><dt>Updated Date</dt><dd>@(grade.UpdatedAt?.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") ?? "Not updated")</dd></div>
+                    <div><dt>Created Date</dt><dd>@runtimeParameters.FormatDateTime(grade.CreatedAt)</dd></div>
+                    <div><dt>Updated Date</dt><dd>@(grade.UpdatedAt.HasValue ? runtimeParameters.FormatDateTime(grade.UpdatedAt.Value) : "Not updated")</dd></div>
                 </dl>
                 <footer>
                     <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/JobGrade" asp-route-roleDashboard="@roleDashboard">Close</a>

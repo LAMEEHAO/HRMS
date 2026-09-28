@@ -1,5 +1,6 @@
 @page "/Dashboard/{roleDashboard}/module/hr-reference-data"
 @model HrmsLogin.Pages.Dashboard.HrReferenceDataModel
+@inject HrmsLogin.Services.ISystemParameterService SystemParameters
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = "HR Reference Data";
@@ -10,6 +11,7 @@
     var selectedIsSystem = Model.SelectedReferenceValue?.IsSystem == true;
     var selectedFilterType = Model.ReferenceTypes.FirstOrDefault(value => value.Id == Model.ReferenceTypeFilter);
     var selectedInputType = Model.ReferenceTypes.FirstOrDefault(value => value.Id == Model.Input.ReferenceTypeId);
+    var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted);
 }
 
 <div class="dashboard-enter company-page setup-page hr-setup-page">
@@ -289,8 +291,8 @@
                     <div><dt>Record Source</dt><dd>@(value.IsSystem ? "System" : "Custom")</dd></div>
                     <div><dt>Scope</dt><dd>@(value.CompanyId.HasValue ? "Company" : "Global")</dd></div>
                     <div class="details-span-two"><dt>Description</dt><dd class="position-description">@(value.Description ?? "—")</dd></div>
-                    <div><dt>Created Date</dt><dd>@value.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</dd></div>
-                    <div><dt>Updated Date</dt><dd>@(value.UpdatedAt?.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") ?? "Not updated")</dd></div>
+                    <div><dt>Created Date</dt><dd>@runtimeParameters.FormatDateTime(value.CreatedAt)</dd></div>
+                    <div><dt>Updated Date</dt><dd>@(value.UpdatedAt.HasValue ? runtimeParameters.FormatDateTime(value.UpdatedAt.Value) : "Not updated")</dd></div>
                 </dl>
                 <footer>
                     <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard">Close</a>

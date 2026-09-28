@@ -3,6 +3,7 @@
 @inject IRoleDashboardCatalog DashboardCatalog
 @inject INavigationPermissionService Navigation
 @inject ISystemThemeService ThemeService
+@inject ISystemParameterService SystemParameters
 @{
     var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
     var definition = await Navigation.GetDefinitionAsync(User, Context.RequestAborted)
@@ -16,26 +17,33 @@
     var initials = string.Concat(initialParts.Take(2).Select(x => char.ToUpperInvariant(x[0])));
     if (string.IsNullOrWhiteSpace(initials)) initials = "HQ";
     var themeState = await ThemeService.GetThemeStateAsync(Context.RequestAborted);
+    var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(Context.RequestAborted);
+    var systemName = runtimeParameters.SystemName;
     var currentTheme = themeState.Theme;
     var isSystemDeveloper = string.Equals(roleCode, "SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase);
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
 }
 <!DOCTYPE html>
-<html lang="en" data-theme="@currentTheme" style="--custom-accent: @themeState.CustomColor; --custom-accent-rgb: @themeState.CustomColorRgb">
+<html lang="en" data-theme="@currentTheme" data-system-name="@systemName" data-employee-id-prefix="@runtimeParameters.EmployeeIdPrefix"
+      data-default-company-id="@runtimeParameters.DefaultCompanyId" data-default-country="@runtimeParameters.DefaultCountry"
+      data-default-currency="@runtimeParameters.DefaultCurrency" data-date-format="@runtimeParameters.DateFormat"
+      data-default-page-size="@runtimeParameters.DefaultPageSize" data-session-timeout-minutes="@runtimeParameters.SessionTimeoutMinutes"
+      data-default-leave-year="@runtimeParameters.DefaultLeaveYear"
+      style="--custom-accent: @themeState.CustomColor; --custom-accent-rgb: @themeState.CustomColorRgb">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>@ViewData["Title"] - HQ HRMS</title>
-    <meta name="description" content="HQ HRMS role-based workspace" />
+    <title>@ViewData["Title"] - @systemName</title>
+    <meta name="description" content="@systemName role-based workspace" />
     <link rel="stylesheet" href="~/css/dashboard.css" asp-append-version="true" />
 </head>
 <body class="dashboard-body">
     <div class="dashboard-shell" data-dashboard-shell>
         <aside class="dashboard-sidebar" data-dashboard-sidebar aria-label="HRMS navigation">
             <div class="sidebar-head">
-                <a class="dashboard-brand" asp-page="/Dashboard/Index" aria-label="HQ HRMS dashboard">
+                <a class="dashboard-brand" asp-page="/Dashboard/Index" aria-label="@systemName dashboard">
                     <span class="dashboard-brand-mark" aria-hidden="true">H</span>
-                    <span class="brand-copy">HQ HRMS</span>
+                    <span class="brand-copy">@systemName</span>
                 </a>
                 <button class="sidebar-close" type="button" data-sidebar-close aria-label="Close navigation">×</button>
             </div>
@@ -132,7 +140,7 @@
                                         <button type="submit" name="theme" value="@theme" class="theme-option @(isSelected ? "selected" : "")"
                                                 aria-pressed="@isSelected.ToString().ToLowerInvariant()" data-theme-option>
                                             <span class="theme-preview theme-preview-@theme" aria-hidden="true"><i></i><b></b><em></em></span>
-                                            <span><strong>@themeLabel</strong><small>@(theme == "blue" ? "Original HQ HRMS" : $"{themeLabel} preset")</small></span>
+                                            <span><strong>@themeLabel</strong><small>@(theme == "blue" ? $"Original {systemName}" : $"{themeLabel} preset")</small></span>
                                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 12 3.2 3.2L17.5 8"/></svg>
                                         </button>
                                     }

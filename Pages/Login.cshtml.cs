@@ -13,7 +13,8 @@ namespace HrmsLogin.Pages;
 [AllowAnonymous]
 public sealed class LoginModel(
     Services.IAuthenticationService authenticationService,
-    IRoleDashboardResolver dashboardResolver) : PageModel
+    IRoleDashboardResolver dashboardResolver,
+    ISystemParameterService systemParameters) : PageModel
 {
     [BindProperty, Required(ErrorMessage = "Email address is required."), EmailAddress(ErrorMessage = "Enter a valid email address.")]
     public string Email { get; set; } = string.Empty;
@@ -90,6 +91,8 @@ public sealed class LoginModel(
         }
 
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+        var runtimeParameters = await systemParameters.GetRuntimeValuesAsync(cancellationToken);
+        var issuedUtc = DateTimeOffset.UtcNow;
         await HttpContext.SignInAsync(
             CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(identity),
@@ -97,7 +100,8 @@ public sealed class LoginModel(
             {
                 IsPersistent = false,
                 AllowRefresh = true,
-                IssuedUtc = DateTimeOffset.UtcNow
+                IssuedUtc = issuedUtc,
+                ExpiresUtc = issuedUtc.AddMinutes(runtimeParameters.SessionTimeoutMinutes)
             });
 
         RedirectUrl = !string.IsNullOrWhiteSpace(ReturnUrl) && Url.IsLocalUrl(ReturnUrl)

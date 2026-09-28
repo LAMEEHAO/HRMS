@@ -1,5 +1,6 @@
 @page "/Dashboard/{roleDashboard}/module/company"
 @model HrmsLogin.Pages.Dashboard.CompanyModel
+@inject HrmsLogin.Services.ISystemParameterService SystemParameters
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = "Company";
@@ -7,6 +8,7 @@
     ViewData["CurrentModule"] = "company";
     var roleDashboard = Model.Definition.Slug;
     var editorOpen = Model.SelectedMode is "add" or "edit" or "details";
+    var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted);
 }
 
 <div class="dashboard-enter company-page setup-page hr-setup-page">
@@ -123,7 +125,7 @@
                                 <td><strong class="company-cell-primary">@(company.RegistrationNumber ?? "—")</strong><small>@(company.Email ?? "No email")</small></td>
                                 <td><strong class="company-cell-primary">@(company.State ?? "—")</strong><small>@(company.Country ?? "No country")</small></td>
                                 <td><span class="company-status @(company.IsActive ? "active" : "inactive")"><i></i>@(company.IsActive ? "Active" : "Inactive")</span></td>
-                                <td><strong class="company-cell-primary">@((company.UpdatedAt ?? company.CreatedAt).ToLocalTime().ToString("dd MMM yyyy"))</strong><small>@((company.UpdatedAt ?? company.CreatedAt).ToLocalTime().ToString("h:mm tt"))</small></td>
+                                <td><strong class="company-cell-primary">@runtimeParameters.FormatDate(company.UpdatedAt ?? company.CreatedAt)</strong><small>@runtimeParameters.FormatTime(company.UpdatedAt ?? company.CreatedAt)</small></td>
                                 <td>
                                     <details class="company-row-menu">
                                         <summary aria-label="Actions for @company.CompanyName">•••</summary>
@@ -233,8 +235,8 @@
                     <div><dt>Phone</dt><dd>@(company.Phone ?? "—")</dd></div>
                     <div><dt>Email</dt><dd>@(company.Email ?? "—")</dd></div>
                     <div><dt>Website</dt><dd>@(company.Website ?? "—")</dd></div>
-                    <div><dt>Created Date</dt><dd>@company.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</dd></div>
-                    <div><dt>Updated Date</dt><dd>@(company.UpdatedAt?.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") ?? "Not updated")</dd></div>
+                    <div><dt>Created Date</dt><dd>@runtimeParameters.FormatDateTime(company.CreatedAt)</dd></div>
+                    <div><dt>Updated Date</dt><dd>@(company.UpdatedAt.HasValue ? runtimeParameters.FormatDateTime(company.UpdatedAt.Value) : "Not updated")</dd></div>
                 </dl>
                 <footer>
                     <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard">Close</a>

@@ -18,9 +18,10 @@ public sealed class JobGradeModel(
     IRoleDashboardCatalog catalog,
     IRoleDashboardResolver dashboardResolver,
     INavigationPermissionService navigation,
-    IJobGradeSchemaService jobGradeSchema) : PageModel
+    IJobGradeSchemaService jobGradeSchema,
+    ISystemParameterService systemParameters) : PageModel
 {
-    private const int PageSize = 10;
+    private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private string _roleCode = string.Empty;
 
     public RoleDashboardDefinition Definition { get; private set; } = null!;
@@ -39,7 +40,7 @@ public sealed class JobGradeModel(
     public int ActiveJobGrades { get; private set; }
     public int InactiveJobGrades { get; private set; }
     public int FilteredCount { get; private set; }
-    public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)PageSize));
+    public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)_pageSize));
 
     [BindProperty(SupportsGet = true)]
     public string? Search { get; set; }
@@ -66,6 +67,7 @@ public sealed class JobGradeModel(
         if (accessResult is not null) return accessResult;
 
         await jobGradeSchema.EnsureReadyAsync(cancellationToken);
+        await LoadRuntimeParametersAsync(cancellationToken);
         await LoadListAsync(cancellationToken);
 
         SelectedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
@@ -107,6 +109,7 @@ public sealed class JobGradeModel(
         if (Input.Id.HasValue ? !CanEdit : !CanCreate) return Forbid();
 
         await jobGradeSchema.EnsureReadyAsync(cancellationToken);
+        await LoadRuntimeParametersAsync(cancellationToken);
         NormalizeInput();
         await ValidateBusinessRulesAsync(cancellationToken);
 
@@ -297,8 +300,8 @@ public sealed class JobGradeModel(
         JobGrades = await query
             .OrderBy(value => value.GradeLevel)
             .ThenBy(value => value.GradeCode)
-            .Skip((PageNumber - 1) * PageSize)
-            .Take(PageSize)
+            .Skip((PageNumber - 1) * _pageSize)
+            .Take(_pageSize)
             .ToListAsync(cancellationToken);
 
         var gradeIds = JobGrades.Select(value => value.Id).ToArray();
@@ -307,6 +310,9 @@ public sealed class JobGradeModel(
             .GroupBy(value => value.JobGradeId)
             .ToDictionaryAsync(group => group.Key, group => group.Count(), cancellationToken);
     }
+
+    private async Task LoadRuntimeParametersAsync(CancellationToken cancellationToken) =>
+        _pageSize = (await systemParameters.GetRuntimeValuesAsync(cancellationToken)).DefaultPageSize;
 
     private Task<JobGrade?> FindJobGradeAsync(long? id, CancellationToken cancellationToken)
     {

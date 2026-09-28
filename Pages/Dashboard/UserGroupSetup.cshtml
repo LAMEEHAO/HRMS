@@ -1,6 +1,7 @@
 @page "/Dashboard/{roleDashboard}/module/user-group-setup"
 @using HrmsLogin.Services
 @model HrmsLogin.Pages.Dashboard.UserGroupSetupModel
+@inject ISystemParameterService SystemParameters
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = "User Group Setup";
@@ -12,6 +13,7 @@
     var canEdit = Model.CanEdit;
     var canDelete = Model.CanDelete;
     var selected = Model.Selected;
+    var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted);
     var membersMode = Model.SelectedMode == "members" && selected is not null;
     // The right-hand column always renders something (editor, details, or the
     // "select a group" placeholder), so keep two columns except in members mode,
@@ -500,8 +502,8 @@
                     <div><dt>Modules granted</dt><dd>@selected.ModuleCount viewable</dd></div>
                     <div><dt>Permission rows</dt><dd>@selected.PermissionRowCount</dd></div>
                     <div class="span-two"><dt>Description</dt><dd>@(selected.Description ?? "—")</dd></div>
-                    <div><dt>Created</dt><dd>@selected.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</dd></div>
-                    <div><dt>Updated</dt><dd>@(selected.UpdatedAt?.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") ?? "Not updated")</dd></div>
+                    <div><dt>Created</dt><dd>@runtimeParameters.FormatDateTime(selected.CreatedAt)</dd></div>
+                    <div><dt>Updated</dt><dd>@(selected.UpdatedAt.HasValue ? runtimeParameters.FormatDateTime(selected.UpdatedAt.Value) : "Not updated")</dd></div>
                 </dl>
 
                 @if (selected.SampleMembers.Count > 0)

@@ -1,5 +1,6 @@
 @page "/Dashboard/{roleDashboard}/module/branch-site"
 @model HrmsLogin.Pages.Dashboard.BranchSiteModel
+@inject HrmsLogin.Services.ISystemParameterService SystemParameters
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = "Branch / Site";
@@ -7,6 +8,7 @@
     ViewData["CurrentModule"] = "branch-site";
     var roleDashboard = Model.Definition.Slug;
     var editorOpen = Model.SelectedMode is "add" or "edit" or "details";
+    var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted);
 }
 
 <div class="dashboard-enter company-page setup-page hr-setup-page">
@@ -224,9 +226,9 @@
                     <div><dt>Country</dt><dd>@(site.Country ?? "—")</dd></div>
                     <div><dt>Phone</dt><dd>@(site.Phone ?? "—")</dd></div>
                     <div><dt>Email</dt><dd>@(site.Email ?? "—")</dd></div>
-                    <div><dt>Effective Date</dt><dd>@(site.EffectiveDate?.ToString("dd MMM yyyy") ?? "—")</dd></div>
-                    <div><dt>Created Date</dt><dd>@site.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</dd></div>
-                    <div><dt>Updated Date</dt><dd>@(site.UpdatedAt?.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") ?? "Not updated")</dd></div>
+                    <div><dt>Effective Date</dt><dd>@(site.EffectiveDate.HasValue ? runtimeParameters.FormatDate(site.EffectiveDate.Value) : "—")</dd></div>
+                    <div><dt>Created Date</dt><dd>@runtimeParameters.FormatDateTime(site.CreatedAt)</dd></div>
+                    <div><dt>Updated Date</dt><dd>@(site.UpdatedAt.HasValue ? runtimeParameters.FormatDateTime(site.UpdatedAt.Value) : "Not updated")</dd></div>
                 </dl>
                 <footer>
                     <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard">Close</a>

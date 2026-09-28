@@ -16,9 +16,11 @@ public sealed class PositionModel(
     IRoleDashboardCatalog catalog,
     IRoleDashboardResolver dashboardResolver,
     INavigationPermissionService navigation,
-    IPositionSchemaService positionSchema) : PageModel
+    IPositionSchemaService positionSchema,
+    ISystemParameterService systemParameters) : PageModel
 {
-    private const int PageSize = 10;
+    private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
+    private SystemParameterRuntimeValues _runtimeParameters = SystemParameterRuntimeValues.Defaults;
     private string _roleCode = string.Empty;
 
     public RoleDashboardDefinition Definition { get; private set; } = null!;
@@ -42,7 +44,7 @@ public sealed class PositionModel(
     public int ActivePositions { get; private set; }
     public int InactivePositions { get; private set; }
     public int FilteredCount { get; private set; }
-    public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)PageSize));
+    public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)_pageSize));
 
     [BindProperty(SupportsGet = true)]
     public string? Search { get; set; }
@@ -78,6 +80,7 @@ public sealed class PositionModel(
         if (accessResult is not null) return accessResult;
 
         await positionSchema.EnsureReadyAsync(cancellationToken);
+        await LoadRuntimeParametersAsync(cancellationToken);
         await LoadReferenceDataAsync(cancellationToken);
         await LoadListAsync(cancellationToken);
 
@@ -87,7 +90,8 @@ public sealed class PositionModel(
             if (!CanCreate) return Forbid();
             var department = DepartmentFilter.HasValue
                 ? Departments.FirstOrDefault(value => value.Id == DepartmentFilter.Value)
-                : Departments.FirstOrDefault(value => value.IsActive);
+                : Departments.FirstOrDefault(value => value.CompanyId == _runtimeParameters.DefaultCompanyId && value.IsActive)
+                    ?? Departments.FirstOrDefault(value => value.IsActive);
             var category = EmploymentCategories.FirstOrDefault(value => value.ValueCode == "FULL_TIME")
                 ?? EmploymentCategories.FirstOrDefault();
             Input = new PositionInput
@@ -127,6 +131,7 @@ public sealed class PositionModel(
         if (Input.Id.HasValue ? !CanEdit : !CanCreate) return Forbid();
 
         await positionSchema.EnsureReadyAsync(cancellationToken);
+        await LoadRuntimeParametersAsync(cancellationToken);
         NormalizeInput();
         var companyId = await ValidateBusinessRulesAsync(cancellationToken);
 
@@ -362,8 +367,8 @@ public sealed class PositionModel(
             .OrderBy(value => value.Company.CompanyName)
             .ThenBy(value => value.Department.DepartmentName)
             .ThenBy(value => value.PositionTitle)
-            .Skip((PageNumber - 1) * PageSize)
-            .Take(PageSize)
+            .Skip((PageNumber - 1) * _pageSize)
+            .Take(_pageSize)
             .ToListAsync(cancellationToken);
 
         var positionIds = Positions.Select(value => value.Id).ToArray();
@@ -371,6 +376,12 @@ public sealed class PositionModel(
             .Where(value => positionIds.Contains(value.PositionId) && value.IsActive && value.DeletedAt == null)
             .GroupBy(value => value.PositionId)
             .ToDictionaryAsync(group => group.Key, group => group.Count(), cancellationToken);
+    }
+
+    private async Task LoadRuntimeParametersAsync(CancellationToken cancellationToken)
+    {
+        _runtimeParameters = await systemParameters.GetRuntimeValuesAsync(cancellationToken);
+        _pageSize = _runtimeParameters.DefaultPageSize;
     }
 
     private Task<Position?> FindPositionAsync(long? id, CancellationToken cancellationToken)
