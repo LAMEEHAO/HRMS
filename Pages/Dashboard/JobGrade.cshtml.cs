@@ -278,8 +278,6 @@ public sealed class JobGradeModel(
         IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER" && !CanManage;
         IsManagerViewOnly = _roleCode == "MANAGER_SUPERVISOR";
         AccessLabel = CanManage ? "View / Manage" : IsSupportOnly ? "Technical support / View" : "View only";
-        if (User.IsGlobalWorkspace())
-            return RedirectToPage("/ChooseCompany", new { scopeNotice = "company-required", returnUrl = Request.Path + Request.QueryString });
         _companyId = User.GetCompanyId();
         if (!_companyId.HasValue) return Forbid();
         return null;

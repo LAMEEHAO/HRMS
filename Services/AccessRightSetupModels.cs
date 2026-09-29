@@ -73,6 +73,8 @@ public sealed class AccessRightRow
     public string ModuleCode { get; init; } = string.Empty;
     public string ModuleName { get; init; } = string.Empty;
     public string ModuleType { get; init; } = ModuleSetupConstants.TypePage;
+    public string WorkspaceScope { get; init; } = ModuleSetupConstants.ScopeCompany;
+    public string DataScope { get; init; } = ModuleSetupConstants.DataScopeCompany;
     public string? RouteSlug { get; init; }
     public int Depth { get; init; }
     public bool IsModuleActive { get; init; }

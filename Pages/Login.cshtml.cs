@@ -78,7 +78,6 @@ public sealed class LoginModel(
         }
 
         var companyChoices = await companyContext.GetAllowedAsync(result.User.Id, cancellationToken);
-        var canAccessGlobal = await companyContext.CanAccessGlobalAsync(result.User.Id, cancellationToken);
         var startingCompany = companyChoices.FirstOrDefault(company => company.IsDefault)
             ?? companyChoices.FirstOrDefault();
         if (startingCompany is null)
@@ -109,7 +108,7 @@ public sealed class LoginModel(
             claims.Add(new Claim("employee_id", result.User.EmployeeId.Value.ToString(CultureInfo.InvariantCulture)));
         }
 
-        claims.AddRange(CompanyClaims.Build(startingCompany, companyChoices.Count > 1 || canAccessGlobal));
+        claims.AddRange(CompanyClaims.Build(startingCompany, companyChoices.Count > 1));
 
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
         var principal = new ClaimsPrincipal(identity);
@@ -132,7 +131,7 @@ public sealed class LoginModel(
         var target = !string.IsNullOrWhiteSpace(ReturnUrl) && Url.IsLocalUrl(ReturnUrl)
             ? ReturnUrl
             : dashboardResolver.Resolve(result.RoleCode);
-        RedirectUrl = companyChoices.Count > 1 || canAccessGlobal
+        RedirectUrl = companyChoices.Count > 1
             ? Url.Page("/ChooseCompany", new { returnUrl = target }) ?? target
             : target;
         SignInSucceeded = true;

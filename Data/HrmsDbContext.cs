@@ -283,8 +283,6 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.RoleName).HasColumnName("role_name").HasMaxLength(200);
             entity.Property(x => x.Description).HasColumnName("description").HasMaxLength(500);
             entity.Property(x => x.IsSystemRole).HasColumnName("is_system_role");
-            entity.Property(x => x.IsCrossCompany).HasColumnName("is_cross_company");
-            entity.Property(x => x.CanAccessGlobal).HasColumnName("can_access_global");
             entity.Property(x => x.IsActive).HasColumnName("is_active");
             entity.Property(x => x.CreatedAt).HasColumnName("created_at");
             entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
@@ -567,6 +565,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.IsSensitive).HasColumnName("is_sensitive");
             entity.Property(x => x.IsSystem).HasColumnName("is_system");
             entity.Property(x => x.WorkspaceScope).HasColumnName("workspace_scope").HasMaxLength(20);
+            entity.Property(x => x.DataScope).HasColumnName("data_scope").HasMaxLength(20);
             entity.Property(x => x.CreatedAt).HasColumnName("created_at");
             entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
             entity.Property(x => x.CreatedBy).HasColumnName("created_by");

@@ -12,17 +12,15 @@ public static class RoleDemoAccountSeeder
         string RoleCode,
         string RoleName,
         string Description,
-        bool IsSystemRole,
-        bool IsCrossCompany,
-        bool CanAccessGlobal);
+        bool IsSystemRole);
 
     private static readonly AccountSeed[] Accounts =
     [
-        new("system.developer@hrms.local", "SYSTEM_DEVELOPER", "System Developer", "Technical and system configuration authority.", true, true, true),
-        new("super.admin@hrms.local", "SUPER_ADMIN", "Super Admin", "Full HRMS administration authority.", true, true, true),
-        new("hr.manager@hrms.local", "HR_MANAGER", "HR Manager", "HR operational control.", true, true, false),
-        new("manager.supervisor@hrms.local", "MANAGER_SUPERVISOR", "Manager / Supervisor", "Team and subordinate scope.", true, false, false),
-        new("employee@hrms.local", "EMPLOYEE", "Employee", "Employee self-service scope.", true, false, false)
+        new("system.developer@hrms.local", "SYSTEM_DEVELOPER", "System Developer", "Technical and system configuration authority.", true),
+        new("super.admin@hrms.local", "SUPER_ADMIN", "Super Admin", "Full HRMS administration authority.", true),
+        new("hr.manager@hrms.local", "HR_MANAGER", "HR Manager", "HR operational control.", true),
+        new("manager.supervisor@hrms.local", "MANAGER_SUPERVISOR", "Manager / Supervisor", "Team and subordinate scope.", true),
+        new("employee@hrms.local", "EMPLOYEE", "Employee", "Employee self-service scope.", true)
     ];
 
     public static Task SeedAsync(IServiceProvider services) => SeedFromServicesAsync(services, Accounts);
@@ -88,8 +86,6 @@ public static class RoleDemoAccountSeeder
                         RoleName = seed.RoleName,
                         Description = seed.Description,
                         IsSystemRole = seed.IsSystemRole,
-                        IsCrossCompany = seed.IsCrossCompany,
-                        CanAccessGlobal = seed.CanAccessGlobal,
                         IsActive = true,
                         CreatedAt = now
                     };
@@ -100,8 +96,6 @@ public static class RoleDemoAccountSeeder
                     role.RoleName = seed.RoleName;
                     role.Description = seed.Description;
                     role.IsSystemRole = seed.IsSystemRole;
-                    role.IsCrossCompany = seed.IsCrossCompany;
-                    role.CanAccessGlobal = seed.CanAccessGlobal;
                     role.IsActive = true;
                     role.DeletedAt = null;
                     role.UpdatedAt = now;

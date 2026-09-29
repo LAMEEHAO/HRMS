@@ -72,11 +72,10 @@ public sealed class AccessRightSetupService(
                 GroupName = r.RoleName,
                 Description = r.Description,
                 IsSystem = r.IsSystemRole,
-                IsCrossCompany = r.IsCrossCompany,
                 IsActive = r.IsActive,
                 AssignedUserCount = db.UserRoles.Count(ur => ur.RoleId == r.Id
                     && companyUserIds.Contains(ur.UserId)),
-                ModuleCount = db.RoleModulePermissions.Count(p => p.CompanyId == companyId
+                ModuleCount = db.RoleModulePermissions.Count(p => (p.CompanyId == null || p.CompanyId == companyId)
                     && p.RoleId == r.Id && p.CanView),
                 CreatedAt = r.CreatedAt,
                 UpdatedAt = r.UpdatedAt,
@@ -93,20 +92,22 @@ public sealed class AccessRightSetupService(
         if (group is null) return null;
 
         var modules = await db.Modules.AsNoTracking()
-            .Where(m => m.DeletedAt == null
-                && (companyContext.IsGlobal
-                    ? m.WorkspaceScope == "GLOBAL_ONLY" || m.WorkspaceScope == "BOTH"
-                    : m.WorkspaceScope != "GLOBAL_ONLY"))
+            .Where(m => m.DeletedAt == null)
             .Select(m => new
             {
                 m.Id, m.ModuleCode, m.ModuleName, m.ParentModuleId, m.ModuleType, m.RouteSlug,
-                m.SortOrder, m.IsActive, m.SupportsCreate, m.SupportsEdit, m.SupportsDelete,
+                m.SortOrder, m.IsActive, m.WorkspaceScope, m.DataScope, m.SupportsCreate, m.SupportsEdit, m.SupportsDelete,
                 m.SupportsApprove, m.SupportsExport, m.IsSensitive
             })
             .ToListAsync(cancellationToken);
 
+        var systemIds = modules.Where(module => module.WorkspaceScope == ModuleSetupConstants.ScopeSystem).Select(module => module.Id).ToArray();
+        var companyIds = modules.Where(module => module.WorkspaceScope == ModuleSetupConstants.ScopeCompany).Select(module => module.Id).ToArray();
+        var activeCompanyId = companyContext.RequireCompanyId();
         var existing = await db.RoleModulePermissions.AsNoTracking()
-            .Where(p => p.CompanyId == companyContext.CompanyId && p.RoleId == groupId)
+            .Where(p => p.RoleId == groupId
+                && ((p.CompanyId == null && systemIds.Contains(p.ModuleId))
+                    || (p.CompanyId == activeCompanyId && companyIds.Contains(p.ModuleId))))
             .ToDictionaryAsync(p => p.ModuleId, cancellationToken);
 
         var companyId = companyContext.CompanyId;
@@ -150,6 +151,8 @@ public sealed class AccessRightSetupService(
                     ModuleCode = m.ModuleCode,
                     ModuleName = m.ModuleName,
                     ModuleType = m.ModuleType,
+                    WorkspaceScope = m.WorkspaceScope,
+                    DataScope = m.DataScope,
                     RouteSlug = m.RouteSlug,
                     Depth = depth,
                     IsModuleActive = m.IsActive,
@@ -232,8 +235,13 @@ public sealed class AccessRightSetupService(
             }
         }
 
+        var systemIds = matrix.Rows.Where(row => row.WorkspaceScope == ModuleSetupConstants.ScopeSystem).Select(row => row.ModuleId).ToArray();
+        var companyIds = matrix.Rows.Where(row => row.WorkspaceScope == ModuleSetupConstants.ScopeCompany).Select(row => row.ModuleId).ToArray();
+        var activeCompanyId = companyContext.RequireCompanyId();
         var existing = await db.RoleModulePermissions
-            .Where(p => p.CompanyId == companyContext.CompanyId && p.RoleId == groupId)
+            .Where(p => p.RoleId == groupId
+                && ((p.CompanyId == null && systemIds.Contains(p.ModuleId))
+                    || (p.CompanyId == activeCompanyId && companyIds.Contains(p.ModuleId))))
             .ToDictionaryAsync(p => p.ModuleId, cancellationToken);
 
         var changes = new List<string>();
@@ -263,7 +271,7 @@ public sealed class AccessRightSetupService(
                 // (DF_role_module_permissions_id = NEXT VALUE FOR seq_role_module_permissions).
                 db.RoleModulePermissions.Add(new RoleModulePermission
                 {
-                    CompanyId = companyContext.CompanyId,
+                    CompanyId = row.WorkspaceScope == ModuleSetupConstants.ScopeSystem ? null : activeCompanyId,
                     RoleId = groupId,
                     ModuleId = moduleId,
                     CanView = desired.CanView,

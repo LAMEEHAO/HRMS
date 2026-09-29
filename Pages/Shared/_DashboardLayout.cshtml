@@ -24,7 +24,6 @@
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
     var activeCompanyName = User.FindFirstValue(CompanyClaims.CompanyName);
     var activeCompanyCode = User.FindFirstValue(CompanyClaims.CompanyCode);
-    var isGlobalWorkspace = User.IsGlobalWorkspace();
     var canSwitchCompany = string.Equals(
         User.FindFirstValue(CompanyClaims.CanSwitch),
         "true",
@@ -121,16 +120,7 @@
                     </label>
                 </div>
                 <div class="topbar-actions">
-                    @if (isGlobalWorkspace)
-                    {
-                        <a class="company-context-chip interactive global" asp-page="/ChooseCompany" asp-route-returnUrl="@returnUrl"
-                           data-smooth-navigation="off" title="Switch workspace">
-                            <span aria-hidden="true">◎</span>
-                            <span><small>Global Workspace</small><strong>All Companies</strong></span>
-                            <b aria-hidden="true">⇄</b>
-                        </a>
-                    }
-                    else if (!string.IsNullOrWhiteSpace(activeCompanyName))
+                    @if (!string.IsNullOrWhiteSpace(activeCompanyName))
                     {
                         if (canSwitchCompany)
                         {

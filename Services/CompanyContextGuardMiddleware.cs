@@ -31,16 +31,9 @@ public sealed class CompanyContextGuardMiddleware(RequestDelegate next)
         }
 
         var choices = await companyContext.GetAllowedAsync(userId, context.RequestAborted);
-        var canAccessGlobal = await companyContext.CanAccessGlobalAsync(userId, context.RequestAborted);
         if (choices.Count == 0)
         {
             await SignOutAndRedirectAsync(context);
-            return;
-        }
-
-        if (context.User.IsGlobalWorkspace() && canAccessGlobal)
-        {
-            await next(context);
             return;
         }
 
@@ -51,7 +44,7 @@ public sealed class CompanyContextGuardMiddleware(RequestDelegate next)
             return;
         }
 
-        if (choices.Count == 1 && !canAccessGlobal)
+        if (choices.Count == 1)
         {
             await ReplaceCompanyClaimsAsync(context, choices[0], canSwitch: false);
             await next(context);
@@ -84,7 +77,7 @@ public sealed class CompanyContextGuardMiddleware(RequestDelegate next)
 
         var retainedClaims = authentication.Principal.Claims.Where(claim => claim.Type is not (
             CompanyClaims.CompanyId or CompanyClaims.CompanyCode or CompanyClaims.CompanyName
-            or CompanyClaims.CanSwitch or CompanyClaims.WorkspaceScope));
+            or CompanyClaims.CanSwitch or CompanyClaims.LegacyWorkspaceScope));
         var identity = new ClaimsIdentity(retainedClaims, CookieAuthenticationDefaults.AuthenticationScheme);
         identity.AddClaims(CompanyClaims.Build(company, canSwitch));
         var principal = new ClaimsPrincipal(identity);

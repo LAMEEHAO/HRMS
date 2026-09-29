@@ -70,7 +70,8 @@ public sealed class ModuleSetupModel(
             ModuleName = Input.ModuleName ?? string.Empty,
             ModuleCode = Input.ModuleCode ?? string.Empty,
             ModuleType = Input.ModuleType ?? ModuleSetupConstants.TypePage,
-            WorkspaceScope = Input.WorkspaceScope ?? ModuleSetupConstants.ScopeBoth,
+            WorkspaceScope = Input.WorkspaceScope ?? ModuleSetupConstants.ScopeCompany,
+            DataScope = Input.DataScope ?? ModuleSetupConstants.DataScopeCompany,
             ParentModuleId = Input.ParentModuleId,
             RouteSlug = Input.RouteSlug,
             IconKey = Input.IconKey,
@@ -297,7 +298,8 @@ public sealed class ModuleSetupModel(
         public string? ModuleCode { get; set; }
 
         public string? ModuleType { get; set; } = ModuleSetupConstants.TypePage;
-        public string? WorkspaceScope { get; set; } = ModuleSetupConstants.ScopeBoth;
+        public string? WorkspaceScope { get; set; } = ModuleSetupConstants.ScopeCompany;
+        public string? DataScope { get; set; } = ModuleSetupConstants.DataScopeCompany;
         public long? ParentModuleId { get; set; }
         public string? RouteSlug { get; set; }
         public string? IconKey { get; set; }
@@ -321,6 +323,7 @@ public sealed class ModuleSetupModel(
             ModuleCode = detail.ModuleCode,
             ModuleType = detail.ModuleType,
             WorkspaceScope = detail.WorkspaceScope,
+            DataScope = detail.DataScope,
             ParentModuleId = detail.ParentModuleId,
             RouteSlug = detail.RouteSlug,
             IconKey = detail.IconKey,

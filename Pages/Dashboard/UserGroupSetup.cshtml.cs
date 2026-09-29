@@ -95,7 +95,6 @@ public sealed class UserGroupSetupModel(
             GroupCode = Input.GroupCode ?? string.Empty,
             GroupName = Input.GroupName ?? string.Empty,
             Description = Input.Description,
-            IsCrossCompany = Input.IsCrossCompany,
             IsActive = Input.IsActive,
             RowVersion = Input.RowVersion
         };
@@ -342,7 +341,6 @@ public sealed class UserGroupSetupModel(
         [StringLength(500, ErrorMessage = "Description must be 500 characters or fewer.")]
         public string? Description { get; set; }
 
-        public bool IsCrossCompany { get; set; }
         public bool IsActive { get; set; } = true;
         public string? RowVersion { get; set; }
 
@@ -352,7 +350,6 @@ public sealed class UserGroupSetupModel(
             GroupName = detail.GroupName,
             GroupCode = detail.GroupCode,
             Description = detail.Description,
-            IsCrossCompany = detail.IsCrossCompany,
             IsActive = detail.IsActive,
             RowVersion = detail.RowVersion
         };

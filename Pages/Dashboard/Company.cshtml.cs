@@ -296,11 +296,6 @@ public sealed class CompanyModel(
             CanCreate = CanEdit = roleCode is "SUPER_ADMIN" or "HR_MANAGER";
         }
 
-        // Company master is organisation-wide metadata and is intentionally
-        // available only in the explicit Global Workspace. Navigation metadata
-        // hides it in company workspaces; this backend check also blocks direct URLs.
-        if (!User.IsGlobalWorkspace()) return Forbid();
-
         var userId = GetAuthenticatedUserId();
         if (!userId.HasValue) return Forbid();
         _authorizedCompanyIds = (await companyContext.GetAuthorizedCompanyIdsAsync(

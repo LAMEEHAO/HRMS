@@ -5,9 +5,14 @@ public static class ModuleSetupConstants
 {
     public const string TypeGroup = "GROUP";
     public const string TypePage = "PAGE";
-    public const string ScopeBoth = "BOTH";
-    public static readonly string[] WorkspaceScopes =
-        ["GLOBAL_ONLY", "COMPANY_ONLY", "BOTH", "SELF", "TEAM"];
+    public const string ScopeSystem = "SYSTEM";
+    public const string ScopeCompany = "COMPANY";
+    public const string DataScopeOrganization = "ORGANIZATION";
+    public const string DataScopeCompany = "COMPANY";
+    public const string DataScopeTeam = "TEAM";
+    public const string DataScopeSelf = "SELF";
+    public static readonly string[] WorkspaceScopes = [ScopeSystem, ScopeCompany];
+    public static readonly string[] DataScopes = [DataScopeOrganization, DataScopeCompany, DataScopeTeam, DataScopeSelf];
     public const int MaxDepth = 4;
 
     public static readonly string[] IconKeys =
@@ -22,7 +27,8 @@ public sealed class ModuleTreeNode
     public string ModuleName { get; init; } = string.Empty;
     public long? ParentModuleId { get; init; }
     public string ModuleType { get; init; } = ModuleSetupConstants.TypePage;
-    public string WorkspaceScope { get; init; } = ModuleSetupConstants.ScopeBoth;
+    public string WorkspaceScope { get; init; } = ModuleSetupConstants.ScopeCompany;
+    public string DataScope { get; init; } = ModuleSetupConstants.DataScopeCompany;
     public string? RouteSlug { get; init; }
     public string? IconKey { get; init; }
     public int SortOrder { get; init; }
@@ -45,7 +51,8 @@ public sealed class ModuleDetail
     public string ModuleName { get; init; } = string.Empty;
     public long? ParentModuleId { get; init; }
     public string ModuleType { get; init; } = ModuleSetupConstants.TypePage;
-    public string WorkspaceScope { get; init; } = ModuleSetupConstants.ScopeBoth;
+    public string WorkspaceScope { get; init; } = ModuleSetupConstants.ScopeCompany;
+    public string DataScope { get; init; } = ModuleSetupConstants.DataScopeCompany;
     public string? RouteSlug { get; init; }
     public string? IconKey { get; init; }
     public string? Description { get; init; }
@@ -77,7 +84,8 @@ public sealed class ModuleSaveInput
     public string ModuleName { get; set; } = string.Empty;
     public string ModuleCode { get; set; } = string.Empty;
     public string ModuleType { get; set; } = ModuleSetupConstants.TypePage;
-    public string WorkspaceScope { get; set; } = ModuleSetupConstants.ScopeBoth;
+    public string WorkspaceScope { get; set; } = ModuleSetupConstants.ScopeCompany;
+    public string DataScope { get; set; } = ModuleSetupConstants.DataScopeCompany;
     public long? ParentModuleId { get; set; }
     public string? RouteSlug { get; set; }
     public string? IconKey { get; set; }

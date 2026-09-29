@@ -40,8 +40,18 @@
             </span>
             <span class="setup-guidance-action" aria-hidden="true"></span>
         </summary>
-        <div class="setup-guidance-body"><p>@(Model.IsGlobalWorkspace ? "These are platform-wide defaults. Company workspaces may hold their own explicit overrides." : "These values apply only to the active company and override the Global defaults for this workspace.") Values are validated by data type and every change is audited.</p></div>
+        <div class="setup-guidance-body"><p>@(Model.IsGlobalDefaults ? "These are platform-wide defaults. A company uses them until an explicit override is saved." : "These values apply to the selected company. Reset an override to inherit the Global default again.") Values are validated by data type and every change is audited.</p></div>
     </details>
+
+    @if (!Model.IsHrManager)
+    {
+        <nav class="company-heading-actions" aria-label="Parameter scope">
+            <a class="dashboard-button @(Model.IsGlobalDefaults ? "company-primary-button" : "company-cancel-button")"
+               asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="global">Global defaults</a>
+            <a class="dashboard-button @(!Model.IsGlobalDefaults ? "company-primary-button" : "company-cancel-button")"
+               asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="company">Current company</a>
+        </nav>
+    }
 
     <section class="company-metric-grid" aria-label="Parameter summary">
         <article><span class="company-metric-icon total">SP</span><div><strong>@Model.TotalCount</strong><small>Visible parameters</small></div></article>
@@ -58,6 +68,7 @@
 
             <form method="get" class="company-filter-bar parameter-filter-bar" asp-page="/Dashboard/SystemParameterSetup">
                 <input type="hidden" name="roleDashboard" value="@roleDashboard" />
+                <input type="hidden" name="ParameterScope" value="@Model.ParameterScope" />
                 <label class="company-search-field">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
                     <span class="sr-only">Search parameters</span>
@@ -75,7 +86,7 @@
                 </select>
                 <div class="company-filter-actions">
                     <button type="submit" class="company-filter-button">Filter</button>
-                    <a class="company-clear-filter" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard">Clear</a>
+                    <a class="company-clear-filter" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="@Model.ParameterScope">Clear</a>
                 </div>
             </form>
 
@@ -101,10 +112,10 @@
                             <div class="parameter-audit"><small>Last updated</small><strong>@runtimeParameters.FormatDateTime(parameter.UpdatedDate)</strong><span>@parameter.UpdatedByName</span></div>
                         </div>
                         <footer class="parameter-actions">
-                            <a class="ms-mini-button" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-mode="details" asp-route-id="@parameter.Id">View</a>
+                            <a class="ms-mini-button" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="@Model.ParameterScope" asp-route-mode="details" asp-route-id="@parameter.Id">View</a>
                             @if (Model.CanEdit && parameter.Editable)
                             {
-                                <a class="ms-mini-button primary" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@parameter.Id">Edit</a>
+                                <a class="ms-mini-button primary" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="@Model.ParameterScope" asp-route-mode="edit" asp-route-id="@parameter.Id">Edit</a>
                             }
                         </footer>
                     </article>
@@ -118,11 +129,11 @@
             <aside class="content-card company-editor parameter-editor" aria-label="@parameter.Name details">
                 <header>
                     <div><span>@parameter.Code</span><h2>@parameter.Name</h2></div>
-                    <a asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" aria-label="Close parameter details">×</a>
+                    <a asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="@Model.ParameterScope" aria-label="Close parameter details">×</a>
                 </header>
                 @if (Model.SelectedMode == "edit")
                 {
-                    <form method="post" asp-page="/Dashboard/SystemParameterSetup" asp-page-handler="Save" asp-route-roleDashboard="@roleDashboard" class="company-form">
+                    <form method="post" asp-page="/Dashboard/SystemParameterSetup" asp-page-handler="Save" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="@Model.ParameterScope" class="company-form">
                         <div asp-validation-summary="All" class="company-validation-summary"></div>
                         <input asp-for="Input.Id" type="hidden" /><input asp-for="Input.RowVersion" type="hidden" />
                         <div class="parameter-readonly-grid">
@@ -150,7 +161,7 @@
                                 <small class="parameter-inheritance-help">Saving a different value creates an override for @Model.ParameterScopeLabel only.</small>
                             }
                         </label>
-                        <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard">Cancel</a><button class="dashboard-button company-primary-button" type="submit">Save changes</button></footer>
+                        <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="@Model.ParameterScope">Cancel</a><button class="dashboard-button company-primary-button" type="submit">Save changes</button></footer>
                     </form>
                 }
                 else
@@ -162,11 +173,11 @@
                         @if (Model.CanEdit && parameter.Editable)
                         {
                             <div class="parameter-detail-actions">
-                                <a class="dashboard-button company-primary-button" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@parameter.Id">Edit value</a>
-                                <form method="post" asp-page="/Dashboard/SystemParameterSetup" asp-page-handler="ToggleStatus" asp-route-roleDashboard="@roleDashboard"><input type="hidden" name="parameterId" value="@parameter.Id" /><input type="hidden" name="rowVersion" value="@Convert.ToBase64String(parameter.RowVersion)" /><button class="dashboard-button company-cancel-button" type="submit">@(parameter.IsActive ? "Deactivate" : "Activate")</button></form>
+                                <a class="dashboard-button company-primary-button" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="@Model.ParameterScope" asp-route-mode="edit" asp-route-id="@parameter.Id">Edit value</a>
+                                <form method="post" asp-page="/Dashboard/SystemParameterSetup" asp-page-handler="ToggleStatus" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="@Model.ParameterScope"><input type="hidden" name="parameterId" value="@parameter.Id" /><input type="hidden" name="rowVersion" value="@Convert.ToBase64String(parameter.RowVersion)" /><button class="dashboard-button company-cancel-button" type="submit">@(parameter.IsActive ? "Deactivate" : "Activate")</button></form>
                                 @if (parameter.IsCompanyOverride)
                                 {
-                                    <form method="post" asp-page="/Dashboard/SystemParameterSetup" asp-page-handler="ResetToGlobal" asp-route-roleDashboard="@roleDashboard"><input type="hidden" name="parameterId" value="@parameter.Id" /><input type="hidden" name="rowVersion" value="@Convert.ToBase64String(parameter.RowVersion)" /><button class="dashboard-button company-cancel-button" type="submit">Reset to Global</button></form>
+                                    <form method="post" asp-page="/Dashboard/SystemParameterSetup" asp-page-handler="ResetToGlobal" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="@Model.ParameterScope"><input type="hidden" name="parameterId" value="@parameter.Id" /><input type="hidden" name="rowVersion" value="@Convert.ToBase64String(parameter.RowVersion)" /><button class="dashboard-button company-cancel-button" type="submit">Reset to Global</button></form>
                                 }
                             </div>
                         }

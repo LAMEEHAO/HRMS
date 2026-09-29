@@ -18,8 +18,6 @@ GO
 
 IF OBJECT_ID(N'dbo.user_company_access', N'U') IS NULL
     THROW 52900, 'dbo.user_company_access is missing. Run 002_BaselineSchema.sql first.', 1;
-IF COL_LENGTH(N'dbo.roles', N'is_cross_company') IS NULL
-    THROW 52901, 'dbo.roles.is_cross_company is missing. Run 002_BaselineSchema.sql first.', 1;
 IF COL_LENGTH(N'dbo.modules', N'route_slug') IS NULL
    OR COL_LENGTH(N'dbo.modules', N'supports_create') IS NULL
     THROW 52902, 'The module metadata is incomplete. Run 005_ModuleSetup.sql first.', 1;

@@ -7,42 +7,25 @@ namespace HrmsLogin.Services;
 
 public sealed record CompanyChoice(long Id, string Code, string Name, bool IsDefault, bool IsHomeCompany);
 
-public static class WorkspaceScopes
-{
-    public const string Global = "GLOBAL";
-    public const string Company = "COMPANY";
-}
-
 public static class CompanyClaims
 {
     public const string CompanyId = "company_id";
     public const string CompanyCode = "company_code";
     public const string CompanyName = "company_name";
     public const string CanSwitch = "can_switch_company";
-    public const string WorkspaceScope = "workspace_scope";
+    // Retained only so cookies issued before the System Administration migration
+    // can have the obsolete claim removed when they are refreshed.
+    public const string LegacyWorkspaceScope = "workspace_scope";
 
     public static long? GetCompanyId(this ClaimsPrincipal user) =>
         long.TryParse(user.FindFirstValue(CompanyId), NumberStyles.Integer,
             CultureInfo.InvariantCulture, out var id) ? id : null;
 
-    public static bool IsGlobalWorkspace(this ClaimsPrincipal user) =>
-        string.Equals(user.FindFirstValue(WorkspaceScope), WorkspaceScopes.Global, StringComparison.OrdinalIgnoreCase);
-
-    public static bool HasExplicitWorkspace(this ClaimsPrincipal user) =>
-        user.HasClaim(claim => claim.Type == WorkspaceScope);
-
     public static IEnumerable<Claim> Build(CompanyChoice company, bool canSwitch) =>
     [
-        new Claim(WorkspaceScope, WorkspaceScopes.Company),
         new Claim(CompanyId, company.Id.ToString(CultureInfo.InvariantCulture)),
         new Claim(CompanyCode, company.Code),
         new Claim(CompanyName, company.Name),
-        new Claim(CanSwitch, canSwitch ? "true" : "false")
-    ];
-
-    public static IEnumerable<Claim> BuildGlobal(bool canSwitch) =>
-    [
-        new Claim(WorkspaceScope, WorkspaceScopes.Global),
         new Claim(CanSwitch, canSwitch ? "true" : "false")
     ];
 }
@@ -51,10 +34,9 @@ public interface ICompanyContextService
 {
     /// <summary>
     /// Resolves active companies from the employee's home company, valid
-    /// user_company_access grants, and any active role marked cross-company.
+    /// user_company_access grants. Company membership is always explicit.
     /// </summary>
     Task<IReadOnlyList<CompanyChoice>> GetAllowedAsync(long userId, CancellationToken cancellationToken = default);
-    Task<bool> CanAccessGlobalAsync(long userId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<long>> GetAuthorizedCompanyIdsAsync(
         long userId,
         bool includeInactive = false,
@@ -64,8 +46,6 @@ public interface ICompanyContextService
 public interface ICurrentCompanyContext
 {
     long? CompanyId { get; }
-    bool IsGlobal { get; }
-    string Scope { get; }
     long RequireCompanyId();
 }
 
@@ -77,9 +57,6 @@ public interface ICurrentCompanyContext
 public sealed class CurrentCompanyContext(IHttpContextAccessor httpContextAccessor) : ICurrentCompanyContext
 {
     public long? CompanyId => httpContextAccessor.HttpContext?.User.GetCompanyId();
-    public bool IsGlobal => httpContextAccessor.HttpContext?.User.IsGlobalWorkspace() == true;
-    public string Scope => IsGlobal ? WorkspaceScopes.Global : WorkspaceScopes.Company;
-
     public long RequireCompanyId() => CompanyId
         ?? throw new InvalidOperationException(
             "An active company is required. Sign out and sign in again to select a company workspace.");
@@ -100,15 +77,6 @@ public sealed class CompanyContextService(HrmsDbContext db) : ICompanyContextSer
             select (long?)employee.CompanyId)
             .SingleOrDefaultAsync(cancellationToken);
 
-        var hasCrossCompanyRole = await db.UserRoles.AsNoTracking().AnyAsync(assignment =>
-            assignment.UserId == userId
-            && assignment.ValidFrom <= today
-            && (assignment.ValidUntil == null || assignment.ValidUntil >= today)
-            && assignment.Role.IsActive
-            && assignment.Role.DeletedAt == null
-            && assignment.Role.IsCrossCompany,
-            cancellationToken);
-
         var grantedIds = db.UserCompanyAccesses.AsNoTracking()
             .Where(grant => grant.UserId == userId
                 && (grant.ValidFrom == null || grant.ValidFrom <= today)
@@ -118,23 +86,10 @@ public sealed class CompanyContextService(HrmsDbContext db) : ICompanyContextSer
         return await db.Companies.AsNoTracking()
             .Where(company => company.DeletedAt == null
                 && (includeInactive || company.IsActive)
-                && (hasCrossCompanyRole || company.Id == homeCompanyId || grantedIds.Contains(company.Id)))
+                && (company.Id == homeCompanyId || grantedIds.Contains(company.Id)))
             .OrderBy(company => company.CompanyName)
             .Select(company => company.Id)
             .ToListAsync(cancellationToken);
-    }
-
-    public async Task<bool> CanAccessGlobalAsync(long userId, CancellationToken cancellationToken = default)
-    {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        return await db.UserRoles.AsNoTracking().AnyAsync(assignment =>
-            assignment.UserId == userId
-            && assignment.ValidFrom <= today
-            && (assignment.ValidUntil == null || assignment.ValidUntil >= today)
-            && assignment.Role.IsActive
-            && assignment.Role.DeletedAt == null
-            && assignment.Role.CanAccessGlobal,
-            cancellationToken);
     }
 
     public async Task<IReadOnlyList<CompanyChoice>> GetAllowedAsync(
@@ -152,15 +107,6 @@ public sealed class CompanyContextService(HrmsDbContext db) : ICompanyContextSer
             select (long?)employee.CompanyId)
             .SingleOrDefaultAsync(cancellationToken);
 
-        var hasCrossCompanyRole = await db.UserRoles.AsNoTracking().AnyAsync(assignment =>
-            assignment.UserId == userId
-            && assignment.ValidFrom <= today
-            && (assignment.ValidUntil == null || assignment.ValidUntil >= today)
-            && assignment.Role.IsActive
-            && assignment.Role.DeletedAt == null
-            && assignment.Role.IsCrossCompany,
-            cancellationToken);
-
         var grants = await db.UserCompanyAccesses.AsNoTracking()
             .Where(grant => grant.UserId == userId
                 && (grant.ValidFrom == null || grant.ValidFrom <= today)
@@ -172,7 +118,7 @@ public sealed class CompanyContextService(HrmsDbContext db) : ICompanyContextSer
         var companies = await db.Companies.AsNoTracking()
             .Where(company => company.DeletedAt == null
                 && company.IsActive
-                && (hasCrossCompanyRole || company.Id == homeCompanyId || grantIds.Contains(company.Id)))
+                && (company.Id == homeCompanyId || grantIds.Contains(company.Id)))
             .OrderBy(company => company.CompanyName)
             .Select(company => new { company.Id, company.CompanyCode, company.CompanyName })
             .ToListAsync(cancellationToken);

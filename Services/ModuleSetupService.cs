@@ -73,6 +73,7 @@ public sealed partial class ModuleSetupService(
                 ParentModuleId = m.ParentModuleId,
                 ModuleType = m.ModuleType,
                 WorkspaceScope = m.WorkspaceScope,
+                DataScope = m.DataScope,
                 RouteSlug = m.RouteSlug,
                 IconKey = m.IconKey,
                 SortOrder = m.SortOrder,
@@ -115,6 +116,7 @@ public sealed partial class ModuleSetupService(
             ParentModuleId = source.ParentModuleId,
             ModuleType = source.ModuleType,
             WorkspaceScope = source.WorkspaceScope,
+            DataScope = source.DataScope,
             RouteSlug = source.RouteSlug,
             IconKey = source.IconKey,
             SortOrder = source.SortOrder,
@@ -154,6 +156,7 @@ public sealed partial class ModuleSetupService(
             ParentModuleId = module.ParentModuleId,
             ModuleType = module.ModuleType,
             WorkspaceScope = module.WorkspaceScope,
+            DataScope = module.DataScope,
             RouteSlug = module.RouteSlug,
             IconKey = module.IconKey,
             Description = module.Description,
@@ -234,6 +237,7 @@ public sealed partial class ModuleSetupService(
                 ParentModuleId = input.ParentModuleId,
                 ModuleType = input.ModuleType,
                 WorkspaceScope = input.WorkspaceScope,
+                DataScope = input.DataScope,
                 RouteSlug = isGroup ? null : input.RouteSlug,
                 IconKey = input.ParentModuleId is null && isGroup ? input.IconKey : null,
                 Description = input.Description,
@@ -327,7 +331,11 @@ public sealed partial class ModuleSetupService(
         module.ModuleName = input.ModuleName;
         module.Description = input.Description;
         module.IsActive = input.IsActive;
-        if (canEditStructure) module.WorkspaceScope = input.WorkspaceScope;
+        if (canEditStructure)
+        {
+            module.WorkspaceScope = input.WorkspaceScope;
+            module.DataScope = input.DataScope;
+        }
         if (isGroup && module.ParentModuleId is null)
         {
             module.IconKey = string.IsNullOrWhiteSpace(input.IconKey) ? null : input.IconKey;
@@ -632,7 +640,12 @@ public sealed partial class ModuleSetupService(
             : ModuleSetupConstants.TypePage;
         input.WorkspaceScope = (input.WorkspaceScope ?? string.Empty).Trim().ToUpperInvariant();
         if (!ModuleSetupConstants.WorkspaceScopes.Contains(input.WorkspaceScope))
-            input.WorkspaceScope = ModuleSetupConstants.ScopeBoth;
+            input.WorkspaceScope = ModuleSetupConstants.ScopeCompany;
+        input.DataScope = (input.DataScope ?? string.Empty).Trim().ToUpperInvariant();
+        if (!ModuleSetupConstants.DataScopes.Contains(input.DataScope))
+            input.DataScope = input.WorkspaceScope == ModuleSetupConstants.ScopeSystem
+                ? ModuleSetupConstants.DataScopeOrganization
+                : ModuleSetupConstants.DataScopeCompany;
         input.RouteSlug = string.IsNullOrWhiteSpace(input.RouteSlug) ? null : input.RouteSlug.Trim().ToLowerInvariant();
         input.IconKey = string.IsNullOrWhiteSpace(input.IconKey) ? null : input.IconKey.Trim().ToLowerInvariant();
         input.Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim();
@@ -671,7 +684,11 @@ public sealed partial class ModuleSetupService(
             errors[nameof(input.Description)] = "Description must be 500 characters or fewer.";
 
         if (!ModuleSetupConstants.WorkspaceScopes.Contains(input.WorkspaceScope))
-            errors[nameof(input.WorkspaceScope)] = "Choose a valid workspace scope.";
+            errors[nameof(input.WorkspaceScope)] = "Choose System Administration or Company.";
+        if (!ModuleSetupConstants.DataScopes.Contains(input.DataScope))
+            errors[nameof(input.DataScope)] = "Choose a valid backend data scope.";
+        if (input.WorkspaceScope == ModuleSetupConstants.ScopeSystem && input.DataScope is ModuleSetupConstants.DataScopeSelf or ModuleSetupConstants.DataScopeTeam)
+            errors[nameof(input.DataScope)] = "SELF and TEAM data scopes belong to company pages.";
 
         if (!string.IsNullOrWhiteSpace(input.IconKey) && !ModuleSetupConstants.IconKeys.Contains(input.IconKey))
             errors[nameof(input.IconKey)] = "Choose a valid icon.";
@@ -738,6 +755,7 @@ public sealed partial class ModuleSetupService(
         m.SortOrder,
         m.IsActive,
         m.WorkspaceScope,
+        m.DataScope,
         m.IsSensitive,
         m.IconKey,
         m.SupportsCreate,

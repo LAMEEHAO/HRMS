@@ -15,9 +15,9 @@
             <div class="company-choice-icon" aria-hidden="true">
                 <span></span><span></span><span></span>
             </div>
-            <p class="company-choice-kicker">Workspace mode</p>
+            <p class="company-choice-kicker">Company context</p>
             <h1 id="company-choice-title">Where are you working today?</h1>
-            <p>Choose Global for authorised cross-company administration, or open one company for its day-to-day records.</p>
+            <p>Select the company whose records you want to work with. System Administration remains available after you enter.</p>
         </header>
 
         @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
@@ -30,21 +30,6 @@
         }
 
         <div class="company-choice-list">
-            @if (Model.CanAccessGlobal)
-            {
-                <form method="post" asp-page-handler="Global" asp-route-returnUrl="@Model.ReturnUrl" class="company-choice-global-form">
-                    <button type="submit" class="company-choice-option company-choice-global @(Model.IsGlobalActive ? "current" : string.Empty)">
-                        <span class="company-choice-mark" aria-hidden="true">◎</span>
-                        <span class="company-choice-copy">
-                            <strong>Global Workspace</strong>
-                            <small>View and manage information across all companies you are authorised to access</small>
-                        </span>
-                        @if (Model.IsGlobalActive) { <span class="company-choice-current">Current</span> }
-                        <span class="company-choice-arrow" aria-hidden="true">→</span>
-                    </button>
-                </form>
-                <div class="company-choice-divider"><span>Company workspaces</span></div>
-            }
             @foreach (var company in Model.Choices)
             {
                 var isCurrent = company.Id == Model.ActiveCompanyId;

@@ -17,7 +17,6 @@ public sealed class UserGroupListItem
     public string GroupName { get; init; } = string.Empty;
     public string? Description { get; init; }
     public bool IsSystem { get; init; }
-    public bool IsCrossCompany { get; init; }
     public bool IsActive { get; init; }
     public int AssignedUserCount { get; init; }
     public int ModuleCount { get; init; }
@@ -34,7 +33,6 @@ public sealed class UserGroupDetail
     public string GroupName { get; init; } = string.Empty;
     public string? Description { get; init; }
     public bool IsSystem { get; init; }
-    public bool IsCrossCompany { get; init; }
     public bool IsActive { get; init; }
     public int AssignedUserCount { get; init; }
     public int ActiveAssignedUserCount { get; init; }
@@ -57,7 +55,6 @@ public sealed class UserGroupSaveInput
     public string GroupCode { get; set; } = string.Empty;
     public string GroupName { get; set; } = string.Empty;
     public string? Description { get; set; }
-    public bool IsCrossCompany { get; set; }
     public bool IsActive { get; set; } = true;
     public string? RowVersion { get; set; }
 }

@@ -155,8 +155,8 @@ public sealed class NavigationPermissionService(
         {
             var bypass = _options.BypassRoleCodes
                 .Any(x => string.Equals(x, roleCode, StringComparison.OrdinalIgnoreCase));
-            var isGlobal = user.IsGlobalWorkspace();
-            var companyId = isGlobal ? null : user.GetCompanyId();
+            var companyId = user.GetCompanyId();
+            if (!companyId.HasValue) return null;
 
             // Bypass roles still read their saved capability flags. The bypass only
             // guarantees visibility so a platform administrator cannot lose the
@@ -167,7 +167,7 @@ public sealed class NavigationPermissionService(
 
             // The version stamp means an Access Right Setup save invalidates every
             // cached menu at once, so changes are visible on the next page load.
-            var workspaceKey = isGlobal ? "global" : $"company:{companyId}";
+            var workspaceKey = $"company:{companyId}";
             var cacheKey = bypass
                 ? $"navigation:v{cacheSignal.Version}:{workspaceKey}:bypass:" + string.Join(',', roleIds)
                 : $"navigation:v{cacheSignal.Version}:{workspaceKey}:roles:" + string.Join(',', roleIds);
@@ -177,7 +177,7 @@ public sealed class NavigationPermissionService(
                 return cached;
             }
 
-            var snapshot = await BuildSnapshotAsync(roleIds, bypass, companyId, isGlobal, cancellationToken);
+            var snapshot = await BuildSnapshotAsync(roleIds, bypass, companyId.Value, cancellationToken);
 
             if (_options.CacheSeconds > 0)
             {
@@ -266,38 +266,35 @@ public sealed class NavigationPermissionService(
     private async Task<NavigationSnapshot> BuildSnapshotAsync(
         List<long> roleIds,
         bool bypass,
-        long? companyId,
-        bool isGlobal,
+        long companyId,
         CancellationToken cancellationToken)
     {
         var modules = await db.Modules
             .AsNoTracking()
-            .Where(x => x.IsActive && x.DeletedAt == null
-                && (isGlobal
-                    ? x.WorkspaceScope == "GLOBAL_ONLY" || x.WorkspaceScope == "BOTH" || x.WorkspaceScope == "SELF"
-                    : x.WorkspaceScope != "GLOBAL_ONLY"))
+            .Where(x => x.IsActive && x.DeletedAt == null)
             .Select(x => new ModuleRow(
                 x.Id, x.ModuleCode, x.ModuleName, x.ParentModuleId, x.ModuleType, x.RouteSlug, x.IconKey, x.SortOrder,
                 x.WorkspaceScope,
                 x.SupportsCreate, x.SupportsEdit, x.SupportsDelete, x.SupportsApprove, x.SupportsExport, x.IsSensitive))
             .ToListAsync(cancellationToken);
+        var systemModuleIds = modules.Where(module => module.WorkspaceScope == "SYSTEM").Select(module => module.Id).ToArray();
+        var companyModuleIds = modules.Where(module => module.WorkspaceScope == "COMPANY").Select(module => module.Id).ToArray();
 
         // Union the grants: any group that allows something allows it.
         var rights = new Dictionary<long, Rights>();
         // Clearing every box on a group DELETES its rows, so "this group has no
         // rows" cannot be used to detect an unmigrated database. The honest test
         // is whether the permission table holds anything at all.
-        var companyConfigured = !isGlobal && companyId.HasValue && await db.RoleModulePermissions
-            .AnyAsync(permission => permission.CompanyId == companyId.Value, cancellationToken);
-        var permissionScope = isGlobal ? null : companyConfigured ? companyId : null;
         var configured = await db.RoleModulePermissions
-            .AnyAsync(permission => permission.CompanyId == permissionScope, cancellationToken);
+            .AnyAsync(permission => permission.CompanyId == null || permission.CompanyId == companyId, cancellationToken);
 
         if (roleIds.Count > 0)
         {
             var grants = await db.RoleModulePermissions
                 .AsNoTracking()
-                .Where(x => x.CompanyId == permissionScope && roleIds.Contains(x.RoleId) && x.CanView)
+                .Where(x => roleIds.Contains(x.RoleId) && x.CanView
+                    && ((x.CompanyId == null && systemModuleIds.Contains(x.ModuleId))
+                        || (x.CompanyId == companyId && companyModuleIds.Contains(x.ModuleId))))
                 .Select(x => new
                 {
                     x.ModuleId, x.CanCreate, x.CanEdit, x.CanDelete, x.CanApprove, x.CanExport, x.CanViewSensitive
@@ -341,7 +338,7 @@ public sealed class NavigationPermissionService(
         var groups = new List<DashboardNavGroup>();
 
         var topLevel = modules
-            .Where(x => x.ParentModuleId is null && x.ModuleType == "GROUP" && rights.ContainsKey(x.Id))
+            .Where(x => x.ParentModuleId is null && x.ModuleType == "GROUP")
             .OrderBy(x => x.SortOrder)
             .ThenBy(x => x.Id);
 
@@ -403,8 +400,6 @@ public sealed class NavigationPermissionService(
         foreach (var child in children)
         {
             if (child.ModuleType != "GROUP") continue;
-            if (!rights.ContainsKey(child.Id)) continue;
-
             var nested = new List<DashboardNavItem>();
             Flatten(child, nested, groupTitle, childrenOf, rights, access, depth + 1);
             if (!nested.Any(x => !x.IsSection)) continue;

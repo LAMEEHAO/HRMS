@@ -61,9 +61,12 @@ public interface ISystemParameterService
     IReadOnlyList<string> Categories { get; }
     IReadOnlySet<string> HrCategories { get; }
     Task EnsureReadyAsync(CancellationToken cancellationToken = default);
+    Task EnsureReadyForScopeAsync(long? companyId, CancellationToken cancellationToken = default);
     Task<SystemParameterRuntimeValues> GetRuntimeValuesAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<SystemParameterView>> GetSafeParametersAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<SystemParameterView>> GetSafeParametersForScopeAsync(long? companyId, CancellationToken cancellationToken = default);
     Task<SystemSetting?> FindSafeSettingAsync(long id, CancellationToken cancellationToken = default);
+    Task<SystemSetting?> FindSafeSettingForScopeAsync(long id, long? companyId, CancellationToken cancellationToken = default);
     SystemParameterView? ToView(SystemSetting setting, IReadOnlyDictionary<long, string>? userNames = null);
     string? ValidateValue(SystemParameterView parameter, string? value);
     string NormalizeValue(SystemParameterView parameter, string value);
@@ -105,7 +108,10 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
         ["HR", "Employee", "Leave", "Payroll", "KPI/Appraisal", "LMS"],
         StringComparer.OrdinalIgnoreCase);
 
-    public async Task EnsureReadyAsync(CancellationToken cancellationToken = default)
+    public Task EnsureReadyAsync(CancellationToken cancellationToken = default) =>
+        EnsureReadyForScopeAsync(companyContext.CompanyId, cancellationToken);
+
+    public async Task EnsureReadyForScopeAsync(long? scopeCompanyId, CancellationToken cancellationToken = default)
     {
         await Gate.WaitAsync(cancellationToken);
         try
@@ -118,7 +124,6 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
                     THROW 52601, 'dbo.seq_system_settings is required for System Parameter Setup.', 1;
                 """, cancellationToken);
 
-            var scopeCompanyId = companyContext.CompanyId;
             var existing = await db.SystemSettings
                 .Where(value => value.CompanyId == scopeCompanyId && value.DeletedAt == null)
                 .Select(value => value.SettingKey)
@@ -167,10 +172,13 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
         }
     }
 
-    public async Task<IReadOnlyList<SystemParameterView>> GetSafeParametersAsync(CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<SystemParameterView>> GetSafeParametersAsync(CancellationToken cancellationToken = default) =>
+        GetSafeParametersForScopeAsync(companyContext.CompanyId, cancellationToken);
+
+    public async Task<IReadOnlyList<SystemParameterView>> GetSafeParametersForScopeAsync(
+        long? scopeCompanyId, CancellationToken cancellationToken = default)
     {
-        await EnsureReadyAsync(cancellationToken);
-        var scopeCompanyId = companyContext.CompanyId;
+        await EnsureReadyForScopeAsync(scopeCompanyId, cancellationToken);
         var settings = await db.SystemSettings.AsNoTracking()
             .Where(value => value.CompanyId == scopeCompanyId && !value.IsSensitive && value.DeletedAt == null)
             .ToListAsync(cancellationToken);
@@ -238,8 +246,12 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
     }
 
     public Task<SystemSetting?> FindSafeSettingAsync(long id, CancellationToken cancellationToken = default) =>
+        FindSafeSettingForScopeAsync(id, companyContext.CompanyId, cancellationToken);
+
+    public Task<SystemSetting?> FindSafeSettingForScopeAsync(
+        long id, long? companyId, CancellationToken cancellationToken = default) =>
         db.SystemSettings.FirstOrDefaultAsync(value => value.Id == id
-            && value.CompanyId == companyContext.CompanyId && !value.IsSensitive && value.DeletedAt == null
+            && value.CompanyId == companyId && !value.IsSensitive && value.DeletedAt == null
             && SafeKeys.Contains(value.SettingKey), cancellationToken);
 
     public SystemParameterView? ToView(SystemSetting setting, IReadOnlyDictionary<long, string>? userNames = null) =>
@@ -283,7 +295,8 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
             "Country" when !Regex.IsMatch(normalized, "^[\\p{L} .'-]{2,100}$") => "Enter a valid country name.",
             "Date Format" when normalized is not ("dd MMM yyyy" or "dd/MM/yyyy" or "MM/dd/yyyy" or "yyyy-MM-dd") => "Choose one of the supported date formats.",
             "Company" when normalized.Length > 0 && (!long.TryParse(normalized, out var companyId)
-                || (!companyContext.IsGlobal && companyId != companyContext.CompanyId)
+                || (!parameter.ScopeLabel.Equals("Global default", StringComparison.OrdinalIgnoreCase)
+                    && companyId != companyContext.CompanyId)
                 || !db.Companies.Any(value => value.Id == companyId && value.IsActive && value.DeletedAt == null)) => "Choose the active company workspace.",
             "Integer" when parameter.Code == "DEFAULT_PAGE_SIZE" && int.Parse(normalized, CultureInfo.InvariantCulture) is < 10 or > 200 => "Enter a page size from 10 to 200.",
             _ => null

@@ -248,15 +248,12 @@
                         </label>
 
                         <label class="span-two">
-                            <span>Workspace availability</span>
+                            <span>Page ownership</span>
                             @if (canStructure)
                             {
                                 <select asp-for="Input.WorkspaceScope">
-                                    <option value="BOTH">Global and company workspaces</option>
-                                    <option value="GLOBAL_ONLY">Global workspace only</option>
-                                    <option value="COMPANY_ONLY">Company workspace only</option>
-                                    <option value="SELF">Self-service company context</option>
-                                    <option value="TEAM">Manager/team company context</option>
+                                    <option value="SYSTEM">System Administration</option>
+                                    <option value="COMPANY">Selected company</option>
                                 </select>
                             }
                             else
@@ -264,7 +261,26 @@
                                 <input value="@Model.Input.WorkspaceScope?.Replace('_', ' ')" readonly />
                                 <input asp-for="Input.WorkspaceScope" type="hidden" />
                             }
-                            <span class="ms-field-hint">Controls whether this menu is visible in Global, a selected company, or self/team context.</span>
+                            <span class="ms-field-hint">System pages remain available while a company is selected. Company pages operate inside that company.</span>
+                        </label>
+
+                        <label class="span-two">
+                            <span>Backend data scope</span>
+                            @if (canStructure)
+                            {
+                                <select asp-for="Input.DataScope">
+                                    <option value="ORGANIZATION">Organisation-wide</option>
+                                    <option value="COMPANY">Selected company</option>
+                                    <option value="TEAM">Manager / team</option>
+                                    <option value="SELF">Signed-in person only</option>
+                                </select>
+                            }
+                            else
+                            {
+                                <input value="@Model.Input.DataScope" readonly />
+                                <input asp-for="Input.DataScope" type="hidden" />
+                            }
+                            <span class="ms-field-hint">Enforced by page services and queries; this is separate from where the page appears.</span>
                         </label>
 
                         <label class="span-two" data-ms-slug-field hidden="@(isGroupForm ? "hidden" : null)">
@@ -364,7 +380,8 @@
                 <dl class="company-details-list">
                     <div><dt>Code</dt><dd>@selected.ModuleCode</dd></div>
                     <div><dt>Type</dt><dd>@(isGroup ? "Group" : "Page")</dd></div>
-                    <div><dt>Workspace</dt><dd>@selected.WorkspaceScope.Replace('_', ' ')</dd></div>
+                    <div><dt>Page ownership</dt><dd>@selected.WorkspaceScope.Replace('_', ' ')</dd></div>
+                    <div><dt>Data scope</dt><dd>@selected.DataScope.Replace('_', ' ')</dd></div>
                     @if (!isGroup)
                     {
                         <div><dt>Route slug</dt><dd>@(selected.RouteSlug ?? "—")</dd></div>

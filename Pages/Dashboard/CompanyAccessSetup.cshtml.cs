@@ -42,15 +42,12 @@ public sealed class CompanyAccessSetupModel(
     public bool CanCreate { get; private set; }
     public bool CanEdit { get; private set; }
     public bool CanDelete { get; private set; }
-    public List<Role> Roles { get; private set; } = [];
     public List<Company> Companies { get; private set; } = [];
     public List<Company> AvailableCompanies { get; private set; } = [];
     public List<UserRow> Users { get; private set; } = [];
     public List<GrantRow> Grants { get; private set; } = [];
     public UserRow? SelectedUser { get; private set; }
     public int TotalUserCount { get; private set; }
-    public int CrossCompanyRoleCount => Roles.Count(role => role.IsCrossCompany);
-    public int GlobalRoleCount => Roles.Count(role => role.CanAccessGlobal);
     public int UserGrantCount { get; private set; }
 
     [BindProperty(SupportsGet = true)]
@@ -66,11 +63,6 @@ public sealed class CompanyAccessSetupModel(
     {
         var gate = await GateAsync(roleDashboard, cancellationToken);
         if (gate is not null) return gate;
-
-        Roles = await db.Roles.AsNoTracking()
-            .Where(role => role.DeletedAt == null && role.IsActive)
-            .OrderBy(role => role.RoleName)
-            .ToListAsync(cancellationToken);
 
         Companies = await db.Companies.AsNoTracking()
             .Where(company => company.DeletedAt == null && company.IsActive
@@ -169,94 +161,6 @@ public sealed class CompanyAccessSetupModel(
         }
 
         return Page();
-    }
-
-    public async Task<IActionResult> OnPostRoleAsync(
-        string roleDashboard,
-        long roleId,
-        bool isCrossCompany,
-        CancellationToken cancellationToken)
-    {
-        var gate = await GateAsync(roleDashboard, cancellationToken);
-        if (gate is not null) return gate;
-        if (!CanEdit) return Forbid();
-
-        var role = await db.Roles.SingleOrDefaultAsync(
-            item => item.Id == roleId && item.DeletedAt == null,
-            cancellationToken);
-        if (role is null)
-        {
-            ErrorMessage = "The selected user group no longer exists.";
-            return Back(roleDashboard);
-        }
-
-        if (!isCrossCompany && role.RoleCode.Equals("SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase))
-        {
-            ErrorMessage = "System Developer must retain cross-company access so company access can always be repaired.";
-            return Back(roleDashboard);
-        }
-
-        role.IsCrossCompany = isCrossCompany;
-        role.UpdatedAt = DateTimeOffset.UtcNow;
-        role.UpdatedBy = GetUserId();
-        audit.Record(
-            "Role",
-            AuditAction.Update,
-            role.Id,
-            $"{(isCrossCompany ? "Enabled" : "Disabled")} cross-company access for {role.RoleCode}.",
-            new { role.RoleCode, IsCrossCompany = isCrossCompany });
-
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-            SuccessMessage = $"{role.RoleName} can now {(isCrossCompany ? "work in every active company" : "use assigned companies only")}.";
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            ErrorMessage = "This user group changed while you were editing. Reload and try again.";
-        }
-
-        return Back(roleDashboard);
-    }
-
-    public async Task<IActionResult> OnPostGlobalRoleAsync(
-        string roleDashboard,
-        long roleId,
-        bool canAccessGlobal,
-        CancellationToken cancellationToken)
-    {
-        var gate = await GateAsync(roleDashboard, cancellationToken);
-        if (gate is not null) return gate;
-        if (!CanEdit) return Forbid();
-
-        var role = await db.Roles.SingleOrDefaultAsync(
-            item => item.Id == roleId && item.DeletedAt == null,
-            cancellationToken);
-        if (role is null)
-        {
-            ErrorMessage = "The selected user group no longer exists.";
-            return Back(roleDashboard);
-        }
-
-        if (!canAccessGlobal && role.RoleCode.Equals("SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase))
-        {
-            ErrorMessage = "System Developer must retain Global Workspace access so organisation access can always be repaired.";
-            return Back(roleDashboard);
-        }
-
-        role.CanAccessGlobal = canAccessGlobal;
-        role.UpdatedAt = DateTimeOffset.UtcNow;
-        role.UpdatedBy = GetUserId();
-        audit.Record(
-            "Role",
-            AuditAction.Update,
-            role.Id,
-            $"{(canAccessGlobal ? "Enabled" : "Disabled")} Global Workspace access for {role.RoleCode}.",
-            new { role.RoleCode, CanAccessGlobal = canAccessGlobal });
-
-        await db.SaveChangesAsync(cancellationToken);
-        SuccessMessage = $"{role.RoleName} can now {(canAccessGlobal ? "enter Global Workspace" : "use company workspaces only")}.";
-        return Back(roleDashboard);
     }
 
     public async Task<IActionResult> OnPostGrantAsync(
@@ -408,7 +312,6 @@ public sealed class CompanyAccessSetupModel(
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
             return LocalRedirect(dashboardResolver.Resolve(roleCode));
 
-        if (!User.IsGlobalWorkspace()) return Forbid();
         var currentUserId = GetUserId();
         if (!currentUserId.HasValue) return Forbid();
         _authorizedCompanyIds = (await companyContext.GetAuthorizedCompanyIdsAsync(

@@ -18,7 +18,7 @@
         <div>
             <span class="page-kicker">IT Setup</span>
             <h1>Company Access Setup</h1>
-            <p>Control who can work across companies and which company opens when a user signs in.</p>
+            <p>Assign each user the companies they may enter and choose their default company.</p>
         </div>
         <span class="access-badge">@(Model.CanEdit ? "Full control" : "View only")</span>
     </header>
@@ -35,83 +35,24 @@
     <details class="company-support-note setup-guidance" open>
         <summary>
             <span class="setup-guidance-icon" aria-hidden="true">i</span>
-            <span class="setup-guidance-heading"><strong>How company access works</strong><small>Three sources combine into one secure company list.</small></span>
+            <span class="setup-guidance-heading"><strong>How company access works</strong><small>Access is explicit, auditable, and checked on the server.</small></span>
             <span class="setup-guidance-action" aria-hidden="true"></span>
         </summary>
         <div class="setup-guidance-body">
-            <p>Every user keeps access to their employee home company. A cross-company user group adds every active company,
-                while a personal grant adds only the named company for its valid dates. The server checks the selection before
-                issuing the active-company session claim.</p>
+            <p>Every user keeps access to their employee home company. Add named company grants here, optionally with validity dates.
+                User groups control features inside each company; they no longer create a separate Global workspace.</p>
         </div>
     </details>
 
     <section class="company-metric-grid company-access-metrics" aria-label="Company access summary">
         <article><span class="company-metric-icon blue">CO</span><div><strong>@Model.Companies.Count</strong><small>Active companies</small></div></article>
-        <article><span class="company-metric-icon green">GL</span><div><strong>@Model.GlobalRoleCount</strong><small>Global-enabled groups</small></div></article>
+        <article><span class="company-metric-icon green">✓</span><div><strong>@Model.Companies.Count</strong><small>Available for assignment</small></div></article>
         <article><span class="company-metric-icon amber">US</span><div><strong>@Model.TotalUserCount</strong><small>Active users</small></div></article>
         <article><span class="company-metric-icon cyan">GR</span><div><strong>@Model.UserGrantCount</strong><small>Personal grants</small></div></article>
     </section>
 
     <div class="company-access-layout">
         <div class="company-access-master">
-            <section class="content-card company-access-panel">
-                <header class="company-card-header">
-                    <div><span>Global workspace</span><h2>Organisation-wide administration</h2><small>Only enabled groups may open the explicit Global — All Companies workspace.</small></div>
-                    <span class="company-access-count">@Model.GlobalRoleCount enabled</span>
-                </header>
-                <div class="company-access-role-list">
-                    @foreach (var role in Model.Roles)
-                    {
-                        var protectedRole = role.RoleCode.Equals("SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase);
-                        <article class="company-access-role @(role.CanAccessGlobal ? "enabled" : string.Empty)">
-                            <span class="company-access-role-mark">@role.RoleName[..1].ToUpperInvariant()</span>
-                            <p><strong>@role.RoleName</strong><small>@role.RoleCode.Replace('_', ' ')</small></p>
-                            <span class="company-access-state @(role.CanAccessGlobal ? "active" : string.Empty)">@(role.CanAccessGlobal ? "Global enabled" : "Company only")</span>
-                            @if (Model.CanEdit)
-                            {
-                                <form method="post" asp-page-handler="GlobalRole" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="company-access">
-                                    <input type="hidden" name="roleId" value="@role.Id" />
-                                    <input type="hidden" name="canAccessGlobal" value="@((!role.CanAccessGlobal).ToString().ToLowerInvariant())" />
-                                    <button type="submit" class="company-access-toggle" disabled="@protectedRole"
-                                            title="@(protectedRole ? "System Developer must retain recovery access" : null)">
-                                        <span></span><b>@(role.CanAccessGlobal ? "Disable" : "Enable")</b>
-                                    </button>
-                                </form>
-                            }
-                        </article>
-                    }
-                </div>
-            </section>
-
-            <section class="content-card company-access-panel">
-                <header class="company-card-header">
-                    <div><span>Organisation scope</span><h2>Cross-company user groups</h2><small>Members of enabled groups can enter every active company.</small></div>
-                    <span class="company-access-count">@Model.CrossCompanyRoleCount enabled</span>
-                </header>
-                <div class="company-access-role-list">
-                    @foreach (var role in Model.Roles)
-                    {
-                        var protectedRole = role.RoleCode.Equals("SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase);
-                        <article class="company-access-role @(role.IsCrossCompany ? "enabled" : string.Empty)">
-                            <span class="company-access-role-mark">@role.RoleName[..1].ToUpperInvariant()</span>
-                            <p><strong>@role.RoleName</strong><small>@role.RoleCode.Replace('_', ' ')</small></p>
-                            <span class="company-access-state @(role.IsCrossCompany ? "active" : string.Empty)">@(role.IsCrossCompany ? "All companies" : "Assigned only")</span>
-                            @if (Model.CanEdit)
-                            {
-                                <form method="post" asp-page-handler="Role" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="company-access">
-                                    <input type="hidden" name="roleId" value="@role.Id" />
-                                    <input type="hidden" name="isCrossCompany" value="@((!role.IsCrossCompany).ToString().ToLowerInvariant())" />
-                                    <button type="submit" class="company-access-toggle" disabled="@protectedRole"
-                                            title="@(protectedRole ? "System Developer must retain recovery access" : null)">
-                                        <span></span><b>@(role.IsCrossCompany ? "Disable" : "Enable")</b>
-                                    </button>
-                                </form>
-                            }
-                        </article>
-                    }
-                </div>
-            </section>
-
             <section class="content-card company-access-panel">
                 <header class="company-card-header">
                     <div><span>Individual access</span><h2>Choose a user</h2><small>Manage extra companies without changing the employee's home company.</small></div>

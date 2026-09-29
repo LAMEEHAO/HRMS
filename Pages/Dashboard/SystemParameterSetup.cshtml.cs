@@ -31,8 +31,8 @@ public sealed class SystemParameterSetupModel(
     public string SelectedMode { get; private set; } = string.Empty;
     public bool CanEdit { get; private set; }
     public bool IsHrManager => _roleCode == "HR_MANAGER";
-    public bool IsGlobalWorkspace { get; private set; }
-    public string ParameterScopeLabel => IsGlobalWorkspace
+    public bool IsGlobalDefaults { get; private set; }
+    public string ParameterScopeLabel => IsGlobalDefaults
         ? "Global defaults"
         : User.FindFirstValue(CompanyClaims.CompanyName) ?? "Company workspace";
     public string AccessLabel => CanEdit ? IsHrManager ? "Manage HR parameters" : "Full access" : "View only";
@@ -43,6 +43,7 @@ public sealed class SystemParameterSetupModel(
     [BindProperty(SupportsGet = true)] public string? Search { get; set; }
     [BindProperty(SupportsGet = true)] public string? Category { get; set; }
     [BindProperty(SupportsGet = true)] public string? Status { get; set; }
+    [BindProperty(SupportsGet = true)] public string ParameterScope { get; set; } = "company";
     [BindProperty] public ParameterInput Input { get; set; } = new();
 
     [TempData] public string? SuccessMessage { get; set; }
@@ -53,13 +54,14 @@ public sealed class SystemParameterSetupModel(
     {
         var access = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (access is not null) return access;
-        await parameters.EnsureReadyAsync(cancellationToken);
+        ResolveParameterScope();
+        await parameters.EnsureReadyForScopeAsync(ParameterCompanyId, cancellationToken);
         await LoadAsync(cancellationToken);
 
         SelectedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
         if (SelectedMode is "edit" or "details")
         {
-            SelectedParameter = (await parameters.GetSafeParametersAsync(cancellationToken))
+            SelectedParameter = (await parameters.GetSafeParametersForScopeAsync(ParameterCompanyId, cancellationToken))
                 .FirstOrDefault(value => value.Id == id);
             if (SelectedParameter is null) return NotFound();
             if (!CanAccessCategory(SelectedParameter.Category)) return Forbid();
@@ -79,11 +81,12 @@ public sealed class SystemParameterSetupModel(
         var access = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (access is not null) return access;
         if (!CanEdit) return Forbid();
-        await parameters.EnsureReadyAsync(cancellationToken);
+        ResolveParameterScope();
+        await parameters.EnsureReadyForScopeAsync(ParameterCompanyId, cancellationToken);
 
-        var setting = await parameters.FindSafeSettingAsync(Input.Id, cancellationToken);
+        var setting = await parameters.FindSafeSettingForScopeAsync(Input.Id, ParameterCompanyId, cancellationToken);
         if (setting is null) return NotFound();
-        var parameter = (await parameters.GetSafeParametersAsync(cancellationToken))
+        var parameter = (await parameters.GetSafeParametersForScopeAsync(ParameterCompanyId, cancellationToken))
             .FirstOrDefault(value => value.Id == setting.Id);
         if (parameter is null || !CanAccessCategory(parameter.Category) || !parameter.Editable) return Forbid();
 
@@ -112,7 +115,7 @@ public sealed class SystemParameterSetupModel(
         var oldValue = parameter.Value;
         var normalized = parameters.NormalizeValue(parameter, Input.Value);
         setting.ValueJson = parameters.ReplaceValue(setting, normalized);
-        setting.IsOverride = !IsGlobalWorkspace;
+        setting.IsOverride = !IsGlobalDefaults;
         setting.IsActive = parameter.IsActive;
         setting.UpdatedAt = DateTimeOffset.UtcNow;
         setting.UpdatedBy = CurrentUserId();
@@ -133,7 +136,7 @@ public sealed class SystemParameterSetupModel(
         }
 
         SuccessMessage = $"{parameter.Name} was updated successfully.";
-        return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard });
+        return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = ParameterScope });
     }
 
     public async Task<IActionResult> OnPostToggleStatusAsync(
@@ -142,22 +145,23 @@ public sealed class SystemParameterSetupModel(
         var access = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (access is not null) return access;
         if (!CanEdit) return Forbid();
-        await parameters.EnsureReadyAsync(cancellationToken);
+        ResolveParameterScope();
+        await parameters.EnsureReadyForScopeAsync(ParameterCompanyId, cancellationToken);
 
-        var setting = await parameters.FindSafeSettingAsync(parameterId, cancellationToken);
+        var setting = await parameters.FindSafeSettingForScopeAsync(parameterId, ParameterCompanyId, cancellationToken);
         if (setting is null) return NotFound();
-        var parameter = (await parameters.GetSafeParametersAsync(cancellationToken))
+        var parameter = (await parameters.GetSafeParametersForScopeAsync(ParameterCompanyId, cancellationToken))
             .FirstOrDefault(value => value.Id == setting.Id);
         if (parameter is null || !parameter.Editable || !CanAccessCategory(parameter.Category)) return Forbid();
         if (!TryApplyRowVersion(setting, rowVersion))
         {
             ErrorMessage = "The parameter changed before your request completed. Refresh and try again.";
-            return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard });
+            return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = ParameterScope });
         }
 
         setting.ValueJson = parameters.ReplaceValue(setting, parameter.Value);
         setting.IsActive = !parameter.IsActive;
-        setting.IsOverride = !IsGlobalWorkspace;
+        setting.IsOverride = !IsGlobalDefaults;
         setting.UpdatedAt = DateTimeOffset.UtcNow;
         setting.UpdatedBy = CurrentUserId();
         audit.Record("SystemSetting", AuditAction.Update, setting.Id,
@@ -170,11 +174,11 @@ public sealed class SystemParameterSetupModel(
         catch (DbUpdateConcurrencyException)
         {
             ErrorMessage = "The parameter was changed by another user. Refresh and try again.";
-            return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard });
+            return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = ParameterScope });
         }
 
         SuccessMessage = $"{parameter.Name} is now {(setting.IsActive ? "active" : "inactive")}.";
-        return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard });
+        return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = ParameterScope });
     }
 
     public async Task<IActionResult> OnPostResetToGlobalAsync(
@@ -182,18 +186,19 @@ public sealed class SystemParameterSetupModel(
     {
         var access = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (access is not null) return access;
-        if (!CanEdit || IsGlobalWorkspace) return Forbid();
-        await parameters.EnsureReadyAsync(cancellationToken);
+        ResolveParameterScope();
+        if (!CanEdit || IsGlobalDefaults) return Forbid();
+        await parameters.EnsureReadyForScopeAsync(ParameterCompanyId, cancellationToken);
 
-        var setting = await parameters.FindSafeSettingAsync(parameterId, cancellationToken);
+        var setting = await parameters.FindSafeSettingForScopeAsync(parameterId, ParameterCompanyId, cancellationToken);
         if (setting is null) return NotFound();
-        var parameter = (await parameters.GetSafeParametersAsync(cancellationToken))
+        var parameter = (await parameters.GetSafeParametersForScopeAsync(ParameterCompanyId, cancellationToken))
             .FirstOrDefault(value => value.Id == setting.Id);
         if (parameter is null || !parameter.Editable || !CanAccessCategory(parameter.Category)) return Forbid();
         if (!TryApplyRowVersion(setting, rowVersion))
         {
             ErrorMessage = "The parameter changed before your request completed. Refresh and try again.";
-            return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard });
+            return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = ParameterScope });
         }
 
         setting.IsOverride = false;
@@ -213,13 +218,12 @@ public sealed class SystemParameterSetupModel(
             ErrorMessage = "The parameter was changed by another user. Refresh and try again.";
         }
 
-        return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard });
+        return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = ParameterScope });
     }
 
     private async Task<IActionResult?> ValidateDashboardAccessAsync(string roleDashboard, CancellationToken cancellationToken)
     {
         _roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        IsGlobalWorkspace = User.IsGlobalWorkspace();
         Definition = (await navigation.GetDefinitionAsync(User, cancellationToken))
             ?? catalog.FindByRoleCode(_roleCode)!;
         if (Definition is null) return Forbid();
@@ -242,7 +246,7 @@ public sealed class SystemParameterSetupModel(
 
     private async Task LoadAsync(CancellationToken cancellationToken)
     {
-        var all = (await parameters.GetSafeParametersAsync(cancellationToken))
+        var all = (await parameters.GetSafeParametersForScopeAsync(ParameterCompanyId, cancellationToken))
             .Where(value => CanAccessCategory(value.Category)).ToArray();
         TotalCount = all.Length;
         ActiveCount = all.Count(value => value.IsActive);
@@ -263,9 +267,8 @@ public sealed class SystemParameterSetupModel(
         Parameters = query.ToArray();
 
         var companyId = User.GetCompanyId();
-        var isGlobal = User.IsGlobalWorkspace();
         var userId = CurrentUserId();
-        IReadOnlyList<long> authorizedCompanyIds = isGlobal && userId.HasValue
+        IReadOnlyList<long> authorizedCompanyIds = IsGlobalDefaults && userId.HasValue
             ? await companyContext.GetAuthorizedCompanyIdsAsync(userId.Value, cancellationToken: cancellationToken)
             : companyId.HasValue ? [companyId.Value] : [];
         Companies = (await db.Companies.AsNoTracking()
@@ -281,11 +284,20 @@ public sealed class SystemParameterSetupModel(
     {
         SelectedMode = "edit";
         await LoadAsync(cancellationToken);
-        SelectedParameter = (await parameters.GetSafeParametersAsync(cancellationToken)).FirstOrDefault(value => value.Id == id);
+        SelectedParameter = (await parameters.GetSafeParametersForScopeAsync(ParameterCompanyId, cancellationToken)).FirstOrDefault(value => value.Id == id);
         if (SelectedParameter is not null) Input.RowVersion = Convert.ToBase64String(SelectedParameter.RowVersion);
     }
 
     private bool CanAccessCategory(string category) => !IsHrManager || parameters.HrCategories.Contains(category);
+
+    private long? ParameterCompanyId => IsGlobalDefaults ? null : User.GetCompanyId();
+
+    private void ResolveParameterScope()
+    {
+        IsGlobalDefaults = string.Equals(ParameterScope, "global", StringComparison.OrdinalIgnoreCase);
+        if (IsGlobalDefaults && IsHrManager) IsGlobalDefaults = false;
+        ParameterScope = IsGlobalDefaults ? "global" : "company";
+    }
 
     private bool TryApplyRowVersion(Models.SystemSetting setting, string? encoded)
     {

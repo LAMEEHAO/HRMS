@@ -20,7 +20,8 @@ public sealed class Module
     public bool SupportsExport { get; set; }
     public bool IsSensitive { get; set; }
     public bool IsSystem { get; set; }
-    public string WorkspaceScope { get; set; } = "BOTH";
+    public string WorkspaceScope { get; set; } = "COMPANY";
+    public string DataScope { get; set; } = "COMPANY";
 
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }

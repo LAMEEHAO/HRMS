@@ -5,9 +5,6 @@ GO
 
 IF OBJECT_ID(N'dbo.user_company_access', N'U') IS NULL
     THROW 52920, 'dbo.user_company_access is missing.', 1;
-IF COL_LENGTH(N'dbo.roles', N'is_cross_company') IS NULL
-    THROW 52921, 'dbo.roles.is_cross_company is missing.', 1;
-
 IF NOT EXISTS
 (
     SELECT 1

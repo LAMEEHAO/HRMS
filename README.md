@@ -91,19 +91,19 @@ The database sources are:
 - `Database/006_NavigationPermissions.sql` — repeatable role/module grants used by the shared sidebar and direct-page authorization.
 - `Database/007_VerifyItSetup.sql` — read-only integrity checks for the IT Setup and navigation permission schema.
 - `Database/010_VerifySystemSetup.sql` — read-only integrity checks covering every implemented IT and HR System Setup page.
-- `Database/017_WorkspaceScopeBoundaries.sql` — classifies Global-only, Company-only, mixed, SELF and TEAM pages without creating a fake company.
-- `Database/018_VerifyWorkspaceScopeBoundaries.sql` — verifies the final workspace boundaries and confirms Global is not stored in `dbo.companies`.
 - `Database/019_SystemParameterInheritance.sql` — makes company parameters inherit Global values until an explicit company override is saved.
 - `Database/020_VerifySystemParameterInheritance.sql` — verifies the inheritance marker and override column.
+- `Database/021_SystemAdministrationAndCompanyContext.sql` — replaces the switchable Global workspace with SYSTEM/COMPANY page ownership and separate ORGANIZATION/COMPANY/TEAM/SELF data scopes.
+- `Database/022_VerifySystemAdministrationAndCompanyContext.sql` — verifies the final page ownership, data scope, and legacy-flag removal.
 
-## Global and company workspaces
+## System Administration and company context
 
-Global Workspace is an application scope, not a company record. It provides an
-authorised cross-company dashboard, company directory and platform administration.
-Company workspaces remain the boundary for branches, departments, positions,
-employees and other operational records. SELF pages continue to resolve the
-signed-in account's employee record in either mode. The server validates the
-workspace scope and company assignment on direct requests as well as in navigation.
+A signed-in session always contains a real, authorised company. Users with more
+than one assignment choose or switch company; single-company users enter directly.
+System Administration pages remain available while that company is selected and
+use organisation-level permissions. Operational pages use company-specific
+permissions and data. SELF and TEAM remain backend data boundaries rather than
+fake workspace choices, and direct requests are checked on the server.
 
 System parameters use Global defaults with optional company overrides. A Global
 change immediately affects every company still marked “Inherited from Global”.
@@ -196,23 +196,21 @@ The merged IT Setup provides Module Setup, User Group Setup, Access Right Setup,
 
 Run `./scripts/setup-database.sh` after pulling this branch. It installs the IT Setup schema and seed permissions after the shared HRMS seed, then validates both the core database and the IT navigation relationships. Database credentials are never committed: configure them through `.env`, an environment variable, or ASP.NET Core user secrets.
 
-## Global and company workspaces
+## Page ownership and data scope
 
-Users with an active role whose `can_access_global` flag is enabled see **Global — All Companies** beside their assigned company workspaces. Global is an explicit signed session scope, not a fake company record. System Developer and Super Admin receive the capability by default; Company Access Setup can grant or revoke it for other groups while preserving System Developer recovery access.
+Each module has independent metadata for where it belongs and what data it may read:
 
-Each module has a stored `workspace_scope` (`GLOBAL_ONLY`, `COMPANY_ONLY`, `BOTH`, `SELF`, or `TEAM`). Navigation and direct URL authorization enforce it on the server:
+- `workspace_scope = SYSTEM` uses organisation permission rows (`company_id IS NULL`) and appears under System Administration.
+- `workspace_scope = COMPANY` uses the active company's permission rows; there is no fallback to global permission templates at runtime.
+- `data_scope` is one of `ORGANIZATION`, `COMPANY`, `TEAM`, or `SELF` and is enforced by the relevant backend service/query.
 
-- Global-only: Company, Module Setup, User Group Setup, and Company Access Setup.
-- Both: consolidated administration such as Access Right Setup, System Parameter Setup, Branch/Site, Department, Position, and HR Reference Data.
-- Self/team: employee self-service and manager-team pages require a selected company workspace.
-
-Global Access Right Setup edits the existing global permission rows (`company_id IS NULL`); company mode edits rows for the selected real `company_id`. Safe system parameters follow the same pattern. Company master is Global-only, while company-scoped setup writes are constrained to the selected company. Run `Database/015_GlobalWorkspace.sql` and `Database/016_VerifyGlobalWorkspace.sql` through the standard setup tool after pulling.
+Access Right Setup edits SYSTEM permissions and current-company permissions in one matrix. Company Access Setup grants named companies to individual users; user groups no longer grant blanket cross-company entry. System Parameter Setup provides **Global defaults** and **Current company** tabs inside the page, while the session remains in a real company.
 
 ## Company master
 
-`HR Setup -> Company` is an organisation directory available in Global Workspace. It reuses `dbo.companies` and the existing `dbo.seq_companies` sequence.
+`System Administration -> Company` is the organisation directory. It reuses `dbo.companies` and the existing `dbo.seq_companies` sequence.
 
-- Roles granted the Company module's create/edit rights can view and manage companies from Global Workspace.
+- Roles granted the Company module's organisation-level create/edit rights can view and manage their authorised companies.
 - System Developer has technical support/read-only access.
 - Company codes are unique, and new primary keys are database-generated `bigint` values.
 - Logo uploads accept PNG, JPG/JPEG, or WebP files up to 2 MB and are stored under `wwwroot/uploads/company-logos`.
@@ -264,7 +262,7 @@ The page runs the same idempotent schema extension contained in `Database/Compan
 - Super Admin and HR Manager can view, add, edit, activate, and deactivate Job Grades.
 - Manager / Supervisor and System Developer have view-only access appropriate to their roles.
 - Grades are always sorted by Grade Level and are searchable by code, name, or description.
-- Minimum and maximum salary are optional and are saved to the selected company's existing `company_job_grades` assignment. Global Workspace presents a consolidated read-only view so a salary band is never accidentally written across companies.
+- Minimum and maximum salary are optional and are saved to the selected company's existing `company_job_grades` assignment, so a salary band is never accidentally written across companies.
 - Duplicate Grade Codes, invalid salary ranges, and concurrent edits are rejected.
 
 `Database/JobGradeSupport.sql` adds only the missing description field. When it detects the exact untouched G1-G7 demonstration hierarchy, it safely aligns it to the requested Malaysian corporate structure (`E4`, `E3`, `E2`, `E1`, `M3`, `M2`, `M1`, `SM`) and keeps current Position and Employee grade assignments consistent. Custom grade structures are never overwritten.

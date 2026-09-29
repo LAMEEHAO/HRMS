@@ -9,20 +9,20 @@
 <div class="dashboard-enter">
     <header class="page-heading">
         <div>
-            <span class="page-kicker">@(Model.IsGlobalWorkspace ? "Cross-company command centre" : "Dashboard")</span>
-            <h1>@(Model.IsGlobalWorkspace ? "Global Workspace" : $"{Model.Definition.RoleName} workspace")</h1>
-            <p>@(Model.IsGlobalWorkspace ? "A consolidated view of every company you are authorised to access." : Model.Definition.ScopeLabel)</p>
+            <span class="page-kicker">Dashboard</span>
+            <h1>@Model.Definition.RoleName workspace</h1>
+            <p>@Model.Definition.ScopeLabel</p>
         </div>
-        <span class="role-pill">@(Model.IsGlobalWorkspace ? "Global scope" : Model.Definition.RoleName)</span>
+        <span class="role-pill">@Model.Definition.RoleName</span>
     </header>
 
-    <section class="welcome-banner @(Model.IsGlobalWorkspace ? "global-welcome-banner" : string.Empty)" data-dashboard-highlights aria-roledescription="carousel" aria-label="Workspace highlights">
+    <section class="welcome-banner" data-dashboard-highlights aria-roledescription="carousel" aria-label="Workspace highlights">
         <div class="welcome-copy">
             <div class="welcome-slides">
                 <article class="welcome-slide is-current" data-dashboard-slide aria-hidden="false">
-                    <span>@(Model.IsGlobalWorkspace ? "Organisation overview" : Model.Definition.Eyebrow)</span>
-                    <h2>@(Model.IsGlobalWorkspace ? "All authorised companies, one operating view." : Model.Definition.WelcomeTitle)</h2>
-                    <p>@(Model.IsGlobalWorkspace ? "Compare company structure and headcount, manage platform-wide setup, and enter a company workspace when work belongs to one legal entity." : Model.Definition.Description)</p>
+                    <span>@Model.Definition.Eyebrow</span>
+                    <h2>@Model.Definition.WelcomeTitle</h2>
+                    <p>@Model.Definition.Description</p>
                     <div class="welcome-actions">
                         @if (Model.FeaturedShortcuts.Count > 0)
                         {
@@ -129,51 +129,12 @@
         </nav>
     </section>
 
-    @if (Model.IsGlobalWorkspace)
-    {
-        <section class="metric-grid global-metric-grid" aria-label="Global organisation summary">
-            <article class="metric-card hoverable blue"><span class="metric-icon">CO</span><div><strong>@Model.AuthorizedCompanyCount</strong><span>Authorised companies</span></div></article>
-            <article class="metric-card hoverable green"><span class="metric-icon">✓</span><div><strong>@Model.ActiveCompanyCount</strong><span>Active companies</span></div></article>
-            <article class="metric-card hoverable amber"><span class="metric-icon">PE</span><div><strong>@Model.GlobalEmployeeCount</strong><span>Active employees</span></div></article>
-            <article class="metric-card hoverable cyan"><span class="metric-icon">BR</span><div><strong>@Model.GlobalBranchCount</strong><span>Active branches / sites</span></div></article>
-        </section>
-
-        <section class="content-card global-company-overview" aria-labelledby="global-company-title">
-            <header class="card-heading">
-                <div><span>Company comparison</span><h2 id="global-company-title">Your organisation at a glance</h2></div>
-                <small>@Model.GlobalDepartmentCount departments · @Model.InactiveCompanyCount inactive companies</small>
-            </header>
-            <div class="global-company-grid">
-                @foreach (var company in Model.GlobalCompanies)
-                {
-                    <article class="global-company-card">
-                        <header><span>@company.Code</span><div><h3>@company.Name</h3><small class="@(company.IsActive ? "is-active" : "is-inactive")">@(company.IsActive ? "Active" : "Inactive")</small></div></header>
-                        <dl>
-                            <div><dt>Employees</dt><dd>@company.EmployeeCount</dd></div>
-                            <div><dt>Branches</dt><dd>@company.BranchCount</dd></div>
-                            <div><dt>Departments</dt><dd>@company.DepartmentCount</dd></div>
-                        </dl>
-                        @if (company.IsActive)
-                        {
-                            <form method="post" asp-page="/ChooseCompany" asp-page-handler="Switch" asp-route-returnUrl="/Dashboard/@Model.Definition.Slug">
-                                <input type="hidden" name="companyId" value="@company.Id" />
-                                <button type="submit">Open company workspace <span aria-hidden="true">→</span></button>
-                            </form>
-                        }
-                    </article>
-                }
-            </div>
-        </section>
-    }
-    else
-    {
         <section class="metric-grid" aria-label="Workspace summary">
             <article class="metric-card hoverable blue"><span class="metric-icon">▦</span><div><strong>@Model.ModuleCount</strong><span>Module groups</span></div></article>
             <article class="metric-card hoverable green"><span class="metric-icon">✓</span><div><strong>@Model.PageCount</strong><span>Available pages</span></div></article>
             <article class="metric-card hoverable amber scope-card"><span class="metric-icon">◎</span><div><strong>@Model.Definition.ScopeLabel</strong><span>Primary data scope</span></div></article>
             <article class="metric-card hoverable cyan"><span class="metric-icon session-pulse">◷</span><div><strong>Active</strong><span>Secure session</span></div></article>
         </section>
-    }
 
     <section class="dashboard-content-grid" id="module-overview">
         <div class="content-card module-overview-card">
@@ -204,7 +165,7 @@
                 <div><dt>User ID</dt><dd>@Model.UserId</dd></div>
                 <div><dt>Employee ID</dt><dd>@(Model.EmployeeId?.ToString() ?? "Not linked")</dd></div>
                 <div><dt>Role</dt><dd>@Model.Definition.RoleName</dd></div>
-                <div><dt>Scope</dt><dd>@(Model.IsGlobalWorkspace ? "Global · authorised companies" : Model.Definition.ScopeLabel)</dd></div>
+                <div><dt>Scope</dt><dd>@Model.Definition.ScopeLabel</dd></div>
             </dl>
             <p class="access-note"><span>i</span> Menu visibility and page access are enforced from your authenticated role claim.</p>
         </aside>

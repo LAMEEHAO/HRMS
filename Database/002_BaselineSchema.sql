@@ -3262,7 +3262,8 @@ BEGIN
 ALTER TABLE [dbo].[roles] ADD  CONSTRAINT [DF_roles_system]  DEFAULT ((0)) FOR [is_system_role]
 END
 GO
-IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[DF_roles_cross_company]') AND type = 'D')
+IF COL_LENGTH(N'dbo.roles', N'is_cross_company') IS NOT NULL
+AND NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[DF_roles_cross_company]') AND type = 'D')
 BEGIN
 ALTER TABLE [dbo].[roles] ADD  CONSTRAINT [DF_roles_cross_company]  DEFAULT ((0)) FOR [is_cross_company]
 END

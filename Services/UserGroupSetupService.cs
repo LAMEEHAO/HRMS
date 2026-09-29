@@ -111,7 +111,6 @@ public sealed partial class UserGroupSetupService(
                 GroupName = r.RoleName,
                 Description = r.Description,
                 IsSystem = r.IsSystemRole,
-                IsCrossCompany = r.IsCrossCompany,
                 IsActive = r.IsActive,
                 AssignedUserCount = db.UserRoles.Count(ur => ur.RoleId == r.Id && companyUserIds.Contains(ur.UserId)),
                 ModuleCount = db.RoleModulePermissions.Count(p => p.CompanyId == companyId
@@ -165,7 +164,6 @@ public sealed partial class UserGroupSetupService(
             GroupName = role.RoleName,
             Description = role.Description,
             IsSystem = role.IsSystemRole,
-            IsCrossCompany = role.IsCrossCompany,
             IsActive = role.IsActive,
             AssignedUserCount = assigned,
             ActiveAssignedUserCount = activeAssigned,
@@ -201,7 +199,6 @@ public sealed partial class UserGroupSetupService(
                 RoleName = input.GroupName,
                 Description = input.Description,
                 IsSystemRole = false,
-                IsCrossCompany = input.IsCrossCompany,
                 IsActive = input.IsActive,
                 CreatedAt = DateTimeOffset.UtcNow,
                 CreatedBy = userId
@@ -229,7 +226,6 @@ public sealed partial class UserGroupSetupService(
                         role.RoleCode,
                         role.RoleName,
                         role.Description,
-                        role.IsCrossCompany,
                         role.IsActive
                     }
                 });
@@ -267,10 +263,6 @@ public sealed partial class UserGroupSetupService(
         role.RoleName = input.GroupName;
         role.Description = input.Description;
         role.IsActive = input.IsActive;
-        if (canEditStructure)
-        {
-            role.IsCrossCompany = input.IsCrossCompany;
-        }
         role.UpdatedAt = DateTimeOffset.UtcNow;
         role.UpdatedBy = userId;
 
@@ -813,7 +805,6 @@ public sealed partial class UserGroupSetupService(
         role.RoleCode,
         role.RoleName,
         role.Description,
-        role.IsCrossCompany,
         role.IsActive,
         role.IsSystemRole
     };
