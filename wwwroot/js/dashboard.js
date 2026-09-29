@@ -274,7 +274,11 @@
             if (!key) return;
             elements[key] = { top: element.scrollTop, left: element.scrollLeft };
         });
-        return { x: window.scrollX, y: window.scrollY, elements };
+        return {
+            x: dashboardMain?.scrollLeft ?? window.scrollX,
+            y: dashboardMain?.scrollTop ?? window.scrollY,
+            elements
+        };
     };
 
     const rememberCurrentScroll = () => {
@@ -302,7 +306,11 @@
                     element.scrollLeft = position.left || 0;
                 }
             });
-            window.scrollTo(scroll.x || 0, scroll.y || 0);
+            if (dashboardMain) {
+                dashboardMain.scrollTo(scroll.x || 0, scroll.y || 0);
+            } else {
+                window.scrollTo(scroll.x || 0, scroll.y || 0);
+            }
         });
     };
 

@@ -45,7 +45,7 @@
 
     @if (!Model.IsHrManager)
     {
-        <nav class="company-heading-actions" aria-label="Parameter scope">
+        <nav class="company-heading-actions parameter-scope-switcher" aria-label="Parameter scope">
             <a class="dashboard-button @(Model.IsGlobalDefaults ? "company-primary-button" : "company-cancel-button")"
                asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="global">Global defaults</a>
             <a class="dashboard-button @(!Model.IsGlobalDefaults ? "company-primary-button" : "company-cancel-button")"
