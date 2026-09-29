@@ -9,7 +9,8 @@ namespace HrmsLogin.Pages.Dashboard;
 [Authorize]
 public sealed class ModuleModel(
     IRoleDashboardCatalog catalog,
-    IRoleDashboardResolver dashboardResolver) : PageModel
+    IRoleDashboardResolver dashboardResolver
+) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public DashboardModuleMatch Module { get; private set; } = null!;
@@ -19,7 +20,8 @@ public sealed class ModuleModel(
     {
         var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
         Definition = catalog.FindByRoleCode(roleCode)!;
-        if (Definition is null) return Forbid();
+        if (Definition is null)
+            return Forbid();
 
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
         {
@@ -31,51 +33,100 @@ public sealed class ModuleModel(
         ViewData["ActiveModule"] = moduleSlug;
         ViewData["RoleDashboard"] = roleDashboard;
 
-        if (moduleSlug.Equals("company", StringComparison.OrdinalIgnoreCase)
-            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")
+        if (
+            moduleSlug.Equals("company", StringComparison.OrdinalIgnoreCase)
+            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER"
+        )
         {
-            return RedirectToPage("/Dashboard/Company", new { roleDashboard, activeModule = moduleSlug });
+            return RedirectToPage(
+                "/Dashboard/Company",
+                new { roleDashboard, activeModule = moduleSlug }
+            );
         }
 
-        if (moduleSlug.Equals("branch-site", StringComparison.OrdinalIgnoreCase)
-            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER" or "MANAGER_SUPERVISOR")
+        if (
+            moduleSlug.Equals("branch-site", StringComparison.OrdinalIgnoreCase)
+            && roleCode
+                is "SYSTEM_DEVELOPER"
+                    or "SUPER_ADMIN"
+                    or "HR_MANAGER"
+                    or "MANAGER_SUPERVISOR"
+        )
         {
-            return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard, activeModule = moduleSlug });
+            return RedirectToPage(
+                "/Dashboard/BranchSite",
+                new { roleDashboard, activeModule = moduleSlug }
+            );
         }
 
         //general access
         if (moduleSlug.Equals("my-leave", StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage("/Leave/MyLeave", new { roleDashboard, activeModule = moduleSlug });
+            return RedirectToPage(
+                "/Leave/MyLeave",
+                new { roleDashboard, activeModule = moduleSlug }
+            );
         }
 
         if (moduleSlug.Equals("team-leave", StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage("/Leave/TeamLeave", new { roleDashboard, activeModule = moduleSlug });
+            return RedirectToPage(
+                "/Leave/TeamLeave",
+                new { roleDashboard, activeModule = moduleSlug }
+            );
         }
 
         if (moduleSlug.Equals("my-payslip", StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage("/Payroll/MyPayslip", new { roleDashboard, activeModule = moduleSlug });
+            return RedirectToPage(
+                "/Payroll/MyPayslip",
+                new { roleDashboard, activeModule = moduleSlug }
+            );
+        }
+        if (moduleSlug.Equals("overtime-claims", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage(
+                "/Payroll/OvertimeClaim",
+                new { roleDashboard, activeModule = moduleSlug }
+            );
         }
 
         //sys admin, hr manager, manager supervisor can  access
-        if (moduleSlug.Equals("leave-approval", StringComparison.OrdinalIgnoreCase)
-            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER" or "MANAGER_SUPERVISOR")
+        if (
+            moduleSlug.Equals("leave-approval", StringComparison.OrdinalIgnoreCase)
+            && roleCode
+                is "SYSTEM_DEVELOPER"
+                    or "SUPER_ADMIN"
+                    or "HR_MANAGER"
+                    or "MANAGER_SUPERVISOR"
+        )
         {
-            return RedirectToPage("/Leave/LeaveApproval", new { roleDashboard, activeModule = moduleSlug });
+            return RedirectToPage(
+                "/Leave/LeaveApproval",
+                new { roleDashboard, activeModule = moduleSlug }
+            );
         }
 
-        if (moduleSlug.Equals("leave-setup", StringComparison.OrdinalIgnoreCase)
-            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")
+        if (
+            moduleSlug.Equals("leave-setup", StringComparison.OrdinalIgnoreCase)
+            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER"
+        )
         {
-            return RedirectToPage("/Leave/LeaveSetup", new { roleDashboard, activeModule = moduleSlug });
+            return RedirectToPage(
+                "/Leave/LeaveSetup",
+                new { roleDashboard, activeModule = moduleSlug }
+            );
         }
 
-        if (moduleSlug.Equals("holiday-calendar", StringComparison.OrdinalIgnoreCase)
-            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")
+        if (
+            moduleSlug.Equals("holiday-calendar", StringComparison.OrdinalIgnoreCase)
+            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER"
+        )
         {
-            return RedirectToPage("/Leave/HolidayCalendar", new { roleDashboard, activeModule = moduleSlug });
+            return RedirectToPage(
+                "/Leave/HolidayCalendar",
+                new { roleDashboard, activeModule = moduleSlug }
+            );
         }
 
         // Open to every authenticated role: PayrollRunModel itself shows the
@@ -83,16 +134,25 @@ public sealed class ModuleModel(
         // a read-only "confirm my payslip" view to everyone else.
         if (moduleSlug.Equals("payroll-run", StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage("/Payroll/PayrollRun", new { roleDashboard, activeModule = moduleSlug });
+            return RedirectToPage(
+                "/Payroll/PayrollRun",
+                new { roleDashboard, activeModule = moduleSlug }
+            );
         }
 
-        if (moduleSlug.Equals("payroll-setup", StringComparison.OrdinalIgnoreCase)
-            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")
+        if (
+            moduleSlug.Equals("payroll-setup", StringComparison.OrdinalIgnoreCase)
+            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER"
+        )
         {
-            return RedirectToPage("/Payroll/PayrollSetup", new { roleDashboard, activeModule = moduleSlug });
+            return RedirectToPage(
+                "/Payroll/PayrollSetup",
+                new { roleDashboard, activeModule = moduleSlug }
+            );
         }
         Module = catalog.FindModule(roleCode, moduleSlug)!;
-        if (Module is null) return Forbid();
+        if (Module is null)
+            return Forbid();
 
         ViewData["ActiveGroup"] = Module.Group.Title;
         ViewData["ActiveModuleTitle"] = Module.Item.Title;

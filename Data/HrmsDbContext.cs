@@ -1,4 +1,5 @@
 using HrmsLogin.Models;
+using HrmsLogin.Models.EmployeeDetails;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Data;
@@ -29,6 +30,10 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     public DbSet<PayrollSetup> PayrollSetup => Set<PayrollSetup>();
     public DbSet<PcbTaxBracket> PcbTaxBrackets { get; set; }
     public DbSet<PayrollAuditLog> PayrollAuditLogs => Set<PayrollAuditLog>();
+    public DbSet<EmployeeSalary> EmployeeSalaries { get; set; }
+
+    public DbSet<EmployeeOvertimePay> EmployeeOvertimes => Set<EmployeeOvertimePay>();
+    public DbSet<EmployeeStatutoryProfile> EmployeeStatutoryProfiles { get; set; }
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -269,5 +274,78 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             .Entity<LeaveApplication>()
             .Property(e => e.SubmittedAt)
             .HasDefaultValueSql("GETDATE()");
+
+        builder.Entity<EmployeeOvertimePay>(entity =>
+        {
+            entity.ToTable("EmployeeOvertimePay", "dbo");
+
+            entity.HasKey(x => x.EmployeeOvertimeID);
+
+            entity
+                .Property(x => x.EmployeeOvertimeID)
+                .HasColumnName("employee_overtime_id")
+                .ValueGeneratedOnAdd();
+
+            entity.Property(x => x.EmployeeID).HasColumnName("employee_id").IsRequired();
+
+            entity.Property(x => x.PayrollRunID).HasColumnName("payroll_run_id");
+
+            entity.Property(x => x.OvertimeDate).HasColumnName("overtime_date").IsRequired();
+
+            entity
+                .Property(x => x.OvertimeType)
+                .HasColumnName("overtime_type")
+                .HasMaxLength(30)
+                .IsRequired();
+
+            entity.Property(x => x.Hours).HasColumnName("hours").HasPrecision(10, 2).IsRequired();
+
+            entity
+                .Property(x => x.RateMultiplier)
+                .HasColumnName("rate_multiplier")
+                .HasPrecision(5, 2)
+                .IsRequired();
+
+            entity
+                .Property(x => x.HourlyRate)
+                .HasColumnName("hourly_rate")
+                .HasPrecision(18, 2)
+                .IsRequired();
+
+            entity.Property(x => x.Amount).HasColumnName("amount").HasPrecision(18, 2).IsRequired();
+
+            entity.Property(x => x.Status).HasColumnName("status").HasMaxLength(30).IsRequired();
+
+            entity.Property(x => x.Reason).HasColumnName("reason").HasMaxLength(500);
+
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
+
+            entity.Property(x => x.CreatedBy).HasColumnName("created_by").HasMaxLength(200);
+
+            entity.Property(x => x.ApprovedAt).HasColumnName("approved_at");
+
+            entity.Property(x => x.ApprovedBy).HasColumnName("approved_by").HasMaxLength(200);
+
+            // Employee → Overtime Claims
+            entity
+                .HasOne(x => x.Employee)
+                .WithMany()
+                .HasForeignKey(x => x.EmployeeID)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // PayrollRun → Overtime Claims
+            entity
+                .HasOne(x => x.PayrollRun)
+                .WithMany()
+                .HasForeignKey(x => x.PayrollRunID)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            // Useful indexes
+            entity.HasIndex(x => new { x.EmployeeID, x.OvertimeDate });
+
+            entity.HasIndex(x => x.PayrollRunID);
+
+            entity.HasIndex(x => x.Status);
+        });
     }
 }

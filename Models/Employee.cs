@@ -1,3 +1,5 @@
+using HrmsLogin.Models.EmployeeDetails;
+
 namespace HrmsLogin.Models;
 
 public sealed class Employee
@@ -9,4 +11,8 @@ public sealed class Employee
     public string? FullName { get; set; }
     public bool IsActive { get; set; }
     public DateTimeOffset? DeletedAt { get; set; }
+
+    // Inverse Navigation Properties
+    public ICollection<EmployeeOvertimePay> Overtimes { get; set; } = new List<EmployeeOvertimePay>();
+    public ICollection<Payslip> Payslips { get; set; } = new List<Payslip>();
 }

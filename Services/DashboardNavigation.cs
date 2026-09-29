@@ -119,6 +119,7 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     "Payroll",
                     "wallet",
                     Item("My Payslip", "my-payslip", "Own"),
+                    Item("Overtime Claims", "overtime-claims", "Full"),
                     Item("Technical Support", "payroll-support", "Support")
                 ),
                 Group(
@@ -199,7 +200,9 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Payroll Setup", "payroll-setup", "Full"),
                     Item("Allowances / Deductions", "allowances-deductions", "Full"),
                     Item("Payroll Records", "payroll-records", "Full"),
-                    Item("Salary Information", "salary-information", "Full")
+                    Item("Salary Information", "salary-information", "Full"),
+                    Item("Payroll Audit Logs", "payroll-audit-logs", "Full"),
+                    Item("Overtime Claims", "overtime-claims", "Full")
                 ),
                 Group(
                     "Learning (LMS)",
@@ -294,7 +297,8 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Payroll Setup", "payroll-setup", "Full"),
                     Item("Allowances / Deductions", "allowances-deductions", "Full"),
                     Item("Payroll Records", "payroll-records", "Full"),
-                    Item("Salary Information", "salary-information", "Full")
+                    Item("Salary Information", "salary-information", "Full"),
+                    Item("Overtime Claims", "overtime-claims", "Full")
                 ),
                 Group(
                     "Learning (LMS)",
@@ -368,7 +372,9 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     "wallet",
                     Item("My Payslip", "my-payslip", "Own"),
                     Item("Confirm My Payslip", "payroll-run", "Own"),
-                    Item("Salary Information", "salary-information", "Own")
+                    Item("Salary Information", "salary-information", "Own"),
+                    Item("Overtime Claims", "overtime-claims", "Full")
+
                 ),
                 Group(
                     "Learning (LMS)",
@@ -426,7 +432,8 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     "wallet",
                     Item("My Payslip", "my-payslip", "Own only"),
                     Item("Confirm My Payslip", "payroll-run", "Own"),
-                    Item("My Payroll History", "my-payroll-history", "Own / View")
+                    Item("My Payroll History", "my-payroll-history", "Own / View"),
+                    Item("Overtime Claims", "overtime-claims", "Full")
                 ),
                 Group(
                     "Learning (LMS)",

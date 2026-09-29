@@ -1,0 +1,466 @@
+@page
+@model HrmsLogin.Pages.Payroll.OvertimeClaim.IndexModel
+
+@{
+    Layout = "_DashboardLayout";
+
+    ViewData["Title"] = "Overtime Claim";
+    ViewData["CurrentModule"] = "overtime-claim";
+}
+
+<div class="ot-page">
+
+    <!-- =====================================================
+         PAGE HEADER
+         ===================================================== -->
+
+    <div class="ot-header">
+
+        <div>
+            <h1>Overtime Claim</h1>
+
+            <p>
+                Submit and track your overtime claims.
+            </p>
+        </div>
+
+        <div class="ot-header-summary">
+
+            <span>Current Basic Salary</span>
+
+            <strong>
+                RM @Model.CurrentBasicSalary.ToString("N2")
+            </strong>
+
+        </div>
+
+    </div>
+
+
+    <!-- =====================================================
+         MESSAGES
+         ===================================================== -->
+
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="ot-alert ot-alert-success">
+            @TempData["SuccessMessage"]
+        </div>
+    }
+
+    @if (TempData["ErrorMessage"] != null)
+    {
+        <div class="ot-alert ot-alert-danger">
+            @TempData["ErrorMessage"]
+        </div>
+    }
+
+
+    <!-- =====================================================
+         VALIDATION
+         ===================================================== -->
+
+    <div asp-validation-summary="ModelOnly"
+         class="ot-validation">
+    </div>
+
+
+    <!-- =====================================================
+         MAIN GRID
+         ===================================================== -->
+
+    <div class="ot-grid">
+
+
+        <!-- =================================================
+             CLAIM FORM
+             ================================================= -->
+
+        <section class="ot-card">
+
+            <div class="ot-card-header">
+
+                <div>
+                    <h2>Submit Overtime Claim</h2>
+
+                    <p>
+                        Enter the details of your overtime work.
+                    </p>
+                </div>
+
+            </div>
+
+
+            <form method="post"
+                  asp-page-handler="Submit"
+                  class="ot-form">
+
+                <div class="ot-field">
+
+                    <label asp-for="Input.OvertimeDate">
+                        Overtime Date
+                    </label>
+
+                    <input asp-for="Input.OvertimeDate"
+                           type="date"
+                           class="ot-input" />
+
+                    <span asp-validation-for="Input.OvertimeDate"
+                          class="ot-field-error">
+                    </span>
+
+                </div>
+
+
+                <div class="ot-field">
+
+                    <label asp-for="Input.OvertimeType">
+                        Overtime Type
+                    </label>
+
+                    <select asp-for="Input.OvertimeType"
+                            class="ot-input">
+
+                        <option value="Normal">
+                            Normal Working Day
+                            (@Model.NormalOtRate.ToString("0.00")x)
+                        </option>
+
+                        <option value="Rest Day">
+                            Rest Day
+                            (@Model.RestDayOtRate.ToString("0.00")x)
+                        </option>
+
+                        <option value="Public Holiday">
+                            Public Holiday
+                            (@Model.PublicHolidayOtRate.ToString("0.00")x)
+                        </option>
+
+                    </select>
+
+                    <span asp-validation-for="Input.OvertimeType"
+                          class="ot-field-error">
+                    </span>
+
+                </div>
+
+
+                <div class="ot-field">
+
+                    <label asp-for="Input.Hours">
+                        Overtime Hours
+                    </label>
+
+                    <input asp-for="Input.Hours"
+                           type="number"
+                           min="0.01"
+                           max="24"
+                           step="0.01"
+                           class="ot-input"
+                           placeholder="e.g. 2.5" />
+
+                    <span asp-validation-for="Input.Hours"
+                          class="ot-field-error">
+                    </span>
+
+                </div>
+
+
+                <div class="ot-field">
+
+                    <label asp-for="Input.Reason">
+                        Reason
+                    </label>
+
+                    <textarea asp-for="Input.Reason"
+                              class="ot-input ot-textarea"
+                              rows="4"
+                              maxlength="500"
+                              placeholder="Describe the work performed..."></textarea>
+
+                    <span asp-validation-for="Input.Reason"
+                          class="ot-field-error">
+                    </span>
+
+                </div>
+
+
+                <div class="ot-form-actions">
+
+                    <button type="submit"
+                            class="ot-btn ot-btn-primary">
+
+                        Submit Claim
+
+                    </button>
+
+                </div>
+
+            </form>
+
+        </section>
+
+
+        <!-- =================================================
+             RATE INFORMATION
+             ================================================= -->
+
+        <section class="ot-card">
+
+            <div class="ot-card-header">
+
+                <div>
+                    <h2>Overtime Rates</h2>
+
+                    <p>
+                        Rates configured by HR.
+                    </p>
+                </div>
+
+            </div>
+
+
+            <div class="ot-rate-list">
+
+                <div class="ot-rate-row">
+
+                    <span>Normal Working Day</span>
+
+                    <strong>
+                        @Model.NormalOtRate.ToString("0.00")x
+                    </strong>
+
+                </div>
+
+
+                <div class="ot-rate-row">
+
+                    <span>Rest Day</span>
+
+                    <strong>
+                        @Model.RestDayOtRate.ToString("0.00")x
+                    </strong>
+
+                </div>
+
+
+                <div class="ot-rate-row">
+
+                    <span>Public Holiday</span>
+
+                    <strong>
+                        @Model.PublicHolidayOtRate.ToString("0.00")x
+                    </strong>
+
+                </div>
+
+            </div>
+
+
+            <div class="ot-info-box">
+
+                <strong>How is the claim calculated?</strong>
+
+                <p>
+                    Hourly Rate × Overtime Hours × Overtime Rate
+                </p>
+
+                <small>
+                    The final amount is calculated by the server
+                    using your salary and Payroll Setup.
+                </small>
+
+            </div>
+
+        </section>
+
+    </div>
+
+
+    <!-- =====================================================
+         CLAIM HISTORY
+         ===================================================== -->
+
+    <section class="ot-card ot-history">
+
+        <div class="ot-card-header">
+
+            <div>
+                <h2>My Overtime Claims</h2>
+
+                <p>
+                    View your submitted overtime claims.
+                </p>
+            </div>
+
+        </div>
+
+
+        @if (!Model.Claims.Any())
+        {
+            <div class="ot-empty">
+
+                <div class="ot-empty-icon">
+                    OT
+                </div>
+
+                <h3>No overtime claims</h3>
+
+                <p>
+                    Your submitted overtime claims will appear here.
+                </p>
+
+            </div>
+        }
+        else
+        {
+            <div class="ot-table-wrapper">
+
+                <table class="ot-table">
+
+                    <thead>
+
+                        <tr>
+
+                            <th>Date</th>
+
+                            <th>Type</th>
+
+                            <th>Hours</th>
+
+                            <th>Hourly Rate</th>
+
+                            <th>Multiplier</th>
+
+                            <th>Amount</th>
+
+                            <th>Status</th>
+
+                            <th>Action</th>
+
+                        </tr>
+
+                    </thead>
+
+                    <tbody>
+
+                        @foreach (var claim in Model.Claims)
+                        {
+                            <tr>
+
+                                <td>
+                                    @claim.OvertimeDate.ToString("dd MMM yyyy")
+                                </td>
+
+                                <td>
+                                    @claim.OvertimeType
+                                </td>
+
+                                <td>
+                                    @claim.Hours.ToString("0.##")
+                                </td>
+
+                                <td>
+                                    RM @claim.HourlyRate.ToString("N2")
+                                </td>
+
+                                <td>
+                                    @claim.RateMultiplier.ToString("0.00")x
+                                </td>
+
+                                <td class="ot-amount">
+                                    RM @claim.Amount.ToString("N2")
+                                </td>
+
+                                <td>
+
+                                    @if (claim.Status == "Pending")
+                                    {
+                                        <span class="ot-status ot-status-pending">
+                                            Pending
+                                        </span>
+                                    }
+                                    else if (claim.Status == "Approved")
+                                    {
+                                        <span class="ot-status ot-status-approved">
+                                            Approved
+                                        </span>
+                                    }
+                                    else if (claim.Status == "Rejected")
+                                    {
+                                        <span class="ot-status ot-status-rejected">
+                                            Rejected
+                                        </span>
+                                    }
+                                    else if (claim.Status == "Cancelled")
+                                    {
+                                        <span class="ot-status ot-status-cancelled">
+                                            Cancelled
+                                        </span>
+                                    }
+                                    else if (claim.Status == "Processed")
+                                    {
+                                        <span class="ot-status ot-status-processed">
+                                            Processed
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="ot-status">
+                                            @claim.Status
+                                        </span>
+                                    }
+
+                                </td>
+
+                                <td>
+
+                                    @if (claim.Status == "Pending")
+                                    {
+                                        <form method="post"
+                                              asp-page-handler="Cancel"
+                                              class="ot-inline-form">
+
+                                            <input type="hidden"
+                                                   name="id"
+                                                   value="@claim.EmployeeOvertimeID" />
+
+                                            <button type="submit"
+                                                    class="ot-btn ot-btn-danger-small"
+                                                    onclick="return confirm('Cancel this overtime claim?');">
+
+                                                Cancel
+
+                                            </button>
+
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <span class="ot-no-action">
+                                            —
+                                        </span>
+                                    }
+
+                                </td>
+
+                            </tr>
+                        }
+
+                    </tbody>
+
+                </table>
+
+            </div>
+        }
+
+    </section>
+
+</div>
+
+
+@section Scripts {
+
+    <partial name="_ValidationScriptsPartial" />
+
+}

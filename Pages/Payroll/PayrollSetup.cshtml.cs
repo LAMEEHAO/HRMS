@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.AspNetCore.Mvc;
@@ -40,7 +41,7 @@ public class PayrollSetupModel : PageModel
         var setup = await _context
             .PayrollSetup.Include(x => x.PcbTaxBrackets)
             .FirstOrDefaultAsync();
-            
+
         if (setup == null)
         {
             Input = new InputModel();

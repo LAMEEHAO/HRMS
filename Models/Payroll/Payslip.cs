@@ -7,8 +7,10 @@ public class Payslip
 {
     [Key]
     public int PayslipID { get; set; }
+
     public int? PayrollRunID { get; set; }
-    public int? EmployeeID { get; set; }
+
+    public long? EmployeeID { get; set; }
 
     [Column(TypeName = "decimal(18,2)")]
     public decimal BasicSalary { get; set; }
@@ -39,4 +41,11 @@ public class Payslip
 
     [Column(TypeName = "decimal(18,2)")]
     public decimal? EIS_Deduction { get; set; }
+
+    // Navigation properties added
+    [ForeignKey(nameof(EmployeeID))]
+    public virtual Employee? Employee { get; set; }
+
+    [ForeignKey(nameof(PayrollRunID))]
+    public virtual PayrollRun? PayrollRun { get; set; }
 }
