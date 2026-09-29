@@ -21,7 +21,6 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     public DbSet<LeaveType> LeaveTypes => Set<LeaveType>();
     public DbSet<LeaveBalance> LeaveBalances => Set<LeaveBalance>();
     public DbSet<PublicHoliday> PublicHolidays => Set<PublicHoliday>();
-    public DbSet<LeavePolicyRule> LeavePolicyRules => Set<LeavePolicyRule>();
 
     // Payroll
     public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
