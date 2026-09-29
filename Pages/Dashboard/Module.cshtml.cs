@@ -83,10 +83,27 @@ public sealed class ModuleModel(
                 new { roleDashboard, activeModule = moduleSlug }
             );
         }
+
+        if (moduleSlug.Equals("payroll-records", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage(
+                "/Payroll/PayrollRecords",
+                new { roleDashboard, activeModule = moduleSlug }
+            );
+        }
+
         if (moduleSlug.Equals("overtime-claims", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage(
                 "/Payroll/OvertimeClaim",
+                new { roleDashboard, activeModule = moduleSlug }
+            );
+        }
+
+        if (moduleSlug.Equals("allowance-deductions", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage(
+                "/Payroll/AllowanceDeduction",
                 new { roleDashboard, activeModule = moduleSlug }
             );
         }
@@ -150,6 +167,21 @@ public sealed class ModuleModel(
                 new { roleDashboard, activeModule = moduleSlug }
             );
         }
+
+        if (
+            moduleSlug.Equals("payroll-audit", StringComparison.OrdinalIgnoreCase)
+            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER"
+        )
+        {
+            return RedirectToPage(
+                "/Payroll/PayrollAudit",
+                new { roleDashboard, activeModule = moduleSlug }
+            );
+        }
+
+
+
+
         Module = catalog.FindModule(roleCode, moduleSlug)!;
         if (Module is null)
             return Forbid();

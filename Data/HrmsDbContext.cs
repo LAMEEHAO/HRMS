@@ -31,7 +31,8 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     public DbSet<PcbTaxBracket> PcbTaxBrackets { get; set; }
     public DbSet<PayrollAuditLog> PayrollAuditLogs => Set<PayrollAuditLog>();
     public DbSet<EmployeeSalary> EmployeeSalaries { get; set; }
-
+    public DbSet<EmployeeAllowance> EmployeeAllowance { get; set; }
+    public DbSet<EmployeeDeduction> EmployeeDeduction { get; set; }
     public DbSet<EmployeeOvertimePay> EmployeeOvertimes => Set<EmployeeOvertimePay>();
     public DbSet<EmployeeStatutoryProfile> EmployeeStatutoryProfiles { get; set; }
 

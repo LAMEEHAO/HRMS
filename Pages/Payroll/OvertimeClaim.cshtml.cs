@@ -8,14 +8,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
-namespace HrmsLogin.Pages.Payroll.OvertimeClaim;
+namespace HrmsLogin.Pages.Payroll;
 
 [Authorize(Roles = "EMPLOYEE,MANAGER_SUPERVISOR,HR_MANAGER,SUPER_ADMIN")]
-public class IndexModel : PageModel
+public class OvertimeClaimModel : PageModel
 {
     private readonly HrmsDbContext _context;
 
-    public IndexModel(HrmsDbContext context)
+    public OvertimeClaimModel(HrmsDbContext context)
     {
         _context = context;
     }
