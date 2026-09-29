@@ -105,12 +105,14 @@ run_sql_file Database/009_SystemParameterSetup.sql
 run_sql_file Database/011_CompanyContext.sql
 run_sql_file Database/013_CompanyScopedSystemSetup.sql
 run_sql_file Database/015_GlobalWorkspace.sql
+run_sql_file Database/017_WorkspaceScopeBoundaries.sql
 run_sql_file Database/004_VerifyDatabase.sql
 run_sql_file Database/007_VerifyItSetup.sql
 run_sql_file Database/010_VerifySystemSetup.sql
 run_sql_file Database/012_VerifyCompanyContext.sql
 run_sql_file Database/014_VerifyCompanyScopedSystemSetup.sql
 run_sql_file Database/016_VerifyGlobalWorkspace.sql
+run_sql_file Database/018_VerifyWorkspaceScopeBoundaries.sql
 
 port="${MSSQL_PORT:-1434}"
 echo

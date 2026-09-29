@@ -263,8 +263,10 @@ public sealed class HrReferenceDataModel(
 
         IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER" && !CanManage;
         AccessLabel = CanManage ? "View / Manage" : IsSupportOnly ? "Technical support / View" : "View only";
-        _companyId = User.IsGlobalWorkspace() ? null : User.GetCompanyId();
-        if (!_companyId.HasValue && !User.IsGlobalWorkspace()) return Forbid();
+        if (User.IsGlobalWorkspace())
+            return RedirectToPage("/ChooseCompany", new { scopeNotice = "company-required", returnUrl = Request.Path + Request.QueryString });
+        _companyId = User.GetCompanyId();
+        if (!_companyId.HasValue) return Forbid();
         return null;
     }
 

@@ -14,9 +14,11 @@ public sealed class CompanyAccessSetupModel(
     HrmsDbContext db,
     INavigationPermissionService navigation,
     IRoleDashboardResolver dashboardResolver,
+    ICompanyContextService companyContext,
     IHrmsAuditWriter audit) : PageModel
 {
     private const string Slug = "company-access-setup";
+    private HashSet<long> _authorizedCompanyIds = [];
 
     public sealed record UserRow(
         long Id,
@@ -71,12 +73,17 @@ public sealed class CompanyAccessSetupModel(
             .ToListAsync(cancellationToken);
 
         Companies = await db.Companies.AsNoTracking()
-            .Where(company => company.DeletedAt == null && company.IsActive)
+            .Where(company => company.DeletedAt == null && company.IsActive
+                && _authorizedCompanyIds.Contains(company.Id))
             .OrderBy(company => company.CompanyName)
             .ToListAsync(cancellationToken);
 
         var accounts = await db.Users.AsNoTracking()
-            .Where(user => user.DeletedAt == null && user.IsActive)
+            .Where(user => user.DeletedAt == null && user.IsActive
+                && (user.EmployeeId == null || db.Employees.Any(employee =>
+                    employee.Id == user.EmployeeId
+                    && employee.DeletedAt == null
+                    && _authorizedCompanyIds.Contains(employee.CompanyId))))
             .OrderBy(user => user.Email)
             .ToListAsync(cancellationToken);
         TotalUserCount = accounts.Count;
@@ -85,12 +92,14 @@ public sealed class CompanyAccessSetupModel(
             .Select(user => user.EmployeeId!.Value)
             .ToArray();
         var employees = await db.Employees.AsNoTracking()
-            .Where(employee => employeeIds.Contains(employee.Id) && employee.DeletedAt == null)
+            .Where(employee => employeeIds.Contains(employee.Id) && employee.DeletedAt == null
+                && _authorizedCompanyIds.Contains(employee.CompanyId))
             .ToDictionaryAsync(employee => employee.Id, cancellationToken);
         var companyNames = await db.Companies.AsNoTracking()
-            .Where(company => company.DeletedAt == null)
+            .Where(company => company.DeletedAt == null && _authorizedCompanyIds.Contains(company.Id))
             .ToDictionaryAsync(company => company.Id, cancellationToken);
         var grantCounts = await db.UserCompanyAccesses.AsNoTracking()
+            .Where(grant => _authorizedCompanyIds.Contains(grant.CompanyId))
             .GroupBy(grant => grant.UserId)
             .Select(group => new { UserId = group.Key, Count = group.Count() })
             .ToDictionaryAsync(group => group.UserId, group => group.Count, cancellationToken);
@@ -132,7 +141,8 @@ public sealed class CompanyAccessSetupModel(
         {
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
             var rows = await db.UserCompanyAccesses.AsNoTracking()
-                .Where(grant => grant.UserId == SelectedUser.Id)
+                .Where(grant => grant.UserId == SelectedUser.Id
+                    && _authorizedCompanyIds.Contains(grant.CompanyId))
                 .ToListAsync(cancellationToken);
             Grants = rows.Select(grant =>
                 {
@@ -263,9 +273,15 @@ public sealed class CompanyAccessSetupModel(
         if (!CanCreate && !CanEdit) return Forbid();
 
         var account = await db.Users.AsNoTracking()
-            .SingleOrDefaultAsync(user => user.Id == userId && user.DeletedAt == null, cancellationToken);
+            .SingleOrDefaultAsync(user => user.Id == userId && user.DeletedAt == null
+                && (user.EmployeeId == null || db.Employees.Any(employee =>
+                    employee.Id == user.EmployeeId
+                    && employee.DeletedAt == null
+                    && _authorizedCompanyIds.Contains(employee.CompanyId))), cancellationToken);
         var company = await db.Companies.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == companyId && item.DeletedAt == null && item.IsActive, cancellationToken);
+            .SingleOrDefaultAsync(item => item.Id == companyId
+                && _authorizedCompanyIds.Contains(item.Id)
+                && item.DeletedAt == null && item.IsActive, cancellationToken);
         if (account is null || company is null)
         {
             ErrorMessage = "Select an existing user and an active company.";
@@ -349,8 +365,17 @@ public sealed class CompanyAccessSetupModel(
         if (gate is not null) return gate;
         if (!CanDelete) return Forbid();
 
+        var manageableUser = await db.Users.AsNoTracking().AnyAsync(user =>
+            user.Id == userId && user.DeletedAt == null
+            && (user.EmployeeId == null || db.Employees.Any(employee =>
+                employee.Id == user.EmployeeId
+                && employee.DeletedAt == null
+                && _authorizedCompanyIds.Contains(employee.CompanyId))), cancellationToken);
+        if (!manageableUser) return Forbid();
+
         var grant = await db.UserCompanyAccesses.SingleOrDefaultAsync(
-            item => item.Id == grantId && item.UserId == userId,
+            item => item.Id == grantId && item.UserId == userId
+                && _authorizedCompanyIds.Contains(item.CompanyId),
             cancellationToken);
         if (grant is not null)
         {
@@ -382,6 +407,14 @@ public sealed class CompanyAccessSetupModel(
 
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
             return LocalRedirect(dashboardResolver.Resolve(roleCode));
+
+        if (!User.IsGlobalWorkspace()) return Forbid();
+        var currentUserId = GetUserId();
+        if (!currentUserId.HasValue) return Forbid();
+        _authorizedCompanyIds = (await companyContext.GetAuthorizedCompanyIdsAsync(
+                currentUserId.Value, includeInactive: true, cancellationToken))
+            .ToHashSet();
+        if (_authorizedCompanyIds.Count == 0) return Forbid();
 
         if (navigation.IsDatabaseDriven)
         {

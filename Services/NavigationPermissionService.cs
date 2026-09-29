@@ -274,7 +274,7 @@ public sealed class NavigationPermissionService(
             .AsNoTracking()
             .Where(x => x.IsActive && x.DeletedAt == null
                 && (isGlobal
-                    ? x.WorkspaceScope == "GLOBAL_ONLY" || x.WorkspaceScope == "BOTH"
+                    ? x.WorkspaceScope == "GLOBAL_ONLY" || x.WorkspaceScope == "BOTH" || x.WorkspaceScope == "SELF"
                     : x.WorkspaceScope != "GLOBAL_ONLY"))
             .Select(x => new ModuleRow(
                 x.Id, x.ModuleCode, x.ModuleName, x.ParentModuleId, x.ModuleType, x.RouteSlug, x.IconKey, x.SortOrder,

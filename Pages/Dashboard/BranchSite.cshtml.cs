@@ -275,8 +275,10 @@ public sealed class BranchSiteModel(
                 ? "Technical support / View"
                 : IsOwnSiteOnly ? "Own site / View" : "View only";
 
-        _companyId = User.IsGlobalWorkspace() ? null : User.GetCompanyId();
-        if (!_companyId.HasValue && !User.IsGlobalWorkspace()) return Forbid();
+        if (User.IsGlobalWorkspace())
+            return RedirectToPage("/ChooseCompany", new { scopeNotice = "company-required", returnUrl = Request.Path + Request.QueryString });
+        _companyId = User.GetCompanyId();
+        if (!_companyId.HasValue) return Forbid();
         if (_companyId.HasValue) CompanyFilter = _companyId.Value;
 
         if (IsOwnSiteOnly)

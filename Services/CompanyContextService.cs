@@ -55,6 +55,10 @@ public interface ICompanyContextService
     /// </summary>
     Task<IReadOnlyList<CompanyChoice>> GetAllowedAsync(long userId, CancellationToken cancellationToken = default);
     Task<bool> CanAccessGlobalAsync(long userId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<long>> GetAuthorizedCompanyIdsAsync(
+        long userId,
+        bool includeInactive = false,
+        CancellationToken cancellationToken = default);
 }
 
 public interface ICurrentCompanyContext
@@ -83,6 +87,43 @@ public sealed class CurrentCompanyContext(IHttpContextAccessor httpContextAccess
 
 public sealed class CompanyContextService(HrmsDbContext db) : ICompanyContextService
 {
+    public async Task<IReadOnlyList<long>> GetAuthorizedCompanyIdsAsync(
+        long userId,
+        bool includeInactive = false,
+        CancellationToken cancellationToken = default)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var homeCompanyId = await (
+            from user in db.Users.AsNoTracking()
+            join employee in db.Employees.AsNoTracking() on user.EmployeeId equals employee.Id
+            where user.Id == userId && user.DeletedAt == null && employee.DeletedAt == null
+            select (long?)employee.CompanyId)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        var hasCrossCompanyRole = await db.UserRoles.AsNoTracking().AnyAsync(assignment =>
+            assignment.UserId == userId
+            && assignment.ValidFrom <= today
+            && (assignment.ValidUntil == null || assignment.ValidUntil >= today)
+            && assignment.Role.IsActive
+            && assignment.Role.DeletedAt == null
+            && assignment.Role.IsCrossCompany,
+            cancellationToken);
+
+        var grantedIds = db.UserCompanyAccesses.AsNoTracking()
+            .Where(grant => grant.UserId == userId
+                && (grant.ValidFrom == null || grant.ValidFrom <= today)
+                && (grant.ValidUntil == null || grant.ValidUntil >= today))
+            .Select(grant => grant.CompanyId);
+
+        return await db.Companies.AsNoTracking()
+            .Where(company => company.DeletedAt == null
+                && (includeInactive || company.IsActive)
+                && (hasCrossCompanyRole || company.Id == homeCompanyId || grantedIds.Contains(company.Id)))
+            .OrderBy(company => company.CompanyName)
+            .Select(company => company.Id)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<bool> CanAccessGlobalAsync(long userId, CancellationToken cancellationToken = default)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);

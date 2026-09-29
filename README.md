@@ -91,6 +91,17 @@ The database sources are:
 - `Database/006_NavigationPermissions.sql` — repeatable role/module grants used by the shared sidebar and direct-page authorization.
 - `Database/007_VerifyItSetup.sql` — read-only integrity checks for the IT Setup and navigation permission schema.
 - `Database/010_VerifySystemSetup.sql` — read-only integrity checks covering every implemented IT and HR System Setup page.
+- `Database/017_WorkspaceScopeBoundaries.sql` — classifies Global-only, Company-only, mixed, SELF and TEAM pages without creating a fake company.
+- `Database/018_VerifyWorkspaceScopeBoundaries.sql` — verifies the final workspace boundaries and confirms Global is not stored in `dbo.companies`.
+
+## Global and company workspaces
+
+Global Workspace is an application scope, not a company record. It provides an
+authorised cross-company dashboard, company directory and platform administration.
+Company workspaces remain the boundary for branches, departments, positions,
+employees and other operational records. SELF pages continue to resolve the
+signed-in account's employee record in either mode. The server validates the
+workspace scope and company assignment on direct requests as well as in navigation.
 
 ## Demonstration logins
 

@@ -278,15 +278,10 @@ public sealed class JobGradeModel(
         IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER" && !CanManage;
         IsManagerViewOnly = _roleCode == "MANAGER_SUPERVISOR";
         AccessLabel = CanManage ? "View / Manage" : IsSupportOnly ? "Technical support / View" : "View only";
-        _companyId = User.IsGlobalWorkspace() ? null : User.GetCompanyId();
-        if (!_companyId.HasValue && !User.IsGlobalWorkspace()) return Forbid();
-        // Job-grade salary bands are stored per company. Global provides a safe
-        // consolidated view; edits happen after selecting the target company.
-        if (!_companyId.HasValue)
-        {
-            CanCreate = CanEdit = false;
-            AccessLabel = "Global consolidated / View";
-        }
+        if (User.IsGlobalWorkspace())
+            return RedirectToPage("/ChooseCompany", new { scopeNotice = "company-required", returnUrl = Request.Path + Request.QueryString });
+        _companyId = User.GetCompanyId();
+        if (!_companyId.HasValue) return Forbid();
         return null;
     }
 

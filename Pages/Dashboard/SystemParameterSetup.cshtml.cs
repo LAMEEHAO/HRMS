@@ -15,6 +15,7 @@ public sealed class SystemParameterSetupModel(
     IRoleDashboardCatalog catalog,
     IRoleDashboardResolver dashboardResolver,
     INavigationPermissionService navigation,
+    ICompanyContextService companyContext,
     ISystemParameterService parameters,
     IHrmsAuditWriter audit) : PageModel
 {
@@ -30,6 +31,10 @@ public sealed class SystemParameterSetupModel(
     public string SelectedMode { get; private set; } = string.Empty;
     public bool CanEdit { get; private set; }
     public bool IsHrManager => _roleCode == "HR_MANAGER";
+    public bool IsGlobalWorkspace { get; private set; }
+    public string ParameterScopeLabel => IsGlobalWorkspace
+        ? "Global defaults"
+        : User.FindFirstValue(CompanyClaims.CompanyName) ?? "Company workspace";
     public string AccessLabel => CanEdit ? IsHrManager ? "Manage HR parameters" : "Full access" : "View only";
     public int TotalCount { get; private set; }
     public int ActiveCount { get; private set; }
@@ -83,6 +88,15 @@ public sealed class SystemParameterSetupModel(
 
         var validationError = parameters.ValidateValue(parameter, Input.Value);
         if (validationError is not null) ModelState.AddModelError("Input.Value", validationError);
+        if (parameter.DataType == "Company" && long.TryParse(Input.Value, out var submittedCompanyId))
+        {
+            var userId = CurrentUserId();
+            IReadOnlyList<long> allowed = userId.HasValue
+                ? await companyContext.GetAuthorizedCompanyIdsAsync(userId.Value, cancellationToken: cancellationToken)
+                : [];
+            if (!allowed.Contains(submittedCompanyId))
+                ModelState.AddModelError("Input.Value", "Choose a company assigned to your account.");
+        }
         if (!TryApplyRowVersion(setting, Input.RowVersion))
             ModelState.AddModelError(string.Empty, "The parameter version is invalid. Refresh and try again.");
 
@@ -160,6 +174,7 @@ public sealed class SystemParameterSetupModel(
     private async Task<IActionResult?> ValidateDashboardAccessAsync(string roleDashboard, CancellationToken cancellationToken)
     {
         _roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+        IsGlobalWorkspace = User.IsGlobalWorkspace();
         Definition = (await navigation.GetDefinitionAsync(User, cancellationToken))
             ?? catalog.FindByRoleCode(_roleCode)!;
         if (Definition is null) return Forbid();
@@ -204,9 +219,13 @@ public sealed class SystemParameterSetupModel(
 
         var companyId = User.GetCompanyId();
         var isGlobal = User.IsGlobalWorkspace();
+        var userId = CurrentUserId();
+        IReadOnlyList<long> authorizedCompanyIds = isGlobal && userId.HasValue
+            ? await companyContext.GetAuthorizedCompanyIdsAsync(userId.Value, cancellationToken: cancellationToken)
+            : companyId.HasValue ? [companyId.Value] : [];
         Companies = (await db.Companies.AsNoTracking()
             .Where(value => value.DeletedAt == null && value.IsActive
-                && (isGlobal || value.Id == companyId))
+                && authorizedCompanyIds.Contains(value.Id))
             .OrderBy(value => value.CompanyName)
             .Select(value => new { value.Id, value.CompanyName })
             .ToListAsync(cancellationToken))

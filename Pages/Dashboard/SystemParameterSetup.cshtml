@@ -23,7 +23,7 @@
             <h1>System Parameter Setup</h1>
             <p>Manage safe application defaults without changing source code or exposing server secrets.</p>
         </div>
-        <div class="company-heading-actions"><span class="access-badge">@Model.AccessLabel</span></div>
+        <div class="company-heading-actions"><span class="access-badge">@Model.ParameterScopeLabel</span><span class="access-badge">@Model.AccessLabel</span></div>
     </header>
 
     @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
@@ -40,7 +40,7 @@
             </span>
             <span class="setup-guidance-action" aria-hidden="true"></span>
         </summary>
-        <div class="setup-guidance-body"><p>Values are validated by their data type before saving. Changes are audited with the user and update time. HR Managers only see HR-related categories.</p></div>
+        <div class="setup-guidance-body"><p>@(Model.IsGlobalWorkspace ? "These are platform-wide defaults. Company workspaces may hold their own explicit overrides." : "These values apply only to the active company and override the Global defaults for this workspace.") Values are validated by data type and every change is audited.</p></div>
     </details>
 
     <section class="company-metric-grid" aria-label="Parameter summary">

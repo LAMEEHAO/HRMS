@@ -16,10 +16,12 @@ public sealed class CompanyModel(
     IRoleDashboardCatalog catalog,
     IRoleDashboardResolver dashboardResolver,
     INavigationPermissionService navigation,
+    ICompanyContextService companyContext,
     ICompanySchemaService companySchema,
     ISystemParameterService systemParameters,
     IWebHostEnvironment environment) : PageModel
 {
+    private HashSet<long> _authorizedCompanyIds = [];
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private SystemParameterRuntimeValues _runtimeParameters = SystemParameterRuntimeValues.Defaults;
     private const long MaximumLogoBytes = 2 * 1024 * 1024;
@@ -158,6 +160,15 @@ public sealed class CompanyModel(
                 Timezone = "Asia/Kuala_Lumpur"
             };
             db.Companies.Add(company);
+            if (userId.HasValue)
+            {
+                db.UserCompanyAccesses.Add(new UserCompanyAccess
+                {
+                    UserId = userId.Value,
+                    CompanyId = company.Id,
+                    ValidFrom = DateOnly.FromDateTime(DateTime.UtcNow)
+                });
+            }
         }
         else
         {
@@ -290,6 +301,13 @@ public sealed class CompanyModel(
         // hides it in company workspaces; this backend check also blocks direct URLs.
         if (!User.IsGlobalWorkspace()) return Forbid();
 
+        var userId = GetAuthenticatedUserId();
+        if (!userId.HasValue) return Forbid();
+        _authorizedCompanyIds = (await companyContext.GetAuthorizedCompanyIdsAsync(
+                userId.Value, includeInactive: true, cancellationToken))
+            .ToHashSet();
+        if (_authorizedCompanyIds.Count == 0) return Forbid();
+
         IsSupportOnly = roleCode == "SYSTEM_DEVELOPER" && !CanManage;
         AccessLabel = CanManage ? "View / Manage" : IsSupportOnly ? "Technical support / View" : "View only";
         return null;
@@ -300,7 +318,7 @@ public sealed class CompanyModel(
         // Company is a small master-data set. Loading it once avoids five sequential
         // round-trips to the remote SQL Server every time this page is opened.
         var allCompanies = await db.Companies.AsNoTracking()
-            .Where(company => company.DeletedAt == null)
+            .Where(company => company.DeletedAt == null && _authorizedCompanyIds.Contains(company.Id))
             .ToListAsync(cancellationToken);
 
         TotalCompanies = allCompanies.Count;
@@ -366,7 +384,8 @@ public sealed class CompanyModel(
         !id.HasValue
             ? Task.FromResult<Company?>(null)
             : db.Companies.FirstOrDefaultAsync(company => company.Id == id.Value
-                && company.DeletedAt == null, cancellationToken);
+                && company.DeletedAt == null
+                && _authorizedCompanyIds.Contains(company.Id), cancellationToken);
 
     private async Task<bool> CanDeactivateAsync(long companyId, CancellationToken cancellationToken)
     {

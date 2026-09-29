@@ -1,4 +1,6 @@
+using HrmsLogin.Data;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
 
@@ -27,7 +29,10 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
             ["/Dashboard/CompanyAccessSetup"] = "company-access-setup"
         };
 
-    public async Task InvokeAsync(HttpContext context, INavigationPermissionService navigation)
+    public async Task InvokeAsync(
+        HttpContext context,
+        INavigationPermissionService navigation,
+        HrmsDbContext db)
     {
         var requestPath = (context.Request.Path.Value ?? string.Empty).TrimEnd('/');
         var razorPage = context.Request.RouteValues.TryGetValue("page", out var pageValue)
@@ -35,14 +40,37 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
             : null;
         var protectedPage = !string.IsNullOrWhiteSpace(razorPage) ? razorPage : requestPath;
 
+        var moduleSlug = protectedPage is not null && PageModules.TryGetValue(protectedPage, out var mappedSlug)
+            ? mappedSlug
+            : string.Equals(protectedPage, "/Dashboard/Module", StringComparison.OrdinalIgnoreCase)
+                ? context.Request.RouteValues["moduleSlug"]?.ToString()
+                : null;
+
         if (navigation.IsDatabaseDriven &&
             context.User.Identity?.IsAuthenticated == true &&
-            protectedPage is not null &&
-            PageModules.TryGetValue(protectedPage, out var moduleSlug))
+            !string.IsNullOrWhiteSpace(moduleSlug))
         {
+            var workspaceScope = await db.Modules.AsNoTracking()
+                .Where(module => module.RouteSlug == moduleSlug
+                    && module.IsActive && module.DeletedAt == null)
+                .Select(module => module.WorkspaceScope)
+                .SingleOrDefaultAsync(context.RequestAborted);
+
+            var isGlobal = context.User.IsGlobalWorkspace();
+            var needsCompany = workspaceScope is "COMPANY_ONLY" or "TEAM";
+            var needsGlobal = workspaceScope == "GLOBAL_ONLY";
+            if ((isGlobal && needsCompany) || (!isGlobal && needsGlobal))
+            {
+                var returnUrl = context.Request.PathBase + context.Request.Path + context.Request.QueryString;
+                var notice = needsCompany ? "company-required" : "global-required";
+                context.Response.Redirect(
+                    $"/ChooseCompany?scopeNotice={notice}&returnUrl={Uri.EscapeDataString(returnUrl)}");
+                return;
+            }
+
             var access = await navigation.GetModuleAccessAsync(
                 context.User,
-                moduleSlug,
+                moduleSlug!,
                 context.RequestAborted);
 
             if (access is null)

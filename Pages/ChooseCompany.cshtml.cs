@@ -25,6 +25,16 @@ public sealed class ChooseCompanyModel(
     [BindProperty(SupportsGet = true)]
     public string? ReturnUrl { get; set; }
 
+    [BindProperty(SupportsGet = true)]
+    public string? ScopeNotice { get; set; }
+
+    public string? ScopeNoticeMessage => ScopeNotice switch
+    {
+        "company-required" => "This function belongs to a company workspace. Choose the company whose records you want to work with.",
+        "global-required" => "This function is managed from Global Workspace. Switch to Global to continue.",
+        _ => null
+    };
+
     [TempData]
     public string? ErrorMessage { get; set; }
 

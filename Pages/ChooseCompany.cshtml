@@ -15,14 +15,18 @@
             <div class="company-choice-icon" aria-hidden="true">
                 <span></span><span></span><span></span>
             </div>
-            <p class="company-choice-kicker">Company workspace</p>
+            <p class="company-choice-kicker">Workspace mode</p>
             <h1 id="company-choice-title">Where are you working today?</h1>
-            <p>Select a company to open its workspace. You can switch again from the dashboard whenever your access allows it.</p>
+            <p>Choose Global for authorised cross-company administration, or open one company for its day-to-day records.</p>
         </header>
 
         @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
         {
             <div class="company-choice-error" role="alert">@Model.ErrorMessage</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(Model.ScopeNoticeMessage))
+        {
+            <div class="company-choice-notice" role="status"><span aria-hidden="true">i</span>@Model.ScopeNoticeMessage</div>
         }
 
         <div class="company-choice-list">
@@ -32,8 +36,8 @@
                     <button type="submit" class="company-choice-option company-choice-global @(Model.IsGlobalActive ? "current" : string.Empty)">
                         <span class="company-choice-mark" aria-hidden="true">◎</span>
                         <span class="company-choice-copy">
-                            <strong>Global — All Companies</strong>
-                            <small>Organisation-wide administration and consolidated information</small>
+                            <strong>Global Workspace</strong>
+                            <small>View and manage information across all companies you are authorised to access</small>
                         </span>
                         @if (Model.IsGlobalActive) { <span class="company-choice-current">Current</span> }
                         <span class="company-choice-arrow" aria-hidden="true">→</span>
