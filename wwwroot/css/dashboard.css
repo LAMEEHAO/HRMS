@@ -5818,7 +5818,36 @@ body.holiday-modal-open {
   overflow: hidden;
 }
 
+.holiday-list-card {
+  width: 100%;
+  margin-bottom: 20px;
+  background: #ffffff;
+  border: 1px solid #e1e6ee;
+  border-radius: 12px;
+  box-shadow: 0 4px 14px rgba(30, 45, 70, 0.04);
+  overflow: hidden;
+}
 
+.holiday-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 22px;
+  border-bottom: 1px solid #e5e9ef;
+}
+
+.holiday-list-header h2 {
+  margin: 0;
+  color: #13233d;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.holiday-list-header p {
+  margin: 4px 0 0;
+  color: #718096;
+  font-size: 12px;
+}
 
 .holiday-count {
   padding: 6px 10px;
@@ -7364,6 +7393,23 @@ body.holiday-modal-open {
    PUBLIC HOLIDAY CALENDAR STYLES
    ========================================================================== */
 
+:root {
+  --cal-border: #e2e8f0;
+  --cal-bg-main: #ffffff;
+  --cal-bg-subtle: #f8fafc;
+  --cal-primary: #4f46e5;
+  --cal-primary-hover: #4338ca;
+  --cal-text-main: #0f172a;
+  --cal-text-muted: #64748b;
+  --cal-paid-bg: #eef2ff;
+  --cal-paid-text: #4338ca;
+  --cal-paid-border: #c7d2fe;
+  --cal-unpaid-bg: #fff7ed;
+  --cal-unpaid-text: #c2410c;
+  --cal-unpaid-border: #ffedd5;
+  --cal-today-ring: #6366f1;
+}
+
 /* Base Page Layout */
 .holiday-page {
   width: 100%;
@@ -7445,34 +7491,31 @@ body.holiday-modal-open {
    ========================================================================== */
 
 .holiday-list-card {
-  width: 100%;
-  margin-bottom: 20px;
-  background: #ffffff;
-  border: 1px solid #e1e6ee;
-  border-radius: 12px;
-  box-shadow: 0 4px 14px rgba(30, 45, 70, 0.04);
-  overflow: hidden;
+  background: var(--cal-bg-main);
+  border: 1px solid var(--cal-border);
+  border-radius: 16px;
+  padding: 20px 24px;
+  margin-bottom: 28px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 }
 
 .holiday-list-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18px 22px;
-  border-bottom: 1px solid #e5e9ef;
+  margin-bottom: 16px;
 }
 
 .holiday-list-header h2 {
   margin: 0;
-  color: #13233d;
   font-size: 18px;
   font-weight: 700;
 }
 
 .holiday-list-header p {
-  margin: 4px 0 0;
-  color: #718096;
-  font-size: 12px;
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--cal-text-muted);
 }
 
 .holiday-count {
