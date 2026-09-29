@@ -93,6 +93,8 @@ The database sources are:
 - `Database/010_VerifySystemSetup.sql` — read-only integrity checks covering every implemented IT and HR System Setup page.
 - `Database/017_WorkspaceScopeBoundaries.sql` — classifies Global-only, Company-only, mixed, SELF and TEAM pages without creating a fake company.
 - `Database/018_VerifyWorkspaceScopeBoundaries.sql` — verifies the final workspace boundaries and confirms Global is not stored in `dbo.companies`.
+- `Database/019_SystemParameterInheritance.sql` — makes company parameters inherit Global values until an explicit company override is saved.
+- `Database/020_VerifySystemParameterInheritance.sql` — verifies the inheritance marker and override column.
 
 ## Global and company workspaces
 
@@ -102,6 +104,11 @@ Company workspaces remain the boundary for branches, departments, positions,
 employees and other operational records. SELF pages continue to resolve the
 signed-in account's employee record in either mode. The server validates the
 workspace scope and company assignment on direct requests as well as in navigation.
+
+System parameters use Global defaults with optional company overrides. A Global
+change immediately affects every company still marked “Inherited from Global”.
+Editing a value inside a company creates an explicit override; “Reset to Global”
+removes that precedence without duplicating or exposing secure server settings.
 
 ## Demonstration logins
 

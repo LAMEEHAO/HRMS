@@ -626,6 +626,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.Description).HasColumnName("description").HasMaxLength(500);
             entity.Property(x => x.IsSensitive).HasColumnName("is_sensitive");
             entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.IsOverride).HasColumnName("is_override");
             entity.Property(x => x.CreatedAt).HasColumnName("created_at");
             entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
             entity.Property(x => x.CreatedBy).HasColumnName("created_by");

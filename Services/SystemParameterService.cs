@@ -29,7 +29,10 @@ public sealed record SystemParameterView(
     DateTimeOffset UpdatedDate,
     long? UpdatedBy,
     string UpdatedByName,
-    byte[] RowVersion);
+    byte[] RowVersion,
+    bool IsInherited,
+    bool IsCompanyOverride,
+    string ScopeLabel);
 
 public sealed record SystemParameterRuntimeValues(
     string SystemName,
@@ -171,11 +174,26 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
         var settings = await db.SystemSettings.AsNoTracking()
             .Where(value => value.CompanyId == scopeCompanyId && !value.IsSensitive && value.DeletedAt == null)
             .ToListAsync(cancellationToken);
-        var userIds = settings.Select(value => value.UpdatedBy ?? value.CreatedBy).Where(value => value.HasValue)
+        var globalSettings = scopeCompanyId.HasValue
+            ? await db.SystemSettings.AsNoTracking()
+                .Where(value => value.CompanyId == null && !value.IsSensitive && value.DeletedAt == null)
+                .ToDictionaryAsync(value => value.SettingKey, StringComparer.OrdinalIgnoreCase, cancellationToken)
+            : new Dictionary<string, SystemSetting>(StringComparer.OrdinalIgnoreCase);
+        var effectiveSettings = settings.Select(value =>
+                scopeCompanyId.HasValue && !value.IsOverride && globalSettings.TryGetValue(value.SettingKey, out var global)
+                    ? global : value)
+            .ToArray();
+        var userIds = effectiveSettings.Select(value => value.UpdatedBy ?? value.CreatedBy).Where(value => value.HasValue)
             .Select(value => value!.Value).Distinct().ToArray();
         var users = await db.Users.AsNoTracking().Where(value => userIds.Contains(value.Id))
             .ToDictionaryAsync(value => value.Id, value => value.Email, cancellationToken);
-        return settings.Select(value => ToView(value, users)).Where(value => value is not null)
+        return settings.Select(value =>
+            {
+                SystemSetting? global = null;
+                var inherited = scopeCompanyId.HasValue && !value.IsOverride
+                    && globalSettings.TryGetValue(value.SettingKey, out global);
+                return ToViewCore(value, inherited ? global! : value, users, inherited, value.IsOverride);
+            }).Where(value => value is not null)
             .Cast<SystemParameterView>()
             .OrderBy(value => Array.IndexOf(Categories.ToArray(), value.Category))
             .ThenBy(value => value.Name)
@@ -224,19 +242,29 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
             && value.CompanyId == companyContext.CompanyId && !value.IsSensitive && value.DeletedAt == null
             && SafeKeys.Contains(value.SettingKey), cancellationToken);
 
-    public SystemParameterView? ToView(SystemSetting setting, IReadOnlyDictionary<long, string>? userNames = null)
+    public SystemParameterView? ToView(SystemSetting setting, IReadOnlyDictionary<long, string>? userNames = null) =>
+        ToViewCore(setting, setting, userNames, false, setting.CompanyId.HasValue && setting.IsOverride);
+
+    private SystemParameterView? ToViewCore(
+        SystemSetting identity,
+        SystemSetting effective,
+        IReadOnlyDictionary<long, string>? userNames,
+        bool inherited,
+        bool companyOverride)
     {
-        if (setting.IsSensitive || !ByKey.TryGetValue(setting.SettingKey, out var definition)) return null;
-        var metadata = ReadMetadata(setting.ValueJson);
-        var actorId = setting.UpdatedBy ?? setting.CreatedBy;
+        if (effective.IsSensitive || !ByKey.TryGetValue(identity.SettingKey, out var definition)) return null;
+        var metadata = ReadMetadata(effective.ValueJson);
+        var actorId = effective.UpdatedBy ?? effective.CreatedBy;
         var actor = actorId.HasValue && userNames is not null && userNames.TryGetValue(actorId.Value, out var name)
             ? name : actorId.HasValue ? $"User #{actorId}" : "System";
         return new SystemParameterView(
-            setting.Id, definition.Code, metadata.Name ?? definition.Name,
+            identity.Id, definition.Code, metadata.Name ?? definition.Name,
             metadata.Category ?? definition.Category, metadata.Value ?? string.Empty,
-            metadata.DataType ?? definition.DataType, setting.Description ?? definition.Description,
-            metadata.Editable ?? definition.Editable, setting.IsActive,
-            setting.UpdatedAt ?? setting.CreatedAt, setting.UpdatedBy, actor, setting.RowVersion);
+            metadata.DataType ?? definition.DataType, effective.Description ?? definition.Description,
+            metadata.Editable ?? definition.Editable, effective.IsActive,
+            effective.UpdatedAt ?? effective.CreatedAt, effective.UpdatedBy, actor, identity.RowVersion,
+            inherited, companyOverride,
+            inherited ? "Inherited from Global" : companyOverride ? "Company override" : "Global default");
     }
 
     public string? ValidateValue(SystemParameterView parameter, string? value)

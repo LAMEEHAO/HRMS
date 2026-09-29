@@ -13,6 +13,7 @@ public sealed class SystemSetting
     public string? Description { get; set; }
     public bool IsSensitive { get; set; }
     public bool IsActive { get; set; } = true;
+    public bool IsOverride { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
     public long? CreatedBy { get; set; }

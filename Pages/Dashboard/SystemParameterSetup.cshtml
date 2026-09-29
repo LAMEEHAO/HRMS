@@ -90,6 +90,7 @@
                         <div class="parameter-card-heading">
                             <div class="parameter-main">
                                 <span class="parameter-category">@parameter.Category</span>
+                                <span class="parameter-scope-badge @(parameter.IsInherited ? "inherited" : parameter.IsCompanyOverride ? "override" : "global")">@parameter.ScopeLabel</span>
                                 <div><strong>@parameter.Name</strong><code>@parameter.Code</code></div>
                                 <p>@parameter.Description</p>
                             </div>
@@ -144,6 +145,10 @@
                             }
                             <span asp-validation-for="Input.Value" class="field-validation-message"></span>
                             <small>@parameter.Description</small>
+                            @if (parameter.IsInherited)
+                            {
+                                <small class="parameter-inheritance-help">Saving a different value creates an override for @Model.ParameterScopeLabel only.</small>
+                            }
                         </label>
                         <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard">Cancel</a><button class="dashboard-button company-primary-button" type="submit">Save changes</button></footer>
                     </form>
@@ -152,13 +157,17 @@
                 {
                     <div class="parameter-detail-body">
                         <div class="parameter-detail-value"><small>Current value</small><strong>@(string.IsNullOrWhiteSpace(parameter.Value) ? "Not set" : parameter.Value)</strong></div>
-                        <dl><div><dt>Category</dt><dd>@parameter.Category</dd></div><div><dt>Data type</dt><dd>@parameter.DataType</dd></div><div><dt>Editable</dt><dd>@(parameter.Editable ? "Yes" : "No")</dd></div><div><dt>Status</dt><dd>@(parameter.IsActive ? "Active" : "Inactive")</dd></div><div><dt>Updated by</dt><dd>@parameter.UpdatedByName</dd></div><div><dt>Updated date</dt><dd>@runtimeParameters.FormatDateTime(parameter.UpdatedDate)</dd></div></dl>
+                        <dl><div><dt>Category</dt><dd>@parameter.Category</dd></div><div><dt>Data type</dt><dd>@parameter.DataType</dd></div><div><dt>Scope</dt><dd>@parameter.ScopeLabel</dd></div><div><dt>Editable</dt><dd>@(parameter.Editable ? "Yes" : "No")</dd></div><div><dt>Status</dt><dd>@(parameter.IsActive ? "Active" : "Inactive")</dd></div><div><dt>Updated by</dt><dd>@parameter.UpdatedByName</dd></div><div><dt>Updated date</dt><dd>@runtimeParameters.FormatDateTime(parameter.UpdatedDate)</dd></div></dl>
                         <p>@parameter.Description</p>
                         @if (Model.CanEdit && parameter.Editable)
                         {
                             <div class="parameter-detail-actions">
                                 <a class="dashboard-button company-primary-button" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@parameter.Id">Edit value</a>
                                 <form method="post" asp-page="/Dashboard/SystemParameterSetup" asp-page-handler="ToggleStatus" asp-route-roleDashboard="@roleDashboard"><input type="hidden" name="parameterId" value="@parameter.Id" /><input type="hidden" name="rowVersion" value="@Convert.ToBase64String(parameter.RowVersion)" /><button class="dashboard-button company-cancel-button" type="submit">@(parameter.IsActive ? "Deactivate" : "Activate")</button></form>
+                                @if (parameter.IsCompanyOverride)
+                                {
+                                    <form method="post" asp-page="/Dashboard/SystemParameterSetup" asp-page-handler="ResetToGlobal" asp-route-roleDashboard="@roleDashboard"><input type="hidden" name="parameterId" value="@parameter.Id" /><input type="hidden" name="rowVersion" value="@Convert.ToBase64String(parameter.RowVersion)" /><button class="dashboard-button company-cancel-button" type="submit">Reset to Global</button></form>
+                                }
                             </div>
                         }
                     </div>

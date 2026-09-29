@@ -50,7 +50,8 @@ var setupScripts = new[]
     "Database/011_CompanyContext.sql",
     "Database/013_CompanyScopedSystemSetup.sql",
     "Database/015_GlobalWorkspace.sql",
-    "Database/017_WorkspaceScopeBoundaries.sql"
+    "Database/017_WorkspaceScopeBoundaries.sql",
+    "Database/019_SystemParameterInheritance.sql"
 };
 
 var verificationScripts = new[]
@@ -60,7 +61,8 @@ var verificationScripts = new[]
     "Database/012_VerifyCompanyContext.sql",
     "Database/014_VerifyCompanyScopedSystemSetup.sql",
     "Database/016_VerifyGlobalWorkspace.sql",
-    "Database/018_VerifyWorkspaceScopeBoundaries.sql"
+    "Database/018_VerifyWorkspaceScopeBoundaries.sql",
+    "Database/020_VerifySystemParameterInheritance.sql"
 };
 
 var scripts = verifyOnly ? verificationScripts : setupScripts.Concat(verificationScripts);

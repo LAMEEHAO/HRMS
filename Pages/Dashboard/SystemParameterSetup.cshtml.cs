@@ -83,7 +83,8 @@ public sealed class SystemParameterSetupModel(
 
         var setting = await parameters.FindSafeSettingAsync(Input.Id, cancellationToken);
         if (setting is null) return NotFound();
-        var parameter = parameters.ToView(setting);
+        var parameter = (await parameters.GetSafeParametersAsync(cancellationToken))
+            .FirstOrDefault(value => value.Id == setting.Id);
         if (parameter is null || !CanAccessCategory(parameter.Category) || !parameter.Editable) return Forbid();
 
         var validationError = parameters.ValidateValue(parameter, Input.Value);
@@ -111,6 +112,8 @@ public sealed class SystemParameterSetupModel(
         var oldValue = parameter.Value;
         var normalized = parameters.NormalizeValue(parameter, Input.Value);
         setting.ValueJson = parameters.ReplaceValue(setting, normalized);
+        setting.IsOverride = !IsGlobalWorkspace;
+        setting.IsActive = parameter.IsActive;
         setting.UpdatedAt = DateTimeOffset.UtcNow;
         setting.UpdatedBy = CurrentUserId();
         audit.Record("SystemSetting", AuditAction.Update, setting.Id,
@@ -143,7 +146,8 @@ public sealed class SystemParameterSetupModel(
 
         var setting = await parameters.FindSafeSettingAsync(parameterId, cancellationToken);
         if (setting is null) return NotFound();
-        var parameter = parameters.ToView(setting);
+        var parameter = (await parameters.GetSafeParametersAsync(cancellationToken))
+            .FirstOrDefault(value => value.Id == setting.Id);
         if (parameter is null || !parameter.Editable || !CanAccessCategory(parameter.Category)) return Forbid();
         if (!TryApplyRowVersion(setting, rowVersion))
         {
@@ -151,7 +155,9 @@ public sealed class SystemParameterSetupModel(
             return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard });
         }
 
-        setting.IsActive = !setting.IsActive;
+        setting.ValueJson = parameters.ReplaceValue(setting, parameter.Value);
+        setting.IsActive = !parameter.IsActive;
+        setting.IsOverride = !IsGlobalWorkspace;
         setting.UpdatedAt = DateTimeOffset.UtcNow;
         setting.UpdatedBy = CurrentUserId();
         audit.Record("SystemSetting", AuditAction.Update, setting.Id,
@@ -168,6 +174,45 @@ public sealed class SystemParameterSetupModel(
         }
 
         SuccessMessage = $"{parameter.Name} is now {(setting.IsActive ? "active" : "inactive")}.";
+        return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard });
+    }
+
+    public async Task<IActionResult> OnPostResetToGlobalAsync(
+        string roleDashboard, long parameterId, string rowVersion, CancellationToken cancellationToken)
+    {
+        var access = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
+        if (access is not null) return access;
+        if (!CanEdit || IsGlobalWorkspace) return Forbid();
+        await parameters.EnsureReadyAsync(cancellationToken);
+
+        var setting = await parameters.FindSafeSettingAsync(parameterId, cancellationToken);
+        if (setting is null) return NotFound();
+        var parameter = (await parameters.GetSafeParametersAsync(cancellationToken))
+            .FirstOrDefault(value => value.Id == setting.Id);
+        if (parameter is null || !parameter.Editable || !CanAccessCategory(parameter.Category)) return Forbid();
+        if (!TryApplyRowVersion(setting, rowVersion))
+        {
+            ErrorMessage = "The parameter changed before your request completed. Refresh and try again.";
+            return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard });
+        }
+
+        setting.IsOverride = false;
+        setting.UpdatedAt = DateTimeOffset.UtcNow;
+        setting.UpdatedBy = CurrentUserId();
+        audit.Record("SystemSetting", AuditAction.Update, setting.Id,
+            $"Reset safe system parameter {parameter.Code} to its Global value.",
+            new { parameter.Code, parameter.Category, Scope = "InheritedFromGlobal" });
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            SuccessMessage = $"{parameter.Name} now inherits the Global value.";
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            ErrorMessage = "The parameter was changed by another user. Refresh and try again.";
+        }
+
         return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard });
     }
 
