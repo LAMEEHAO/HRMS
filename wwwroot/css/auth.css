@@ -199,6 +199,61 @@ button, input { font: inherit; }
 a { color: var(--blue); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
+/* Company workspace chooser --------------------------------------------- */
+.company-choice-page { padding: 34px 4vw; overflow-y: auto; }
+.company-choice-card {
+    width: min(760px, 94vw);
+    position: relative;
+    z-index: 1;
+    overflow: hidden;
+    padding: 34px;
+    color: #182230;
+    background: rgba(255, 255, 255, .98);
+    border: 1px solid rgba(255, 255, 255, .55);
+    border-radius: 28px;
+    box-shadow: 0 32px 78px var(--auth-card-shadow);
+    animation: auth-card-enter .65s cubic-bezier(.2, .75, .2, 1) both;
+}
+.company-choice-card::before { content: ""; position: absolute; inset: 0 0 auto; height: 6px; background: linear-gradient(90deg, var(--brand-mark-accent), var(--button-start), var(--button-end)); }
+.company-choice-heading { display: grid; justify-items: center; text-align: center; }
+.company-choice-brand { display: inline-flex; align-items: center; gap: 9px; margin-bottom: 24px; color: #182230; font-size: 17px; }
+.company-choice-brand:hover { text-decoration: none; }
+.company-choice-brand > span { width: 32px; height: 32px; display: grid; place-items: center; color: var(--brand-mark-accent); font-size: 16px; font-weight: 850; background: var(--input-surface); border: 1px solid var(--input-border); border-radius: 9px; }
+.company-choice-icon { width: 64px; height: 64px; display: flex; align-items: flex-end; justify-content: center; gap: 5px; padding: 16px; color: #fff; background: linear-gradient(145deg, var(--button-start), var(--button-end)); border-radius: 19px; box-shadow: 0 14px 30px var(--button-shadow); }
+.company-choice-icon span { width: 7px; background: currentColor; border-radius: 5px 5px 2px 2px; }
+.company-choice-icon span:nth-child(1) { height: 18px; opacity: .7; }
+.company-choice-icon span:nth-child(2) { height: 30px; }
+.company-choice-icon span:nth-child(3) { height: 23px; opacity: .84; }
+.company-choice-kicker { margin: 20px 0 8px; color: var(--brand-mark-accent); font-size: 11px; font-weight: 850; letter-spacing: .15em; text-transform: uppercase; }
+.company-choice-heading h1 { margin: 0; font-size: clamp(30px, 4vw, 42px); line-height: 1.08; letter-spacing: -1.35px; }
+.company-choice-heading > p:last-child { max-width: 600px; margin: 13px 0 0; color: #687386; font-size: 14px; line-height: 1.6; }
+.company-choice-error { margin-top: 20px; padding: 13px 15px; color: #9b332f; font-size: 13px; font-weight: 700; background: #fff0ef; border: 1px solid #f1c5c2; border-radius: 12px; }
+.company-choice-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 28px; }
+.company-choice-list form { min-width: 0; }
+.company-choice-global-form { grid-column: 1 / -1; }
+.company-choice-global { min-height: 104px; background: linear-gradient(135deg, var(--input-surface), #fff); }
+.company-choice-global .company-choice-mark { font-size: 22px; }
+.company-choice-divider { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; color: #8a93a4; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.company-choice-divider::before, .company-choice-divider::after { content: ""; height: 1px; flex: 1; background: #e7eaf1; }
+.company-choice-option { width: 100%; min-height: 116px; position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 17px; color: #182230; text-align: left; cursor: pointer; background: #fafbfe; border: 1px solid #e2e6ef; border-radius: 16px; transition: transform .18s ease, border-color .18s ease, background .18s ease, box-shadow .18s ease; }
+.company-choice-option:hover { transform: translateY(-2px); background: #fff; border-color: var(--input-focus); box-shadow: 0 13px 28px rgba(20, 31, 75, .09); }
+.company-choice-option:focus-visible { outline: 3px solid rgba(67, 88, 237, .19); outline-offset: 2px; }
+.company-choice-option.current { background: var(--input-surface); border-color: var(--input-focus); }
+.company-choice-mark { width: 48px; height: 48px; display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 850; letter-spacing: .04em; background: linear-gradient(145deg, var(--button-start), var(--button-end)); border-radius: 14px; }
+.company-choice-copy { min-width: 0; display: grid; gap: 5px; }
+.company-choice-copy strong { overflow-wrap: anywhere; font-size: 15px; line-height: 1.3; }
+.company-choice-copy small { color: #778195; font-size: 11px; line-height: 1.4; }
+.company-choice-default, .company-choice-current { position: absolute; right: 9px; padding: 4px 7px; font-size: 9px; font-weight: 800; border-radius: 999px; }
+.company-choice-default { top: 9px; color: #745420; background: #fff4d7; }
+.company-choice-current { bottom: 9px; color: #15744b; background: #e5f8ef; }
+.company-choice-arrow { color: var(--brand-mark-accent); font-size: 20px; transition: transform .18s ease; }
+.company-choice-option:hover .company-choice-arrow { transform: translateX(3px); }
+.company-choice-footer { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 24px; padding-top: 20px; border-top: 1px solid #edf0f5; }
+.company-choice-footer > span { width: 28px; height: 28px; display: grid; place-items: center; color: #15744b; font-size: 12px; font-weight: 850; background: #e5f8ef; border-radius: 50%; }
+.company-choice-footer p { display: grid; gap: 2px; margin: 0; }
+.company-choice-footer strong { font-size: 11px; }
+.company-choice-footer small { color: #7b8495; font-size: 10px; }
+
 .auth-page {
     min-height: 100vh;
     display: grid;
@@ -663,6 +718,11 @@ a:hover { text-decoration: underline; }
 
 @media (max-width: 780px) {
     .auth-page { padding: 20px; overflow: auto; }
+    .company-choice-page { padding: 18px; }
+    .company-choice-card { width: 100%; padding: 27px 18px 22px; border-radius: 22px; }
+    .company-choice-list { grid-template-columns: 1fr; }
+    .company-choice-option { min-height: 94px; }
+    .company-choice-footer { align-items: flex-start; }
     .auth-card { width: 100%; min-height: auto; max-height: none; display: block; padding: 8px; border-radius: 24px; }
     .brand-panel { min-height: 285px; padding: 27px; border-radius: 18px; }
     .brand { font-size: 27px; }
@@ -687,6 +747,8 @@ a:hover { text-decoration: underline; }
 
 @media (max-width: 460px) {
     .auth-page { padding: 0; background: #fff; }
+    .company-choice-page { min-height: 100vh; padding: 0; background: #fff; }
+    .company-choice-card { min-height: 100vh; border: 0; border-radius: 0; box-shadow: none; }
     .auth-card { padding: 0; border-radius: 0; box-shadow: none; }
     .brand-panel { min-height: 450px; border-radius: 0 0 24px 24px; }
     .form-panel { padding-inline: 20px; }

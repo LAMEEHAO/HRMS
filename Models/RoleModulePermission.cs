@@ -3,6 +3,7 @@ namespace HrmsLogin.Models;
 public sealed class RoleModulePermission
 {
     public long Id { get; set; }
+    public long? CompanyId { get; set; }
     public long RoleId { get; set; }
     public long ModuleId { get; set; }
     public bool CanView { get; set; }

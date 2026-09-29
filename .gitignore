@@ -15,3 +15,4 @@ Thumbs.db
 .env
 .data-protection/
 wwwroot/uploads/
+App_Data/

@@ -72,10 +72,9 @@ public interface ISystemParameterService
 /// It never reads arbitrary appsettings keys, environment variables, secrets,
 /// connection strings, API keys, or rows marked sensitive.
 /// </summary>
-public sealed class SystemParameterService(HrmsDbContext db) : ISystemParameterService
+public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyContext companyContext) : ISystemParameterService
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
-    private static bool _isReady;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private SystemParameterRuntimeValues? _runtimeValues;
 
@@ -105,11 +104,9 @@ public sealed class SystemParameterService(HrmsDbContext db) : ISystemParameterS
 
     public async Task EnsureReadyAsync(CancellationToken cancellationToken = default)
     {
-        if (_isReady) return;
         await Gate.WaitAsync(cancellationToken);
         try
         {
-            if (_isReady) return;
             await db.Database.ExecuteSqlRawAsync(
                 """
                 IF OBJECT_ID(N'dbo.system_settings', N'U') IS NULL
@@ -118,25 +115,38 @@ public sealed class SystemParameterService(HrmsDbContext db) : ISystemParameterS
                     THROW 52601, 'dbo.seq_system_settings is required for System Parameter Setup.', 1;
                 """, cancellationToken);
 
+            var scopeCompanyId = companyContext.CompanyId;
             var existing = await db.SystemSettings
-                .Where(value => value.CompanyId == null && value.DeletedAt == null)
+                .Where(value => value.CompanyId == scopeCompanyId && value.DeletedAt == null)
                 .Select(value => value.SettingKey)
                 .ToListAsync(cancellationToken);
             var existingKeys = existing.ToHashSet(StringComparer.OrdinalIgnoreCase);
             var now = DateTimeOffset.UtcNow;
             var defaultCompany = await db.Companies.AsNoTracking()
-                .Where(value => value.DeletedAt == null && value.IsActive)
+                .Where(value => value.DeletedAt == null && value.IsActive
+                    && (!scopeCompanyId.HasValue || value.Id == scopeCompanyId.Value))
                 .OrderBy(value => value.Id)
                 .Select(value => value.Id.ToString())
                 .FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
+
+            var globalTemplates = scopeCompanyId.HasValue
+                ? await db.SystemSettings.AsNoTracking()
+                    .Where(value => value.CompanyId == null && value.DeletedAt == null && SafeKeys.Contains(value.SettingKey))
+                    .ToDictionaryAsync(value => value.SettingKey, StringComparer.OrdinalIgnoreCase, cancellationToken)
+                : new Dictionary<string, SystemSetting>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var definition in Definitions)
             {
                 var key = Key(definition.Code);
                 if (existingKeys.Contains(key)) continue;
-                var initial = definition.Code == "DEFAULT_COMPANY" ? defaultCompany : definition.DefaultValue;
+                var initial = definition.Code == "DEFAULT_COMPANY"
+                    ? defaultCompany
+                    : globalTemplates.TryGetValue(key, out var template)
+                        ? ReadMetadata(template.ValueJson).Value ?? definition.DefaultValue
+                        : definition.DefaultValue;
                 db.SystemSettings.Add(new SystemSetting
                 {
+                    CompanyId = scopeCompanyId,
                     SettingKey = key,
                     ValueJson = Serialize(definition, initial),
                     Description = definition.Description,
@@ -147,7 +157,6 @@ public sealed class SystemParameterService(HrmsDbContext db) : ISystemParameterS
             }
 
             if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync(cancellationToken);
-            _isReady = true;
         }
         finally
         {
@@ -157,8 +166,10 @@ public sealed class SystemParameterService(HrmsDbContext db) : ISystemParameterS
 
     public async Task<IReadOnlyList<SystemParameterView>> GetSafeParametersAsync(CancellationToken cancellationToken = default)
     {
+        await EnsureReadyAsync(cancellationToken);
+        var scopeCompanyId = companyContext.CompanyId;
         var settings = await db.SystemSettings.AsNoTracking()
-            .Where(value => value.CompanyId == null && !value.IsSensitive && value.DeletedAt == null)
+            .Where(value => value.CompanyId == scopeCompanyId && !value.IsSensitive && value.DeletedAt == null)
             .ToListAsync(cancellationToken);
         var userIds = settings.Select(value => value.UpdatedBy ?? value.CreatedBy).Where(value => value.HasValue)
             .Select(value => value!.Value).Distinct().ToArray();
@@ -210,12 +221,12 @@ public sealed class SystemParameterService(HrmsDbContext db) : ISystemParameterS
 
     public Task<SystemSetting?> FindSafeSettingAsync(long id, CancellationToken cancellationToken = default) =>
         db.SystemSettings.FirstOrDefaultAsync(value => value.Id == id
-            && value.CompanyId == null && !value.IsSensitive && value.DeletedAt == null
+            && value.CompanyId == companyContext.CompanyId && !value.IsSensitive && value.DeletedAt == null
             && SafeKeys.Contains(value.SettingKey), cancellationToken);
 
     public SystemParameterView? ToView(SystemSetting setting, IReadOnlyDictionary<long, string>? userNames = null)
     {
-        if (setting.IsSensitive || setting.CompanyId is not null || !ByKey.TryGetValue(setting.SettingKey, out var definition)) return null;
+        if (setting.IsSensitive || !ByKey.TryGetValue(setting.SettingKey, out var definition)) return null;
         var metadata = ReadMetadata(setting.ValueJson);
         var actorId = setting.UpdatedBy ?? setting.CreatedBy;
         var actor = actorId.HasValue && userNames is not null && userNames.TryGetValue(actorId.Value, out var name)
@@ -243,7 +254,9 @@ public sealed class SystemParameterService(HrmsDbContext db) : ISystemParameterS
             "Prefix" when !Regex.IsMatch(normalized, "^[A-Za-z0-9-]{1,10}$") => "Use 1–10 letters, numbers, or hyphens.",
             "Country" when !Regex.IsMatch(normalized, "^[\\p{L} .'-]{2,100}$") => "Enter a valid country name.",
             "Date Format" when normalized is not ("dd MMM yyyy" or "dd/MM/yyyy" or "MM/dd/yyyy" or "yyyy-MM-dd") => "Choose one of the supported date formats.",
-            "Company" when normalized.Length > 0 && (!long.TryParse(normalized, out var companyId) || !db.Companies.Any(value => value.Id == companyId && value.IsActive && value.DeletedAt == null)) => "Choose an active company.",
+            "Company" when normalized.Length > 0 && (!long.TryParse(normalized, out var companyId)
+                || (!companyContext.IsGlobal && companyId != companyContext.CompanyId)
+                || !db.Companies.Any(value => value.Id == companyId && value.IsActive && value.DeletedAt == null)) => "Choose the active company workspace.",
             "Integer" when parameter.Code == "DEFAULT_PAGE_SIZE" && int.Parse(normalized, CultureInfo.InvariantCulture) is < 10 or > 200 => "Enter a page size from 10 to 200.",
             _ => null
         };

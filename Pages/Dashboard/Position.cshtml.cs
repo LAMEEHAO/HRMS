@@ -22,6 +22,7 @@ public sealed class PositionModel(
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private SystemParameterRuntimeValues _runtimeParameters = SystemParameterRuntimeValues.Defaults;
     private string _roleCode = string.Empty;
+    private long? _companyId;
 
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public IReadOnlyList<Position> Positions { get; private set; } = [];
@@ -281,6 +282,8 @@ public sealed class PositionModel(
         IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER" && !CanManage;
         IsManagerViewOnly = _roleCode == "MANAGER_SUPERVISOR";
         AccessLabel = CanManage ? "View / Manage" : IsSupportOnly ? "Technical support / View" : "View only";
+        _companyId = User.IsGlobalWorkspace() ? null : User.GetCompanyId();
+        if (!_companyId.HasValue && !User.IsGlobalWorkspace()) return Forbid();
         return null;
     }
 
@@ -288,27 +291,31 @@ public sealed class PositionModel(
     {
         Departments = await db.Departments.AsNoTracking()
             .Include(value => value.Company)
-            .Where(value => value.DeletedAt == null)
+            .Where(value => value.DeletedAt == null
+                && (_companyId == null || value.CompanyId == _companyId))
             .OrderByDescending(value => value.IsActive)
             .ThenBy(value => value.Company.CompanyName)
             .ThenBy(value => value.DepartmentName)
             .ToListAsync(cancellationToken);
 
         JobGrades = await db.JobGrades.AsNoTracking()
-            .Where(value => value.DeletedAt == null)
+            .Where(value => value.DeletedAt == null && value.CompanyAssignments.Any(assignment =>
+                (_companyId == null || assignment.CompanyId == _companyId) && assignment.DeletedAt == null))
             .OrderBy(value => value.GradeLevel)
             .ThenBy(value => value.GradeCode)
             .ToListAsync(cancellationToken);
 
         AvailableJobGrades = await db.CompanyJobGrades.AsNoTracking()
             .Include(value => value.JobGrade)
-            .Where(value => value.DeletedAt == null && value.JobGrade.DeletedAt == null)
+            .Where(value => (_companyId == null || value.CompanyId == _companyId)
+                && value.DeletedAt == null && value.JobGrade.DeletedAt == null)
             .OrderBy(value => value.JobGrade.GradeLevel)
             .ToListAsync(cancellationToken);
 
         ReportingPositions = await db.Positions.AsNoTracking()
             .Include(value => value.Department)
-            .Where(value => value.DeletedAt == null)
+            .Where(value => value.DeletedAt == null
+                && (_companyId == null || value.CompanyId == _companyId))
             .OrderByDescending(value => value.IsActive)
             .ThenBy(value => value.PositionTitle)
             .ToListAsync(cancellationToken);
@@ -316,7 +323,8 @@ public sealed class PositionModel(
         EmploymentCategories = await db.ReferenceValues.AsNoTracking()
             .Where(value => value.ReferenceType.TypeCode == "EMPLOYMENT_TYPE"
                 && value.IsActive
-                && value.DeletedAt == null)
+                && value.DeletedAt == null
+                && (_companyId == null || value.CompanyId == null || value.CompanyId == _companyId))
             .OrderBy(value => value.SortOrder)
             .ThenBy(value => value.ValueName)
             .ToListAsync(cancellationToken);
@@ -330,7 +338,8 @@ public sealed class PositionModel(
             .Include(value => value.JobGrade)
             .Include(value => value.ReportsToPosition)
             .Include(value => value.EmploymentCategory)
-            .Where(value => value.DeletedAt == null);
+            .Where(value => value.DeletedAt == null
+                && (_companyId == null || value.CompanyId == _companyId));
 
         TotalPositions = await allPositions.CountAsync(cancellationToken);
         ActivePositions = await allPositions.CountAsync(value => value.IsActive, cancellationToken);
@@ -393,14 +402,17 @@ public sealed class PositionModel(
             .Include(value => value.JobGrade)
             .Include(value => value.ReportsToPosition)
             .Include(value => value.EmploymentCategory)
-            .Where(value => value.DeletedAt == null)
+            .Where(value => value.DeletedAt == null
+                && (_companyId == null || value.CompanyId == _companyId))
             .FirstOrDefaultAsync(value => value.Id == id.Value, cancellationToken);
     }
 
     private async Task<long?> ValidateBusinessRulesAsync(CancellationToken cancellationToken)
     {
         var department = await db.Departments.AsNoTracking()
-            .FirstOrDefaultAsync(value => value.Id == Input.DepartmentId && value.DeletedAt == null, cancellationToken);
+            .FirstOrDefaultAsync(value => value.Id == Input.DepartmentId
+                && (!_companyId.HasValue || value.CompanyId == _companyId.Value)
+                && value.DeletedAt == null, cancellationToken);
         if (department is null)
         {
             ModelState.AddModelError("Input.DepartmentId", "Select an existing department.");
@@ -423,6 +435,7 @@ public sealed class PositionModel(
         var categoryValid = await db.ReferenceValues.AsNoTracking().AnyAsync(value =>
             value.Id == Input.EmploymentCategoryId
             && value.ReferenceType.TypeCode == "EMPLOYMENT_TYPE"
+            && (value.CompanyId == null || value.CompanyId == department.CompanyId)
             && value.IsActive
             && value.DeletedAt == null,
             cancellationToken);

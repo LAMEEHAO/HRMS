@@ -8,6 +8,7 @@ public sealed class Role
     public string? Description { get; set; }
     public bool IsSystemRole { get; set; }
     public bool IsCrossCompany { get; set; }
+    public bool CanAccessGlobal { get; set; }
     public bool IsActive { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }

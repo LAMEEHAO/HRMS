@@ -30,7 +30,8 @@ public interface IAccessRightSetupService
 public sealed class AccessRightSetupService(
     HrmsDbContext db,
     IHrmsAuditWriter audit,
-    INavigationCacheSignal navigationCache) : IAccessRightSetupService
+    INavigationCacheSignal navigationCache,
+    ICurrentCompanyContext companyContext) : IAccessRightSetupService
 {
     private const string EntityType = "AccessRight";
 
@@ -50,8 +51,18 @@ public sealed class AccessRightSetupService(
     // ---------------------------------------------------------------- reads
 
     public async Task<IReadOnlyList<UserGroupListItem>> GetGroupsAsync(
-        CancellationToken cancellationToken = default) =>
-        await db.Roles.AsNoTracking()
+        CancellationToken cancellationToken = default)
+    {
+        var companyId = companyContext.CompanyId;
+        var companyUserIds = db.Users
+            .Where(user => user.DeletedAt == null
+                && user.EmployeeId.HasValue
+                && db.Employees.Any(employee => employee.Id == user.EmployeeId.Value
+                    && (companyId == null || employee.CompanyId == companyId)
+                    && employee.DeletedAt == null))
+            .Select(user => user.Id);
+
+        return await db.Roles.AsNoTracking()
             .Where(r => r.DeletedAt == null)
             .OrderBy(r => r.RoleName)
             .Select(r => new UserGroupListItem
@@ -63,13 +74,16 @@ public sealed class AccessRightSetupService(
                 IsSystem = r.IsSystemRole,
                 IsCrossCompany = r.IsCrossCompany,
                 IsActive = r.IsActive,
-                AssignedUserCount = db.UserRoles.Count(ur => ur.RoleId == r.Id),
-                ModuleCount = db.RoleModulePermissions.Count(p => p.RoleId == r.Id && p.CanView),
+                AssignedUserCount = db.UserRoles.Count(ur => ur.RoleId == r.Id
+                    && companyUserIds.Contains(ur.UserId)),
+                ModuleCount = db.RoleModulePermissions.Count(p => p.CompanyId == companyId
+                    && p.RoleId == r.Id && p.CanView),
                 CreatedAt = r.CreatedAt,
                 UpdatedAt = r.UpdatedAt,
                 RowVersion = Convert.ToBase64String(r.RowVersion)
             })
             .ToListAsync(cancellationToken);
+    }
 
     public async Task<AccessRightMatrix?> GetMatrixAsync(
         long groupId, CancellationToken cancellationToken = default)
@@ -79,7 +93,10 @@ public sealed class AccessRightSetupService(
         if (group is null) return null;
 
         var modules = await db.Modules.AsNoTracking()
-            .Where(m => m.DeletedAt == null)
+            .Where(m => m.DeletedAt == null
+                && (companyContext.IsGlobal
+                    ? m.WorkspaceScope == "GLOBAL_ONLY" || m.WorkspaceScope == "BOTH"
+                    : m.WorkspaceScope != "GLOBAL_ONLY"))
             .Select(m => new
             {
                 m.Id, m.ModuleCode, m.ModuleName, m.ParentModuleId, m.ModuleType, m.RouteSlug,
@@ -89,10 +106,17 @@ public sealed class AccessRightSetupService(
             .ToListAsync(cancellationToken);
 
         var existing = await db.RoleModulePermissions.AsNoTracking()
-            .Where(p => p.RoleId == groupId)
+            .Where(p => p.CompanyId == companyContext.CompanyId && p.RoleId == groupId)
             .ToDictionaryAsync(p => p.ModuleId, cancellationToken);
 
-        var memberCount = await db.UserRoles.CountAsync(ur => ur.RoleId == groupId, cancellationToken);
+        var companyId = companyContext.CompanyId;
+        var memberCount = await db.UserRoles.CountAsync(ur => ur.RoleId == groupId
+            && db.Users.Any(user => user.Id == ur.UserId
+                && user.DeletedAt == null
+                && user.EmployeeId.HasValue
+                && db.Employees.Any(employee => employee.Id == user.EmployeeId.Value
+                    && (companyId == null || employee.CompanyId == companyId)
+                    && employee.DeletedAt == null)), cancellationToken);
 
         // Order the flat list as a depth-first tree so the matrix reads top-down.
         var childrenByParent = modules
@@ -209,7 +233,7 @@ public sealed class AccessRightSetupService(
         }
 
         var existing = await db.RoleModulePermissions
-            .Where(p => p.RoleId == groupId)
+            .Where(p => p.CompanyId == companyContext.CompanyId && p.RoleId == groupId)
             .ToDictionaryAsync(p => p.ModuleId, cancellationToken);
 
         var changes = new List<string>();
@@ -239,6 +263,7 @@ public sealed class AccessRightSetupService(
                 // (DF_role_module_permissions_id = NEXT VALUE FOR seq_role_module_permissions).
                 db.RoleModulePermissions.Add(new RoleModulePermission
                 {
+                    CompanyId = companyContext.CompanyId,
                     RoleId = groupId,
                     ModuleId = moduleId,
                     CanView = desired.CanView,
@@ -288,6 +313,7 @@ public sealed class AccessRightSetupService(
                 new
                 {
                     groupId,
+                    companyId = companyContext.CompanyId,
                     groupCode = matrix.GroupCode,
                     added,
                     updated,

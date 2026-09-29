@@ -14,7 +14,8 @@ namespace HrmsLogin.Pages;
 public sealed class LoginModel(
     Services.IAuthenticationService authenticationService,
     IRoleDashboardResolver dashboardResolver,
-    ISystemParameterService systemParameters) : PageModel
+    ISystemParameterService systemParameters,
+    ICompanyContextService companyContext) : PageModel
 {
     [BindProperty, Required(ErrorMessage = "Email address is required."), EmailAddress(ErrorMessage = "Enter a valid email address.")]
     public string Email { get; set; } = string.Empty;
@@ -76,6 +77,24 @@ public sealed class LoginModel(
             return Page();
         }
 
+        var companyChoices = await companyContext.GetAllowedAsync(result.User.Id, cancellationToken);
+        var canAccessGlobal = await companyContext.CanAccessGlobalAsync(result.User.Id, cancellationToken);
+        var startingCompany = companyChoices.FirstOrDefault(company => company.IsDefault)
+            ?? companyChoices.FirstOrDefault();
+        if (startingCompany is null)
+        {
+            // This runs only after a correct password, so the message does not
+            // disclose whether an arbitrary email address exists.
+            ErrorMessage = "Your account is not linked to an active company. Please contact the system administrator.";
+            if (WantsJsonResponse())
+            {
+                return new JsonResult(new { succeeded = false, message = ErrorMessage })
+                    { StatusCode = StatusCodes.Status403Forbidden };
+            }
+
+            return Page();
+        }
+
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, result.User.Id.ToString(CultureInfo.InvariantCulture)),
@@ -90,12 +109,18 @@ public sealed class LoginModel(
             claims.Add(new Claim("employee_id", result.User.EmployeeId.Value.ToString(CultureInfo.InvariantCulture)));
         }
 
+        claims.AddRange(CompanyClaims.Build(startingCompany, companyChoices.Count > 1 || canAccessGlobal));
+
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+        var principal = new ClaimsPrincipal(identity);
+        // Resolve runtime settings in the company that will actually become
+        // active, even though the authentication cookie has not been written yet.
+        HttpContext.User = principal;
         var runtimeParameters = await systemParameters.GetRuntimeValuesAsync(cancellationToken);
         var issuedUtc = DateTimeOffset.UtcNow;
         await HttpContext.SignInAsync(
             CookieAuthenticationDefaults.AuthenticationScheme,
-            new ClaimsPrincipal(identity),
+            principal,
             new AuthenticationProperties
             {
                 IsPersistent = false,
@@ -104,9 +129,12 @@ public sealed class LoginModel(
                 ExpiresUtc = issuedUtc.AddMinutes(runtimeParameters.SessionTimeoutMinutes)
             });
 
-        RedirectUrl = !string.IsNullOrWhiteSpace(ReturnUrl) && Url.IsLocalUrl(ReturnUrl)
+        var target = !string.IsNullOrWhiteSpace(ReturnUrl) && Url.IsLocalUrl(ReturnUrl)
             ? ReturnUrl
             : dashboardResolver.Resolve(result.RoleCode);
+        RedirectUrl = companyChoices.Count > 1 || canAccessGlobal
+            ? Url.Page("/ChooseCompany", new { returnUrl = target }) ?? target
+            : target;
         SignInSucceeded = true;
 
         if (WantsJsonResponse())

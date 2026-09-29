@@ -1,0 +1,244 @@
+@page "/Dashboard/{roleDashboard}/module/company-access-setup"
+@model HrmsLogin.Pages.Dashboard.CompanyAccessSetupModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Company Access Setup";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "company-access-setup";
+    var roleDashboard = Model.Definition.Slug;
+}
+
+<div class="dashboard-enter setup-page it-setup-page company-access-page">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
+        <span>›</span><span>System Setup</span><span>›</span><span>IT Setup</span><span>›</span><strong>Company Access Setup</strong>
+    </nav>
+
+    <header class="page-heading company-page-heading ms-page-heading">
+        <div>
+            <span class="page-kicker">IT Setup</span>
+            <h1>Company Access Setup</h1>
+            <p>Control who can work across companies and which company opens when a user signs in.</p>
+        </div>
+        <span class="access-badge">@(Model.CanEdit ? "Full control" : "View only")</span>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
+    {
+        <div class="company-alert success" role="status"><span>✓</span><p>@Model.SuccessMessage</p></div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div>
+    }
+
+    <details class="company-support-note setup-guidance" open>
+        <summary>
+            <span class="setup-guidance-icon" aria-hidden="true">i</span>
+            <span class="setup-guidance-heading"><strong>How company access works</strong><small>Three sources combine into one secure company list.</small></span>
+            <span class="setup-guidance-action" aria-hidden="true"></span>
+        </summary>
+        <div class="setup-guidance-body">
+            <p>Every user keeps access to their employee home company. A cross-company user group adds every active company,
+                while a personal grant adds only the named company for its valid dates. The server checks the selection before
+                issuing the active-company session claim.</p>
+        </div>
+    </details>
+
+    <section class="company-metric-grid company-access-metrics" aria-label="Company access summary">
+        <article><span class="company-metric-icon blue">CO</span><div><strong>@Model.Companies.Count</strong><small>Active companies</small></div></article>
+        <article><span class="company-metric-icon green">GL</span><div><strong>@Model.GlobalRoleCount</strong><small>Global-enabled groups</small></div></article>
+        <article><span class="company-metric-icon amber">US</span><div><strong>@Model.TotalUserCount</strong><small>Active users</small></div></article>
+        <article><span class="company-metric-icon cyan">GR</span><div><strong>@Model.UserGrantCount</strong><small>Personal grants</small></div></article>
+    </section>
+
+    <div class="company-access-layout">
+        <div class="company-access-master">
+            <section class="content-card company-access-panel">
+                <header class="company-card-header">
+                    <div><span>Global workspace</span><h2>Organisation-wide administration</h2><small>Only enabled groups may open the explicit Global — All Companies workspace.</small></div>
+                    <span class="company-access-count">@Model.GlobalRoleCount enabled</span>
+                </header>
+                <div class="company-access-role-list">
+                    @foreach (var role in Model.Roles)
+                    {
+                        var protectedRole = role.RoleCode.Equals("SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase);
+                        <article class="company-access-role @(role.CanAccessGlobal ? "enabled" : string.Empty)">
+                            <span class="company-access-role-mark">@role.RoleName[..1].ToUpperInvariant()</span>
+                            <p><strong>@role.RoleName</strong><small>@role.RoleCode.Replace('_', ' ')</small></p>
+                            <span class="company-access-state @(role.CanAccessGlobal ? "active" : string.Empty)">@(role.CanAccessGlobal ? "Global enabled" : "Company only")</span>
+                            @if (Model.CanEdit)
+                            {
+                                <form method="post" asp-page-handler="GlobalRole" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="company-access">
+                                    <input type="hidden" name="roleId" value="@role.Id" />
+                                    <input type="hidden" name="canAccessGlobal" value="@((!role.CanAccessGlobal).ToString().ToLowerInvariant())" />
+                                    <button type="submit" class="company-access-toggle" disabled="@protectedRole"
+                                            title="@(protectedRole ? "System Developer must retain recovery access" : null)">
+                                        <span></span><b>@(role.CanAccessGlobal ? "Disable" : "Enable")</b>
+                                    </button>
+                                </form>
+                            }
+                        </article>
+                    }
+                </div>
+            </section>
+
+            <section class="content-card company-access-panel">
+                <header class="company-card-header">
+                    <div><span>Organisation scope</span><h2>Cross-company user groups</h2><small>Members of enabled groups can enter every active company.</small></div>
+                    <span class="company-access-count">@Model.CrossCompanyRoleCount enabled</span>
+                </header>
+                <div class="company-access-role-list">
+                    @foreach (var role in Model.Roles)
+                    {
+                        var protectedRole = role.RoleCode.Equals("SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase);
+                        <article class="company-access-role @(role.IsCrossCompany ? "enabled" : string.Empty)">
+                            <span class="company-access-role-mark">@role.RoleName[..1].ToUpperInvariant()</span>
+                            <p><strong>@role.RoleName</strong><small>@role.RoleCode.Replace('_', ' ')</small></p>
+                            <span class="company-access-state @(role.IsCrossCompany ? "active" : string.Empty)">@(role.IsCrossCompany ? "All companies" : "Assigned only")</span>
+                            @if (Model.CanEdit)
+                            {
+                                <form method="post" asp-page-handler="Role" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="company-access">
+                                    <input type="hidden" name="roleId" value="@role.Id" />
+                                    <input type="hidden" name="isCrossCompany" value="@((!role.IsCrossCompany).ToString().ToLowerInvariant())" />
+                                    <button type="submit" class="company-access-toggle" disabled="@protectedRole"
+                                            title="@(protectedRole ? "System Developer must retain recovery access" : null)">
+                                        <span></span><b>@(role.IsCrossCompany ? "Disable" : "Enable")</b>
+                                    </button>
+                                </form>
+                            }
+                        </article>
+                    }
+                </div>
+            </section>
+
+            <section class="content-card company-access-panel">
+                <header class="company-card-header">
+                    <div><span>Individual access</span><h2>Choose a user</h2><small>Manage extra companies without changing the employee's home company.</small></div>
+                    <span class="company-access-count">@Model.TotalUserCount users</span>
+                </header>
+                <form method="get" asp-page="/Dashboard/CompanyAccessSetup" class="company-access-search">
+                    <input type="hidden" name="roleDashboard" value="@roleDashboard" />
+                    <label class="company-search-field">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+                        <input type="search" name="Query" value="@Model.Query" placeholder="Search name, email or company" />
+                    </label>
+                    <button type="submit" class="company-filter-button">Search</button>
+                    @if (!string.IsNullOrWhiteSpace(Model.Query))
+                    {
+                        <a class="company-clear-filter" asp-page="/Dashboard/CompanyAccessSetup" asp-route-roleDashboard="@roleDashboard">Clear</a>
+                    }
+                </form>
+                <div class="company-access-user-list">
+                    @if (Model.Users.Count == 0)
+                    {
+                        <div class="company-empty-state"><strong>No users found</strong><span>Try a different name, email or company.</span></div>
+                    }
+                    @foreach (var user in Model.Users)
+                    {
+                        <a class="company-access-user @(Model.SelectedUser?.Id == user.Id ? "selected" : string.Empty)"
+                           asp-page="/Dashboard/CompanyAccessSetup" asp-route-roleDashboard="@roleDashboard"
+                           asp-route-userId="@user.Id" asp-route-Query="@Model.Query">
+                            <span class="company-access-user-avatar">@user.DisplayName[..1].ToUpperInvariant()</span>
+                            <span><strong>@user.DisplayName</strong><small>@user.Email</small><em>@user.HomeCompany</em></span>
+                            <b>@user.GrantCount extra</b><i aria-hidden="true">›</i>
+                        </a>
+                    }
+                </div>
+            </section>
+        </div>
+
+        <aside class="content-card company-access-detail">
+            @if (Model.SelectedUser is not { } selectedUser)
+            {
+                <div class="company-access-empty-detail">
+                    <span aria-hidden="true">↔</span>
+                    <h2>Select a user</h2>
+                    <p>Choose someone from the list to review their home company, extra access and default sign-in company.</p>
+                </div>
+            }
+            else
+            {
+                <header class="company-access-detail-heading">
+                    <span class="page-kicker">Selected account</span>
+                    <h2>@selectedUser.DisplayName</h2>
+                    <p>@selectedUser.Email</p>
+                    <div><span>Home company</span><strong>@selectedUser.HomeCompany</strong></div>
+                </header>
+
+                <div class="company-access-grant-heading">
+                    <div><strong>Additional companies</strong><small>@Model.Grants.Count explicit grant@(Model.Grants.Count == 1 ? "" : "s")</small></div>
+                    <span>The home company is always available.</span>
+                </div>
+
+                <div class="company-access-grants">
+                    @if (Model.Grants.Count == 0)
+                    {
+                        <div class="company-empty-state"><strong>No extra access</strong><span>This user currently relies on their home company and user-group scope.</span></div>
+                    }
+                    @foreach (var grant in Model.Grants)
+                    {
+                        <article class="company-access-grant @(grant.IsCurrent ? string.Empty : "expired")">
+                            <header>
+                                <span>@grant.CompanyCode[..Math.Min(2, grant.CompanyCode.Length)].ToUpperInvariant()</span>
+                                <div><strong>@grant.CompanyName</strong><small>@grant.CompanyCode</small></div>
+                                <b class="@(grant.IsCurrent ? "active" : string.Empty)">@(grant.IsCurrent ? "Available" : "Inactive")</b>
+                            </header>
+                            <dl>
+                                <div><dt>Starts</dt><dd>@(grant.ValidFrom?.ToString("dd MMM yyyy") ?? "Immediately")</dd></div>
+                                <div><dt>Ends</dt><dd>@(grant.ValidUntil?.ToString("dd MMM yyyy") ?? "No end date")</dd></div>
+                                <div><dt>Sign-in default</dt><dd>@(grant.IsDefault ? "Yes" : "No")</dd></div>
+                            </dl>
+                            @if (Model.CanEdit || Model.CanDelete)
+                            {
+                                <footer>
+                                    @if (Model.CanEdit)
+                                    {
+                                        <details class="company-access-inline-edit">
+                                            <summary>Edit access</summary>
+                                            <form method="post" asp-page-handler="Grant" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="company-access">
+                                                <input type="hidden" name="userId" value="@selectedUser.Id" />
+                                                <input type="hidden" name="companyId" value="@grant.CompanyId" />
+                                                <label><span>Valid from</span><input type="date" name="validFrom" value="@(grant.ValidFrom?.ToString("yyyy-MM-dd"))" /></label>
+                                                <label><span>Valid until</span><input type="date" name="validUntil" value="@(grant.ValidUntil?.ToString("yyyy-MM-dd"))" /></label>
+                                                <label class="company-access-check"><input type="checkbox" name="isDefault" value="true" checked="@grant.IsDefault" /><span>Open first after sign-in</span></label>
+                                                <button type="submit" class="ms-mini-button primary">Save changes</button>
+                                            </form>
+                                        </details>
+                                    }
+                                    @if (Model.CanDelete)
+                                    {
+                                        <form method="post" asp-page-handler="Revoke" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="company-access">
+                                            <input type="hidden" name="grantId" value="@grant.Id" />
+                                            <input type="hidden" name="userId" value="@selectedUser.Id" />
+                                            <button type="submit" class="company-access-remove">Remove</button>
+                                        </form>
+                                    }
+                                </footer>
+                            }
+                        </article>
+                    }
+                </div>
+
+                @if ((Model.CanCreate || Model.CanEdit) && Model.AvailableCompanies.Count > 0)
+                {
+                    <details class="company-access-add" open="@(Model.Grants.Count == 0 ? "open" : null)">
+                        <summary>Add company access <span>＋</span></summary>
+                        <form method="post" asp-page-handler="Grant" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="company-access">
+                            <input type="hidden" name="userId" value="@selectedUser.Id" />
+                            <label class="span-two"><span>Company</span><select name="companyId" required><option value="">Choose an active company</option>@foreach (var company in Model.AvailableCompanies){<option value="@company.Id">@company.CompanyName (@company.CompanyCode)</option>}</select></label>
+                            <label><span>Valid from</span><input type="date" name="validFrom" value="@DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd")" /></label>
+                            <label><span>Valid until</span><input type="date" name="validUntil" /></label>
+                            <label class="company-access-check span-two"><input type="checkbox" name="isDefault" value="true" /><span>Open this company first after sign-in</span></label>
+                            <footer class="span-two"><button type="submit" class="ms-mini-button primary">Add access</button></footer>
+                        </form>
+                    </details>
+                }
+                else if ((Model.CanCreate || Model.CanEdit) && Model.AvailableCompanies.Count == 0)
+                {
+                    <p class="company-access-all-assigned">Every available company is already covered for this user.</p>
+                }
+            }
+        </aside>
+    </div>
+</div>

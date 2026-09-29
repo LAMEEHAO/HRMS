@@ -23,6 +23,7 @@ public sealed class JobGradeModel(
 {
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private string _roleCode = string.Empty;
+    private long? _companyId;
 
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public IReadOnlyList<JobGrade> JobGrades { get; private set; } = [];
@@ -75,7 +76,8 @@ public sealed class JobGradeModel(
         {
             if (!CanCreate) return Forbid();
             var nextLevel = await db.JobGrades.AsNoTracking()
-                .Where(value => value.DeletedAt == null)
+                .Where(value => value.DeletedAt == null && value.CompanyAssignments.Any(assignment =>
+                    assignment.CompanyId == _companyId && assignment.DeletedAt == null))
                 .Select(value => (int?)value.GradeLevel)
                 .MaxAsync(cancellationToken) ?? 0;
             Input = new JobGradeInput
@@ -89,8 +91,14 @@ public sealed class JobGradeModel(
             if (SelectedMode == "edit" && !CanEdit) return Forbid();
             SelectedJobGrade = await FindJobGradeAsync(id, cancellationToken);
             if (SelectedJobGrade is null) return NotFound();
+            var selectedAssignments = SelectedJobGrade.CompanyAssignments
+                .Where(value => (!_companyId.HasValue || value.CompanyId == _companyId.Value) && value.DeletedAt == null)
+                .ToArray();
+            SelectedJobGrade.IsActive = selectedAssignments.Any(value => value.IsActive);
             SelectedPositionCount = await db.Positions.AsNoTracking().CountAsync(value =>
-                value.JobGradeId == SelectedJobGrade.Id && value.DeletedAt == null,
+                value.JobGradeId == SelectedJobGrade.Id
+                && (!_companyId.HasValue || value.CompanyId == _companyId.Value)
+                && value.DeletedAt == null,
                 cancellationToken);
             Input = JobGradeInput.From(SelectedJobGrade);
         }
@@ -150,7 +158,7 @@ public sealed class JobGradeModel(
             }
         }
 
-        ApplyInput(jobGrade);
+        ApplyInput(jobGrade, isNew);
         jobGrade.UpdatedAt = now;
         jobGrade.UpdatedBy = userId;
         await SynchronizeCompanyAssignmentsAsync(jobGrade, now, userId, cancellationToken);
@@ -211,21 +219,19 @@ public sealed class JobGradeModel(
 
         var now = DateTimeOffset.UtcNow;
         var userId = GetAuthenticatedUserId();
-        jobGrade.IsActive = !jobGrade.IsActive;
+        var companyAssignment = jobGrade.CompanyAssignments
+            .First(value => value.CompanyId == _companyId!.Value && value.DeletedAt == null);
+        companyAssignment.IsActive = !companyAssignment.IsActive;
         jobGrade.UpdatedAt = now;
         jobGrade.UpdatedBy = userId;
 
-        foreach (var assignment in jobGrade.CompanyAssignments.Where(value => value.DeletedAt == null))
-        {
-            assignment.IsActive = jobGrade.IsActive;
-            assignment.UpdatedAt = now;
-            assignment.UpdatedBy = userId;
-        }
+        companyAssignment.UpdatedAt = now;
+        companyAssignment.UpdatedBy = userId;
 
         try
         {
             await db.SaveChangesAsync(cancellationToken);
-            SuccessMessage = $"{jobGrade.GradeCode} is now {(jobGrade.IsActive ? "active" : "inactive")}.";
+            SuccessMessage = $"{jobGrade.GradeCode} is now {(companyAssignment.IsActive ? "active" : "inactive")} for the active company.";
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -237,7 +243,8 @@ public sealed class JobGradeModel(
 
     public (decimal? Minimum, decimal? Maximum) GetSalaryRange(JobGrade jobGrade)
     {
-        var assignments = jobGrade.CompanyAssignments.Where(value => value.DeletedAt == null).ToArray();
+        var assignments = jobGrade.CompanyAssignments
+            .Where(value => (!_companyId.HasValue || value.CompanyId == _companyId.Value) && value.DeletedAt == null).ToArray();
         if (assignments.Length == 0 || assignments.All(value => value.MinimumSalary == 0 && value.MaximumSalary == 0))
             return (null, null);
         return (assignments.Min(value => value.MinimumSalary), assignments.Max(value => value.MaximumSalary));
@@ -271,6 +278,15 @@ public sealed class JobGradeModel(
         IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER" && !CanManage;
         IsManagerViewOnly = _roleCode == "MANAGER_SUPERVISOR";
         AccessLabel = CanManage ? "View / Manage" : IsSupportOnly ? "Technical support / View" : "View only";
+        _companyId = User.IsGlobalWorkspace() ? null : User.GetCompanyId();
+        if (!_companyId.HasValue && !User.IsGlobalWorkspace()) return Forbid();
+        // Job-grade salary bands are stored per company. Global provides a safe
+        // consolidated view; edits happen after selecting the target company.
+        if (!_companyId.HasValue)
+        {
+            CanCreate = CanEdit = false;
+            AccessLabel = "Global consolidated / View";
+        }
         return null;
     }
 
@@ -278,10 +294,13 @@ public sealed class JobGradeModel(
     {
         var allJobGrades = db.JobGrades.AsNoTracking()
             .Include(value => value.CompanyAssignments)
-            .Where(value => value.DeletedAt == null);
+            .Where(value => value.DeletedAt == null && value.CompanyAssignments.Any(assignment =>
+                (!_companyId.HasValue || assignment.CompanyId == _companyId.Value) && assignment.DeletedAt == null));
 
         TotalJobGrades = await allJobGrades.CountAsync(cancellationToken);
-        ActiveJobGrades = await allJobGrades.CountAsync(value => value.IsActive, cancellationToken);
+        ActiveJobGrades = await allJobGrades.CountAsync(value => value.CompanyAssignments.Any(assignment =>
+            (!_companyId.HasValue || assignment.CompanyId == _companyId.Value)
+            && assignment.DeletedAt == null && assignment.IsActive), cancellationToken);
         InactiveJobGrades = TotalJobGrades - ActiveJobGrades;
 
         var query = allJobGrades;
@@ -304,9 +323,18 @@ public sealed class JobGradeModel(
             .Take(_pageSize)
             .ToListAsync(cancellationToken);
 
+        foreach (var grade in JobGrades)
+        {
+            grade.IsActive = grade.CompanyAssignments.Any(value =>
+                (!_companyId.HasValue || value.CompanyId == _companyId.Value)
+                && value.DeletedAt == null && value.IsActive);
+        }
+
         var gradeIds = JobGrades.Select(value => value.Id).ToArray();
         PositionCounts = await db.Positions.AsNoTracking()
-            .Where(value => gradeIds.Contains(value.JobGradeId) && value.DeletedAt == null)
+            .Where(value => gradeIds.Contains(value.JobGradeId)
+                && (!_companyId.HasValue || value.CompanyId == _companyId.Value)
+                && value.DeletedAt == null)
             .GroupBy(value => value.JobGradeId)
             .ToDictionaryAsync(group => group.Key, group => group.Count(), cancellationToken);
     }
@@ -314,12 +342,14 @@ public sealed class JobGradeModel(
     private async Task LoadRuntimeParametersAsync(CancellationToken cancellationToken) =>
         _pageSize = (await systemParameters.GetRuntimeValuesAsync(cancellationToken)).DefaultPageSize;
 
-    private Task<JobGrade?> FindJobGradeAsync(long? id, CancellationToken cancellationToken)
+    private async Task<JobGrade?> FindJobGradeAsync(long? id, CancellationToken cancellationToken)
     {
-        if (!id.HasValue) return Task.FromResult<JobGrade?>(null);
-        return db.JobGrades
+        if (!id.HasValue) return null;
+        return await db.JobGrades
             .Include(value => value.CompanyAssignments)
-            .Where(value => value.DeletedAt == null)
+            .Where(value => value.DeletedAt == null && value.CompanyAssignments.Any(assignment =>
+                (!_companyId.HasValue || assignment.CompanyId == _companyId.Value)
+                && assignment.DeletedAt == null))
             .FirstOrDefaultAsync(value => value.Id == id.Value, cancellationToken);
     }
 
@@ -346,15 +376,11 @@ public sealed class JobGradeModel(
         long? userId,
         CancellationToken cancellationToken)
     {
-        var companyIds = await db.Companies.AsNoTracking()
-            .Where(value => value.DeletedAt == null && value.IsActive)
-            .Select(value => value.Id)
-            .ToListAsync(cancellationToken);
         var assignments = jobGrade.CompanyAssignments.Where(value => value.DeletedAt == null).ToDictionary(value => value.CompanyId);
         var minimumSalary = Input.MinimumSalary ?? 0;
         var maximumSalary = Input.MaximumSalary ?? 0;
 
-        foreach (var companyId in companyIds)
+        foreach (var companyId in new[] { _companyId!.Value })
         {
             if (!assignments.TryGetValue(companyId, out var assignment))
             {
@@ -372,7 +398,7 @@ public sealed class JobGradeModel(
 
             assignment.MinimumSalary = minimumSalary;
             assignment.MaximumSalary = maximumSalary;
-            assignment.IsActive = jobGrade.IsActive;
+            assignment.IsActive = Input.IsActive;
             assignment.UpdatedAt = now;
             assignment.UpdatedBy = userId;
         }
@@ -407,13 +433,13 @@ public sealed class JobGradeModel(
         Input.Description = string.IsNullOrWhiteSpace(Input.Description) ? null : Input.Description.Trim();
     }
 
-    private void ApplyInput(JobGrade jobGrade)
+    private void ApplyInput(JobGrade jobGrade, bool isNew)
     {
         jobGrade.GradeCode = Input.GradeCode;
         jobGrade.GradeName = Input.GradeName;
         jobGrade.GradeLevel = Input.GradeLevel;
         jobGrade.Description = Input.Description;
-        jobGrade.IsActive = Input.IsActive;
+        if (isNew) jobGrade.IsActive = true;
     }
 
     private bool TrySetSubmittedRowVersion(JobGrade jobGrade)

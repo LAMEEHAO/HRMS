@@ -178,11 +178,23 @@ The merged IT Setup provides Module Setup, User Group Setup, Access Right Setup,
 
 Run `./scripts/setup-database.sh` after pulling this branch. It installs the IT Setup schema and seed permissions after the shared HRMS seed, then validates both the core database and the IT navigation relationships. Database credentials are never committed: configure them through `.env`, an environment variable, or ASP.NET Core user secrets.
 
+## Global and company workspaces
+
+Users with an active role whose `can_access_global` flag is enabled see **Global — All Companies** beside their assigned company workspaces. Global is an explicit signed session scope, not a fake company record. System Developer and Super Admin receive the capability by default; Company Access Setup can grant or revoke it for other groups while preserving System Developer recovery access.
+
+Each module has a stored `workspace_scope` (`GLOBAL_ONLY`, `COMPANY_ONLY`, `BOTH`, `SELF`, or `TEAM`). Navigation and direct URL authorization enforce it on the server:
+
+- Global-only: Company, Module Setup, User Group Setup, and Company Access Setup.
+- Both: consolidated administration such as Access Right Setup, System Parameter Setup, Branch/Site, Department, Position, and HR Reference Data.
+- Self/team: employee self-service and manager-team pages require a selected company workspace.
+
+Global Access Right Setup edits the existing global permission rows (`company_id IS NULL`); company mode edits rows for the selected real `company_id`. Safe system parameters follow the same pattern. Company master is Global-only, while company-scoped setup writes are constrained to the selected company. Run `Database/015_GlobalWorkspace.sql` and `Database/016_VerifyGlobalWorkspace.sql` through the standard setup tool after pulling.
+
 ## Company master
 
-`HR Setup -> Company` is implemented for System Developer, Super Admin, and HR Manager. It reuses `dbo.companies`, the existing `dbo.seq_companies` sequence, and the role claims created during sign-in.
+`HR Setup -> Company` is an organisation directory available in Global Workspace. It reuses `dbo.companies` and the existing `dbo.seq_companies` sequence.
 
-- Super Admin and HR Manager can view, add, edit, activate, and deactivate companies.
+- Roles granted the Company module's create/edit rights can view and manage companies from Global Workspace.
 - System Developer has technical support/read-only access.
 - Company codes are unique, and new primary keys are database-generated `bigint` values.
 - Logo uploads accept PNG, JPG/JPEG, or WebP files up to 2 MB and are stored under `wwwroot/uploads/company-logos`.
@@ -234,7 +246,7 @@ The page runs the same idempotent schema extension contained in `Database/Compan
 - Super Admin and HR Manager can view, add, edit, activate, and deactivate Job Grades.
 - Manager / Supervisor and System Developer have view-only access appropriate to their roles.
 - Grades are always sorted by Grade Level and are searchable by code, name, or description.
-- Minimum and maximum salary are optional; when supplied, the range is synchronized to every active company so the grade is selectable from Position and future Employee Management forms.
+- Minimum and maximum salary are optional and are saved to the selected company's existing `company_job_grades` assignment. Global Workspace presents a consolidated read-only view so a salary band is never accidentally written across companies.
 - Duplicate Grade Codes, invalid salary ranges, and concurrent edits are rejected.
 
 `Database/JobGradeSupport.sql` adds only the missing description field. When it detects the exact untouched G1-G7 demonstration hierarchy, it safely aligns it to the requested Malaysian corporate structure (`E4`, `E3`, `E2`, `E1`, `M3`, `M2`, `M1`, `SM`) and keeps current Position and Employee grade assignments consistent. Custom grade structures are never overwritten.

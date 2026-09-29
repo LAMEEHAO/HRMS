@@ -1,5 +1,6 @@
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace HrmsLogin.Data;
 
@@ -8,6 +9,13 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     //Login, Employee, Roles
     public DbSet<UserAccount> Users => Set<UserAccount>();
     public DbSet<Employee> Employees => Set<Employee>();
+    public DbSet<EmployeePersonalProfile> EmployeePersonalProfiles => Set<EmployeePersonalProfile>();
+    public DbSet<EmployeeContactDetail> EmployeeContactDetails => Set<EmployeeContactDetail>();
+    public DbSet<EmployeeEmergencyContact> EmployeeEmergencyContacts => Set<EmployeeEmergencyContact>();
+    public DbSet<EmployeeDependent> EmployeeDependents => Set<EmployeeDependent>();
+    public DbSet<EmployeeBankAccount> EmployeeBankAccounts => Set<EmployeeBankAccount>();
+    public DbSet<EmployeeStatutoryProfile> EmployeeStatutoryProfiles => Set<EmployeeStatutoryProfile>();
+    public DbSet<EmployeeDocument> EmployeeDocuments => Set<EmployeeDocument>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
@@ -23,11 +31,19 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     public DbSet<RoleModulePermission> RoleModulePermissions => Set<RoleModulePermission>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
+    public DbSet<UserCompanyAccess> UserCompanyAccesses => Set<UserCompanyAccess>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.HasSequence<long>("seq_users", "dbo");
         builder.HasSequence<long>("seq_employees", "dbo");
+        builder.HasSequence<long>("seq_employee_personal_profiles", "dbo");
+        builder.HasSequence<long>("seq_employee_contact_details", "dbo");
+        builder.HasSequence<long>("seq_employee_emergency_contacts", "dbo");
+        builder.HasSequence<long>("seq_employee_dependents", "dbo");
+        builder.HasSequence<long>("seq_employee_bank_accounts", "dbo");
+        builder.HasSequence<long>("seq_employee_statutory_profiles", "dbo");
+        builder.HasSequence<long>("seq_employee_documents", "dbo");
         builder.HasSequence<long>("seq_roles", "dbo");
         builder.HasSequence<long>("seq_user_roles", "dbo");
         builder.HasSequence<long>("seq_password_reset_tokens", "dbo");
@@ -43,6 +59,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         builder.HasSequence<long>("seq_role_module_permissions", "dbo");
         builder.HasSequence<long>("seq_audit_logs", "dbo");
         builder.HasSequence<long>("seq_system_settings", "dbo");
+        builder.HasSequence<long>("seq_user_company_access", "dbo");
 
         builder.Entity<UserAccount>(entity =>
         {
@@ -69,6 +86,23 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
         });
 
+        builder.Entity<UserCompanyAccess>(entity =>
+        {
+            entity.ToTable("user_company_access", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_user_company_access])").ValueGeneratedOnAdd();
+            entity.Property(x => x.UserId).HasColumnName("user_id");
+            entity.Property(x => x.CompanyId).HasColumnName("company_id");
+            entity.Property(x => x.IsDefault).HasColumnName("is_default");
+            entity.Property(x => x.ValidFrom).HasColumnName("valid_from");
+            entity.Property(x => x.ValidUntil).HasColumnName("valid_until");
+            entity.HasIndex(x => new { x.UserId, x.CompanyId }).IsUnique();
+            entity.HasIndex(x => x.CompanyId);
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         builder.Entity<Employee>(entity =>
         {
             entity.ToTable("employees", "dbo");
@@ -80,10 +114,163 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.DepartmentId).HasColumnName("department_id");
             entity.Property(x => x.PositionId).HasColumnName("position_id");
             entity.Property(x => x.JobGradeId).HasColumnName("job_grade_id");
-            entity.Property(x => x.EmployeeNo).HasColumnName("employee_no").HasMaxLength(40);
+            entity.Property(x => x.EmployeeNo).HasColumnName("employee_no").HasMaxLength(50);
             entity.Property(x => x.FullName).HasColumnName("full_name").HasMaxLength(200);
+            entity.Property(x => x.PreferredName).HasColumnName("preferred_name").HasMaxLength(200);
+            entity.Property(x => x.DateOfJoining).HasColumnName("date_of_joining");
+            entity.Property(x => x.ConfirmationDate).HasColumnName("confirmation_date");
+            entity.Property(x => x.EmploymentTypeId).HasColumnName("employment_type_id");
+            entity.Property(x => x.StatusId).HasColumnName("status_id");
+            entity.Property(x => x.SuperiorId).HasColumnName("superior_id");
+            entity.Property(x => x.PhotoUrl).HasColumnName("photo_url").HasMaxLength(500);
+            entity.Property(x => x.ResignationDate).HasColumnName("resignation_date");
+            entity.Property(x => x.LastWorkingDate).HasColumnName("last_working_date");
             entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(x => x.CreatedBy).HasColumnName("created_by");
+            entity.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+            entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
             entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
+            entity.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Branch).WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Department).WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Position).WithMany().HasForeignKey(x => x.PositionId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.JobGrade).WithMany().HasForeignKey(x => x.JobGradeId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.EmploymentType).WithMany().HasForeignKey(x => x.EmploymentTypeId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.EmploymentStatus).WithMany().HasForeignKey(x => x.StatusId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<EmployeePersonalProfile>(entity =>
+        {
+            entity.ToTable("employee_personal_profiles", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_employee_personal_profiles])").ValueGeneratedOnAdd();
+            entity.Property(x => x.EmployeeId).HasColumnName("employee_id");
+            entity.Property(x => x.EncryptedNricOrPassport).HasColumnName("encrypted_nric_or_passport");
+            entity.Property(x => x.NricOrPassportBlindIndex).HasColumnName("nric_or_passport_blind_index").HasMaxLength(64);
+            entity.Property(x => x.PassportExpiryDate).HasColumnName("passport_expiry_date");
+            entity.Property(x => x.DateOfBirth).HasColumnName("date_of_birth");
+            entity.Property(x => x.GenderId).HasColumnName("gender_id");
+            entity.Property(x => x.RaceId).HasColumnName("race_id");
+            entity.Property(x => x.ReligionId).HasColumnName("religion_id");
+            entity.Property(x => x.NationalityId).HasColumnName("nationality_id");
+            entity.Property(x => x.MaritalStatusId).HasColumnName("marital_status_id");
+            entity.Property(x => x.DependentsCount).HasColumnName("dependents_count");
+            entity.Property(x => x.DisabilityStatus).HasColumnName("disability_status");
+            entity.Property(x => x.OkuRegistrationNumber).HasColumnName("oku_registration_no").HasMaxLength(100);
+            MapEmployeeDetailAudit(entity);
+            entity.HasIndex(x => x.EmployeeId).IsUnique();
+            entity.HasOne<Employee>().WithOne().HasForeignKey<EmployeePersonalProfile>(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ReferenceValue>().WithMany().HasForeignKey(x => x.GenderId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ReferenceValue>().WithMany().HasForeignKey(x => x.RaceId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ReferenceValue>().WithMany().HasForeignKey(x => x.ReligionId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ReferenceValue>().WithMany().HasForeignKey(x => x.NationalityId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ReferenceValue>().WithMany().HasForeignKey(x => x.MaritalStatusId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<EmployeeContactDetail>(entity =>
+        {
+            entity.ToTable("employee_contact_details", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_employee_contact_details])").ValueGeneratedOnAdd();
+            entity.Property(x => x.EmployeeId).HasColumnName("employee_id");
+            entity.Property(x => x.PersonalEmail).HasColumnName("personal_email").HasMaxLength(320);
+            entity.Property(x => x.MobileNumber).HasColumnName("mobile_no").HasMaxLength(50);
+            entity.Property(x => x.HomePhone).HasColumnName("home_phone").HasMaxLength(50);
+            entity.Property(x => x.CurrentAddress).HasColumnName("current_address").HasMaxLength(500);
+            entity.Property(x => x.PermanentAddress).HasColumnName("permanent_address").HasMaxLength(500);
+            MapEmployeeDetailAudit(entity);
+            entity.HasIndex(x => x.EmployeeId).IsUnique();
+            entity.HasOne<Employee>().WithOne().HasForeignKey<EmployeeContactDetail>(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<EmployeeEmergencyContact>(entity =>
+        {
+            entity.ToTable("employee_emergency_contacts", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_employee_emergency_contacts])").ValueGeneratedOnAdd();
+            entity.Property(x => x.EmployeeId).HasColumnName("employee_id");
+            entity.Property(x => x.ContactName).HasColumnName("contact_name").HasMaxLength(200);
+            entity.Property(x => x.RelationshipId).HasColumnName("relationship_id");
+            entity.Property(x => x.ContactNumber).HasColumnName("contact_no").HasMaxLength(50);
+            entity.Property(x => x.Email).HasColumnName("email").HasMaxLength(320);
+            entity.Property(x => x.IsPrimary).HasColumnName("is_primary");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ReferenceValue>().WithMany().HasForeignKey(x => x.RelationshipId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<EmployeeDependent>(entity =>
+        {
+            entity.ToTable("employee_dependents", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_employee_dependents])").ValueGeneratedOnAdd();
+            entity.Property(x => x.EmployeeId).HasColumnName("employee_id");
+            entity.Property(x => x.FullName).HasColumnName("full_name").HasMaxLength(200);
+            entity.Property(x => x.RelationshipId).HasColumnName("relationship_id");
+            entity.Property(x => x.DateOfBirth).HasColumnName("date_of_birth");
+            entity.Property(x => x.EncryptedIcOrPassport).HasColumnName("encrypted_ic_or_passport");
+            entity.Property(x => x.IsNominee).HasColumnName("is_nominee");
+            entity.Property(x => x.NominationPercentage).HasColumnName("nomination_percentage").HasPrecision(5, 2);
+            MapEmployeeDetailAudit(entity);
+            entity.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ReferenceValue>().WithMany().HasForeignKey(x => x.RelationshipId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<EmployeeBankAccount>(entity =>
+        {
+            entity.ToTable("employee_bank_accounts", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_employee_bank_accounts])").ValueGeneratedOnAdd();
+            entity.Property(x => x.EmployeeId).HasColumnName("employee_id");
+            entity.Property(x => x.BankNameId).HasColumnName("bank_name_id");
+            entity.Property(x => x.AccountHolderName).HasColumnName("account_holder_name").HasMaxLength(200);
+            entity.Property(x => x.EncryptedAccountNumber).HasColumnName("encrypted_account_no");
+            entity.Property(x => x.AccountNumberLast4).HasColumnName("account_no_last4").HasMaxLength(4).IsFixedLength();
+            entity.Property(x => x.IsPrimary).HasColumnName("is_primary");
+            entity.Property(x => x.ValidFrom).HasColumnName("valid_from");
+            entity.Property(x => x.ValidUntil).HasColumnName("valid_until");
+            MapEmployeeDetailAudit(entity);
+            entity.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ReferenceValue>().WithMany().HasForeignKey(x => x.BankNameId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<EmployeeStatutoryProfile>(entity =>
+        {
+            entity.ToTable("employee_statutory_profiles", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_employee_statutory_profiles])").ValueGeneratedOnAdd();
+            entity.Property(x => x.EmployeeId).HasColumnName("employee_id");
+            entity.Property(x => x.EncryptedEpfNumber).HasColumnName("encrypted_epf_no");
+            entity.Property(x => x.EncryptedSocsoNumber).HasColumnName("encrypted_socso_no");
+            entity.Property(x => x.EncryptedEisNumber).HasColumnName("encrypted_eis_no");
+            entity.Property(x => x.EncryptedIncomeTaxNumber).HasColumnName("encrypted_income_tax_no");
+            entity.Property(x => x.TaxResidencyId).HasColumnName("tax_residency_id");
+            MapEmployeeDetailAudit(entity);
+            entity.HasIndex(x => x.EmployeeId).IsUnique();
+            entity.HasOne<Employee>().WithOne().HasForeignKey<EmployeeStatutoryProfile>(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ReferenceValue>().WithMany().HasForeignKey(x => x.TaxResidencyId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<EmployeeDocument>(entity =>
+        {
+            entity.ToTable("employee_documents", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_employee_documents])").ValueGeneratedOnAdd();
+            entity.Property(x => x.EmployeeId).HasColumnName("employee_id");
+            entity.Property(x => x.DocumentTypeId).HasColumnName("document_type_id");
+            entity.Property(x => x.FileObjectKey).HasColumnName("file_object_key").HasMaxLength(500);
+            entity.Property(x => x.Metadata).HasColumnName("metadata");
+            entity.Property(x => x.Checksum).HasColumnName("checksum").HasMaxLength(255);
+            entity.Property(x => x.IssueDate).HasColumnName("issue_date");
+            entity.Property(x => x.ExpiryDate).HasColumnName("expiry_date");
+            entity.Property(x => x.VerificationStatusId).HasColumnName("verification_status_id");
+            MapEmployeeDetailAudit(entity);
+            entity.HasIndex(x => x.FileObjectKey).IsUnique();
+            entity.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ReferenceValue>().WithMany().HasForeignKey(x => x.DocumentTypeId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ReferenceValue>().WithMany().HasForeignKey(x => x.VerificationStatusId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<Role>(entity =>
@@ -97,6 +284,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.Description).HasColumnName("description").HasMaxLength(500);
             entity.Property(x => x.IsSystemRole).HasColumnName("is_system_role");
             entity.Property(x => x.IsCrossCompany).HasColumnName("is_cross_company");
+            entity.Property(x => x.CanAccessGlobal).HasColumnName("can_access_global");
             entity.Property(x => x.IsActive).HasColumnName("is_active");
             entity.Property(x => x.CreatedAt).HasColumnName("created_at");
             entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
@@ -378,6 +566,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.SupportsExport).HasColumnName("supports_export");
             entity.Property(x => x.IsSensitive).HasColumnName("is_sensitive");
             entity.Property(x => x.IsSystem).HasColumnName("is_system");
+            entity.Property(x => x.WorkspaceScope).HasColumnName("workspace_scope").HasMaxLength(20);
             entity.Property(x => x.CreatedAt).HasColumnName("created_at");
             entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
             entity.Property(x => x.CreatedBy).HasColumnName("created_by");
@@ -393,6 +582,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).HasColumnName("id")
                 .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_role_module_permissions])").ValueGeneratedOnAdd();
+            entity.Property(x => x.CompanyId).HasColumnName("company_id");
             entity.Property(x => x.RoleId).HasColumnName("role_id");
             entity.Property(x => x.ModuleId).HasColumnName("module_id");
             entity.Property(x => x.CanView).HasColumnName("can_view");
@@ -402,7 +592,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.CanApprove).HasColumnName("can_approve");
             entity.Property(x => x.CanExport).HasColumnName("can_export");
             entity.Property(x => x.CanViewSensitive).HasColumnName("can_view_sensitive");
-            entity.HasIndex(x => new { x.RoleId, x.ModuleId }).IsUnique();
+            entity.HasIndex(x => new { x.CompanyId, x.RoleId, x.ModuleId }).IsUnique();
         });
 
         builder.Entity<AuditLog>(entity =>
@@ -443,5 +633,16 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
             entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
         });
+    }
+
+    private static void MapEmployeeDetailAudit<TEntity>(EntityTypeBuilder<TEntity> entity)
+        where TEntity : class, IEmployeeDetailAudit
+    {
+        entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+        entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+        entity.Property(x => x.CreatedBy).HasColumnName("created_by");
+        entity.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+        entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
+        entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
     }
 }

@@ -85,6 +85,8 @@ builder.Services.AddRazorPages(options =>
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();
 builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
+builder.Services.AddScoped<ICompanyContextService, CompanyContextService>();
+builder.Services.AddScoped<ICurrentCompanyContext, CurrentCompanyContext>();
 builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 builder.Services.AddScoped<IHrmsEmailSender, NotConfiguredEmailSender>();
 builder.Services.AddScoped<ISystemThemeService, SystemThemeService>();
@@ -123,6 +125,7 @@ app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
+app.UseMiddleware<CompanyContextGuardMiddleware>();
 app.UseMiddleware<DatabaseNavigationAccessMiddleware>();
 app.UseAuthorization();
 app.MapRazorPages();

@@ -1,0 +1,430 @@
+@page "/Dashboard/{roleDashboard}/my-profile"
+@model HrmsLogin.Pages.Dashboard.MyProfileModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "My Profile";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    var hasUmbrellaLink = Model.Definition.Groups.SelectMany(group => group.Items)
+        .Any(item => !item.IsSection && item.Slug.Equals("my-profile", StringComparison.OrdinalIgnoreCase));
+    ViewData["CurrentModule"] = hasUmbrellaLink
+        ? "my-profile"
+        : Model.Tabs.First(tab => tab.Key == Model.Section).Slug;
+    var roleDashboard = Model.Definition.Slug;
+    var employee = Model.Employee;
+    var initials = employee is null || string.IsNullOrWhiteSpace(employee.FullName)
+        ? "ME"
+        : string.Concat(employee.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(value => char.ToUpperInvariant(value[0])));
+}
+
+<div class="dashboard-enter my-profile-page setup-page">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
+        <span>›</span><span>Employee Management</span><span>›</span><strong>My Profile</strong>
+    </nav>
+
+    <header class="page-heading company-page-heading my-profile-heading">
+        <div>
+            <span class="page-kicker">Employee self-service</span>
+            <h1>My Profile</h1>
+            <p>Your employee record is linked securely to the account you used to sign in.</p>
+        </div>
+        <span class="my-profile-scope"><i></i> SELF data scope</span>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
+    {
+        <div class="company-alert success" role="status"><span>✓</span><p>@Model.SuccessMessage</p></div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div>
+    }
+
+    @if (!Model.HasEmployee)
+    {
+        <section class="content-card my-profile-unlinked">
+            <span aria-hidden="true">!</span>
+            <div>
+                <h2>No employee record is linked</h2>
+                <p>Your login is valid, but it does not point to an active employee profile. Ask HR to link this user account to the correct employee record.</p>
+                <small>No record was created automatically, so existing employee and login data remain unchanged.</small>
+            </div>
+        </section>
+    }
+    else
+    {
+        <section class="content-card my-profile-hero">
+            <div class="my-profile-avatar @(string.IsNullOrWhiteSpace(employee!.PhotoUrl) ? "initials" : string.Empty)">
+                @if (!string.IsNullOrWhiteSpace(employee.PhotoUrl))
+                {
+                    <img src="@employee.PhotoUrl" alt="Profile photo for @employee.FullName" />
+                }
+                else
+                {
+                    <span>@initials</span>
+                }
+            </div>
+            <div class="my-profile-identity">
+                <div class="my-profile-name-row">
+                    <div><span>@employee.EmployeeNo</span><h2>@employee.FullName</h2></div>
+                    <span class="company-status @(employee.IsActive ? "active" : "inactive")"><i></i>@(employee.EmploymentStatus?.ValueName ?? (employee.IsActive ? "Active" : "Inactive"))</span>
+                </div>
+                <p>@employee.Position.PositionTitle · @employee.Department.DepartmentName</p>
+                <div class="my-profile-quick-details">
+                    <span><small>Company</small><strong>@employee.Company.CompanyName</strong></span>
+                    <span><small>Branch / Site</small><strong>@employee.Branch.SiteName</strong></span>
+                    <span><small>Work email</small><strong>@Model.Account!.Email</strong></span>
+                    <span><small>Contact number</small><strong>@(Model.ContactDetail?.MobileNumber ?? "Not provided")</strong></span>
+                </div>
+            </div>
+        </section>
+
+        <nav class="my-profile-tabs" aria-label="Profile sections" data-smooth-scroll-key="my-profile-tabs">
+            @foreach (var tab in Model.Tabs.Where(tab => tab.Allowed))
+            {
+                <a class="@(tab.Key == Model.Section ? "active" : string.Empty)"
+                   asp-page="/Dashboard/MyProfile" asp-route-roleDashboard="@roleDashboard" asp-route-section="@tab.Key"
+                   aria-current="@(tab.Key == Model.Section ? "page" : null)">@tab.Label</a>
+            }
+        </nav>
+
+        <section class="content-card my-profile-section-card">
+            @if (Model.Section == "employment")
+            {
+                <header class="my-profile-section-header">
+                    <div><span>HR-controlled</span><h2>Employment Information</h2><p>Employment and organisation fields can only be changed by HR.</p></div>
+                    <span class="my-profile-readonly">🔒 Read only</span>
+                </header>
+                <dl class="my-profile-detail-grid">
+                    <div><dt>Employee ID</dt><dd>@employee.EmployeeNo</dd></div>
+                    <div><dt>Full name</dt><dd>@employee.FullName</dd></div>
+                    <div><dt>Company</dt><dd>@employee.Company.CompanyName</dd></div>
+                    <div><dt>Branch / Site</dt><dd>@employee.Branch.SiteName</dd></div>
+                    <div><dt>Department</dt><dd>@employee.Department.DepartmentName</dd></div>
+                    <div><dt>Position</dt><dd>@employee.Position.PositionTitle</dd></div>
+                    <div><dt>Job Grade</dt><dd>@employee.JobGrade.GradeName <small>@employee.JobGrade.GradeCode</small></dd></div>
+                    <div><dt>Employment Type</dt><dd>@(employee.EmploymentType?.ValueName ?? "Not provided")</dd></div>
+                    <div><dt>Employment Status</dt><dd>@(employee.EmploymentStatus?.ValueName ?? (employee.IsActive ? "Active" : "Inactive"))</dd></div>
+                    <div><dt>Hire / Join Date</dt><dd>@Model.RuntimeParameters.FormatDate(employee.DateOfJoining.ToDateTime(TimeOnly.MinValue))</dd></div>
+                    <div><dt>Work Email</dt><dd>@Model.Account!.Email</dd></div>
+                    <div><dt>Contact Number</dt><dd>@(Model.ContactDetail?.MobileNumber ?? "Not provided")</dd></div>
+                </dl>
+            }
+            else if (Model.Section == "personal")
+            {
+                <header class="my-profile-section-header">
+                    <div><span>Self-maintained</span><h2>Personal Information</h2><p>Update your personal profile while protected identifiers remain encrypted.</p></div>
+                    @if (Model.CanEditCurrent) { <span class="my-profile-editable">Editable</span> }
+                </header>
+                <dl class="my-profile-detail-grid">
+                    <div><dt>Date of birth</dt><dd>@(Model.PersonalProfile?.DateOfBirth is { } dob ? Model.RuntimeParameters.FormatDate(dob.ToDateTime(TimeOnly.MinValue)) : "Not provided")</dd></div>
+                    <div><dt>Gender</dt><dd>@Model.ReferenceName(Model.PersonalProfile?.GenderId)</dd></div>
+                    <div><dt>Nationality</dt><dd>@Model.ReferenceName(Model.PersonalProfile?.NationalityId)</dd></div>
+                    <div><dt>Marital status</dt><dd>@Model.ReferenceName(Model.PersonalProfile?.MaritalStatusId)</dd></div>
+                    <div><dt>Race</dt><dd>@Model.ReferenceName(Model.PersonalProfile?.RaceId)</dd></div>
+                    <div><dt>Religion</dt><dd>@Model.ReferenceName(Model.PersonalProfile?.ReligionId)</dd></div>
+                    <div><dt>Identity document</dt><dd>@(Model.PersonalProfile?.EncryptedNricOrPassport?.Length > 0 ? "Protected record on file" : "Not provided") <small>Never displayed in plain text</small></dd></div>
+                    <div><dt>Disability / OKU</dt><dd>@(Model.PersonalProfile?.DisabilityStatus == true ? Model.PersonalProfile.OkuRegistrationNumber ?? "Declared" : "No")</dd></div>
+                </dl>
+                @if (Model.CanEditCurrent)
+                {
+                    <details class="my-profile-editor" open="@(!ViewData.ModelState.IsValid)">
+                        <summary>Edit personal information <span>⌄</span></summary>
+                        <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="SavePersonal"
+                              asp-route-roleDashboard="@roleDashboard" asp-route-section="personal" class="my-profile-form" data-smooth-submit="profile">
+                            <div asp-validation-summary="All" class="company-validation-summary"></div>
+                            <div class="my-profile-form-grid">
+                                <label><span>Date of birth</span><input asp-for="Personal.DateOfBirth" type="date" /></label>
+                                <label><span>Passport expiry</span><input asp-for="Personal.PassportExpiryDate" type="date" /></label>
+                                <label><span>Gender</span><select asp-for="Personal.GenderId"><option value="">Not specified</option>@foreach (var option in Model.GenderOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
+                                <label><span>Nationality</span><select asp-for="Personal.NationalityId"><option value="">Not specified</option>@foreach (var option in Model.NationalityOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
+                                <label><span>Marital status</span><select asp-for="Personal.MaritalStatusId"><option value="">Not specified</option>@foreach (var option in Model.MaritalStatusOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
+                                <label><span>Race</span><select asp-for="Personal.RaceId"><option value="">Not specified</option>@foreach (var option in Model.RaceOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
+                                <label><span>Religion</span><select asp-for="Personal.ReligionId"><option value="">Not specified</option>@foreach (var option in Model.ReligionOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
+                                <label class="my-profile-check"><input asp-for="Personal.DisabilityStatus" type="checkbox" /><span>Disability / OKU status declared</span></label>
+                                <label class="span-two"><span>OKU registration number</span><input asp-for="Personal.OkuRegistrationNumber" autocomplete="off" /></label>
+                            </div>
+                            <footer><button class="dashboard-button company-primary-button" type="submit">Save personal information</button></footer>
+                        </form>
+                    </details>
+                }
+            }
+            else if (Model.Section == "contact")
+            {
+                <header class="my-profile-section-header">
+                    <div><span>Self-maintained</span><h2>Contact Information</h2><p>Keep your personal contact details current for HR communication.</p></div>
+                    @if (Model.CanEditCurrent) { <span class="my-profile-editable">Editable</span> }
+                </header>
+                <dl class="my-profile-detail-grid">
+                    <div><dt>Work email</dt><dd>@Model.Account!.Email <small>Managed with your login</small></dd></div>
+                    <div><dt>Personal email</dt><dd>@(Model.ContactDetail?.PersonalEmail ?? "Not provided")</dd></div>
+                    <div><dt>Mobile number</dt><dd>@(Model.ContactDetail?.MobileNumber ?? "Not provided")</dd></div>
+                    <div><dt>Home phone</dt><dd>@(Model.ContactDetail?.HomePhone ?? "Not provided")</dd></div>
+                    <div class="span-two"><dt>Current address</dt><dd>@(Model.ContactDetail?.CurrentAddress ?? "Not provided")</dd></div>
+                    <div class="span-two"><dt>Permanent address</dt><dd>@(Model.ContactDetail?.PermanentAddress ?? "Not provided")</dd></div>
+                </dl>
+                @if (Model.CanEditCurrent)
+                {
+                    <details class="my-profile-editor" open="@(!ViewData.ModelState.IsValid)">
+                        <summary>Edit contact information <span>⌄</span></summary>
+                        <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="SaveContact"
+                              asp-route-roleDashboard="@roleDashboard" asp-route-section="contact" class="my-profile-form" data-smooth-submit="profile">
+                            <div asp-validation-summary="All" class="company-validation-summary"></div>
+                            <div class="my-profile-form-grid">
+                                <label><span>Personal email</span><input asp-for="Contact.PersonalEmail" type="email" /></label>
+                                <label><span>Mobile number</span><input asp-for="Contact.MobileNumber" type="tel" /></label>
+                                <label><span>Home phone</span><input asp-for="Contact.HomePhone" type="tel" /></label>
+                                <label class="span-two"><span>Current address</span><textarea asp-for="Contact.CurrentAddress" rows="3"></textarea></label>
+                                <label class="span-two"><span>Permanent address</span><textarea asp-for="Contact.PermanentAddress" rows="3"></textarea></label>
+                            </div>
+                            <footer><button class="dashboard-button company-primary-button" type="submit">Save contact information</button></footer>
+                        </form>
+                    </details>
+                }
+            }
+            else if (Model.Section == "emergency")
+            {
+                <header class="my-profile-section-header">
+                    <div><span>Self-maintained</span><h2>Emergency Contacts</h2><p>People HR may contact if there is an emergency.</p></div>
+                    <span class="my-profile-count">@Model.EmergencyContacts.Count contact@(Model.EmergencyContacts.Count == 1 ? "" : "s")</span>
+                </header>
+                <div class="my-profile-record-list">
+                    @if (Model.EmergencyContacts.Count == 0)
+                    {
+                        <div class="my-profile-empty"><strong>No emergency contacts yet</strong><span>Add someone HR can contact in an emergency.</span></div>
+                    }
+                    @foreach (var contact in Model.EmergencyContacts)
+                    {
+                        <article class="my-profile-record">
+                            <div><span class="my-profile-record-icon">EC</span><p><strong>@contact.ContactName</strong><small>@Model.ReferenceName(contact.RelationshipId) · @(contact.ContactNumber ?? "No phone")</small></p></div>
+                            @if (contact.IsPrimary) { <span class="my-profile-primary">Primary</span> }
+                            @if (Model.CanEditCurrent)
+                            {
+                                <details class="my-profile-inline-editor">
+                                    <summary>Edit</summary>
+                                    <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="SaveEmergency" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="profile">
+                                        <input type="hidden" name="Emergency.Id" value="@contact.Id" />
+                                        <div class="my-profile-form-grid compact">
+                                            <label><span>Name</span><input name="Emergency.ContactName" value="@contact.ContactName" required maxlength="200" /></label>
+                                            <label><span>Relationship</span><select name="Emergency.RelationshipId"><option value="">Not specified</option>@foreach(var option in Model.RelationshipOptions){<option value="@option.Id" selected="@(option.Id == contact.RelationshipId)">@option.ValueName</option>}</select></label>
+                                            <label><span>Contact number</span><input name="Emergency.ContactNumber" value="@contact.ContactNumber" type="tel" /></label>
+                                            <label><span>Email</span><input name="Emergency.Email" value="@contact.Email" type="email" /></label>
+                                            <label class="my-profile-check"><input name="Emergency.IsPrimary" value="true" type="checkbox" checked="@contact.IsPrimary" /><span>Primary contact</span></label>
+                                        </div>
+                                        <footer><button class="dashboard-button company-primary-button" type="submit">Save</button></footer>
+                                    </form>
+                                </details>
+                            }
+                            @if (Model.CanDeleteCurrent)
+                            {
+                                <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="DeleteEmergency" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="profile">
+                                    <input type="hidden" name="id" value="@contact.Id" /><button class="my-profile-delete" type="submit" aria-label="Remove @contact.ContactName">Remove</button>
+                                </form>
+                            }
+                        </article>
+                    }
+                </div>
+                @if (Model.CanCreateCurrent)
+                {
+                    <details class="my-profile-editor">
+                        <summary>Add emergency contact <span>＋</span></summary>
+                        <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="SaveEmergency" asp-route-roleDashboard="@roleDashboard" class="my-profile-form" data-smooth-submit="profile">
+                            <div asp-validation-summary="All" class="company-validation-summary"></div>
+                            <div class="my-profile-form-grid">
+                                <label><span>Name *</span><input name="Emergency.ContactName" required maxlength="200" /></label>
+                                <label><span>Relationship</span><select name="Emergency.RelationshipId"><option value="">Not specified</option>@foreach(var option in Model.RelationshipOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
+                                <label><span>Contact number</span><input name="Emergency.ContactNumber" type="tel" /></label>
+                                <label><span>Email</span><input name="Emergency.Email" type="email" /></label>
+                                <label class="my-profile-check"><input name="Emergency.IsPrimary" value="true" type="checkbox" /><span>Primary contact</span></label>
+                            </div>
+                            <footer><button class="dashboard-button company-primary-button" type="submit">Add contact</button></footer>
+                        </form>
+                    </details>
+                }
+            }
+            else if (Model.Section == "bank")
+            {
+                <header class="my-profile-section-header">
+                    <div><span>Protected information</span><h2>Bank Information</h2><p>Only non-secret account details can be self-maintained.</p></div>
+                    <span class="my-profile-protected">Encrypted</span>
+                </header>
+                @if (Model.BankAccount is null)
+                {
+                    <div class="my-profile-empty"><strong>No bank account is on file</strong><span>Ask HR to create and verify your protected bank account record.</span></div>
+                }
+                else
+                {
+                    <dl class="my-profile-detail-grid">
+                        <div><dt>Bank</dt><dd>@Model.ReferenceName(Model.BankAccount.BankNameId)</dd></div>
+                        <div><dt>Account number</dt><dd>•••• @(Model.BankAccount.AccountNumberLast4 ?? "••••") <small>Encrypted at rest</small></dd></div>
+                        <div><dt>Account holder</dt><dd>@Model.BankAccount.AccountHolderName</dd></div>
+                        <div><dt>Primary account</dt><dd>@(Model.BankAccount.IsPrimary ? "Yes" : "No")</dd></div>
+                        <div><dt>Valid from</dt><dd>@(Model.BankAccount.ValidFrom is { } from ? Model.RuntimeParameters.FormatDate(from.ToDateTime(TimeOnly.MinValue)) : "Not specified")</dd></div>
+                        <div><dt>Valid until</dt><dd>@(Model.BankAccount.ValidUntil is { } until ? Model.RuntimeParameters.FormatDate(until.ToDateTime(TimeOnly.MinValue)) : "No expiry")</dd></div>
+                    </dl>
+                    @if (Model.CanEditCurrent)
+                    {
+                        <details class="my-profile-editor" open="@(!ViewData.ModelState.IsValid)">
+                            <summary>Edit non-secret bank details <span>⌄</span></summary>
+                            <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="SaveBank" asp-route-roleDashboard="@roleDashboard" class="my-profile-form" data-smooth-submit="profile">
+                                <div asp-validation-summary="All" class="company-validation-summary"></div>
+                                <input asp-for="Bank.Id" type="hidden" />
+                                <div class="my-profile-form-grid">
+                                    <label><span>Bank</span><select asp-for="Bank.BankNameId"><option value="">Not specified</option>@foreach(var option in Model.BankOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
+                                    <label><span>Account holder *</span><input asp-for="Bank.AccountHolderName" required maxlength="200" /></label>
+                                    <label><span>Valid from</span><input asp-for="Bank.ValidFrom" type="date" /></label>
+                                    <label><span>Valid until</span><input asp-for="Bank.ValidUntil" type="date" /></label>
+                                </div>
+                                <p class="my-profile-form-note">For security, changing the encrypted account number requires an HR-verified workflow.</p>
+                                <footer><button class="dashboard-button company-primary-button" type="submit">Save bank details</button></footer>
+                            </form>
+                        </details>
+                    }
+                }
+            }
+            else if (Model.Section == "statutory")
+            {
+                <header class="my-profile-section-header">
+                    <div><span>HR-controlled · sensitive</span><h2>Statutory Information</h2><p>Registration numbers are encrypted and only their record status is shown.</p></div>
+                    <span class="my-profile-readonly">🔒 Read only</span>
+                </header>
+                <dl class="my-profile-detail-grid">
+                    <div><dt>EPF number</dt><dd>@(Model.StatutoryProfile?.EncryptedEpfNumber?.Length > 0 ? "Protected record on file" : "Not provided")</dd></div>
+                    <div><dt>SOCSO number</dt><dd>@(Model.StatutoryProfile?.EncryptedSocsoNumber?.Length > 0 ? "Protected record on file" : "Not provided")</dd></div>
+                    <div><dt>EIS number</dt><dd>@(Model.StatutoryProfile?.EncryptedEisNumber?.Length > 0 ? "Protected record on file" : "Not provided")</dd></div>
+                    <div><dt>Income tax number</dt><dd>@(Model.StatutoryProfile?.EncryptedIncomeTaxNumber?.Length > 0 ? "Protected record on file" : "Not provided")</dd></div>
+                    <div><dt>Tax residency</dt><dd>@Model.ReferenceName(Model.StatutoryProfile?.TaxResidencyId)</dd></div>
+                    <div><dt>Last reviewed</dt><dd>@(Model.StatutoryProfile?.UpdatedAt is { } updated ? Model.RuntimeParameters.FormatDateTime(updated) : "Not recorded")</dd></div>
+                </dl>
+            }
+            else if (Model.Section == "dependants")
+            {
+                <header class="my-profile-section-header">
+                    <div><span>Self-maintained</span><h2>Dependants</h2><p>Maintain dependant and nomination information.</p></div>
+                    <span class="my-profile-count">@Model.Dependants.Count dependant@(Model.Dependants.Count == 1 ? "" : "s")</span>
+                </header>
+                <div class="my-profile-record-list">
+                    @if (Model.Dependants.Count == 0)
+                    {
+                        <div class="my-profile-empty"><strong>No dependants recorded</strong><span>Add a dependant when applicable.</span></div>
+                    }
+                    @foreach (var dependant in Model.Dependants)
+                    {
+                        <article class="my-profile-record">
+                            <div><span class="my-profile-record-icon">DP</span><p><strong>@dependant.FullName</strong><small>@Model.ReferenceName(dependant.RelationshipId) · @(dependant.DateOfBirth is { } birth ? Model.RuntimeParameters.FormatDate(birth.ToDateTime(TimeOnly.MinValue)) : "Date not provided")</small></p></div>
+                            @if (dependant.IsNominee) { <span class="my-profile-primary">Nominee @(dependant.NominationPercentage?.ToString("0.##"))%</span> }
+                            @if (Model.CanEditCurrent)
+                            {
+                                <details class="my-profile-inline-editor">
+                                    <summary>Edit</summary>
+                                    <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="SaveDependant" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="profile">
+                                        <input type="hidden" name="Dependant.Id" value="@dependant.Id" />
+                                        <div class="my-profile-form-grid compact">
+                                            <label><span>Full name</span><input name="Dependant.FullName" value="@dependant.FullName" required maxlength="200" /></label>
+                                            <label><span>Relationship</span><select name="Dependant.RelationshipId"><option value="">Not specified</option>@foreach(var option in Model.RelationshipOptions){<option value="@option.Id" selected="@(option.Id == dependant.RelationshipId)">@option.ValueName</option>}</select></label>
+                                            <label><span>Date of birth</span><input name="Dependant.DateOfBirth" value="@(dependant.DateOfBirth?.ToString("yyyy-MM-dd"))" type="date" /></label>
+                                            <label><span>Nomination %</span><input name="Dependant.NominationPercentage" value="@dependant.NominationPercentage" type="number" min="0" max="100" step="0.01" /></label>
+                                            <label class="my-profile-check"><input name="Dependant.IsNominee" value="true" type="checkbox" checked="@dependant.IsNominee" /><span>Nominee</span></label>
+                                        </div>
+                                        <footer><button class="dashboard-button company-primary-button" type="submit">Save</button></footer>
+                                    </form>
+                                </details>
+                            }
+                            @if (Model.CanDeleteCurrent)
+                            {
+                                <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="DeleteDependant" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="profile">
+                                    <input type="hidden" name="id" value="@dependant.Id" /><button class="my-profile-delete" type="submit" aria-label="Remove @dependant.FullName">Remove</button>
+                                </form>
+                            }
+                        </article>
+                    }
+                </div>
+                @if (Model.CanCreateCurrent)
+                {
+                    <details class="my-profile-editor">
+                        <summary>Add dependant <span>＋</span></summary>
+                        <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="SaveDependant" asp-route-roleDashboard="@roleDashboard" class="my-profile-form" data-smooth-submit="profile">
+                            <div asp-validation-summary="All" class="company-validation-summary"></div>
+                            <div class="my-profile-form-grid">
+                                <label><span>Full name *</span><input name="Dependant.FullName" required maxlength="200" /></label>
+                                <label><span>Relationship</span><select name="Dependant.RelationshipId"><option value="">Not specified</option>@foreach(var option in Model.RelationshipOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
+                                <label><span>Date of birth</span><input name="Dependant.DateOfBirth" type="date" /></label>
+                                <label><span>Nomination %</span><input name="Dependant.NominationPercentage" type="number" min="0" max="100" step="0.01" /></label>
+                                <label class="my-profile-check"><input name="Dependant.IsNominee" value="true" type="checkbox" /><span>Nominee</span></label>
+                            </div>
+                            <footer><button class="dashboard-button company-primary-button" type="submit">Add dependant</button></footer>
+                        </form>
+                    </details>
+                }
+            }
+            else if (Model.Section == "documents")
+            {
+                <header class="my-profile-section-header">
+                    <div><span>Protected documents</span><h2>Documents</h2><p>Your employee documents and verification status.</p></div>
+                    <span class="my-profile-count">@Model.Documents.Count file@(Model.Documents.Count == 1 ? "" : "s")</span>
+                </header>
+                <div class="my-profile-record-list">
+                    @if (Model.Documents.Count == 0)
+                    {
+                        <div class="my-profile-empty"><strong>No documents available</strong><span>Documents added through the secure HR document workflow will appear here.</span></div>
+                    }
+                    @foreach (var document in Model.Documents)
+                    {
+                        <article class="my-profile-record document">
+                            <div><span class="my-profile-record-icon">PDF</span><p><strong>@Model.DocumentName(document)</strong><small>@Model.ReferenceName(document.DocumentTypeId, "Employee document") · Added @Model.RuntimeParameters.FormatDate(document.CreatedAt)</small></p></div>
+                            <span class="my-profile-protected">Protected</span>
+                            @if (Model.DocumentIsAvailable(document))
+                            {
+                                <a class="my-profile-action" asp-page="/Dashboard/MyProfile" asp-page-handler="DownloadDocument"
+                                   asp-route-roleDashboard="@roleDashboard" asp-route-id="@document.Id" data-smooth-navigation="off">Download</a>
+                            }
+                            else
+                            {
+                                <span class="my-profile-unavailable">File unavailable</span>
+                            }
+                            @if (Model.CanEditCurrent)
+                            {
+                                <details class="my-profile-inline-editor">
+                                    <summary>Edit details</summary>
+                                    <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="SaveDocument" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="profile">
+                                        <input type="hidden" name="Document.Id" value="@document.Id" />
+                                        <div class="my-profile-form-grid compact">
+                                            <label><span>Document type</span><select name="Document.DocumentTypeId"><option value="">Not specified</option>@foreach(var option in Model.DocumentTypeOptions){<option value="@option.Id" selected="@(option.Id == document.DocumentTypeId)">@option.ValueName</option>}</select></label>
+                                            <label><span>Issue date</span><input name="Document.IssueDate" value="@(document.IssueDate?.ToString("yyyy-MM-dd"))" type="date" /></label>
+                                            <label><span>Expiry date</span><input name="Document.ExpiryDate" value="@(document.ExpiryDate?.ToString("yyyy-MM-dd"))" type="date" /></label>
+                                        </div>
+                                        <footer><button class="dashboard-button company-primary-button" type="submit">Save details</button></footer>
+                                    </form>
+                                </details>
+                            }
+                            @if (Model.CanDeleteCurrent)
+                            {
+                                <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="DeleteDocument" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="profile">
+                                    <input type="hidden" name="id" value="@document.Id" /><button class="my-profile-delete" type="submit" aria-label="Remove @Model.DocumentName(document)">Remove</button>
+                                </form>
+                            }
+                        </article>
+                    }
+                </div>
+                @if (Model.CanCreateCurrent)
+                {
+                    <details class="my-profile-editor">
+                        <summary>Upload personal document <span>＋</span></summary>
+                        <form method="post" enctype="multipart/form-data" asp-page="/Dashboard/MyProfile" asp-page-handler="UploadDocument" asp-route-roleDashboard="@roleDashboard" class="my-profile-form" data-smooth-submit="profile">
+                            <div asp-validation-summary="All" class="company-validation-summary"></div>
+                            <div class="my-profile-form-grid">
+                                <label class="span-two"><span>Document file *</span><input name="DocumentFile" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" required /></label>
+                                <label><span>Document type</span><select name="Document.DocumentTypeId"><option value="">Not specified</option>@foreach(var option in Model.DocumentTypeOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
+                                <label><span>Issue date</span><input name="Document.IssueDate" type="date" /></label>
+                                <label><span>Expiry date</span><input name="Document.ExpiryDate" type="date" /></label>
+                            </div>
+                            <p class="my-profile-form-note">PDF or image files up to 10 MB. Files are kept outside the public web folder and can only be downloaded through your authenticated SELF profile.</p>
+                            <footer><button class="dashboard-button company-primary-button" type="submit">Upload document</button></footer>
+                        </form>
+                    </details>
+                }
+                <p class="my-profile-form-note">Document object keys are never exposed as public links. Files are served only after account, permission and employee-ownership checks.</p>
+            }
+        </section>
+    }
+</div>

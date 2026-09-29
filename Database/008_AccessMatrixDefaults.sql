@@ -163,11 +163,26 @@ GROUP BY role_code, module_code;
 
 BEGIN TRANSACTION;
 
-DELETE permission
-FROM dbo.role_module_permissions permission
-JOIN dbo.roles role_row ON role_row.id = permission.role_id
-WHERE role_row.role_code IN
-      ('SYSTEM_DEVELOPER', 'SUPER_ADMIN', 'HR_MANAGER', 'MANAGER_SUPERVISOR', 'EMPLOYEE', 'CANDIDATE');
+/* Rebuild only the global template. Company-specific matrices are live tenant
+   configuration and must survive repeatable database setup runs. */
+IF COL_LENGTH(N'dbo.role_module_permissions', N'company_id') IS NULL
+BEGIN
+    DELETE permission
+    FROM dbo.role_module_permissions permission
+    JOIN dbo.roles role_row ON role_row.id = permission.role_id
+    WHERE role_row.role_code IN
+          ('SYSTEM_DEVELOPER', 'SUPER_ADMIN', 'HR_MANAGER', 'MANAGER_SUPERVISOR', 'EMPLOYEE', 'CANDIDATE');
+END
+ELSE
+BEGIN
+    EXEC sys.sp_executesql N'
+        DELETE permission
+        FROM dbo.role_module_permissions permission
+        JOIN dbo.roles role_row ON role_row.id = permission.role_id
+        WHERE permission.company_id IS NULL
+          AND role_row.role_code IN
+              (''SYSTEM_DEVELOPER'', ''SUPER_ADMIN'', ''HR_MANAGER'', ''MANAGER_SUPERVISOR'', ''EMPLOYEE'', ''CANDIDATE'');';
+END;
 
 INSERT INTO dbo.role_module_permissions
     (role_id, module_id, can_view, can_create, can_edit, can_delete,

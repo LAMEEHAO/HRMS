@@ -1,0 +1,68 @@
+@page
+@model HrmsLogin.Pages.ChooseCompanyModel
+@inject HrmsLogin.Services.ISystemParameterService SystemParameters
+@{
+    ViewData["Title"] = "Choose company";
+    var systemName = (await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted)).SystemName;
+}
+
+<main class="auth-page company-choice-page">
+    <section class="company-choice-card" aria-labelledby="company-choice-title">
+        <header class="company-choice-heading">
+            <a class="company-choice-brand" href="/" aria-label="@systemName home">
+                <span aria-hidden="true">H</span><strong>@systemName</strong>
+            </a>
+            <div class="company-choice-icon" aria-hidden="true">
+                <span></span><span></span><span></span>
+            </div>
+            <p class="company-choice-kicker">Company workspace</p>
+            <h1 id="company-choice-title">Where are you working today?</h1>
+            <p>Select a company to open its workspace. You can switch again from the dashboard whenever your access allows it.</p>
+        </header>
+
+        @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+        {
+            <div class="company-choice-error" role="alert">@Model.ErrorMessage</div>
+        }
+
+        <div class="company-choice-list">
+            @if (Model.CanAccessGlobal)
+            {
+                <form method="post" asp-page-handler="Global" asp-route-returnUrl="@Model.ReturnUrl" class="company-choice-global-form">
+                    <button type="submit" class="company-choice-option company-choice-global @(Model.IsGlobalActive ? "current" : string.Empty)">
+                        <span class="company-choice-mark" aria-hidden="true">◎</span>
+                        <span class="company-choice-copy">
+                            <strong>Global — All Companies</strong>
+                            <small>Organisation-wide administration and consolidated information</small>
+                        </span>
+                        @if (Model.IsGlobalActive) { <span class="company-choice-current">Current</span> }
+                        <span class="company-choice-arrow" aria-hidden="true">→</span>
+                    </button>
+                </form>
+                <div class="company-choice-divider"><span>Company workspaces</span></div>
+            }
+            @foreach (var company in Model.Choices)
+            {
+                var isCurrent = company.Id == Model.ActiveCompanyId;
+                <form method="post" asp-page-handler="Switch" asp-route-returnUrl="@Model.ReturnUrl">
+                    <input type="hidden" name="companyId" value="@company.Id" />
+                    <button type="submit" class="company-choice-option @(isCurrent ? "current" : string.Empty)">
+                        <span class="company-choice-mark" aria-hidden="true">@company.Code[..Math.Min(2, company.Code.Length)].ToUpperInvariant()</span>
+                        <span class="company-choice-copy">
+                            <strong>@company.Name</strong>
+                            <small>@company.Code @(company.IsHomeCompany ? "· Home company" : "· Additional access")</small>
+                        </span>
+                        @if (company.IsDefault) { <span class="company-choice-default">Default</span> }
+                        @if (isCurrent) { <span class="company-choice-current">Current</span> }
+                        <span class="company-choice-arrow" aria-hidden="true">→</span>
+                    </button>
+                </form>
+            }
+        </div>
+
+        <footer class="company-choice-footer">
+            <span aria-hidden="true">✓</span>
+            <p><strong>Access is checked on the server.</strong><small>Only companies assigned to your account are shown.</small></p>
+        </footer>
+    </section>
+</main>

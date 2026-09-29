@@ -23,7 +23,8 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
             ["/Dashboard/UserGroupSetup"] = "user-group-setup",
             ["/Dashboard/AccessRightSetup"] = "access-right-setup",
             ["/Dashboard/UserAccessGroupSetup"] = "user-access-group-setup",
-            ["/Dashboard/SystemParameterSetup"] = "system-parameter-setup"
+            ["/Dashboard/SystemParameterSetup"] = "system-parameter-setup",
+            ["/Dashboard/CompanyAccessSetup"] = "company-access-setup"
         };
 
     public async Task InvokeAsync(HttpContext context, INavigationPermissionService navigation)

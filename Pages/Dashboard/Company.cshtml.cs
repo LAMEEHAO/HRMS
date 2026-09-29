@@ -111,6 +111,13 @@ public sealed class CompanyModel(
         NormalizeInput();
         ValidateLogo();
 
+        if (!Input.IsActive && Input.Id is { } companyToDeactivateId
+            && !await CanDeactivateAsync(companyToDeactivateId, cancellationToken))
+        {
+            ModelState.AddModelError("Input.IsActive",
+                "This company is still in use by active employees or is the last active company. Reassign those records first.");
+        }
+
         if (await db.Companies.AnyAsync(
                 company => company.DeletedAt == null
                     && company.CompanyCode == Input.CompanyCode
@@ -215,6 +222,12 @@ public sealed class CompanyModel(
         var company = await FindCompanyAsync(companyId, cancellationToken);
         if (company is null) return NotFound();
 
+        if (company.IsActive && !await CanDeactivateAsync(company.Id, cancellationToken))
+        {
+            ErrorMessage = "This company is still in use by active employees or is the last active company. Reassign those records first.";
+            return RedirectToPage("/Dashboard/Company", new { roleDashboard });
+        }
+
         if (!string.IsNullOrWhiteSpace(rowVersion))
         {
             try
@@ -271,6 +284,11 @@ public sealed class CompanyModel(
             if (roleCode is not ("SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")) return Forbid();
             CanCreate = CanEdit = roleCode is "SUPER_ADMIN" or "HR_MANAGER";
         }
+
+        // Company master is organisation-wide metadata and is intentionally
+        // available only in the explicit Global Workspace. Navigation metadata
+        // hides it in company workspaces; this backend check also blocks direct URLs.
+        if (!User.IsGlobalWorkspace()) return Forbid();
 
         IsSupportOnly = roleCode == "SYSTEM_DEVELOPER" && !CanManage;
         AccessLabel = CanManage ? "View / Manage" : IsSupportOnly ? "Technical support / View" : "View only";
@@ -347,7 +365,20 @@ public sealed class CompanyModel(
     private Task<Company?> FindCompanyAsync(long? id, CancellationToken cancellationToken) =>
         !id.HasValue
             ? Task.FromResult<Company?>(null)
-            : db.Companies.FirstOrDefaultAsync(company => company.Id == id.Value && company.DeletedAt == null, cancellationToken);
+            : db.Companies.FirstOrDefaultAsync(company => company.Id == id.Value
+                && company.DeletedAt == null, cancellationToken);
+
+    private async Task<bool> CanDeactivateAsync(long companyId, CancellationToken cancellationToken)
+    {
+        var otherActiveCompanyExists = await db.Companies.AsNoTracking().AnyAsync(company =>
+            company.Id != companyId && company.DeletedAt == null && company.IsActive,
+            cancellationToken);
+        if (!otherActiveCompanyExists) return false;
+
+        return !await db.Employees.AsNoTracking().AnyAsync(employee =>
+            employee.CompanyId == companyId && employee.DeletedAt == null && employee.IsActive,
+            cancellationToken);
+    }
 
     private long? GetAuthenticatedUserId() =>
         long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) ? userId : null;

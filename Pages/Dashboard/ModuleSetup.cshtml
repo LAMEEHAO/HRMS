@@ -46,6 +46,7 @@
                     {
                         <span class="ms-badge ms-badge-system" title="Seeded, protected module">System</span>
                     }
+                    <span class="ms-badge ms-badge-system" title="Workspace availability">@node.WorkspaceScope.Replace('_', ' ')</span>
                     @if (node.IsSensitive)
                     {
                         <span class="ms-badge ms-badge-sensitive" title="Shows sensitive data">Sensitive</span>
@@ -246,6 +247,26 @@
                             }
                         </label>
 
+                        <label class="span-two">
+                            <span>Workspace availability</span>
+                            @if (canStructure)
+                            {
+                                <select asp-for="Input.WorkspaceScope">
+                                    <option value="BOTH">Global and company workspaces</option>
+                                    <option value="GLOBAL_ONLY">Global workspace only</option>
+                                    <option value="COMPANY_ONLY">Company workspace only</option>
+                                    <option value="SELF">Self-service company context</option>
+                                    <option value="TEAM">Manager/team company context</option>
+                                </select>
+                            }
+                            else
+                            {
+                                <input value="@Model.Input.WorkspaceScope?.Replace('_', ' ')" readonly />
+                                <input asp-for="Input.WorkspaceScope" type="hidden" />
+                            }
+                            <span class="ms-field-hint">Controls whether this menu is visible in Global, a selected company, or self/team context.</span>
+                        </label>
+
                         <label class="span-two" data-ms-slug-field hidden="@(isGroupForm ? "hidden" : null)">
                             <span>Route slug @(isGroupForm ? "" : "*")</span>
                             @if (isAdd)
@@ -343,6 +364,7 @@
                 <dl class="company-details-list">
                     <div><dt>Code</dt><dd>@selected.ModuleCode</dd></div>
                     <div><dt>Type</dt><dd>@(isGroup ? "Group" : "Page")</dd></div>
+                    <div><dt>Workspace</dt><dd>@selected.WorkspaceScope.Replace('_', ' ')</dd></div>
                     @if (!isGroup)
                     {
                         <div><dt>Route slug</dt><dd>@(selected.RouteSlug ?? "—")</dd></div>

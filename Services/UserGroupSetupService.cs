@@ -45,7 +45,10 @@ public interface IUserGroupSetupService
 /// will map these groups to modules, and User Access Group Setup will assign users
 /// to them. All business rules live here; page models stay thin.
 /// </summary>
-public sealed partial class UserGroupSetupService(HrmsDbContext db, IHrmsAuditWriter audit) : IUserGroupSetupService
+public sealed partial class UserGroupSetupService(
+    HrmsDbContext db,
+    IHrmsAuditWriter audit,
+    ICurrentCompanyContext companyContext) : IUserGroupSetupService
 {
     private const string EntityType = "UserGroup";
 
@@ -74,6 +77,14 @@ public sealed partial class UserGroupSetupService(HrmsDbContext db, IHrmsAuditWr
     public async Task<IReadOnlyList<UserGroupListItem>> GetListAsync(
         string? search, string? status, CancellationToken cancellationToken = default)
     {
+        var companyId = companyContext.CompanyId;
+        var companyUserIds = db.Users
+            .Where(user => user.DeletedAt == null
+                && user.EmployeeId.HasValue
+                && db.Employees.Any(employee => employee.Id == user.EmployeeId.Value
+                    && (companyId == null || employee.CompanyId == companyId)
+                    && employee.DeletedAt == null))
+            .Select(user => user.Id);
         var query = db.Roles.AsNoTracking().Where(r => r.DeletedAt == null);
 
         var term = search?.Trim();
@@ -102,8 +113,9 @@ public sealed partial class UserGroupSetupService(HrmsDbContext db, IHrmsAuditWr
                 IsSystem = r.IsSystemRole,
                 IsCrossCompany = r.IsCrossCompany,
                 IsActive = r.IsActive,
-                AssignedUserCount = db.UserRoles.Count(ur => ur.RoleId == r.Id),
-                ModuleCount = db.RoleModulePermissions.Count(p => p.RoleId == r.Id && p.CanView),
+                AssignedUserCount = db.UserRoles.Count(ur => ur.RoleId == r.Id && companyUserIds.Contains(ur.UserId)),
+                ModuleCount = db.RoleModulePermissions.Count(p => p.CompanyId == companyId
+                    && p.RoleId == r.Id && p.CanView),
                 CreatedAt = r.CreatedAt,
                 UpdatedAt = r.UpdatedAt,
                 RowVersion = Convert.ToBase64String(r.RowVersion)
@@ -113,24 +125,34 @@ public sealed partial class UserGroupSetupService(HrmsDbContext db, IHrmsAuditWr
 
     public async Task<UserGroupDetail?> GetAsync(long id, CancellationToken cancellationToken = default)
     {
+        var companyId = companyContext.CompanyId;
+        var companyUserIds = db.Users
+            .Where(user => user.DeletedAt == null
+                && user.EmployeeId.HasValue
+                && db.Employees.Any(employee => employee.Id == user.EmployeeId.Value
+                    && (companyId == null || employee.CompanyId == companyId)
+                    && employee.DeletedAt == null))
+            .Select(user => user.Id);
         var role = await db.Roles.AsNoTracking()
             .FirstOrDefaultAsync(r => r.Id == id && r.DeletedAt == null, cancellationToken);
         if (role is null) return null;
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
-        var assigned = await db.UserRoles.CountAsync(ur => ur.RoleId == id, cancellationToken);
+        var assigned = await db.UserRoles.CountAsync(
+            ur => ur.RoleId == id && companyUserIds.Contains(ur.UserId), cancellationToken);
         var activeAssigned = await db.UserRoles.CountAsync(
             ur => ur.RoleId == id
+                && companyUserIds.Contains(ur.UserId)
                 && (ur.ValidUntil == null || ur.ValidUntil >= today),
             cancellationToken);
         var moduleCount = await db.RoleModulePermissions
-            .CountAsync(p => p.RoleId == id && p.CanView, cancellationToken);
+            .CountAsync(p => p.CompanyId == companyId && p.RoleId == id && p.CanView, cancellationToken);
         var permissionRows = await db.RoleModulePermissions
-            .CountAsync(p => p.RoleId == id, cancellationToken);
+            .CountAsync(p => p.CompanyId == companyId && p.RoleId == id, cancellationToken);
 
         var sampleMembers = await db.UserRoles.AsNoTracking()
-            .Where(ur => ur.RoleId == id)
+            .Where(ur => ur.RoleId == id && companyUserIds.Contains(ur.UserId))
             .OrderBy(ur => ur.Id)
             .Take(5)
             .Join(db.Users.AsNoTracking(), ur => ur.UserId, u => u.Id, (ur, u) => u.Email)
@@ -355,9 +377,18 @@ public sealed partial class UserGroupSetupService(HrmsDbContext db, IHrmsAuditWr
     public async Task<IReadOnlyList<GroupMember>> GetMembersAsync(
         long groupId, CancellationToken cancellationToken = default)
     {
+        var companyId = companyContext.CompanyId;
+        var companyUserIds = db.Users
+            .Where(user => user.DeletedAt == null
+                && user.EmployeeId.HasValue
+                && db.Employees.Any(employee => employee.Id == user.EmployeeId.Value
+                    && (companyId == null || employee.CompanyId == companyId)
+                    && employee.DeletedAt == null))
+            .Select(user => user.Id);
         // Number of groups each user belongs to, so the UI can warn when it is
         // about to remove someone's only group.
         var groupCounts = await db.UserRoles.AsNoTracking()
+            .Where(ur => companyUserIds.Contains(ur.UserId))
             .GroupBy(ur => ur.UserId)
             .Select(g => new { UserId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.UserId, x => x.Count, cancellationToken);
@@ -365,7 +396,7 @@ public sealed partial class UserGroupSetupService(HrmsDbContext db, IHrmsAuditWr
         // Loaded as flat lists and composed in memory: chained GroupJoins do not
         // translate to SQL, and these lookup sets are small.
         var assignments = await db.UserRoles.AsNoTracking()
-            .Where(ur => ur.RoleId == groupId)
+            .Where(ur => ur.RoleId == groupId && companyUserIds.Contains(ur.UserId))
             .Select(ur => new { ur.UserId, ur.IsPrimary, ur.ValidFrom, ur.ValidUntil })
             .ToListAsync(cancellationToken);
         if (assignments.Count == 0) return [];
@@ -380,7 +411,7 @@ public sealed partial class UserGroupSetupService(HrmsDbContext db, IHrmsAuditWr
 
         var employeeIds = users.Where(u => u.EmployeeId.HasValue).Select(u => u.EmployeeId!.Value).ToList();
         var employees = await db.Employees.AsNoTracking()
-            .Where(e => employeeIds.Contains(e.Id))
+            .Where(e => employeeIds.Contains(e.Id) && (companyId == null || e.CompanyId == companyId) && e.DeletedAt == null)
             .Select(e => new { e.Id, e.FullName, e.EmployeeNo, e.PositionId, e.DepartmentId })
             .ToListAsync(cancellationToken);
         var employeeById = employees.ToDictionary(e => e.Id);
@@ -427,9 +458,11 @@ public sealed partial class UserGroupSetupService(HrmsDbContext db, IHrmsAuditWr
         long groupId, string? search, long? positionId, CancellationToken cancellationToken = default)
     {
         var term = search?.Trim();
+        var companyId = companyContext.CompanyId;
 
         var employeeQuery = db.Employees.AsNoTracking()
-            .Where(e => e.DeletedAt == null && e.IsActive);
+            .Where(e => e.DeletedAt == null && e.IsActive
+                && (companyId == null || e.CompanyId == companyId));
         if (positionId is { } pid)
         {
             employeeQuery = employeeQuery.Where(e => e.PositionId == pid);
@@ -572,9 +605,14 @@ public sealed partial class UserGroupSetupService(HrmsDbContext db, IHrmsAuditWr
             return MemberAssignResult.Fail("This user group no longer exists.");
 
         var distinctIds = userIds.Distinct().ToList();
+        var companyId = companyContext.CompanyId;
 
         var validUsers = await db.Users.AsNoTracking()
-            .Where(u => distinctIds.Contains(u.Id) && u.DeletedAt == null)
+            .Where(u => distinctIds.Contains(u.Id) && u.DeletedAt == null
+                && u.EmployeeId.HasValue
+                && db.Employees.Any(employee => employee.Id == u.EmployeeId.Value
+                    && (companyId == null || employee.CompanyId == companyId)
+                    && employee.DeletedAt == null))
             .Select(u => new { u.Id, u.Email })
             .ToListAsync(cancellationToken);
 
@@ -676,6 +714,17 @@ public sealed partial class UserGroupSetupService(HrmsDbContext db, IHrmsAuditWr
             .FirstOrDefaultAsync(r => r.Id == groupId && r.DeletedAt == null, cancellationToken);
         if (group is null)
             return UserGroupOperationResult.Fail("This user group no longer exists.");
+
+        var companyId = companyContext.CompanyId;
+        var belongsToCompany = await db.Users.AsNoTracking().AnyAsync(user =>
+            user.Id == userId
+            && user.DeletedAt == null
+            && user.EmployeeId.HasValue
+            && db.Employees.Any(employee => employee.Id == user.EmployeeId.Value
+                && (companyId == null || employee.CompanyId == companyId)
+                && employee.DeletedAt == null), cancellationToken);
+        if (!belongsToCompany)
+            return UserGroupOperationResult.Fail("That user is not part of the active company workspace.");
 
         var row = await db.UserRoles
             .FirstOrDefaultAsync(ur => ur.RoleId == groupId && ur.UserId == userId, cancellationToken);

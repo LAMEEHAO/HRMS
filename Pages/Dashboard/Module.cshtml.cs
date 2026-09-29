@@ -102,12 +102,43 @@ public sealed class ModuleModel(
             return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard });
         }
 
+        if (moduleSlug.Equals("company-access-setup", StringComparison.OrdinalIgnoreCase)
+            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN"))
+        {
+            return RedirectToPage("/Dashboard/CompanyAccessSetup", new { roleDashboard });
+        }
+
+        var myProfileSection = ResolveMyProfileSection(moduleSlug);
+        if (myProfileSection is not null)
+        {
+            return RedirectToPage("/Dashboard/MyProfile", new
+            {
+                roleDashboard,
+                section = myProfileSection
+            });
+        }
+
         Module = FindModule(roleCode, moduleSlug)!;
         return Module is null ? Forbid() : Page();
     }
 
     private bool IsAllowed(string roleCode, params string[] roleCodes) =>
         navigation.IsDatabaseDriven || roleCodes.Contains(roleCode, StringComparer.OrdinalIgnoreCase);
+
+    private static string? ResolveMyProfileSection(string moduleSlug) =>
+        moduleSlug.ToLowerInvariant() switch
+        {
+            "my-profile" => "employment",
+            "my-employment-information" => "employment",
+            "my-personal-information" => "personal",
+            "my-contact-information" => "contact",
+            "my-emergency-contacts" => "emergency",
+            "my-bank-information" => "bank",
+            "my-statutory-information" => "statutory",
+            "my-dependants" => "dependants",
+            "my-documents" => "documents",
+            _ => null
+        };
 
     private DashboardModuleMatch? FindModule(string roleCode, string moduleSlug)
     {

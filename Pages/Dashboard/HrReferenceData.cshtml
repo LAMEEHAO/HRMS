@@ -156,7 +156,7 @@
                                         <summary aria-label="Actions for @value.ValueCode">•••</summary>
                                         <div>
                                             <a asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard" asp-route-mode="details" asp-route-id="@value.Id">View details</a>
-                                            @if (Model.CanEdit)
+                                            @if (Model.CanEditReference(value))
                                             {
                                                 <a asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@value.Id">Edit reference value</a>
                                                 <form method="post" asp-page="/Dashboard/HrReferenceData" asp-page-handler="ToggleStatus" asp-route-roleDashboard="@roleDashboard">
@@ -296,7 +296,7 @@
                 </dl>
                 <footer>
                     <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard">Close</a>
-                    @if (Model.CanEdit)
+                    @if (Model.CanEditReference(value))
                     {
                         <a class="dashboard-button company-primary-button" asp-page="/Dashboard/HrReferenceData" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@value.Id">Edit reference value</a>
                     }

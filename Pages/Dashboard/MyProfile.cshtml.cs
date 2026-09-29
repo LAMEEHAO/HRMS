@@ -1,0 +1,915 @@
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Security.Claims;
+using System.Text.Json;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Pages.Dashboard;
+
+public sealed record MyProfileTab(string Key, string Label, string Slug, bool Allowed);
+
+[Authorize]
+public sealed class MyProfileModel(
+    HrmsDbContext db,
+    INavigationPermissionService navigation,
+    IRoleDashboardResolver dashboardResolver,
+    IHrmsAuditWriter audit,
+    ISystemParameterService systemParameters,
+    IWebHostEnvironment environment) : PageModel
+{
+    private const long MaximumDocumentBytes = 10 * 1024 * 1024;
+    private static readonly HashSet<string> AllowedDocumentExtensions =
+        new(StringComparer.OrdinalIgnoreCase) { ".pdf", ".png", ".jpg", ".jpeg" };
+    private static readonly (string Key, string Label, string Slug)[] SectionDefinitions =
+    [
+        ("employment", "Employment Information", "my-employment-information"),
+        ("personal", "Personal Information", "my-personal-information"),
+        ("contact", "Contact Information", "my-contact-information"),
+        ("emergency", "Emergency Contacts", "my-emergency-contacts"),
+        ("bank", "Bank Information", "my-bank-information"),
+        ("statutory", "Statutory Information", "my-statutory-information"),
+        ("dependants", "Dependants", "my-dependants"),
+        ("documents", "Documents", "my-documents")
+    ];
+
+    public RoleDashboardDefinition Definition { get; private set; } = null!;
+    public UserAccount? Account { get; private set; }
+    public Employee? Employee { get; private set; }
+    public EmployeePersonalProfile? PersonalProfile { get; private set; }
+    public EmployeeContactDetail? ContactDetail { get; private set; }
+    public EmployeeBankAccount? BankAccount { get; private set; }
+    public EmployeeStatutoryProfile? StatutoryProfile { get; private set; }
+    public IReadOnlyList<EmployeeEmergencyContact> EmergencyContacts { get; private set; } = [];
+    public IReadOnlyList<EmployeeDependent> Dependants { get; private set; } = [];
+    public IReadOnlyList<EmployeeDocument> Documents { get; private set; } = [];
+    public IReadOnlyList<MyProfileTab> Tabs { get; private set; } = [];
+    public IReadOnlyList<ReferenceValue> GenderOptions { get; private set; } = [];
+    public IReadOnlyList<ReferenceValue> RaceOptions { get; private set; } = [];
+    public IReadOnlyList<ReferenceValue> ReligionOptions { get; private set; } = [];
+    public IReadOnlyList<ReferenceValue> NationalityOptions { get; private set; } = [];
+    public IReadOnlyList<ReferenceValue> MaritalStatusOptions { get; private set; } = [];
+    public IReadOnlyList<ReferenceValue> RelationshipOptions { get; private set; } = [];
+    public IReadOnlyList<ReferenceValue> BankOptions { get; private set; } = [];
+    public IReadOnlyList<ReferenceValue> DocumentTypeOptions { get; private set; } = [];
+    public string Section { get; private set; } = "employment";
+    public bool HasEmployee => Employee is not null;
+    public bool CanEditCurrent { get; private set; }
+    public bool CanCreateCurrent { get; private set; }
+    public bool CanDeleteCurrent { get; private set; }
+    public SystemParameterRuntimeValues RuntimeParameters { get; private set; } = SystemParameterRuntimeValues.Defaults;
+    public PersonalForm Personal { get; private set; } = new();
+    public ContactForm Contact { get; private set; } = new();
+    public BankForm Bank { get; private set; } = new();
+
+    [TempData]
+    public string? SuccessMessage { get; set; }
+
+    [TempData]
+    public string? ErrorMessage { get; set; }
+
+    public async Task<IActionResult> OnGetAsync(
+        string roleDashboard,
+        string? section,
+        CancellationToken cancellationToken)
+    {
+        var result = await PrepareAsync(roleDashboard, section, cancellationToken);
+        return result ?? Page();
+    }
+
+    public async Task<IActionResult> OnPostSavePersonalAsync(
+        string roleDashboard,
+        PersonalForm personal,
+        CancellationToken cancellationToken)
+    {
+        var result = await PrepareAsync(roleDashboard, "personal", cancellationToken, loadInputs: false);
+        if (result is not null) return result;
+        if (!CanEditCurrent || Employee is null) return Forbid();
+
+        await ValidateReferenceAsync(personal.GenderId, "GENDER", nameof(personal.GenderId), cancellationToken);
+        await ValidateReferenceAsync(personal.RaceId, "RACE", nameof(personal.RaceId), cancellationToken);
+        await ValidateReferenceAsync(personal.ReligionId, "RELIGION", nameof(personal.ReligionId), cancellationToken);
+        await ValidateReferenceAsync(personal.NationalityId, "NATIONALITY", nameof(personal.NationalityId), cancellationToken);
+        await ValidateReferenceAsync(personal.MaritalStatusId, "MARITAL_STATUS", nameof(personal.MaritalStatusId), cancellationToken);
+        if (personal.DateOfBirth > DateOnly.FromDateTime(DateTime.UtcNow))
+            ModelState.AddModelError(nameof(personal.DateOfBirth), "Date of birth cannot be in the future.");
+
+        if (!ModelState.IsValid)
+        {
+            Personal = personal;
+            return Page();
+        }
+
+        var userId = CurrentUserId();
+        var now = DateTimeOffset.UtcNow;
+        var profile = await db.EmployeePersonalProfiles
+            .FirstOrDefaultAsync(value => value.EmployeeId == Employee.Id && value.DeletedAt == null, cancellationToken);
+        var action = AuditAction.Update;
+        if (profile is null)
+        {
+            profile = new EmployeePersonalProfile
+            {
+                Id = await NextIdAsync("seq_employee_personal_profiles", cancellationToken),
+                EmployeeId = Employee.Id,
+                DependentsCount = await db.EmployeeDependents.CountAsync(value => value.EmployeeId == Employee.Id && value.DeletedAt == null, cancellationToken),
+                CreatedAt = now,
+                CreatedBy = userId
+            };
+            db.EmployeePersonalProfiles.Add(profile);
+            action = AuditAction.Create;
+        }
+
+        profile.DateOfBirth = personal.DateOfBirth;
+        profile.PassportExpiryDate = personal.PassportExpiryDate;
+        profile.GenderId = personal.GenderId;
+        profile.RaceId = personal.RaceId;
+        profile.ReligionId = personal.ReligionId;
+        profile.NationalityId = personal.NationalityId;
+        profile.MaritalStatusId = personal.MaritalStatusId;
+        profile.DisabilityStatus = personal.DisabilityStatus;
+        profile.OkuRegistrationNumber = Normalize(personal.OkuRegistrationNumber);
+        profile.UpdatedAt = now;
+        profile.UpdatedBy = userId;
+        audit.Record("EmployeePersonalProfile", action, profile.Id, "Employee updated their own personal information.", new { employeeId = Employee.Id });
+        await db.SaveChangesAsync(cancellationToken);
+
+        SuccessMessage = "Personal information saved.";
+        return RedirectToProfile(roleDashboard, "personal");
+    }
+
+    public async Task<IActionResult> OnPostSaveContactAsync(
+        string roleDashboard,
+        ContactForm contact,
+        CancellationToken cancellationToken)
+    {
+        var result = await PrepareAsync(roleDashboard, "contact", cancellationToken, loadInputs: false);
+        if (result is not null) return result;
+        if (!CanEditCurrent || Employee is null) return Forbid();
+
+        if (!ModelState.IsValid)
+        {
+            Contact = contact;
+            return Page();
+        }
+
+        var userId = CurrentUserId();
+        var now = DateTimeOffset.UtcNow;
+        var detail = await db.EmployeeContactDetails
+            .FirstOrDefaultAsync(value => value.EmployeeId == Employee.Id && value.DeletedAt == null, cancellationToken);
+        var action = AuditAction.Update;
+        if (detail is null)
+        {
+            detail = new EmployeeContactDetail
+            {
+                Id = await NextIdAsync("seq_employee_contact_details", cancellationToken),
+                EmployeeId = Employee.Id,
+                CreatedAt = now,
+                CreatedBy = userId
+            };
+            db.EmployeeContactDetails.Add(detail);
+            action = AuditAction.Create;
+        }
+
+        detail.PersonalEmail = Normalize(contact.PersonalEmail);
+        detail.MobileNumber = Normalize(contact.MobileNumber);
+        detail.HomePhone = Normalize(contact.HomePhone);
+        detail.CurrentAddress = Normalize(contact.CurrentAddress);
+        detail.PermanentAddress = Normalize(contact.PermanentAddress);
+        detail.UpdatedAt = now;
+        detail.UpdatedBy = userId;
+        audit.Record("EmployeeContactDetail", action, detail.Id, "Employee updated their own contact information.", new { employeeId = Employee.Id });
+        await db.SaveChangesAsync(cancellationToken);
+
+        SuccessMessage = "Contact information saved.";
+        return RedirectToProfile(roleDashboard, "contact");
+    }
+
+    public async Task<IActionResult> OnPostSaveEmergencyAsync(
+        string roleDashboard,
+        EmergencyForm emergency,
+        CancellationToken cancellationToken)
+    {
+        var result = await PrepareAsync(roleDashboard, "emergency", cancellationToken, loadInputs: false);
+        if (result is not null) return result;
+        if (Employee is null || (emergency.Id.HasValue ? !CanEditCurrent : !CanCreateCurrent)) return Forbid();
+
+        await ValidateReferenceAsync(emergency.RelationshipId, "RELATIONSHIP", nameof(emergency.RelationshipId), cancellationToken);
+        if (string.IsNullOrWhiteSpace(emergency.ContactNumber) && string.IsNullOrWhiteSpace(emergency.Email))
+            ModelState.AddModelError(nameof(emergency.ContactNumber), "Enter a contact number or email address.");
+        if (!ModelState.IsValid) return Page();
+
+        EmployeeEmergencyContact contact;
+        var action = AuditAction.Update;
+        if (emergency.Id.HasValue)
+        {
+            var existing = await db.EmployeeEmergencyContacts.FirstOrDefaultAsync(
+                value => value.Id == emergency.Id && value.EmployeeId == Employee.Id,
+                cancellationToken);
+            if (existing is null) return NotFound();
+            contact = existing;
+        }
+        else
+        {
+            contact = new EmployeeEmergencyContact
+            {
+                Id = await NextIdAsync("seq_employee_emergency_contacts", cancellationToken),
+                EmployeeId = Employee.Id,
+                CreatedAt = DateTimeOffset.UtcNow
+            };
+            db.EmployeeEmergencyContacts.Add(contact);
+            action = AuditAction.Create;
+        }
+
+        if (emergency.IsPrimary)
+        {
+            var otherPrimaryContacts = await db.EmployeeEmergencyContacts
+                .Where(value => value.EmployeeId == Employee.Id && value.Id != contact.Id && value.IsPrimary)
+                .ToListAsync(cancellationToken);
+            foreach (var other in otherPrimaryContacts) other.IsPrimary = false;
+        }
+
+        contact.ContactName = emergency.ContactName.Trim();
+        contact.RelationshipId = emergency.RelationshipId;
+        contact.ContactNumber = Normalize(emergency.ContactNumber);
+        contact.Email = Normalize(emergency.Email);
+        contact.IsPrimary = emergency.IsPrimary;
+        audit.Record("EmployeeEmergencyContact", action, contact.Id, "Employee maintained their own emergency contact.", new { employeeId = Employee.Id });
+        await db.SaveChangesAsync(cancellationToken);
+
+        SuccessMessage = emergency.Id.HasValue ? "Emergency contact updated." : "Emergency contact added.";
+        return RedirectToProfile(roleDashboard, "emergency");
+    }
+
+    public async Task<IActionResult> OnPostDeleteEmergencyAsync(
+        string roleDashboard,
+        long id,
+        CancellationToken cancellationToken)
+    {
+        var result = await PrepareAsync(roleDashboard, "emergency", cancellationToken, loadInputs: false);
+        if (result is not null) return result;
+        if (!CanDeleteCurrent || Employee is null) return Forbid();
+
+        var contact = await db.EmployeeEmergencyContacts.FirstOrDefaultAsync(
+            value => value.Id == id && value.EmployeeId == Employee.Id,
+            cancellationToken);
+        if (contact is null) return NotFound();
+
+        db.EmployeeEmergencyContacts.Remove(contact);
+        audit.Record("EmployeeEmergencyContact", AuditAction.Delete, contact.Id, "Employee removed their own emergency contact.", new { employeeId = Employee.Id });
+        await db.SaveChangesAsync(cancellationToken);
+        SuccessMessage = "Emergency contact removed.";
+        return RedirectToProfile(roleDashboard, "emergency");
+    }
+
+    public async Task<IActionResult> OnPostSaveDependantAsync(
+        string roleDashboard,
+        DependantForm dependant,
+        CancellationToken cancellationToken)
+    {
+        var result = await PrepareAsync(roleDashboard, "dependants", cancellationToken, loadInputs: false);
+        if (result is not null) return result;
+        if (Employee is null || (dependant.Id.HasValue ? !CanEditCurrent : !CanCreateCurrent)) return Forbid();
+
+        await ValidateReferenceAsync(dependant.RelationshipId, "RELATIONSHIP", nameof(dependant.RelationshipId), cancellationToken);
+        if (dependant.DateOfBirth > DateOnly.FromDateTime(DateTime.UtcNow))
+            ModelState.AddModelError(nameof(dependant.DateOfBirth), "Date of birth cannot be in the future.");
+        if (dependant.IsNominee && !dependant.NominationPercentage.HasValue)
+            ModelState.AddModelError(nameof(dependant.NominationPercentage), "Enter a nomination percentage for a nominee.");
+        if (!ModelState.IsValid) return Page();
+
+        var userId = CurrentUserId();
+        var now = DateTimeOffset.UtcNow;
+        EmployeeDependent record;
+        var action = AuditAction.Update;
+        if (dependant.Id.HasValue)
+        {
+            var existing = await db.EmployeeDependents.FirstOrDefaultAsync(
+                value => value.Id == dependant.Id && value.EmployeeId == Employee.Id && value.DeletedAt == null,
+                cancellationToken);
+            if (existing is null) return NotFound();
+            record = existing;
+        }
+        else
+        {
+            record = new EmployeeDependent
+            {
+                Id = await NextIdAsync("seq_employee_dependents", cancellationToken),
+                EmployeeId = Employee.Id,
+                CreatedAt = now,
+                CreatedBy = userId
+            };
+            db.EmployeeDependents.Add(record);
+            action = AuditAction.Create;
+        }
+
+        record.FullName = dependant.FullName.Trim();
+        record.RelationshipId = dependant.RelationshipId;
+        record.DateOfBirth = dependant.DateOfBirth;
+        record.IsNominee = dependant.IsNominee;
+        record.NominationPercentage = dependant.IsNominee ? dependant.NominationPercentage : null;
+        record.UpdatedAt = now;
+        record.UpdatedBy = userId;
+        audit.Record("EmployeeDependent", action, record.Id, "Employee maintained their own dependant record.", new { employeeId = Employee.Id });
+        await SyncDependantsCountAsync(Employee.Id, userId, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+
+        SuccessMessage = dependant.Id.HasValue ? "Dependant updated." : "Dependant added.";
+        return RedirectToProfile(roleDashboard, "dependants");
+    }
+
+    public async Task<IActionResult> OnPostDeleteDependantAsync(
+        string roleDashboard,
+        long id,
+        CancellationToken cancellationToken)
+    {
+        var result = await PrepareAsync(roleDashboard, "dependants", cancellationToken, loadInputs: false);
+        if (result is not null) return result;
+        if (!CanDeleteCurrent || Employee is null) return Forbid();
+
+        var record = await db.EmployeeDependents.FirstOrDefaultAsync(
+            value => value.Id == id && value.EmployeeId == Employee.Id && value.DeletedAt == null,
+            cancellationToken);
+        if (record is null) return NotFound();
+
+        record.DeletedAt = DateTimeOffset.UtcNow;
+        record.UpdatedAt = DateTimeOffset.UtcNow;
+        record.UpdatedBy = CurrentUserId();
+        audit.Record("EmployeeDependent", AuditAction.Delete, record.Id, "Employee removed their own dependant record.", new { employeeId = Employee.Id });
+        await SyncDependantsCountAsync(Employee.Id, CurrentUserId(), cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        SuccessMessage = "Dependant removed.";
+        return RedirectToProfile(roleDashboard, "dependants");
+    }
+
+    public async Task<IActionResult> OnPostSaveBankAsync(
+        string roleDashboard,
+        BankForm bank,
+        CancellationToken cancellationToken)
+    {
+        var result = await PrepareAsync(roleDashboard, "bank", cancellationToken, loadInputs: false);
+        if (result is not null) return result;
+        if (!CanEditCurrent || Employee is null || !bank.Id.HasValue) return Forbid();
+
+        await ValidateReferenceAsync(bank.BankNameId, "BANK", nameof(bank.BankNameId), cancellationToken);
+        if (bank.ValidFrom.HasValue && bank.ValidUntil.HasValue && bank.ValidUntil < bank.ValidFrom)
+            ModelState.AddModelError(nameof(bank.ValidUntil), "Valid until must be on or after valid from.");
+        if (!ModelState.IsValid)
+        {
+            Bank = bank;
+            return Page();
+        }
+
+        var account = await db.EmployeeBankAccounts.FirstOrDefaultAsync(
+            value => value.Id == bank.Id && value.EmployeeId == Employee.Id && value.DeletedAt == null,
+            cancellationToken);
+        if (account is null) return NotFound();
+
+        account.BankNameId = bank.BankNameId;
+        account.AccountHolderName = bank.AccountHolderName.Trim();
+        account.ValidFrom = bank.ValidFrom;
+        account.ValidUntil = bank.ValidUntil;
+        account.UpdatedAt = DateTimeOffset.UtcNow;
+        account.UpdatedBy = CurrentUserId();
+        audit.Record("EmployeeBankAccount", AuditAction.Update, account.Id, "Employee updated non-secret fields on their own bank account.", new { employeeId = Employee.Id });
+        await db.SaveChangesAsync(cancellationToken);
+        SuccessMessage = "Bank information saved. The protected account number was not changed.";
+        return RedirectToProfile(roleDashboard, "bank");
+    }
+
+    public async Task<IActionResult> OnPostUploadDocumentAsync(
+        string roleDashboard,
+        DocumentForm document,
+        IFormFile? documentFile,
+        CancellationToken cancellationToken)
+    {
+        var result = await PrepareAsync(roleDashboard, "documents", cancellationToken, loadInputs: false);
+        if (result is not null) return result;
+        if (!CanCreateCurrent || Employee is null) return Forbid();
+
+        await ValidateDocumentFormAsync(document, cancellationToken);
+        await ValidateDocumentFileAsync(documentFile, cancellationToken);
+        if (!ModelState.IsValid) return Page();
+
+        var originalName = Path.GetFileName(documentFile!.FileName.Replace('\\', '/'));
+        var extension = Path.GetExtension(originalName).ToLowerInvariant();
+        var objectKey = $"employee-documents/{Employee.Id}/{Guid.NewGuid():N}{extension}";
+        var physicalPath = ResolveDocumentPath(objectKey);
+        var documentId = await NextIdAsync("seq_employee_documents", cancellationToken);
+        Directory.CreateDirectory(Path.GetDirectoryName(physicalPath)!);
+
+        string checksum;
+        await using (var destination = new FileStream(
+            physicalPath,
+            FileMode.CreateNew,
+            FileAccess.Write,
+            FileShare.None,
+            81920,
+            FileOptions.Asynchronous))
+        {
+            using var hasher = SHA256.Create();
+            await using var hashingStream = new CryptoStream(destination, hasher, CryptoStreamMode.Write);
+            await documentFile.CopyToAsync(hashingStream, cancellationToken);
+            await hashingStream.FlushFinalBlockAsync(cancellationToken);
+            checksum = Convert.ToHexString(hasher.Hash!);
+        }
+
+        var userId = CurrentUserId();
+        var now = DateTimeOffset.UtcNow;
+        var record = new EmployeeDocument
+        {
+            Id = documentId,
+            EmployeeId = Employee.Id,
+            DocumentTypeId = document.DocumentTypeId,
+            FileObjectKey = objectKey,
+            Metadata = JsonSerializer.Serialize(new
+            {
+                fileName = originalName,
+                contentType = DocumentContentType(extension),
+                size = documentFile.Length,
+                source = "employee-self-service"
+            }),
+            Checksum = checksum,
+            IssueDate = document.IssueDate,
+            ExpiryDate = document.ExpiryDate,
+            CreatedAt = now,
+            UpdatedAt = now,
+            CreatedBy = userId,
+            UpdatedBy = userId
+        };
+        db.EmployeeDocuments.Add(record);
+        audit.Record("EmployeeDocument", AuditAction.Create, record.Id, "Employee uploaded a document to their own profile.", new { employeeId = Employee.Id, originalName });
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            System.IO.File.Delete(physicalPath);
+            throw;
+        }
+
+        SuccessMessage = "Document uploaded securely.";
+        return RedirectToProfile(roleDashboard, "documents");
+    }
+
+    public async Task<IActionResult> OnPostSaveDocumentAsync(
+        string roleDashboard,
+        DocumentForm document,
+        CancellationToken cancellationToken)
+    {
+        var result = await PrepareAsync(roleDashboard, "documents", cancellationToken, loadInputs: false);
+        if (result is not null) return result;
+        if (!CanEditCurrent || Employee is null || !document.Id.HasValue) return Forbid();
+
+        await ValidateDocumentFormAsync(document, cancellationToken);
+        if (!ModelState.IsValid) return Page();
+
+        var record = await db.EmployeeDocuments.FirstOrDefaultAsync(value =>
+            value.Id == document.Id && value.EmployeeId == Employee.Id && value.DeletedAt == null,
+            cancellationToken);
+        if (record is null) return NotFound();
+
+        record.DocumentTypeId = document.DocumentTypeId;
+        record.IssueDate = document.IssueDate;
+        record.ExpiryDate = document.ExpiryDate;
+        record.UpdatedAt = DateTimeOffset.UtcNow;
+        record.UpdatedBy = CurrentUserId();
+        audit.Record("EmployeeDocument", AuditAction.Update, record.Id, "Employee updated document metadata on their own profile.", new { employeeId = Employee.Id });
+        await db.SaveChangesAsync(cancellationToken);
+
+        SuccessMessage = "Document details saved.";
+        return RedirectToProfile(roleDashboard, "documents");
+    }
+
+    public async Task<IActionResult> OnPostDeleteDocumentAsync(
+        string roleDashboard,
+        long id,
+        CancellationToken cancellationToken)
+    {
+        var result = await PrepareAsync(roleDashboard, "documents", cancellationToken, loadInputs: false);
+        if (result is not null) return result;
+        if (!CanDeleteCurrent || Employee is null) return Forbid();
+
+        var record = await db.EmployeeDocuments.FirstOrDefaultAsync(value =>
+            value.Id == id && value.EmployeeId == Employee.Id && value.DeletedAt == null,
+            cancellationToken);
+        if (record is null) return NotFound();
+
+        record.DeletedAt = DateTimeOffset.UtcNow;
+        record.UpdatedAt = DateTimeOffset.UtcNow;
+        record.UpdatedBy = CurrentUserId();
+        audit.Record("EmployeeDocument", AuditAction.Delete, record.Id, "Employee removed a document from their own profile.", new { employeeId = Employee.Id });
+        await db.SaveChangesAsync(cancellationToken);
+
+        SuccessMessage = "Document removed from your profile.";
+        return RedirectToProfile(roleDashboard, "documents");
+    }
+
+    public async Task<IActionResult> OnGetDownloadDocumentAsync(
+        string roleDashboard,
+        long id,
+        CancellationToken cancellationToken)
+    {
+        var result = await PrepareAsync(roleDashboard, "documents", cancellationToken, loadInputs: false);
+        if (result is not null) return result;
+        if (Employee is null) return Forbid();
+
+        var record = await db.EmployeeDocuments.AsNoTracking().FirstOrDefaultAsync(value =>
+            value.Id == id && value.EmployeeId == Employee.Id && value.DeletedAt == null,
+            cancellationToken);
+        if (record is null) return NotFound();
+
+        var physicalPath = ResolveDocumentPath(record.FileObjectKey);
+        if (!System.IO.File.Exists(physicalPath)) return NotFound();
+        var downloadName = DocumentName(record);
+        var extension = Path.GetExtension(downloadName);
+        Response.Headers.CacheControl = "private, no-store";
+        Response.Headers.XContentTypeOptions = "nosniff";
+        return new PhysicalFileResult(physicalPath, DocumentContentType(extension))
+        {
+            FileDownloadName = downloadName,
+            EnableRangeProcessing = true
+        };
+    }
+
+    public string ReferenceName(long? id, string fallback = "Not provided") =>
+        !id.HasValue ? fallback : _referenceNames.TryGetValue(id.Value, out var name) ? name : fallback;
+
+    public string DocumentName(EmployeeDocument document)
+    {
+        if (!string.IsNullOrWhiteSpace(document.Metadata))
+        {
+            try
+            {
+                using var json = JsonDocument.Parse(document.Metadata);
+                if (json.RootElement.TryGetProperty("fileName", out var fileName) && !string.IsNullOrWhiteSpace(fileName.GetString()))
+                    return Path.GetFileName(fileName.GetString()!.Replace('\\', '/'));
+            }
+            catch (JsonException)
+            {
+                // Fall back to the object-key filename; metadata is optional legacy data.
+            }
+        }
+
+        return Path.GetFileName(document.FileObjectKey);
+    }
+
+    public bool DocumentIsAvailable(EmployeeDocument document)
+    {
+        try
+        {
+            return System.IO.File.Exists(ResolveDocumentPath(document.FileObjectKey));
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private readonly Dictionary<long, string> _referenceNames = [];
+
+    private async Task<IActionResult?> PrepareAsync(
+        string roleDashboard,
+        string? requestedSection,
+        CancellationToken cancellationToken,
+        bool loadInputs = true)
+    {
+        var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+        Definition = (await navigation.GetDefinitionAsync(User, cancellationToken))!;
+        if (Definition is null) return Forbid();
+        if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
+            return LocalRedirect(dashboardResolver.Resolve(roleCode));
+
+        Section = NormalizeSection(requestedSection);
+        var umbrella = navigation.IsDatabaseDriven
+            ? await navigation.GetModuleAccessAsync(User, "my-profile", cancellationToken)
+            : null;
+        var tabs = new List<MyProfileTab>(SectionDefinitions.Length);
+        ModuleAccess? selectedAccess = null;
+        foreach (var definition in SectionDefinitions)
+        {
+            ModuleAccess? sectionAccess = null;
+            var allowed = false;
+            if (navigation.IsDatabaseDriven)
+            {
+                sectionAccess = await navigation.GetModuleAccessAsync(User, definition.Slug, cancellationToken);
+                allowed = umbrella is not null || sectionAccess is not null;
+            }
+            else
+            {
+                allowed = Definition.Groups.SelectMany(group => group.Items)
+                    .Any(item => !item.IsSection && (item.Slug.Equals("my-profile", StringComparison.OrdinalIgnoreCase)
+                        || item.Slug.Equals(definition.Slug, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            tabs.Add(new MyProfileTab(definition.Key, definition.Label, definition.Slug, allowed));
+            if (definition.Key == Section) selectedAccess = sectionAccess;
+        }
+
+        Tabs = tabs;
+        if (!tabs.Any(tab => tab.Key == Section && tab.Allowed)) return Forbid();
+
+        var actionAccess = selectedAccess ?? umbrella;
+        var sectionSupportsEdit = Section is "personal" or "contact" or "emergency" or "bank" or "dependants" or "documents";
+        CanEditCurrent = sectionSupportsEdit && (navigation.IsDatabaseDriven ? actionAccess?.CanEdit == true : true);
+        CanCreateCurrent = Section is "emergency" or "dependants" or "documents"
+            && (navigation.IsDatabaseDriven ? actionAccess?.CanCreate == true : true);
+        CanDeleteCurrent = Section is "emergency" or "dependants" or "documents"
+            && (navigation.IsDatabaseDriven ? actionAccess?.CanDelete == true : true);
+
+        if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), NumberStyles.Integer, CultureInfo.InvariantCulture, out var userId))
+            return Forbid();
+
+        Account = await db.Users.AsNoTracking().FirstOrDefaultAsync(
+            value => value.Id == userId && value.IsActive && value.DeletedAt == null,
+            cancellationToken);
+        if (Account is null) return Forbid();
+
+        RuntimeParameters = await systemParameters.GetRuntimeValuesAsync(cancellationToken);
+        if (!Account.EmployeeId.HasValue) return null;
+
+        Employee = await db.Employees.AsNoTracking()
+            .Include(value => value.Company)
+            .Include(value => value.Branch)
+            .Include(value => value.Department)
+            .Include(value => value.Position)
+            .Include(value => value.JobGrade)
+            .Include(value => value.EmploymentType)
+            .Include(value => value.EmploymentStatus)
+            .FirstOrDefaultAsync(value => value.Id == Account.EmployeeId.Value && value.DeletedAt == null, cancellationToken);
+        if (Employee is null) return null;
+
+        await LoadProfileDataAsync(Employee.Id, cancellationToken);
+        if (loadInputs) PopulateInputs();
+        return null;
+    }
+
+    private async Task LoadProfileDataAsync(long employeeId, CancellationToken cancellationToken)
+    {
+        PersonalProfile = await db.EmployeePersonalProfiles.AsNoTracking()
+            .FirstOrDefaultAsync(value => value.EmployeeId == employeeId && value.DeletedAt == null, cancellationToken);
+        ContactDetail = await db.EmployeeContactDetails.AsNoTracking()
+            .FirstOrDefaultAsync(value => value.EmployeeId == employeeId && value.DeletedAt == null, cancellationToken);
+        EmergencyContacts = await db.EmployeeEmergencyContacts.AsNoTracking()
+            .Where(value => value.EmployeeId == employeeId)
+            .OrderByDescending(value => value.IsPrimary).ThenBy(value => value.ContactName)
+            .ToListAsync(cancellationToken);
+        Dependants = await db.EmployeeDependents.AsNoTracking()
+            .Where(value => value.EmployeeId == employeeId && value.DeletedAt == null)
+            .OrderBy(value => value.FullName)
+            .ToListAsync(cancellationToken);
+        BankAccount = await db.EmployeeBankAccounts.AsNoTracking()
+            .Where(value => value.EmployeeId == employeeId && value.DeletedAt == null)
+            .OrderByDescending(value => value.IsPrimary).ThenBy(value => value.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+        StatutoryProfile = await db.EmployeeStatutoryProfiles.AsNoTracking()
+            .FirstOrDefaultAsync(value => value.EmployeeId == employeeId && value.DeletedAt == null, cancellationToken);
+        Documents = await db.EmployeeDocuments.AsNoTracking()
+            .Where(value => value.EmployeeId == employeeId && value.DeletedAt == null)
+            .OrderByDescending(value => value.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        var typeCodes = new[] { "GENDER", "RACE", "RELIGION", "NATIONALITY", "MARITAL_STATUS", "RELATIONSHIP", "BANK", "DOCUMENT_TYPE", "TAX_RESIDENCY" };
+        var references = await db.ReferenceValues.AsNoTracking()
+            .Include(value => value.ReferenceType)
+            .Where(value => value.IsActive && value.DeletedAt == null && typeCodes.Contains(value.ReferenceType.TypeCode))
+            .OrderBy(value => value.SortOrder).ThenBy(value => value.ValueName)
+            .ToListAsync(cancellationToken);
+        foreach (var reference in references) _referenceNames[reference.Id] = reference.ValueName;
+
+        GenderOptions = Options(references, "GENDER");
+        RaceOptions = Options(references, "RACE");
+        ReligionOptions = Options(references, "RELIGION");
+        NationalityOptions = Options(references, "NATIONALITY");
+        MaritalStatusOptions = Options(references, "MARITAL_STATUS");
+        RelationshipOptions = Options(references, "RELATIONSHIP");
+        BankOptions = Options(references, "BANK");
+        DocumentTypeOptions = Options(references, "DOCUMENT_TYPE");
+    }
+
+    private void PopulateInputs()
+    {
+        if (PersonalProfile is not null)
+        {
+            Personal = new PersonalForm
+            {
+                DateOfBirth = PersonalProfile.DateOfBirth,
+                PassportExpiryDate = PersonalProfile.PassportExpiryDate,
+                GenderId = PersonalProfile.GenderId,
+                RaceId = PersonalProfile.RaceId,
+                ReligionId = PersonalProfile.ReligionId,
+                NationalityId = PersonalProfile.NationalityId,
+                MaritalStatusId = PersonalProfile.MaritalStatusId,
+                DisabilityStatus = PersonalProfile.DisabilityStatus,
+                OkuRegistrationNumber = PersonalProfile.OkuRegistrationNumber
+            };
+        }
+
+        if (ContactDetail is not null)
+        {
+            Contact = new ContactForm
+            {
+                PersonalEmail = ContactDetail.PersonalEmail,
+                MobileNumber = ContactDetail.MobileNumber,
+                HomePhone = ContactDetail.HomePhone,
+                CurrentAddress = ContactDetail.CurrentAddress,
+                PermanentAddress = ContactDetail.PermanentAddress
+            };
+        }
+
+        if (BankAccount is not null)
+        {
+            Bank = new BankForm
+            {
+                Id = BankAccount.Id,
+                BankNameId = BankAccount.BankNameId,
+                AccountHolderName = BankAccount.AccountHolderName,
+                ValidFrom = BankAccount.ValidFrom,
+                ValidUntil = BankAccount.ValidUntil
+            };
+        }
+    }
+
+    private async Task ValidateReferenceAsync(long? value, string typeCode, string field, CancellationToken cancellationToken)
+    {
+        if (!value.HasValue) return;
+        var valid = await db.ReferenceValues.AsNoTracking().AnyAsync(reference =>
+            reference.Id == value && reference.IsActive && reference.DeletedAt == null
+            && reference.ReferenceType.TypeCode == typeCode,
+            cancellationToken);
+        if (!valid) ModelState.AddModelError(field, "Choose a valid value.");
+    }
+
+    private async Task ValidateDocumentFormAsync(DocumentForm document, CancellationToken cancellationToken)
+    {
+        await ValidateReferenceAsync(document.DocumentTypeId, "DOCUMENT_TYPE", nameof(document.DocumentTypeId), cancellationToken);
+        if (document.IssueDate.HasValue && document.ExpiryDate.HasValue && document.ExpiryDate < document.IssueDate)
+            ModelState.AddModelError(nameof(document.ExpiryDate), "Expiry date must be on or after the issue date.");
+    }
+
+    private async Task ValidateDocumentFileAsync(IFormFile? documentFile, CancellationToken cancellationToken)
+    {
+        if (documentFile is null || documentFile.Length == 0)
+        {
+            ModelState.AddModelError("DocumentFile", "Choose a document to upload.");
+            return;
+        }
+
+        if (documentFile.Length > MaximumDocumentBytes)
+            ModelState.AddModelError("DocumentFile", "Documents must be 10 MB or smaller.");
+        var extension = Path.GetExtension(documentFile.FileName);
+        if (!AllowedDocumentExtensions.Contains(extension))
+        {
+            ModelState.AddModelError("DocumentFile", "Upload a PDF, PNG, JPG or JPEG file.");
+            return;
+        }
+
+        var signature = new byte[8];
+        await using var stream = documentFile.OpenReadStream();
+        var bytesRead = await stream.ReadAsync(signature.AsMemory(), cancellationToken);
+        var contentMatches = extension.ToLowerInvariant() switch
+        {
+            ".pdf" => bytesRead >= 5 && signature.AsSpan(0, 5).SequenceEqual("%PDF-"u8),
+            ".png" => bytesRead >= 8 && signature.AsSpan(0, 8).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }),
+            ".jpg" or ".jpeg" => bytesRead >= 3 && signature[0] == 0xFF && signature[1] == 0xD8 && signature[2] == 0xFF,
+            _ => false
+        };
+        if (!contentMatches)
+            ModelState.AddModelError("DocumentFile", "The file content does not match its extension.");
+    }
+
+    private string ResolveDocumentPath(string objectKey)
+    {
+        var root = Path.GetFullPath(Path.Combine(environment.ContentRootPath, "App_Data", "profile-documents"));
+        var path = Path.GetFullPath(Path.Combine(root, objectKey.Replace('/', Path.DirectorySeparatorChar)));
+        if (!path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            throw new InvalidOperationException("Invalid employee document object key.");
+        return path;
+    }
+
+    private static string DocumentContentType(string extension) => extension.ToLowerInvariant() switch
+    {
+        ".pdf" => "application/pdf",
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        _ => "application/octet-stream"
+    };
+
+    private async Task SyncDependantsCountAsync(long employeeId, long userId, CancellationToken cancellationToken)
+    {
+        var profile = await db.EmployeePersonalProfiles.FirstOrDefaultAsync(
+            value => value.EmployeeId == employeeId && value.DeletedAt == null,
+            cancellationToken);
+        if (profile is null) return;
+        var trackedAdditions = db.ChangeTracker.Entries<EmployeeDependent>()
+            .Count(entry => entry.State == EntityState.Added && entry.Entity.EmployeeId == employeeId && entry.Entity.DeletedAt == null);
+        var active = await db.EmployeeDependents.CountAsync(
+            value => value.EmployeeId == employeeId && value.DeletedAt == null,
+            cancellationToken);
+        var trackedDeletes = db.ChangeTracker.Entries<EmployeeDependent>()
+            .Count(entry => entry.Entity.EmployeeId == employeeId && entry.Entity.DeletedAt != null
+                && entry.Property(value => value.DeletedAt).IsModified);
+        profile.DependentsCount = Math.Max(0, active + trackedAdditions - trackedDeletes);
+        profile.UpdatedAt = DateTimeOffset.UtcNow;
+        profile.UpdatedBy = userId;
+    }
+
+    private async Task<long> NextIdAsync(string sequence, CancellationToken cancellationToken)
+    {
+        var sql = sequence switch
+        {
+            "seq_employee_personal_profiles" => "SELECT NEXT VALUE FOR dbo.seq_employee_personal_profiles AS [Value]",
+            "seq_employee_contact_details" => "SELECT NEXT VALUE FOR dbo.seq_employee_contact_details AS [Value]",
+            "seq_employee_emergency_contacts" => "SELECT NEXT VALUE FOR dbo.seq_employee_emergency_contacts AS [Value]",
+            "seq_employee_dependents" => "SELECT NEXT VALUE FOR dbo.seq_employee_dependents AS [Value]",
+            "seq_employee_documents" => "SELECT NEXT VALUE FOR dbo.seq_employee_documents AS [Value]",
+            _ => throw new InvalidOperationException("Unsupported employee sequence.")
+        };
+        return await db.Database.SqlQueryRaw<long>(sql)
+            .SingleAsync(cancellationToken);
+    }
+
+    private IActionResult RedirectToProfile(string roleDashboard, string section) =>
+        RedirectToPage("/Dashboard/MyProfile", new { roleDashboard, section });
+
+    private long CurrentUserId() => long.Parse(
+        User.FindFirstValue(ClaimTypes.NameIdentifier)!,
+        NumberStyles.Integer,
+        CultureInfo.InvariantCulture);
+
+    private static string NormalizeSection(string? value) =>
+        SectionDefinitions.Any(section => section.Key.Equals(value, StringComparison.OrdinalIgnoreCase))
+            ? value!.ToLowerInvariant()
+            : "employment";
+
+    private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static IReadOnlyList<ReferenceValue> Options(IEnumerable<ReferenceValue> values, string typeCode) =>
+        values.Where(value => value.ReferenceType.TypeCode == typeCode).ToArray();
+
+    public sealed class PersonalForm
+    {
+        [DataType(DataType.Date)] public DateOnly? DateOfBirth { get; set; }
+        [DataType(DataType.Date)] public DateOnly? PassportExpiryDate { get; set; }
+        public long? GenderId { get; set; }
+        public long? RaceId { get; set; }
+        public long? ReligionId { get; set; }
+        public long? NationalityId { get; set; }
+        public long? MaritalStatusId { get; set; }
+        public bool DisabilityStatus { get; set; }
+        [StringLength(100)] public string? OkuRegistrationNumber { get; set; }
+    }
+
+    public sealed class ContactForm
+    {
+        [EmailAddress, StringLength(320)] public string? PersonalEmail { get; set; }
+        [Phone, StringLength(50)] public string? MobileNumber { get; set; }
+        [Phone, StringLength(50)] public string? HomePhone { get; set; }
+        [StringLength(500)] public string? CurrentAddress { get; set; }
+        [StringLength(500)] public string? PermanentAddress { get; set; }
+    }
+
+    public sealed class EmergencyForm
+    {
+        public long? Id { get; set; }
+        [Required, StringLength(200)] public string ContactName { get; set; } = string.Empty;
+        public long? RelationshipId { get; set; }
+        [Phone, StringLength(50)] public string? ContactNumber { get; set; }
+        [EmailAddress, StringLength(320)] public string? Email { get; set; }
+        public bool IsPrimary { get; set; }
+    }
+
+    public sealed class DependantForm
+    {
+        public long? Id { get; set; }
+        [Required, StringLength(200)] public string FullName { get; set; } = string.Empty;
+        public long? RelationshipId { get; set; }
+        [DataType(DataType.Date)] public DateOnly? DateOfBirth { get; set; }
+        public bool IsNominee { get; set; }
+        [Range(0, 100)] public decimal? NominationPercentage { get; set; }
+    }
+
+    public sealed class BankForm
+    {
+        public long? Id { get; set; }
+        public long? BankNameId { get; set; }
+        [Required, StringLength(200)] public string AccountHolderName { get; set; } = string.Empty;
+        [DataType(DataType.Date)] public DateOnly? ValidFrom { get; set; }
+        [DataType(DataType.Date)] public DateOnly? ValidUntil { get; set; }
+    }
+
+    public sealed class DocumentForm
+    {
+        public long? Id { get; set; }
+        public long? DocumentTypeId { get; set; }
+        [DataType(DataType.Date)] public DateOnly? IssueDate { get; set; }
+        [DataType(DataType.Date)] public DateOnly? ExpiryDate { get; set; }
+    }
+}

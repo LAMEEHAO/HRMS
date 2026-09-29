@@ -21,7 +21,10 @@ public interface IUserAccessGroupService
 /// group they belong to. Writes the same dbo.user_roles rows that the
 /// group-centric "Manage members" screen writes.
 /// </summary>
-public sealed class UserAccessGroupService(HrmsDbContext db, IHrmsAuditWriter audit) : IUserAccessGroupService
+public sealed class UserAccessGroupService(
+    HrmsDbContext db,
+    IHrmsAuditWriter audit,
+    ICurrentCompanyContext companyContext) : IUserAccessGroupService
 {
     private const string EntityType = "UserAccessGroup";
 
@@ -43,15 +46,20 @@ public sealed class UserAccessGroupService(HrmsDbContext db, IHrmsAuditWriter au
     public async Task<IReadOnlyList<UserAccessListItem>> GetUsersAsync(
         string? search, CancellationToken cancellationToken = default)
     {
+        var companyId = companyContext.CompanyId;
         var users = await db.Users.AsNoTracking()
-            .Where(u => u.DeletedAt == null)
+            .Where(u => u.DeletedAt == null
+                && u.EmployeeId.HasValue
+                && db.Employees.Any(employee => employee.Id == u.EmployeeId.Value
+                    && (companyId == null || employee.CompanyId == companyId)
+                    && employee.DeletedAt == null))
             .Select(u => new { u.Id, u.Email, u.EmployeeId, u.IsActive })
             .ToListAsync(cancellationToken);
         if (users.Count == 0) return [];
 
         var employeeIds = users.Where(u => u.EmployeeId.HasValue).Select(u => u.EmployeeId!.Value).ToList();
         var employees = await db.Employees.AsNoTracking()
-            .Where(e => employeeIds.Contains(e.Id))
+            .Where(e => employeeIds.Contains(e.Id) && (companyId == null || e.CompanyId == companyId) && e.DeletedAt == null)
             .Select(e => new { e.Id, e.FullName, e.EmployeeNo, e.PositionId, e.DepartmentId, e.CompanyId })
             .ToListAsync(cancellationToken);
         var employeeById = employees.ToDictionary(e => e.Id);
@@ -111,15 +119,20 @@ public sealed class UserAccessGroupService(HrmsDbContext db, IHrmsAuditWriter au
 
     public async Task<UserAccessDetail?> GetUserAsync(long userId, CancellationToken cancellationToken = default)
     {
+        var companyId = companyContext.CompanyId;
         var user = await db.Users.AsNoTracking()
-            .Where(u => u.Id == userId && u.DeletedAt == null)
+            .Where(u => u.Id == userId && u.DeletedAt == null
+                && u.EmployeeId.HasValue
+                && db.Employees.Any(employee => employee.Id == u.EmployeeId.Value
+                    && (companyId == null || employee.CompanyId == companyId)
+                    && employee.DeletedAt == null))
             .Select(u => new { u.Id, u.Email, u.EmployeeId, u.IsActive })
             .FirstOrDefaultAsync(cancellationToken);
         if (user is null) return null;
 
         var emp = user.EmployeeId.HasValue
             ? await db.Employees.AsNoTracking()
-                .Where(e => e.Id == user.EmployeeId.Value)
+                .Where(e => e.Id == user.EmployeeId.Value && (companyId == null || e.CompanyId == companyId) && e.DeletedAt == null)
                 .Select(e => new { e.FullName, e.EmployeeNo, e.PositionId, e.DepartmentId, e.CompanyId })
                 .FirstOrDefaultAsync(cancellationToken)
             : null;
@@ -150,7 +163,8 @@ public sealed class UserAccessGroupService(HrmsDbContext db, IHrmsAuditWriter au
             .Select(r => new
             {
                 r.Id, r.RoleCode, r.RoleName, r.IsActive,
-                ModuleCount = db.RoleModulePermissions.Count(p => p.RoleId == r.Id && p.CanView)
+                ModuleCount = db.RoleModulePermissions.Count(p => p.CompanyId == companyId
+                    && p.RoleId == r.Id && p.CanView)
             })
             .ToListAsync(cancellationToken);
 
@@ -186,8 +200,13 @@ public sealed class UserAccessGroupService(HrmsDbContext db, IHrmsAuditWriter au
         if (!canEdit)
             return UserAccessSaveResult.Fail("You do not have permission to change group assignments.");
 
+        var companyId = companyContext.CompanyId;
         var user = await db.Users.AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAt == null, cancellationToken);
+            .FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAt == null
+                && u.EmployeeId.HasValue
+                && db.Employees.Any(employee => employee.Id == u.EmployeeId.Value
+                    && (companyId == null || employee.CompanyId == companyId)
+                    && employee.DeletedAt == null), cancellationToken);
         if (user is null) return UserAccessSaveResult.Fail("That user no longer exists.");
 
         var desired = groupIds.Distinct().ToList();
@@ -295,6 +314,7 @@ public sealed class UserAccessGroupService(HrmsDbContext db, IHrmsAuditWriter au
                 new
                 {
                     userId,
+                    companyId,
                     email = user.Email,
                     groupIds = validIds.ToList(),
                     primaryGroupId = primary,

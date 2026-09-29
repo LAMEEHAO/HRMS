@@ -202,8 +202,11 @@ public sealed class SystemParameterSetupModel(
         if (Status == "inactive") query = query.Where(value => !value.IsActive);
         Parameters = query.ToArray();
 
+        var companyId = User.GetCompanyId();
+        var isGlobal = User.IsGlobalWorkspace();
         Companies = (await db.Companies.AsNoTracking()
-            .Where(value => value.DeletedAt == null && value.IsActive)
+            .Where(value => value.DeletedAt == null && value.IsActive
+                && (isGlobal || value.Id == companyId))
             .OrderBy(value => value.CompanyName)
             .Select(value => new { value.Id, value.CompanyName })
             .ToListAsync(cancellationToken))

@@ -22,6 +22,13 @@
     var currentTheme = themeState.Theme;
     var isSystemDeveloper = string.Equals(roleCode, "SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase);
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
+    var activeCompanyName = User.FindFirstValue(CompanyClaims.CompanyName);
+    var activeCompanyCode = User.FindFirstValue(CompanyClaims.CompanyCode);
+    var isGlobalWorkspace = User.IsGlobalWorkspace();
+    var canSwitchCompany = string.Equals(
+        User.FindFirstValue(CompanyClaims.CanSwitch),
+        "true",
+        StringComparison.OrdinalIgnoreCase);
 }
 <!DOCTYPE html>
 <html lang="en" data-theme="@currentTheme" data-system-name="@systemName" data-employee-id-prefix="@runtimeParameters.EmployeeIdPrefix"
@@ -114,6 +121,34 @@
                     </label>
                 </div>
                 <div class="topbar-actions">
+                    @if (isGlobalWorkspace)
+                    {
+                        <a class="company-context-chip interactive global" asp-page="/ChooseCompany" asp-route-returnUrl="@returnUrl"
+                           data-smooth-navigation="off" title="Switch workspace">
+                            <span aria-hidden="true">◎</span>
+                            <span><small>Global Workspace</small><strong>All Companies</strong></span>
+                            <b aria-hidden="true">⇄</b>
+                        </a>
+                    }
+                    else if (!string.IsNullOrWhiteSpace(activeCompanyName))
+                    {
+                        if (canSwitchCompany)
+                        {
+                            <a class="company-context-chip interactive" asp-page="/ChooseCompany" asp-route-returnUrl="@returnUrl"
+                               data-smooth-navigation="off" title="Switch active company">
+                                <span aria-hidden="true">@activeCompanyCode</span>
+                                <span><small>Working in</small><strong>@activeCompanyName</strong></span>
+                                <b aria-hidden="true">⇄</b>
+                            </a>
+                        }
+                        else
+                        {
+                            <span class="company-context-chip" title="Active company">
+                                <span aria-hidden="true">@activeCompanyCode</span>
+                                <span><small>Working in</small><strong>@activeCompanyName</strong></span>
+                            </span>
+                        }
+                    }
                     @if (isSystemDeveloper)
                     {
                         <details class="theme-menu" data-theme-menu>

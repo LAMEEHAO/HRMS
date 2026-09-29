@@ -72,6 +72,7 @@ public sealed partial class ModuleSetupService(
                 ModuleName = m.ModuleName,
                 ParentModuleId = m.ParentModuleId,
                 ModuleType = m.ModuleType,
+                WorkspaceScope = m.WorkspaceScope,
                 RouteSlug = m.RouteSlug,
                 IconKey = m.IconKey,
                 SortOrder = m.SortOrder,
@@ -113,6 +114,7 @@ public sealed partial class ModuleSetupService(
             ModuleName = source.ModuleName,
             ParentModuleId = source.ParentModuleId,
             ModuleType = source.ModuleType,
+            WorkspaceScope = source.WorkspaceScope,
             RouteSlug = source.RouteSlug,
             IconKey = source.IconKey,
             SortOrder = source.SortOrder,
@@ -151,6 +153,7 @@ public sealed partial class ModuleSetupService(
             ModuleName = module.ModuleName,
             ParentModuleId = module.ParentModuleId,
             ModuleType = module.ModuleType,
+            WorkspaceScope = module.WorkspaceScope,
             RouteSlug = module.RouteSlug,
             IconKey = module.IconKey,
             Description = module.Description,
@@ -230,6 +233,7 @@ public sealed partial class ModuleSetupService(
                 ModuleName = input.ModuleName,
                 ParentModuleId = input.ParentModuleId,
                 ModuleType = input.ModuleType,
+                WorkspaceScope = input.WorkspaceScope,
                 RouteSlug = isGroup ? null : input.RouteSlug,
                 IconKey = input.ParentModuleId is null && isGroup ? input.IconKey : null,
                 Description = input.Description,
@@ -323,6 +327,7 @@ public sealed partial class ModuleSetupService(
         module.ModuleName = input.ModuleName;
         module.Description = input.Description;
         module.IsActive = input.IsActive;
+        if (canEditStructure) module.WorkspaceScope = input.WorkspaceScope;
         if (isGroup && module.ParentModuleId is null)
         {
             module.IconKey = string.IsNullOrWhiteSpace(input.IconKey) ? null : input.IconKey;
@@ -625,6 +630,9 @@ public sealed partial class ModuleSetupService(
         input.ModuleType = string.Equals(input.ModuleType, ModuleSetupConstants.TypeGroup, StringComparison.OrdinalIgnoreCase)
             ? ModuleSetupConstants.TypeGroup
             : ModuleSetupConstants.TypePage;
+        input.WorkspaceScope = (input.WorkspaceScope ?? string.Empty).Trim().ToUpperInvariant();
+        if (!ModuleSetupConstants.WorkspaceScopes.Contains(input.WorkspaceScope))
+            input.WorkspaceScope = ModuleSetupConstants.ScopeBoth;
         input.RouteSlug = string.IsNullOrWhiteSpace(input.RouteSlug) ? null : input.RouteSlug.Trim().ToLowerInvariant();
         input.IconKey = string.IsNullOrWhiteSpace(input.IconKey) ? null : input.IconKey.Trim().ToLowerInvariant();
         input.Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim();
@@ -661,6 +669,9 @@ public sealed partial class ModuleSetupService(
 
         if (input.Description is { Length: > 500 })
             errors[nameof(input.Description)] = "Description must be 500 characters or fewer.";
+
+        if (!ModuleSetupConstants.WorkspaceScopes.Contains(input.WorkspaceScope))
+            errors[nameof(input.WorkspaceScope)] = "Choose a valid workspace scope.";
 
         if (!string.IsNullOrWhiteSpace(input.IconKey) && !ModuleSetupConstants.IconKeys.Contains(input.IconKey))
             errors[nameof(input.IconKey)] = "Choose a valid icon.";
@@ -726,6 +737,7 @@ public sealed partial class ModuleSetupService(
         m.ParentModuleId,
         m.SortOrder,
         m.IsActive,
+        m.WorkspaceScope,
         m.IsSensitive,
         m.IconKey,
         m.SupportsCreate,

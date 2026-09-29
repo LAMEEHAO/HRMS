@@ -22,6 +22,7 @@ public sealed class DepartmentModel(
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private SystemParameterRuntimeValues _runtimeParameters = SystemParameterRuntimeValues.Defaults;
     private string _roleCode = string.Empty;
+    private long? _companyId;
     private long? _ownDepartmentId;
 
     public RoleDashboardDefinition Definition { get; private set; } = null!;
@@ -120,6 +121,8 @@ public sealed class DepartmentModel(
         var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (accessResult is not null) return accessResult;
         if (Input.Id.HasValue ? !CanEdit : !CanCreate) return Forbid();
+
+        if (_companyId.HasValue) Input.CompanyId = _companyId.Value;
 
         await departmentSchema.EnsureReadyAsync(cancellationToken);
         await LoadRuntimeParametersAsync(cancellationToken);
@@ -277,6 +280,10 @@ public sealed class DepartmentModel(
                 ? "Technical support / View"
                 : IsOwnDepartmentOnly ? "Own department / View" : "View only";
 
+        _companyId = User.IsGlobalWorkspace() ? null : User.GetCompanyId();
+        if (!_companyId.HasValue && !User.IsGlobalWorkspace()) return Forbid();
+        if (_companyId.HasValue) CompanyFilter = _companyId.Value;
+
         if (IsOwnDepartmentOnly)
         {
             var employeeId = GetAuthenticatedEmployeeId();
@@ -294,30 +301,35 @@ public sealed class DepartmentModel(
     private async Task LoadReferenceDataAsync(CancellationToken cancellationToken)
     {
         Companies = await db.Companies.AsNoTracking()
-            .Where(company => company.DeletedAt == null)
+            .Where(company => company.DeletedAt == null
+                && (_companyId == null || company.Id == _companyId))
             .OrderByDescending(company => company.IsActive)
             .ThenBy(company => company.CompanyName)
             .ToListAsync(cancellationToken);
 
         Branches = await db.BranchSites.AsNoTracking()
-            .Where(branch => branch.DeletedAt == null)
+            .Where(branch => branch.DeletedAt == null
+                && (_companyId == null || branch.CompanyId == _companyId))
             .OrderByDescending(branch => branch.IsActive)
             .ThenBy(branch => branch.SiteName)
             .ToListAsync(cancellationToken);
 
         ParentDepartments = await db.Departments.AsNoTracking()
-            .Where(department => department.DeletedAt == null)
+            .Where(department => department.DeletedAt == null
+                && (_companyId == null || department.CompanyId == _companyId))
             .OrderBy(department => department.DepartmentName)
             .ToListAsync(cancellationToken);
 
         DepartmentHeads = await db.Employees.AsNoTracking()
-            .Where(employee => employee.DeletedAt == null && employee.IsActive)
+            .Where(employee => employee.DeletedAt == null && employee.IsActive
+                && (_companyId == null || employee.CompanyId == _companyId))
             .OrderBy(employee => employee.FullName)
             .ToListAsync(cancellationToken);
     }
 
     private IQueryable<Department> ApplyRoleScope(IQueryable<Department> query)
     {
+        if (_companyId.HasValue) query = query.Where(department => department.CompanyId == _companyId.Value);
         if (IsOwnDepartmentOnly)
         {
             query = _ownDepartmentId.HasValue
@@ -398,7 +410,8 @@ public sealed class DepartmentModel(
     private async Task ValidateBusinessRulesAsync(CancellationToken cancellationToken)
     {
         var company = await db.Companies.AsNoTracking()
-            .FirstOrDefaultAsync(value => value.Id == Input.CompanyId && value.DeletedAt == null, cancellationToken);
+            .FirstOrDefaultAsync(value => (!_companyId.HasValue || value.Id == _companyId.Value)
+                && value.Id == Input.CompanyId && value.DeletedAt == null, cancellationToken);
         if (company is null)
             ModelState.AddModelError("Input.CompanyId", "Select an existing company.");
         else if (!company.IsActive && !Input.Id.HasValue)

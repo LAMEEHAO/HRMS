@@ -46,13 +46,19 @@ var setupScripts = new[]
     "Database/005_ModuleSetup.sql",
     "Database/006_NavigationPermissions.sql",
     "Database/008_AccessMatrixDefaults.sql",
-    "Database/009_SystemParameterSetup.sql"
+    "Database/009_SystemParameterSetup.sql",
+    "Database/011_CompanyContext.sql",
+    "Database/013_CompanyScopedSystemSetup.sql",
+    "Database/015_GlobalWorkspace.sql"
 };
 
 var verificationScripts = new[]
 {
     "Database/007_VerifyItSetup.sql",
-    "Database/010_VerifySystemSetup.sql"
+    "Database/010_VerifySystemSetup.sql",
+    "Database/012_VerifyCompanyContext.sql",
+    "Database/014_VerifyCompanyScopedSystemSetup.sql",
+    "Database/016_VerifyGlobalWorkspace.sql"
 };
 
 var scripts = verifyOnly ? verificationScripts : setupScripts.Concat(verificationScripts);

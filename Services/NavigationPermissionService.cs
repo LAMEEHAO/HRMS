@@ -155,6 +155,8 @@ public sealed class NavigationPermissionService(
         {
             var bypass = _options.BypassRoleCodes
                 .Any(x => string.Equals(x, roleCode, StringComparison.OrdinalIgnoreCase));
+            var isGlobal = user.IsGlobalWorkspace();
+            var companyId = isGlobal ? null : user.GetCompanyId();
 
             // Bypass roles still read their saved capability flags. The bypass only
             // guarantees visibility so a platform administrator cannot lose the
@@ -165,16 +167,17 @@ public sealed class NavigationPermissionService(
 
             // The version stamp means an Access Right Setup save invalidates every
             // cached menu at once, so changes are visible on the next page load.
+            var workspaceKey = isGlobal ? "global" : $"company:{companyId}";
             var cacheKey = bypass
-                ? $"navigation:v{cacheSignal.Version}:bypass:" + string.Join(',', roleIds)
-                : $"navigation:v{cacheSignal.Version}:roles:" + string.Join(',', roleIds);
+                ? $"navigation:v{cacheSignal.Version}:{workspaceKey}:bypass:" + string.Join(',', roleIds)
+                : $"navigation:v{cacheSignal.Version}:{workspaceKey}:roles:" + string.Join(',', roleIds);
 
             if (_options.CacheSeconds > 0 && cache.TryGetValue(cacheKey, out NavigationSnapshot? cached) && cached is not null)
             {
                 return cached;
             }
 
-            var snapshot = await BuildSnapshotAsync(roleIds, bypass, cancellationToken);
+            var snapshot = await BuildSnapshotAsync(roleIds, bypass, companyId, isGlobal, cancellationToken);
 
             if (_options.CacheSeconds > 0)
             {
@@ -247,6 +250,7 @@ public sealed class NavigationPermissionService(
         string? RouteSlug,
         string? IconKey,
         int SortOrder,
+        string WorkspaceScope,
         bool SupportsCreate,
         bool SupportsEdit,
         bool SupportsDelete,
@@ -262,13 +266,19 @@ public sealed class NavigationPermissionService(
     private async Task<NavigationSnapshot> BuildSnapshotAsync(
         List<long> roleIds,
         bool bypass,
+        long? companyId,
+        bool isGlobal,
         CancellationToken cancellationToken)
     {
         var modules = await db.Modules
             .AsNoTracking()
-            .Where(x => x.IsActive && x.DeletedAt == null)
+            .Where(x => x.IsActive && x.DeletedAt == null
+                && (isGlobal
+                    ? x.WorkspaceScope == "GLOBAL_ONLY" || x.WorkspaceScope == "BOTH"
+                    : x.WorkspaceScope != "GLOBAL_ONLY"))
             .Select(x => new ModuleRow(
                 x.Id, x.ModuleCode, x.ModuleName, x.ParentModuleId, x.ModuleType, x.RouteSlug, x.IconKey, x.SortOrder,
+                x.WorkspaceScope,
                 x.SupportsCreate, x.SupportsEdit, x.SupportsDelete, x.SupportsApprove, x.SupportsExport, x.IsSensitive))
             .ToListAsync(cancellationToken);
 
@@ -277,13 +287,17 @@ public sealed class NavigationPermissionService(
         // Clearing every box on a group DELETES its rows, so "this group has no
         // rows" cannot be used to detect an unmigrated database. The honest test
         // is whether the permission table holds anything at all.
-        var configured = await db.RoleModulePermissions.AnyAsync(cancellationToken);
+        var companyConfigured = !isGlobal && companyId.HasValue && await db.RoleModulePermissions
+            .AnyAsync(permission => permission.CompanyId == companyId.Value, cancellationToken);
+        var permissionScope = isGlobal ? null : companyConfigured ? companyId : null;
+        var configured = await db.RoleModulePermissions
+            .AnyAsync(permission => permission.CompanyId == permissionScope, cancellationToken);
 
         if (roleIds.Count > 0)
         {
             var grants = await db.RoleModulePermissions
                 .AsNoTracking()
-                .Where(x => roleIds.Contains(x.RoleId) && x.CanView)
+                .Where(x => x.CompanyId == permissionScope && roleIds.Contains(x.RoleId) && x.CanView)
                 .Select(x => new
                 {
                     x.ModuleId, x.CanCreate, x.CanEdit, x.CanDelete, x.CanApprove, x.CanExport, x.CanViewSensitive

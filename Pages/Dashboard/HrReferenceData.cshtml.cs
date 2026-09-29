@@ -23,6 +23,7 @@ public sealed class HrReferenceDataModel(
 {
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private string _roleCode = string.Empty;
+    private long? _companyId;
 
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public IReadOnlyList<ReferenceValue> ReferenceValues { get; private set; } = [];
@@ -33,6 +34,8 @@ public sealed class HrReferenceDataModel(
     public bool CanCreate { get; private set; }
     public bool CanEdit { get; private set; }
     public bool CanManage => CanCreate || CanEdit;
+    public bool CanEditReference(ReferenceValue value) => CanEdit
+        && (_companyId.HasValue ? value.CompanyId == _companyId.Value : value.CompanyId == null);
     public string AccessLabel { get; private set; } = "View only";
     public bool IsSupportOnly { get; private set; }
     public int TotalReferenceValues { get; private set; }
@@ -94,6 +97,7 @@ public sealed class HrReferenceDataModel(
             if (SelectedMode == "edit" && !CanEdit) return Forbid();
             SelectedReferenceValue = await FindReferenceValueAsync(id, cancellationToken);
             if (SelectedReferenceValue is null) return NotFound();
+            if (SelectedMode == "edit" && !CanEditReference(SelectedReferenceValue)) return Forbid();
             Input = ReferenceValueInput.From(SelectedReferenceValue);
         }
         else
@@ -119,6 +123,7 @@ public sealed class HrReferenceDataModel(
         {
             referenceValue = await FindReferenceValueAsync(Input.Id, cancellationToken);
             if (referenceValue is null) return NotFound();
+            if (!CanEditReference(referenceValue)) return Forbid();
 
             // System codes are application contracts. Their labels, order,
             // description and status remain maintainable, but code/type do not.
@@ -145,7 +150,7 @@ public sealed class HrReferenceDataModel(
             referenceValue = new ReferenceValue
             {
                 Id = await NextSequenceValueAsync(cancellationToken),
-                CompanyId = null,
+                CompanyId = _companyId,
                 IsSystem = false,
                 CreatedAt = now,
                 CreatedBy = userId
@@ -199,6 +204,7 @@ public sealed class HrReferenceDataModel(
         await referenceDataSchema.EnsureReadyAsync(cancellationToken);
         var referenceValue = await FindReferenceValueAsync(referenceValueId, cancellationToken);
         if (referenceValue is null) return NotFound();
+        if (!CanEditReference(referenceValue)) return Forbid();
 
         if (!string.IsNullOrWhiteSpace(rowVersion))
         {
@@ -257,6 +263,8 @@ public sealed class HrReferenceDataModel(
 
         IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER" && !CanManage;
         AccessLabel = CanManage ? "View / Manage" : IsSupportOnly ? "Technical support / View" : "View only";
+        _companyId = User.IsGlobalWorkspace() ? null : User.GetCompanyId();
+        if (!_companyId.HasValue && !User.IsGlobalWorkspace()) return Forbid();
         return null;
     }
 
@@ -278,7 +286,10 @@ public sealed class HrReferenceDataModel(
 
         var allValues = db.ReferenceValues.AsNoTracking()
             .Include(value => value.ReferenceType)
-            .Where(value => value.DeletedAt == null && value.ReferenceType.DeletedAt == null);
+            .Where(value => value.DeletedAt == null && value.ReferenceType.DeletedAt == null
+                && (_companyId == null
+                    || value.CompanyId == _companyId
+                    || (value.CompanyId == null && value.IsSystem)));
 
         TotalReferenceValues = await allValues.CountAsync(cancellationToken);
         ActiveReferenceValues = await allValues.CountAsync(value => value.IsActive, cancellationToken);
@@ -328,7 +339,10 @@ public sealed class HrReferenceDataModel(
         if (!id.HasValue) return Task.FromResult<ReferenceValue?>(null);
         return db.ReferenceValues
             .Include(value => value.ReferenceType)
-            .Where(value => value.DeletedAt == null && value.ReferenceType.DeletedAt == null)
+            .Where(value => value.DeletedAt == null && value.ReferenceType.DeletedAt == null
+                && (_companyId == null
+                    || value.CompanyId == _companyId
+                    || (value.CompanyId == null && value.IsSystem)))
             .FirstOrDefaultAsync(value => value.Id == id.Value, cancellationToken);
     }
 
@@ -344,6 +358,9 @@ public sealed class HrReferenceDataModel(
         if (await db.ReferenceValues.AsNoTracking().AnyAsync(value =>
                 value.DeletedAt == null
                 && value.ReferenceTypeId == Input.ReferenceTypeId
+                && (_companyId.HasValue
+                    ? value.CompanyId == _companyId || (value.CompanyId == null && value.IsSystem)
+                    : value.CompanyId == null)
                 && value.ValueCode == Input.ReferenceCode
                 && value.Id != Input.Id,
                 cancellationToken))
