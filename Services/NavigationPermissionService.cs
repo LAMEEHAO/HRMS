@@ -404,6 +404,20 @@ public sealed class NavigationPermissionService(
             Flatten(child, nested, groupTitle, childrenOf, rights, access, depth + 1);
             if (!nested.Any(x => !x.IsSection)) continue;
 
+            // My Profile already presents these SELF pages as tabs. Keep every
+            // child in the access dictionary for backend/tab authorization, but
+            // represent the whole branch with one sidebar link instead of
+            // repeating all eight tabs in navigation.
+            if (child.ModuleCode.Equals("SELF_SERVICE", StringComparison.OrdinalIgnoreCase))
+            {
+                var firstAllowedTab = nested.First(x => !x.IsSection);
+                if (!items.Any(item => item.Slug.Equals("my-profile", StringComparison.OrdinalIgnoreCase)))
+                {
+                    items.Add(new DashboardNavItem("My Profile", firstAllowedTab.Slug, "View"));
+                }
+                continue;
+            }
+
             items.Add(new DashboardNavItem(child.ModuleName, string.Empty, string.Empty, true));
             items.AddRange(nested);
         }
