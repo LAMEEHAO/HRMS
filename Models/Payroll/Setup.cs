@@ -86,22 +86,12 @@ public class PayrollSetup
     [Column(TypeName = "decimal(18,2)")]
     public decimal WorkingHoursPerDay { get; set; } = 8m;
 
-
-    // EPF / KWSP
-    [Column(TypeName = "decimal(18,6)")]
-    public decimal EpfEmployeeMultiplier { get; set; } = 0.11m;
-
-    [Column(TypeName = "decimal(18,6)")]
-    public decimal EpfEmployerMultiplier { get; set; } = 0.13m;
-
-
     // SOCSO / PERKESO
     [Column(TypeName = "decimal(18,6)")]
     public decimal SocsoEmployeeMultiplier { get; set; } = 0.005m;
 
     [Column(TypeName = "decimal(18,6)")]
     public decimal SocsoEmployerMultiplier { get; set; } = 0.0175m;
-
 
     // EIS
     [Column(TypeName = "decimal(18,6)")]
@@ -110,11 +100,9 @@ public class PayrollSetup
     [Column(TypeName = "decimal(18,6)")]
     public decimal EisEmployerMultiplier { get; set; } = 0.002m;
 
-
     // PCB
     [Column(TypeName = "decimal(18,6)")]
     public decimal PcbMultiplier { get; set; } = 1.00m;
-
 
     // =========================================================
     // STATUTORY RATE / RULE SETTINGS
@@ -136,7 +124,6 @@ public class PayrollSetup
     [Column(TypeName = "decimal(18,2)")]
     public decimal EpfPercentageCalculationThreshold { get; set; } = 20000m;
 
-
     // SOCSO / PERKESO
     [Column(TypeName = "decimal(18,6)")]
     public decimal SocsoEmployeeRate { get; set; } = 0.005m;
@@ -147,7 +134,6 @@ public class PayrollSetup
     [Column(TypeName = "decimal(18,2)")]
     public decimal SocsoWageCeiling { get; set; } = 6000m;
 
-
     // EIS
     [Column(TypeName = "decimal(18,6)")]
     public decimal EisEmployeeRate { get; set; } = 0.002m;
@@ -157,7 +143,6 @@ public class PayrollSetup
 
     [Column(TypeName = "decimal(18,2)")]
     public decimal EisWageCeiling { get; set; } = 6000m;
-
 
     // PCB / MTD
     [Column(TypeName = "decimal(18,2)")]
@@ -174,4 +159,6 @@ public class PayrollSetup
 
     [MaxLength(20)]
     public string PcbSpecificationVersion { get; set; } = "2026";
+
+    public ICollection<PcbTaxBracket> PcbTaxBrackets { get; set; } = new List<PcbTaxBracket>();
 }

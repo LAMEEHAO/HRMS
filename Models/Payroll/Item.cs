@@ -27,4 +27,9 @@ public class PayrollItem
     [Column(TypeName = "decimal(18,2)")] public decimal SocsoEmployer { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal EisEmployer { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal TotalEmployerContribution { get; set; }
+
+    // Set by the employee when they confirm their own payslip figures
+    // are correct. Reset to false whenever an admin edits this record.
+    public bool EmployeeConfirmed { get; set; }
+    public DateTime? EmployeeConfirmedAt { get; set; }
 }

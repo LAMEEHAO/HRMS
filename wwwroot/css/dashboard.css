@@ -22,16 +22,16 @@
   --dash-amber: #e9a326;
   --dash-accent-rgb: 67, 88, 237;
   --dash-accent-border: #dfe4ff;
-  --sidebar-glow: rgba(127, 150, 255, .28);
+  --sidebar-glow: rgba(127, 150, 255, 0.28);
   --sidebar-start: #465ced;
   --sidebar-mid: #4053e6;
   --sidebar-end: #3548d6;
-  --sidebar-shadow: rgba(36, 51, 143, .12);
-  --sidebar-hover: rgba(25, 39, 161, .28);
-  --sidebar-active: rgba(34, 48, 180, .72);
-  --sidebar-card: rgba(35, 49, 171, .72);
-  --sidebar-active-shadow: rgba(30, 40, 135, .16);
-  --sidebar-backdrop: rgba(8, 16, 62, .42);
+  --sidebar-shadow: rgba(36, 51, 143, 0.12);
+  --sidebar-hover: rgba(25, 39, 161, 0.28);
+  --sidebar-active: rgba(34, 48, 180, 0.72);
+  --sidebar-card: rgba(35, 49, 171, 0.72);
+  --sidebar-active-shadow: rgba(30, 40, 135, 0.16);
+  --sidebar-backdrop: rgba(8, 16, 62, 0.42);
   --avatar-start: #1dc8b1;
   --avatar-end: #247ee8;
   --banner-start: #dceaff;
@@ -40,9 +40,9 @@
   --banner-kicker: #41569a;
   --banner-copy: #40506a;
   --banner-button: #27354b;
-  --banner-border: rgba(62, 85, 137, .2);
-  --banner-shadow: rgba(48, 80, 144, .08);
-  --orbit-color: rgba(67, 88, 237, .3);
+  --banner-border: rgba(62, 85, 137, 0.2);
+  --banner-shadow: rgba(48, 80, 144, 0.08);
+  --orbit-color: rgba(67, 88, 237, 0.3);
   --people-start: #4861f0;
   --people-end: #6c8bff;
   --module-hover-border: #dce2fb;
@@ -63,16 +63,16 @@ html[data-theme="green"] {
   --dash-canvas: #f4f8f0;
   --dash-accent-rgb: 79, 148, 46;
   --dash-accent-border: #d4eabe;
-  --sidebar-glow: rgba(190, 232, 119, .28);
+  --sidebar-glow: rgba(190, 232, 119, 0.28);
   --sidebar-start: #72b92d;
   --sidebar-mid: #4f982e;
   --sidebar-end: #27702d;
-  --sidebar-shadow: rgba(31, 91, 36, .14);
-  --sidebar-hover: rgba(20, 94, 39, .25);
-  --sidebar-active: rgba(14, 101, 39, .72);
-  --sidebar-card: rgba(14, 91, 38, .7);
-  --sidebar-active-shadow: rgba(17, 79, 33, .18);
-  --sidebar-backdrop: rgba(7, 43, 20, .45);
+  --sidebar-shadow: rgba(31, 91, 36, 0.14);
+  --sidebar-hover: rgba(20, 94, 39, 0.25);
+  --sidebar-active: rgba(14, 101, 39, 0.72);
+  --sidebar-card: rgba(14, 91, 38, 0.7);
+  --sidebar-active-shadow: rgba(17, 79, 33, 0.18);
+  --sidebar-backdrop: rgba(7, 43, 20, 0.45);
   --avatar-start: #8ecb42;
   --avatar-end: #2d873a;
   --banner-start: #eef9dd;
@@ -81,9 +81,9 @@ html[data-theme="green"] {
   --banner-kicker: #4c7e2d;
   --banner-copy: #405a36;
   --banner-button: #314b2b;
-  --banner-border: rgba(67, 116, 46, .2);
-  --banner-shadow: rgba(57, 112, 39, .08);
-  --orbit-color: rgba(79, 148, 46, .32);
+  --banner-border: rgba(67, 116, 46, 0.2);
+  --banner-shadow: rgba(57, 112, 39, 0.08);
+  --orbit-color: rgba(79, 148, 46, 0.32);
   --people-start: #67b83a;
   --people-end: #8fd250;
   --module-hover-border: #d4e8c0;
@@ -102,16 +102,16 @@ html[data-theme="brown"] {
   --dash-canvas: #f8f4f0;
   --dash-accent-rgb: 152, 97, 63;
   --dash-accent-border: #ead8ca;
-  --sidebar-glow: rgba(225, 172, 126, .25);
+  --sidebar-glow: rgba(225, 172, 126, 0.25);
   --sidebar-start: #ae754d;
   --sidebar-mid: #925b3a;
   --sidebar-end: #70412c;
-  --sidebar-shadow: rgba(82, 47, 31, .14);
-  --sidebar-hover: rgba(91, 50, 31, .25);
-  --sidebar-active: rgba(91, 49, 31, .7);
-  --sidebar-card: rgba(84, 46, 30, .7);
-  --sidebar-active-shadow: rgba(75, 40, 25, .19);
-  --sidebar-backdrop: rgba(48, 27, 19, .46);
+  --sidebar-shadow: rgba(82, 47, 31, 0.14);
+  --sidebar-hover: rgba(91, 50, 31, 0.25);
+  --sidebar-active: rgba(91, 49, 31, 0.7);
+  --sidebar-card: rgba(84, 46, 30, 0.7);
+  --sidebar-active-shadow: rgba(75, 40, 25, 0.19);
+  --sidebar-backdrop: rgba(48, 27, 19, 0.46);
   --avatar-start: #d59b6f;
   --avatar-end: #865034;
   --banner-start: #f7eee7;
@@ -120,9 +120,9 @@ html[data-theme="brown"] {
   --banner-kicker: #87593f;
   --banner-copy: #665044;
   --banner-button: #4e392f;
-  --banner-border: rgba(122, 81, 57, .2);
-  --banner-shadow: rgba(105, 64, 42, .08);
-  --orbit-color: rgba(152, 97, 63, .32);
+  --banner-border: rgba(122, 81, 57, 0.2);
+  --banner-shadow: rgba(105, 64, 42, 0.08);
+  --orbit-color: rgba(152, 97, 63, 0.32);
   --people-start: #ae754d;
   --people-end: #d39a70;
   --module-hover-border: #ead9cc;
@@ -141,16 +141,16 @@ html[data-theme="black"] {
   --dash-canvas: #f2f3f5;
   --dash-accent-rgb: 52, 59, 72;
   --dash-accent-border: #d7dae0;
-  --sidebar-glow: rgba(153, 161, 174, .2);
+  --sidebar-glow: rgba(153, 161, 174, 0.2);
   --sidebar-start: #424955;
   --sidebar-mid: #303640;
   --sidebar-end: #20242c;
-  --sidebar-shadow: rgba(0, 0, 0, .16);
-  --sidebar-hover: rgba(0, 0, 0, .22);
-  --sidebar-active: rgba(12, 14, 18, .66);
-  --sidebar-card: rgba(13, 16, 21, .66);
-  --sidebar-active-shadow: rgba(0, 0, 0, .22);
-  --sidebar-backdrop: rgba(2, 3, 5, .5);
+  --sidebar-shadow: rgba(0, 0, 0, 0.16);
+  --sidebar-hover: rgba(0, 0, 0, 0.22);
+  --sidebar-active: rgba(12, 14, 18, 0.66);
+  --sidebar-card: rgba(13, 16, 21, 0.66);
+  --sidebar-active-shadow: rgba(0, 0, 0, 0.22);
+  --sidebar-backdrop: rgba(2, 3, 5, 0.5);
   --avatar-start: #858d99;
   --avatar-end: #343b48;
   --banner-start: #eceff3;
@@ -159,9 +159,9 @@ html[data-theme="black"] {
   --banner-kicker: #515965;
   --banner-copy: #4e5661;
   --banner-button: #2e343d;
-  --banner-border: rgba(51, 58, 69, .2);
-  --banner-shadow: rgba(25, 29, 35, .08);
-  --orbit-color: rgba(52, 59, 72, .3);
+  --banner-border: rgba(51, 58, 69, 0.2);
+  --banner-shadow: rgba(25, 29, 35, 0.08);
+  --orbit-color: rgba(52, 59, 72, 0.3);
   --people-start: #4b5360;
   --people-end: #7b8492;
   --module-hover-border: #d9dce1;
@@ -176,16 +176,30 @@ html[data-theme="black"] {
   box-sizing: border-box;
 }
 
-html, body {
+html,
+body {
   margin: 0;
   min-height: 100%;
 }
 
-body, button, input, select, textarea {
-  font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+body,
+button,
+input,
+select,
+textarea {
+  font-family:
+    Inter,
+    ui-sans-serif,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
 }
 
-button, input, select, textarea {
+button,
+input,
+select,
+textarea {
   font: inherit;
 }
 
@@ -194,7 +208,8 @@ a {
   text-decoration: none;
 }
 
-button, summary {
+button,
+summary {
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -209,7 +224,7 @@ button, summary {
   min-height: 100vh;
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
-  transition: grid-template-columns .28s cubic-bezier(.2, .75, .2, 1);
+  transition: grid-template-columns 0.28s cubic-bezier(0.2, 0.75, 0.2, 1);
 }
 
 .dashboard-sidebar {
@@ -222,8 +237,14 @@ button, summary {
   flex-direction: column;
   overflow: hidden;
   color: #fff;
-  background: radial-gradient(circle at 20% 0%, var(--sidebar-glow), transparent 35%),
-        linear-gradient(165deg, var(--sidebar-start) 0%, var(--sidebar-mid) 58%, var(--sidebar-end) 100%);
+  background:
+    radial-gradient(circle at 20% 0%, var(--sidebar-glow), transparent 35%),
+    linear-gradient(
+      165deg,
+      var(--sidebar-start) 0%,
+      var(--sidebar-mid) 58%,
+      var(--sidebar-end) 100%
+    );
   box-shadow: 18px 0 38px var(--sidebar-shadow);
 }
 
@@ -242,7 +263,7 @@ button, summary {
   gap: 11px;
   font-size: 23px;
   font-weight: 760;
-  letter-spacing: -.6px;
+  letter-spacing: -0.6px;
   white-space: nowrap;
 }
 
@@ -257,7 +278,7 @@ button, summary {
   font-weight: 850;
   background: #fff;
   border-radius: 10px;
-  box-shadow: 0 7px 18px rgba(25, 35, 125, .22);
+  box-shadow: 0 7px 18px rgba(25, 35, 125, 0.22);
 }
 
 .sidebar-close {
@@ -268,7 +289,7 @@ button, summary {
   font-size: 28px;
   line-height: 1;
   cursor: pointer;
-  background: rgba(255,255,255,.1);
+  background: rgba(255, 255, 255, 0.1);
   border: 0;
   border-radius: 10px;
 }
@@ -280,7 +301,7 @@ button, summary {
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255,255,255,.25) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
 }
 
 .sidebar-navigation::-webkit-scrollbar {
@@ -288,42 +309,50 @@ button, summary {
 }
 
 .sidebar-navigation::-webkit-scrollbar-thumb {
-  background: rgba(255,255,255,.25);
+  background: rgba(255, 255, 255, 0.25);
   border-radius: 8px;
 }
 
 .navigation-label {
   display: block;
   margin: 21px 10px 9px;
-  color: rgba(255,255,255,.58);
+  color: rgba(255, 255, 255, 0.58);
   font-size: 10px;
   font-weight: 800;
-  letter-spacing: .16em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   white-space: nowrap;
 }
 
-.sidebar-dashboard-link, .nav-group-summary {
+.sidebar-dashboard-link,
+.nav-group-summary {
   min-height: 48px;
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 9px 12px;
-  color: rgba(255,255,255,.84);
+  color: rgba(255, 255, 255, 0.84);
   cursor: pointer;
   border-radius: 11px;
-  transition: color .18s ease, background .18s ease, transform .18s ease;
+  transition:
+    color 0.18s ease,
+    background 0.18s ease,
+    transform 0.18s ease;
 }
 
-.sidebar-dashboard-link:hover, .nav-group-summary:hover {
+.sidebar-dashboard-link:hover,
+.nav-group-summary:hover {
   color: #fff;
   background: var(--sidebar-hover);
 }
 
-.sidebar-dashboard-link.active, .nav-group-summary.active {
+.sidebar-dashboard-link.active,
+.nav-group-summary.active {
   color: #fff;
   background: var(--sidebar-active);
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.06), 0 9px 20px var(--sidebar-active-shadow);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 9px 20px var(--sidebar-active-shadow);
 }
 
 .nav-icon {
@@ -372,9 +401,9 @@ button, summary {
 
 .nav-chevron {
   margin-left: auto;
-  color: rgba(255,255,255,.62);
+  color: rgba(255, 255, 255, 0.62);
   font-size: 15px;
-  transition: transform .2s ease;
+  transition: transform 0.2s ease;
 }
 
 .nav-group[open] .nav-chevron {
@@ -385,7 +414,7 @@ button, summary {
   display: grid;
   gap: 2px;
   padding: 5px 0 8px 37px;
-  animation: submenu-open .2s ease both;
+  animation: submenu-open 0.2s ease both;
 }
 
 .nav-submenu a {
@@ -395,7 +424,7 @@ button, summary {
   justify-content: space-between;
   gap: 8px;
   padding: 8px 10px;
-  color: rgba(255,255,255,.71);
+  color: rgba(255, 255, 255, 0.71);
   font-size: 12px;
   line-height: 1.25;
   border-radius: 8px;
@@ -410,13 +439,14 @@ button, summary {
 
 .nav-submenu a small {
   flex: 0 0 auto;
-  color: rgba(255,255,255,.5);
+  color: rgba(255, 255, 255, 0.5);
   font-size: 9px;
 }
 
-.nav-submenu a:hover, .nav-submenu a.active {
+.nav-submenu a:hover,
+.nav-submenu a.active {
   color: #fff;
-  background: rgba(255,255,255,.11);
+  background: rgba(255, 255, 255, 0.11);
 }
 
 .nav-submenu a.active {
@@ -425,10 +455,10 @@ button, summary {
 
 .nav-subheading {
   padding: 10px 9px 5px;
-  color: rgba(255,255,255,.48);
+  color: rgba(255, 255, 255, 0.48);
   font-size: 9px;
   font-weight: 800;
-  letter-spacing: .12em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
@@ -441,7 +471,7 @@ button, summary {
   margin: 0 14px 14px;
   padding: 11px;
   background: var(--sidebar-card);
-  border: 1px solid rgba(255,255,255,.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 14px;
 }
 
@@ -455,9 +485,9 @@ button, summary {
   font-size: 13px;
   font-weight: 850;
   background: linear-gradient(135deg, var(--avatar-start), var(--avatar-end));
-  border: 3px solid rgba(255,255,255,.92);
+  border: 3px solid rgba(255, 255, 255, 0.92);
   border-radius: 12px;
-  box-shadow: 0 7px 14px rgba(10, 29, 113, .18);
+  box-shadow: 0 7px 14px rgba(10, 29, 113, 0.18);
 }
 
 .profile-avatar.small {
@@ -482,7 +512,7 @@ button, summary {
 
 .profile-copy span {
   overflow: hidden;
-  color: rgba(255,255,255,.68);
+  color: rgba(255, 255, 255, 0.68);
   font-size: 9px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -500,14 +530,17 @@ button, summary {
   font-size: 21px;
   line-height: 1;
   cursor: pointer;
-  background: rgba(255,255,255,.12);
-  border: 1px solid rgba(255,255,255,.12);
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 9px;
-  transition: transform .25s ease, background .18s ease, box-shadow .18s ease;
+  transition:
+    transform 0.25s ease,
+    background 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .sidebar-collapse:hover {
-  background: rgba(255,255,255,.18);
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .dashboard-main {
@@ -525,7 +558,7 @@ button, summary {
   top: 0;
   z-index: 20;
   padding: 0 clamp(24px, 3.1vw, 48px);
-  background: rgba(255,255,255,.95);
+  background: rgba(255, 255, 255, 0.95);
   border-bottom: 1px solid var(--dash-border);
   backdrop-filter: blur(14px);
 }
@@ -569,13 +602,16 @@ button, summary {
   background: #f4f6f8;
   border: 1px solid transparent;
   border-radius: 10px;
-  transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .dashboard-search:focus-within {
   background: #fff;
-  border-color: rgba(var(--dash-accent-rgb), .4);
-  box-shadow: 0 0 0 4px rgba(var(--dash-accent-rgb), .09);
+  border-color: rgba(var(--dash-accent-rgb), 0.4);
+  box-shadow: 0 0 0 4px rgba(var(--dash-accent-rgb), 0.09);
 }
 
 .dashboard-search svg {
@@ -683,10 +719,13 @@ button, summary {
   font-weight: 700;
   cursor: pointer;
   border-radius: 10px;
-  transition: color .18s ease, background .18s ease;
+  transition:
+    color 0.18s ease,
+    background 0.18s ease;
 }
 
-.theme-trigger:hover, .theme-menu[open] .theme-trigger {
+.theme-trigger:hover,
+.theme-menu[open] .theme-trigger {
   color: var(--dash-blue);
   background: var(--dash-blue-soft);
 }
@@ -707,7 +746,7 @@ button, summary {
   flex: 0 0 auto;
   border: 2px solid #fff;
   border-radius: 50%;
-  box-shadow: 0 0 0 1px rgba(24,34,45,.16);
+  box-shadow: 0 0 0 1px rgba(24, 34, 45, 0.16);
 }
 
 .theme-swatch-blue {
@@ -736,8 +775,8 @@ button, summary {
   background: #fff;
   border: 1px solid var(--dash-border);
   border-radius: 16px;
-  box-shadow: 0 22px 54px rgba(26, 35, 92, .18);
-  animation: dropdown-enter .18s ease both;
+  box-shadow: 0 22px 54px rgba(26, 35, 92, 0.18);
+  animation: dropdown-enter 0.18s ease both;
 }
 
 .theme-dropdown-heading {
@@ -792,7 +831,10 @@ button, summary {
   background: transparent;
   border: 1px solid transparent;
   border-radius: 10px;
-  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    transform 0.16s ease;
 }
 
 .theme-option:hover {
@@ -844,9 +886,9 @@ button, summary {
   grid-template-rows: 9px 1fr;
   overflow: hidden;
   background: #fff;
-  border: 1px solid rgba(20,28,40,.1);
+  border: 1px solid rgba(20, 28, 40, 0.1);
   border-radius: 7px;
-  box-shadow: 0 3px 8px rgba(20,28,40,.08);
+  box-shadow: 0 3px 8px rgba(20, 28, 40, 0.08);
 }
 
 .theme-preview i {
@@ -957,7 +999,8 @@ button, summary {
   gap: 2px;
 }
 
-.topbar-profile-copy strong, .topbar-profile-copy small {
+.topbar-profile-copy strong,
+.topbar-profile-copy small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -982,8 +1025,8 @@ button, summary {
   background: #fff;
   border: 1px solid var(--dash-border);
   border-radius: 15px;
-  box-shadow: 0 22px 54px rgba(26, 35, 92, .18);
-  animation: dropdown-enter .18s ease both;
+  box-shadow: 0 22px 54px rgba(26, 35, 92, 0.18);
+  animation: dropdown-enter 0.18s ease both;
 }
 
 .profile-dropdown > div {
@@ -1001,7 +1044,8 @@ button, summary {
   margin: 0;
 }
 
-.profile-dropdown p strong, .profile-dropdown p small {
+.profile-dropdown p strong,
+.profile-dropdown p small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1016,7 +1060,8 @@ button, summary {
   font-size: 10px;
 }
 
-.profile-dropdown > a, .profile-dropdown form button {
+.profile-dropdown > a,
+.profile-dropdown form button {
   width: 100%;
   display: flex;
   align-items: center;
@@ -1030,7 +1075,8 @@ button, summary {
   border-radius: 8px;
 }
 
-.profile-dropdown > a:hover, .profile-dropdown form button:hover {
+.profile-dropdown > a:hover,
+.profile-dropdown form button:hover {
   color: var(--dash-blue);
   background: var(--dash-blue-soft);
 }
@@ -1056,7 +1102,7 @@ button, summary {
 }
 
 .dashboard-enter {
-  animation: dashboard-enter .55s cubic-bezier(.2,.75,.2,1) both;
+  animation: dashboard-enter 0.55s cubic-bezier(0.2, 0.75, 0.2, 1) both;
 }
 
 .page-heading {
@@ -1071,7 +1117,7 @@ button, summary {
   color: var(--dash-blue);
   font-size: 10px;
   font-weight: 850;
-  letter-spacing: .14em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
@@ -1079,7 +1125,7 @@ button, summary {
   margin: 6px 0 5px;
   font-size: clamp(25px, 2.2vw, 34px);
   line-height: 1.12;
-  letter-spacing: -.9px;
+  letter-spacing: -0.9px;
 }
 
 .page-heading p {
@@ -1088,7 +1134,8 @@ button, summary {
   font-size: 13px;
 }
 
-.role-pill, .access-badge {
+.role-pill,
+.access-badge {
   padding: 8px 12px;
   color: var(--dash-blue);
   font-size: 10px;
@@ -1101,11 +1148,16 @@ button, summary {
 .welcome-banner {
   min-height: 230px;
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(300px, .8fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(300px, 0.8fr);
   position: relative;
   overflow: hidden;
   padding: clamp(28px, 3vw, 43px);
-  background: linear-gradient(120deg, var(--banner-start) 0%, var(--banner-mid) 62%, var(--banner-end) 100%);
+  background: linear-gradient(
+    120deg,
+    var(--banner-start) 0%,
+    var(--banner-mid) 62%,
+    var(--banner-end) 100%
+  );
   border-radius: 20px;
   box-shadow: 0 12px 25px var(--banner-shadow);
 }
@@ -1120,7 +1172,7 @@ button, summary {
   color: var(--banner-kicker);
   font-size: 10px;
   font-weight: 850;
-  letter-spacing: .13em;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
 }
 
@@ -1156,7 +1208,10 @@ button, summary {
   font-size: 12px;
   font-weight: 720;
   border-radius: 9px;
-  transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease,
+    background 0.16s ease;
 }
 
 .dashboard-button:hover {
@@ -1166,12 +1221,12 @@ button, summary {
 .dashboard-button.primary {
   color: #fff;
   background: var(--dash-ink);
-  box-shadow: 0 9px 18px rgba(24, 34, 45, .15);
+  box-shadow: 0 9px 18px rgba(24, 34, 45, 0.15);
 }
 
 .dashboard-button.secondary {
   color: var(--banner-button);
-  background: rgba(255,255,255,.58);
+  background: rgba(255, 255, 255, 0.58);
   border: 1px solid var(--banner-border);
 }
 
@@ -1187,7 +1242,7 @@ button, summary {
   position: absolute;
   right: 5%;
   top: -62px;
-  background: rgba(255,255,255,.35);
+  background: rgba(255, 255, 255, 0.35);
   border-radius: 50%;
 }
 
@@ -1223,10 +1278,10 @@ button, summary {
   padding: 11px;
   color: #33456d;
   font-size: 11px;
-  background: rgba(255,255,255,.91);
-  border: 1px solid rgba(255,255,255,.8);
+  background: rgba(255, 255, 255, 0.91);
+  border: 1px solid rgba(255, 255, 255, 0.8);
   border-radius: 18px;
-  box-shadow: 0 16px 32px rgba(39, 72, 138, .14);
+  box-shadow: 0 16px 32px rgba(39, 72, 138, 0.14);
 }
 
 .people-card i {
@@ -1288,7 +1343,7 @@ button, summary {
   background: #fff;
   border: 1px solid var(--dash-border);
   border-radius: 14px;
-  box-shadow: 0 8px 20px rgba(28, 38, 80, .035);
+  box-shadow: 0 8px 20px rgba(28, 38, 80, 0.035);
 }
 
 .metric-icon {
@@ -1311,7 +1366,7 @@ button, summary {
 .metric-card strong {
   overflow: hidden;
   font-size: 20px;
-  letter-spacing: -.4px;
+  letter-spacing: -0.4px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1343,7 +1398,7 @@ button, summary {
 
 .dashboard-content-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(285px, .65fr);
+  grid-template-columns: minmax(0, 1.55fr) minmax(285px, 0.65fr);
   gap: 18px;
   margin-top: 18px;
 }
@@ -1352,10 +1407,12 @@ button, summary {
   background: #fff;
   border: 1px solid var(--dash-border);
   border-radius: 16px;
-  box-shadow: 0 10px 24px rgba(28, 38, 80, .035);
+  box-shadow: 0 10px 24px rgba(28, 38, 80, 0.035);
 }
 
-.module-overview-card, .access-card, .related-pages-card {
+.module-overview-card,
+.access-card,
+.related-pages-card {
   padding: 21px;
 }
 
@@ -1376,14 +1433,14 @@ button, summary {
   color: var(--dash-blue);
   font-size: 9px;
   font-weight: 850;
-  letter-spacing: .12em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
 .card-heading h2 {
   margin: 0;
   font-size: 17px;
-  letter-spacing: -.3px;
+  letter-spacing: -0.3px;
 }
 
 .card-heading small {
@@ -1407,13 +1464,16 @@ button, summary {
   background: #fafbfe;
   border: 1px solid #edf0f5;
   border-radius: 12px;
-  transition: border-color .17s ease, transform .17s ease, box-shadow .17s ease;
+  transition:
+    border-color 0.17s ease,
+    transform 0.17s ease,
+    box-shadow 0.17s ease;
 }
 
 .module-summary-card:hover {
   transform: translateY(-1px);
   border-color: var(--module-hover-border);
-  box-shadow: 0 8px 18px rgba(51, 70, 149, .07);
+  box-shadow: 0 8px 18px rgba(51, 70, 149, 0.07);
 }
 
 .module-summary-icon {
@@ -1545,7 +1605,7 @@ button, summary {
   background: #fff;
   border: 1px solid var(--dash-border);
   border-radius: 18px;
-  box-shadow: 0 12px 28px rgba(28, 38, 80, .04);
+  box-shadow: 0 12px 28px rgba(28, 38, 80, 0.04);
 }
 
 .placeholder-illustration {
@@ -1574,7 +1634,7 @@ button, summary {
   background: #fff;
   border: 2px solid var(--placeholder-line);
   border-radius: 10px;
-  box-shadow: 0 8px 16px rgba(var(--dash-accent-rgb), .1);
+  box-shadow: 0 8px 16px rgba(var(--dash-accent-rgb), 0.1);
 }
 
 .placeholder-illustration span:nth-child(1) {
@@ -1598,7 +1658,7 @@ button, summary {
   color: var(--dash-blue);
   font-size: 9px;
   font-weight: 850;
-  letter-spacing: .14em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
@@ -1635,7 +1695,8 @@ button, summary {
   border-radius: 10px;
 }
 
-.related-links a:hover, .related-links a.active {
+.related-links a:hover,
+.related-links a.active {
   color: var(--dash-blue);
   background: var(--dash-blue-soft);
   border-color: var(--related-border);
@@ -1682,7 +1743,7 @@ button, summary {
   cursor: pointer;
   background: linear-gradient(135deg, var(--dash-blue), var(--dash-blue-dark));
   border: 0;
-  box-shadow: 0 10px 20px rgba(var(--dash-accent-rgb), .2);
+  box-shadow: 0 10px 20px rgba(var(--dash-accent-rgb), 0.2);
 }
 
 .company-cancel-button {
@@ -1792,7 +1853,7 @@ button, summary {
   background: #fff;
   border: 1px solid var(--dash-border);
   border-radius: 14px;
-  box-shadow: 0 8px 20px rgba(28,38,80,.03);
+  box-shadow: 0 8px 20px rgba(28, 38, 80, 0.03);
 }
 
 .company-metric-grid article > div {
@@ -1877,7 +1938,7 @@ button, summary {
   color: var(--dash-blue);
   font-size: 9px;
   font-weight: 850;
-  letter-spacing: .12em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
@@ -1903,7 +1964,8 @@ button, summary {
   grid-template-columns: minmax(230px, 1fr) minmax(150px, 190px) 130px auto auto;
 }
 
-.company-filter-bar select, .company-filter-bar input {
+.company-filter-bar select,
+.company-filter-bar input {
   width: 100%;
   height: 38px;
   color: var(--dash-ink);
@@ -1922,9 +1984,10 @@ button, summary {
   padding: 0 11px 0 35px;
 }
 
-.company-filter-bar select:focus, .company-filter-bar input:focus {
+.company-filter-bar select:focus,
+.company-filter-bar input:focus {
   border-color: var(--dash-blue);
-  box-shadow: 0 0 0 3px rgba(var(--dash-accent-rgb), .09);
+  box-shadow: 0 0 0 3px rgba(var(--dash-accent-rgb), 0.09);
 }
 
 .company-search-field {
@@ -1976,7 +2039,7 @@ button, summary {
   color: var(--dash-muted);
   font-size: 8px;
   font-weight: 800;
-  letter-spacing: .08em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   background: #fafbfe;
   border-bottom: 1px solid var(--dash-border);
@@ -1990,14 +2053,15 @@ button, summary {
 }
 
 .company-table tbody tr {
-  transition: background .15s ease;
+  transition: background 0.15s ease;
 }
 
 .company-table tbody tr:hover {
   background: #fcfcfe;
 }
 
-.company-table td > small, .company-table td > strong {
+.company-table td > small,
+.company-table td > strong {
   display: block;
 }
 
@@ -2038,13 +2102,15 @@ button, summary {
   font-size: 8px;
 }
 
-.company-logo img, .company-detail-logo img {
+.company-logo img,
+.company-detail-logo img {
   width: 100%;
   height: 100%;
   object-fit: contain;
 }
 
-.company-logo.initials, .company-detail-logo.initials {
+.company-logo.initials,
+.company-detail-logo.initials {
   color: #fff;
   font-size: 10px;
   font-weight: 850;
@@ -2075,7 +2141,7 @@ button, summary {
 
 .company-status.active i {
   background: #1ab36c;
-  box-shadow: 0 0 0 3px rgba(26,179,108,.12);
+  box-shadow: 0 0 0 3px rgba(26, 179, 108, 0.12);
 }
 
 .company-status.inactive {
@@ -2122,11 +2188,12 @@ button, summary {
   background: #fff;
   border: 1px solid var(--dash-border);
   border-radius: 10px;
-  box-shadow: 0 14px 32px rgba(20,28,54,.14);
-  animation: dropdown-enter .16s ease both;
+  box-shadow: 0 14px 32px rgba(20, 28, 54, 0.14);
+  animation: dropdown-enter 0.16s ease both;
 }
 
-.company-row-menu a, .company-row-menu button {
+.company-row-menu a,
+.company-row-menu button {
   width: 100%;
   display: block;
   padding: 9px;
@@ -2139,7 +2206,8 @@ button, summary {
   border-radius: 7px;
 }
 
-.company-row-menu a:hover, .company-row-menu button:hover {
+.company-row-menu a:hover,
+.company-row-menu button:hover {
   color: var(--dash-blue);
   background: var(--dash-blue-soft);
 }
@@ -2200,7 +2268,7 @@ button, summary {
 
 .company-pagination a.disabled {
   pointer-events: none;
-  opacity: .4;
+  opacity: 0.4;
 }
 
 .company-editor {
@@ -2227,7 +2295,7 @@ button, summary {
   color: var(--dash-blue);
   font-size: 8px;
   font-weight: 850;
-  letter-spacing: .12em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
@@ -2257,7 +2325,8 @@ button, summary {
   font-size: 9px;
 }
 
-.company-validation-summary:empty, .company-validation-summary-valid {
+.company-validation-summary:empty,
+.company-validation-summary-valid {
   display: none;
 }
 
@@ -2292,7 +2361,9 @@ button, summary {
   color: #e35650;
 }
 
-.company-form-grid input, .company-form-grid select, .company-form-grid textarea {
+.company-form-grid input,
+.company-form-grid select,
+.company-form-grid textarea {
   width: 100%;
   color: var(--dash-ink);
   font-size: 10px;
@@ -2300,10 +2371,13 @@ button, summary {
   border: 1px solid #dfe3ea;
   border-radius: 9px;
   outline: none;
-  transition: border-color .15s ease, box-shadow .15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
-.company-form-grid input, .company-form-grid select {
+.company-form-grid input,
+.company-form-grid select {
   height: 38px;
   padding: 0 11px;
 }
@@ -2314,9 +2388,11 @@ button, summary {
   padding: 10px 11px;
 }
 
-.company-form-grid input:focus, .company-form-grid select:focus, .company-form-grid textarea:focus {
+.company-form-grid input:focus,
+.company-form-grid select:focus,
+.company-form-grid textarea:focus {
   border-color: var(--dash-blue);
-  box-shadow: 0 0 0 3px rgba(var(--dash-accent-rgb), .09);
+  box-shadow: 0 0 0 3px rgba(var(--dash-accent-rgb), 0.09);
 }
 
 .company-form-grid .field-validation-message {
@@ -2376,7 +2452,7 @@ button, summary {
   flex: 0 0 auto;
   background: #c9ced8;
   border-radius: 999px;
-  transition: background .18s ease;
+  transition: background 0.18s ease;
 }
 
 .company-status-toggle > span i {
@@ -2387,8 +2463,8 @@ button, summary {
   top: 3px;
   background: #fff;
   border-radius: 50%;
-  transition: transform .18s ease;
-  box-shadow: 0 2px 5px rgba(24,34,45,.18);
+  transition: transform 0.18s ease;
+  box-shadow: 0 2px 5px rgba(24, 34, 45, 0.18);
 }
 
 .company-status-toggle > input:checked + span {
@@ -2415,7 +2491,8 @@ button, summary {
   line-height: 1.35;
 }
 
-.company-form footer, .company-details > footer {
+.company-form footer,
+.company-details > footer {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -2516,7 +2593,11 @@ button, summary {
   padding-inline: 0;
 }
 
-.dashboard-shell.sidebar-collapsed .brand-copy, .dashboard-shell.sidebar-collapsed .navigation-label, .dashboard-shell.sidebar-collapsed .nav-label, .dashboard-shell.sidebar-collapsed .nav-chevron, .dashboard-shell.sidebar-collapsed .profile-copy {
+.dashboard-shell.sidebar-collapsed .brand-copy,
+.dashboard-shell.sidebar-collapsed .navigation-label,
+.dashboard-shell.sidebar-collapsed .nav-label,
+.dashboard-shell.sidebar-collapsed .nav-chevron,
+.dashboard-shell.sidebar-collapsed .profile-copy {
   display: none;
 }
 
@@ -2524,12 +2605,14 @@ button, summary {
   padding-inline: 17px;
 }
 
-.dashboard-shell.sidebar-collapsed .sidebar-dashboard-link, .dashboard-shell.sidebar-collapsed .nav-group-summary {
+.dashboard-shell.sidebar-collapsed .sidebar-dashboard-link,
+.dashboard-shell.sidebar-collapsed .nav-group-summary {
   justify-content: center;
   padding-inline: 0;
 }
 
-.dashboard-shell.sidebar-collapsed .nav-group:not([open]) .nav-submenu, .dashboard-shell.sidebar-collapsed .nav-group .nav-submenu {
+.dashboard-shell.sidebar-collapsed .nav-group:not([open]) .nav-submenu,
+.dashboard-shell.sidebar-collapsed .nav-group .nav-submenu {
   display: none;
 }
 
@@ -2554,8 +2637,8 @@ button, summary {
   margin: 0;
   transform: rotate(180deg);
   color: #fff;
-  background: rgba(255,255,255,.13);
-  border-color: rgba(255,255,255,.15);
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.15);
   box-shadow: none;
 }
 
@@ -2902,9 +2985,11 @@ button, summary {
   color: #4937d9;
 }
 
-.table-header, .employee-row {
+.table-header,
+.employee-row {
   display: grid;
-  grid-template-columns: minmax(300px, 2fr)
+  grid-template-columns:
+    minmax(300px, 2fr)
     minmax(120px, 0.8fr)
     minmax(180px, 1.1fr)
     minmax(150px, 0.9fr)
@@ -3107,7 +3192,9 @@ button, summary {
   margin-bottom: 22px;
 }
 
-.form-group input, .form-group select, .form-group textarea {
+.form-group input,
+.form-group select,
+.form-group textarea {
   width: 100%;
   box-sizing: border-box;
   border: 1px solid #cbd5e1;
@@ -3118,7 +3205,8 @@ button, summary {
   background: white;
 }
 
-.form-group input, .form-group select {
+.form-group input,
+.form-group select {
   height: 46px;
 }
 
@@ -3246,7 +3334,8 @@ button, summary {
   background: #f8fafc;
 }
 
-.cancel-btn, .submit-btn {
+.cancel-btn,
+.submit-btn {
   padding: 13px 20px;
   border-radius: 10px;
   font-size: 15px;
@@ -3335,7 +3424,8 @@ button, summary {
   display: table-row !important;
 }
 
-.approval-table th, .approval-table td {
+.approval-table th,
+.approval-table td {
   padding: 16px 14px;
   text-align: left;
   vertical-align: middle;
@@ -3346,7 +3436,9 @@ button, summary {
   width: min-content;
 }
 
-.approval-staff-name, .approval-staff-role, .approval-reason {
+.approval-staff-name,
+.approval-staff-role,
+.approval-reason {
   white-space: normal !important;
   overflow-wrap: break-word;
 }
@@ -3371,35 +3463,43 @@ button, summary {
   text-decoration: underline;
 }
 
-.approval-table th:nth-child(1), .approval-table td:nth-child(1) {
+.approval-table th:nth-child(1),
+.approval-table td:nth-child(1) {
   width: 19%;
 }
 
-.approval-table th:nth-child(2), .approval-table td:nth-child(2) {
+.approval-table th:nth-child(2),
+.approval-table td:nth-child(2) {
   width: 13%;
 }
 
-.approval-table th:nth-child(3), .approval-table td:nth-child(3) {
+.approval-table th:nth-child(3),
+.approval-table td:nth-child(3) {
   width: 18%;
 }
 
-.approval-table th:nth-child(4), .approval-table td:nth-child(4) {
+.approval-table th:nth-child(4),
+.approval-table td:nth-child(4) {
   width: 7%;
 }
 
-.approval-table th:nth-child(5), .approval-table td:nth-child(5) {
+.approval-table th:nth-child(5),
+.approval-table td:nth-child(5) {
   width: 12%;
 }
 
-.approval-table th:nth-child(6), .approval-table td:nth-child(6) {
+.approval-table th:nth-child(6),
+.approval-table td:nth-child(6) {
   width: 11%;
 }
 
-.approval-table th:nth-child(7), .approval-table td:nth-child(7) {
+.approval-table th:nth-child(7),
+.approval-table td:nth-child(7) {
   width: 20%;
 }
 
-.approval-staff-name, .approval-staff-role {
+.approval-staff-name,
+.approval-staff-role {
   white-space: nowrap;
 }
 
@@ -3412,7 +3512,9 @@ button, summary {
   border-radius: 6px;
   outline: none;
   box-sizing: border-box;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .approval-actions input[name="comment"]:focus {
@@ -3516,7 +3618,7 @@ button, summary {
   vertical-align: auto;
 }
 
-.settings-button {
+.setup-button {
   background: white;
   border: 1px solid #d4ddea;
   border-radius: 13px;
@@ -3530,7 +3632,7 @@ button, summary {
   gap: 10px;
 }
 
-.settings-button:hover {
+.setup-button:hover {
   background: #f8f9fc;
 }
 
@@ -4144,7 +4246,8 @@ button, summary {
 
 .payslip-table-header {
   display: grid;
-  grid-template-columns: 1.2fr
+  grid-template-columns:
+    1.2fr
     1fr
     1.1fr
     1.1fr
@@ -4161,7 +4264,8 @@ button, summary {
 
 .payslip-row {
   display: grid;
-  grid-template-columns: 1.2fr
+  grid-template-columns:
+    1.2fr
     1fr
     1.1fr
     1.1fr
@@ -4225,7 +4329,8 @@ button, summary {
   gap: 22px;
 }
 
-.payslip-view-btn, .payslip-pdf-btn {
+.payslip-view-btn,
+.payslip-pdf-btn {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -4237,7 +4342,8 @@ button, summary {
   cursor: pointer;
 }
 
-.payslip-view-btn:hover, .payslip-pdf-btn:hover {
+.payslip-view-btn:hover,
+.payslip-pdf-btn:hover {
   color: #4f46e5;
 }
 
@@ -4339,7 +4445,8 @@ button, summary {
   font-size: 13px;
 }
 
-.modal-paid-status, .modal-processing-status {
+.modal-paid-status,
+.modal-processing-status {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
@@ -4543,9 +4650,11 @@ body.modal-open {
   box-sizing: border-box;
 }
 
-.payslip-page .payslip-table-header, .payslip-page .payslip-row {
+.payslip-page .payslip-table-header,
+.payslip-page .payslip-row {
   display: grid;
-  grid-template-columns: minmax(120px, 1.2fr)
+  grid-template-columns:
+    minmax(120px, 1.2fr)
     minmax(120px, 1fr)
     minmax(130px, 1fr)
     minmax(120px, 1fr)
@@ -4555,7 +4664,8 @@ body.modal-open {
   column-gap: 18px;
 }
 
-.payslip-page .payslip-table-header > div, .payslip-page .payslip-row > div {
+.payslip-page .payslip-table-header > div,
+.payslip-page .payslip-row > div {
   min-width: 0;
 }
 
@@ -4768,7 +4878,10 @@ body.modal-open {
 
 .approval-table tbody tr.clickable-row {
   cursor: pointer;
-  transition: background-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+  transition:
+    background-color 0.2s ease,
+    transform 0.15s ease,
+    box-shadow 0.2s ease;
 }
 
 .approval-table tbody tr.clickable-row:hover td {
@@ -4853,7 +4966,8 @@ body.modal-open {
   text-decoration: none;
   font-size: 14px;
   font-weight: 600;
-  transition: background 0.2s ease,
+  transition:
+    background 0.2s ease,
     transform 0.2s ease,
     box-shadow 0.2s ease;
 }
@@ -4977,11 +5091,11 @@ body.modal-open {
   padding: 4px 0;
 }
 
-.payroll-settings-wrapper {
+.payroll-setup-wrapper {
   font-size: 0.88rem;
 }
 
-.settings-table th {
+.setup-table th {
   font-size: 0.75rem;
   font-weight: 700;
   color: #64748b;
@@ -4989,7 +5103,7 @@ body.modal-open {
   padding: 12px 16px;
 }
 
-.settings-table td {
+.setup-table td {
   padding: 14px 16px;
   border-bottom: 1px solid #f1f5f9;
 }
@@ -5122,7 +5236,7 @@ body.modal-open {
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 7px 18px rgba(79, 70, 229, .20);
+  box-shadow: 0 7px 18px rgba(79, 70, 229, 0.2);
 }
 
 .submit-btn:hover {
@@ -5142,7 +5256,7 @@ body.modal-open {
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 7px 18px rgba(79, 70, 229, .20);
+  box-shadow: 0 7px 18px rgba(79, 70, 229, 0.2);
 }
 
 .holiday-page .holiday-add-button:hover {
@@ -5176,7 +5290,7 @@ body.modal-open {
   background: #fff;
   border: 1px solid var(--dash-border, #e8ebf1);
   border-radius: 16px;
-  box-shadow: 0 10px 24px rgba(28, 38, 80, .05);
+  box-shadow: 0 10px 24px rgba(28, 38, 80, 0.05);
 }
 
 .holiday-page .holiday-form-panel.is-open {
@@ -5231,7 +5345,8 @@ body.modal-open {
   font-weight: 720;
 }
 
-.holiday-page .holiday-field input, .holiday-page .holiday-field select {
+.holiday-page .holiday-field input,
+.holiday-page .holiday-field select {
   width: 100%;
   height: 38px;
   box-sizing: border-box;
@@ -5244,9 +5359,10 @@ body.modal-open {
   outline: none;
 }
 
-.holiday-page .holiday-field input:focus, .holiday-page .holiday-field select:focus {
+.holiday-page .holiday-field input:focus,
+.holiday-page .holiday-field select:focus {
   border-color: var(--dash-blue, #4358ed);
-  box-shadow: 0 0 0 3px rgba(var(--dash-accent-rgb, 67, 88, 237), .09);
+  box-shadow: 0 0 0 3px rgba(var(--dash-accent-rgb, 67, 88, 237), 0.09);
 }
 
 .holiday-page .holiday-checks {
@@ -5281,7 +5397,8 @@ body.modal-open {
   border-top: 1px solid var(--dash-border, #e8ebf1);
 }
 
-.holiday-page .holiday-cancel-button, .holiday-page .holiday-save-button {
+.holiday-page .holiday-cancel-button,
+.holiday-page .holiday-save-button {
   min-height: 36px;
   padding: 0 14px;
   border-radius: 9px;
@@ -5313,7 +5430,7 @@ body.modal-open {
   background: #fff;
   border: 1px solid var(--dash-border, #e8ebf1);
   border-radius: 17px;
-  box-shadow: 0 10px 24px rgba(28, 38, 80, .035);
+  box-shadow: 0 10px 24px rgba(28, 38, 80, 0.035);
 }
 
 .holiday-page .calendar-toolbar {
@@ -5386,7 +5503,7 @@ body.modal-open {
 
 .holiday-page .calendar-day:hover {
   border-color: #c8d2e0;
-  box-shadow: 0 4px 12px rgba(28, 38, 80, .045);
+  box-shadow: 0 4px 12px rgba(28, 38, 80, 0.045);
 }
 
 .holiday-page .calendar-day.empty {
@@ -5458,7 +5575,7 @@ body.modal-open {
   display: block;
   margin-top: 2px;
   color: currentColor;
-  opacity: .68;
+  opacity: 0.68;
   font-size: 8px;
   font-weight: 600;
 }
@@ -5481,7 +5598,7 @@ body.modal-open {
 
 .holiday-page .holiday-delete:hover {
   color: #dc2626;
-  background: rgba(220, 38, 38, .08);
+  background: rgba(220, 38, 38, 0.08);
 }
 
 .holiday-page .holiday-current-month {
@@ -5613,7 +5730,8 @@ body.modal-open {
   font-weight: 500;
 }
 
-.holiday-modal-field input, .holiday-modal-field select {
+.holiday-modal-field input,
+.holiday-modal-field select {
   width: 100%;
   height: 45px;
   box-sizing: border-box;
@@ -5626,9 +5744,10 @@ body.modal-open {
   outline: none;
 }
 
-.holiday-modal-field input:focus, .holiday-modal-field select:focus {
+.holiday-modal-field input:focus,
+.holiday-modal-field select:focus {
   border-color: #36578c;
-  box-shadow: 0 0 0 2px rgba(54, 87, 140, 0.10);
+  box-shadow: 0 0 0 2px rgba(54, 87, 140, 0.1);
 }
 
 .holiday-modal-field input::placeholder {
@@ -5665,7 +5784,8 @@ body.modal-open {
   border-top: 1px solid #e1e5eb;
 }
 
-.holiday-modal-cancel, .holiday-modal-save {
+.holiday-modal-cancel,
+.holiday-modal-save {
   min-width: 65px;
   height: 40px;
   padding: 0 15px;
@@ -5744,11 +5864,12 @@ body.holiday-modal-open {
 
 .holiday-list-row {
   display: grid;
-  grid-template-columns: 150px
-        minmax(180px, 1fr)
-        180px
-        100px
-        150px;
+  grid-template-columns:
+    150px
+    minmax(180px, 1fr)
+    180px
+    100px
+    150px;
   align-items: center;
   min-height: 58px;
   padding: 0 22px;
@@ -5883,7 +6004,8 @@ body.holiday-modal-open {
   gap: 3px;
 }
 
-.edit-calendar-holiday, .delete-holiday {
+.edit-calendar-holiday,
+.delete-holiday {
   width: 21px;
   height: 21px;
   display: flex;
@@ -5916,26 +6038,50 @@ body.holiday-modal-open {
   color: #a52e2e;
 }
 
-@keyframes dashboard-enter { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
-
-@keyframes submenu-open { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
-
-@keyframes dropdown-enter { from { opacity: 0; transform: translateY(-5px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
-
-@keyframes holidayModalOpen {
-
-    from {
-        opacity: 0;
-        transform: translateY(-8px) scale(0.98);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-    }
-
+@keyframes dashboard-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
+@keyframes submenu-open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dropdown-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes holidayModalOpen {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
 
 @media (max-width: 1180px) {
   :root {
@@ -5949,7 +6095,8 @@ body.holiday-modal-open {
     grid-template-columns: 210px 1fr;
     gap: 15px 25px;
   }
-  .access-card .card-heading, .access-card .access-note {
+  .access-card .card-heading,
+  .access-card .access-note {
     align-self: start;
   }
   .access-details {
@@ -5971,9 +6118,9 @@ body.holiday-modal-open {
   }
 }
 
-
 @media (max-width: 920px) {
-  .dashboard-shell, .dashboard-shell.sidebar-collapsed {
+  .dashboard-shell,
+  .dashboard-shell.sidebar-collapsed {
     display: block;
   }
   .dashboard-sidebar {
@@ -5981,7 +6128,7 @@ body.holiday-modal-open {
     position: fixed;
     left: 0;
     transform: translateX(-105%);
-    transition: transform .27s cubic-bezier(.2,.75,.2,1);
+    transition: transform 0.27s cubic-bezier(0.2, 0.75, 0.2, 1);
   }
   .dashboard-shell.mobile-sidebar-open .dashboard-sidebar {
     transform: translateX(0);
@@ -5994,13 +6141,18 @@ body.holiday-modal-open {
     justify-content: space-between;
     padding-inline: 20px;
   }
-  .dashboard-shell.sidebar-collapsed .brand-copy, .dashboard-shell.sidebar-collapsed .navigation-label, .dashboard-shell.sidebar-collapsed .nav-label, .dashboard-shell.sidebar-collapsed .nav-chevron, .dashboard-shell.sidebar-collapsed .profile-copy {
+  .dashboard-shell.sidebar-collapsed .brand-copy,
+  .dashboard-shell.sidebar-collapsed .navigation-label,
+  .dashboard-shell.sidebar-collapsed .nav-label,
+  .dashboard-shell.sidebar-collapsed .nav-chevron,
+  .dashboard-shell.sidebar-collapsed .profile-copy {
     display: initial;
   }
   .dashboard-shell.sidebar-collapsed .sidebar-navigation {
     padding-inline: 14px;
   }
-  .dashboard-shell.sidebar-collapsed .sidebar-dashboard-link, .dashboard-shell.sidebar-collapsed .nav-group-summary {
+  .dashboard-shell.sidebar-collapsed .sidebar-dashboard-link,
+  .dashboard-shell.sidebar-collapsed .nav-group-summary {
     justify-content: flex-start;
     padding-inline: 12px;
   }
@@ -6012,7 +6164,7 @@ body.holiday-modal-open {
     margin-inline: 14px;
     padding-inline: 11px;
     background: var(--sidebar-card);
-    border-color: rgba(255,255,255,.08);
+    border-color: rgba(255, 255, 255, 0.08);
   }
   .dashboard-shell.sidebar-collapsed .sidebar-collapse {
     display: none;
@@ -6032,7 +6184,9 @@ body.holiday-modal-open {
     background: var(--sidebar-backdrop);
     border: 0;
     backdrop-filter: blur(2px);
-    transition: opacity .2s ease, visibility .2s ease;
+    transition:
+      opacity 0.2s ease,
+      visibility 0.2s ease;
   }
   .dashboard-shell.mobile-sidebar-open .sidebar-backdrop {
     display: block;
@@ -6063,7 +6217,8 @@ body.holiday-modal-open {
   .branch-site-filter-bar {
     grid-template-columns: minmax(200px, 1fr) 150px 130px;
   }
-  .company-filter-button, .company-clear-filter {
+  .company-filter-button,
+  .company-clear-filter {
     justify-self: start;
   }
   .company-table-wrap {
@@ -6074,7 +6229,6 @@ body.holiday-modal-open {
   }
 }
 
-
 @media (max-width: 650px) {
   .dashboard-topbar {
     height: 70px;
@@ -6082,7 +6236,8 @@ body.holiday-modal-open {
   .dashboard-search {
     width: min(52vw, 320px);
   }
-  .dashboard-search kbd, .topbar-profile-copy {
+  .dashboard-search kbd,
+  .topbar-profile-copy {
     display: none;
   }
   .profile-menu summary {
@@ -6158,7 +6313,8 @@ body.holiday-modal-open {
   .company-search-field {
     grid-column: 1 / -1;
   }
-  .company-form-grid, .company-details-list {
+  .company-form-grid,
+  .company-details-list {
     grid-template-columns: 1fr;
   }
   .company-form-grid .span-two {
@@ -6187,7 +6343,6 @@ body.holiday-modal-open {
     font-size: 18px;
   }
 }
-
 
 @media (max-width: 430px) {
   .dashboard-topbar {
@@ -6222,15 +6377,15 @@ body.holiday-modal-open {
   }
 }
 
-
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     scroll-behavior: auto !important;
     animation: none !important;
     transition: none !important;
   }
 }
-
 
 @media (max-width: 700px) {
   .calendar-card {
@@ -6246,7 +6401,8 @@ body.holiday-modal-open {
   .leave-popup {
     width: 96vw;
   }
-  .popup-header, .popup-body {
+  .popup-header,
+  .popup-body {
     padding: 20px;
   }
   .popup-footer {
@@ -6259,7 +6415,7 @@ body.holiday-modal-open {
     flex-direction: column;
     gap: 15px;
   }
-  .settings-button {
+  .setup-button {
     width: 100%;
     justify-content: center;
   }
@@ -6316,7 +6472,6 @@ body.holiday-modal-open {
   }
 }
 
-
 @media (max-width: 1200px) {
   .dashboard-grid {
     grid-template-columns: 1fr;
@@ -6324,8 +6479,10 @@ body.holiday-modal-open {
   .completion-card {
     min-height: auto;
   }
-  .table-header, .employee-row {
-    grid-template-columns: minmax(250px, 2fr)
+  .table-header,
+  .employee-row {
+    grid-template-columns:
+      minmax(250px, 2fr)
       100px
       160px
       140px
@@ -6352,7 +6509,6 @@ body.holiday-modal-open {
   }
 }
 
-
 @media (max-width: 900px) {
   .page-header {
     flex-direction: column;
@@ -6364,7 +6520,8 @@ body.holiday-modal-open {
   .staff-card {
     overflow-x: auto;
   }
-  .table-header, .employee-row {
+  .table-header,
+  .employee-row {
     min-width: 900px;
   }
   .payroll-page {
@@ -6380,7 +6537,8 @@ body.holiday-modal-open {
     width: 100%;
     min-width: 700px;
   }
-  .approve-button, .approved-badge {
+  .approve-button,
+  .approved-badge {
     align-self: flex-end;
   }
   .holiday-page {
@@ -6403,7 +6561,6 @@ body.holiday-modal-open {
   }
 }
 
-
 @media (max-width: 1100px) {
   .summary-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -6420,8 +6577,10 @@ body.holiday-modal-open {
   .payslip-page .summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .payslip-page .payslip-table-header, .payslip-page .payslip-row {
-    grid-template-columns: minmax(110px, 1fr)
+  .payslip-page .payslip-table-header,
+  .payslip-page .payslip-row {
+    grid-template-columns:
+      minmax(110px, 1fr)
       minmax(110px, 1fr)
       minmax(120px, 1fr)
       minmax(110px, 1fr)
@@ -6429,7 +6588,6 @@ body.holiday-modal-open {
       minmax(150px, 1fr);
   }
 }
-
 
 @media (max-width: 800px) {
   .payslip-table-header {
@@ -6470,11 +6628,11 @@ body.holiday-modal-open {
   .payslip-page .payslip-history-card {
     overflow-x: auto;
   }
-  .payslip-page .payslip-table-header, .payslip-page .payslip-row {
+  .payslip-page .payslip-table-header,
+  .payslip-page .payslip-row {
     min-width: 850px;
   }
 }
-
 
 @media (max-width: 600px) {
   .payslip-page {
@@ -6504,7 +6662,6 @@ body.holiday-modal-open {
     gap: 10px;
   }
 }
-
 
 @media (max-width: 768px) {
   .profile-page {
@@ -6536,7 +6693,6 @@ body.holiday-modal-open {
   }
 }
 
-
 @media (max-width: 480px) {
   .profile-top {
     gap: 14px;
@@ -6554,18 +6710,17 @@ body.holiday-modal-open {
   }
 }
 
-
 /* =========================================================
    PAYROLL RUN PAGE
    ========================================================= */
 
 .payroll-page {
-    width: 100%;
-    max-width: 1600px;
-    margin: 0 auto;
-    padding: 24px 28px 40px;
-    box-sizing: border-box;
-    color: #1e293b;
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 24px 28px 40px;
+  box-sizing: border-box;
+  color: #1e293b;
 }
 
 /* =========================================================
@@ -6573,25 +6728,25 @@ body.holiday-modal-open {
    ========================================================= */
 
 .payroll-page .payroll-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-    margin-bottom: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 24px;
 }
 
 .payroll-page .payroll-header-content h2 {
-    margin: 0;
-    color: #0f172a;
-    font-size: 25px;
-    font-weight: 700;
-    line-height: 1.3;
+  margin: 0;
+  color: #0f172a;
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.3;
 }
 
 .payroll-page .payroll-header-content p {
-    margin: 6px 0 0;
-    color: #64748b;
-    font-size: 14px;
+  margin: 6px 0 0;
+  color: #64748b;
+  font-size: 14px;
 }
 
 /* =========================================================
@@ -6600,95 +6755,95 @@ body.holiday-modal-open {
 
 .payroll-page button,
 .payroll-page .payroll-btn {
-    border: 0;
-    font-family: inherit;
-    font-size: 14px;
-    font-weight: 600;
-    cursor: pointer;
-    transition:
-        background-color 0.2s ease,
-        transform 0.15s ease,
-        box-shadow 0.2s ease;
+  border: 0;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    transform 0.15s ease,
+    box-shadow 0.2s ease;
 }
 
 .payroll-page button:hover,
 .payroll-page .payroll-btn:hover {
-    transform: translateY(-1px);
+  transform: translateY(-1px);
 }
 
 .payroll-page button:active,
 .payroll-page .payroll-btn:active {
-    transform: translateY(0);
+  transform: translateY(0);
 }
 
 .payroll-page .btn-start {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 11px 18px;
-    background: #2563eb;
-    color: #fff;
-    border-radius: 8px;
-    box-shadow: 0 2px 5px rgba(37, 99, 235, 0.2);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 11px 18px;
+  background: #2563eb;
+  color: #fff;
+  border-radius: 8px;
+  box-shadow: 0 2px 5px rgba(37, 99, 235, 0.2);
 }
 
 .payroll-page .btn-start:hover {
-    background: #1d4ed8;
+  background: #1d4ed8;
 }
 
 .payroll-page .btn-validate {
-    padding: 10px 18px;
-    background: #ca8a04;
-    color: #fff;
-    border-radius: 7px;
+  padding: 10px 18px;
+  background: #ca8a04;
+  color: #fff;
+  border-radius: 7px;
 }
 
 .payroll-page .btn-validate:hover {
-    background: #a16207;
+  background: #a16207;
 }
 
 .payroll-page .btn-approve {
-    padding: 10px 18px;
-    background: #16a34a;
-    color: #fff;
-    border-radius: 7px;
+  padding: 10px 18px;
+  background: #16a34a;
+  color: #fff;
+  border-radius: 7px;
 }
 
 .payroll-page .btn-approve:hover {
-    background: #15803d;
+  background: #15803d;
 }
 
 .payroll-page .btn-bank {
-    padding: 10px 18px;
-    background: #0284c7;
-    color: #fff;
-    border-radius: 7px;
+  padding: 10px 18px;
+  background: #0284c7;
+  color: #fff;
+  border-radius: 7px;
 }
 
 .payroll-page .btn-bank:hover {
-    background: #0369a1;
+  background: #0369a1;
 }
 
 .payroll-page .btn-send {
-    padding: 10px 18px;
-    background: #7c3aed;
-    color: #fff;
-    border-radius: 7px;
+  padding: 10px 18px;
+  background: #7c3aed;
+  color: #fff;
+  border-radius: 7px;
 }
 
 .payroll-page .btn-send:hover {
-    background: #6d28d9;
+  background: #6d28d9;
 }
 
 .payroll-page .btn-complete {
-    padding: 10px 18px;
-    background: #16a34a;
-    color: #fff;
-    border-radius: 7px;
+  padding: 10px 18px;
+  background: #16a34a;
+  color: #fff;
+  border-radius: 7px;
 }
 
 .payroll-page .btn-complete:hover {
-    background: #15803d;
+  background: #15803d;
 }
 
 /* =========================================================
@@ -6696,50 +6851,49 @@ body.holiday-modal-open {
    ========================================================= */
 
 .payroll-page .empty-payroll {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-height: 280px;
-    margin-top: 12px;
-    padding: 48px 30px;
-    text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  margin-top: 12px;
+  padding: 48px 30px;
+  text-align: center;
 
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
 
-    box-shadow:
-        0 4px 12px rgba(15, 23, 42, 0.05);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
 }
 
 .payroll-page .empty-payroll-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 
-    width: 70px;
-    height: 70px;
-    margin-bottom: 16px;
+  width: 70px;
+  height: 70px;
+  margin-bottom: 16px;
 
-    font-size: 34px;
-    background: #eff6ff;
-    border-radius: 50%;
+  font-size: 34px;
+  background: #eff6ff;
+  border-radius: 50%;
 }
 
 .payroll-page .empty-payroll h3 {
-    margin: 0 0 8px;
-    color: #1e293b;
-    font-size: 21px;
-    font-weight: 700;
+  margin: 0 0 8px;
+  color: #1e293b;
+  font-size: 21px;
+  font-weight: 700;
 }
 
 .payroll-page .empty-payroll p {
-    max-width: 520px;
-    margin: 0;
-    color: #64748b;
-    font-size: 14px;
-    line-height: 1.6;
+  max-width: 520px;
+  margin: 0;
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1.6;
 }
 
 /* =========================================================
@@ -6747,93 +6901,93 @@ body.holiday-modal-open {
    ========================================================= */
 
 .payroll-page .payroll-stepper {
-    display: flex;
-    align-items: flex-start;
-    width: 100%;
-    margin-bottom: 24px;
-    padding: 22px 18px;
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  margin-bottom: 24px;
+  padding: 22px 18px;
 
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
 
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
 }
 
 .payroll-page .step-item {
-    position: relative;
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
 }
 
 .payroll-page .step-item:not(:last-child)::after {
-    content: "";
-    position: absolute;
+  content: "";
+  position: absolute;
 
-    top: 18px;
-    left: calc(50% + 18px);
-    width: calc(100% - 36px);
-    height: 2px;
+  top: 18px;
+  left: calc(50% + 18px);
+  width: calc(100% - 36px);
+  height: 2px;
 
-    background: #e2e8f0;
+  background: #e2e8f0;
 }
 
 .payroll-page .step-item.completed:not(:last-child)::after {
-    background: #2563eb;
+  background: #2563eb;
 }
 
 .payroll-page .step-circle {
-    position: relative;
-    z-index: 2;
+  position: relative;
+  z-index: 2;
 
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 
-    width: 36px;
-    height: 36px;
+  width: 36px;
+  height: 36px;
 
-    border: 2px solid #cbd5e1;
-    border-radius: 50%;
+  border: 2px solid #cbd5e1;
+  border-radius: 50%;
 
-    background: #fff;
-    color: #64748b;
+  background: #fff;
+  color: #64748b;
 
-    font-size: 13px;
-    font-weight: 700;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .payroll-page .step-item.active .step-circle {
-    border-color: #2563eb;
-    background: #eff6ff;
-    color: #2563eb;
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #2563eb;
 }
 
 .payroll-page .step-item.completed .step-circle {
-    border-color: #2563eb;
-    background: #2563eb;
-    color: #fff;
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #fff;
 }
 
 .payroll-page .step-label {
-    max-width: 125px;
-    margin-top: 9px;
+  max-width: 125px;
+  margin-top: 9px;
 
-    color: #64748b;
-    font-size: 11px;
-    font-weight: 600;
-    line-height: 1.35;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
 }
 
 .payroll-page .step-item.active .step-label {
-    color: #2563eb;
+  color: #2563eb;
 }
 
 .payroll-page .step-item.completed .step-label {
-    color: #334155;
+  color: #334155;
 }
 
 /* =========================================================
@@ -6841,41 +6995,41 @@ body.holiday-modal-open {
    ========================================================= */
 
 .payroll-page .current-action {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
 
-    margin-bottom: 24px;
-    padding: 18px 20px;
+  margin-bottom: 24px;
+  padding: 18px 20px;
 
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
 
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
 }
 
 .payroll-page .current-action-label {
-    display: block;
-    margin-bottom: 4px;
+  display: block;
+  margin-bottom: 4px;
 
-    color: #64748b;
-    font-size: 12px;
-    font-weight: 500;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .payroll-page .current-action strong {
-    color: #1e293b;
-    font-size: 15px;
-    line-height: 1.5;
+  color: #1e293b;
+  font-size: 15px;
+  line-height: 1.5;
 }
 
 .payroll-page .current-action-buttons {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 /* =========================================================
@@ -6883,30 +7037,30 @@ body.holiday-modal-open {
    ========================================================= */
 
 .payroll-page .validation-box {
-    margin-bottom: 24px;
-    padding: 16px 18px;
+  margin-bottom: 24px;
+  padding: 16px 18px;
 
-    background: #fff7ed;
-    border: 1px solid #fed7aa;
-    border-left: 4px solid #f97316;
-    border-radius: 8px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  border-left: 4px solid #f97316;
+  border-radius: 8px;
 }
 
 .payroll-page .validation-box h4 {
-    margin: 0 0 10px;
-    color: #9a3412;
-    font-size: 15px;
+  margin: 0 0 10px;
+  color: #9a3412;
+  font-size: 15px;
 }
 
 .payroll-page .validation-box ul {
-    margin: 0;
-    padding-left: 20px;
+  margin: 0;
+  padding-left: 20px;
 }
 
 .payroll-page .validation-box li {
-    margin-bottom: 5px;
-    color: #9a3412;
-    font-size: 13px;
+  margin-bottom: 5px;
+  color: #9a3412;
+  font-size: 13px;
 }
 
 /* =========================================================
@@ -6914,82 +7068,82 @@ body.holiday-modal-open {
    ========================================================= */
 
 .payroll-page .edit-card {
-    margin-bottom: 24px;
-    padding: 20px;
+  margin-bottom: 24px;
+  padding: 20px;
 
-    background: #eff6ff;
-    border: 1px solid #bfdbfe;
-    border-radius: 10px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
 }
 
 .payroll-page .edit-card h4 {
-    margin: 0 0 14px;
-    color: #1e3a8a;
-    font-size: 15px;
+  margin: 0 0 14px;
+  color: #1e3a8a;
+  font-size: 15px;
 }
 
 .payroll-page .edit-form {
-    display: flex;
-    align-items: flex-end;
-    flex-wrap: wrap;
-    gap: 16px;
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 16px;
 }
 
 .payroll-page .edit-field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .payroll-page .edit-field label {
-    color: #334155;
-    font-size: 12px;
-    font-weight: 700;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .payroll-page .edit-field input {
-    width: 150px;
-    padding: 9px 10px;
+  width: 150px;
+  padding: 9px 10px;
 
-    border: 1px solid #cbd5e1;
-    border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
 
-    background: #fff;
-    color: #0f172a;
+  background: #fff;
+  color: #0f172a;
 
-    font-size: 14px;
-    outline: none;
-    box-sizing: border-box;
+  font-size: 14px;
+  outline: none;
+  box-sizing: border-box;
 }
 
 .payroll-page .edit-field input:focus {
-    border-color: #2563eb;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
 .payroll-page .btn-save {
-    padding: 9px 16px;
-    background: #2563eb;
-    color: #fff;
-    border-radius: 6px;
+  padding: 9px 16px;
+  background: #2563eb;
+  color: #fff;
+  border-radius: 6px;
 }
 
 .payroll-page .btn-save:hover {
-    background: #1d4ed8;
+  background: #1d4ed8;
 }
 
 .payroll-page .btn-cancel {
-    display: inline-flex;
-    align-items: center;
-    padding: 9px 4px;
+  display: inline-flex;
+  align-items: center;
+  padding: 9px 4px;
 
-    color: #475569;
-    font-size: 13px;
-    text-decoration: none;
+  color: #475569;
+  font-size: 13px;
+  text-decoration: none;
 }
 
 .payroll-page .btn-cancel:hover {
-    color: #1e293b;
+  color: #1e293b;
 }
 
 /* =========================================================
@@ -6997,102 +7151,102 @@ body.holiday-modal-open {
    ========================================================= */
 
 .payroll-page .payroll-register {
-    overflow-x: auto;
+  overflow-x: auto;
 
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
 
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
 }
 
 .payroll-page .payroll-table {
-    width: 100%;
-    min-width: 1050px;
-    border-collapse: collapse;
+  width: 100%;
+  min-width: 1050px;
+  border-collapse: collapse;
 }
 
 .payroll-page .payroll-table thead {
-    background: #f8fafc;
+  background: #f8fafc;
 }
 
 .payroll-page .payroll-table th {
-    padding: 13px 14px;
+  padding: 13px 14px;
 
-    border-bottom: 2px solid #e2e8f0;
+  border-bottom: 2px solid #e2e8f0;
 
-    color: #475569;
-    font-size: 12px;
-    font-weight: 700;
-    text-align: left;
-    white-space: nowrap;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
 }
 
 .payroll-page .payroll-table td {
-    padding: 13px 14px;
+  padding: 13px 14px;
 
-    border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid #f1f5f9;
 
-    color: #334155;
-    font-size: 13px;
-    vertical-align: middle;
+  color: #334155;
+  font-size: 13px;
+  vertical-align: middle;
 }
 
 .payroll-page .payroll-table tbody tr {
-    transition: background-color 0.15s ease;
+  transition: background-color 0.15s ease;
 }
 
 .payroll-page .payroll-table tbody tr:hover {
-    background: #f8fafc;
+  background: #f8fafc;
 }
 
 .payroll-page .payroll-table tbody tr:last-child td {
-    border-bottom: none;
+  border-bottom: none;
 }
 
 .payroll-page .employee-name {
-    color: #0f172a;
-    font-weight: 600;
+  color: #0f172a;
+  font-weight: 600;
 }
 
 .payroll-page .allowance-value {
-    color: #15803d;
-    font-weight: 600;
+  color: #15803d;
+  font-weight: 600;
 }
 
 .payroll-page .deduction-value {
-    color: #dc2626;
-    font-weight: 600;
+  color: #dc2626;
+  font-weight: 600;
 }
 
 .payroll-page .gross-value {
-    color: #0f172a;
-    font-weight: 700;
+  color: #0f172a;
+  font-weight: 700;
 }
 
 .payroll-page .net-value {
-    color: #0f172a;
-    font-weight: 700;
+  color: #0f172a;
+  font-weight: 700;
 }
 
 .payroll-page .edit-link {
-    padding: 0;
-    background: transparent;
-    color: #2563eb;
+  padding: 0;
+  background: transparent;
+  color: #2563eb;
 
-    font-size: 13px;
-    font-weight: 600;
+  font-size: 13px;
+  font-weight: 600;
 
-    text-decoration: underline;
+  text-decoration: underline;
 }
 
 .payroll-page .edit-link:hover {
-    color: #1d4ed8;
+  color: #1d4ed8;
 }
 
 .payroll-page .locked-label {
-    color: #94a3b8;
-    font-size: 12px;
+  color: #94a3b8;
+  font-size: 12px;
 }
 
 /* =========================================================
@@ -7100,9 +7254,9 @@ body.holiday-modal-open {
    ========================================================= */
 
 .payroll-page .empty-register {
-    padding: 36px 20px !important;
-    color: #64748b !important;
-    text-align: center;
+  padding: 36px 20px !important;
+  color: #64748b !important;
+  text-align: center;
 }
 
 /* =========================================================
@@ -7110,88 +7264,128 @@ body.holiday-modal-open {
    ========================================================= */
 
 @media (max-width: 1100px) {
-    .payroll-page {
-        padding: 20px;
-    }
+  .payroll-page {
+    padding: 20px;
+  }
 
-    .payroll-page .payroll-stepper {
-        overflow-x: auto;
-    }
+  .payroll-page .payroll-stepper {
+    overflow-x: auto;
+  }
 
-    .payroll-page .step-item {
-        min-width: 130px;
-    }
+  .payroll-page .step-item {
+    min-width: 130px;
+  }
 
-    .payroll-page .current-action {
-        align-items: flex-start;
-        flex-direction: column;
-    }
+  .payroll-page .current-action {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 
-    .payroll-page .current-action-buttons {
-        width: 100%;
-    }
+  .payroll-page .current-action-buttons {
+    width: 100%;
+  }
 }
 
 @media (max-width: 768px) {
-    .payroll-page {
-        padding: 16px;
-    }
+  .payroll-page {
+    padding: 16px;
+  }
 
-    .payroll-page .payroll-header {
-        align-items: flex-start;
-        flex-direction: column;
-    }
+  .payroll-page .payroll-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 
-    .payroll-page .btn-start {
-        width: 100%;
-        justify-content: center;
-    }
+  .payroll-page .btn-start {
+    width: 100%;
+    justify-content: center;
+  }
 
-    .payroll-page .payroll-stepper {
-        padding: 18px 10px;
-    }
+  .payroll-page .payroll-stepper {
+    padding: 18px 10px;
+  }
 
-    .payroll-page .step-item {
-        min-width: 105px;
-    }
+  .payroll-page .step-item {
+    min-width: 105px;
+  }
 
-    .payroll-page .step-label {
-        font-size: 10px;
-    }
+  .payroll-page .step-label {
+    font-size: 10px;
+  }
 
-    .payroll-page .edit-form {
-        align-items: stretch;
-        flex-direction: column;
-    }
+  .payroll-page .edit-form {
+    align-items: stretch;
+    flex-direction: column;
+  }
 
-    .payroll-page .edit-field input {
-        width: 100%;
-    }
+  .payroll-page .edit-field input {
+    width: 100%;
+  }
 
-    .payroll-page .btn-save,
-    .payroll-page .btn-cancel {
-        width: 100%;
-        justify-content: center;
-        box-sizing: border-box;
-    }
+  .payroll-page .btn-save,
+  .payroll-page .btn-cancel {
+    width: 100%;
+    justify-content: center;
+    box-sizing: border-box;
+  }
 }
 
 @media (max-width: 480px) {
-    .payroll-page .payroll-header-content h2 {
-        font-size: 21px;
+  .payroll-page .payroll-header-content h2 {
+    font-size: 21px;
+  }
+
+  .payroll-page .empty-payroll {
+    padding: 35px 20px;
+  }
+
+  .payroll-page .current-action-buttons {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .payroll-page .current-action-buttons form,
+  .payroll-page .current-action-buttons button {
+    width: 100%;
+  }
+
+  /* ============================================
+   SECTION SAVE BAR
+   ============================================ */
+
+  .section-save-bar {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    padding: 16px 0;
+    margin-top: 4px;
+  }
+
+  .section-save-bar .btn {
+    min-width: 220px;
+    font-weight: 600;
+  }
+
+  /* ============================================
+   SAVE BUTTON HOVER
+   ============================================ */
+
+  .section-save-bar .btn-primary {
+    padding: 9px 20px;
+  }
+
+  /* ============================================
+   MOBILE
+   ============================================ */
+
+  @media (max-width: 768px) {
+    .section-save-bar {
+      justify-content: stretch;
     }
 
-    .payroll-page .empty-payroll {
-        padding: 35px 20px;
+    .section-save-bar .btn {
+      width: 100%;
+      min-width: 0;
     }
-
-    .payroll-page .current-action-buttons {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .payroll-page .current-action-buttons form,
-    .payroll-page .current-action-buttons button {
-        width: 100%;
-    }
+  }
 }

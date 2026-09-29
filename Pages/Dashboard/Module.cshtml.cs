@@ -78,8 +78,10 @@ public sealed class ModuleModel(
             return RedirectToPage("/Leave/HolidayCalendar", new { roleDashboard, activeModule = moduleSlug });
         }
 
-        if (moduleSlug.Equals("payroll-run", StringComparison.OrdinalIgnoreCase)
-            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")
+        // Open to every authenticated role: PayrollRunModel itself shows the
+        // full admin workflow to SYSTEM_DEVELOPER/SUPER_ADMIN/HR_MANAGER and
+        // a read-only "confirm my payslip" view to everyone else.
+        if (moduleSlug.Equals("payroll-run", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Payroll/PayrollRun", new { roleDashboard, activeModule = moduleSlug });
         }

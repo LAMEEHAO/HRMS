@@ -28,6 +28,8 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     public DbSet<PayrollItem> PayrollItems => Set<PayrollItem>();
     public DbSet<Payslip> Payslips => Set<Payslip>();
     public DbSet<PayrollSetup> PayrollSetup => Set<PayrollSetup>();
+    public DbSet<PcbTaxBracket> PcbTaxBrackets { get; set; }
+    public DbSet<PayrollAuditLog> PayrollAuditLogs => Set<PayrollAuditLog>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -45,8 +47,11 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         {
             entity.ToTable("users", "dbo");
             entity.HasKey(x => x.Id);
-            entity.Property(x => x.Id).HasColumnName("id")
-                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_users])").ValueGeneratedOnAdd();
+            entity
+                .Property(x => x.Id)
+                .HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_users])")
+                .ValueGeneratedOnAdd();
             entity.Property(x => x.EmployeeId).HasColumnName("employee_id");
             entity.Property(x => x.Email).HasColumnName("email").HasMaxLength(320);
             entity.Property(x => x.PasswordHash).HasColumnName("password_hash");
@@ -70,8 +75,11 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         {
             entity.ToTable("employees", "dbo");
             entity.HasKey(x => x.Id);
-            entity.Property(x => x.Id).HasColumnName("id")
-                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_employees])").ValueGeneratedOnAdd();
+            entity
+                .Property(x => x.Id)
+                .HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_employees])")
+                .ValueGeneratedOnAdd();
             entity.Property(x => x.CompanyId).HasColumnName("company_id");
             entity.Property(x => x.BranchId).HasColumnName("branch_id");
             entity.Property(x => x.EmployeeNo).HasColumnName("employee_no").HasMaxLength(40);
@@ -84,8 +92,11 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         {
             entity.ToTable("roles", "dbo");
             entity.HasKey(x => x.Id);
-            entity.Property(x => x.Id).HasColumnName("id")
-                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_roles])").ValueGeneratedOnAdd();
+            entity
+                .Property(x => x.Id)
+                .HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_roles])")
+                .ValueGeneratedOnAdd();
             entity.Property(x => x.RoleCode).HasColumnName("role_code").HasMaxLength(60);
             entity.Property(x => x.RoleName).HasColumnName("role_name").HasMaxLength(120);
             entity.Property(x => x.Description).HasColumnName("description").HasMaxLength(500);
@@ -103,8 +114,11 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         {
             entity.ToTable("user_roles", "dbo");
             entity.HasKey(x => x.Id);
-            entity.Property(x => x.Id).HasColumnName("id")
-                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_user_roles])").ValueGeneratedOnAdd();
+            entity
+                .Property(x => x.Id)
+                .HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_user_roles])")
+                .ValueGeneratedOnAdd();
             entity.Property(x => x.UserId).HasColumnName("user_id");
             entity.Property(x => x.RoleId).HasColumnName("role_id");
             entity.Property(x => x.IsPrimary).HasColumnName("is_primary");
@@ -118,27 +132,40 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         {
             entity.ToTable("password_reset_tokens", "dbo");
             entity.HasKey(x => x.Id);
-            entity.Property(x => x.Id).HasColumnName("id")
-                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_password_reset_tokens])").ValueGeneratedOnAdd();
+            entity
+                .Property(x => x.Id)
+                .HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_password_reset_tokens])")
+                .ValueGeneratedOnAdd();
             entity.Property(x => x.UserId).HasColumnName("user_id");
             entity.Property(x => x.TokenHash).HasColumnName("token_hash").HasMaxLength(64);
             entity.Property(x => x.ExpiresAt).HasColumnName("expires_at");
             entity.Property(x => x.UsedAt).HasColumnName("used_at");
-            entity.Property(x => x.RequestedIpAddress).HasColumnName("requested_ip_address").HasMaxLength(45);
+            entity
+                .Property(x => x.RequestedIpAddress)
+                .HasColumnName("requested_ip_address")
+                .HasMaxLength(45);
             entity.Property(x => x.RevokedAt).HasColumnName("revoked_at");
             entity.Property(x => x.CreatedAt).HasColumnName("created_at");
             entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
             entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
             entity.HasIndex(x => x.TokenHash).IsUnique();
-            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity
+                .HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<ReferenceType>(entity =>
         {
             entity.ToTable("reference_types", "dbo");
             entity.HasKey(x => x.Id);
-            entity.Property(x => x.Id).HasColumnName("id")
-                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_reference_types])").ValueGeneratedOnAdd();
+            entity
+                .Property(x => x.Id)
+                .HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_reference_types])")
+                .ValueGeneratedOnAdd();
             entity.Property(x => x.TypeCode).HasColumnName("type_code").HasMaxLength(80);
         });
 
@@ -146,8 +173,11 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         {
             entity.ToTable("reference_values", "dbo");
             entity.HasKey(x => x.Id);
-            entity.Property(x => x.Id).HasColumnName("id")
-                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_reference_values])").ValueGeneratedOnAdd();
+            entity
+                .Property(x => x.Id)
+                .HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_reference_values])")
+                .ValueGeneratedOnAdd();
             entity.Property(x => x.ReferenceTypeId).HasColumnName("reference_type_id");
             entity.Property(x => x.ValueCode).HasColumnName("value_code").HasMaxLength(80);
             entity.Property(x => x.IsActive).HasColumnName("is_active");
@@ -159,11 +189,17 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         {
             entity.ToTable("companies", "dbo");
             entity.HasKey(x => x.Id);
-            entity.Property(x => x.Id).HasColumnName("id")
-                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_companies])").ValueGeneratedOnAdd();
+            entity
+                .Property(x => x.Id)
+                .HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_companies])")
+                .ValueGeneratedOnAdd();
             entity.Property(x => x.CompanyCode).HasColumnName("company_code").HasMaxLength(50);
             entity.Property(x => x.CompanyName).HasColumnName("company_name").HasMaxLength(200);
-            entity.Property(x => x.RegistrationNumber).HasColumnName("registration_no").HasMaxLength(100);
+            entity
+                .Property(x => x.RegistrationNumber)
+                .HasColumnName("registration_no")
+                .HasMaxLength(100);
             entity.Property(x => x.CompanyType).HasColumnName("company_type").HasMaxLength(100);
             entity.Property(x => x.Address).HasColumnName("address").HasMaxLength(500);
             entity.Property(x => x.Country).HasColumnName("country").HasMaxLength(100);
@@ -172,7 +208,11 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.Email).HasColumnName("email").HasMaxLength(320);
             entity.Property(x => x.Website).HasColumnName("website").HasMaxLength(500);
             entity.Property(x => x.LogoUrl).HasColumnName("logo_url").HasMaxLength(500);
-            entity.Property(x => x.DefaultCurrencyCode).HasColumnName("default_currency_code").HasMaxLength(3).IsFixedLength();
+            entity
+                .Property(x => x.DefaultCurrencyCode)
+                .HasColumnName("default_currency_code")
+                .HasMaxLength(3)
+                .IsFixedLength();
             entity.Property(x => x.Timezone).HasColumnName("timezone").HasMaxLength(100);
             entity.Property(x => x.IsActive).HasColumnName("is_active");
             entity.Property(x => x.CreatedAt).HasColumnName("created_at");
@@ -188,8 +228,11 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         {
             entity.ToTable("branches", "dbo");
             entity.HasKey(x => x.Id);
-            entity.Property(x => x.Id).HasColumnName("id")
-                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_branches])").ValueGeneratedOnAdd();
+            entity
+                .Property(x => x.Id)
+                .HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_branches])")
+                .ValueGeneratedOnAdd();
             entity.Property(x => x.CompanyId).HasColumnName("company_id");
             entity.Property(x => x.SiteCode).HasColumnName("branch_code").HasMaxLength(50);
             entity.Property(x => x.SiteName).HasColumnName("branch_name").HasMaxLength(200);
@@ -211,13 +254,21 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
             entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
             entity.HasIndex(x => new { x.CompanyId, x.SiteCode }).IsUnique();
-            entity.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
-            entity.HasOne(x => x.SiteManager).WithMany().HasForeignKey(x => x.SiteManagerId).OnDelete(DeleteBehavior.Restrict);
+            entity
+                .HasOne(x => x.Company)
+                .WithMany()
+                .HasForeignKey(x => x.CompanyId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity
+                .HasOne(x => x.SiteManager)
+                .WithMany()
+                .HasForeignKey(x => x.SiteManagerId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
-    
-        builder.Entity<LeaveApplication>()
+
+        builder
+            .Entity<LeaveApplication>()
             .Property(e => e.SubmittedAt)
             .HasDefaultValueSql("GETDATE()");
-
     }
 }

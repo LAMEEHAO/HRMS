@@ -367,6 +367,7 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     "Payroll",
                     "wallet",
                     Item("My Payslip", "my-payslip", "Own"),
+                    Item("Confirm My Payslip", "payroll-run", "Own"),
                     Item("Salary Information", "salary-information", "Own")
                 ),
                 Group(
@@ -424,6 +425,7 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     "Payroll",
                     "wallet",
                     Item("My Payslip", "my-payslip", "Own only"),
+                    Item("Confirm My Payslip", "payroll-run", "Own"),
                     Item("My Payroll History", "my-payroll-history", "Own / View")
                 ),
                 Group(

@@ -9,7 +9,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Payroll
 {
-    [Authorize(Roles = "HR_MANAGER,SUPER_ADMIN")]
+    // Any authenticated user can open this page now. Employees get a
+    // read-only view of their own payslip; admin-only actions are
+    // still individually guarded by IsHrOrAdmin() below.
+    [Authorize]
     public class PayrollRunModel : PageModel
     {
         private readonly HrmsDbContext _context;
@@ -28,6 +31,54 @@ namespace HrmsLogin.Pages.Payroll
         [BindProperty]
         public EditRecordForm? EditForm { get; set; }
 
+        // ============================================================
+        // ROLE / EMPLOYEE-VIEW SUPPORT
+        // ============================================================
+
+        // True for HR_MANAGER / SUPER_ADMIN. The Razor page uses this
+        // to switch between the full admin view and the single-record
+        // employee view.
+        public bool IsAdmin { get; private set; }
+
+        // Only populated for non-admin users: their own line item in
+        // the current payroll run, if one has been calculated for them.
+        public PayrollItem? MyRecord { get; set; }
+
+        public int ConfirmedCount { get; set; }
+        public int PendingConfirmationCount { get; set; }
+        public bool AllEmployeesConfirmed { get; set; }
+
+        private bool IsHrOrAdmin() =>
+            User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+
+        private async Task<int?> GetCurrentEmployeeIdAsync()
+        {
+            if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return null;
+
+            var employeeId = await _context
+                .Users.Where(u => u.Id == userId)
+                .Select(u => u.EmployeeId)
+                .FirstOrDefaultAsync();
+
+            return employeeId.HasValue ? checked((int)employeeId.Value) : (int?)null;
+        }
+
+        private void ComputeConfirmationStatus()
+        {
+            if (CurrentBatch == null || Records.Count == 0)
+            {
+                ConfirmedCount = 0;
+                PendingConfirmationCount = 0;
+                AllEmployeesConfirmed = false;
+                return;
+            }
+
+            ConfirmedCount = Records.Count(x => x.EmployeeConfirmed);
+            PendingConfirmationCount = Records.Count - ConfirmedCount;
+            AllEmployeesConfirmed = PendingConfirmationCount == 0;
+        }
+
         public static readonly List<string> Stages = new()
         {
             "Calculated",
@@ -44,8 +95,71 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task OnGetAsync()
         {
+            IsAdmin = IsHrOrAdmin();
+
             await LoadCurrentBatchAsync();
-            RunValidationCheck();
+            ComputeConfirmationStatus();
+
+            if (IsAdmin)
+            {
+                RunValidationCheck();
+            }
+            else
+            {
+                // Employees only ever see their own figures. Records was
+                // loaded with everyone's items so ComputeConfirmationStatus()
+                // above has accurate totals, but it must not reach the view.
+                var employeeId = await GetCurrentEmployeeIdAsync();
+
+                MyRecord = employeeId != null
+                    ? Records.FirstOrDefault(x => x.EmployeeId == employeeId.Value)
+                    : null;
+
+                Records = new List<PayrollItem>();
+            }
+        }
+
+        // ============================================================
+        // EMPLOYEE: CONFIRM MY PAYSLIP
+        // ============================================================
+
+        public async Task<IActionResult> OnPostConfirmMyPayslipAsync(int recordId)
+        {
+            var employeeId = await GetCurrentEmployeeIdAsync();
+
+            if (employeeId == null)
+            {
+                return Forbid();
+            }
+
+            var record = await _context.PayrollItems.FirstOrDefaultAsync(x =>
+                x.Id == recordId && x.EmployeeId == employeeId.Value
+            );
+
+            if (record == null)
+            {
+                return NotFound();
+            }
+
+            var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
+                x.PayrollRunID == record.PayrollRunId
+            );
+
+            if (batch == null || batch.Status != "Calculated")
+            {
+                TempData["Toast"] = "This payslip can no longer be confirmed.";
+
+                return RedirectToPage();
+            }
+
+            record.EmployeeConfirmed = true;
+            record.EmployeeConfirmedAt = DateTime.Now;
+
+            await _context.SaveChangesAsync();
+
+            TempData["Toast"] = "Thanks — your payslip figures have been confirmed.";
+
+            return RedirectToPage();
         }
 
         // ============================================================
@@ -54,6 +168,11 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task<IActionResult> OnPostCalculateBatchAsync()
         {
+            if (!IsHrOrAdmin())
+            {
+                return Forbid();
+            }
+
             var period = DateTime.Now.ToString("yyyy-MM");
 
             // Prevent another active payroll run for the same period
@@ -179,6 +298,11 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task<IActionResult> OnPostValidateBatchAsync(int batchId)
         {
+            if (!IsHrOrAdmin())
+            {
+                return Forbid();
+            }
+
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == batchId
             );
@@ -209,6 +333,23 @@ namespace HrmsLogin.Pages.Payroll
                 return Page();
             }
 
+            // ------------------------------------------------------------
+            // EVERY EMPLOYEE MUST HAVE CONFIRMED THEIR OWN PAYSLIP FIRST
+            // ------------------------------------------------------------
+
+            var pendingConfirmations = Records.Count(x => !x.EmployeeConfirmed);
+
+            if (pendingConfirmations > 0)
+            {
+                ComputeConfirmationStatus();
+
+                TempData["Toast"] =
+                    $"Cannot validate: {pendingConfirmations} employee(s) have not yet "
+                    + "confirmed their payslip figures.";
+
+                return Page();
+            }
+
             batch.Status = "Validated";
 
             await _context.SaveChangesAsync();
@@ -224,6 +365,11 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task<IActionResult> OnPostApproveBatchAsync(int batchId)
         {
+            if (!IsHrOrAdmin())
+            {
+                return Forbid();
+            }
+
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == batchId
             );
@@ -251,6 +397,11 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task<IActionResult> OnPostGenerateBankFileAsync(int batchId)
         {
+            if (!IsHrOrAdmin())
+            {
+                return Forbid();
+            }
+
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == batchId
             );
@@ -289,6 +440,11 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task<IActionResult> OnGetDownloadBankFileAsync(int batchId)
         {
+            if (!IsHrOrAdmin())
+            {
+                return Forbid();
+            }
+
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == batchId
             );
@@ -329,6 +485,11 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task<IActionResult> OnPostMarkBankFileSentAsync(int batchId)
         {
+            if (!IsHrOrAdmin())
+            {
+                return Forbid();
+            }
+
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == batchId
             );
@@ -351,6 +512,11 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task<IActionResult> OnPostMarkPaidAsync(int batchId)
         {
+            if (!IsHrOrAdmin())
+            {
+                return Forbid();
+            }
+
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == batchId
             );
@@ -380,6 +546,11 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task<IActionResult> OnPostPrepareEditAsync(int recordId)
         {
+            if (!IsHrOrAdmin())
+            {
+                return Forbid();
+            }
+
             var record = await _context.PayrollItems.FirstOrDefaultAsync(x => x.Id == recordId);
 
             if (record == null)
@@ -431,6 +602,11 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task<IActionResult> OnPostUpdateRecordAsync()
         {
+            if (!IsHrOrAdmin())
+            {
+                return Forbid();
+            }
+
             if (EditForm == null)
             {
                 TempData["Toast"] = "No payroll record was selected.";
@@ -468,6 +644,11 @@ namespace HrmsLogin.Pages.Payroll
             // ========================================================
 
             record.Allowance = EditForm.Allowances;
+
+            // The figures changed, so the employee's earlier confirmation
+            // (if any) no longer reflects what they'll actually be paid.
+            record.EmployeeConfirmed = false;
+            record.EmployeeConfirmedAt = null;
 
             // ========================================================
             // RECALCULATE GROSS AUTOMATICALLY
