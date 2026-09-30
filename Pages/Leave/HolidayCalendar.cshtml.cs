@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 
-namespace HrmsLogin.Pages.HolidayCalendar;
+namespace HrmsLogin.Pages.Leave;
 
 public class HolidayCalendarModel : PageModel
 {

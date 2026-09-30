@@ -131,6 +131,13 @@ public sealed class ModuleModel(
             return RedirectToPage("/Leave/TeamLeave", new { roleDashboard, scope = "team" });
         }
 
+        if (moduleSlug.Equals("leave-approval", StringComparison.OrdinalIgnoreCase)
+            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN"))
+        {
+            return RedirectToPage("/Leave/LeaveApproval", new { roleDashboard, scope = "full" });
+        }
+
+//If no page rendered
         if (moduleSlug.Equals("team-employee-list", StringComparison.OrdinalIgnoreCase)
             && IsAllowed(roleCode, "MANAGER_SUPERVISOR"))
         {

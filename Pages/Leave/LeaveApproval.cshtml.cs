@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
-namespace HrmsLogin.Pages.Approval;
+namespace HrmsLogin.Pages.Leave;
 
 public class LeaveApprovalsModel : PageModel
 {
