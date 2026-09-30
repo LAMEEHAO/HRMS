@@ -136,6 +136,17 @@ public sealed class ModuleModel(
         }
 
         if (
+            moduleSlug.Equals("allowance-deduction-admin", StringComparison.OrdinalIgnoreCase)
+            && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER"
+        )
+        {
+            return RedirectToPage(
+                "/Payroll/AllowanceDeductionAdmin",
+                new { roleDashboard, activeModule = moduleSlug }
+            );
+        }
+
+        if (
             moduleSlug.Equals("holiday-calendar", StringComparison.OrdinalIgnoreCase)
             && roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER"
         )
@@ -178,9 +189,6 @@ public sealed class ModuleModel(
                 new { roleDashboard, activeModule = moduleSlug }
             );
         }
-
-
-
 
         Module = catalog.FindModule(roleCode, moduleSlug)!;
         if (Module is null)

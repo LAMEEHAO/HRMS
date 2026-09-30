@@ -190,7 +190,6 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     "calendar",
                     Item("My Leave", "my-leave", "Own"),
                     Item("Leave Approval", "leave-approval", "Full"),
-                    Item("Leave Balance", "leave-balance", "Full"),
                     Item("Leave Records", "leave-records", "Full"),
                     Item("Holiday Calendar", "holiday-calendar", "Full"),
                     Item("Leave Setup", "leave-setup", "Full")
@@ -207,7 +206,8 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Overtime Claims", "overtime-claims", "Full"),
                     Item("Allowance & Deductions", "allowance-deductions", "Full"),
                     Item("Payroll Records", "payroll-records", "Full"),
-                    Item("Payroll Audit Logs", "payroll-audit", "Full")
+                    Item("Payroll Audit Logs", "payroll-audit", "Full"),
+                    Item("Allowance & Deductions Setup", "allowance-deduction-admin", "Full")
                 ),
                 Group(
                     "Learning (LMS)",
@@ -291,7 +291,6 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     "calendar",
                     Item("My Leave", "my-leave", "Own"),
                     Item("Leave Approval", "leave-approval", "Full"),
-                    Item("Leave Balance", "leave-balance", "Full"),
                     Item("Leave Records", "leave-records", "Full")
                 ),
                 Group(
