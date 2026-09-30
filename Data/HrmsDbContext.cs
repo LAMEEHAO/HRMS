@@ -16,6 +16,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     public DbSet<EmployeeBankAccount> EmployeeBankAccounts => Set<EmployeeBankAccount>();
     public DbSet<EmployeeStatutoryProfile> EmployeeStatutoryProfiles => Set<EmployeeStatutoryProfile>();
     public DbSet<EmployeeDocument> EmployeeDocuments => Set<EmployeeDocument>();
+    public DbSet<EmployeeAssignmentHistory> EmployeeAssignmentHistories => Set<EmployeeAssignmentHistory>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
@@ -44,6 +45,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         builder.HasSequence<long>("seq_employee_bank_accounts", "dbo");
         builder.HasSequence<long>("seq_employee_statutory_profiles", "dbo");
         builder.HasSequence<long>("seq_employee_documents", "dbo");
+        builder.HasSequence<long>("seq_employee_assignment_history", "dbo");
         builder.HasSequence<long>("seq_roles", "dbo");
         builder.HasSequence<long>("seq_user_roles", "dbo");
         builder.HasSequence<long>("seq_password_reset_tokens", "dbo");
@@ -139,6 +141,34 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.HasOne(x => x.JobGrade).WithMany().HasForeignKey(x => x.JobGradeId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.EmploymentType).WithMany().HasForeignKey(x => x.EmploymentTypeId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.EmploymentStatus).WithMany().HasForeignKey(x => x.StatusId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<EmployeeAssignmentHistory>(entity =>
+        {
+            entity.ToTable("employee_assignment_history", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_employee_assignment_history])").ValueGeneratedOnAdd();
+            entity.Property(x => x.EmployeeId).HasColumnName("employee_id");
+            entity.Property(x => x.CompanyId).HasColumnName("company_id");
+            entity.Property(x => x.BranchId).HasColumnName("branch_id");
+            entity.Property(x => x.DepartmentId).HasColumnName("department_id");
+            entity.Property(x => x.PositionId).HasColumnName("position_id");
+            entity.Property(x => x.JobGradeId).HasColumnName("job_grade_id");
+            entity.Property(x => x.SuperiorId).HasColumnName("superior_id");
+            entity.Property(x => x.EffectiveFrom).HasColumnName("effective_from");
+            entity.Property(x => x.EffectiveTo).HasColumnName("effective_to");
+            entity.Property(x => x.ChangeReasonId).HasColumnName("change_reason_id");
+            entity.Property(x => x.ApprovedBy).HasColumnName("approved_by");
+            entity.Property(x => x.Remarks).HasColumnName("remarks").HasMaxLength(1000);
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(x => x.CreatedBy).HasColumnName("created_by");
+            entity.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+            entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
+            entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
+            entity.HasIndex(x => x.EmployeeId);
+            entity.HasIndex(x => x.CompanyId);
         });
 
         builder.Entity<EmployeePersonalProfile>(entity =>

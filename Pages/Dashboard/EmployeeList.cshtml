@@ -1,0 +1,240 @@
+@page "/Dashboard/{roleDashboard}/employee-directory/{scope?}"
+@model HrmsLogin.Pages.Dashboard.EmployeeListModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = Model.IsTeamScope ? "My Team" : "Employee List";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = Model.IsTeamScope ? "team-employee-list" : "employee-list";
+    var roleDashboard = Model.Definition.Slug;
+    var scope = Model.IsTeamScope ? "team" : "company";
+    var editorOpen = Model.SelectedMode is "add" or "edit" or "details";
+}
+
+<div class="dashboard-enter company-page setup-page employee-directory-page">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
+        <span>›</span><span>Employee Management</span><span>›</span><strong>@(Model.IsTeamScope ? "My Team" : "Employee List")</strong>
+    </nav>
+
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">@(Model.IsTeamScope ? "My Team" : "Employee Directory")</span>
+            <h1>@(Model.IsTeamScope ? "My direct reports" : "Employee list")</h1>
+            <p>@(Model.IsTeamScope
+                ? "View the employees who report directly to you in the current company workspace."
+                : "Find and maintain employee records for the current company workspace.")</p>
+        </div>
+        <div class="company-heading-actions">
+            <span class="access-badge">@Model.AccessLabel</span>
+            @if (Model.CanExport)
+            {
+                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-page-handler="Export"
+                   asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-Search="@Model.Search"
+                   asp-route-Status="@Model.Status" asp-route-BranchFilter="@Model.BranchFilter"
+                   asp-route-DepartmentFilter="@Model.DepartmentFilter" asp-route-PositionFilter="@Model.PositionFilter"
+                   asp-route-JobGradeFilter="@Model.JobGradeFilter" asp-route-EmploymentTypeFilter="@Model.EmploymentTypeFilter">Export CSV</a>
+            }
+            @if (Model.CanCreate)
+            {
+                <a class="dashboard-button company-primary-button" asp-page="/Dashboard/EmployeeList"
+                   asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-mode="add">+ Add employee</a>
+            }
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
+    {
+        <div class="company-alert success" role="status"><span>✓</span><p>@Model.SuccessMessage</p></div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div>
+    }
+
+    @if (Model.IsTeamScope)
+    {
+        <div class="company-support-note"><span>i</span><p><strong>Subordinates-only view</strong>Your reporting relationship is checked on the server. Changing the URL cannot reveal employees outside your team.</p></div>
+    }
+
+    <section class="company-metric-grid employee-metric-grid" aria-label="Employee summary">
+        <article><span class="company-metric-icon total">ALL</span><div><strong>@Model.TotalEmployees</strong><small>@(Model.IsTeamScope ? "Direct reports" : "Total employees")</small></div></article>
+        <article><span class="company-metric-icon active">✓</span><div><strong>@Model.ActiveEmployees</strong><small>Active</small></div></article>
+        <article><span class="company-metric-icon inactive">–</span><div><strong>@Model.InactiveEmployees</strong><small>Inactive</small></div></article>
+        <article><span class="company-metric-icon new-joiner">30</span><div><strong>@Model.NewJoiners</strong><small>Joined in last 30 days</small></div></article>
+    </section>
+
+    <div class="company-workspace @(editorOpen ? "editor-open" : string.Empty)">
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>@(Model.IsTeamScope ? "Team directory" : "Company directory")</span><h2>Employees</h2></div>
+                <small>@Model.FilteredCount @(Model.FilteredCount == 1 ? "result" : "results")</small>
+            </header>
+
+            <form method="get" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope"
+                  class="company-filter-bar employee-filter-bar">
+                <label class="company-search-field">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+                    <input asp-for="Search" placeholder="Search employee ID, name or work email" autocomplete="off" />
+                </label>
+                <select asp-for="BranchFilter"><option value="">All branches</option>@foreach (var item in Model.Branches){<option value="@item.Id">@item.SiteName</option>}</select>
+                <select asp-for="DepartmentFilter"><option value="">All departments</option>@foreach (var item in Model.Departments){<option value="@item.Id">@item.DepartmentName</option>}</select>
+                <select asp-for="PositionFilter"><option value="">All positions</option>@foreach (var item in Model.Positions){<option value="@item.Id">@item.PositionTitle</option>}</select>
+                <select asp-for="JobGradeFilter"><option value="">All job grades</option>@foreach (var item in Model.JobGrades){<option value="@item.Id">@item.GradeName</option>}</select>
+                <select asp-for="EmploymentTypeFilter"><option value="">All employment types</option>@foreach (var item in Model.EmploymentTypes){<option value="@item.Id">@item.ValueName</option>}</select>
+                <select asp-for="Status"><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
+                <div class="company-filter-actions">
+                    <button class="company-filter-button" type="submit">Filter</button>
+                    <a class="company-clear-filter" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope">Clear</a>
+                </div>
+            </form>
+
+            <div class="company-table-wrap">
+                <table class="company-table employee-table">
+                    <thead><tr><th>Employee</th><th>Organisation</th><th>Position</th><th>Join date</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+                    <tbody>
+                    @if (Model.Employees.Count == 0)
+                    {
+                        <tr><td colspan="6"><div class="company-empty"><span>◎</span><strong>No employees found</strong><small>Adjust the filters or search term and try again.</small></div></td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var employee in Model.Employees)
+                        {
+                            var initials = string.Concat(employee.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(value => char.ToUpperInvariant(value[0])));
+                            <tr>
+                                <td>
+                                    <div class="company-identity employee-identity">
+                                        <span class="company-logo @(string.IsNullOrWhiteSpace(employee.PhotoUrl) ? "initials" : string.Empty)">
+                                            @if (!string.IsNullOrWhiteSpace(employee.PhotoUrl)){<img src="@employee.PhotoUrl" alt="" />}else{@initials}
+                                        </span>
+                                        <div><strong>@employee.FullName</strong><small>@employee.EmployeeNo · @(employee.WorkEmail ?? "No login account")</small></div>
+                                    </div>
+                                </td>
+                                <td><strong class="company-cell-primary">@employee.DepartmentName</strong><small>@employee.BranchName</small></td>
+                                <td><strong class="company-cell-primary">@employee.PositionTitle</strong><small>@employee.JobGradeName (@employee.JobGradeCode)</small></td>
+                                <td><strong class="company-cell-primary">@Model.RuntimeParameters.FormatDate(employee.DateOfJoining)</strong><small>@employee.EmploymentTypeName</small></td>
+                                <td><span class="company-status @(employee.IsActive ? "active" : "inactive")"><i></i>@employee.EmploymentStatusName</span></td>
+                                <td>
+                                    <details class="company-row-menu">
+                                        <summary aria-label="Actions for @employee.FullName">•••</summary>
+                                        <div>
+                                            <a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-mode="details" asp-route-id="@employee.Id">View details</a>
+                                            @if (Model.CanEdit)
+                                            {
+                                                <a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-mode="edit" asp-route-id="@employee.Id">Edit employee</a>
+                                            }
+                                        </div>
+                                    </details>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (Model.TotalPages > 1)
+            {
+                <footer class="company-pagination">
+                    <span>Page @Model.PageNumber of @Model.TotalPages</span>
+                    <div>
+                        <a class="@(Model.PageNumber == 1 ? "disabled" : string.Empty)" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope"
+                           asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-BranchFilter="@Model.BranchFilter" asp-route-DepartmentFilter="@Model.DepartmentFilter"
+                           asp-route-PositionFilter="@Model.PositionFilter" asp-route-JobGradeFilter="@Model.JobGradeFilter" asp-route-EmploymentTypeFilter="@Model.EmploymentTypeFilter" asp-route-PageNumber="@(Model.PageNumber - 1)">‹</a>
+                        <a class="@(Model.PageNumber == Model.TotalPages ? "disabled" : string.Empty)" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope"
+                           asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-BranchFilter="@Model.BranchFilter" asp-route-DepartmentFilter="@Model.DepartmentFilter"
+                           asp-route-PositionFilter="@Model.PositionFilter" asp-route-JobGradeFilter="@Model.JobGradeFilter" asp-route-EmploymentTypeFilter="@Model.EmploymentTypeFilter" asp-route-PageNumber="@(Model.PageNumber + 1)">›</a>
+                    </div>
+                </footer>
+            }
+        </section>
+
+        @if (Model.SelectedMode is "add" or "edit")
+        {
+            var editing = Model.SelectedMode == "edit";
+            <aside class="content-card company-editor" aria-label="@(editing ? "Edit employee" : "Add employee")">
+                <header><div><span>@(editing ? Model.Input.EmployeeNo : "New employee")</span><h2>@(editing ? "Edit employee" : "Add employee")</h2></div><a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" aria-label="Close form">×</a></header>
+                <form method="post" asp-page="/Dashboard/EmployeeList" asp-page-handler="Save" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" class="company-form" data-employee-form>
+                    <div asp-validation-summary="All" class="company-validation-summary"></div>
+                    <input asp-for="Input.Id" type="hidden" /><input asp-for="Input.RowVersion" type="hidden" />
+                    <div class="company-form-grid">
+                        <label><span>Employee ID <b>*</b></span><input asp-for="Input.EmployeeNo" readonly="@editing" /><span asp-validation-for="Input.EmployeeNo" class="field-validation-message"></span></label>
+                        <label><span>Full Name <b>*</b></span><input asp-for="Input.FullName" /><span asp-validation-for="Input.FullName" class="field-validation-message"></span></label>
+                        <label class="span-two"><span>Preferred Name</span><input asp-for="Input.PreferredName" /><span asp-validation-for="Input.PreferredName" class="field-validation-message"></span></label>
+                        @if (editing)
+                        {
+                            <input asp-for="Input.BranchId" type="hidden" /><input asp-for="Input.DepartmentId" type="hidden" />
+                            <input asp-for="Input.PositionId" type="hidden" /><input asp-for="Input.JobGradeId" type="hidden" />
+                            <input asp-for="Input.SuperiorId" type="hidden" /><input asp-for="Input.DateOfJoining" type="hidden" />
+                            <div class="employee-readonly-note span-two"><strong>Assignment fields are read-only here</strong><span>Branch, department, position, grade, supervisor and hire date must be changed through Assignment / Transfer so employment history remains accurate.</span></div>
+                        }
+                        else
+                        {
+                            <label><span>Branch / Site <b>*</b></span><select asp-for="Input.BranchId" data-employee-branch><option value="0">Select branch</option>@foreach (var item in Model.Branches.Where(value => value.IsActive)){<option value="@item.Id">@item.SiteName</option>}</select><span asp-validation-for="Input.BranchId" class="field-validation-message"></span></label>
+                            <label><span>Department <b>*</b></span><select asp-for="Input.DepartmentId" data-employee-department><option value="0">Select department</option>@foreach (var item in Model.Departments.Where(value => value.IsActive)){<option value="@item.Id" data-branch-id="@item.BranchId">@item.DepartmentName</option>}</select><span asp-validation-for="Input.DepartmentId" class="field-validation-message"></span></label>
+                            <label><span>Position <b>*</b></span><select asp-for="Input.PositionId" data-employee-position><option value="0">Select position</option>@foreach (var item in Model.Positions.Where(value => value.IsActive)){<option value="@item.Id" data-department-id="@item.DepartmentId" data-grade-id="@item.JobGradeId">@item.PositionTitle</option>}</select><span asp-validation-for="Input.PositionId" class="field-validation-message"></span></label>
+                            <label><span>Job Grade <b>*</b></span><select asp-for="Input.JobGradeId" data-employee-grade><option value="0">Select job grade</option>@foreach (var item in Model.JobGrades.Where(value => value.IsActive)){<option value="@item.Id">@item.GradeName (@item.GradeCode)</option>}</select><span asp-validation-for="Input.JobGradeId" class="field-validation-message"></span></label>
+                            <label class="span-two"><span>Supervisor</span><select asp-for="Input.SuperiorId"><option value="">No supervisor</option>@foreach (var item in Model.SuperiorOptions){<option value="@item.Id">@item.FullName (@item.EmployeeNo)</option>}</select><span asp-validation-for="Input.SuperiorId" class="field-validation-message"></span></label>
+                            <label><span>Join Date <b>*</b></span><input asp-for="Input.DateOfJoining" type="date" /><span asp-validation-for="Input.DateOfJoining" class="field-validation-message"></span></label>
+                        }
+                        <label><span>Employment Type</span><select asp-for="Input.EmploymentTypeId"><option value="">Not assigned</option>@foreach (var item in Model.EmploymentTypes){<option value="@item.Id">@item.ValueName</option>}</select><span asp-validation-for="Input.EmploymentTypeId" class="field-validation-message"></span></label>
+                        <label><span>Employment Status</span><select asp-for="Input.StatusId"><option value="">Not assigned</option>@foreach (var item in Model.EmploymentStatuses){<option value="@item.Id">@item.ValueName</option>}</select><span asp-validation-for="Input.StatusId" class="field-validation-message"></span></label>
+                        <label><span>Confirmation Date</span><input asp-for="Input.ConfirmationDate" type="date" /><span asp-validation-for="Input.ConfirmationDate" class="field-validation-message"></span></label>
+                    </div>
+                    <label class="company-status-toggle"><input asp-for="Input.IsActive" type="checkbox" /><span><i></i></span><p><strong>Active employee</strong><small>Inactive employees remain available for historical reporting.</small></p></label>
+                    <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope">Cancel</a><button class="dashboard-button company-primary-button" type="submit">@(editing ? "Save changes" : "Add employee")</button></footer>
+                </form>
+            </aside>
+        }
+        else if (Model.SelectedMode == "details" && Model.SelectedEmployee is not null)
+        {
+            var employee = Model.SelectedEmployee;
+            var initials = string.Concat(employee.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(value => char.ToUpperInvariant(value[0])));
+            <aside class="content-card company-editor company-details" aria-label="Employee details">
+                <header><div><span>@employee.EmployeeNo</span><h2>Employee details</h2></div><a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" aria-label="Close details">×</a></header>
+                <div class="company-details-hero"><span class="company-detail-logo @(string.IsNullOrWhiteSpace(employee.PhotoUrl) ? "initials" : string.Empty)">@if (!string.IsNullOrWhiteSpace(employee.PhotoUrl)){<img src="@employee.PhotoUrl" alt="" />}else{@initials}</span><div><strong>@employee.FullName</strong><small>@(employee.WorkEmail ?? "No login account")</small></div><span class="company-status @(employee.IsActive ? "active" : "inactive")"><i></i>@employee.EmploymentStatusName</span></div>
+                <dl class="company-details-list">
+                    <div><dt>Branch / Site</dt><dd>@employee.BranchName</dd></div><div><dt>Department</dt><dd>@employee.DepartmentName</dd></div>
+                    <div><dt>Position</dt><dd>@employee.PositionTitle</dd></div><div><dt>Job Grade</dt><dd>@employee.JobGradeName (@employee.JobGradeCode)</dd></div>
+                    <div><dt>Employment Type</dt><dd>@employee.EmploymentTypeName</dd></div><div><dt>Join Date</dt><dd>@Model.RuntimeParameters.FormatDate(employee.DateOfJoining)</dd></div>
+                    <div><dt>Confirmation Date</dt><dd>@(employee.ConfirmationDate.HasValue ? Model.RuntimeParameters.FormatDate(employee.ConfirmationDate.Value) : "Not confirmed")</dd></div><div><dt>Preferred Name</dt><dd>@(employee.PreferredName ?? "Not provided")</dd></div>
+                </dl>
+                <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope">Close</a>@if (Model.CanEdit){<a class="dashboard-button company-primary-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-mode="edit" asp-route-id="@employee.Id">Edit employee</a>}</footer>
+            </aside>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (() => {
+            const form = document.querySelector('[data-employee-form]');
+            if (!form) return;
+            const branch = form.querySelector('[data-employee-branch]');
+            const department = form.querySelector('[data-employee-department]');
+            const position = form.querySelector('[data-employee-position]');
+            const grade = form.querySelector('[data-employee-grade]');
+            const filterOptions = () => {
+                [...(department?.options ?? [])].forEach(option => {
+                    if (!option.value) return;
+                    option.hidden = Boolean(option.dataset.branchId) && option.dataset.branchId !== branch?.value;
+                    option.disabled = option.hidden;
+                });
+                if (department?.selectedOptions[0]?.disabled) department.value = '0';
+                [...(position?.options ?? [])].forEach(option => {
+                    if (!option.value) return;
+                    option.hidden = option.dataset.departmentId !== department?.value;
+                    option.disabled = option.hidden;
+                });
+                if (position?.selectedOptions[0]?.disabled) position.value = '0';
+                const gradeId = position?.selectedOptions[0]?.dataset.gradeId;
+                if (gradeId && grade) grade.value = gradeId;
+            };
+            branch?.addEventListener('change', filterOptions);
+            department?.addEventListener('change', filterOptions);
+            position?.addEventListener('change', filterOptions);
+            filterOptions();
+        })();
+    </script>
+}

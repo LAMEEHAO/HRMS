@@ -108,6 +108,18 @@ public sealed class ModuleModel(
             return RedirectToPage("/Dashboard/CompanyAccessSetup", new { roleDashboard });
         }
 
+        if (moduleSlug.Equals("employee-list", StringComparison.OrdinalIgnoreCase)
+            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN", "HR_MANAGER"))
+        {
+            return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "company" });
+        }
+
+        if (moduleSlug.Equals("team-employee-list", StringComparison.OrdinalIgnoreCase)
+            && IsAllowed(roleCode, "MANAGER_SUPERVISOR"))
+        {
+            return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "team" });
+        }
+
         var myProfileSection = ResolveMyProfileSection(moduleSlug);
         if (myProfileSection is not null)
         {

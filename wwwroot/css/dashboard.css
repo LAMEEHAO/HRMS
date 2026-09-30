@@ -1812,6 +1812,41 @@ button, summary { -webkit-tap-highlight-color: transparent; }
 .setup-page .company-details-list dt { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
 .setup-page .company-details-list dd { font-size: 12px; }
 
+/* Employee directory ----------------------------------------------------- */
+.employee-directory-page .employee-metric-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.employee-directory-page .company-metric-icon.new-joiner { color: #a66b10; background: #fff3d8; }
+.employee-directory-page .employee-filter-bar {
+    grid-template-columns: minmax(260px, 1.45fr) repeat(3, minmax(135px, .72fr));
+}
+.employee-directory-page .employee-filter-bar .company-filter-actions { justify-self: end; }
+.employee-directory-page .employee-table { min-width: 920px; }
+.employee-directory-page .employee-identity { min-width: 255px; }
+.employee-readonly-note {
+    display: grid;
+    gap: 4px;
+    padding: 13px 14px;
+    color: #536077;
+    background: var(--dash-blue-soft);
+    border: 1px solid var(--dash-accent-border);
+    border-radius: 11px;
+}
+.employee-readonly-note strong { color: var(--dash-ink); font-size: 12px; }
+.employee-readonly-note span { font-size: 10px; line-height: 1.5; }
+.employee-directory-page input[readonly] { color: #616b79; background: #f3f5f8; cursor: not-allowed; }
+
+@media (max-width: 1180px) {
+    .employee-directory-page .employee-filter-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .employee-directory-page .employee-filter-bar .company-search-field { grid-column: 1 / -1; }
+    .employee-directory-page .employee-filter-bar .company-filter-actions { justify-self: start; }
+}
+
+@media (max-width: 760px) {
+    .employee-directory-page .employee-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .employee-directory-page .employee-filter-bar { grid-template-columns: 1fr; }
+    .employee-directory-page .employee-filter-bar .company-search-field { grid-column: 1; }
+    .employee-directory-page .company-heading-actions { width: 100%; justify-content: flex-start; }
+}
+
 /* IT Setup-specific alignment. */
 .it-setup-page .ms-tree-toolbar { padding: 15px 22px; background: #fafbfe; border-top: 1px solid var(--setup-divider); }
 .it-setup-page .ms-add-bar { padding: 0 22px 16px; background: #fafbfe; }
