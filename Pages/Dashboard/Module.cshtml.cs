@@ -120,6 +120,23 @@ public sealed class ModuleModel(
             return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "team" });
         }
 
+//Leave
+        if (moduleSlug.Equals("my-leave", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Leave/MyLeave", new { roleDashboard, scope = "own" });
+        }
+
+        if (moduleSlug.Equals("team-leave", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Leave/TeamLeave", new { roleDashboard, scope = "team" });
+        }
+
+        if (moduleSlug.Equals("team-employee-list", StringComparison.OrdinalIgnoreCase)
+            && IsAllowed(roleCode, "MANAGER_SUPERVISOR"))
+        {
+            return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "team" });
+        }        
+
         var myProfileSection = ResolveMyProfileSection(moduleSlug);
         if (myProfileSection is not null)
         {
