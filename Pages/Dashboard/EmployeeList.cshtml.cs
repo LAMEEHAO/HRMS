@@ -1,7 +1,5 @@
 using System.ComponentModel.DataAnnotations;
-using System.Globalization;
 using System.Security.Claims;
-using System.Text;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
@@ -221,7 +219,7 @@ public sealed class EmployeeListModel(
         return RedirectToDirectory(roleDashboard, scope);
     }
 
-    public async Task<IActionResult> OnGetExportAsync(
+    public async Task<IActionResult> OnGetExportPdfAsync(
         string roleDashboard,
         string? scope,
         CancellationToken cancellationToken)
@@ -230,22 +228,65 @@ public sealed class EmployeeListModel(
         if (accessResult is not null) return accessResult;
         if (!CanExport) return Forbid();
 
-        var query = ApplyFilters(ScopedEmployees());
-        var rows = await ProjectRows(query.OrderBy(value => value.EmployeeNo)).ToListAsync(cancellationToken);
-        var builder = new StringBuilder();
-        builder.AppendLine("Employee ID,Full Name,Preferred Name,Branch,Department,Position,Job Grade,Employment Type,Status,Join Date,Work Email");
-        foreach (var row in rows)
-        {
-            builder.AppendLine(string.Join(',', new[]
-            {
-                Csv(row.EmployeeNo), Csv(row.FullName), Csv(row.PreferredName), Csv(row.BranchName),
-                Csv(row.DepartmentName), Csv(row.PositionTitle), Csv(row.JobGradeName), Csv(row.EmploymentTypeName),
-                Csv(row.EmploymentStatusName), Csv(row.DateOfJoining.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), Csv(row.WorkEmail)
-            }));
-        }
+        RuntimeParameters = await systemParameters.GetRuntimeValuesAsync(cancellationToken);
+        var company = await db.Companies.AsNoTracking()
+            .Where(value => value.Id == _companyId && value.DeletedAt == null)
+            .Select(value => new { value.CompanyCode, value.CompanyName })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (company is null) return NotFound();
 
-        var filename = IsTeamScope ? "my-team-employees.csv" : "employees.csv";
-        return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(builder.ToString())).ToArray(), "text/csv", filename);
+        var query = ApplyFilters(ScopedEmployees());
+        var rows = await ProjectRows(query.OrderBy(value => value.FullName).ThenBy(value => value.EmployeeNo))
+            .ToListAsync(cancellationToken);
+        var generatedAt = DateTimeOffset.Now;
+        var scopeLabel = IsTeamScope ? "My direct reports" : "Company employee directory";
+        var filterLabel = BuildExportFilterLabel();
+
+        var pdfRows = rows.Select(employee => new EmployeeDirectoryPdfRow(
+            employee.EmployeeNo,
+            employee.FullName,
+            employee.WorkEmail ?? "No login account",
+            employee.DepartmentName,
+            employee.BranchName,
+            employee.PositionTitle,
+            $"{employee.JobGradeName} ({employee.JobGradeCode})",
+            employee.EmploymentTypeName,
+            RuntimeParameters.FormatDate(employee.DateOfJoining),
+            employee.EmploymentStatusName,
+            employee.IsActive)).ToList();
+        var pdf = EmployeeDirectoryPdfExporter.Build(new EmployeeDirectoryPdfRequest(
+            company.CompanyCode,
+            company.CompanyName,
+            RuntimeParameters.SystemName,
+            scopeLabel,
+            filterLabel,
+            RuntimeParameters.FormatDateTime(generatedAt),
+            pdfRows));
+
+        var filenamePrefix = IsTeamScope ? "my-team" : "employee-directory";
+        var companyCode = SanitizeFilename(company.CompanyCode);
+        var filename = $"{filenamePrefix}-{companyCode}-{generatedAt:yyyyMMdd}.pdf";
+        return File(pdf, "application/pdf", filename);
+    }
+
+    private string BuildExportFilterLabel()
+    {
+        var filters = new List<string>();
+        if (!string.IsNullOrWhiteSpace(Search)) filters.Add($"Search: {Search.Trim()}");
+        if (!string.Equals(Status, "all", StringComparison.OrdinalIgnoreCase)) filters.Add($"Status: {Status}");
+        if (BranchFilter.HasValue) filters.Add("Branch filter applied");
+        if (DepartmentFilter.HasValue) filters.Add("Department filter applied");
+        if (PositionFilter.HasValue) filters.Add("Position filter applied");
+        if (JobGradeFilter.HasValue) filters.Add("Job grade filter applied");
+        if (EmploymentTypeFilter.HasValue) filters.Add("Employment type filter applied");
+        return filters.Count == 0 ? "Filters: All employees" : $"Filters: {string.Join(" · ", filters)}";
+    }
+
+    private static string SanitizeFilename(string value)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var safe = new string(value.Where(character => !invalid.Contains(character)).ToArray()).Trim();
+        return string.IsNullOrWhiteSpace(safe) ? "company" : safe.ToLowerInvariant();
     }
 
     private async Task<IActionResult?> ValidateAccessAsync(string roleDashboard, string? scope, CancellationToken cancellationToken)
@@ -534,8 +575,6 @@ public sealed class EmployeeListModel(
     private static bool IsDuplicateEmployeeNumber(DbUpdateException exception) =>
         exception.InnerException?.Message.Contains("UQ_employees_employee_no", StringComparison.OrdinalIgnoreCase) == true
         || exception.InnerException?.Message.Contains("duplicate", StringComparison.OrdinalIgnoreCase) == true;
-    private static string Csv(string? value) => $"\"{(value ?? string.Empty).Replace("\"", "\"\"")}\"";
-
     public sealed class EmployeeDirectoryRow
     {
         public long Id { get; init; }

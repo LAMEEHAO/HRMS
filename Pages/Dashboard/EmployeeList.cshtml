@@ -28,11 +28,12 @@
             <span class="access-badge">@Model.AccessLabel</span>
             @if (Model.CanExport)
             {
-                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-page-handler="Export"
+                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-page-handler="ExportPdf"
                    asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-Search="@Model.Search"
                    asp-route-Status="@Model.Status" asp-route-BranchFilter="@Model.BranchFilter"
                    asp-route-DepartmentFilter="@Model.DepartmentFilter" asp-route-PositionFilter="@Model.PositionFilter"
-                   asp-route-JobGradeFilter="@Model.JobGradeFilter" asp-route-EmploymentTypeFilter="@Model.EmploymentTypeFilter">Export CSV</a>
+                   asp-route-JobGradeFilter="@Model.JobGradeFilter" asp-route-EmploymentTypeFilter="@Model.EmploymentTypeFilter"
+                   data-smooth-navigation="off" download>Export PDF</a>
             }
             @if (Model.CanCreate)
             {
