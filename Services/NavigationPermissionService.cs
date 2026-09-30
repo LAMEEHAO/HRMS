@@ -290,9 +290,9 @@ public sealed class NavigationPermissionService(
         if (!hasEmployeeProfile)
         {
             // A technical or administrative account can operate without a fake
-            // employee record. SELF pages have no valid target for such an account,
+            // employee record. SELF and TEAM pages have no valid target for such an account,
             // so keep them out of both the sidebar and direct module lookup.
-            modules.RemoveAll(module => module.DataScope == "SELF");
+            modules.RemoveAll(module => module.DataScope is "SELF" or "TEAM");
         }
         var systemModuleIds = modules.Where(module => module.WorkspaceScope == "SYSTEM").Select(module => module.Id).ToArray();
         var companyModuleIds = modules.Where(module => module.WorkspaceScope == "COMPANY").Select(module => module.Id).ToArray();

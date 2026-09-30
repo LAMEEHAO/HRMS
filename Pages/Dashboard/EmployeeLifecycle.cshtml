@@ -4,21 +4,27 @@
     Layout = "_DashboardLayout";
     ViewData["Title"] = Model.Title;
     ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = Model.SourceModule ?? (Model.Action switch { "history" => "assignment-history", "exit" or "reactivate" => "resignation-termination", _ => "assignment-transfer" });
     var role = Model.Definition.Slug;
 }
-<div class="company-page setup-page employee-directory-page">
+<div class="company-page setup-page employee-directory-page lifecycle-page">
     <nav class="breadcrumb"><a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role">Employee directory</a><span>›</span><strong>@Model.Title</strong></nav>
     <header class="page-heading company-page-heading"><div><span class="page-kicker">Employment management</span><h1>@Model.Title</h1><p>Maintain employment records and their effective history for the current company.</p></div><span class="access-badge">@(Model.CanEdit ? "View / Manage" : "Read only")</span></header>
-    <section class="content-card">
+    <section class="content-card lifecycle-selector">
+        <header class="company-card-header"><div><span>Current company</span><h2>Select an employee</h2></div></header>
         <form method="get" class="company-filter-bar"><input asp-for="SourceModule" type="hidden"/><label class="company-search-field"><select name="id" aria-label="Employee"><option value="">Select employee</option>@foreach(var e in Model.Employees){<option value="@e.Id" selected="@(e.Id == Model.Employee?.Id)">@e.EmployeeNo · @e.FullName</option>}</select></label><button class="company-filter-button">Open employee</button></form>
     </section>
+    @if(Model.Employee == null)
+    {
+        <section class="content-card workflow-empty"><h2>@(Model.Employees.Count == 0 ? "No employees available" : "Start with an employee")</h2><p>@(Model.Employees.Count == 0 ? "There are no employee records available within your current access." : "Choose an employee above to view their history and available employment actions.")</p></section>
+    }
     @if(Model.Employee is {} employee)
     {
         <section class="content-card" style="margin-top:var(--space-6,24px)">
             <header class="company-card-header"><div><span>@employee.EmployeeNo</span><h2>@employee.FullName</h2></div><span class="company-status @(employee.IsActive ? "active" : "inactive")">@employee.EmploymentStatus?.ValueName</span></header>
             @if(Model.Action != "history" && Model.CanEdit)
             {
-                <form method="post" class="company-form">
+                <form method="post" class="company-form" data-smooth-submit>
                     <div asp-validation-summary="All" class="company-validation-summary"></div>
                     <input asp-for="Input.EmployeeId" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/>
                     <input asp-for="SourceModule" type="hidden"/>

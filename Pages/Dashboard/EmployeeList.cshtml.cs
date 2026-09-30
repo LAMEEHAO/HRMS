@@ -14,7 +14,6 @@ namespace HrmsLogin.Pages.Dashboard;
 public sealed class EmployeeListModel(
     HrmsDbContext db,
     IRoleDashboardCatalog catalog,
-    IRoleDashboardResolver dashboardResolver,
     INavigationPermissionService navigation,
     ISystemParameterService systemParameters,
     IHrmsAuditWriter audit,
@@ -288,7 +287,9 @@ public sealed class EmployeeListModel(
         Definition = (await navigation.GetDefinitionAsync(User, cancellationToken)) ?? catalog.FindByRoleCode(roleCode)!;
         if (Definition is null) return Forbid();
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
-            return LocalRedirect(dashboardResolver.Resolve(roleCode));
+            return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard = Definition.Slug, scope,
+                mode = Request.Query["mode"].ToString(), id = Request.Query["id"].ToString(), Search, Status,
+                BranchFilter, DepartmentFilter, PositionFilter, JobGradeFilter, EmploymentTypeFilter, ConfirmationDue, PageNumber });
 
         IsTeamScope = string.Equals(scope, "team", StringComparison.OrdinalIgnoreCase);
         var moduleSlug = IsTeamScope ? "team-employee-list" : "employee-list";

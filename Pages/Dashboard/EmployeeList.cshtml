@@ -85,7 +85,7 @@
                 <select asp-for="JobGradeFilter"><option value="">All job grades</option>@foreach (var item in Model.JobGrades){<option value="@item.Id">@item.GradeName</option>}</select>
                 <select asp-for="EmploymentTypeFilter"><option value="">All employment types</option>@foreach (var item in Model.EmploymentTypes){<option value="@item.Id">@item.ValueName</option>}</select>
                 <select asp-for="Status"><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
-                <label><input asp-for="ConfirmationDue" type="checkbox" /> Confirmation due</label>
+                <label class="employee-confirmation-filter"><input asp-for="ConfirmationDue" type="checkbox" /> <span>Confirmation due</span></label>
                 <div class="company-filter-actions">
                     <button class="company-filter-button" type="submit">Filter</button>
                     <a class="company-clear-filter" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope">Clear</a>
@@ -160,7 +160,7 @@
             var editing = Model.SelectedMode == "edit";
             <aside class="content-card company-editor" aria-label="@(editing ? "Edit employee" : "Add employee")">
                 <header><div><span>@(editing ? Model.Input.EmployeeNo : "New employee")</span><h2>@(editing ? "Edit employee" : "Add employee")</h2></div><a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" aria-label="Close form">×</a></header>
-                <form method="post" asp-page="/Dashboard/EmployeeList" asp-page-handler="Save" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" class="company-form" data-employee-form>
+                <form method="post" asp-page="/Dashboard/EmployeeList" asp-page-handler="Save" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" class="company-form" data-employee-form data-smooth-submit>
                     <div asp-validation-summary="All" class="company-validation-summary"></div>
                     <input asp-for="Input.Id" type="hidden" /><input asp-for="Input.RowVersion" type="hidden" />
                     <div class="company-form-grid">

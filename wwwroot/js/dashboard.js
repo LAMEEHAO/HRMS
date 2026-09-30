@@ -314,14 +314,21 @@
         });
     };
 
-    const syncSidebarSelection = (url) => {
+    const syncSidebarSelection = (url, nextDocument) => {
         const targetPath = url.pathname.replace(/\/$/, "").toLocaleLowerCase();
+        const moduleSlug = nextDocument?.querySelector('.dashboard-page-content')?.dataset.currentModule;
+        const companySwitch = shell.querySelector('a.company-context-chip');
+        if (companySwitch) {
+            const switchUrl = new URL(companySwitch.href, window.location.origin);
+            switchUrl.searchParams.set('returnUrl', url.pathname + url.search);
+            companySwitch.href = switchUrl.href;
+        }
         let activeLink = null;
         shell.querySelectorAll(".sidebar-navigation a[href]").forEach((link) => {
             const linkPath = new URL(link.href, window.location.origin).pathname
                 .replace(/\/$/, "")
                 .toLocaleLowerCase();
-            const active = linkPath === targetPath;
+            const active = moduleSlug ? linkPath.endsWith('/module/' + moduleSlug.toLocaleLowerCase()) : linkPath === targetPath;
             link.classList.toggle("active", active);
             if (active) {
                 link.setAttribute("aria-current", "page");
@@ -425,7 +432,7 @@
                 }
             });
             if (sequence !== navigationSequence || controller.signal.aborted) return;
-            if (!response.ok) throw new Error(`Navigation failed with ${response.status}`);
+            if (!response.ok && response.status !== 403) throw new Error(`Navigation failed with ${response.status}`);
 
             const responseUrl = new URL(response.url, window.location.origin);
             if (!isDashboardUrl(responseUrl)) {
@@ -463,7 +470,7 @@
                         responseUrl.href);
                 }
 
-                syncSidebarSelection(responseUrl);
+                syncSidebarSelection(responseUrl, nextDocument);
                 const returnUrl = shell.querySelector("[data-theme-form] input[name='returnUrl']");
                 if (returnUrl) returnUrl.value = responseUrl.pathname + responseUrl.search;
                 return true;
@@ -546,7 +553,7 @@
                     "X-Requested-With": "HRMS-Smooth-Navigation"
                 }
             });
-            if (!response.ok) throw new Error(`Save failed with ${response.status}`);
+            if (!response.ok && response.status !== 403) throw new Error(`Save failed with ${response.status}`);
 
             const responseUrl = new URL(response.url, window.location.origin);
             if (!isDashboardUrl(responseUrl)) {
@@ -582,7 +589,7 @@
                         responseUrl.href);
                 }
 
-                syncSidebarSelection(responseUrl);
+                syncSidebarSelection(responseUrl, nextDocument);
                 const returnUrl = shell.querySelector("[data-theme-form] input[name='returnUrl']");
                 if (returnUrl) returnUrl.value = responseUrl.pathname + responseUrl.search;
             };

@@ -18,7 +18,7 @@
 @if(Model.Mode!=null){
 <section class="content-card recruitment-editor">
 <header class="company-card-header"><div><span>@(Model.Mode=="convert"?"Accepted offer":Model.Title)</span><h2>@(Model.Mode=="convert"?"Convert to employee":Model.Mode=="add"?"New record":Model.Editable?"Edit record":"Record details")</h2></div><a class="dashboard-button company-cancel-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role">Close</a></header>
-<form method="post" class="company-form">
+<form method="post" class="company-form" data-smooth-submit>
 <input asp-for="Input.Id" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/>
 <div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
 <fieldset disabled="@(!Model.Editable)" class="recruitment-fields">

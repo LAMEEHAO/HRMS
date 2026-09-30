@@ -9,8 +9,7 @@ namespace HrmsLogin.Pages.Dashboard;
 [Authorize]
 public sealed class ModuleModel(
     IRoleDashboardCatalog catalog,
-    INavigationPermissionService navigation,
-    IRoleDashboardResolver dashboardResolver) : PageModel
+    INavigationPermissionService navigation) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public DashboardModuleMatch Module { get; private set; } = null!;
@@ -27,7 +26,7 @@ public sealed class ModuleModel(
 
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
         {
-            return LocalRedirect(dashboardResolver.Resolve(roleCode));
+            return RedirectToPage("/Dashboard/Module", new { roleDashboard = Definition.Slug, moduleSlug });
         }
 
         if (navigation.IsDatabaseDriven)

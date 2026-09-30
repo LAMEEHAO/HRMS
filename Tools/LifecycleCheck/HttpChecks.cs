@@ -36,6 +36,26 @@ static class HttpChecks
             using var handler=new HttpClientHandler{AllowAutoRedirect=false,CookieContainer=new CookieContainer()};
             handler.CookieContainer.Add(endpoint,new Cookie("HRMS.Auth",new TicketDataFormat(protector).Protect(ticket),"/"));
             using var client=new HttpClient(handler){BaseAddress=endpoint};
+            using(var menu=await client.GetAsync($"/Dashboard/{slug}/module/employee-list"))
+            {
+                if(menu.StatusCode!=HttpStatusCode.Redirect||menu.Headers.Location?.OriginalString!=$"/Dashboard/{slug}/employee-directory/company")throw new Exception("Employee List menu lost its destination.");
+                Console.WriteLine("PASS Employee List sidebar resolves to company directory");
+            }
+            using(var stale=await client.GetAsync("/Dashboard/old-role/module/employee-list"))
+            {
+                if(stale.Headers.Location?.OriginalString!=$"/Dashboard/{slug}/module/employee-list")throw new Exception("Old role URL lost requested module.");
+                Console.WriteLine("PASS old role URL preserves requested module");
+            }
+            if(user.User.EmployeeId==null)
+            {
+                if(await navigation.GetModuleAccessAsync(ticket.Principal,"team-employee-list")!=null)throw new Exception("Unlinked account received team scope.");
+                using var team=await client.GetAsync($"/Dashboard/{slug}/employee-directory/team");
+                var deniedLocation=team.Headers.Location;
+                if(deniedLocation==null||!deniedLocation.OriginalString.Contains("/Dashboard/access-denied"))throw new Exception("Denied team request did not reach access explanation.");
+                using var explanation=await client.GetAsync(deniedLocation);
+                if(explanation.StatusCode!=HttpStatusCode.Forbidden||!(await explanation.Content.ReadAsStringAsync()).Contains("This page is unavailable"))throw new Exception("Access explanation missing.");
+                Console.WriteLine("PASS unlinked account team request shows access explanation, never dashboard redirect");
+            }
             var paths=new[]{"/Dashboard/super-admin","/Dashboard/super-admin/employee-directory/company","/Dashboard/super-admin/employee-directory/company?ConfirmationDue=true","/Dashboard/super-admin/employee-directory/company?mode=add","/Dashboard/super-admin/employee-lifecycle/assignment","/Dashboard/super-admin/employee-lifecycle/exit","/Dashboard/super-admin/employee-lifecycle/history"}
                 .Concat(RecruitmentPaths());
             foreach(var route in paths)

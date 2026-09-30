@@ -51,6 +51,28 @@ Sign out and sign back in after upgrading so stale employee claims are refreshed
 
 ## Manual acceptance checklist
 
+### Menu pages affected by this update
+
+| Area | Menu pages | Purpose |
+| --- | --- | --- |
+| Employee Directory | Employee List | Company employee search, add/edit/details, confirmation due, PDF export and lifecycle actions |
+| Employment Management | Assignment / Transfer; Promotion; Department / Position Change | Shared Change Assignment workflow; moving position determines department/grade |
+| Employment Management | Assignment History | Effective-dated assignment records |
+| Employee Exit | Resignation / Termination; Exit Details | Notice, exit, reactivation and read-only exit records |
+| My Team | Employee List; Assignment History | Reporting downline restricted to a linked employee |
+| Recruitment | Job Vacancies; Candidates / Applicants; Interviews; Job Offers; Recruitment Records / Onboarding | Hiring through accepted-offer conversion and onboarding |
+| HR Setup | Branch / Site; Department; Position; Job Grade | Prevent changes that invalidate occupied employee assignments |
+
+Promotion and Department / Position Change deliberately share the assignment editor. They do not create separate employee records. Other sidebar modules such as Clearance and the standalone Employee Profile section pages are not newly completed workflows in this change.
+
+### Navigation and appearance fixes
+
+Accounts without an employee link no longer receive SELF or TEAM menu links. Direct requests to unavailable pages show an access explanation with HTTP 403 instead of redirecting through Login back to Dashboard. Company Employee List remains available according to saved company permissions. Old role URLs retain the requested module when redirected to the current role.
+
+Directory filters use a compact confirmation checkbox with aligned actions. Lifecycle selectors use the standard cards, spacing and an initial empty state. Recruitment and onboarding reuse the setup typography, padded cards, responsive controls and smooth form submission. Sidebar selection and the company-switch return destination follow the displayed page.
+
+Restart the running app after updating: adding the access page and changing cookie routing cannot be applied by .NET Hot Reload alone. Then refresh the browser to load the new JavaScript and styles.
+
 Use an HR/admin account with the needed saved company/module permissions. Do not test exits or reassignments on real staff; use approved test data or a database copy.
 
 1. **Company isolation:** sign in, select each assigned company, open Employee List and all five recruitment stages. Search and totals must belong only to that company. Paste an employee ID from the other company into a details URL: access must be rejected.

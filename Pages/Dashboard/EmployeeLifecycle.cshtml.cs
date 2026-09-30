@@ -72,7 +72,7 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
     public async Task<IActionResult> OnGetAsync(string roleDashboard, long? id, CancellationToken ct)
     {
         if (!await AccessAsync(ct)) return Forbid();
-        if (Definition.Slug != roleDashboard) return RedirectToPage(new { roleDashboard = Definition.Slug, Action, id });
+        if (Definition.Slug != roleDashboard) return RedirectToPage(new { roleDashboard = Definition.Slug, Action, SourceModule, id });
         await LoadAsync(id, ct);
         if (id.HasValue && Employee == null) return NotFound();
         if (Employee != null) Input = new LifecycleInput { EmployeeId = Employee.Id, RowVersion = Convert.ToBase64String(Employee.RowVersion),
