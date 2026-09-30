@@ -107,6 +107,8 @@ run_sql_file Database/013_CompanyScopedSystemSetup.sql
 run_sql_file Database/015_GlobalWorkspace.sql
 run_sql_file Database/017_WorkspaceScopeBoundaries.sql
 run_sql_file Database/019_SystemParameterInheritance.sql
+run_sql_file Database/021_SystemAdministrationAndCompanyContext.sql
+run_sql_file Database/023_CustomRolesAndSeedCleanup.sql
 run_sql_file Database/004_VerifyDatabase.sql
 run_sql_file Database/007_VerifyItSetup.sql
 run_sql_file Database/010_VerifySystemSetup.sql
@@ -115,6 +117,8 @@ run_sql_file Database/014_VerifyCompanyScopedSystemSetup.sql
 run_sql_file Database/016_VerifyGlobalWorkspace.sql
 run_sql_file Database/018_VerifyWorkspaceScopeBoundaries.sql
 run_sql_file Database/020_VerifySystemParameterInheritance.sql
+run_sql_file Database/022_VerifySystemAdministrationAndCompanyContext.sql
+run_sql_file Database/024_VerifyCustomRolesAndSeedCleanup.sql
 
 port="${MSSQL_PORT:-1434}"
 echo

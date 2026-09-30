@@ -50,7 +50,8 @@ var setupScripts = new[]
     "Database/011_CompanyContext.sql",
     "Database/013_CompanyScopedSystemSetup.sql",
     "Database/019_SystemParameterInheritance.sql",
-    "Database/021_SystemAdministrationAndCompanyContext.sql"
+    "Database/021_SystemAdministrationAndCompanyContext.sql",
+    "Database/023_CustomRolesAndSeedCleanup.sql"
 };
 
 var verificationScripts = new[]
@@ -60,7 +61,8 @@ var verificationScripts = new[]
     "Database/012_VerifyCompanyContext.sql",
     "Database/014_VerifyCompanyScopedSystemSetup.sql",
     "Database/020_VerifySystemParameterInheritance.sql",
-    "Database/022_VerifySystemAdministrationAndCompanyContext.sql"
+    "Database/022_VerifySystemAdministrationAndCompanyContext.sql",
+    "Database/024_VerifyCustomRolesAndSeedCleanup.sql"
 };
 
 var scripts = verifyOnly ? verificationScripts : setupScripts.Concat(verificationScripts);

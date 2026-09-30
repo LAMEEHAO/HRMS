@@ -54,9 +54,9 @@ public interface INavigationPermissionService
 
     /// <summary>
     /// The dashboard definition for the signed-in user. Role metadata (name, slug,
-    /// scope label, welcome copy) always comes from the hard-coded catalog; only the
-    /// navigation groups are replaced when the database-driven flag is on.
-    /// Returns null for a role that has no catalog entry, matching current behaviour.
+    /// scope label and welcome copy) comes from the built-in catalog for standard
+    /// roles and a safe generic definition for custom user groups. Navigation groups
+    /// are replaced from the database when the database-driven flag is on.
     /// </summary>
     Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default);
 
@@ -85,9 +85,13 @@ public sealed class NavigationPermissionService(
     {
         var roleCode = user.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
         var fallback = catalog.FindByRoleCode(roleCode);
+        var claimedRoleName = user.FindFirstValue("role_name");
+        if (fallback is not null && !string.IsNullOrWhiteSpace(claimedRoleName)
+            && !catalog.All.Any(definition => definition.RoleCode.Equals(roleCode, StringComparison.OrdinalIgnoreCase)))
+        {
+            fallback = fallback with { RoleName = claimedRoleName.Trim() };
+        }
 
-        // Role metadata only exists in the catalog, so a role the catalog does not
-        // know still cannot render a workspace. That is today's behaviour too.
         if (!_options.DatabaseDriven || fallback is null) return fallback;
 
         var snapshot = await GetSnapshotAsync(user, roleCode, cancellationToken);
@@ -164,20 +168,24 @@ public sealed class NavigationPermissionService(
             // View into Create/Edit/Delete access on business pages.
             List<long> roleIds = await ResolveRoleIdsAsync(user, roleCode, cancellationToken);
             if (!bypass && roleIds.Count == 0) return null;
+            var hasEmployeeProfile = long.TryParse(
+                user.FindFirstValue("employee_id"), NumberStyles.Integer, CultureInfo.InvariantCulture, out _);
 
             // The version stamp means an Access Right Setup save invalidates every
             // cached menu at once, so changes are visible on the next page load.
             var workspaceKey = $"company:{companyId}";
+            var profileKey = hasEmployeeProfile ? "employee" : "account";
             var cacheKey = bypass
-                ? $"navigation:v{cacheSignal.Version}:{workspaceKey}:bypass:" + string.Join(',', roleIds)
-                : $"navigation:v{cacheSignal.Version}:{workspaceKey}:roles:" + string.Join(',', roleIds);
+                ? $"navigation:v{cacheSignal.Version}:{workspaceKey}:{profileKey}:bypass:" + string.Join(',', roleIds)
+                : $"navigation:v{cacheSignal.Version}:{workspaceKey}:{profileKey}:roles:" + string.Join(',', roleIds);
 
             if (_options.CacheSeconds > 0 && cache.TryGetValue(cacheKey, out NavigationSnapshot? cached) && cached is not null)
             {
                 return cached;
             }
 
-            var snapshot = await BuildSnapshotAsync(roleIds, bypass, companyId.Value, cancellationToken);
+            var snapshot = await BuildSnapshotAsync(
+                roleIds, bypass, companyId.Value, hasEmployeeProfile, cancellationToken);
 
             if (_options.CacheSeconds > 0)
             {
@@ -251,6 +259,7 @@ public sealed class NavigationPermissionService(
         string? IconKey,
         int SortOrder,
         string WorkspaceScope,
+        string DataScope,
         bool SupportsCreate,
         bool SupportsEdit,
         bool SupportsDelete,
@@ -267,6 +276,7 @@ public sealed class NavigationPermissionService(
         List<long> roleIds,
         bool bypass,
         long companyId,
+        bool hasEmployeeProfile,
         CancellationToken cancellationToken)
     {
         var modules = await db.Modules
@@ -274,9 +284,16 @@ public sealed class NavigationPermissionService(
             .Where(x => x.IsActive && x.DeletedAt == null)
             .Select(x => new ModuleRow(
                 x.Id, x.ModuleCode, x.ModuleName, x.ParentModuleId, x.ModuleType, x.RouteSlug, x.IconKey, x.SortOrder,
-                x.WorkspaceScope,
+                x.WorkspaceScope, x.DataScope,
                 x.SupportsCreate, x.SupportsEdit, x.SupportsDelete, x.SupportsApprove, x.SupportsExport, x.IsSensitive))
             .ToListAsync(cancellationToken);
+        if (!hasEmployeeProfile)
+        {
+            // A technical or administrative account can operate without a fake
+            // employee record. SELF pages have no valid target for such an account,
+            // so keep them out of both the sidebar and direct module lookup.
+            modules.RemoveAll(module => module.DataScope == "SELF");
+        }
         var systemModuleIds = modules.Where(module => module.WorkspaceScope == "SYSTEM").Select(module => module.Id).ToArray();
         var companyModuleIds = modules.Where(module => module.WorkspaceScope == "COMPANY").Select(module => module.Id).ToArray();
 
