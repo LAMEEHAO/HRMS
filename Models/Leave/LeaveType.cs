@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace HQHRMS.Models;
+namespace HrmsLogin.Models;
 
 public class LeaveType
 {

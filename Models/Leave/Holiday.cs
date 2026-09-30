@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
-namespace HQHRMS.Models;
+namespace HrmsLogin.Models;
 
 [Table("PublicHolidays")]
 public class PublicHoliday
@@ -9,7 +9,7 @@ public class PublicHoliday
     [Key]
     public Guid Id { get; set; } = Guid.NewGuid();
 
-    public Guid CompanyId { get; set; }
+    public long CompanyId { get; set; }
 
     [Required, MaxLength(150)]
     public string Name { get; set; } = string.Empty;

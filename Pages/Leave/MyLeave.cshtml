@@ -1,8 +1,10 @@
 @page
-@model HQHRMS.Pages.Leave.LeaveModel
+@model HrmsLogin.Pages.Leave.MyLeave.LeaveModel
+
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = "My Leave";
+    ViewData["CurrentModule"] = "my-leave";
 }
 
 <style>
@@ -51,44 +53,56 @@
 
 <!--SUMMARY CARDS OF REMAINDER LEAVES-->
 <div class="summary-grid">
-    @foreach (var leave in Model.LeaveSummaries)
+    @if (Model.LeaveSummaries != null && Model.LeaveSummaries.Any())
     {
-        var percentage = leave.Entitlement == 0
-            ? 0
-            : (leave.Remaining / leave.Entitlement) * 100;
+        @foreach (var leave in Model.LeaveSummaries)
+        {
+            <!-- Safely handle divide-by-zero for zero total entitlement -->
+            var percentage = leave.Entitlement > 0
+                ? (leave.Remaining / leave.Entitlement) * 100
+                : 0m;
 
-        <!--Template for individual leave cards (Annual, Medical, Emergency & Unpaid)-->
-        <div class="leave-card">
-            <!--icon-->
-            <div class="card-icon @leave.CssClass">
-                <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="3" y="4" width="18" height="18" rx="2"></rect>
-                    <line x1="16" y1="2" x2="16" y2="6"></line>
-                    <line x1="8" y1="2" x2="8" y2="6"></line>
-                    <line x1="3" y1="10" x2="21" y2="10"></line>
-                </svg>
-            </div>
-            <!--data-->
-            <div class="card-value">
-                @leave.Remaining
-                <span>/ @leave.Entitlement d</span>
-            </div>
-            <!--title-->
-            <div class="card-title">
-                @leave.LeaveType remaining
-            </div>
-            <!--progress bar-->
-            <div class="progress-container">
-                <div class="progress-bar">
-                    <div class="progress-fill @leave.ProgressCss" style="width: @leave.Percentage%;">
-                    </div>
+            <!-- Clamp percentage between 0 and 100 -->
+            percentage = Math.Min(100m, Math.Max(0m, percentage));
+
+            <!--Template for individual leave cards-->
+            <div class="leave-card">
+                <!--icon-->
+                <div class="card-icon @leave.CssClass">
+                    <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+                        <line x1="16" y1="2" x2="16" y2="6"></line>
+                        <line x1="8" y1="2" x2="8" y2="6"></line>
+                        <line x1="3" y1="10" x2="21" y2="10"></line>
+                    </svg>
                 </div>
-                <div class="progress-text"> @leave.Percentage.ToString("0.#")% </div>
+                <!--data-->
+                <div class="card-value">
+                    @leave.Remaining
+                    <span>/ @leave.Entitlement d</span>
+                </div>
+                <!--title-->
+                <div class="card-title">
+                    @leave.LeaveType remaining
+                </div>
+                <!--progress bar-->
+                <div class="progress-container">
+                    <div class="progress-bar">
+                        <div class="progress-fill @leave.ProgressCss" style="width: @percentage.ToString("0.#")%;">
+                        </div>
+                    </div>
+                    <div class="progress-text"> @percentage.ToString("0.#")% </div>
+                </div>
             </div>
+        }
+    }
+    else
+    {
+        <div class="no-summary-message">
+            <p>No leave balances available for the current year.</p>
         </div>
     }
 </div>
-
 <!-- =========================
     LEAVE HISTORY
     ========================= -->
@@ -453,6 +467,6 @@
                             openLeavePopup();
                     </text>
             }
-            });
+                });
     </script>
 }
