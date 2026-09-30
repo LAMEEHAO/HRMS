@@ -51,7 +51,10 @@ var setupScripts = new[]
     "Database/013_CompanyScopedSystemSetup.sql",
     "Database/019_SystemParameterInheritance.sql",
     "Database/021_SystemAdministrationAndCompanyContext.sql",
-    "Database/023_CustomRolesAndSeedCleanup.sql"
+    "Database/023_CustomRolesAndSeedCleanup.sql",
+    "Database/025_EmployeeLifecycle.sql",
+    "Database/027_RecruitmentConversion.sql",
+    "Database/029_CompleteDemoCleanup.sql"
 };
 
 var verificationScripts = new[]
@@ -62,10 +65,17 @@ var verificationScripts = new[]
     "Database/014_VerifyCompanyScopedSystemSetup.sql",
     "Database/020_VerifySystemParameterInheritance.sql",
     "Database/022_VerifySystemAdministrationAndCompanyContext.sql",
-    "Database/024_VerifyCustomRolesAndSeedCleanup.sql"
+    "Database/024_VerifyCustomRolesAndSeedCleanup.sql",
+    "Database/026_VerifyEmployeeLifecycle.sql",
+    "Database/028_VerifyRecruitmentConversion.sql",
+    "Database/030_VerifyDemoCleanup.sql"
 };
 
-var scripts = verifyOnly ? verificationScripts : setupScripts.Concat(verificationScripts);
+var selectedScript = ReadArgument(args, "--script");
+if (selectedScript != null && (!selectedScript.StartsWith("Database/", StringComparison.Ordinal) || selectedScript.Contains("..") || !selectedScript.EndsWith(".sql")))
+    throw new ArgumentException("--script must name a SQL file inside Database/.");
+IEnumerable<string> scripts = selectedScript != null ? new[] { selectedScript } : verifyOnly ? verificationScripts : setupScripts.Concat(verificationScripts);
+connection.InfoMessage += (_, message) => Console.WriteLine(message.Message);
 foreach (var relativePath in scripts)
 {
     var fullPath = Path.Combine(projectDirectory, relativePath);
@@ -84,7 +94,14 @@ foreach (var relativePath in scripts)
         foreach (var batch in batches.Where(batch => !string.IsNullOrWhiteSpace(batch)))
         {
             await using var command = new SqlCommand(batch, connection) { CommandTimeout = 180 };
-            await command.ExecuteNonQueryAsync();
+            await using var reader = await command.ExecuteReaderAsync();
+            do
+            {
+                if (reader.FieldCount == 0) continue;
+                Console.WriteLine(string.Join(" | ", Enumerable.Range(0, reader.FieldCount).Select(reader.GetName)));
+                while (await reader.ReadAsync())
+                    Console.WriteLine(string.Join(" | ", Enumerable.Range(0, reader.FieldCount).Select(i => reader.IsDBNull(i) ? "—" : Convert.ToString(reader.GetValue(i)))));
+            } while (await reader.NextResultAsync());
         }
     }
     catch (SqlException exception)

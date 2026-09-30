@@ -2277,3 +2277,23 @@ button, summary { -webkit-tap-highlight-color: transparent; }
 .parameter-scope-badge.override { color: #905927; background: #fff0df; }
 .parameter-scope-badge.global { color: #147453; background: #e8f8f1; }
 .parameter-inheritance-help { display: block; margin-top: 8px; color: #4562d9 !important; font-weight: 700; }
+
+/* Hiring forms reuse the setup typography, controls and company theme. */
+.recruitment-tabs, .recruitment-actions { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+.recruitment-tabs, .recruitment-editor { margin-bottom:24px; }
+.recruitment-fields { min-width:0; padding:0; margin:0; border:0; }
+.recruitment-fields h3 { margin:24px 0 12px; }
+.recruitment-fields p { color:var(--text-muted, #687386); line-height:1.65; }
+.recruitment-background { padding:20px; margin:16px 0; border:1px solid var(--border-color,#e5e8f1); border-radius:18px; }
+.recruitment-check { display:flex!important; flex-direction:row!important; align-items:center; gap:12px; }
+.recruitment-check input { width:20px!important; min-height:20px!important; height:20px!important; flex:0 0 20px; }
+.recruitment-pagination { padding:20px; justify-content:flex-end; }
+.recruitment-page .company-table td { vertical-align:middle; }
+.recruitment-page .company-table small { display:block; margin-top:6px; }
+.recruitment-page .company-form footer { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:12px; padding-top:24px; }
+.recruitment-page .company-form-grid > * { min-width:0; }
+.recruitment-page input[type=number] { min-width:0; }
+.employee-history-panel { padding:20px; }
+.employee-history-panel article { margin-top:16px; padding:16px; border:1px solid #e5e8f1; border-radius:14px; }
+.employee-history-panel p { margin:8px 0; color:var(--dash-muted); overflow-wrap:anywhere; }
+@media(max-width:720px) { .recruitment-tabs .dashboard-button { flex:1 1 40%; } .recruitment-background { padding:12px; } }

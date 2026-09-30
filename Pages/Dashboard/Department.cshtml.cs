@@ -17,7 +17,8 @@ public sealed class DepartmentModel(
     IRoleDashboardResolver dashboardResolver,
     INavigationPermissionService navigation,
     IDepartmentSchemaService departmentSchema,
-    ISystemParameterService systemParameters) : PageModel
+    ISystemParameterService systemParameters,
+    HrSetupWriteService setupWriter) : PageModel
 {
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private SystemParameterRuntimeValues _runtimeParameters = SystemParameterRuntimeValues.Defaults;
@@ -176,7 +177,13 @@ public sealed class DepartmentModel(
 
         try
         {
-            await db.SaveChangesAsync(cancellationToken);
+            await setupWriter.SaveAsync(cancellationToken);
+        }
+        catch (EmployeeRuleException ex)
+        {
+            db.ChangeTracker.Clear();
+            ErrorMessage = ex.Message;
+            return RedirectToPage("/Dashboard/Department", new { roleDashboard });
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -217,6 +224,7 @@ public sealed class DepartmentModel(
         var department = await FindDepartmentAsync(departmentId, cancellationToken);
         if (department is null) return NotFound();
 
+        if (string.IsNullOrWhiteSpace(rowVersion)) { ErrorMessage = "Refresh this record before changing its status."; return RedirectToPage("/Dashboard/Department", new { roleDashboard }); }
         if (!string.IsNullOrWhiteSpace(rowVersion))
         {
             try
@@ -236,8 +244,14 @@ public sealed class DepartmentModel(
 
         try
         {
-            await db.SaveChangesAsync(cancellationToken);
+            await setupWriter.SaveAsync(cancellationToken);
             SuccessMessage = $"{department.DepartmentName} is now {(department.IsActive ? "active" : "inactive")}.";
+        }
+        catch (EmployeeRuleException ex)
+        {
+            db.ChangeTracker.Clear();
+            ErrorMessage = ex.Message;
+            return RedirectToPage("/Dashboard/Department", new { roleDashboard });
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -500,7 +514,7 @@ public sealed class DepartmentModel(
 
     private bool TrySetSubmittedRowVersion(Department department)
     {
-        if (string.IsNullOrWhiteSpace(Input.RowVersion)) return true;
+        if (string.IsNullOrWhiteSpace(Input.RowVersion)) { ModelState.AddModelError(string.Empty, "Refresh this record before saving."); return false; }
         try
         {
             db.Entry(department).Property(value => value.RowVersion).OriginalValue = Convert.FromBase64String(Input.RowVersion);

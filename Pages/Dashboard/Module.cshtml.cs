@@ -120,6 +120,19 @@ public sealed class ModuleModel(
             return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "team" });
         }
 
+        var lifecycleAction = moduleSlug.ToLowerInvariant() switch
+        {
+            "assignment-transfer" or "promotion" or "department-position-change" => "assignment",
+            "assignment-history" or "team-assignment-history" => "history",
+            "resignation-termination" or "exit-details" => "exit",
+            _ => null
+        };
+        if (lifecycleAction != null)
+            return RedirectToPage("/Dashboard/EmployeeLifecycle", new { roleDashboard, action = lifecycleAction, sourceModule = moduleSlug });
+
+        if (moduleSlug is "job-vacancies" or "candidates-applicants" or "interviews" or "job-offers" or "recruitment-records")
+            return RedirectToPage("/Dashboard/Recruitment", new { roleDashboard, section = moduleSlug });
+
         var myProfileSection = ResolveMyProfileSection(moduleSlug);
         if (myProfileSection is not null)
         {

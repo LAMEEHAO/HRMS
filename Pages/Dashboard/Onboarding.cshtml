@@ -1,0 +1,30 @@
+@page "/Dashboard/{roleDashboard}/onboarding/{id:long}"
+@model HrmsLogin.Pages.Dashboard.OnboardingModel
+@{ Layout="_DashboardLayout"; ViewData["Title"]="Employee onboarding";ViewData["DashboardDefinition"]=Model.Definition;ViewData["CurrentModule"]="recruitment-records";var role=Model.Definition.Slug; }
+<div class="company-page setup-page recruitment-page">
+<nav class="breadcrumb"><a asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-section="recruitment-records">Onboarding</a><span>›</span><strong>@Model.Case.OnboardingNo</strong></nav>
+<header class="page-heading company-page-heading"><div><span class="page-kicker">Employee onboarding</span><h1>@Model.Employee.FullName</h1><p>@Model.Employee.EmployeeNo · Complete the employee's starting information securely.</p></div><span class="access-badge">@(Model.Case.CompletedAt!=null?"Completed":Model.CanEdit?"View / Manage":"Read only")</span></header>
+@if(Model.Message!=null){<div class="company-alert success"><p>@Model.Message</p></div>}
+<section class="content-card"><header class="company-card-header"><h2>Onboarding information</h2></header>
+<div class="company-form"><div asp-validation-summary="All" class="company-validation-summary"></div>
+<h3>Bank account</h3>
+@foreach(var bank in Model.Banks){<p>@bank.AccountHolderName · Account ending @bank.AccountNumberLast4 @(bank.IsPrimary?"· Primary":"")</p>}
+@if(Model.Banks.Count==0){<p>No bank account recorded.</p>}
+@if(Model.CanEdit&&!Model.Banks.Any(b=>b.IsPrimary)){
+<form method="post"><input asp-for="Input.Id" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/><input asp-for="Input.EmployeeVersion" type="hidden"/><input name="Input.Operation" value="bank" type="hidden"/>
+<div class="company-form-grid"><label><span>Bank</span><select asp-for="Input.BankId"><option value="">Select bank</option>@foreach(var r in Model.References.Where(r=>r.ReferenceType.TypeCode=="BANK")){<option value="@r.Id">@r.ValueName</option>}</select></label><label><span>Account holder</span><input asp-for="Input.AccountHolder"/></label><label><span>Account number</span><input asp-for="Input.AccountNumber" autocomplete="off"/><span asp-validation-for="Input.AccountNumber"></span></label></div><footer><button class="dashboard-button company-primary-button">Add primary bank account</button></footer></form>}
+<h3>Emergency contacts</h3>
+@foreach(var contact in Model.Contacts){<p>@contact.ContactName · @contact.ContactNumber @(contact.IsPrimary?"· Primary":"")</p>}
+@if(Model.Contacts.Count==0){<p>No emergency contacts recorded.</p>}
+@if(Model.CanEdit){
+<form method="post"><input asp-for="Input.Id" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/><input asp-for="Input.EmployeeVersion" type="hidden"/><input name="Input.Operation" value="emergency" type="hidden"/>
+<div class="company-form-grid"><label><span>Contact name</span><input asp-for="Input.ContactName"/></label><label><span>Contact number</span><input asp-for="Input.ContactNumber" type="tel"/></label><label><span>Relationship</span><select asp-for="Input.RelationshipId"><option value="">Select relationship</option>@foreach(var r in Model.References.Where(r=>r.ReferenceType.TypeCode=="RELATIONSHIP")){<option value="@r.Id">@r.ValueName</option>}</select></label></div><footer><button class="dashboard-button company-primary-button">Add emergency contact</button></footer></form>}
+<h3>Dependants</h3>
+@foreach(var dependant in Model.Dependants){<p>@dependant.FullName · @(dependant.DateOfBirth?.ToString("dd MMM yyyy")??"Birth date not provided")</p>}
+@if(Model.Dependants.Count==0){<p>No dependants recorded. Confirm below if the employee has none.</p>}
+@if(Model.CanEdit){
+<form method="post"><input asp-for="Input.Id" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/><input asp-for="Input.EmployeeVersion" type="hidden"/><input name="Input.Operation" value="dependant" type="hidden"/>
+<div class="company-form-grid"><label><span>Dependant name</span><input asp-for="Input.DependantName"/></label><label><span>Date of birth</span><input asp-for="Input.DateOfBirth" type="date"/></label><label><span>Relationship</span><select asp-for="Input.RelationshipId"><option value="">Select relationship</option>@foreach(var r in Model.References.Where(r=>r.ReferenceType.TypeCode=="RELATIONSHIP")){<option value="@r.Id">@r.ValueName</option>}</select></label></div><footer><button class="dashboard-button company-primary-button">Add dependant</button></footer></form>
+<hr/><form method="post"><input asp-for="Input.Id" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/><input asp-for="Input.EmployeeVersion" type="hidden"/><input name="Input.Operation" value="complete" type="hidden"/>
+<label class="recruitment-check"><input asp-for="Input.DependantsReviewed"/><span>I reviewed dependants with the employee, including confirming when there are none.</span></label><footer><button class="dashboard-button company-primary-button">Complete onboarding</button></footer></form>}
+</div></section></div>
