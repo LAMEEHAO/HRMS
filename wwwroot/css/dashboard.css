@@ -1821,6 +1821,11 @@ button, summary { -webkit-tap-highlight-color: transparent; }
 .employee-directory-page .employee-filter-bar .company-filter-actions { justify-self: end; }
 .employee-directory-page .employee-table { min-width: 920px; }
 .employee-directory-page .employee-identity { min-width: 255px; }
+.employee-directory-page .company-workspace.editor-open .employee-filter-bar .company-filter-actions {
+    grid-column: 1 / -1;
+    justify-self: start;
+}
+.employee-directory-page .company-workspace.editor-open .employee-table { min-width: 760px; }
 .employee-readonly-note {
     display: grid;
     gap: 4px;
