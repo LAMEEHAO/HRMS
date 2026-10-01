@@ -83,6 +83,7 @@ builder.Services.AddRazorPages(options =>
 });
 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ILeaveBalanceService, LeaveBalanceService>();
 builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();
 builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
 builder.Services.AddScoped<ICompanyContextService, CompanyContextService>();

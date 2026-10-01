@@ -7,63 +7,161 @@ namespace HrmsLogin.Services;
 public interface ILeaveBalanceService
 {
     Task EnsureBalancesAsync(long employeeId, int year, CancellationToken ct = default);
+
+    Task EnsureBalancesForActiveEmployeesAsync(
+        long companyId,
+        int year,
+        CancellationToken ct = default
+    );
 }
 
 public sealed class LeaveBalanceService : ILeaveBalanceService
 {
     private readonly HrmsDbContext _context;
-    public LeaveBalanceService(HrmsDbContext context) => _context = context;
+
+    public LeaveBalanceService(HrmsDbContext context)
+    {
+        _context = context;
+    }
 
     public async Task EnsureBalancesAsync(long employeeId, int year, CancellationToken ct = default)
     {
-        var types = await _context.LeaveTypes.Where(t => t.IsActive).ToListAsync(ct);
+        var employeeExists = await _context
+            .Employees.AsNoTracking()
+            .AnyAsync(e => e.Id == employeeId && e.DeletedAt == null && e.IsActive, ct);
 
-        var existing = await _context.LeaveBalances
-            .Where(b => b.EmployeeID == employeeId && b.Year == year && b.LeaveTypeID != null)
-            .Select(b => b.LeaveTypeID!.Value)
+        if (!employeeExists)
+            return;
+
+        await EnsureEmployeeBalancesAsync(employeeId, year, ct);
+    }
+
+    public async Task EnsureBalancesForActiveEmployeesAsync(
+        long companyId,
+        int year,
+        CancellationToken ct = default
+    )
+    {
+        var employeeIds = await _context
+            .Employees.AsNoTracking()
+            .Where(e => e.CompanyId == companyId && e.DeletedAt == null && e.IsActive)
+            .Select(e => e.Id)
             .ToListAsync(ct);
 
-        var missing = types.Where(t => !existing.Contains(t.LeaveTypeID)).ToList();
-        if (missing.Count == 0) return;
-
-        var previous = await _context.LeaveBalances
-            .Where(b => b.EmployeeID == employeeId && b.Year == year - 1)
-            .ToListAsync(ct);
-
-        foreach (var type in missing)
+        foreach (var employeeId in employeeIds)
         {
-            decimal carried = 0m;
+            await EnsureEmployeeBalancesAsync(employeeId, year, ct);
+        }
+    }
 
-            if (type.CarryForwardAllowed)
+    private async Task EnsureEmployeeBalancesAsync(long employeeId, int year, CancellationToken ct)
+    {
+        var leaveTypes = await _context.LeaveTypes.Where(t => t.IsActive).ToListAsync(ct);
+
+        if (leaveTypes.Count == 0)
+            return;
+
+        var balances = await _context
+            .LeaveBalances.Where(b => b.EmployeeID == employeeId && b.Year == year)
+            .ToListAsync(ct);
+
+        var previousBalances = await _context
+            .LeaveBalances.Where(b => b.EmployeeID == employeeId && b.Year == year - 1)
+            .ToListAsync(ct);
+
+        foreach (var leaveType in leaveTypes)
+        {
+            var balance = balances.FirstOrDefault(b => b.LeaveTypeID == leaveType.LeaveTypeID);
+
+            // =====================================================
+            // BALANCE DOES NOT EXIST
+            // =====================================================
+            if (balance == null)
             {
-                var prev = previous.FirstOrDefault(p => p.LeaveTypeID == type.LeaveTypeID);
-                if (prev != null)
+                decimal carryForwardDays = 0m;
+
+                if (leaveType.CarryForwardAllowed)
                 {
-                    var unused = Math.Max(prev.TotalDays - (prev.UsedDays ?? 0m), 0m);
-                    carried = Math.Min(unused, type.MaxCarryForwardDays);
+                    var previous = previousBalances.FirstOrDefault(b =>
+                        b.LeaveTypeID == leaveType.LeaveTypeID
+                    );
+
+                    if (previous != null)
+                    {
+                        var unusedDays = Math.Max(
+                            previous.TotalDays - (previous.UsedDays ?? 0m),
+                            0m
+                        );
+
+                        carryForwardDays = Math.Min(unusedDays, leaveType.MaxCarryForwardDays);
+                    }
                 }
+
+                balance = new LeaveBalance
+                {
+                    EmployeeID = employeeId,
+                    LeaveTypeID = leaveType.LeaveTypeID,
+                    Year = year,
+                    TotalDays = leaveType.DefaultDays + carryForwardDays,
+                    UsedDays = 0m,
+                };
+
+                _context.LeaveBalances.Add(balance);
+
+                // Add to local list so this method does not
+                // accidentally create another balance for the
+                // same leave type during this execution.
+                balances.Add(balance);
+
+                continue;
             }
 
-            _context.LeaveBalances.Add(new LeaveBalance
+            // =====================================================
+            // BALANCE ALREADY EXISTS
+            // =====================================================
+            //
+            // Existing balances should NOT recalculate last year's
+            // carry-forward every time this service runs.
+            //
+            // The carry-forward was already included when the
+            // current-year balance was initially created.
+            //
+            // Here we only make sure the entitlement is not lower
+            // than the employee's leave already used.
+            // =====================================================
+
+            var usedDays = balance.UsedDays ?? 0m;
+
+            if (balance.TotalDays < usedDays)
             {
-                EmployeeID = employeeId,
-                LeaveTypeID = type.LeaveTypeID,
-                Year = year,
-                TotalDays = type.DefaultDays + carried,
-                UsedDays = 0m
-            });
+                balance.TotalDays = usedDays;
+            }
         }
 
+        await SaveChangesSafelyAsync(ct);
+    }
+
+    private async Task SaveChangesSafelyAsync(CancellationToken ct)
+    {
         try
         {
             await _context.SaveChangesAsync(ct);
         }
         catch (DbUpdateException)
         {
-            // Another request created the same rows first (unique index protects us).
-            foreach (var e in _context.ChangeTracker.Entries<LeaveBalance>()
-                         .Where(e => e.State == EntityState.Added).ToList())
-                e.State = EntityState.Detached;
+            // Another request may have created the same balance
+            // concurrently. Detach newly-added balances so the
+            // current DbContext remains usable.
+
+            foreach (
+                var entry in _context
+                    .ChangeTracker.Entries<LeaveBalance>()
+                    .Where(e => e.State == EntityState.Added)
+                    .ToList()
+            )
+            {
+                entry.State = EntityState.Detached;
+            }
         }
     }
 }
