@@ -313,10 +313,35 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
 
     public IReadOnlyCollection<RoleDashboardDefinition> All => Definitions;
 
-    public RoleDashboardDefinition? FindByRoleCode(string? roleCode) =>
-        !string.IsNullOrWhiteSpace(roleCode) && ByRole.TryGetValue(roleCode, out var definition)
-            ? definition
-            : null;
+    public RoleDashboardDefinition? FindByRoleCode(string? roleCode)
+    {
+        if (string.IsNullOrWhiteSpace(roleCode)) return null;
+        if (ByRole.TryGetValue(roleCode, out var definition)) return definition;
+
+        // User groups are configurable in the database, so a newly-created group
+        // must not need a matching C# dashboard entry before its assigned modules
+        // can be used. NavigationPermissionService replaces the empty group list
+        // with the database permission tree for the signed-in user.
+        var normalizedCode = roleCode.Trim().ToUpperInvariant();
+        var roleName = string.Join(' ', normalizedCode
+            .Split('_', StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.Length == 1
+                ? part
+                : char.ToUpperInvariant(part[0]) + part[1..].ToLowerInvariant()));
+        var slug = string.Join('-', normalizedCode
+            .Split('_', StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.ToLowerInvariant()));
+
+        return new RoleDashboardDefinition(
+            normalizedCode,
+            string.IsNullOrWhiteSpace(roleName) ? "Custom User Group" : roleName,
+            string.IsNullOrWhiteSpace(slug) ? "custom-user-group" : slug,
+            "Assigned company access",
+            "Role-based workspace",
+            "Your HRMS workspace is ready.",
+            "Use the modules assigned to your user groups for the active company.",
+            []);
+    }
 
     public RoleDashboardDefinition? FindBySlug(string? slug) =>
         !string.IsNullOrWhiteSpace(slug) && BySlug.TryGetValue(slug, out var definition)

@@ -19,7 +19,8 @@ public sealed class JobGradeModel(
     IRoleDashboardResolver dashboardResolver,
     INavigationPermissionService navigation,
     IJobGradeSchemaService jobGradeSchema,
-    ISystemParameterService systemParameters) : PageModel
+    ISystemParameterService systemParameters,
+    HrSetupWriteService setupWriter) : PageModel
 {
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private string _roleCode = string.Empty;
@@ -165,7 +166,13 @@ public sealed class JobGradeModel(
 
         try
         {
-            await db.SaveChangesAsync(cancellationToken);
+            await setupWriter.SaveAsync(cancellationToken);
+        }
+        catch (EmployeeRuleException ex)
+        {
+            db.ChangeTracker.Clear();
+            ErrorMessage = ex.Message;
+            return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard });
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -204,6 +211,7 @@ public sealed class JobGradeModel(
         var jobGrade = await FindJobGradeAsync(jobGradeId, cancellationToken);
         if (jobGrade is null) return NotFound();
 
+        if (string.IsNullOrWhiteSpace(rowVersion)) { ErrorMessage = "Refresh this record before changing its status."; return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard }); }
         if (!string.IsNullOrWhiteSpace(rowVersion))
         {
             try
@@ -230,8 +238,14 @@ public sealed class JobGradeModel(
 
         try
         {
-            await db.SaveChangesAsync(cancellationToken);
+            await setupWriter.SaveAsync(cancellationToken);
             SuccessMessage = $"{jobGrade.GradeCode} is now {(companyAssignment.IsActive ? "active" : "inactive")} for the active company.";
+        }
+        catch (EmployeeRuleException ex)
+        {
+            db.ChangeTracker.Clear();
+            ErrorMessage = ex.Message;
+            return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard });
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -437,7 +451,7 @@ public sealed class JobGradeModel(
 
     private bool TrySetSubmittedRowVersion(JobGrade jobGrade)
     {
-        if (string.IsNullOrWhiteSpace(Input.RowVersion)) return true;
+        if (string.IsNullOrWhiteSpace(Input.RowVersion)) { ModelState.AddModelError(string.Empty, "Refresh this record before saving."); return false; }
         try
         {
             db.Entry(jobGrade).Property(value => value.RowVersion).OriginalValue = Convert.FromBase64String(Input.RowVersion);

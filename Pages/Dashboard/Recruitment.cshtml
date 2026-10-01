@@ -1,0 +1,123 @@
+@page "/Dashboard/{roleDashboard}/recruitment/{section}"
+@model HrmsLogin.Pages.Dashboard.RecruitmentModel
+@{
+    Layout="_DashboardLayout";ViewData["Title"]=Model.Title;ViewData["DashboardDefinition"]=Model.Definition;ViewData["CurrentModule"]=Model.Section;
+    var role=Model.Definition.Slug;
+    if(Model.Section=="candidates-applicants"&&Model.Editable){
+        if(Model.Input.Education.Count<30)Model.Input.Education.Add(new());
+        if(Model.Input.Employment.Count<30)Model.Input.Employment.Add(new());
+        if(Model.Input.References.Count<30)Model.Input.References.Add(new());
+    }
+}
+<div class="company-page setup-page recruitment-page">
+<nav class="breadcrumb"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a><span>›</span><span>Recruitment</span><span>›</span><strong>@Model.Title</strong></nav>
+<header class="page-heading company-page-heading"><div><span class="page-kicker">Recruitment · Current company</span><h1>@Model.Title</h1><p>Move from vacancy to employee in one connected hiring process.</p></div>
+@if(Model.Access.CanCreate&&Model.Section!="recruitment-records"&&(!(Model.Section is "candidates-applicants" or "job-offers")||Model.Access.CanViewSensitive)){<a class="dashboard-button company-primary-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role" asp-route-mode="add">+ Add record</a>}</header>
+<nav class="recruitment-tabs" aria-label="Hiring stages">@foreach(var pair in Model.AllowedSections){<a class="dashboard-button @(pair.Key==Model.Section?"company-primary-button":"company-cancel-button")" asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-section="@pair.Key">@pair.Value</a>}</nav>
+@if(Model.Message!=null){<div class="company-alert success" role="status"><p>@Model.Message</p></div>}
+@if(Model.Mode!=null){
+<section class="content-card recruitment-editor">
+<header class="company-card-header"><div><span>@(Model.Mode=="convert"?"Accepted offer":Model.Title)</span><h2>@(Model.Mode=="convert"?"Convert to employee":Model.Mode=="add"?"New record":Model.Editable?"Edit record":"Record details")</h2></div><a class="dashboard-button company-cancel-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role">Close</a></header>
+<form method="post" class="company-form" data-smooth-submit>
+<input asp-for="Input.Id" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/>
+<div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
+<fieldset disabled="@(!Model.Editable)" class="recruitment-fields">
+<div class="company-form-grid">
+@if(Model.Mode=="convert"){
+<label><span>Branch / Site</span><select asp-for="Input.BranchId"><option value="">Select…</option>@foreach(var choice in Model.Branches){<option value="@choice.Id">@choice.Label</option>}</select></label>
+<label><span>Supervisor (blank only for the company leader)</span><select asp-for="Input.SuperiorId"><option value="">Select…</option>@foreach(var choice in Model.Employees){<option value="@choice.Id">@choice.Label</option>}</select></label>
+<label><span>Employment type</span><select asp-for="Input.EmploymentTypeId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("EMPLOYMENT_TYPE")){<option value="@choice.Id">@choice.ValueName</option>}</select></label>
+<label><span>Probation length in months (0–24)</span><input asp-for="Input.ProbationMonths" type="number"/><span asp-validation-for="Input.ProbationMonths"></span></label>
+<label class="recruitment-check span-two"><input asp-for="Input.AcknowledgeDuplicate"/><span>I reviewed the possible rehire / duplicate-identity warning.</span></label>
+<p class="span-two">The accepted offer supplies the employee name, position, start date and salary. The position determines department and grade. Personal, statutory and background records are copied without decrypting sensitive values.</p>
+}else if(Model.Section=="job-vacancies"){
+<label><span>Vacancy title</span><input asp-for="Input.Title" type="text"/><span asp-validation-for="Input.Title"></span></label>
+<label><span>Position · Department · Grade</span><select asp-for="Input.PositionId"><option value="">Select…</option>@foreach(var choice in Model.Positions){<option value="@choice.Id">@choice.Label</option>}</select></label>
+<label><span>Openings</span><input asp-for="Input.Openings" type="number"/><span asp-validation-for="Input.Openings"></span></label>
+<label><span>Hiring manager</span><select asp-for="Input.HiringManagerId"><option value="">Select…</option>@foreach(var choice in Model.Employees){<option value="@choice.Id">@choice.Label</option>}</select></label>
+<label><span>Opening date</span><input asp-for="Input.OpeningDate" type="date"/><span asp-validation-for="Input.OpeningDate"></span></label><label><span>Closing date</span><input asp-for="Input.ClosingDate" type="date"/><span asp-validation-for="Input.ClosingDate"></span></label>
+<label class="span-two"><span>Description</span><textarea asp-for="Input.Description" rows="4"></textarea></label>
+}else if(Model.Section=="candidates-applicants"){
+<label><span>Vacancy</span><select asp-for="Input.VacancyId"><option value="">Select…</option>@foreach(var choice in Model.Vacancies){<option value="@choice.Id">@choice.Label</option>}</select></label><label><span>Full name</span><input asp-for="Input.FullName" type="text"/><span asp-validation-for="Input.FullName"></span></label>
+<label><span>Personal email</span><input asp-for="Input.PersonalEmail" type="email"/><span asp-validation-for="Input.PersonalEmail"></span></label><label><span>Contact number</span><input asp-for="Input.MobileNo" type="tel"/><span asp-validation-for="Input.MobileNo"></span></label>
+<label><span>Application source</span><select asp-for="Input.SourceId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("APPLICATION_SOURCE")){<option value="@choice.Id">@choice.ValueName</option>}</select></label><label><span>Expected salary</span><input asp-for="Input.ExpectedSalary" type="number" min="0" step="0.01"/><span asp-validation-for="Input.ExpectedSalary"></span></label><label><span>Notice period (days)</span><input asp-for="Input.NoticePeriodDays" type="number" min="0"/><span asp-validation-for="Input.NoticePeriodDays"></span></label>
+<h3 class="span-two">Personal information</h3>
+<p class="span-two">Identity and statutory numbers are encrypted. Leave these fields empty to retain existing values; saved numbers are never returned to this form.</p>
+<label><span>NRIC / Passport number</span><input asp-for="Input.IdentityNumber" type="password"/><span asp-validation-for="Input.IdentityNumber"></span></label><label><span>Passport expiry</span><input asp-for="Input.PassportExpiryDate" type="date"/><span asp-validation-for="Input.PassportExpiryDate"></span></label>
+<label><span>Work-pass type (foreign hires)</span><input asp-for="Input.WorkPassType" type="text"/><span asp-validation-for="Input.WorkPassType"></span></label><label><span>Work-pass expiry</span><input asp-for="Input.WorkPassExpiryDate" type="date"/><span asp-validation-for="Input.WorkPassExpiryDate"></span></label><label><span>Date of birth</span><input asp-for="Input.DateOfBirth" type="date"/><span asp-validation-for="Input.DateOfBirth"></span></label>
+<label><span>Gender</span><select asp-for="Input.GenderId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("GENDER")){<option value="@choice.Id">@choice.ValueName</option>}</select></label><label><span>Race</span><select asp-for="Input.RaceId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("RACE")){<option value="@choice.Id">@choice.ValueName</option>}</select></label><label><span>Religion</span><select asp-for="Input.ReligionId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("RELIGION")){<option value="@choice.Id">@choice.ValueName</option>}</select></label><label><span>Nationality</span><select asp-for="Input.NationalityId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("NATIONALITY")){<option value="@choice.Id">@choice.ValueName</option>}</select></label><label><span>Marital status</span><select asp-for="Input.MaritalStatusId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("MARITAL_STATUS")){<option value="@choice.Id">@choice.ValueName</option>}</select></label>
+<h3 class="span-two">Address</h3>
+<label><span>Street address</span><input asp-for="Input.Address" type="text"/><span asp-validation-for="Input.Address"></span></label><label><span>City</span><input asp-for="Input.AddressCity" type="text"/><span asp-validation-for="Input.AddressCity"></span></label><label><span>Postcode</span><input asp-for="Input.AddressPostcode" type="text"/><span asp-validation-for="Input.AddressPostcode"></span></label><label><span>State</span><input asp-for="Input.AddressState" type="text"/><span asp-validation-for="Input.AddressState"></span></label><label><span>Country</span><input asp-for="Input.AddressCountry" type="text"/><span asp-validation-for="Input.AddressCountry"></span></label>
+<h3 class="span-two">Statutory information</h3>
+<label><span>EPF number</span><input asp-for="Input.EpfNo" type="password"/><span asp-validation-for="Input.EpfNo"></span></label><label><span>SOCSO number</span><input asp-for="Input.SocsoNo" type="password"/><span asp-validation-for="Input.SocsoNo"></span></label><label><span>EIS number</span><input asp-for="Input.EisNo" type="password"/><span asp-validation-for="Input.EisNo"></span></label><label><span>Income tax number</span><input asp-for="Input.IncomeTaxNo" type="password"/><span asp-validation-for="Input.IncomeTaxNo"></span></label><label><span>Tax residency</span><select asp-for="Input.TaxResidencyId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("TAX_RESIDENCY")){<option value="@choice.Id">@choice.ValueName</option>}</select></label>
+<h3 class="span-two">Privacy consent</h3>
+<label><span>Privacy notice version</span><input asp-for="Input.PrivacyNoticeVersion" type="text"/><span asp-validation-for="Input.PrivacyNoticeVersion"></span></label>
+<label class="recruitment-check"><input asp-for="Input.DataConsent"/><span>The applicant has consented to the stated privacy notice.</span></label>
+<p class="span-two">Bank information, emergency contacts and dependants are collected during onboarding, not at application.</p>
+}else if(Model.Section=="interviews"){
+<label><span>Applicant</span><select asp-for="Input.ApplicationId"><option value="">Select…</option>@foreach(var choice in Model.Applications){<option value="@choice.Id">@choice.Label</option>}</select></label>
+<label><span>Interview round</span><input asp-for="Input.RoundNo" type="number"/><span asp-validation-for="Input.RoundNo"></span></label>
+<label><span>Starts (local time)</span><input asp-for="Input.ScheduledStart" type="datetime-local"/><span asp-validation-for="Input.ScheduledStart"></span></label><label><span>Ends (local time)</span><input asp-for="Input.ScheduledEnd" type="datetime-local"/><span asp-validation-for="Input.ScheduledEnd"></span></label>
+<label><span>Interview type</span><select asp-for="Input.InterviewTypeId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("INTERVIEW_TYPE")){<option value="@choice.Id">@choice.ValueName</option>}</select></label><label><span>Outcome</span><select asp-for="Input.OutcomeId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("INTERVIEW_OUTCOME")){<option value="@choice.Id">@choice.ValueName</option>}</select></label>
+<label><span>Location</span><input asp-for="Input.Location" type="text"/><span asp-validation-for="Input.Location"></span></label><label><span>Meeting link</span><input asp-for="Input.MeetingUrl" type="url"/><span asp-validation-for="Input.MeetingUrl"></span></label>
+}else if(Model.Section=="job-offers"){
+<label><span>Applicant</span><select asp-for="Input.ApplicationId"><option value="">Select…</option>@foreach(var choice in Model.Applications){<option value="@choice.Id">@choice.Label</option>}</select></label><label><span>Offered position · Department · Grade</span><select asp-for="Input.PositionId"><option value="">Select…</option>@foreach(var choice in Model.Positions){<option value="@choice.Id">@choice.Label</option>}</select></label>
+<label><span>Offer date</span><input asp-for="Input.OfferDate" type="date"/><span asp-validation-for="Input.OfferDate"></span></label><label><span>Proposed start date</span><input asp-for="Input.ProposedStartDate" type="date"/><span asp-validation-for="Input.ProposedStartDate"></span></label><label><span>Offer expiry</span><input asp-for="Input.ExpiryDate" type="date"/><span asp-validation-for="Input.ExpiryDate"></span></label>
+@if(Model.Access.CanViewSensitive){<label><span>Basic salary</span><input asp-for="Input.BasicSalary" type="number" min="0" step="0.01"/><span asp-validation-for="Input.BasicSalary"></span></label>}else{<p>Salary details require sensitive-data access.</p>}
+<p class="span-two">Accepted offers are locked. Use Convert to employee to complete the hire once.</p>
+}
+@if(Model.Mode!="convert"){
+<label><span>Status</span><select asp-for="Input.Status">@if(!Model.Statuses.Contains(Model.Input.Status)){<option value="@Model.Input.Status">@Model.Input.Status</option>}@foreach(var status in Model.Statuses){<option value="@status">@status.Replace('_',' ')</option>}</select></label>
+}
+</div>
+@if(Model.Section=="candidates-applicants"){
+<h3>Education</h3><p>Complete a blank row to add an entry. Another blank row appears after saving.</p>
+@for(var n=0;n<Model.Input.Education.Count;n++){
+<div class="company-form-grid recruitment-background"><input asp-for="Input.Education[n].Id" type="hidden"/>
+<label><span>Institution</span><input asp-for="Input.Education[n].Institution"/></label>
+<label><span>Education level</span><select asp-for="Input.Education[n].EducationLevelId"><option value="0">Select…</option>@foreach(var choice in Model.Ref("EDUCATION_LEVEL")){<option value="@choice.Id">@choice.ValueName</option>}</select></label>
+<label><span>Field of study</span><input asp-for="Input.Education[n].FieldOfStudy"/></label><label><span>Grade / CGPA</span><input asp-for="Input.Education[n].GradeOrCgpa"/></label>
+<label><span>Start year</span><input asp-for="Input.Education[n].StartYear" type="number"/></label><label><span>End year</span><input asp-for="Input.Education[n].EndYear" type="number"/></label></div>
+}
+<h3>Employment history</h3>
+@for(var n=0;n<Model.Input.Employment.Count;n++){
+<div class="company-form-grid recruitment-background"><input asp-for="Input.Employment[n].Id" type="hidden"/>
+<label><span>Company</span><input asp-for="Input.Employment[n].CompanyName"/></label><label><span>Position</span><input asp-for="Input.Employment[n].Position"/></label>
+<label><span>Start date</span><input asp-for="Input.Employment[n].StartDate" type="date"/></label><label><span>End date</span><input asp-for="Input.Employment[n].EndDate" type="date"/></label>
+<label><span>Last salary</span><input asp-for="Input.Employment[n].LastSalary" type="number" step="0.01"/></label><label><span>Reason for leaving</span><input asp-for="Input.Employment[n].ReasonForLeaving"/></label></div>
+}
+<h3>References</h3>
+@for(var n=0;n<Model.Input.References.Count;n++){
+<div class="company-form-grid recruitment-background"><input asp-for="Input.References[n].Id" type="hidden"/>
+<label><span>Referee name</span><input asp-for="Input.References[n].RefereeName"/></label><label><span>Relationship</span><input asp-for="Input.References[n].Relationship"/></label>
+<label><span>Contact number</span><input asp-for="Input.References[n].ContactNo" type="tel"/></label><label><span>Email</span><input asp-for="Input.References[n].Email" type="email"/></label>
+<label><span>Company</span><input asp-for="Input.References[n].CompanyName"/></label><label class="recruitment-check"><input asp-for="Input.References[n].ConsentObtained"/><span>Referee consent obtained</span></label></div>
+}
+}
+</fieldset>
+<footer><a class="dashboard-button company-cancel-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role">Back to list</a>@if(Model.Editable){<button class="dashboard-button company-primary-button" type="submit">@(Model.Mode=="convert"?"Create employee":"Save changes")</button>}</footer>
+</form></section>
+}
+<section class="content-card">
+<header class="company-card-header"><div><span>Current company</span><h2>@Model.Title</h2></div><small>@Model.Count records</small></header>
+<form method="get" class="company-filter-bar"><label class="company-search-field"><input asp-for="Search" placeholder="Search code or name" aria-label="Search recruitment records"/></label><button class="company-filter-button">Search</button><a class="dashboard-button company-cancel-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role">Clear</a></form>
+<div class="company-table-wrap"><table class="company-table"><thead><tr><th>Record</th><th>Description</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+@foreach(var row in Model.Rows){
+<tr><td><strong>@row.Code</strong><small>@row.Name</small></td><td>@row.Detail</td><td>@(Model.References.FirstOrDefault(r=>r.Id==row.StatusId)?.ValueName??"Not provided")</td>
+<td><div class="recruitment-actions">
+@if(Model.Section!="recruitment-records"&&(Model.Section!="candidates-applicants"||Model.Access.CanViewSensitive)){
+<a class="dashboard-button company-cancel-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role" asp-route-mode="view" asp-route-id="@row.Id">View</a>
+@if(Model.Access.CanEdit&&!row.Locked&&(Model.Section!="job-offers"||Model.Access.CanViewSensitive)){<a class="dashboard-button company-cancel-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role" asp-route-mode="edit" asp-route-id="@row.Id">Edit</a>}
+}
+@if(Model.CanConvert&&row.Locked&&row.EmployeeId==null){<a class="dashboard-button company-primary-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role" asp-route-mode="convert" asp-route-id="@row.Id">Convert to employee</a>}
+@if(row.EmployeeId.HasValue){<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role" asp-route-mode="details" asp-route-id="@row.EmployeeId">Employee record</a>}
+@if(Model.Section=="recruitment-records"&&Model.Access.CanViewSensitive){<a class="dashboard-button company-primary-button" asp-page="/Dashboard/Onboarding" asp-route-roleDashboard="@role" asp-route-id="@row.Id">Open onboarding</a>}
+</div></td></tr>
+}
+@if(Model.Rows.Count==0){<tr><td colspan="4">No records match this company and search.</td></tr>}
+</tbody></table></div>
+<nav class="recruitment-actions recruitment-pagination" aria-label="Pagination">
+@if(Model.PageNumber>1){<a class="dashboard-button company-cancel-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role" asp-route-Search="@Model.Search" asp-route-PageNumber="@(Model.PageNumber-1)">Previous</a>}
+<span>Page @Model.PageNumber of @Math.Max(1,(Model.Count+19)/20)</span>
+@if(Model.PageNumber*20<Model.Count){<a class="dashboard-button company-cancel-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role" asp-route-Search="@Model.Search" asp-route-PageNumber="@(Model.PageNumber+1)">Next</a>}
+</nav></section></div>
