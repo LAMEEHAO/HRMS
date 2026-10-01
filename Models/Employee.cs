@@ -13,8 +13,6 @@ public sealed class Employee
     public string? PreferredName { get; set; }
     public DateOnly DateOfJoining { get; set; }
     public DateOnly? ConfirmationDate { get; set; }
-    public DateOnly? ProbationEndDate { get; set; }
-    public DateOnly? ServiceContinuityDate { get; set; }
     public long? EmploymentTypeId { get; set; }
     public long? StatusId { get; set; }
     public long? SuperiorId { get; set; }

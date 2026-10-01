@@ -17,8 +17,7 @@ public sealed class PositionModel(
     IRoleDashboardResolver dashboardResolver,
     INavigationPermissionService navigation,
     IPositionSchemaService positionSchema,
-    ISystemParameterService systemParameters,
-    HrSetupWriteService setupWriter) : PageModel
+    ISystemParameterService systemParameters) : PageModel
 {
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private SystemParameterRuntimeValues _runtimeParameters = SystemParameterRuntimeValues.Defaults;
@@ -184,13 +183,7 @@ public sealed class PositionModel(
 
         try
         {
-            await setupWriter.SaveAsync(cancellationToken);
-        }
-        catch (EmployeeRuleException ex)
-        {
-            db.ChangeTracker.Clear();
-            ErrorMessage = ex.Message;
-            return RedirectToPage("/Dashboard/Position", new { roleDashboard });
+            await db.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -231,7 +224,6 @@ public sealed class PositionModel(
         var position = await FindPositionAsync(positionId, cancellationToken);
         if (position is null) return NotFound();
 
-        if (string.IsNullOrWhiteSpace(rowVersion)) { ErrorMessage = "Refresh this record before changing its status."; return RedirectToPage("/Dashboard/Position", new { roleDashboard }); }
         if (!string.IsNullOrWhiteSpace(rowVersion))
         {
             try
@@ -251,14 +243,8 @@ public sealed class PositionModel(
 
         try
         {
-            await setupWriter.SaveAsync(cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
             SuccessMessage = $"{position.PositionTitle} is now {(position.IsActive ? "active" : "inactive")}.";
-        }
-        catch (EmployeeRuleException ex)
-        {
-            db.ChangeTracker.Clear();
-            ErrorMessage = ex.Message;
-            return RedirectToPage("/Dashboard/Position", new { roleDashboard });
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -523,7 +509,7 @@ public sealed class PositionModel(
 
     private bool TrySetSubmittedRowVersion(Position position)
     {
-        if (string.IsNullOrWhiteSpace(Input.RowVersion)) { ModelState.AddModelError(string.Empty, "Refresh this record before saving."); return false; }
+        if (string.IsNullOrWhiteSpace(Input.RowVersion)) return true;
         try
         {
             db.Entry(position).Property(value => value.RowVersion).OriginalValue = Convert.FromBase64String(Input.RowVersion);

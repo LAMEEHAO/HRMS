@@ -61,22 +61,6 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
-        MapLifecycleEntity<JobVacancy>(builder, "job_vacancies");
-        MapLifecycleEntity<JobApplication>(builder, "job_applications");
-        MapLifecycleEntity<JobOffer>(builder, "job_offers");
-        MapLifecycleEntity<OnboardingCase>(builder, "onboarding_cases");
-        MapLifecycleEntity<ApplicantPersonalDetail>(builder, "applicant_personal_details");
-        MapLifecycleEntity<ApplicantStatutoryInfo>(builder, "applicant_statutory_info");
-        MapLifecycleEntity<ApplicantDeclaration>(builder, "applicant_declarations");
-        MapLifecycleEntity<ApplicantEducation>(builder, "applicant_education");
-        MapLifecycleEntity<ApplicantEmploymentHistory>(builder, "applicant_employment_history");
-        MapLifecycleEntity<ApplicantReference>(builder, "applicant_references");
-        MapLifecycleEntity<ApplicationInterview>(builder, "application_interviews");
-        MapLifecycleEntity<EmployeeEducation>(builder, "employee_education");
-        MapLifecycleEntity<EmployeeEmploymentHistory>(builder, "employee_employment_history");
-        MapLifecycleEntity<EmployeeSalaryHistory>(builder, "employee_salary_history");
-        MapLifecycleEntity<EmployeeChangeHistory>(builder, "employee_change_history");
-        MapLifecycleEntity<EmployeeExit>(builder, "employee_exits");
         builder.HasSequence<long>("seq_users", "dbo");
         builder.HasSequence<long>("seq_employees", "dbo");
         builder.HasSequence<long>("seq_employee_personal_profiles", "dbo");
@@ -179,8 +163,6 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.PreferredName).HasColumnName("preferred_name").HasMaxLength(200);
             entity.Property(x => x.DateOfJoining).HasColumnName("date_of_joining");
             entity.Property(x => x.ConfirmationDate).HasColumnName("confirmation_date");
-            entity.Property(x => x.ProbationEndDate).HasColumnName("probation_end_date");
-            entity.Property(x => x.ServiceContinuityDate).HasColumnName("service_continuity_date");
             entity.Property(x => x.EmploymentTypeId).HasColumnName("employment_type_id");
             entity.Property(x => x.StatusId).HasColumnName("status_id");
             entity.Property(x => x.SuperiorId).HasColumnName("superior_id");
@@ -280,8 +262,6 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
                 .HasColumnName("nric_or_passport_blind_index")
                 .HasMaxLength(64);
             entity.Property(x => x.PassportExpiryDate).HasColumnName("passport_expiry_date");
-            entity.Property(x => x.WorkPassType).HasColumnName("work_pass_type").HasMaxLength(100);
-            entity.Property(x => x.WorkPassExpiryDate).HasColumnName("work_pass_expiry_date");
             entity.Property(x => x.DateOfBirth).HasColumnName("date_of_birth");
             entity.Property(x => x.GenderId).HasColumnName("gender_id");
             entity.Property(x => x.RaceId).HasColumnName("race_id");
