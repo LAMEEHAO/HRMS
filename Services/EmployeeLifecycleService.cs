@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
 
-public sealed class EmployeeRuleException(string message) : Exception(message);
+public class EmployeeRuleException(string message) : Exception(message);
 public sealed record AssignmentChoice(long BranchId, long PositionId, long? SuperiorId);
 public sealed class LifecycleInput
 {

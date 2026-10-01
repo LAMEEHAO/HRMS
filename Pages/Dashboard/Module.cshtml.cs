@@ -29,6 +29,16 @@ public sealed class ModuleModel(
             return RedirectToPage("/Dashboard/Module", new { roleDashboard = Definition.Slug, moduleSlug });
         }
 
+        // The target page performs its own access check, including the rule that
+        // SYSTEM_DEVELOPER and SUPER_ADMIN system accounts are always allowed.
+        if (moduleSlug.Equals("add-employee", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Dashboard/AddEmployee", new { roleDashboard });
+
+        // The Employee Profile pages were retired; Employee List → View details shows
+        // every section. Employee List performs its own access check.
+        if (RetiredModuleSlugs.IsEmployeeProfile(moduleSlug))
+            return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "company" });
+
         if (navigation.IsDatabaseDriven)
         {
             Access = await navigation.GetModuleAccessAsync(User, moduleSlug, cancellationToken);

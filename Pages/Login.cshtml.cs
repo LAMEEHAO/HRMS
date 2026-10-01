@@ -108,6 +108,14 @@ public sealed class LoginModel(
             claims.Add(new Claim("employee_id", result.User.EmployeeId.Value.ToString(CultureInfo.InvariantCulture)));
         }
 
+        // A new employee login (or an administrator reset) must replace the company
+        // default password first. MustChangePasswordMiddleware also re-checks the flag in
+        // the database on every request, so this claim is a hint, not the gate.
+        if (result.User.MustChangePassword)
+        {
+            claims.Add(new Claim(MustChangePasswordMiddleware.ClaimType, "true"));
+        }
+
         claims.AddRange(CompanyClaims.Build(startingCompany, companyChoices.Count > 1));
 
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
@@ -134,6 +142,11 @@ public sealed class LoginModel(
         RedirectUrl = companyChoices.Count > 1
             ? Url.Page("/ChooseCompany", new { returnUrl = target }) ?? target
             : target;
+        if (result.User.MustChangePassword)
+        {
+            // Straight to the change form; afterwards it continues to the normal target.
+            RedirectUrl = Url.Page("/ChangePassword", new { returnUrl = RedirectUrl }) ?? "/ChangePassword";
+        }
         SignInSucceeded = true;
 
         if (WantsJsonResponse())

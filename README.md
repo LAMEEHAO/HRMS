@@ -151,6 +151,17 @@ The command reuses existing roles and gives each account exactly one primary rol
 - Successful login resets the failure count and updates `last_login_at` and `last_login_ip`.
 - Claims include user ID, employee ID (when present), email, role code, and role name.
 - `/Dashboard` is protected with `[Authorize]` and anonymous requests are redirected to `/Login`.
+- Accounts with `must_change_password = 1` can only reach `/ChangePassword`, `/Logout` and static files until they choose their own password.
+
+## Onboarding default password (new employee logins)
+
+Add Employee can create the employee's login. The account gets the company default password and must change it at first sign-in. The value comes from the configuration key `Onboarding:DefaultPassword` and is never stored in `appsettings*.json`, logged, shown or audited. Set it per machine with user-secrets:
+
+```bash
+dotnet user-secrets set "Onboarding:DefaultPassword" "<strong password>" --project HRMS.Login.csproj
+```
+
+or with the environment variable `Onboarding__DefaultPassword`. It must meet the password rule (at least 12 characters with uppercase, lowercase, number and symbol). Never commit it. While it is missing or weak, Add Employee shows a warning and refuses to create login accounts (employees without a login can still be added).
 
 ## Forgot Password
 

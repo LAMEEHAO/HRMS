@@ -9,6 +9,8 @@
     var roleDashboard = Model.Definition.Slug;
     var selected = Model.Selected;
     var canEdit = Model.CanEdit;
+    // A person holding a system-account group is read-only unless the viewer is a system account.
+    var editable = canEdit && selected is not null && !selected.IsProtectedAccount;
 }
 
 <div class="dashboard-enter setup-page it-setup-page">
@@ -153,17 +155,25 @@
                     <input type="hidden" name="Search" value="@Model.Search" />
 
                     <h3 class="uag-section-title">User groups</h3>
+                    @if (canEdit && selected.IsProtectedAccount)
+                    {
+                        <p class="ms-field-hint">This person holds a system-account group (System Developer / Super Admin). Only a system account can change their group assignments.</p>
+                    }
+                    else if (canEdit && selected.Groups.Any(group => group.IsLocked))
+                    {
+                        <p class="ms-field-hint">System-account groups can only be assigned by a system account.</p>
+                    }
 
                     <ul class="uag-group-list">
                         @foreach (var group in selected.Groups)
                         {
                             <li class="@(group.IsAssigned ? "is-assigned" : string.Empty)">
                                 <label class="uag-group-check">
-                                    @if (canEdit)
+                                    @if (editable)
                                     {
                                         <input type="checkbox" name="groupIds" value="@group.GroupId"
                                                checked="@group.IsAssigned"
-                                               disabled="@(!group.IsGroupActive && !group.IsAssigned)"
+                                               disabled="@(group.IsLocked || (!group.IsGroupActive && !group.IsAssigned))"
                                                data-uag-group="@group.GroupId" />
                                     }
                                     else
@@ -180,16 +190,16 @@
                                 </label>
 
                                 <label class="uag-primary-pick" title="Primary group drives the sidebar">
-                                    @if (canEdit)
+                                    @if (editable)
                                     {
                                         <input type="radio" name="primaryGroupId" value="@group.GroupId"
-                                               checked="@group.IsPrimary" disabled="@(!group.IsGroupActive)" />
+                                               checked="@group.IsPrimary" disabled="@(group.IsLocked || !group.IsGroupActive)" />
                                     }
                                     else if (group.IsPrimary)
                                     {
                                         <span class="ms-badge ms-badge-type group">Primary</span>
                                     }
-                                    @if (canEdit)
+                                    @if (editable)
                                     {
                                         <span>Primary</span>
                                     }
@@ -203,7 +213,7 @@
                         }
                     </ul>
 
-                    @if (canEdit)
+                    @if (editable)
                     {
                         <footer>
                             <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/UserAccessGroupSetup"

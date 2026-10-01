@@ -43,6 +43,10 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
                 ? context.Request.RouteValues["moduleSlug"]?.ToString()
                 : null;
 
+        // Retired Employee Profile slugs redirect to Employee List, so guard them with
+        // Employee List access rather than their (now inactive) module rows.
+        if (RetiredModuleSlugs.IsEmployeeProfile(moduleSlug)) moduleSlug = RetiredModuleSlugs.EmployeeListSlug;
+
         if (navigation.IsDatabaseDriven &&
             context.User.Identity?.IsAuthenticated == true &&
             !string.IsNullOrWhiteSpace(moduleSlug))

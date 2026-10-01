@@ -53,7 +53,12 @@ public sealed class CompanyContextGuardMiddleware(RequestDelegate next)
 
         // The chooser itself must remain reachable when no valid company is in
         // the cookie. Every other protected request is returned to the chooser.
-        if (context.Request.Path.StartsWithSegments("/ChooseCompany"))
+        // The forced password change and sign-out need no company; sending them to the
+        // chooser would loop, because MustChangePasswordMiddleware (which runs first)
+        // sends the chooser back to the change page.
+        if (context.Request.Path.StartsWithSegments("/ChooseCompany")
+            || context.Request.Path.StartsWithSegments(MustChangePasswordMiddleware.ChangePasswordPath)
+            || context.Request.Path.StartsWithSegments("/Logout"))
         {
             await next(context);
             return;

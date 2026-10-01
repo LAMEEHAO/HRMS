@@ -1,0 +1,55 @@
+using System.Text.RegularExpressions;
+
+namespace HrmsLogin.Services;
+
+/// <summary>
+/// The HRMS password rule, shared by new code (onboarding default password, forced
+/// password change). ResetPassword keeps its own identical attribute and is not changed.
+/// </summary>
+public static partial class PasswordPolicy
+{
+    public const string Pattern = @"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{12,}$";
+    public const string Message = "Use at least 12 characters with uppercase, lowercase, number and symbol.";
+
+    [GeneratedRegex(Pattern)] private static partial Regex Rule();
+
+    public static bool IsStrong(string? password) => !string.IsNullOrEmpty(password) && Rule().IsMatch(password);
+}
+
+/// <summary>
+/// The company default password given to new employee logins (configuration key
+/// Onboarding:DefaultPassword, from user-secrets or the Onboarding__DefaultPassword
+/// environment variable). The value is never logged, rendered or audited.
+/// </summary>
+public interface IOnboardingPasswordProvider
+{
+    /// <summary>True when the default password is configured and meets <see cref="PasswordPolicy"/>.</summary>
+    bool IsConfigured { get; }
+
+    /// <summary>The configured default password, or null when missing or weak.</summary>
+    string? DefaultPassword { get; }
+
+    /// <summary>True when <paramref name="password"/> equals the configured default (ordinal).</summary>
+    bool IsDefault(string? password);
+}
+
+public sealed class OnboardingPasswordProvider(IConfiguration configuration) : IOnboardingPasswordProvider
+{
+    public const string ConfigurationKey = "Onboarding:DefaultPassword";
+
+    public const string NotConfiguredMessage =
+        "Login accounts cannot be created: the onboarding default password is not configured or does not meet the password rule. Ask an administrator.";
+
+    // Read on every call so a rotated secret takes effect without a restart.
+    private string? Raw => configuration[ConfigurationKey];
+
+    public bool IsConfigured => PasswordPolicy.IsStrong(Raw);
+
+    public string? DefaultPassword => IsConfigured ? Raw : null;
+
+    public bool IsDefault(string? password)
+    {
+        var raw = Raw;
+        return !string.IsNullOrEmpty(raw) && !string.IsNullOrEmpty(password) && string.Equals(raw, password, StringComparison.Ordinal);
+    }
+}

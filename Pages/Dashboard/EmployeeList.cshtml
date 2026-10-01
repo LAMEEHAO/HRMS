@@ -7,7 +7,11 @@
     ViewData["CurrentModule"] = Model.IsTeamScope ? "team-employee-list" : "employee-list";
     var roleDashboard = Model.Definition.Slug;
     var scope = Model.IsTeamScope ? "team" : "company";
-    var editorOpen = Model.SelectedMode is "add" or "edit" or "details";
+    // Details mode renders the full employee profile as full-width cards above the list;
+    // only the edit form keeps the side panel.
+    var editorOpen = Model.SelectedMode is "edit";
+    var detailsOpen = Model.SelectedMode == "details" && Model.SelectedEmployee is not null;
+    const string Protected = "Protected record on file";
 }
 
 <div class="dashboard-enter company-page setup-page employee-directory-page">
@@ -35,10 +39,10 @@
                    asp-route-JobGradeFilter="@Model.JobGradeFilter" asp-route-ConfirmationDue="@Model.ConfirmationDue" asp-route-EmploymentTypeFilter="@Model.EmploymentTypeFilter"
                    data-smooth-navigation="off" download>Export PDF</a>
             }
-            @if (Model.CanCreate)
+            @if (Model.CanAddEmployee)
             {
-                <a class="dashboard-button company-primary-button" asp-page="/Dashboard/EmployeeList"
-                   asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-mode="add">+ Add employee</a>
+                <a class="dashboard-button company-primary-button" asp-page="/Dashboard/AddEmployee"
+                   asp-route-roleDashboard="@roleDashboard">+ Add employee</a>
             }
         </div>
     </header>
@@ -65,6 +69,245 @@
         <article><span class="company-metric-icon inactive">–</span><div><strong>@Model.InactiveEmployees</strong><small>Inactive</small></div></article>
         <article><span class="company-metric-icon new-joiner">30</span><div><strong>@Model.NewJoiners</strong><small>Joined in last 30 days</small></div></article>
     </section>
+
+    @if (detailsOpen)
+    {
+        var employee = Model.SelectedEmployee!;
+        var initials = string.Concat(employee.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(value => char.ToUpperInvariant(value[0])));
+        <section class="employee-profile-view" id="employee-details" aria-labelledby="employee-details-title">
+            <article class="content-card employee-profile-hero">
+                <div class="company-details-hero">
+                    <span class="company-detail-logo @(string.IsNullOrWhiteSpace(employee.PhotoUrl) ? "initials" : string.Empty)">@if (!string.IsNullOrWhiteSpace(employee.PhotoUrl)){<img src="@employee.PhotoUrl" alt="" />}else{@initials}</span>
+                    <div><span class="employee-profile-kicker">@employee.EmployeeNo · Employee details</span><strong id="employee-details-title">@employee.FullName</strong><small>@employee.PositionTitle · @employee.DepartmentName · @(employee.WorkEmail ?? "No login account")</small></div>
+                    <span class="company-status @(employee.IsActive ? "active" : "inactive")"><i></i>@employee.EmploymentStatusName</span>
+                </div>
+                <nav class="employee-profile-jump" aria-label="Employee detail sections">
+                    <a href="#employee-employment">Employment</a>
+                    <a href="#employee-assignments">Assignment history</a>
+                    @if (Model.ShowProfileCards)
+                    {
+                        <a href="#employee-login">Login account</a>
+                        <a href="#employee-personal">Personal</a>
+                        <a href="#employee-contact">Contact</a>
+                        <a href="#employee-emergency">Emergency contacts</a>
+                        @if (Model.ShowSensitiveCards) { <a href="#employee-bank">Bank</a><a href="#employee-statutory">Statutory</a> }
+                        <a href="#employee-dependants">Dependants</a>
+                        <a href="#employee-documents">Documents</a>
+                        @if (Model.ShowSensitiveCards) { <a href="#employee-education">Education</a><a href="#employee-previous">Previous employment</a> }
+                    }
+                </nav>
+                <footer class="employee-profile-actions">
+                    <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope">Close</a>
+                    @if (Model.CanChangeAssignment && employee.IsActive) { <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="assignment" asp-route-id="@employee.Id">Change assignment</a> }
+                    @if (Model.CanEdit) { <a class="dashboard-button company-primary-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-mode="edit" asp-route-id="@employee.Id">Edit employee</a> }
+                </footer>
+            </article>
+
+            @if (Model.ShowProfileCards && !Model.ShowSensitiveCards)
+            {
+                <div class="company-support-note"><span>i</span><p><strong>Sensitive sections hidden</strong>Identity, bank, statutory, dependant IC, salary, education and previous-employment details need View sensitive on Employee List.</p></div>
+            }
+            @if (Model.MissingRecords.Count > 0)
+            {
+                <div class="company-support-note employee-profile-missing" role="status"><span>!</span><p><strong>Still missing</strong>@string.Join(" · ", Model.MissingRecords)</p></div>
+            }
+
+            <div class="employee-profile-grid">
+                <article class="content-card employee-profile-card span-full" id="employee-employment">
+                    <header class="company-card-header"><div><span>HR-controlled</span><h2>Employment</h2></div></header>
+                    <dl class="my-profile-detail-grid">
+                        <div><dt>Employee ID</dt><dd>@employee.EmployeeNo</dd></div>
+                        <div><dt>Preferred name</dt><dd>@(employee.PreferredName ?? "Not provided")</dd></div>
+                        <div><dt>Employment status</dt><dd>@employee.EmploymentStatusName</dd></div>
+                        <div><dt>Branch / Site</dt><dd>@employee.BranchName</dd></div>
+                        <div><dt>Department</dt><dd>@employee.DepartmentName</dd></div>
+                        <div><dt>Position</dt><dd>@employee.PositionTitle</dd></div>
+                        <div><dt>Job grade</dt><dd>@employee.JobGradeName <small>@employee.JobGradeCode</small></dd></div>
+                        <div><dt>Employment type</dt><dd>@employee.EmploymentTypeName</dd></div>
+                        <div><dt>Reports to</dt><dd>@(Model.SuperiorName ?? "No supervisor (top of reporting line)")</dd></div>
+                        <div><dt>Hire / join date</dt><dd>@Model.RuntimeParameters.FormatDate(employee.DateOfJoining)</dd></div>
+                        <div><dt>Probation end date</dt><dd>@Model.DateOrDefault(employee.ProbationEndDate, "Not set")</dd></div>
+                        <div><dt>Confirmation date</dt><dd>@Model.DateOrDefault(employee.ConfirmationDate, "Not confirmed")</dd></div>
+                    </dl>
+                    @if (Model.ShowSensitiveCards)
+                    {
+                        <h3 class="employee-profile-subheading">Salary history <span class="my-profile-protected">Sensitive</span></h3>
+                        <div class="my-profile-record-list">
+                            @if (Model.SalaryHistory.Count == 0) { <div class="my-profile-empty"><strong>No salary history recorded</strong></div> }
+                            @foreach (var s in Model.SalaryHistory)
+                            {
+                                <article class="my-profile-record"><div><span class="my-profile-record-icon">RM</span><p><strong>@s.CurrencyCode @s.BasicSalary.ToString("N2", System.Globalization.CultureInfo.InvariantCulture) · @s.SalaryType</strong><small>@Model.RuntimeParameters.FormatDate(s.From) – @Model.DateOrDefault(s.To, "Current")@(s.Reason is null ? "" : " · " + s.Reason)</small></p></div>@if (!s.To.HasValue) { <span class="my-profile-primary">Current</span> }</article>
+                            }
+                        </div>
+                    }
+                </article>
+
+                <article class="content-card employee-profile-card span-full" id="employee-assignments">
+                    <header class="company-card-header"><div><span>Employment history</span><h2>Assignment history</h2></div><small>@Model.AssignmentHistory.Count record@(Model.AssignmentHistory.Count == 1 ? "" : "s")</small></header>
+                    <div class="my-profile-record-list">
+                        @if (Model.AssignmentHistory.Count == 0) { <div class="my-profile-empty"><strong>No assignment history</strong></div> }
+                        @foreach (var h in Model.AssignmentHistory)
+                        {
+                            <article class="my-profile-record"><div><span class="my-profile-record-icon">AS</span><p><strong>@h.Position · @h.Grade</strong><small>@h.Department · @h.Branch · @Model.RuntimeParameters.FormatDate(h.From) – @Model.DateOrDefault(h.To, "Current")@(string.IsNullOrWhiteSpace(h.Remarks) ? "" : " · " + h.Remarks)</small></p></div>@if (!h.To.HasValue) { <span class="my-profile-primary">Current</span> }</article>
+                        }
+                    </div>
+                </article>
+
+                @if (Model.ShowProfileCards)
+                {
+                    @* PART B: Login account card (model: EmployeeListModel.LoginAccount / LoadLoginAccountAsync).
+                       Read-only. Shown to anyone who can open details outside team scope. Keep the id for the section link. *@
+                    <article class="content-card employee-profile-card" id="employee-login">
+                        <header class="company-card-header"><div><span>Access</span><h2>Login account</h2></div></header>
+                        @if (Model.LoginAccount is { } login)
+                        {
+                            <dl class="my-profile-detail-grid two-column">
+                                <div class="span-two"><dt>Login email</dt><dd>@login.Email</dd></div>
+                                <div><dt>Login status</dt><dd>@(login.IsActive ? "Active" : "Disabled")</dd></div>
+                                <div><dt>Primary user group</dt><dd>@(login.PrimaryGroup ?? "No current group")</dd></div>
+                                <div><dt>Must change password</dt><dd>@(login.MustChangePassword ? "Yes, at next sign-in" : "No")</dd></div>
+                                <div><dt>Password changed</dt><dd>@(login.PasswordChangedAt is { } changed ? Model.RuntimeParameters.FormatDateTime(changed) : "Never (company default)")</dd></div>
+                                <div class="span-two"><dt>Last sign-in</dt><dd>@(login.LastLoginAt is { } last ? Model.RuntimeParameters.FormatDateTime(last) : "Never")</dd></div>
+                            </dl>
+                        }
+                        else
+                        {
+                            <div class="my-profile-record-list"><div class="my-profile-empty"><strong>No login account</strong><span>This employee cannot sign in yet.</span></div></div>
+                        }
+                    </article>
+
+                    <article class="content-card employee-profile-card" id="employee-personal">
+                        <header class="company-card-header"><div><span>Personal data</span><h2>Personal</h2></div></header>
+                        @if (Model.PersonalProfile is { } personal)
+                        {
+                            <dl class="my-profile-detail-grid two-column">
+                                @if (Model.ShowSensitiveCards)
+                                {
+                                    <div class="span-two"><dt>NRIC / passport no.</dt><dd>@(personal.EncryptedNricOrPassport?.Length > 0 ? "•••• " + Protected : "Not provided") <small>Encrypted; never displayed in plain text</small></dd></div>
+                                }
+                                <div><dt>Date of birth</dt><dd>@Model.DateOrDefault(personal.DateOfBirth)</dd></div>
+                                <div><dt>Gender</dt><dd>@Model.ReferenceName(personal.GenderId)</dd></div>
+                                <div><dt>Nationality</dt><dd>@Model.ReferenceName(personal.NationalityId)</dd></div>
+                                <div><dt>Marital status</dt><dd>@Model.ReferenceName(personal.MaritalStatusId)</dd></div>
+                                <div><dt>Race</dt><dd>@Model.ReferenceName(personal.RaceId)</dd></div>
+                                <div><dt>Religion</dt><dd>@Model.ReferenceName(personal.ReligionId)</dd></div>
+                                <div><dt>Passport expiry</dt><dd>@Model.DateOrDefault(personal.PassportExpiryDate)</dd></div>
+                                <div><dt>Work pass</dt><dd>@(personal.WorkPassType ?? "Not provided")@if (personal.WorkPassExpiryDate.HasValue){<small>Expires @Model.DateOrDefault(personal.WorkPassExpiryDate)</small>}</dd></div>
+                                <div><dt>Disability / OKU</dt><dd>@(personal.DisabilityStatus ? "Declared" : "No")</dd></div>
+                                <div><dt>Dependants (count)</dt><dd>@personal.DependentsCount</dd></div>
+                            </dl>
+                        }
+                        else
+                        {
+                            <div class="my-profile-record-list"><div class="my-profile-empty"><strong>No personal profile recorded</strong></div></div>
+                        }
+                    </article>
+
+                    <article class="content-card employee-profile-card" id="employee-contact">
+                        <header class="company-card-header"><div><span>Personal data</span><h2>Contact</h2></div></header>
+                        @if (Model.ContactDetail is { } contact)
+                        {
+                            <dl class="my-profile-detail-grid two-column">
+                                <div><dt>Mobile number</dt><dd>@(contact.MobileNumber ?? "Not provided")</dd></div>
+                                <div><dt>Home phone</dt><dd>@(contact.HomePhone ?? "Not provided")</dd></div>
+                                <div class="span-two"><dt>Personal email</dt><dd>@(contact.PersonalEmail ?? "Not provided")</dd></div>
+                                <div class="span-two"><dt>Current address</dt><dd>@(contact.CurrentAddress ?? "Not provided")</dd></div>
+                                <div class="span-two"><dt>Permanent address</dt><dd>@(contact.PermanentAddress ?? "Not provided")</dd></div>
+                            </dl>
+                        }
+                        else
+                        {
+                            <div class="my-profile-record-list"><div class="my-profile-empty"><strong>No contact details recorded</strong></div></div>
+                        }
+                    </article>
+
+                    <article class="content-card employee-profile-card" id="employee-emergency">
+                        <header class="company-card-header"><div><span>Personal data</span><h2>Emergency contacts</h2></div><small>@Model.EmergencyContacts.Count</small></header>
+                        <div class="my-profile-record-list">
+                            @if (Model.EmergencyContacts.Count == 0) { <div class="my-profile-empty"><strong>No emergency contacts</strong></div> }
+                            @foreach (var c in Model.EmergencyContacts)
+                            {
+                                <article class="my-profile-record"><div><span class="my-profile-record-icon">EC</span><p><strong>@c.ContactName</strong><small>@Model.ReferenceName(c.RelationshipId) · @(c.ContactNumber ?? "No phone")@(string.IsNullOrWhiteSpace(c.Email) ? "" : " · " + c.Email)</small></p></div>@if (c.IsPrimary) { <span class="my-profile-primary">Primary</span> }</article>
+                            }
+                        </div>
+                    </article>
+
+                    @if (Model.ShowSensitiveCards)
+                    {
+                        <article class="content-card employee-profile-card" id="employee-bank">
+                            <header class="company-card-header"><div><span>Sensitive</span><h2>Bank</h2></div><span class="my-profile-protected">Encrypted</span></header>
+                            <div class="my-profile-record-list">
+                                @if (Model.BankAccounts.Count == 0) { <div class="my-profile-empty"><strong>No bank account on file</strong></div> }
+                                @foreach (var b in Model.BankAccounts)
+                                {
+                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">BK</span><p><strong>@Model.ReferenceName(b.BankNameId) · ••••@(b.AccountNumberLast4 ?? "••••")</strong><small>@b.AccountHolderName · @Model.DateOrDefault(b.ValidFrom, "No start date") – @Model.DateOrDefault(b.ValidUntil, "No expiry")</small></p></div>@if (b.IsPrimary) { <span class="my-profile-primary">Primary</span> }</article>
+                                }
+                            </div>
+                        </article>
+
+                        <article class="content-card employee-profile-card" id="employee-statutory">
+                            <header class="company-card-header"><div><span>Sensitive</span><h2>Statutory</h2></div><span class="my-profile-protected">Encrypted</span></header>
+                            @{ var statutory = Model.StatutoryProfile; }
+                            <dl class="my-profile-detail-grid two-column">
+                                <div><dt>EPF number</dt><dd>@(statutory?.EncryptedEpfNumber?.Length > 0 ? "•••• " + Protected : "Not provided")</dd></div>
+                                <div><dt>SOCSO number</dt><dd>@(statutory?.EncryptedSocsoNumber?.Length > 0 ? "•••• " + Protected : "Not provided")</dd></div>
+                                <div><dt>EIS number</dt><dd>@(statutory?.EncryptedEisNumber?.Length > 0 ? "•••• " + Protected : "Not provided")</dd></div>
+                                <div><dt>Income tax number</dt><dd>@(statutory?.EncryptedIncomeTaxNumber?.Length > 0 ? "•••• " + Protected : "Not provided")</dd></div>
+                                <div class="span-two"><dt>Tax residency</dt><dd>@Model.ReferenceName(statutory?.TaxResidencyId)</dd></div>
+                            </dl>
+                        </article>
+                    }
+
+                    <article class="content-card employee-profile-card" id="employee-dependants">
+                        <header class="company-card-header"><div><span>Family</span><h2>Dependants</h2></div><small>@Model.Dependants.Count</small></header>
+                        <div class="my-profile-record-list">
+                            @if (Model.Dependants.Count == 0) { <div class="my-profile-empty"><strong>No dependants recorded</strong></div> }
+                            @foreach (var d in Model.Dependants)
+                            {
+                                <article class="my-profile-record"><div><span class="my-profile-record-icon">DP</span><p><strong>@d.FullName</strong><small>@Model.ReferenceName(d.RelationshipId) · Born @Model.DateOrDefault(d.DateOfBirth, "date not provided")@if (Model.ShowSensitiveCards){@(" · IC / passport: " + (d.EncryptedIcOrPassport?.Length > 0 ? "•••• protected" : "not provided"))}</small></p></div>@if (d.IsNominee) { <span class="my-profile-primary">Nominee @(d.NominationPercentage?.ToString("0.##"))%</span> }</article>
+                            }
+                        </div>
+                    </article>
+
+                    <article class="content-card employee-profile-card" id="employee-documents">
+                        <header class="company-card-header"><div><span>Metadata only</span><h2>Documents</h2></div><small>@Model.Documents.Count</small></header>
+                        <div class="my-profile-record-list">
+                            @if (Model.Documents.Count == 0) { <div class="my-profile-empty"><strong>No documents</strong></div> }
+                            @foreach (var doc in Model.Documents)
+                            {
+                                <article class="my-profile-record"><div><span class="my-profile-record-icon">DOC</span><p><strong>@doc.Name</strong><small>@doc.DocumentType · @doc.VerificationStatus · Added @Model.RuntimeParameters.FormatDate(doc.AddedAt)@(doc.ExpiryDate.HasValue ? " · Expires " + Model.DateOrDefault(doc.ExpiryDate) : "")</small></p></div></article>
+                            }
+                        </div>
+                    </article>
+
+                    @if (Model.ShowSensitiveCards)
+                    {
+                        <article class="content-card employee-profile-card" id="employee-education">
+                            <header class="company-card-header"><div><span>Background</span><h2>Education</h2></div><small>@Model.Education.Count</small></header>
+                            <div class="my-profile-record-list">
+                                @if (Model.Education.Count == 0) { <div class="my-profile-empty"><strong>No education recorded</strong></div> }
+                                @foreach (var e in Model.Education)
+                                {
+                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">ED</span><p><strong>@e.Institution</strong><small>@(e.FieldOfStudy ?? "Field not provided")@(string.IsNullOrWhiteSpace(e.GradeOrCgpa) ? "" : " · " + e.GradeOrCgpa) · @(e.StartYear?.ToString() ?? "?") – @(e.EndYear?.ToString() ?? "?")</small></p></div></article>
+                                }
+                            </div>
+                        </article>
+
+                        <article class="content-card employee-profile-card" id="employee-previous">
+                            <header class="company-card-header"><div><span>Background</span><h2>Previous employment</h2></div><small>@Model.PreviousEmployment.Count</small></header>
+                            <div class="my-profile-record-list">
+                                @if (Model.PreviousEmployment.Count == 0) { <div class="my-profile-empty"><strong>No previous employment recorded</strong></div> }
+                                @foreach (var e in Model.PreviousEmployment)
+                                {
+                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">PE</span><p><strong>@e.Position · @e.CompanyName</strong><small>@Model.DateOrDefault(e.StartDate, "?") – @Model.DateOrDefault(e.EndDate, "?")@(string.IsNullOrWhiteSpace(e.ReasonForLeaving) ? "" : " · " + e.ReasonForLeaving)</small></p></div></article>
+                                }
+                            </div>
+                        </article>
+                    }
+                }
+            </div>
+        </section>
+    }
 
     <div class="company-workspace @(editorOpen ? "editor-open" : string.Empty)">
         <section class="content-card company-list-card">
@@ -155,34 +398,21 @@
             }
         </section>
 
-        @if (Model.SelectedMode is "add" or "edit")
+        @if (Model.SelectedMode == "edit")
         {
-            var editing = Model.SelectedMode == "edit";
-            <aside class="content-card company-editor" aria-label="@(editing ? "Edit employee" : "Add employee")">
-                <header><div><span>@(editing ? Model.Input.EmployeeNo : "New employee")</span><h2>@(editing ? "Edit employee" : "Add employee")</h2></div><a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" aria-label="Close form">×</a></header>
+            <aside class="content-card company-editor" aria-label="Edit employee">
+                <header><div><span>@Model.Input.EmployeeNo</span><h2>Edit employee</h2></div><a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" aria-label="Close form">×</a></header>
                 <form method="post" asp-page="/Dashboard/EmployeeList" asp-page-handler="Save" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" class="company-form" data-employee-form data-smooth-submit>
                     <div asp-validation-summary="All" class="company-validation-summary"></div>
                     <input asp-for="Input.Id" type="hidden" /><input asp-for="Input.RowVersion" type="hidden" />
                     <div class="company-form-grid">
-                        <label><span>Employee ID <b>*</b></span><input asp-for="Input.EmployeeNo" readonly /><small>Generated when a new employee is saved.</small><span asp-validation-for="Input.EmployeeNo" class="field-validation-message"></span></label>
+                        <label><span>Employee ID <b>*</b></span><input asp-for="Input.EmployeeNo" readonly /><small>Assigned when the employee was added.</small><span asp-validation-for="Input.EmployeeNo" class="field-validation-message"></span></label>
                         <label><span>Full Name <b>*</b></span><input asp-for="Input.FullName" /><span asp-validation-for="Input.FullName" class="field-validation-message"></span></label>
                         <label class="span-two"><span>Preferred Name</span><input asp-for="Input.PreferredName" /><span asp-validation-for="Input.PreferredName" class="field-validation-message"></span></label>
-                        @if (editing)
-                        {
-                            <input asp-for="Input.BranchId" type="hidden" /><input asp-for="Input.DepartmentId" type="hidden" />
-                            <input asp-for="Input.PositionId" type="hidden" /><input asp-for="Input.JobGradeId" type="hidden" />
-                            <input asp-for="Input.SuperiorId" type="hidden" /><input asp-for="Input.DateOfJoining" type="hidden" />
-                            <div class="employee-readonly-note span-two"><strong>Assignment fields are read-only here</strong><span>Use Change Assignment to update branch, position, department, grade and supervisor together. Hire date stays unchanged.</span></div>
-                        }
-                        else
-                        {
-                            <label><span>Branch / Site <b>*</b></span><select asp-for="Input.BranchId" data-employee-branch><option value="0">Select branch</option>@foreach (var item in Model.Branches.Where(value => value.IsActive)){<option value="@item.Id">@item.SiteName</option>}</select><span asp-validation-for="Input.BranchId" class="field-validation-message"></span></label>
-                            <label><span>Department <b>*</b></span><select asp-for="Input.DepartmentId" data-employee-department><option value="0">Select department</option>@foreach (var item in Model.Departments.Where(value => value.IsActive)){<option value="@item.Id" data-branch-id="@item.BranchId">@item.DepartmentName</option>}</select><span asp-validation-for="Input.DepartmentId" class="field-validation-message"></span></label>
-                            <label><span>Position <b>*</b></span><select asp-for="Input.PositionId" data-employee-position><option value="0">Select position</option>@foreach (var item in Model.Positions.Where(value => value.IsActive)){<option value="@item.Id" data-department-id="@item.DepartmentId" data-grade-id="@item.JobGradeId">@item.PositionTitle</option>}</select><span asp-validation-for="Input.PositionId" class="field-validation-message"></span></label>
-                            <label><span>Job Grade (from position)</span><select asp-for="Input.JobGradeId" data-employee-grade disabled><option value="0">Select job grade</option>@foreach (var item in Model.JobGrades.Where(value => value.IsActive)){<option value="@item.Id">@item.GradeName (@item.GradeCode)</option>}</select><span asp-validation-for="Input.JobGradeId" class="field-validation-message"></span></label>
-                            <label class="span-two"><span>Supervisor</span><select asp-for="Input.SuperiorId"><option value="">Company leader (one per company)</option>@foreach (var item in Model.SuperiorOptions){<option value="@item.Id">@item.FullName (@item.EmployeeNo)</option>}</select><span asp-validation-for="Input.SuperiorId" class="field-validation-message"></span></label>
-                            <label><span>Join Date <b>*</b></span><input asp-for="Input.DateOfJoining" type="date" /><span asp-validation-for="Input.DateOfJoining" class="field-validation-message"></span></label>
-                        }
+                        <input asp-for="Input.BranchId" type="hidden" /><input asp-for="Input.DepartmentId" type="hidden" />
+                        <input asp-for="Input.PositionId" type="hidden" /><input asp-for="Input.JobGradeId" type="hidden" />
+                        <input asp-for="Input.SuperiorId" type="hidden" /><input asp-for="Input.DateOfJoining" type="hidden" />
+                        <div class="employee-readonly-note span-two"><strong>Assignment fields are read-only here</strong><span>Use Change Assignment to update branch, position, department, grade and supervisor together. Hire date stays unchanged.</span></div>
                         <label><span>Employment Type</span><select asp-for="Input.EmploymentTypeId"><option value="">Not assigned</option>@foreach (var item in Model.EmploymentTypes){<option value="@item.Id">@item.ValueName</option>}</select><span asp-validation-for="Input.EmploymentTypeId" class="field-validation-message"></span></label>
                         <label><span>Employment Status</span><select asp-for="Input.StatusId"><option value="">Not assigned</option>@foreach (var item in Model.EmploymentStatuses.Where(s => s.ValueCode is "PROBATION" or "CONFIRMED")){<option value="@item.Id">@item.ValueName</option>}</select><span asp-validation-for="Input.StatusId" class="field-validation-message"></span></label>
                         <label><span>Probation end date</span><input asp-for="Input.ProbationEndDate" type="date" /><span asp-validation-for="Input.ProbationEndDate" class="field-validation-message"></span></label>
@@ -190,61 +420,9 @@
                     </div>
                     <div class="employee-readonly-note"><strong>Status controls active employment</strong><span>Use the exit and reactivation actions for notice or ended employment.</span></div>
                     @if(Model.AssignmentHistory.Count > 0) { <div style="padding:24px"><h3>Assignment history</h3>@foreach(var h in Model.AssignmentHistory){<p><strong>@h.Position · @h.Grade</strong><br/>@h.Department · @h.Branch<br/><small>@h.From.ToString("dd MMM yyyy") – @(h.To?.ToString("dd MMM yyyy") ?? "Current")</small></p>}</div> }
-                <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope">Cancel</a><button class="dashboard-button company-primary-button" type="submit">@(editing ? "Save changes" : "Add employee")</button></footer>
+                <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope">Cancel</a><button class="dashboard-button company-primary-button" type="submit">Save changes</button></footer>
                 </form>
-            </aside>
-        }
-        else if (Model.SelectedMode == "details" && Model.SelectedEmployee is not null)
-        {
-            var employee = Model.SelectedEmployee;
-            var initials = string.Concat(employee.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(value => char.ToUpperInvariant(value[0])));
-            <aside class="content-card company-editor company-details" aria-label="Employee details">
-                <header><div><span>@employee.EmployeeNo</span><h2>Employee details</h2></div><a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" aria-label="Close details">×</a></header>
-                <div class="company-details-hero"><span class="company-detail-logo @(string.IsNullOrWhiteSpace(employee.PhotoUrl) ? "initials" : string.Empty)">@if (!string.IsNullOrWhiteSpace(employee.PhotoUrl)){<img src="@employee.PhotoUrl" alt="" />}else{@initials}</span><div><strong>@employee.FullName</strong><small>@(employee.WorkEmail ?? "No login account")</small></div><span class="company-status @(employee.IsActive ? "active" : "inactive")"><i></i>@employee.EmploymentStatusName</span></div>
-                <dl class="company-details-list">
-                    <div><dt>Branch / Site</dt><dd>@employee.BranchName</dd></div><div><dt>Department</dt><dd>@employee.DepartmentName</dd></div>
-                    <div><dt>Position</dt><dd>@employee.PositionTitle</dd></div><div><dt>Job Grade</dt><dd>@employee.JobGradeName (@employee.JobGradeCode)</dd></div>
-                    <div><dt>Employment Type</dt><dd>@employee.EmploymentTypeName</dd></div><div><dt>Join Date</dt><dd>@Model.RuntimeParameters.FormatDate(employee.DateOfJoining)</dd></div>
-                    <div><dt>Confirmation Date</dt><dd>@(employee.ConfirmationDate.HasValue ? Model.RuntimeParameters.FormatDate(employee.ConfirmationDate.Value) : "Not confirmed")</dd></div><div><dt>Preferred Name</dt><dd>@(employee.PreferredName ?? "Not provided")</dd></div>
-                </dl>
-                @if(Model.AssignmentHistory.Count>0){<section class="employee-history-panel"><h3>Assignment history</h3>@foreach(var h in Model.AssignmentHistory){<article><strong>@h.Position · @h.Grade</strong><p>@h.Department · @h.Branch</p><small>@Model.RuntimeParameters.FormatDate(h.From) – @(h.To.HasValue?Model.RuntimeParameters.FormatDate(h.To.Value):"Current")</small><p>@h.Remarks</p></article>}</section>}
-                @if(Model.Education.Count>0){<section class="employee-history-panel"><h3>Education</h3>@foreach(var e in Model.Education){<article><strong>@e.Institution</strong><p>@e.FieldOfStudy · @e.GradeOrCgpa</p><small>@e.StartYear – @e.EndYear</small></article>}</section>}
-                @if(Model.PreviousEmployment.Count>0){<section class="employee-history-panel"><h3>Previous employment</h3>@foreach(var e in Model.PreviousEmployment){<article><strong>@e.Position · @e.CompanyName</strong><p>@e.StartDate – @e.EndDate</p><p>@e.ReasonForLeaving</p></article>}</section>}
-                <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope">Close</a>@if (Model.CanEdit){<a class="dashboard-button company-primary-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-mode="edit" asp-route-id="@employee.Id">Edit employee</a>}</footer>
             </aside>
         }
     </div>
 </div>
-
-@section Scripts {
-    <script>
-        (() => {
-            const form = document.querySelector('[data-employee-form]');
-            if (!form) return;
-            const branch = form.querySelector('[data-employee-branch]');
-            const department = form.querySelector('[data-employee-department]');
-            const position = form.querySelector('[data-employee-position]');
-            const grade = form.querySelector('[data-employee-grade]');
-            const filterOptions = () => {
-                [...(department?.options ?? [])].forEach(option => {
-                    if (!option.value) return;
-                    option.hidden = Boolean(option.dataset.branchId) && option.dataset.branchId !== branch?.value;
-                    option.disabled = option.hidden;
-                });
-                if (department?.selectedOptions[0]?.disabled) department.value = '0';
-                [...(position?.options ?? [])].forEach(option => {
-                    if (!option.value) return;
-                    option.hidden = option.dataset.departmentId !== department?.value;
-                    option.disabled = option.hidden;
-                });
-                if (position?.selectedOptions[0]?.disabled) position.value = '0';
-                const gradeId = position?.selectedOptions[0]?.dataset.gradeId;
-                if (gradeId && grade) grade.value = gradeId;
-            };
-            branch?.addEventListener('change', filterOptions);
-            department?.addEventListener('change', filterOptions);
-            position?.addEventListener('change', filterOptions);
-            filterOptions();
-        })();
-    </script>
-}
