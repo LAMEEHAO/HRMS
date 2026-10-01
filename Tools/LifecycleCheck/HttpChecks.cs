@@ -55,6 +55,16 @@ static class HttpChecks
                 if(stale.Headers.Location?.OriginalString!=$"/Dashboard/{slug}/module/employee-list")throw new Exception("Old role URL lost requested module.");
                 Console.WriteLine("PASS old role URL preserves requested module");
             }
+            if(await navigation.GetModuleAccessAsync(ticket.Principal,"module-setup")!=null)
+            {
+                using var moduleSetup=await client.GetAsync($"/Dashboard/{slug}/module/module-setup");
+                var moduleHtml=await moduleSetup.Content.ReadAsStringAsync();
+                if(moduleSetup.StatusCode!=HttpStatusCode.OK||moduleHtml.Contains("EMP_PROFILE",StringComparison.OrdinalIgnoreCase)||moduleHtml.Contains("SELF_SERVICE",StringComparison.OrdinalIgnoreCase))
+                    throw new Exception("Internal Employee Profile/My Profile branches leaked into Module Setup.");
+                if(!moduleHtml.Contains("EMPLOYEE_LIST",StringComparison.OrdinalIgnoreCase))
+                    throw new Exception("Module Setup lost the user-facing Employee List module.");
+                Console.WriteLine("PASS Module Setup hides internal profile branches and keeps Employee List");
+            }
             if(user.User.EmployeeId==null)
             {
                 if(await navigation.GetModuleAccessAsync(ticket.Principal,"team-employee-list")!=null)throw new Exception("Unlinked account received team scope.");
