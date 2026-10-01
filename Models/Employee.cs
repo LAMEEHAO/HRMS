@@ -14,5 +14,6 @@ public sealed class Employee
 
     // Inverse Navigation Properties
     public ICollection<EmployeeOvertimePay> Overtimes { get; set; } = new List<EmployeeOvertimePay>();
+    public ICollection<EmployeeSalary> Salaries { get; set; } = new List<EmployeeSalary>();
     public ICollection<Payslip> Payslips { get; set; } = new List<Payslip>();
 }
