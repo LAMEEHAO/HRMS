@@ -137,7 +137,43 @@ public sealed class ModuleModel(
             return RedirectToPage("/Leave/LeaveApproval", new { roleDashboard, scope = "full" });
         }
 
+//Payroll
+        if (moduleSlug.Equals("my-payslip", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/MyPayslip", new { roleDashboard, scope = "own" });
+        }
+
+        if (moduleSlug.Equals("allowance-deductions", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/AllowanceDeduction", new { roleDashboard, scope = "own" });
+        }
+
+        if (moduleSlug.Equals("overtime-claim", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/OvertimeClaim", new { roleDashboard, scope = "Own" });
+        }
+
+       if (moduleSlug.Equals("payroll-run", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/PayrollRun", new { roleDashboard, scope = "Own" });
+        }
+
+    
+        if (moduleSlug.Equals("payroll-records", StringComparison.OrdinalIgnoreCase)
+            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN"))
+        {
+            return RedirectToPage("/Payroll/PayrollRecords", new { roleDashboard, scope = "Full" });
+        }
+
+        if (moduleSlug.Equals("allowance-deductions-admin", StringComparison.OrdinalIgnoreCase)
+            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN"))
+        {
+            return RedirectToPage("/Payroll/AllowanceDeductionAdmin", new { roleDashboard, scope = "Full" });
+        }
+
+
 //If no page rendered
+
         if (moduleSlug.Equals("team-employee-list", StringComparison.OrdinalIgnoreCase)
             && IsAllowed(roleCode, "MANAGER_SUPERVISOR"))
         {
