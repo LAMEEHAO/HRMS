@@ -17,6 +17,10 @@ public sealed class EmployeePersonalProfile : IEmployeeDetailAudit
     public byte[]? EncryptedNricOrPassport { get; set; }
     public byte[]? NricOrPassportBlindIndex { get; set; }
     public DateOnly? PassportExpiryDate { get; set; }
+
+    public string? WorkPassType { get; set; }
+    public DateOnly? WorkPassExpiryDate { get; set; }
+
     public DateOnly? DateOfBirth { get; set; }
     public long? GenderId { get; set; }
     public long? RaceId { get; set; }
