@@ -96,9 +96,6 @@ public sealed class CompanyContextService(HrmsDbContext db) : ICompanyContextSer
         long userId,
         CancellationToken cancellationToken = default)
     {
-        // Exit disables the linked account; existing sessions must not retain company access.
-        if (!await db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.IsActive && u.DeletedAt == null, cancellationToken))
-            return [];
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
         var homeCompanyId = await (

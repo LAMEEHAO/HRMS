@@ -17,8 +17,6 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     public DbSet<EmployeeStatutoryProfile> EmployeeStatutoryProfiles => Set<EmployeeStatutoryProfile>();
     public DbSet<EmployeeDocument> EmployeeDocuments => Set<EmployeeDocument>();
     public DbSet<EmployeeAssignmentHistory> EmployeeAssignmentHistories => Set<EmployeeAssignmentHistory>();
-    public DbSet<EmployeeChangeHistory> EmployeeChangeHistories => Set<EmployeeChangeHistory>();
-    public DbSet<EmployeeExit> EmployeeExits => Set<EmployeeExit>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
@@ -38,22 +36,6 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
-        MapLifecycleEntity<JobVacancy>(builder, "job_vacancies");
-        MapLifecycleEntity<JobApplication>(builder, "job_applications");
-        MapLifecycleEntity<JobOffer>(builder, "job_offers");
-        MapLifecycleEntity<OnboardingCase>(builder, "onboarding_cases");
-        MapLifecycleEntity<ApplicantPersonalDetail>(builder, "applicant_personal_details");
-        MapLifecycleEntity<ApplicantStatutoryInfo>(builder, "applicant_statutory_info");
-        MapLifecycleEntity<ApplicantDeclaration>(builder, "applicant_declarations");
-        MapLifecycleEntity<ApplicantEducation>(builder, "applicant_education");
-        MapLifecycleEntity<ApplicantEmploymentHistory>(builder, "applicant_employment_history");
-        MapLifecycleEntity<ApplicantReference>(builder, "applicant_references");
-        MapLifecycleEntity<ApplicationInterview>(builder, "application_interviews");
-        MapLifecycleEntity<EmployeeEducation>(builder, "employee_education");
-        MapLifecycleEntity<EmployeeEmploymentHistory>(builder, "employee_employment_history");
-        MapLifecycleEntity<EmployeeSalaryHistory>(builder, "employee_salary_history");
-        MapLifecycleEntity<EmployeeChangeHistory>(builder, "employee_change_history");
-        MapLifecycleEntity<EmployeeExit>(builder, "employee_exits");
         builder.HasSequence<long>("seq_users", "dbo");
         builder.HasSequence<long>("seq_employees", "dbo");
         builder.HasSequence<long>("seq_employee_personal_profiles", "dbo");
@@ -139,8 +121,6 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.PreferredName).HasColumnName("preferred_name").HasMaxLength(200);
             entity.Property(x => x.DateOfJoining).HasColumnName("date_of_joining");
             entity.Property(x => x.ConfirmationDate).HasColumnName("confirmation_date");
-            entity.Property(x => x.ProbationEndDate).HasColumnName("probation_end_date");
-            entity.Property(x => x.ServiceContinuityDate).HasColumnName("service_continuity_date");
             entity.Property(x => x.EmploymentTypeId).HasColumnName("employment_type_id");
             entity.Property(x => x.StatusId).HasColumnName("status_id");
             entity.Property(x => x.SuperiorId).HasColumnName("superior_id");
@@ -200,8 +180,6 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.EncryptedNricOrPassport).HasColumnName("encrypted_nric_or_passport");
             entity.Property(x => x.NricOrPassportBlindIndex).HasColumnName("nric_or_passport_blind_index").HasMaxLength(64);
             entity.Property(x => x.PassportExpiryDate).HasColumnName("passport_expiry_date");
-            entity.Property(x => x.WorkPassType).HasColumnName("work_pass_type").HasMaxLength(100);
-            entity.Property(x => x.WorkPassExpiryDate).HasColumnName("work_pass_expiry_date");
             entity.Property(x => x.DateOfBirth).HasColumnName("date_of_birth");
             entity.Property(x => x.GenderId).HasColumnName("gender_id");
             entity.Property(x => x.RaceId).HasColumnName("race_id");
@@ -685,23 +663,6 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
             entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
         });
-    }
-
-    private static void MapLifecycleEntity<TEntity>(ModelBuilder builder, string table) where TEntity : class
-    {
-        var entity = builder.Entity<TEntity>();
-        entity.ToTable(table, "dbo");
-        entity.HasKey("Id");
-        foreach (var property in typeof(TEntity).GetProperties())
-        {
-            var name = System.Text.RegularExpressions.Regex.Replace(property.Name, "([a-z0-9])([A-Z])", "$1_$2").ToLowerInvariant();
-            entity.Property(property.Name).HasColumnName(name);
-            if (property.PropertyType == typeof(decimal) || property.PropertyType == typeof(decimal?))
-                entity.Property(property.Name).HasPrecision(14, 2);
-        }
-        entity.Property<long>("Id").HasDefaultValueSql($"(NEXT VALUE FOR [dbo].[seq_{table}])").ValueGeneratedOnAdd();
-        if (typeof(TEntity).GetProperty("RowVersion") is not null)
-            entity.Property<byte[]>("RowVersion").IsRowVersion();
     }
 
     private static void MapEmployeeDetailAudit<TEntity>(EntityTypeBuilder<TEntity> entity)

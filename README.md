@@ -1,7 +1,5 @@
 # HQ HRMS Login (.NET 10 Razor Pages)
 
-Employee lifecycle and recruitment changes, database notes and the acceptance checklist are documented in [the implementation and testing guide](docs/employee-lifecycle-and-recruitment.md).
-
 This is a focused, merge-ready authentication implementation for the existing SQL Server HRMS schema. It maps `dbo.users` directly and does **not** create a second users table.
 
 ## Database relationships used
