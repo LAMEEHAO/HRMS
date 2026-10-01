@@ -131,10 +131,21 @@ public sealed class ModuleModel(
             return RedirectToPage("/Leave/TeamLeave", new { roleDashboard, scope = "team" });
         }
 
+        if (moduleSlug.Equals("holiday-calendar", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Leave/HolidayCalendar", new { roleDashboard, scope = "team" });
+        }
+
         if (moduleSlug.Equals("leave-approval", StringComparison.OrdinalIgnoreCase)
             && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN"))
         {
             return RedirectToPage("/Leave/LeaveApproval", new { roleDashboard, scope = "full" });
+        }
+
+        if (moduleSlug.Equals("leave-setup", StringComparison.OrdinalIgnoreCase)
+            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN"))
+        {
+            return RedirectToPage("/Leave/LeaveSetup", new { roleDashboard, scope = "full" });
         }
 
 //Payroll
