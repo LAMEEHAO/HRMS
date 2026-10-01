@@ -17,3 +17,4 @@ public sealed class ReferenceType
 
     public ICollection<ReferenceValue> Values { get; set; } = [];
 }
+

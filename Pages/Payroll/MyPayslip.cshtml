@@ -1,8 +1,11 @@
 @page
-@model HQHRMS.Pages.Payslips.PayslipModel;
+@model HrmsLogin.Pages.Payroll.PayslipModel
 
 @{
+    Layout = "_DashboardLayout";
     ViewData["Title"] = "My Payslips";
+    ViewData["CurrentModule"] = "my-payslip";
+
 }
 
 <div class="payslip-page">

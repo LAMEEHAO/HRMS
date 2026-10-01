@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
-namespace HQHRMS.Models;
+namespace HrmsLogin.Models;
 
 public class PayrollItem
 {
@@ -27,4 +27,17 @@ public class PayrollItem
     [Column(TypeName = "decimal(18,2)")] public decimal SocsoEmployer { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal EisEmployer { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal TotalEmployerContribution { get; set; }
+
+    // Set by the employee when they confirm their own payslip figures
+    // are correct. Reset to false whenever an admin edits this record.
+    public bool EmployeeConfirmed { get; set; }
+    public DateTime? EmployeeConfirmedAt { get; set; }
+
+    // Per-run exclusion. An excluded employee stays in the Employees table and
+    // keeps their row here (so the decision is auditable and reversible), but
+    // is left out of validation, run totals, the bank file and payslips.
+    public bool IsExcluded { get; set; }
+    [MaxLength(500)] public string? ExclusionReason { get; set; }
+    [MaxLength(450)] public string? ExcludedBy { get; set; }
+    public DateTime? ExcludedAt { get; set; }
 }

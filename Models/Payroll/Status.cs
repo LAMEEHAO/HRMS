@@ -1,4 +1,4 @@
-namespace HQHRMS.Models;
+namespace HrmsLogin.Models;
 
 public enum PayrollStatus
 {
