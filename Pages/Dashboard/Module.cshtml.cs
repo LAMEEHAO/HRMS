@@ -132,6 +132,30 @@ public sealed class ModuleModel(
         if (moduleSlug is "job-vacancies" or "candidates-applicants" or "interviews" or "job-offers" or "recruitment-records")
             return RedirectToPage("/Dashboard/Recruitment", new { roleDashboard, section = moduleSlug });
 
+//Leave
+        if (moduleSlug.Equals("my-leave", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Leave/MyLeave", new { roleDashboard, scope = "own" });
+        }
+
+        if (moduleSlug.Equals("team-leave", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Leave/TeamLeave", new { roleDashboard, scope = "team" });
+        }
+
+        if (moduleSlug.Equals("leave-approval", StringComparison.OrdinalIgnoreCase)
+            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN"))
+        {
+            return RedirectToPage("/Leave/LeaveApproval", new { roleDashboard, scope = "full" });
+        }
+
+//If no page rendered
+        if (moduleSlug.Equals("team-employee-list", StringComparison.OrdinalIgnoreCase)
+            && IsAllowed(roleCode, "MANAGER_SUPERVISOR"))
+        {
+            return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "team" });
+        }        
+
         var myProfileSection = ResolveMyProfileSection(moduleSlug);
         if (myProfileSection is not null)
         {

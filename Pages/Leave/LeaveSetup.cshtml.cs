@@ -1,11 +1,12 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.Mvc.TagHelpers;
 using Microsoft.EntityFrameworkCore;
-using HQHRMS.Data;
-using HQHRMS.Models;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
 using System.ComponentModel.DataAnnotations;
 
-namespace HQHRMS.Pages.Leave.LeaveSetup;
+namespace HrmsLogin.Pages.Leave.LeaveSetup;
 
 public class LeaveSetupModel : PageModel
 {
