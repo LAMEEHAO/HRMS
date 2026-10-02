@@ -11472,6 +11472,26 @@ body.holiday-modal-open {
   color: #ffffff;
   border-color: #059669;
 }
+.btn-generate{
+  border: 0;
+  border-radius: 9px;
+  padding: 10px 17px;
+  font-weight: 600;
+  cursor: pointer;
+  font: inherit;
+}
+.btn-generate-primary {
+  color: #fff; 
+  cursor: pointer; 
+  background: linear-gradient(135deg, var(--dash-blue), var(--dash-blue-dark)); 
+  border: 0; 
+  box-shadow: 0 10px 20px rgba(var(--dash-accent-rgb), .2)
+}
+
+.btn-generate-primary:hover {
+  background: linear-gradient(135deg, var(--dash-blue-dark), var(--dash-blue)); 
+  box-shadow: 0 10px 20px rgba(var(--dash-accent-rgb), .3)
+}
 
 .approval-status {
   display: inline-flex;
