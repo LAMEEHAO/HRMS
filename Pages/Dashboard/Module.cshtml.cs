@@ -228,6 +228,15 @@ public sealed class ModuleModel(
 
     private DashboardModuleMatch? FindModule(string roleCode, string moduleSlug)
     {
+        var topLevelItem = Definition.TopLevelItems.FirstOrDefault(x =>
+            x.Slug.Equals(moduleSlug, StringComparison.OrdinalIgnoreCase));
+        if (topLevelItem is not null)
+        {
+            return new DashboardModuleMatch(
+                new DashboardNavGroup("Workspace", "settings", Definition.TopLevelItems),
+                topLevelItem);
+        }
+
         foreach (var group in Definition.Groups)
         {
             var item = group.Items.FirstOrDefault(x =>

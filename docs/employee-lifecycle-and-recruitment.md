@@ -68,8 +68,8 @@ The former **Employee Management → Employee Profile** pages (Employment Inform
 
 - The built-in fallback menu no longer lists the section. Super Admin's `employee-profile` placeholder and HR Manager's fallback Add Employee link were also removed; that link always ended in 403 when the fallback menu was in use.
 - Old links (`/Dashboard/{role}/module/employment-information`, …) redirect to Employee List. The route guard checks Employee List access for them.
-- `Database/033_RemoveEmployeeProfileSection.sql` sets `is_active = 0` on `EMP_PROFILE` and its eight PAGE children only, and only where they are currently active. It deletes no modules and no permission rows. It is not version-gated because rerunning `005_ModuleSetup.sql` re-activates seeded modules, so it stays after 005 in the setup list.
-- `Database/034_VerifyRemoveEmployeeProfileSection.sql` checks that the rows still exist, are inactive, and that Employee List is still active, then reports the kept permission rows.
+- `Database/033_RemoveEmployeeProfileSection.sql` first deactivates `EMP_PROFILE` and its eight PAGE children. The final catalogue cleanup in `Database/045_RemoveRetiredModuleAccess.sql` preserves the strongest profile grant on Employee List, removes obsolete permission rows, and soft-deletes the retired module rows so they cannot remain in Access Right Setup.
+- `Database/034_VerifyRemoveEmployeeProfileSection.sql` checks the historical rows are inactive (including after soft deletion) and that Employee List remains active.
 - 007/010/018/022/032 do not depend on these modules being active.
 
 **033/034 were NOT run against the shared database.** Back up first, then:

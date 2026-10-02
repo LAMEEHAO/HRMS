@@ -173,9 +173,15 @@ public sealed class ModuleSetupModel(
 
         var result = await moduleService.DeleteAsync(id, rowVersion, GetUserId(), CanDelete, cancellationToken);
         SetFlash(result);
-        return result.Succeeded
-            ? RedirectToPage("/Dashboard/ModuleSetup", new { roleDashboard })
-            : RedirectToPage("/Dashboard/ModuleSetup", new { roleDashboard, selectedId = id });
+        if (!result.Succeeded)
+            return RedirectToPage("/Dashboard/ModuleSetup", new { roleDashboard, selectedId = id });
+
+        // Deleting Module Setup itself is allowed. In that case do not redirect the
+        // user back to a route they just removed from their own navigation.
+        var canStillOpen = await navigation.GetModuleAccessAsync(User, "module-setup", cancellationToken);
+        return canStillOpen is null
+            ? RedirectToPage("/Dashboard/Role", new { roleDashboard })
+            : RedirectToPage("/Dashboard/ModuleSetup", new { roleDashboard });
     }
 
     // --------------------------------------------------------------- helpers
@@ -199,7 +205,9 @@ public sealed class ModuleSetupModel(
 
             CanCreate = access.CanCreate;
             CanEdit = access.CanEdit;
-            CanDelete = access.CanDelete;
+            // Opening Module Setup is the administrative capability. Anyone with a
+            // view grant can remove a module from the live HRMS, including system modules.
+            CanDelete = true;
             CanEditStructure = CanEdit;
             AccessLevel = CanCreate || CanEdit || CanDelete
                 ? ModuleSetupAccessLevel.Full
@@ -212,7 +220,7 @@ public sealed class ModuleSetupModel(
 
         CanCreate = ModuleSetupPermissions.CanEditStructure(roleCode);
         CanEdit = ModuleSetupPermissions.CanManage(roleCode);
-        CanDelete = ModuleSetupPermissions.CanEditStructure(roleCode);
+        CanDelete = ModuleSetupPermissions.CanOpen(roleCode);
         CanEditStructure = ModuleSetupPermissions.CanEditStructure(roleCode);
         return null;
     }

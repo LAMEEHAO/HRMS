@@ -108,7 +108,7 @@
             <span class="setup-guidance-action" aria-hidden="true"></span>
         </summary>
         <div class="setup-guidance-body">
-            <p>Module names, order, activation, sensitivity and supported actions are used by the live sidebar and Access Right Setup. Review user-group permissions after changing the module tree.</p>
+            <p>Module names, order, activation, sensitivity and supported actions are shared by the live sidebar and Access Right Setup. Deleting a module archives it and every page below it, then revokes the related access rights from every user group.</p>
         </div>
     </details>
 
@@ -226,6 +226,7 @@
                                 <input value="@(isGroupForm ? "Group" : "Page")" readonly />
                                 <input asp-for="Input.ModuleType" type="hidden" />
                             }
+                            <span class="ms-field-hint">A Page opens a route. A top-level Group receives an automatic Overview page and contains child pages.</span>
                         </label>
 
                         <label class="span-two">
@@ -456,28 +457,32 @@
                             <input type="hidden" name="id" value="@selected.Id" />
                             <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
                             <button type="submit" class="dashboard-button ms-delete-button"
-                                    @(selected.IsSystem || selected.HasChildren || selected.ReferencingPermissionCount > 0 ? "disabled" : "")
-                                    data-ms-confirm="Delete &quot;@selected.ModuleName&quot;? This is a soft delete.">
-                                Delete
+                                    data-ms-confirm="Delete &quot;@selected.ModuleName&quot; from the HRMS? This archives the module and every nested item by setting their deletion time, then revokes all related user-group access. Database records will be retained.">
+                                Delete from HRMS
                             </button>
                         </form>
                     }
                 </div>
 
-                @if (canDelete && (selected.IsSystem || selected.HasChildren || selected.ReferencingPermissionCount > 0))
+                @if (canDelete)
                 {
                     <p class="ms-delete-hint">
-                        @if (selected.IsSystem)
+                        @if (selected.DescendantCount > 0)
                         {
-                            <text>System modules cannot be deleted. Deactivate instead.</text>
+                            <text>This will archive @selected.DescendantCount child item@(selected.DescendantCount == 1 ? "" : "s") below it</text>
+                            @if (selected.ReferencingPermissionCount > 0)
+                            {
+                                <text> and revoke @selected.ReferencingPermissionCount access-right row@(selected.ReferencingPermissionCount == 1 ? "" : "s")</text>
+                            }
+                            <text>. The database records will be retained with a deletion timestamp.</text>
                         }
-                        else if (selected.HasChildren)
+                        else if (selected.ReferencingPermissionCount > 0)
                         {
-                            <text>This module has child modules. Move or remove them first, or deactivate instead.</text>
+                            <text>This will archive the module and revoke @selected.ReferencingPermissionCount access-right row@(selected.ReferencingPermissionCount == 1 ? "" : "s") from all user groups. The database records will be retained.</text>
                         }
                         else
                         {
-                            <text>This module is referenced by @selected.ReferencingPermissionCount role permission row@(selected.ReferencingPermissionCount == 1 ? "" : "s"). Deactivate instead.</text>
+                            <text>This module will be removed from the HRMS but retained in the database with a deletion timestamp.</text>
                         }
                     </p>
                 }

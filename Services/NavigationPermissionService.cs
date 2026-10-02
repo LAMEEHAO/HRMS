@@ -191,14 +191,14 @@ public sealed class NavigationPermissionService(
         // Revoking every module deliberately must produce an empty sidebar, otherwise
         // Access Right Setup cannot be tested or trusted. The Dashboard link is
         // rendered by the layout itself, so the user is never stranded.
-        if (snapshot.Groups.Count == 0)
+        if (snapshot.Groups.Count == 0 && snapshot.TopLevelItems.Count == 0)
         {
             logger.LogInformation(
                 "Role {RoleCode} has permission rows but no viewable page; rendering an empty sidebar.",
                 roleCode);
         }
 
-        return fallback with { Groups = snapshot.Groups };
+        return fallback with { Groups = snapshot.Groups, TopLevelItems = snapshot.TopLevelItems };
     }
 
     public async Task<ModuleAccess?> GetModuleAccessAsync(
@@ -227,6 +227,7 @@ public sealed class NavigationPermissionService(
     /* ----------------------------------------------------------------------- */
 
     private sealed record NavigationSnapshot(
+        IReadOnlyList<DashboardNavItem> TopLevelItems,
         IReadOnlyList<DashboardNavGroup> Groups,
         IReadOnlyDictionary<string, ModuleAccess> Access,
         /// <summary>
@@ -486,6 +487,7 @@ public sealed class NavigationPermissionService(
                 group => group.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToList());
 
         var access = new Dictionary<string, ModuleAccess>(StringComparer.OrdinalIgnoreCase);
+        var topLevelItems = new List<DashboardNavItem>();
         var groups = new List<DashboardNavGroup>();
 
         var topLevel = modules
@@ -498,9 +500,18 @@ public sealed class NavigationPermissionService(
             var items = new List<DashboardNavItem>();
             Flatten(group, items, group.ModuleName, childrenOf, rights, access, depth: 0);
 
-            // A group with nothing visible inside it would render as an empty
-            // accordion, so drop it. This is what hides Onboarding, Reporting and
-            // Access, which are real rows with no children.
+            // A permitted top-level group is a usable module even before child
+            // pages are added. Its synthetic overview route is resolved from the
+            // group id, so administrators never need to hard-code a route in C#.
+            if (rights.TryGetValue(group.Id, out var groupRights))
+            {
+                var overviewSlug = ModuleSetupConstants.GroupOverviewRoutePrefix
+                    + group.Id.ToString(CultureInfo.InvariantCulture);
+                items.Insert(0, new DashboardNavItem("Overview", overviewSlug, "View"));
+                access.TryAdd(overviewSlug,
+                    BuildAccess(group, groupRights, group.ModuleName) with { RouteSlug = overviewSlug });
+            }
+
             if (!items.Any(x => !x.IsSection)) continue;
 
             groups.Add(new DashboardNavGroup(
@@ -509,12 +520,26 @@ public sealed class NavigationPermissionService(
                 items));
         }
 
-        // The standalone Dashboard page is rendered by the layout itself, but it is
-        // still a real module, so expose its rights for the route guard.
-        foreach (var page in modules.Where(x =>
-                     x.ParentModuleId is null && x.ModuleType == "PAGE" && x.RouteSlug is not null && rights.ContainsKey(x.Id)))
+        // Dashboard is rendered by the layout itself. Every other permitted,
+        // top-level PAGE becomes a direct sidebar link in the same order shown by
+        // Module Setup and Access Right Setup.
+        foreach (var page in modules
+                     .Where(x => x.ParentModuleId is null && x.ModuleType == "PAGE"
+                         && x.RouteSlug is not null && rights.ContainsKey(x.Id))
+                     .OrderBy(x => x.SortOrder)
+                     .ThenBy(x => x.Id))
         {
-            access.TryAdd(page.RouteSlug!, BuildAccess(page, rights[page.Id], "Dashboard"));
+            var routeSlug = page.RouteSlug!;
+            var pageAccess = BuildAccess(page, rights[page.Id], "Workspace");
+            access.TryAdd(routeSlug, pageAccess);
+            if (!page.ModuleCode.Equals("DASHBOARD", StringComparison.OrdinalIgnoreCase)
+                && !routeSlug.Equals("dashboard", StringComparison.OrdinalIgnoreCase))
+            {
+                topLevelItems.Add(new DashboardNavItem(
+                    page.ModuleName,
+                    routeSlug,
+                    AccessNote(page, rights[page.Id])));
+            }
         }
 
         // Same rights, keyed by module id, for modules the slug dictionary cannot hold
@@ -524,7 +549,7 @@ public sealed class NavigationPermissionService(
             .Where(module => rights.ContainsKey(module.Id))
             .ToDictionary(module => module.Id, module => BuildAccess(module, rights[module.Id], string.Empty));
 
-        return new NavigationSnapshot(groups, access, configured, accessById);
+        return new NavigationSnapshot(topLevelItems, groups, access, configured, accessById);
     }
 
     /// <summary>

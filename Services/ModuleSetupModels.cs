@@ -11,6 +11,7 @@ public static class ModuleSetupConstants
     public const string DataScopeCompany = "COMPANY";
     public const string DataScopeTeam = "TEAM";
     public const string DataScopeSelf = "SELF";
+    public const string GroupOverviewRoutePrefix = "module-group-";
     public static readonly string[] WorkspaceScopes = [ScopeSystem, ScopeCompany];
     public static readonly string[] DataScopes = [DataScopeOrganization, DataScopeCompany, DataScopeTeam, DataScopeSelf];
     public const int MaxDepth = 4;
@@ -67,6 +68,7 @@ public sealed class ModuleDetail
     public bool SupportsExport { get; init; }
     public bool IsTopLevel { get; init; }
     public bool HasChildren { get; init; }
+    public int DescendantCount { get; init; }
     public int UsedByRoleCount { get; init; }
     public int ReferencingPermissionCount { get; init; }
     public DateTimeOffset CreatedAt { get; init; }

@@ -2384,6 +2384,13 @@ button, summary { -webkit-tap-highlight-color: transparent; }
 .employee-history-panel p { margin:8px 0; color:var(--dash-muted); overflow-wrap:anywhere; }
 @media(max-width:720px) { .recruitment-tabs .dashboard-button { flex:1 1 40%; } .recruitment-background { padding:12px; } }
 
+/* Employee lifecycle: scheduled exits */
+.exit-finalize-guidance { display: grid; gap: 4px; margin: 0 20px 4px; padding: 13px 15px; color: #76532a; background: #fff8e9; border: 1px solid #efd7ad; border-radius: 12px; }
+.exit-finalize-guidance[hidden] { display: none; }
+.exit-finalize-guidance strong { color: var(--dash-ink); font-size: 11px; }
+.exit-finalize-guidance span { font-size: 10px; line-height: 1.5; }
+.lifecycle-page .dashboard-button:disabled { cursor: not-allowed; opacity: .5; transform: none; box-shadow: none; }
+
 /* Add Employee */
 .add-employee-jump { position: sticky; top: 88px; z-index: 15; display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; padding: 10px 12px; background: var(--dash-surface); border: 1px solid var(--dash-border); border-radius: 14px; box-shadow: 0 8px 22px rgba(24, 34, 69, .06); }
 .add-employee-jump a { padding: 7px 12px; color: var(--dash-ink); font-size: 10px; font-weight: 720; white-space: nowrap; background: var(--dash-canvas); border: 1px solid var(--dash-border); border-radius: 999px; }
