@@ -1,7 +1,5 @@
 using System.ComponentModel.DataAnnotations;
-using System.Globalization;
 using System.Security.Claims;
-using System.Text;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
@@ -16,7 +14,6 @@ namespace HrmsLogin.Pages.Dashboard;
 public sealed class EmployeeListModel(
     HrmsDbContext db,
     IRoleDashboardCatalog catalog,
-    IRoleDashboardResolver dashboardResolver,
     INavigationPermissionService navigation,
     ISystemParameterService systemParameters,
     IHrmsAuditWriter audit,
@@ -38,8 +35,7 @@ public sealed class EmployeeListModel(
     [TempData] public string? WarningMessage { get; set; }
 
     public RoleDashboardDefinition Definition { get; private set; } = null!;
-    public SystemParameterRuntimeValues RuntimeParameters { get; private set; } =
-        SystemParameterRuntimeValues.Defaults;
+    public SystemParameterRuntimeValues RuntimeParameters { get; private set; } = SystemParameterRuntimeValues.Defaults;
     public IReadOnlyList<EmployeeDirectoryRow> Employees { get; private set; } = [];
     public IReadOnlyList<BranchSite> Branches { get; private set; } = [];
     public IReadOnlyList<Department> Departments { get; private set; } = [];
@@ -160,22 +156,17 @@ public sealed class EmployeeListModel(
     [BindProperty(SupportsGet = true)] public long? EmploymentTypeFilter { get; set; }
     [BindProperty(SupportsGet = true)] public int PageNumber { get; set; } = 1;
 
-    [BindProperty]
-    public EmployeeInput Input { get; set; } = new();
+    [BindProperty] public EmployeeInput Input { get; set; } = new();
 
-    [TempData]
-    public string? SuccessMessage { get; set; }
-
-    [TempData]
-    public string? ErrorMessage { get; set; }
+    [TempData] public string? SuccessMessage { get; set; }
+    [TempData] public string? ErrorMessage { get; set; }
 
     public async Task<IActionResult> OnGetAsync(
         string roleDashboard,
         string? scope,
         string? mode,
         long? id,
-        CancellationToken cancellationToken
-    )
+        CancellationToken cancellationToken)
     {
         // Adding employees moved to the Add Employee page, which resolves the role
         // slug and checks access itself.
@@ -183,8 +174,7 @@ public sealed class EmployeeListModel(
             return RedirectToPage("/Dashboard/AddEmployee", new { roleDashboard });
 
         var accessResult = await ValidateAccessAsync(roleDashboard, scope, cancellationToken);
-        if (accessResult is not null)
-            return accessResult;
+        if (accessResult is not null) return accessResult;
 
         RuntimeParameters = await systemParameters.GetRuntimeValuesAsync(cancellationToken);
         _pageSize = RuntimeParameters.DefaultPageSize;
@@ -194,11 +184,9 @@ public sealed class EmployeeListModel(
         SelectedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
         if (SelectedMode is "edit" or "details")
         {
-            if (SelectedMode == "edit" && !CanEdit)
-                return Forbid();
+            if (SelectedMode == "edit" && !CanEdit) return Forbid();
             SelectedEmployee = await FindRowAsync(id, cancellationToken);
-            if (SelectedEmployee is null)
-                return NotFound();
+            if (SelectedEmployee is null) return NotFound();
             Input = EmployeeInput.From(SelectedEmployee);
             AssignmentHistory = await (from h in db.EmployeeAssignmentHistories.AsNoTracking()
                 join b in db.BranchSites on h.BranchId equals b.Id
@@ -239,8 +227,7 @@ public sealed class EmployeeListModel(
     public async Task<IActionResult> OnPostSaveAsync(
         string roleDashboard,
         string? scope,
-        CancellationToken cancellationToken
-    )
+        CancellationToken cancellationToken)
     {
         var accessResult = await ValidateAccessAsync(roleDashboard, scope, cancellationToken);
         if (accessResult is not null) return accessResult;
@@ -300,7 +287,7 @@ public sealed class EmployeeListModel(
             }, cancellationToken);
             SuccessMessage = $"{employee.FullName} was updated.";
         }
-        catch (DbUpdateException exception) when (IsDuplicateEmployeeNumber(exception))
+        catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateConcurrencyException or DbUpdateException)
         {
             db.ChangeTracker.Clear();
             ModelState.AddModelError(string.Empty, ex is EmployeeRuleException ? ex.Message : "The record changed or conflicts with existing data. Refresh and try again.");
@@ -382,98 +369,103 @@ public sealed class EmployeeListModel(
         if (company is null) return NotFound();
 
         var query = ApplyFilters(ScopedEmployees());
-        var rows = await ProjectRows(query.OrderBy(value => value.EmployeeNo))
+        var rows = await ProjectRows(query.OrderBy(value => value.FullName).ThenBy(value => value.EmployeeNo))
             .ToListAsync(cancellationToken);
-        var builder = new StringBuilder();
-        builder.AppendLine(
-            "Employee ID,Full Name,Preferred Name,Branch,Department,Position,Job Grade,Employment Type,Status,Join Date,Work Email"
-        );
-        foreach (var row in rows)
-        {
-            builder.AppendLine(
-                string.Join(
-                    ',',
-                    new[]
-                    {
-                        Csv(row.EmployeeNo),
-                        Csv(row.FullName),
-                        Csv(row.PreferredName),
-                        Csv(row.BranchName),
-                        Csv(row.DepartmentName),
-                        Csv(row.PositionTitle),
-                        Csv(row.JobGradeName),
-                        Csv(row.EmploymentTypeName),
-                        Csv(row.EmploymentStatusName),
-                        Csv(row.DateOfJoining.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
-                        Csv(row.WorkEmail),
-                    }
-                )
-            );
-        }
+        var generatedAt = DateTimeOffset.Now;
+        var scopeLabel = IsTeamScope ? "My full reporting team" : "Company employee directory";
+        var filterLabel = BuildExportFilterLabel();
 
-        var filename = IsTeamScope ? "my-team-employees.csv" : "employees.csv";
-        return File(
-            Encoding
-                .UTF8.GetPreamble()
-                .Concat(Encoding.UTF8.GetBytes(builder.ToString()))
-                .ToArray(),
-            "text/csv",
-            filename
-        );
+        var pdfRows = rows.Select(employee => new EmployeeDirectoryPdfRow(
+            employee.EmployeeNo,
+            employee.FullName,
+            employee.WorkEmail ?? "No login account",
+            employee.DepartmentName,
+            employee.BranchName,
+            employee.PositionTitle,
+            $"{employee.JobGradeName} ({employee.JobGradeCode})",
+            employee.EmploymentTypeName,
+            RuntimeParameters.FormatDate(employee.DateOfJoining),
+            employee.EmploymentStatusName,
+            employee.IsActive)).ToList();
+        var pdf = EmployeeDirectoryPdfExporter.Build(new EmployeeDirectoryPdfRequest(
+            company.CompanyCode,
+            company.CompanyName,
+            RuntimeParameters.SystemName,
+            scopeLabel,
+            filterLabel,
+            RuntimeParameters.FormatDateTime(generatedAt),
+            pdfRows));
+
+        var filenamePrefix = IsTeamScope ? "my-team" : "employee-directory";
+        var companyCode = SanitizeFilename(company.CompanyCode);
+        var filename = $"{filenamePrefix}-{companyCode}-{generatedAt:yyyyMMdd}.pdf";
+        return File(pdf, "application/pdf", filename);
     }
 
-    private async Task<IActionResult?> ValidateAccessAsync(
-        string roleDashboard,
-        string? scope,
-        CancellationToken cancellationToken
-    )
+    private string BuildExportFilterLabel()
+    {
+        var filters = new List<string>();
+        if (!string.IsNullOrWhiteSpace(Search)) filters.Add($"Search: {Search.Trim()}");
+        if (!string.Equals(Status, "all", StringComparison.OrdinalIgnoreCase)) filters.Add($"Status: {Status}");
+        if (BranchFilter.HasValue) filters.Add("Branch filter applied");
+        if (DepartmentFilter.HasValue) filters.Add("Department filter applied");
+        if (PositionFilter.HasValue) filters.Add("Position filter applied");
+        if (JobGradeFilter.HasValue) filters.Add("Job grade filter applied");
+        if (EmploymentTypeFilter.HasValue) filters.Add("Employment type filter applied");
+        return filters.Count == 0 ? "Filters: All employees" : $"Filters: {string.Join(" · ", filters)}";
+    }
+
+    private static string SanitizeFilename(string value)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var safe = new string(value.Where(character => !invalid.Contains(character)).ToArray()).Trim();
+        return string.IsNullOrWhiteSpace(safe) ? "company" : safe.ToLowerInvariant();
+    }
+
+    private async Task<IActionResult?> ValidateAccessAsync(string roleDashboard, string? scope, CancellationToken cancellationToken)
     {
         var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        Definition =
-            (await navigation.GetDefinitionAsync(User, cancellationToken))
-            ?? catalog.FindByRoleCode(roleCode)!;
-        if (Definition is null)
-            return Forbid();
+        Definition = (await navigation.GetDefinitionAsync(User, cancellationToken)) ?? catalog.FindByRoleCode(roleCode)!;
+        if (Definition is null) return Forbid();
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
-            return LocalRedirect(dashboardResolver.Resolve(roleCode));
+            return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard = Definition.Slug, scope,
+                mode = Request.Query["mode"].ToString(), id = Request.Query["id"].ToString(), Search, Status,
+                BranchFilter, DepartmentFilter, PositionFilter, JobGradeFilter, EmploymentTypeFilter, ConfirmationDue, PageNumber });
 
         IsTeamScope = string.Equals(scope, "team", StringComparison.OrdinalIgnoreCase);
         var moduleSlug = IsTeamScope ? "team-employee-list" : "employee-list";
         if (navigation.IsDatabaseDriven)
         {
             var access = await navigation.GetModuleAccessAsync(User, moduleSlug, cancellationToken);
-            if (access is null)
-                return Forbid();
+            if (access is null) return Forbid();
             CanCreate = access.CanCreate && !IsTeamScope;
             CanEdit = access.CanEdit && !IsTeamScope;
             CanExport = access.CanExport;
+            CanViewSensitive = access.CanViewSensitive;
         }
         else
         {
             if (IsTeamScope)
             {
-                if (roleCode != "MANAGER_SUPERVISOR")
-                    return Forbid();
+                if (roleCode != "MANAGER_SUPERVISOR") return Forbid();
                 CanExport = true;
             }
             else
             {
-                if (roleCode is not ("SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER"))
-                    return Forbid();
+                if (roleCode is not ("SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER")) return Forbid();
                 CanCreate = CanEdit = roleCode is "SUPER_ADMIN" or "HR_MANAGER";
                 CanExport = true;
             }
         }
 
         var companyId = User.GetCompanyId();
-        if (!companyId.HasValue)
-            return Forbid();
+        if (!companyId.HasValue) return Forbid();
         _companyId = companyId.Value;
         if (IsTeamScope)
         {
             _managerEmployeeId = CurrentEmployeeId();
-            if (!_managerEmployeeId.HasValue)
-                return Forbid();
+            if (!_managerEmployeeId.HasValue) return Forbid();
+            _downlineIds = await lifecycle.DownlineAsync(_managerEmployeeId.Value, cancellationToken);
         }
         CanAddEmployee = !IsTeamScope && (await addEmployeeAccess.ResolveAsync(User, cancellationToken)).Allowed;
         CanReviewIntegrityIssues = !IsTeamScope && (navigation.IsSystemRoleCode(roleCode) || CanEdit);
@@ -488,8 +480,7 @@ public sealed class EmployeeListModel(
     {
         var query = tracked ? db.Employees.AsQueryable() : db.Employees.AsNoTracking();
         query = query.Where(value => value.CompanyId == _companyId && value.DeletedAt == null);
-        if (IsTeamScope)
-            query = query.Where(value => value.SuperiorId == _managerEmployeeId);
+        if (IsTeamScope) query = query.Where(value => _downlineIds.Contains(value.Id));
         return query;
     }
 
@@ -503,30 +494,18 @@ public sealed class EmployeeListModel(
                 (value.EmployeeNo != null && EF.Functions.Like(value.EmployeeNo, pattern))
                 || (value.FullName != null && EF.Functions.Like(value.FullName, pattern))
                 || (value.PreferredName != null && EF.Functions.Like(value.PreferredName, pattern))
-                || db.Users.Any(user =>
-                    user.EmployeeId == value.Id
-                    && user.DeletedAt == null
-                    && EF.Functions.Like(user.Email, pattern)
-                )
-            );
+                || db.Users.Any(user => user.EmployeeId == value.Id && user.DeletedAt == null && EF.Functions.Like(user.Email, pattern)));
         }
 
-        if (string.Equals(Status, "active", StringComparison.OrdinalIgnoreCase))
-            query = query.Where(value => value.IsActive);
-        else if (string.Equals(Status, "inactive", StringComparison.OrdinalIgnoreCase))
-            query = query.Where(value => !value.IsActive);
-        else
-            Status = "all";
-        if (BranchFilter.HasValue)
-            query = query.Where(value => value.BranchId == BranchFilter);
-        if (DepartmentFilter.HasValue)
-            query = query.Where(value => value.DepartmentId == DepartmentFilter);
-        if (PositionFilter.HasValue)
-            query = query.Where(value => value.PositionId == PositionFilter);
-        if (JobGradeFilter.HasValue)
-            query = query.Where(value => value.JobGradeId == JobGradeFilter);
-        if (EmploymentTypeFilter.HasValue)
-            query = query.Where(value => value.EmploymentTypeId == EmploymentTypeFilter);
+        if (string.Equals(Status, "active", StringComparison.OrdinalIgnoreCase)) query = query.Where(value => value.IsActive);
+        else if (string.Equals(Status, "inactive", StringComparison.OrdinalIgnoreCase)) query = query.Where(value => !value.IsActive);
+        else Status = "all";
+        if (BranchFilter.HasValue) query = query.Where(value => value.BranchId == BranchFilter);
+        if (DepartmentFilter.HasValue) query = query.Where(value => value.DepartmentId == DepartmentFilter);
+        if (PositionFilter.HasValue) query = query.Where(value => value.PositionId == PositionFilter);
+        if (JobGradeFilter.HasValue) query = query.Where(value => value.JobGradeId == JobGradeFilter);
+        if (EmploymentTypeFilter.HasValue) query = query.Where(value => value.EmploymentTypeId == EmploymentTypeFilter);
+        if (ConfirmationDue) query = query.Where(e => e.IsActive && e.EmploymentStatus != null && e.EmploymentStatus.ValueCode == "PROBATION" && e.ProbationEndDate <= EmployeeLifecycleService.Today);
         return query;
     }
 
@@ -547,23 +526,18 @@ public sealed class EmployeeListModel(
             JobGradeName = value.JobGrade.GradeName,
             JobGradeCode = value.JobGrade.GradeCode,
             JobGradeId = value.JobGradeId,
-            EmploymentTypeName =
-                value.EmploymentType != null ? value.EmploymentType.ValueName : "Not assigned",
+            EmploymentTypeName = value.EmploymentType != null ? value.EmploymentType.ValueName : "Not assigned",
             EmploymentTypeId = value.EmploymentTypeId,
-            EmploymentStatusName =
-                value.EmploymentStatus != null
-                    ? value.EmploymentStatus.ValueName
-                    : (value.IsActive ? "Active" : "Inactive"),
+            EmploymentStatusName = value.EmploymentStatus != null ? value.EmploymentStatus.ValueName : (value.IsActive ? "Active" : "Inactive"),
             StatusId = value.StatusId,
             SuperiorId = value.SuperiorId,
             DateOfJoining = value.DateOfJoining,
             ConfirmationDate = value.ConfirmationDate,
+            ProbationEndDate = value.ProbationEndDate,
             IsActive = value.IsActive,
-            WorkEmail = db
-                .Users.Where(user => user.EmployeeId == value.Id && user.DeletedAt == null)
-                .Select(user => user.Email)
-                .FirstOrDefault(),
-            RowVersion = value.RowVersion,
+            WorkEmail = db.Users.Where(user => user.EmployeeId == value.Id && user.DeletedAt == null)
+                .Select(user => user.Email).FirstOrDefault(),
+            RowVersion = value.RowVersion
         });
 
     private async Task LoadListAsync(CancellationToken cancellationToken)
@@ -591,76 +565,44 @@ public sealed class EmployeeListModel(
         TotalEmployees = await all.CountAsync(cancellationToken);
         ActiveEmployees = await all.CountAsync(value => value.IsActive, cancellationToken);
         var threshold = DateOnly.FromDateTime(DateTime.Today.AddDays(-30));
-        NewJoiners = await all.CountAsync(
-            value => value.DateOfJoining >= threshold,
-            cancellationToken
-        );
+        NewJoiners = await all.CountAsync(value => value.DateOfJoining >= threshold, cancellationToken);
 
         var filtered = ApplyFilters(all);
         FilteredCount = await filtered.CountAsync(cancellationToken);
         PageNumber = Math.Clamp(PageNumber, 1, TotalPages);
-        Employees = await ProjectRows(
-                filtered
-                    .OrderBy(value => value.FullName)
-                    .ThenBy(value => value.EmployeeNo)
-                    .Skip((PageNumber - 1) * _pageSize)
-                    .Take(_pageSize)
-            )
+        Employees = await ProjectRows(filtered
+                .OrderBy(value => value.FullName)
+                .ThenBy(value => value.EmployeeNo)
+                .Skip((PageNumber - 1) * _pageSize)
+                .Take(_pageSize))
             .ToListAsync(cancellationToken);
     }
 
     private async Task LoadReferenceDataAsync(CancellationToken cancellationToken)
     {
-        Branches = await db
-            .BranchSites.AsNoTracking()
+        Branches = await db.BranchSites.AsNoTracking().Where(value => value.CompanyId == _companyId && value.DeletedAt == null)
+            .OrderBy(value => value.SiteName).ToListAsync(cancellationToken);
+        Departments = await db.Departments.AsNoTracking().Where(value => value.CompanyId == _companyId && value.DeletedAt == null)
+            .OrderBy(value => value.DepartmentName).ToListAsync(cancellationToken);
+        Positions = await db.Positions.AsNoTracking().Where(value => value.CompanyId == _companyId && value.DeletedAt == null)
+            .OrderBy(value => value.PositionTitle).ToListAsync(cancellationToken);
+        JobGrades = await db.CompanyJobGrades.AsNoTracking()
             .Where(value => value.CompanyId == _companyId && value.DeletedAt == null)
-            .OrderBy(value => value.SiteName)
-            .ToListAsync(cancellationToken);
-        Departments = await db
-            .Departments.AsNoTracking()
-            .Where(value => value.CompanyId == _companyId && value.DeletedAt == null)
-            .OrderBy(value => value.DepartmentName)
-            .ToListAsync(cancellationToken);
-        Positions = await db
-            .Positions.AsNoTracking()
-            .Where(value => value.CompanyId == _companyId && value.DeletedAt == null)
-            .OrderBy(value => value.PositionTitle)
-            .ToListAsync(cancellationToken);
-        JobGrades = await db
-            .CompanyJobGrades.AsNoTracking()
-            .Where(value => value.CompanyId == _companyId && value.DeletedAt == null)
-            .Select(value => value.JobGrade)
-            .Where(value => value.DeletedAt == null)
-            .Distinct()
-            .OrderBy(value => value.GradeLevel)
-            .ThenBy(value => value.GradeName)
-            .ToListAsync(cancellationToken);
+            .Select(value => value.JobGrade).Where(value => value.DeletedAt == null)
+            .Distinct().OrderBy(value => value.GradeLevel).ThenBy(value => value.GradeName).ToListAsync(cancellationToken);
         EmploymentTypes = await ReferenceValuesAsync("EMPLOYMENT_TYPE", cancellationToken);
         EmploymentStatuses = await ReferenceValuesAsync("EMPLOYMENT_STATUS", cancellationToken);
-        SuperiorOptions = await db
-            .Employees.AsNoTracking()
-            .Where(value =>
-                value.CompanyId == _companyId && value.DeletedAt == null && value.IsActive
-            )
-            .OrderBy(value => value.FullName)
-            .ToListAsync(cancellationToken);
+        SuperiorOptions = await db.Employees.AsNoTracking()
+            .Where(value => value.CompanyId == _companyId && value.DeletedAt == null && value.IsActive)
+            .OrderBy(value => value.FullName).ToListAsync(cancellationToken);
     }
 
-    private Task<List<ReferenceValue>> ReferenceValuesAsync(
-        string typeCode,
-        CancellationToken cancellationToken
-    ) =>
-        db
-            .ReferenceValues.AsNoTracking()
-            .Where(value =>
-                value.DeletedAt == null
-                && value.IsActive
+    private Task<List<ReferenceValue>> ReferenceValuesAsync(string typeCode, CancellationToken cancellationToken) =>
+        db.ReferenceValues.AsNoTracking()
+            .Where(value => value.DeletedAt == null && value.IsActive
                 && (value.CompanyId == null || value.CompanyId == _companyId)
-                && value.ReferenceType.TypeCode == typeCode
-            )
-            .OrderBy(value => value.SortOrder)
-            .ThenBy(value => value.ValueName)
-            .ToListAsync(cancellationToken);
+                && value.ReferenceType.TypeCode == typeCode)
+            .OrderBy(value => value.SortOrder).ThenBy(value => value.ValueName).ToListAsync(cancellationToken);
 
     /// <summary>
     /// Loads every profile section for the details view. The employee was already found
@@ -778,80 +720,25 @@ public sealed class EmployeeListModel(
 
     private async Task<EmployeeDirectoryRow?> FindRowAsync(long? id, CancellationToken cancellationToken)
     {
-        if (!id.HasValue)
-            return null;
-        return await ProjectRows(ScopedEmployees().Where(value => value.Id == id.Value))
-            .SingleOrDefaultAsync(cancellationToken);
+        if (!id.HasValue) return null;
+        return await ProjectRows(ScopedEmployees().Where(value => value.Id == id.Value)).SingleOrDefaultAsync(cancellationToken);
     }
 
     private void NormalizeInput()
     {
         Input.EmployeeNo = Input.EmployeeNo?.Trim().ToUpperInvariant() ?? string.Empty;
         Input.FullName = Input.FullName?.Trim() ?? string.Empty;
-        Input.PreferredName = string.IsNullOrWhiteSpace(Input.PreferredName)
-            ? null
-            : Input.PreferredName.Trim();
-    }
-
-    private bool TrySetSubmittedRowVersion(Employee employee)
-    {
-        if (string.IsNullOrWhiteSpace(Input.RowVersion))
-            return true;
-        try
-        {
-            db.Entry(employee).Property(value => value.RowVersion).OriginalValue =
-                Convert.FromBase64String(Input.RowVersion);
-            return true;
-        }
-        catch (FormatException)
-        {
-            ModelState.AddModelError(
-                string.Empty,
-                "The employee record is out of date. Refresh and try again."
-            );
-            return false;
-        }
-    }
-
-    private async Task<long> NextIdAsync(string sequence, CancellationToken cancellationToken)
-    {
-        // Sequence names are selected from this fixed allow-list; request data is
-        // never interpolated into SQL identifiers.
-        var query = sequence switch
-        {
-            "seq_employees" => "SELECT NEXT VALUE FOR dbo.seq_employees AS [Value]",
-            "seq_employee_assignment_history" =>
-                "SELECT NEXT VALUE FOR dbo.seq_employee_assignment_history AS [Value]",
-            _ => throw new ArgumentOutOfRangeException(nameof(sequence)),
-        };
-        return await db.Database.SqlQueryRaw<long>(query).SingleAsync(cancellationToken);
+        Input.PreferredName = string.IsNullOrWhiteSpace(Input.PreferredName) ? null : Input.PreferredName.Trim();
     }
 
     private RedirectToPageResult RedirectToDirectory(string roleDashboard, string? scope) =>
-        RedirectToPage(
-            "/Dashboard/EmployeeList",
-            new { roleDashboard, scope = IsTeamScope ? "team" : "company" }
-        );
+        RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = IsTeamScope ? "team" : "company" });
 
-    private long? CurrentUserId() =>
-        long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
-
-    private long? CurrentEmployeeId() =>
-        long.TryParse(User.FindFirstValue("employee_id"), out var id) ? id : null;
-
+    private long? CurrentUserId() => long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
+    private long? CurrentEmployeeId() => long.TryParse(User.FindFirstValue("employee_id"), out var id) ? id : null;
     private static bool IsDuplicateEmployeeNumber(DbUpdateException exception) =>
-        exception.InnerException?.Message.Contains(
-            "UQ_employees_employee_no",
-            StringComparison.OrdinalIgnoreCase
-        ) == true
-        || exception.InnerException?.Message.Contains(
-            "duplicate",
-            StringComparison.OrdinalIgnoreCase
-        ) == true;
-
-    private static string Csv(string? value) =>
-        $"\"{(value ?? string.Empty).Replace("\"", "\"\"")}\"";
-
+        exception.InnerException?.Message.Contains("UQ_employees_employee_no", StringComparison.OrdinalIgnoreCase) == true
+        || exception.InnerException?.Message.Contains("duplicate", StringComparison.OrdinalIgnoreCase) == true;
     public sealed class EmployeeDirectoryRow
     {
         public long Id { get; init; }
@@ -875,6 +762,7 @@ public sealed class EmployeeListModel(
         public long? SuperiorId { get; init; }
         public DateOnly DateOfJoining { get; init; }
         public DateOnly? ConfirmationDate { get; init; }
+        public DateOnly? ProbationEndDate { get; init; }
         public bool IsActive { get; init; }
         public string? WorkEmail { get; init; }
         public byte[] RowVersion { get; init; } = [];
@@ -883,61 +771,42 @@ public sealed class EmployeeListModel(
     public sealed class EmployeeInput
     {
         public long? Id { get; set; }
-
-        [Required(ErrorMessage = "Employee ID is required.")]
         [StringLength(50)]
-        [RegularExpression(
-            "^[A-Za-z0-9][A-Za-z0-9_-]*$",
-            ErrorMessage = "Use letters, numbers, hyphens or underscores only."
-        )]
         public string EmployeeNo { get; set; } = string.Empty;
-
         [Required(ErrorMessage = "Full Name is required.")]
-        [StringLength(200)]
-        public string FullName { get; set; } = string.Empty;
-
-        [StringLength(200)]
-        public string? PreferredName { get; set; }
-
-        [Range(1, long.MaxValue, ErrorMessage = "Select a branch / site.")]
-        public long BranchId { get; set; }
-
-        [Range(1, long.MaxValue, ErrorMessage = "Select a department.")]
-        public long DepartmentId { get; set; }
-
-        [Range(1, long.MaxValue, ErrorMessage = "Select a position.")]
-        public long PositionId { get; set; }
-
-        [Range(1, long.MaxValue, ErrorMessage = "Select a job grade.")]
-        public long JobGradeId { get; set; }
+        [StringLength(200)] public string FullName { get; set; } = string.Empty;
+        [StringLength(200)] public string? PreferredName { get; set; }
+        [Range(1, long.MaxValue, ErrorMessage = "Select a branch / site.")] public long BranchId { get; set; }
+        [Range(1, long.MaxValue, ErrorMessage = "Select a department.")] public long DepartmentId { get; set; }
+        [Range(1, long.MaxValue, ErrorMessage = "Select a position.")] public long PositionId { get; set; }
+        [Range(1, long.MaxValue, ErrorMessage = "Select a job grade.")] public long JobGradeId { get; set; }
         public long? EmploymentTypeId { get; set; }
         public long? StatusId { get; set; }
         public long? SuperiorId { get; set; }
-
-        [Required(ErrorMessage = "Join Date is required.")]
-        public DateOnly DateOfJoining { get; set; }
+        [Required(ErrorMessage = "Join Date is required.")] public DateOnly DateOfJoining { get; set; }
         public DateOnly? ConfirmationDate { get; set; }
+        public DateOnly? ProbationEndDate { get; set; }
         public bool IsActive { get; set; } = true;
         public string? RowVersion { get; set; }
 
-        public static EmployeeInput From(EmployeeDirectoryRow employee) =>
-            new()
-            {
-                Id = employee.Id,
-                EmployeeNo = employee.EmployeeNo,
-                FullName = employee.FullName,
-                PreferredName = employee.PreferredName,
-                BranchId = employee.BranchId,
-                DepartmentId = employee.DepartmentId,
-                PositionId = employee.PositionId,
-                JobGradeId = employee.JobGradeId,
-                EmploymentTypeId = employee.EmploymentTypeId,
-                StatusId = employee.StatusId,
-                SuperiorId = employee.SuperiorId,
-                DateOfJoining = employee.DateOfJoining,
-                ConfirmationDate = employee.ConfirmationDate,
-                IsActive = employee.IsActive,
-                RowVersion = Convert.ToBase64String(employee.RowVersion),
-            };
+        public static EmployeeInput From(EmployeeDirectoryRow employee) => new()
+        {
+            Id = employee.Id,
+            EmployeeNo = employee.EmployeeNo,
+            FullName = employee.FullName,
+            PreferredName = employee.PreferredName,
+            BranchId = employee.BranchId,
+            DepartmentId = employee.DepartmentId,
+            PositionId = employee.PositionId,
+            JobGradeId = employee.JobGradeId,
+            EmploymentTypeId = employee.EmploymentTypeId,
+            StatusId = employee.StatusId,
+            SuperiorId = employee.SuperiorId,
+            DateOfJoining = employee.DateOfJoining,
+            ConfirmationDate = employee.ConfirmationDate,
+            ProbationEndDate = employee.ProbationEndDate,
+            IsActive = employee.IsActive,
+            RowVersion = Convert.ToBase64String(employee.RowVersion)
+        };
     }
 }
