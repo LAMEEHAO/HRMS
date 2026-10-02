@@ -39,6 +39,25 @@ public sealed class ModuleModel(
         if (RetiredModuleSlugs.IsEmployeeProfile(moduleSlug))
             return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "company" });
 
+        // The former promotion, transfer, department/position and history links all
+        // opened this same workflow. Canonicalize old bookmarks before looking up
+        // their now-inactive module rows.
+        if (RetiredModuleSlugs.IsEmploymentManagement(moduleSlug))
+            return RedirectToPage("/Dashboard/EmployeeLifecycle", new
+            {
+                roleDashboard,
+                action = "assignment",
+                sourceModule = RetiredModuleSlugs.EmploymentManagementSlug
+            });
+
+        if (RetiredModuleSlugs.IsEmployeeExit(moduleSlug))
+            return RedirectToPage("/Dashboard/EmployeeLifecycle", new
+            {
+                roleDashboard,
+                action = "exit",
+                sourceModule = RetiredModuleSlugs.EmployeeExitSlug
+            });
+
         if (navigation.IsDatabaseDriven)
         {
             Access = await navigation.GetModuleAccessAsync(User, moduleSlug, cancellationToken);
@@ -131,13 +150,22 @@ public sealed class ModuleModel(
 
         var lifecycleAction = moduleSlug.ToLowerInvariant() switch
         {
-            "assignment-transfer" or "promotion" or "department-position-change" => "assignment",
-            "assignment-history" or "team-assignment-history" => "history",
-            "resignation-termination" or "exit-details" => "exit",
+            "employment-management" or "assignment-transfer" or "promotion" or "department-position-change" or "assignment-history" => "assignment",
+            "team-assignment-history" => "history",
+            "employee-exit" or "resignation-termination" or "exit-details" or "clearance" => "exit",
             _ => null
         };
         if (lifecycleAction != null)
-            return RedirectToPage("/Dashboard/EmployeeLifecycle", new { roleDashboard, action = lifecycleAction, sourceModule = moduleSlug });
+            return RedirectToPage("/Dashboard/EmployeeLifecycle", new
+            {
+                roleDashboard,
+                action = lifecycleAction,
+                sourceModule = RetiredModuleSlugs.IsEmploymentManagement(moduleSlug)
+                    ? RetiredModuleSlugs.EmploymentManagementSlug
+                    : RetiredModuleSlugs.IsEmployeeExit(moduleSlug)
+                        ? RetiredModuleSlugs.EmployeeExitSlug
+                        : moduleSlug
+            });
 
         if (moduleSlug is "job-vacancies" or "candidates-applicants" or "interviews" or "job-offers" or "recruitment-records")
             return RedirectToPage("/Dashboard/Recruitment", new { roleDashboard, section = moduleSlug });

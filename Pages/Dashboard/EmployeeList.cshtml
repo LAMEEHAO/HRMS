@@ -57,7 +57,79 @@
     }
 
     @if (!string.IsNullOrWhiteSpace(Model.WarningMessage)) { <div class="company-support-note"><span>!</span><p>@Model.WarningMessage</p></div> }
-    @if (Model.IntegrityIssues.Count > 0) { <details class="content-card" style="padding:20px;margin-bottom:24px"><summary>HR data review needed (@Model.IntegrityIssues.Count)</summary><ul>@foreach(var issue in Model.IntegrityIssues){<li>@issue</li>}</ul></details> }
+    @if (Model.CanReviewIntegrityIssues && Model.IntegrityIssues.Count > 0)
+    {
+        <details class="content-card employee-integrity-review">
+            <summary>
+                <span class="employee-integrity-icon" aria-hidden="true">!</span>
+                <span class="employee-integrity-summary-copy">
+                    <strong>HR data review</strong>
+                    <small>@Model.IntegrityAffectedEmployees employee record@(Model.IntegrityAffectedEmployees == 1 ? " needs" : "s need") to be corrected.</small>
+                </span>
+                <span class="employee-integrity-count">@Model.IntegrityIssues.Count issue@(Model.IntegrityIssues.Count == 1 ? "" : "s")</span>
+                <span class="employee-integrity-chevron" aria-hidden="true">⌄</span>
+            </summary>
+            <div class="employee-integrity-body">
+                <p class="employee-integrity-intro"><strong>What to do</strong><span>Open each employee below and make the change described in that section. The warning disappears after the information is corrected.</span></p>
+                <div class="employee-integrity-groups">
+                    @foreach (var group in Model.IntegrityIssues.GroupBy(issue => issue.IssueCode))
+                    {
+                        <section class="employee-integrity-group" aria-labelledby="integrity-@group.Key.ToLowerInvariant()">
+                            <header>
+                                <div>
+                                    <h2 id="integrity-@group.Key.ToLowerInvariant()">@EmployeeListModel.IntegrityIssueTitle(group.Key)</h2>
+                                    <p>@EmployeeListModel.IntegrityIssueGuidance(group.Key)</p>
+                                </div>
+                                <span>@group.Count()</span>
+                            </header>
+                            <div class="employee-integrity-items">
+                                @foreach (var issue in group)
+                                {
+                                    <article>
+                                        <span class="employee-integrity-employee">@issue.EmployeeNo</span>
+                                        <div><strong>@issue.FullName</strong><small>@EmployeeListModel.IntegrityIssueLabel(issue.IssueCode)</small></div>
+                                        <div class="employee-integrity-actions">
+                                            @if (issue.IssueCode == "LEGACY_STATUS" && Model.CanEdit && issue.CanApplyConfirmedStatus)
+                                            {
+                                                <form method="post" asp-page="/Dashboard/EmployeeList" asp-page-handler="ResolveLegacyStatus"
+                                                      asp-route-roleDashboard="@roleDashboard" asp-route-scope="company" data-smooth-submit>
+                                                    <input type="hidden" name="id" value="@issue.EmployeeId" />
+                                                    <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(issue.RowVersion)" />
+                                                    <button type="submit">Set to Confirmed <span aria-hidden="true">✓</span></button>
+                                                </form>
+                                            }
+                                            else if (issue.IssueCode == "LEGACY_STATUS" && Model.CanEdit)
+                                            {
+                                                <a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="company"
+                                                   asp-route-mode="edit" asp-route-id="@issue.EmployeeId">Edit status <span aria-hidden="true">→</span></a>
+                                            }
+                                            else if (issue.IssueCode == "REPORTING_ROOT" && Model.CanChangeAssignment)
+                                            {
+                                                <form method="post" asp-page="/Dashboard/EmployeeList" asp-page-handler="SetCompanyLeader"
+                                                      asp-route-roleDashboard="@roleDashboard" asp-route-scope="company" data-smooth-submit
+                                                      onsubmit="return confirm('Choose this employee as the company leader? Other top-level employees will report to this person.');">
+                                                    <input type="hidden" name="id" value="@issue.EmployeeId" />
+                                                    <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(issue.RowVersion)" />
+                                                    <button type="submit">Choose as leader <span aria-hidden="true">✓</span></button>
+                                                </form>
+                                            }
+                                            else
+                                            {
+                                                <a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="company"
+                                                   asp-route-mode="details" asp-route-id="@issue.EmployeeId" asp-fragment="employee-employment">
+                                                    Open employee <span aria-hidden="true">→</span>
+                                                </a>
+                                            }
+                                        </div>
+                                    </article>
+                                }
+                            </div>
+                        </section>
+                    }
+                </div>
+            </div>
+        </details>
+    }
     @if (Model.IsTeamScope)
     {
         <div class="company-support-note"><span>i</span><p><strong>Subordinates-only view</strong>Your reporting relationship is checked on the server. Changing the URL cannot reveal employees outside your team.</p></div>
@@ -166,7 +238,7 @@
                                 <div><dt>Login status</dt><dd>@(login.IsActive ? "Active" : "Disabled")</dd></div>
                                 <div><dt>Primary user group</dt><dd>@(login.PrimaryGroup ?? "No current group")</dd></div>
                                 <div><dt>Must change password</dt><dd>@(login.MustChangePassword ? "Yes, at next sign-in" : "No")</dd></div>
-                                <div><dt>Password changed</dt><dd>@(login.PasswordChangedAt is { } changed ? Model.RuntimeParameters.FormatDateTime(changed) : "Never (company default)")</dd></div>
+                                <div><dt>Password changed</dt><dd>@(login.PasswordChangedAt is { } changed ? Model.RuntimeParameters.FormatDateTime(changed) : "Never (Global default)")</dd></div>
                                 <div class="span-two"><dt>Last sign-in</dt><dd>@(login.LastLoginAt is { } last ? Model.RuntimeParameters.FormatDateTime(last) : "Never")</dd></div>
                             </dl>
                         }
@@ -366,8 +438,8 @@
                                         <summary aria-label="Actions for @employee.FullName">•••</summary>
                                         <div>
                                             <a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-mode="details" asp-route-id="@employee.Id">View details</a>
-                                            @if (Model.CanChangeAssignment && employee.IsActive) { <a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="assignment" asp-route-id="@employee.Id">Change assignment</a> }
-                                            @if (Model.CanExit) { <a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="exit" asp-route-id="@employee.Id">Notice / Exit</a><a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="reactivate" asp-route-id="@employee.Id">Reactivate</a> }
+                                            @if (Model.CanChangeAssignment && employee.IsActive) { <a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="assignment" asp-route-sourceModule="employment-management" asp-route-id="@employee.Id">Change assignment</a> }
+                                            @if (Model.CanExit) { <a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="exit" asp-route-sourceModule="employee-exit" asp-route-id="@employee.Id">Notice / Exit</a><a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="reactivate" asp-route-sourceModule="employee-exit" asp-route-id="@employee.Id">Reactivate</a> }
                                             @if (Model.CanEdit)
                                             {
                                                 <a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-mode="edit" asp-route-id="@employee.Id">Edit employee</a>
@@ -414,9 +486,9 @@
                         <input asp-for="Input.SuperiorId" type="hidden" /><input asp-for="Input.DateOfJoining" type="hidden" />
                         <div class="employee-readonly-note span-two"><strong>Assignment fields are read-only here</strong><span>Use Change Assignment to update branch, position, department, grade and supervisor together. Hire date stays unchanged.</span></div>
                         <label><span>Employment Type</span><select asp-for="Input.EmploymentTypeId"><option value="">Not assigned</option>@foreach (var item in Model.EmploymentTypes){<option value="@item.Id">@item.ValueName</option>}</select><span asp-validation-for="Input.EmploymentTypeId" class="field-validation-message"></span></label>
-                        <label><span>Employment Status</span><select asp-for="Input.StatusId"><option value="">Not assigned</option>@foreach (var item in Model.EmploymentStatuses.Where(s => s.ValueCode is "PROBATION" or "CONFIRMED")){<option value="@item.Id">@item.ValueName</option>}</select><span asp-validation-for="Input.StatusId" class="field-validation-message"></span></label>
-                        <label><span>Probation end date</span><input asp-for="Input.ProbationEndDate" type="date" /><span asp-validation-for="Input.ProbationEndDate" class="field-validation-message"></span></label>
-                        <label><span>Confirmation Date</span><input asp-for="Input.ConfirmationDate" type="date" /><span asp-validation-for="Input.ConfirmationDate" class="field-validation-message"></span></label>
+                        <label><span>Employment Status <b>*</b></span><select asp-for="Input.StatusId" required><option value="">Select a status</option>@foreach (var item in Model.EmploymentStatuses.Where(s => s.ValueCode is "PROBATION" or "CONFIRMED")){<option value="@item.Id">@item.ValueName</option>}</select><small>Choose Probation or Confirmed. Use the exit actions for notice or ended employment.</small><span asp-validation-for="Input.StatusId" class="field-validation-message"></span></label>
+                        <label><span>Probation end date</span><input asp-for="Input.ProbationEndDate" type="date" /><small>Required when the employee is on probation.</small><span asp-validation-for="Input.ProbationEndDate" class="field-validation-message"></span></label>
+                        <label><span>Confirmation Date</span><input asp-for="Input.ConfirmationDate" type="date" max="@DateTime.Today.ToString("yyyy-MM-dd")" /><small>Required for Confirmed status. Use the actual confirmation date; it cannot be later than today.</small><span asp-validation-for="Input.ConfirmationDate" class="field-validation-message"></span></label>
                     </div>
                     <div class="employee-readonly-note"><strong>Status controls active employment</strong><span>Use the exit and reactivation actions for notice or ended employment.</span></div>
                     @if(Model.AssignmentHistory.Count > 0) { <div style="padding:24px"><h3>Assignment history</h3>@foreach(var h in Model.AssignmentHistory){<p><strong>@h.Position · @h.Grade</strong><br/>@h.Department · @h.Branch<br/><small>@h.From.ToString("dd MMM yyyy") – @(h.To?.ToString("dd MMM yyyy") ?? "Current")</small></p>}</div> }

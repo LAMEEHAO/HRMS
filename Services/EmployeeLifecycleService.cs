@@ -125,6 +125,89 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
         return limit.HasValue && count + 1 > limit ? $"This assignment brings occupied headcount to {count + 1}, above the position limit of {limit}." : null;
     }
 
+    /// <summary>
+    /// Repairs legacy seed/import data that contains more than one active reporting
+    /// root. The selected employee remains the sole root and every other root is
+    /// attached to them. Current assignment history is synchronized in the same
+    /// serializable transaction so the directory and history cannot disagree.
+    /// </summary>
+    public async Task<int> SelectCompanyLeaderAsync(long leaderId, string rowVersion, CancellationToken ct) =>
+        await TransactionAsync(async () =>
+        {
+            var roots = await db.Employees
+                .Where(e => e.CompanyId == CompanyId && e.IsActive && e.DeletedAt == null && e.SuperiorId == null)
+                .OrderBy(e => e.Id)
+                .ToListAsync(ct);
+            if (roots.Count <= 1)
+                throw new EmployeeRuleException("The company already has one company leader. Refresh the review list.");
+
+            var leader = roots.SingleOrDefault(e => e.Id == leaderId)
+                ?? throw new EmployeeRuleException("Choose one of the employees currently listed as a possible company leader.");
+            ApplyVersion(leader, rowVersion);
+
+            var otherRoots = roots.Where(e => e.Id != leader.Id).ToList();
+            var otherRootIds = otherRoots.Select(e => e.Id).ToArray();
+            var currentHistory = await db.EmployeeAssignmentHistories
+                .Where(h => otherRootIds.Contains(h.EmployeeId) && h.CompanyId == CompanyId
+                    && h.DeletedAt == null && h.EffectiveTo == null)
+                .ToListAsync(ct);
+            var duplicateHistory = currentHistory.GroupBy(h => h.EmployeeId).FirstOrDefault(group => group.Count() > 1);
+            if (duplicateHistory is not null)
+                throw new EmployeeRuleException("One of these employees has more than one current assignment. Resolve that assignment-history warning first.");
+
+            var now = DateTimeOffset.UtcNow;
+            foreach (var employee in otherRoots)
+            {
+                employee.SuperiorId = leader.Id;
+                Touch(employee);
+
+                var history = currentHistory.SingleOrDefault(h => h.EmployeeId == employee.Id);
+                if (history is null)
+                {
+                    OpenAssignment(employee, employee.DateOfJoining, null,
+                        $"HR data review: assigned to company leader {leader.EmployeeNo}.");
+                }
+                else
+                {
+                    history.SuperiorId = leader.Id;
+                    history.Remarks = string.IsNullOrWhiteSpace(history.Remarks)
+                        ? $"HR data review: assigned to company leader {leader.EmployeeNo}."
+                        : history.Remarks;
+                    history.UpdatedAt = now;
+                    history.UpdatedBy = Actor;
+                }
+            }
+
+            audit.Record("EmployeeReporting", AuditAction.Update, leader.Id,
+                "Company leader selected and legacy reporting roots reconciled.",
+                new { companyId = CompanyId, leaderId = leader.Id, reassignedEmployeeIds = otherRootIds });
+            return otherRoots.Count;
+        }, ct);
+
+    /// <summary>
+    /// Converts an active legacy ACTIVE record with an existing confirmation date
+    /// to the current CONFIRMED lifecycle status. No employment date is invented.
+    /// </summary>
+    public async Task<Employee> ConfirmLegacyStatusAsync(long employeeId, string rowVersion, CancellationToken ct) =>
+        await TransactionAsync(async () =>
+        {
+            var employee = await EmployeeAsync(employeeId, rowVersion, ct);
+            var oldCode = await db.ReferenceValues.Where(r => r.Id == employee.StatusId)
+                .Select(r => r.ValueCode).SingleOrDefaultAsync(ct);
+            if (oldCode is not ("ACTIVE" or "INACTIVE"))
+                throw new EmployeeRuleException("This employee no longer has a legacy employment status. Refresh the review list.");
+            if (!employee.IsActive || !employee.ConfirmationDate.HasValue)
+                throw new EmployeeRuleException("Open Edit employee and choose the correct status manually; this record cannot be confirmed automatically.");
+
+            employee.StatusId = await ReferenceAsync("EMPLOYMENT_STATUS", "CONFIRMED", ct);
+            employee.ProbationEndDate = null;
+            Touch(employee);
+            audit.Record("Employee", AuditAction.Update, employee.Id,
+                "Legacy employment status reconciled to Confirmed.",
+                new { companyId = CompanyId, employee.EmployeeNo, previousStatus = oldCode, status = "CONFIRMED" });
+            return employee;
+        }, ct);
+
     public async Task<long> ReferenceAsync(string type, string code, CancellationToken ct) =>
         await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == type && r.ValueCode == code && r.DeletedAt == null && r.IsActive
             && (r.CompanyId == null || r.CompanyId == CompanyId)).OrderByDescending(r => r.CompanyId)

@@ -9,6 +9,85 @@
     if (!form) return;
     form.dataset.addEmployeeReady = "true";
 
+    // ---- Section navigation -------------------------------------------------
+    // The dashboard scrolls inside .dashboard-main rather than the window. A
+    // normal fragment link is therefore unreliable after smooth page swaps and
+    // can leave the target hidden under the sticky top bar and section picker.
+    var sectionNavigation = document.querySelector("[data-add-employee-section-nav]");
+    var dashboardMain = document.querySelector(".dashboard-main");
+    var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    function sectionFromHash(hash) {
+        if (!hash || hash.charAt(0) !== "#") return null;
+        try {
+            return document.getElementById(decodeURIComponent(hash.slice(1)));
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function selectSectionLink(target) {
+        if (!sectionNavigation || !target) return;
+        sectionNavigation.querySelectorAll("a[href^='#']").forEach(function (link) {
+            var current = sectionFromHash(link.hash) === target;
+            link.classList.toggle("is-active", current);
+            if (current) link.setAttribute("aria-current", "location");
+            else link.removeAttribute("aria-current");
+        });
+    }
+
+    function scrollToSection(target, smooth) {
+        if (!target) return;
+        selectSectionLink(target);
+
+        if (!dashboardMain) {
+            target.scrollIntoView({
+                block: "start",
+                behavior: smooth && !reduceMotion.matches ? "smooth" : "auto"
+            });
+            return;
+        }
+
+        var topbar = dashboardMain.querySelector(".dashboard-topbar");
+        var topbarHeight = topbar ? topbar.getBoundingClientRect().height : 0;
+        var navigationHeight = sectionNavigation ? sectionNavigation.getBoundingClientRect().height : 0;
+        var destination = target.getBoundingClientRect().top
+            - dashboardMain.getBoundingClientRect().top
+            + dashboardMain.scrollTop
+            - topbarHeight
+            - navigationHeight
+            - 18;
+
+        dashboardMain.scrollTo({
+            top: Math.max(0, destination),
+            behavior: smooth && !reduceMotion.matches ? "smooth" : "auto"
+        });
+    }
+
+    if (sectionNavigation && !sectionNavigation.hasAttribute("data-section-nav-ready")) {
+        sectionNavigation.setAttribute("data-section-nav-ready", "true");
+        sectionNavigation.addEventListener("click", function (event) {
+            var link = event.target.closest("a[href^='#']");
+            if (!link || !sectionNavigation.contains(link)) return;
+            var target = sectionFromHash(link.hash);
+            if (!target || !form.contains(target)) return;
+
+            // Keep this a local UI action: do not let dashboard.js fetch or
+            // replace the page, which would discard unsaved employee details.
+            event.preventDefault();
+            event.stopPropagation();
+            window.history.replaceState(window.history.state, "", link.hash);
+            scrollToSection(target, true);
+        });
+
+        var initialSection = sectionFromHash(window.location.hash);
+        if (initialSection && form.contains(initialSection)) {
+            window.requestAnimationFrame(function () {
+                scrollToSection(initialSection, false);
+            });
+        }
+    }
+
     // ---- Position -> department / grade, filtered by branch ----------------
     var branch = form.querySelector("[data-branch-select]");
     var position = form.querySelector("[data-position-select]");
@@ -166,8 +245,8 @@
     }
 
     // ---- Login account card ---------------------------------------------------
-    // Unticked: the email and group are hidden and disabled (so they are not posted).
-    // The server ignores them anyway and validates them only when the box is ticked.
+    // Add Employee now always creates a login. The optional toggle is retained in
+    // this script for compatibility with older/embedded forms.
     var loginToggle = form.querySelector("[data-login-toggle]");
     var loginCard = form.querySelector("[data-login-account]");
     var joinDate = form.querySelector("input[name='Input.Employment.DateOfJoining']");
@@ -193,8 +272,8 @@
     }
 
     function syncLogin() {
-        if (!loginToggle || !loginCard) return;
-        var enabled = loginToggle.checked;
+        if (!loginCard) return;
+        var enabled = loginToggle ? loginToggle.checked : true;
         loginCard.querySelectorAll("[data-login-field]").forEach(function (field) {
             if (field.hasAttribute("data-join-warning")) return;
             field.hidden = !enabled;
@@ -207,7 +286,7 @@
     }
     if (loginToggle) loginToggle.addEventListener("change", syncLogin);
     ["input", "change"].forEach(function (type) {
-        if (joinDate) joinDate.addEventListener(type, function () { syncJoinWarning(loginToggle ? loginToggle.checked : false); });
+        if (joinDate) joinDate.addEventListener(type, function () { syncJoinWarning(loginToggle ? loginToggle.checked : true); });
     });
     syncLogin();
 

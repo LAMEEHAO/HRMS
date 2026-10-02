@@ -29,7 +29,7 @@ public sealed class EmployeeCreationInput
     /// <summary>
     /// Optional login account. Null (or <see cref="NewEmployeeLoginAccount.CreateLogin"/> false)
     /// creates the employee without a login. The password is never part of the input: the
-    /// account gets the configured company default and must change it at first sign-in.
+    /// account gets the configured Global default and must change it at first sign-in.
     /// </summary>
     public NewEmployeeLoginAccount? LoginAccount { get; set; }
 }
@@ -133,7 +133,7 @@ public sealed class NewEmployeePreviousEmployment
 /// </summary>
 public sealed class NewEmployeeLoginAccount
 {
-    /// <summary>"Create login account" checkbox, ticked by default on the form.</summary>
+    /// <summary>True on Add Employee; retained for other workflows that may create employee data without access.</summary>
     public bool CreateLogin { get; set; } = true;
     public string? LoginEmail { get; set; }
     /// <summary>The single user group (dbo.roles id). Re-validated on the server.</summary>

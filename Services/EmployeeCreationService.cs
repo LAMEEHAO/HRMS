@@ -48,7 +48,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
     public async Task<EmployeeCreationResult> CreateAsync(EmployeeCreationInput input, CancellationToken ct, EmployeeCreationOptions? options = null)
     {
         var plan = ValidateStatic(input, options);
-        var login = ValidateLogin(input.LoginAccount);
+        var login = await ValidateLoginAsync(input.LoginAccount, ct);
         var employment = input.Employment;
         var personal = input.Personal;
 
@@ -242,7 +242,8 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
     private async Task<UserAccount> CreateLoginAsync(Employee employee, LoginPlan login, GrantableUserGroup group, CancellationToken ct)
     {
         // Re-read at write time so a secret removed meanwhile still blocks the save.
-        var password = onboardingPassword.DefaultPassword ?? throw new EmployeeRuleException(OnboardingPasswordProvider.NotConfiguredMessage);
+        var password = await onboardingPassword.GetDefaultPasswordAsync(ct)
+            ?? throw new EmployeeRuleException(OnboardingPasswordProvider.NotConfiguredMessage);
         if (await db.Users.AnyAsync(u => u.EmployeeId == employee.Id, ct)) throw new EmployeeRuleException(EmployeeAlreadyLinkedMessage);
 
         var account = new UserAccount
@@ -301,14 +302,14 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
     /// Login rules that need no database: format, length and the onboarding default
     /// password. Null when no login is requested. Messages never contain submitted values.
     /// </summary>
-    private LoginPlan? ValidateLogin(NewEmployeeLoginAccount? request)
+    private async Task<LoginPlan?> ValidateLoginAsync(NewEmployeeLoginAccount? request, CancellationToken ct)
     {
         if (request is not { CreateLogin: true }) return null;
         var email = Clean(request.LoginEmail);
         if (email == null) throw new EmployeeRuleException("Enter the login email for the new account.");
         if (email.Length > MaxEmailLength || !EmailRule.IsValid(email)) throw new EmployeeRuleException("Enter a valid login email (at most 320 characters).");
         if (request.UserGroupId is not > 0) throw new EmployeeRuleException(UserGroupGrantService.SelectGroupMessage);
-        if (!onboardingPassword.IsConfigured) throw new EmployeeRuleException(OnboardingPasswordProvider.NotConfiguredMessage);
+        if (!await onboardingPassword.IsConfiguredAsync(ct)) throw new EmployeeRuleException(OnboardingPasswordProvider.NotConfiguredMessage);
         request.LoginEmail = email.ToLowerInvariant();
         return new LoginPlan(request.LoginEmail, request.UserGroupId);
     }

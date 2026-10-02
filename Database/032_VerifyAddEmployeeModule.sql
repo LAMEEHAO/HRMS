@@ -7,9 +7,9 @@ IF NOT EXISTS
     JOIN dbo.modules parent ON parent.id = page_row.parent_module_id
     WHERE page_row.module_code = 'ADD_EMPLOYEE' AND page_row.deleted_at IS NULL
       AND page_row.module_type = 'PAGE' AND page_row.route_slug = 'add-employee'
-      AND parent.module_code = 'EMPLOYEE_NEW_HIRE'
+      AND parent.module_code = 'EMPLOYEE'
 )
-    THROW 55110, 'ADD_EMPLOYEE is missing, is not a PAGE with slug add-employee, or is not under EMPLOYEE_NEW_HIRE.', 1;
+    THROW 55110, 'ADD_EMPLOYEE is missing, is not a PAGE with slug add-employee, or is not directly under EMPLOYEE.', 1;
 
 IF NOT EXISTS
 (
@@ -72,13 +72,13 @@ LEFT JOIN dbo.companies company_row ON company_row.id = permission.company_id
 WHERE module_row.module_code = 'ADD_EMPLOYEE'
 ORDER BY company, role_row.role_code;
 
-/* (scope, role) pairs that can view the page but miss a view row on an
-   ancestor group, so the sidebar link cannot render for them. */
+/* (scope, role) pairs that can view the page but miss a view row on the
+   top-level Employee Management group, so the sidebar link cannot render. */
 SELECT COALESCE(company_row.company_code, '(global template)') AS company, role_row.role_code,
        ancestor.module_code AS missing_group_view
 FROM dbo.role_module_permissions permission
 JOIN dbo.modules page_row ON page_row.id = permission.module_id AND page_row.module_code = 'ADD_EMPLOYEE'
-JOIN dbo.modules ancestor ON ancestor.module_code IN ('EMPLOYEE_NEW_HIRE', 'EMPLOYEE') AND ancestor.deleted_at IS NULL
+JOIN dbo.modules ancestor ON ancestor.module_code = 'EMPLOYEE' AND ancestor.deleted_at IS NULL
 JOIN dbo.roles role_row ON role_row.id = permission.role_id
 LEFT JOIN dbo.companies company_row ON company_row.id = permission.company_id
 WHERE permission.can_view = 1

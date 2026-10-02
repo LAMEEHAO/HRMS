@@ -117,8 +117,11 @@ builder.Services.AddScoped<INavigationPermissionService, NavigationPermissionSer
 builder.Services.AddScoped<SystemAccountGuard>();
 builder.Services.AddScoped<UserGroupGrantService>();
 builder.Services.AddScoped<PasswordChangeService>();
-// Onboarding:DefaultPassword comes from user-secrets or Onboarding__DefaultPassword; never appsettings.
-builder.Services.AddSingleton<IOnboardingPasswordProvider, OnboardingPasswordProvider>();
+// The new-user temporary password is a sensitive, encrypted global System Parameter.
+// Existing user-secret/environment configuration is migrated once for compatibility.
+builder.Services.AddScoped<DatabaseOnboardingPasswordProvider>();
+builder.Services.AddScoped<IOnboardingPasswordProvider>(services => services.GetRequiredService<DatabaseOnboardingPasswordProvider>());
+builder.Services.AddScoped<IManageableOnboardingPasswordProvider>(services => services.GetRequiredService<DatabaseOnboardingPasswordProvider>());
 
 var app = builder.Build();
 
@@ -126,13 +129,13 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error");
     app.UseHsts();
+    app.UseHttpsRedirection();
 }
 
 app.UseForwardedHeaders(new ForwardedHeadersOptions
 {
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
 });
-app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();

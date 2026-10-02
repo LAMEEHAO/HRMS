@@ -12,7 +12,7 @@ namespace HrmsLogin.Pages.Dashboard;
 
 /// <summary>
 /// Add Employee: one scrolling form that creates the complete employee record and,
-/// optionally (ticked by default), the employee's login account with one user group,
+/// the employee's mandatory login account with one user group,
 /// in a single transaction. Submitted identity, statutory, bank and dependant numbers
 /// are never logged; the onboarding default password is never shown.
 /// </summary>
@@ -54,7 +54,7 @@ public sealed class AddEmployeeModel(
     public bool CanOpenEmployeeList { get; private set; }
     /// <summary>User groups the signed-in user may give (server-filtered; re-checked on POST).</summary>
     public IReadOnlyList<GrantableUserGroup> UserGroups { get; private set; } = [];
-    /// <summary>False when Onboarding:DefaultPassword is missing or weak (the value itself is never exposed).</summary>
+    /// <summary>False when the encrypted global default password is missing or weak.</summary>
     public bool DefaultPasswordConfigured { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(string roleDashboard, CancellationToken ct)
@@ -69,7 +69,7 @@ public sealed class AddEmployeeModel(
         Input.Employment.EmploymentTypeId = Ref("EMPLOYMENT_TYPE").FirstOrDefault()?.Id;
         Input.EmergencyContacts = [new()];
         Input.PrimaryEmergencyContact = 0;
-        // "Create login account" is ticked by default; HR types the email and picks the group.
+        // Add Employee creates the login account; HR types the email and picks the group.
         Input.LoginAccount = new() { CreateLogin = true };
         IssueToken();
         return Page();
@@ -85,6 +85,11 @@ public sealed class AddEmployeeModel(
             KeepAcknowledgementOnlyForSameIdentity();
             return await RenderAsync(ct);
         }
+
+        // Add Employee always creates the matching user account. The service still keeps
+        // its optional-account shape so other workflows (such as offer conversion) remain compatible.
+        Input.LoginAccount ??= new();
+        Input.LoginAccount.CreateLogin = true;
 
         try
         {
@@ -175,10 +180,10 @@ public sealed class AddEmployeeModel(
 
     private async Task LoadChoicesAsync(CancellationToken ct)
     {
-        // A re-rendered POST keeps the posted card; a request without it shows the box unticked.
-        Input.LoginAccount ??= new() { CreateLogin = false };
+        Input.LoginAccount ??= new() { CreateLogin = true };
+        Input.LoginAccount.CreateLogin = true;
         UserGroups = await userGroups.GetGrantableAsync(ct);
-        DefaultPasswordConfigured = onboardingPassword.IsConfigured;
+        DefaultPasswordConfigured = await onboardingPassword.IsConfiguredAsync(ct);
         CanOpenEmployeeList = await CanOpenEmployeeListAsync(ct);
         CurrencyCode = (await systemParameters.GetRuntimeValuesAsync(ct)).DefaultCurrency;
         References = await db.ReferenceValues.AsNoTracking().Include(r => r.ReferenceType)

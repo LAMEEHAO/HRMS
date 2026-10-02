@@ -155,13 +155,9 @@ The command reuses existing roles and gives each account exactly one primary rol
 
 ## Onboarding default password (new employee logins)
 
-Add Employee can create the employee's login. The account gets the company default password and must change it at first sign-in. The value comes from the configuration key `Onboarding:DefaultPassword` and is never stored in `appsettings*.json`, logged, shown or audited. Set it per machine with user-secrets:
+Add Employee creates the employee and matching login account in one transaction. The account gets the **Global default new-user password** and must change it at first sign-in. System Developer or Super Admin sets/replaces it in **System Parameter Setup → Global defaults**. It must contain at least 12 characters with uppercase, lowercase, number and symbol.
 
-```bash
-dotnet user-secrets set "Onboarding:DefaultPassword" "<strong password>" --project HRMS.Login.csproj
-```
-
-or with the environment variable `Onboarding__DefaultPassword`. It must meet the password rule (at least 12 characters with uppercase, lowercase, number and symbol). Never commit it. While it is missing or weak, Add Employee shows a warning and refuses to create login accounts (employees without a login can still be added).
+The password is protected with ASP.NET Core Data Protection before it enters the existing `dbo.system_settings` table. The UI only reports Configured / Not configured and never returns the readable value; audit data records that the setting was replaced, never its value or hash. Existing `Onboarding:DefaultPassword` user-secret/environment configuration is accepted only as a one-time migration source for older installations. If no valid Global value exists, Add Employee refuses to save, so an employee cannot be created without the requested login account.
 
 ## Forgot Password
 

@@ -1,0 +1,121 @@
+/*
+    HQ HRMS - consolidate Employee Exit navigation into one real workflow.
+
+    RESIGNATION_TERMINATION is reused as Exit Management & History. EXIT_DETAILS
+    and CLEARANCE remain stored for historical permissions but are inactive. Rights
+    from all three pages are unioned into the surviving page per role/company.
+*/
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+SET ANSI_NULLS ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET NUMERIC_ROUNDABORT OFF;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'dbo.modules', N'U') IS NULL
+   OR OBJECT_ID(N'dbo.role_module_permissions', N'U') IS NULL
+    THROW 55520, 'Module metadata is incomplete. Run the earlier database setup scripts first.', 1;
+GO
+
+BEGIN TRANSACTION;
+
+DECLARE @target_id bigint =
+(
+    SELECT id FROM dbo.modules
+    WHERE module_code = 'RESIGNATION_TERMINATION' AND deleted_at IS NULL
+);
+
+IF @target_id IS NULL
+    THROW 55521, 'RESIGNATION_TERMINATION was not found; Employee Exit cannot be consolidated safely.', 1;
+
+IF EXISTS
+(
+    SELECT 1 FROM dbo.modules
+    WHERE route_slug = 'employee-exit'
+      AND id <> @target_id
+      AND deleted_at IS NULL
+)
+    THROW 55522, 'The employee-exit route is already owned by another module.', 1;
+
+IF OBJECT_ID(N'tempdb..#merged_exit_permissions') IS NOT NULL DROP TABLE #merged_exit_permissions;
+SELECT permission.role_id,
+       permission.company_id,
+       CONVERT(bit, MAX(CONVERT(tinyint, permission.can_view))) AS can_view,
+       CONVERT(bit, MAX(CONVERT(tinyint, permission.can_create))) AS can_create,
+       CONVERT(bit, MAX(CONVERT(tinyint, permission.can_edit))) AS can_edit,
+       CONVERT(bit, MAX(CONVERT(tinyint, permission.can_delete))) AS can_delete,
+       CONVERT(bit, MAX(CONVERT(tinyint, permission.can_approve))) AS can_approve,
+       CONVERT(bit, MAX(CONVERT(tinyint, permission.can_export))) AS can_export,
+       CONVERT(bit, MAX(CONVERT(tinyint, permission.can_view_sensitive))) AS can_view_sensitive
+INTO #merged_exit_permissions
+FROM dbo.role_module_permissions permission
+JOIN dbo.modules module_row ON module_row.id = permission.module_id
+WHERE module_row.module_code IN ('RESIGNATION_TERMINATION', 'EXIT_DETAILS', 'CLEARANCE')
+GROUP BY permission.role_id, permission.company_id;
+
+UPDATE target_permission
+SET can_view = merged.can_view,
+    can_create = merged.can_create,
+    can_edit = merged.can_edit,
+    can_delete = merged.can_delete,
+    can_approve = merged.can_approve,
+    can_export = merged.can_export,
+    can_view_sensitive = merged.can_view_sensitive
+FROM dbo.role_module_permissions target_permission
+JOIN #merged_exit_permissions merged
+  ON merged.role_id = target_permission.role_id
+ AND (merged.company_id = target_permission.company_id
+      OR (merged.company_id IS NULL AND target_permission.company_id IS NULL))
+WHERE target_permission.module_id = @target_id;
+
+INSERT dbo.role_module_permissions
+    (id, company_id, role_id, module_id, can_view, can_create, can_edit,
+     can_delete, can_approve, can_export, can_view_sensitive)
+SELECT NEXT VALUE FOR dbo.seq_role_module_permissions,
+       merged.company_id, merged.role_id, @target_id, merged.can_view,
+       merged.can_create, merged.can_edit, merged.can_delete,
+       merged.can_approve, merged.can_export, merged.can_view_sensitive
+FROM #merged_exit_permissions merged
+WHERE NOT EXISTS
+(
+    SELECT 1 FROM dbo.role_module_permissions target_permission
+    WHERE target_permission.module_id = @target_id
+      AND target_permission.role_id = merged.role_id
+      AND (target_permission.company_id = merged.company_id
+           OR (target_permission.company_id IS NULL AND merged.company_id IS NULL))
+);
+
+UPDATE dbo.modules
+SET module_name = N'Exit Management & History',
+    route_slug = 'employee-exit',
+    description = N'Record notice, finalize departures and review employee exit history in one workflow.',
+    sort_order = 1,
+    supports_create = 1,
+    supports_edit = 1,
+    supports_delete = 0,
+    supports_approve = 1,
+    supports_export = 1,
+    is_active = 1,
+    updated_at = sysdatetimeoffset()
+WHERE id = @target_id;
+
+UPDATE dbo.modules
+SET is_active = 0,
+    updated_at = sysdatetimeoffset()
+WHERE module_code IN ('EXIT_DETAILS', 'CLEARANCE')
+  AND deleted_at IS NULL
+  AND is_active = 1;
+
+COMMIT TRANSACTION;
+
+SELECT module_code, module_name, route_slug, is_active
+FROM dbo.modules
+WHERE module_code IN ('RESIGNATION_TERMINATION', 'EXIT_DETAILS', 'CLEARANCE')
+ORDER BY sort_order, module_code;
+
+PRINT 'Employee Exit consolidated into Exit Management & History.';
+GO

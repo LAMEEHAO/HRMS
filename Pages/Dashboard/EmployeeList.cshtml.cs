@@ -24,7 +24,9 @@ public sealed class EmployeeListModel(
     private long _companyId;
     private long? _managerEmployeeId;
     private List<long> _downlineIds = [];
-    public IReadOnlyList<string> IntegrityIssues { get; private set; } = [];
+    public IReadOnlyList<EmployeeIntegrityIssue> IntegrityIssues { get; private set; } = [];
+    public bool CanReviewIntegrityIssues { get; private set; }
+    public int IntegrityAffectedEmployees => IntegrityIssues.Select(issue => issue.EmployeeId).Distinct().Count();
     public bool CanChangeAssignment { get; private set; }
     public bool CanExit { get; private set; }
     public IReadOnlyList<AssignmentHistoryRow> AssignmentHistory { get; private set; } = [];
@@ -84,6 +86,51 @@ public sealed class EmployeeListModel(
     public sealed record LoginAccountSummary(string Email, bool IsActive, DateTimeOffset? LastLoginAt,
         bool MustChangePassword, DateTimeOffset? PasswordChangedAt, string? PrimaryGroup);
 
+    public sealed class EmployeeIntegrityIssue
+    {
+        public long EmployeeId { get; set; }
+        public string EmployeeNo { get; set; } = string.Empty;
+        public string FullName { get; set; } = string.Empty;
+        public string IssueCode { get; set; } = string.Empty;
+        public string Message { get; set; } = string.Empty;
+        public string StatusCode { get; set; } = string.Empty;
+        public bool IsActive { get; set; }
+        public DateOnly? ConfirmationDate { get; set; }
+        public byte[] RowVersion { get; set; } = [];
+        public bool CanApplyConfirmedStatus => IssueCode == "LEGACY_STATUS"
+            && StatusCode is "ACTIVE" or "INACTIVE" && IsActive && ConfirmationDate.HasValue;
+    }
+
+    public static string IntegrityIssueTitle(string code) => code switch
+    {
+        "REPORTING_ROOT" => "Choose one company leader",
+        "LEGACY_STATUS" => "Update employment status",
+        "OPEN_ASSIGNMENT" => "Fix assignment history",
+        "ASSIGNMENT" => "Fix company assignment",
+        "SUPERIOR" => "Choose a valid supervisor",
+        _ => "Review employee information"
+    };
+
+    public static string IntegrityIssueGuidance(string code) => code switch
+    {
+        "REPORTING_ROOT" => "Choose one leader below. The other employees in this section will report to that person.",
+        "LEGACY_STATUS" => "Use Set to Confirmed when shown. Otherwise open Edit status and select the correct status and date.",
+        "OPEN_ASSIGNMENT" => "Each employee should have one current assignment. Review and correct the extra current record.",
+        "ASSIGNMENT" => "Use Change assignment to select an active branch and position from this company.",
+        "SUPERIOR" => "Use Change assignment to select an active supervisor from this company.",
+        _ => "Open the employee and correct the information shown."
+    };
+
+    public static string IntegrityIssueLabel(string code) => code switch
+    {
+        "REPORTING_ROOT" => "No supervisor selected",
+        "LEGACY_STATUS" => "Current status needs review",
+        "OPEN_ASSIGNMENT" => "More than one current assignment",
+        "ASSIGNMENT" => "Assignment does not match company setup",
+        "SUPERIOR" => "Supervisor is not valid",
+        _ => "Information needs review"
+    };
+
     public string ReferenceName(long? id, string fallback = "Not provided") =>
         id.HasValue && _referenceNames.TryGetValue(id.Value, out var name) ? name : fallback;
 
@@ -99,7 +146,9 @@ public sealed class EmployeeListModel(
     public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)_pageSize));
 
     [BindProperty(SupportsGet = true)] public string? Search { get; set; }
-    [BindProperty(SupportsGet = true)] public string Status { get; set; } = "all";
+    // Directory filter only. It is optional on edit POSTs, so keep it nullable to
+    // prevent implicit model validation from treating it as an employee field.
+    [BindProperty(SupportsGet = true)] public string? Status { get; set; } = "all";
     [BindProperty(SupportsGet = true)] public long? BranchFilter { get; set; }
     [BindProperty(SupportsGet = true)] public long? DepartmentFilter { get; set; }
     [BindProperty(SupportsGet = true)] public long? PositionFilter { get; set; }
@@ -189,6 +238,8 @@ public sealed class EmployeeListModel(
         RuntimeParameters = await systemParameters.GetRuntimeValuesAsync(cancellationToken);
         _pageSize = RuntimeParameters.DefaultPageSize;
         NormalizeInput();
+        // GET-only directory filters are not part of the employee edit payload.
+        ModelState.Remove(nameof(Status));
         // Generated/HR-controlled values are never trusted from hidden or read-only inputs.
         ModelState.Remove("Input.EmployeeNo");
         ModelState.Remove("Input.JobGradeId");
@@ -245,6 +296,58 @@ public sealed class EmployeeListModel(
             await LoadListAsync(cancellationToken);
             SelectedEmployee = await FindRowAsync(Input.Id, cancellationToken);
             return Page();
+        }
+        return RedirectToDirectory(roleDashboard, scope);
+    }
+
+    public async Task<IActionResult> OnPostResolveLegacyStatusAsync(
+        string roleDashboard,
+        string? scope,
+        long id,
+        string rowVersion,
+        CancellationToken cancellationToken)
+    {
+        var accessResult = await ValidateAccessAsync(roleDashboard, scope, cancellationToken);
+        if (accessResult is not null) return accessResult;
+        if (!CanReviewIntegrityIssues || !CanEdit || IsTeamScope) return Forbid();
+
+        try
+        {
+            var employee = await lifecycle.ConfirmLegacyStatusAsync(id, rowVersion, cancellationToken);
+            SuccessMessage = $"{employee.FullName}'s employment status is now Confirmed.";
+        }
+        catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateConcurrencyException or DbUpdateException)
+        {
+            ErrorMessage = ex is EmployeeRuleException
+                ? ex.Message
+                : "The employee record changed while you were reviewing it. Refresh and try again.";
+        }
+        return RedirectToDirectory(roleDashboard, scope);
+    }
+
+    public async Task<IActionResult> OnPostSetCompanyLeaderAsync(
+        string roleDashboard,
+        string? scope,
+        long id,
+        string rowVersion,
+        CancellationToken cancellationToken)
+    {
+        var accessResult = await ValidateAccessAsync(roleDashboard, scope, cancellationToken);
+        if (accessResult is not null) return accessResult;
+        if (!CanReviewIntegrityIssues || !CanChangeAssignment || IsTeamScope) return Forbid();
+
+        try
+        {
+            var leader = await ScopedEmployees().SingleOrDefaultAsync(employee => employee.Id == id, cancellationToken);
+            if (leader is null) return NotFound();
+            var reassigned = await lifecycle.SelectCompanyLeaderAsync(id, rowVersion, cancellationToken);
+            SuccessMessage = $"{leader.FullName} is now the company leader. {reassigned} reporting line{(reassigned == 1 ? " was" : "s were")} updated.";
+        }
+        catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateConcurrencyException or DbUpdateException)
+        {
+            ErrorMessage = ex is EmployeeRuleException
+                ? ex.Message
+                : "The reporting structure changed while you were reviewing it. Refresh and try again.";
         }
         return RedirectToDirectory(roleDashboard, scope);
     }
@@ -365,9 +468,10 @@ public sealed class EmployeeListModel(
             _downlineIds = await lifecycle.DownlineAsync(_managerEmployeeId.Value, cancellationToken);
         }
         CanAddEmployee = !IsTeamScope && (await addEmployeeAccess.ResolveAsync(User, cancellationToken)).Allowed;
+        CanReviewIntegrityIssues = !IsTeamScope && (navigation.IsSystemRoleCode(roleCode) || CanEdit);
 
-        CanChangeAssignment = (await navigation.GetModuleAccessAsync(User, "assignment-transfer", cancellationToken))?.CanEdit == true;
-        CanExit = (await navigation.GetModuleAccessAsync(User, "resignation-termination", cancellationToken))?.CanEdit == true;
+        CanChangeAssignment = (await navigation.GetModuleAccessAsync(User, RetiredModuleSlugs.EmploymentManagementSlug, cancellationToken))?.CanEdit == true;
+        CanExit = (await navigation.GetModuleAccessAsync(User, RetiredModuleSlugs.EmployeeExitSlug, cancellationToken))?.CanEdit == true;
         AccessLabel = IsTeamScope ? "Full reporting team / View" : CanCreate || CanEdit ? "View / Manage" : "Technical support / View";
         return null;
     }
@@ -438,8 +542,25 @@ public sealed class EmployeeListModel(
 
     private async Task LoadListAsync(CancellationToken cancellationToken)
     {
-        if (!IsTeamScope)
-            IntegrityIssues = await db.Database.SqlQuery<string>($"SELECT CONCAT(e.employee_no, ': ', i.issue) AS [Value] FROM dbo.hrms_employee_integrity_issues i JOIN dbo.employees e ON e.id=i.employee_id WHERE i.company_id={_companyId}").ToListAsync(cancellationToken);
+        if (CanReviewIntegrityIssues)
+        {
+            IntegrityIssues = await db.Database.SqlQuery<EmployeeIntegrityIssue>($"""
+                SELECT e.id AS EmployeeId,
+                       COALESCE(e.employee_no, N'—') AS EmployeeNo,
+                       COALESCE(e.full_name, N'Unnamed employee') AS FullName,
+                       i.issue_code AS IssueCode,
+                       i.issue AS Message,
+                       COALESCE(s.value_code, N'') AS StatusCode,
+                       e.is_active AS IsActive,
+                       e.confirmation_date AS ConfirmationDate,
+                       e.row_version AS RowVersion
+                FROM dbo.hrms_employee_integrity_issues i
+                JOIN dbo.employees e ON e.id = i.employee_id
+                LEFT JOIN dbo.reference_values s ON s.id = e.status_id
+                WHERE i.company_id = {_companyId}
+                ORDER BY i.issue_code, e.employee_no
+                """).ToListAsync(cancellationToken);
+        }
         var all = ScopedEmployees();
         TotalEmployees = await all.CountAsync(cancellationToken);
         ActiveEmployees = await all.CountAsync(value => value.IsActive, cancellationToken);

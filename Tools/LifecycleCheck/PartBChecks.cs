@@ -255,7 +255,7 @@ static class PartB
             "forced change succeeds: new hash, flag cleared, password_changed_at set");
         var changeAudit = await db.AuditLogs.AsNoTracking().Where(a => a.EntityType == "UserAccount" && a.EntityId == account.Id && a.ActionDescription == "Password changed by the account holder.").ToListAsync(ct);
         Assert(changeAudit.Count == 1 && changeAudit[0].MetadataJson == $"{{\"userId\":{account.Id}}}", "password change audit holds {userId} only");
-        Assert((await changer.ChangeAsync(account.Id, first, testDefault, testDefault, ct)).Error == PasswordChangeService.SameAsDefaultMessage, "password change rejects the company default password");
+        Assert((await changer.ChangeAsync(account.Id, first, testDefault, testDefault, ct)).Error == PasswordChangeService.SameAsDefaultMessage, "password change rejects the Global default password");
         Assert((await changer.ChangeAsync(account.Id, first, first, first, ct)).Error == PasswordChangeService.SameAsCurrentMessage, "password change rejects reusing the current password");
         await MiddlewareStaleClaimCheck(db, account.Id);
         var locking = new PasswordChangeService(db, hasher, onboarding, new HrmsAuditWriter(db, http), Options.Create(new AuthenticationOptions { MaximumFailedAttempts = 1 }));

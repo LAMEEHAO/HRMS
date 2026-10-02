@@ -22,7 +22,8 @@ var company=new CurrentCompanyContext(http);
 var parameters=new SystemParameterService(db,company);
 await parameters.GetRuntimeValuesAsync();
 var lifecycle=new EmployeeLifecycleService(db,new HrmsAuditWriter(db,http),http,company,parameters);
-var protection=new PersonalDataProtector(DataProtectionProvider.Create(new DirectoryInfo(testKeys)),env);
+var testDataProtection=DataProtectionProvider.Create(new DirectoryInfo(testKeys));
+var protection=new PersonalDataProtector(testDataProtection,env);
 var recruitment=new RecruitmentService(db,lifecycle,new HrmsAuditWriter(db,http),protection,parameters);
 // A random, strong TEST onboarding default password, injected through in-memory configuration only.
 // It is generated per run and never printed, logged or persisted.
@@ -49,6 +50,17 @@ await using(var tx=await db.Database.BeginTransactionAsync(System.Data.Isolation
 {
     try
     {
+        var secureDefault = new DatabaseOnboardingPasswordProvider(db, testDataProtection,
+            new ConfigurationBuilder().Build(), new HrmsAuditWriter(db, http));
+        await secureDefault.SaveAsync(testDefaultPassword, actor, ct);
+        var secureRow = await db.SystemSettings.AsNoTracking().SingleAsync(s =>
+            s.CompanyId == null && s.SettingKey == DatabaseOnboardingPasswordProvider.SettingKey && s.DeletedAt == null, ct);
+        Assert(secureRow.IsSensitive && !secureRow.ValueJson.Contains(testDefaultPassword, StringComparison.Ordinal)
+            && await secureDefault.IsConfiguredAsync(ct)
+            && await secureDefault.IsDefaultAsync(testDefaultPassword, ct),
+            "global default new-user password is encrypted, masked and readable only through its provider");
+        db.ChangeTracker.Clear();
+
         var position=await db.Positions.Include(p=>p.Department).FirstAsync(p=>p.CompanyId==companyId&&p.IsActive&&p.DeletedAt==null&&p.Department.IsActive);
         var branch=position.Department.BranchId??await db.BranchSites.Where(b=>b.CompanyId==companyId&&b.IsActive&&b.DeletedAt==null).Select(b=>b.Id).FirstAsync();
         var superior=await db.Employees.Where(e=>e.CompanyId==companyId&&e.IsActive&&e.DeletedAt==null).Select(e=>e.Id).FirstAsync();

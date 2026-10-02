@@ -57,7 +57,11 @@ var setupScripts = new[]
     "Database/029_CompleteDemoCleanup.sql",
     "Database/031_AddEmployeeModule.sql",
     "Database/033_RemoveEmployeeProfileSection.sql",
-    "Database/035_EmployeeListSensitive.sql"
+    "Database/035_EmployeeListSensitive.sql",
+    "Database/037_DefaultNewUserPassword.sql",
+    "Database/039_ConsolidateEmploymentManagement.sql",
+    "Database/041_ConsolidateEmployeeExit.sql",
+    "Database/043_FlattenEmployeeManagementMenu.sql"
 };
 
 var verificationScripts = new[]
@@ -74,7 +78,11 @@ var verificationScripts = new[]
     "Database/030_VerifyDemoCleanup.sql",
     "Database/032_VerifyAddEmployeeModule.sql",
     "Database/034_VerifyRemoveEmployeeProfileSection.sql",
-    "Database/036_VerifyEmployeeListSensitive.sql"
+    "Database/036_VerifyEmployeeListSensitive.sql",
+    "Database/038_VerifyDefaultNewUserPassword.sql",
+    "Database/040_VerifyConsolidateEmploymentManagement.sql",
+    "Database/042_VerifyConsolidateEmployeeExit.sql",
+    "Database/044_VerifyFlattenEmployeeManagementMenu.sql"
 };
 
 var selectedScript = ReadArgument(args, "--script");

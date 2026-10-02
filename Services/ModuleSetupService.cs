@@ -46,7 +46,23 @@ public sealed partial class ModuleSetupService(
         "MY_BANK_INFORMATION",
         "MY_STATUTORY_INFORMATION",
         "MY_DEPENDANTS",
-        "MY_DOCUMENTS"
+        "MY_DOCUMENTS",
+        // These legacy pages all rendered the same lifecycle screen. Their module
+        // and permission rows are retained for history, but Module Setup presents
+        // only the surviving ASSIGNMENT_TRANSFER row as Assignment & History.
+        "PROMOTION",
+        "DEPT_POSITION_CHANGE",
+        "ASSIGNMENT_HISTORY",
+        // Exit Details and Clearance were duplicate/placeholder routes. The
+        // surviving RESIGNATION_TERMINATION page now owns the complete workflow.
+        "EXIT_DETAILS",
+        "CLEARANCE",
+        // The four surviving Employee Management pages are direct sidebar links;
+        // these former section-only groups no longer represent user-facing modules.
+        "EMP_DIRECTORY",
+        "EMPLOYEE_NEW_HIRE",
+        "EMPLOYMENT_MANAGEMENT",
+        "EMPLOYEE_EXIT"
     };
 
     [GeneratedRegex("^[A-Z][A-Z0-9_]{2,99}$")]

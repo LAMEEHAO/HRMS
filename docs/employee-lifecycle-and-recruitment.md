@@ -102,10 +102,10 @@ dotnet run --project Tools/DatabaseSetup/Hrms.DatabaseSetup.csproj -- --project-
 
 Add Employee has a **Login account** card after Family & background (jump link "Login account"):
 
-- **Create login account** is ticked by default. Unticking hides and disables the email and group fields; the server then ignores them.
+- A login account is mandatory on the Add Employee page. The server forces the create flag even if a request is modified manually.
 - **Login email** is typed by HR. Nothing is generated and no email is sent. It is trimmed, validated (`EmailAddressAttribute`, at most 320 characters) and stored lower-case. It must be unused by **every** `dbo.users` row, soft-deleted ones included, because `UX_users_email` is not filtered. The check is case-insensitive (the column uses the `_CI_` collation `SQL_Latin1_General_CP1_CI_AS`, so a plain equality seeks on `UX_users_email`) and runs inside the save transaction. A duplicate fails the whole save ("This login email is already used by another account."). A unique-index race on `UX_users_email` or `UX_users_employee` is mapped to the same kind of message.
 - **User group:** exactly one, picked by HR (no default). It is saved as one `user_roles` row: primary, `valid_from` = today, no end date. If the join date is in the future, a non-blocking warning says "The login will work before the join date (dd MMM yyyy)." It shows on the form and after saving.
-- **Password:** the company default password, never shown. The note on the card says the employee signs in with it and must change it at first sign-in.
+- **Password:** the Global default new-user password, never shown. The note on the card says the employee signs in with it and must change it at first sign-in.
 
 The account is created in the same `EmployeeCreationService` transaction, after the employee and profile rows:
 
@@ -119,7 +119,7 @@ Any failure saves nothing: a duplicate email, a group the user may not give, or 
 
 **Audit:** the existing "Employee" Create entry, plus a "UserAccount" Create entry with `{userId, employeeId, roleId, companyId, email, mustChangePassword: true}`. The email is included because the existing user-group audit entries already include it. The password and its hash never appear.
 
-**Success message** (Employee List details): "*name* was added as *no*. A login was created for *email* in group *group*; they must change the password at first sign-in." or "... No login account was created."
+**Success message** (Employee List details): "*name* was added as *no*. A login was created for *email* in group *group*; they must change the password at first sign-in."
 
 **Login account card in Employee List details** (non-team scope, read-only): login email, status, must change password, password changed, last sign-in, and the primary user group (same rule as sign-in).
 
@@ -127,11 +127,13 @@ The input shape (`EmployeeCreationInput.LoginAccount`: `CreateLogin`, `LoginEmai
 
 ### Default password configuration
 
-The configuration key is `Onboarding:DefaultPassword`. Set it with user-secrets (`dotnet user-secrets set "Onboarding:DefaultPassword" "<strong password>" --project HRMS.Login.csproj`) or the environment variable `Onboarding__DefaultPassword`.
+Set or replace **Default New User Password** from **System Parameter Setup → Global defaults**. Only System Developer and Super Admin may manage it.
 
 - It must meet the password rule (`Services/PasswordPolicy.cs`: at least 12 characters with uppercase, lowercase, number and symbol).
-- It is never in `appsettings*.json` and never logged, rendered or audited.
-- While it is missing or weak, Add Employee shows a warning on GET, and a ticked box blocks the save: "Login accounts cannot be created: the onboarding default password is not configured or does not meet the password rule. Ask an administrator."
+- It is encrypted with ASP.NET Core Data Protection in the existing sensitive `dbo.system_settings` row. It is never returned to the browser after saving and never logged or included in audit payloads.
+- It is Global-only and is used for new users in every company. Company overrides are not created.
+- While it is missing or weak, Add Employee shows a warning and blocks the whole save: "Login accounts cannot be created: the onboarding default password is not configured or does not meet the password rule. Ask an administrator."
+- Existing `Onboarding:DefaultPassword` user-secret/environment configuration is migrated into the encrypted Global setting once for backward compatibility.
 
 ### Who may give which group (`Services/UserGroupGrantService.cs`)
 
@@ -194,16 +196,15 @@ The configuration key is `Onboarding:DefaultPassword`. Set it with user-secrets 
 
 ### Part B manual test checklist
 
-1. Configure `Onboarding:DefaultPassword` (user-secrets). Open Add Employee. The Login account card is ticked, with an empty email and no group selected. Without the secret, a warning shows and a ticked save is refused with nothing saved.
-2. Untick the box. The email and group disappear. Save, and the message says "No login account was created."
-3. Tick the box and enter an email in mixed case plus a group. The Employee List details card shows the lower-case email, Active, "Must change password: Yes", "Password changed: Never", and the group.
-4. Repeat with the same email in different case. You get "This login email is already used…" and no employee is added.
-5. Set a future join date. The join-date warning appears on the form and after saving.
-6. As HR (not a system account), the group dropdown hides System Developer, Super Admin and any group holding a right HR lacks. Posting such a group id (dev tools) is refused.
-7. Sign in as the new employee with the default password. You land on Change password. Typing a dashboard URL, using the company chooser or posting a dashboard form all lead back to it (or 403). Sign out works.
-8. On Change password, a weak password, a mismatch, the current password, the default password or a wrong current password are each refused inline.
-9. A valid change lands on the dashboard. The flag clears, "Password changed" shows a time, and the next sign-in uses the new password.
-10. After 035: system accounts see the sensitive cards in Employee List details, and so does HR Manager when they hold View sensitive.
+1. In System Parameter Setup → Global defaults, set Default New User Password. Open Add Employee. The Login account card requires an email and group. Without the Global password, the whole save is refused and nothing is added.
+2. Enter an email in mixed case plus a group and save. The Employee List details card shows the lower-case email, Active, "Must change password: Yes", "Password changed: Never", and the group.
+3. Repeat with the same email in different case. You get "This login email is already used…" and no employee is added.
+4. Set a future join date. The join-date warning appears on the form and after saving.
+5. As HR (not a system account), the group dropdown hides System Developer, Super Admin and any group holding a right HR lacks. Posting such a group id (dev tools) is refused.
+6. Sign in as the new employee with the Global default password. You land on Change password. Typing a dashboard URL, using the company chooser or posting a dashboard form all lead back to it (or 403). Sign out works.
+7. On Change password, a weak password, a mismatch, the current password, the Global default password or a wrong current password are each refused inline.
+8. A valid change lands on the dashboard. The flag clears, "Password changed" shows a time, and the next sign-in uses the new password.
+9. After 035: system accounts see the sensitive cards in Employee List details, and so does HR Manager when they hold View sensitive.
 
 ## Database upgrade
 

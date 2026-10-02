@@ -40,7 +40,7 @@
         <div class="company-support-note"><span>!</span><p>@Model.WarningMessage</p></div>
     }
 
-    <nav class="add-employee-jump" aria-label="Form sections">
+    <nav class="add-employee-jump" aria-label="Form sections" data-add-employee-section-nav>
         <a href="#employment">Employment</a>
         <a href="#personal">Personal</a>
         <a href="#contact">Contact</a>
@@ -317,14 +317,11 @@
                 {
                     <div class="company-support-note span-two" role="alert"><span>!</span><p>@HrmsLogin.Services.OnboardingPasswordProvider.NotConfiguredMessage</p></div>
                 }
-                <label class="recruitment-check span-two">
-                    <input asp-for="Input.LoginAccount!.CreateLogin" data-login-toggle />
-                    <span>Create login account</span>
-                </label>
+                <input type="hidden" name="Input.LoginAccount.CreateLogin" value="true" />
                 <label data-login-field>
                     <span>Login email <b>*</b></span>
                     <input asp-for="Input.LoginAccount!.LoginEmail" type="email" maxlength="@HrmsLogin.Services.EmployeeCreationService.MaxEmailLength" autocomplete="off" spellcheck="false" data-login-input />
-                    <small>Typed by you. Nothing is generated and no email is sent.</small>
+                    <small>This becomes the employee's sign-in email. A user account is created automatically.</small>
                     <span asp-validation-for="Input.LoginAccount!.LoginEmail" class="field-validation-message"></span>
                 </label>
                 <label data-login-field>
@@ -336,7 +333,7 @@
                     <small>Only groups whose rights you hold yourself are listed.</small>
                     <span asp-validation-for="Input.LoginAccount!.UserGroupId" class="field-validation-message"></span>
                 </label>
-                <div class="company-support-note span-two" data-login-field><span>i</span><p>The employee signs in with the company default password and must change it at first sign-in.</p></div>
+                <div class="company-support-note span-two" data-login-field><span>i</span><p>The employee signs in with the Global default new-user password and must change it at first sign-in.</p></div>
                 <div class="company-support-note span-two" data-login-field data-join-warning hidden><span>!</span><p data-join-warning-text></p></div>
             </div>
         </section>

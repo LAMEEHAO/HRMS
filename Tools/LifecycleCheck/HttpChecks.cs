@@ -322,14 +322,16 @@ static class HttpChecks
         var html=await page.Content.ReadAsStringAsync();
         if(!html.Contains("dashboard-shell"))throw new Exception("Dashboard layout absent: "+path);
         Console.WriteLine("PASS HTTP add-employee page: "+path);
-        // Login account card: ticked by default, group dropdown without the system-account groups, no password field.
+        // Login account card: mandatory hidden create flag, group dropdown without the
+        // system-account groups, and no readable password field.
         var groupSelect=Regex.Match(html,"<select[^>]*name=\"Input.LoginAccount.UserGroupId\"[^>]*>(.*?)</select>",RegexOptions.Singleline);
-        var toggle=Regex.Match(html,"<input[^>]*name=\"Input.LoginAccount.CreateLogin\"[^>]*>").Value;
-        if(!html.Contains("id=\"login-account\"")||!groupSelect.Success||!toggle.Contains("checked")||html.Contains("type=\"password\""))
-            throw new Exception("Add Employee login account card missing, unticked or exposing a password field: "+path);
+        var create=Regex.Match(html,"<input[^>]*name=\"Input.LoginAccount.CreateLogin\"[^>]*>").Value;
+        if(!html.Contains("id=\"login-account\"")||!groupSelect.Success||!create.Contains("type=\"hidden\"")
+            ||!Regex.IsMatch(create,"value=\"true\"",RegexOptions.IgnoreCase)||html.Contains("type=\"password\""))
+            throw new Exception("Add Employee mandatory login account card is missing or exposing a password field: "+path);
         var offered=Regex.Matches(groupSelect.Groups[1].Value,"value=\"(\\d+)\"").Select(m=>long.Parse(m.Groups[1].Value)).ToHashSet();
         if(offered.Overlaps(SystemGroupIds))throw new Exception("Add Employee offers a system-account group: "+path);
-        Console.WriteLine($"PASS HTTP add-employee login card ticked by default; {offered.Count} grantable group(s), no system-account group: "+path);
+        Console.WriteLine($"PASS HTTP add-employee mandatory login card; {offered.Count} grantable group(s), no system-account group: "+path);
         var antiforgery=Regex.Match(html,"name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
         var submission=Regex.Match(html,"name=\"SubmissionToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
         if(string.IsNullOrEmpty(antiforgery)||string.IsNullOrEmpty(submission))throw new Exception("Add Employee form is missing its anti-forgery or submission token.");

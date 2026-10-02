@@ -17,9 +17,9 @@ public static partial class PasswordPolicy
 }
 
 /// <summary>
-/// The company default password given to new employee logins (configuration key
-/// Onboarding:DefaultPassword, from user-secrets or the Onboarding__DefaultPassword
-/// environment variable). The value is never logged, rendered or audited.
+/// Supplies the temporary password given to new employee logins. Production reads the
+/// encrypted global System Parameter; the configuration implementation remains useful
+/// for tests and as a one-time migration source for existing installations.
 /// </summary>
 public interface IOnboardingPasswordProvider
 {
@@ -31,6 +31,27 @@ public interface IOnboardingPasswordProvider
 
     /// <summary>True when <paramref name="password"/> equals the configured default (ordinal).</summary>
     bool IsDefault(string? password);
+
+    Task<bool> IsConfiguredAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(IsConfigured);
+
+    Task<string?> GetDefaultPasswordAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(DefaultPassword);
+
+    Task<bool> IsDefaultAsync(string? password, CancellationToken cancellationToken = default) =>
+        Task.FromResult(IsDefault(password));
+}
+
+public sealed record OnboardingPasswordStatus(
+    bool IsConfigured,
+    DateTimeOffset? UpdatedAt,
+    string UpdatedByName);
+
+/// <summary>Administrative operations for the encrypted, global onboarding password.</summary>
+public interface IManageableOnboardingPasswordProvider : IOnboardingPasswordProvider
+{
+    Task<OnboardingPasswordStatus> GetStatusAsync(CancellationToken cancellationToken = default);
+    Task SaveAsync(string password, long? actorUserId, CancellationToken cancellationToken = default);
 }
 
 public sealed class OnboardingPasswordProvider(IConfiguration configuration) : IOnboardingPasswordProvider

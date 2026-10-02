@@ -21,31 +21,54 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
     public List<ReferenceValue> ExitTypes { get; private set; } = [];
     public List<string> Dependencies { get; private set; } = [];
     public List<HistoryRow> History { get; private set; } = [];
-    public List<EmployeeExit> Exits { get; private set; } = [];
+    public List<ExitHistoryRow> Exits { get; private set; } = [];
     public bool CanEdit { get; private set; }
     [BindProperty(SupportsGet = true)] public string Action { get; set; } = "assignment";
     [BindProperty(SupportsGet = true)] public string? SourceModule { get; set; }
     [BindProperty] public LifecycleInput Input { get; set; } = new();
-    public string Title => Action switch { "exit" => "Employee exit", "reactivate" => "Reactivate employee", "history" => "Assignment history", _ => "Change assignment" };
+    public string Title => Action switch { "exit" => "Employee exit", "reactivate" => "Reactivate employee", "history" => "Assignment history", _ => "Employment management" };
+    public string PrimaryActionLabel => Action switch
+    {
+        "reactivate" => "Reactivate employee",
+        "assignment" => "Save assignment change",
+        _ => Title
+    };
     public sealed record HistoryRow(DateOnly From, DateOnly? To, string Position, string Department, string Grade, string Branch, string? Supervisor, string? Remarks);
+    public sealed record ExitHistoryRow(
+        DateOnly? NoticeDate,
+        DateOnly? LastWorkingDate,
+        string? ExitType,
+        string? Reason,
+        string? ClearanceStatus,
+        string? Notes,
+        DateTimeOffset? CompletedAt,
+        DateTimeOffset CreatedAt);
+    public bool IsExitWorkflow => Action is "exit" or "reactivate";
     private long _company;
     private List<long>? _allowedEmployees;
 
     private async Task<bool> AccessAsync(CancellationToken ct)
     {
         if (Action is not ("assignment" or "exit" or "reactivate" or "history")) return false;
+        if (RetiredModuleSlugs.IsEmploymentManagement(SourceModule))
+        {
+            SourceModule = RetiredModuleSlugs.EmploymentManagementSlug;
+            Action = "assignment";
+        }
+        if (RetiredModuleSlugs.IsEmployeeExit(SourceModule))
+            SourceModule = RetiredModuleSlugs.EmployeeExitSlug;
         if (User.GetCompanyId() is not { } companyId) return false;
         _company = companyId;
         Definition = (await navigation.GetDefinitionAsync(User, ct))!;
         if (Definition == null) return false;
-        var slug = Action switch { "exit" or "reactivate" => "resignation-termination", "history" => "assignment-history", _ => "assignment-transfer" };
+        var slug = Action switch { "exit" or "reactivate" => RetiredModuleSlugs.EmployeeExitSlug, "history" => "team-assignment-history", _ => RetiredModuleSlugs.EmploymentManagementSlug };
         if (SourceModule != null)
         {
             var allowed = Action switch {
-                "assignment" => new[] { "assignment-transfer", "promotion", "department-position-change" },
-                "history" => new[] { "assignment-history", "team-assignment-history" },
-                "exit" => new[] { "resignation-termination", "exit-details" },
-                _ => new[] { "resignation-termination" }
+                "assignment" => new[] { RetiredModuleSlugs.EmploymentManagementSlug },
+                "history" => new[] { "team-assignment-history" },
+                "exit" => new[] { RetiredModuleSlugs.EmployeeExitSlug },
+                _ => new[] { RetiredModuleSlugs.EmployeeExitSlug }
             };
             if (!allowed.Contains(SourceModule)) return false;
             slug = SourceModule;
@@ -65,7 +88,7 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
             if (!long.TryParse(User.FindFirstValue("employee_id"), out var employee)) return false;
             _allowedEmployees = scope == "SELF" ? [employee] : await lifecycle.DownlineAsync(employee, ct);
         }
-        CanEdit = access.CanEdit && _allowedEmployees == null && Action != "history" && slug != "exit-details";
+        CanEdit = access.CanEdit && _allowedEmployees == null && Action != "history";
         return true;
     }
 
@@ -116,12 +139,30 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
         ExitTypes = await db.ReferenceValues.AsNoTracking().Where(r => r.ReferenceType.TypeCode == "EXIT_TYPE" && (r.CompanyId == null || r.CompanyId == _company) && r.IsActive && r.DeletedAt == null).ToListAsync(ct);
         if (Employee == null) return;
         Dependencies = await lifecycle.ExitDependenciesAsync(Employee.Id, ct);
-        History = await (from h in db.EmployeeAssignmentHistories.AsNoTracking()
-            join p in db.Positions on h.PositionId equals p.Id join d in db.Departments on h.DepartmentId equals d.Id
-            join g in db.JobGrades on h.JobGradeId equals g.Id join b in db.BranchSites on h.BranchId equals b.Id
-            where h.EmployeeId == Employee.Id && h.CompanyId == _company && h.DeletedAt == null orderby h.EffectiveFrom descending
-            select new HistoryRow(h.EffectiveFrom,h.EffectiveTo,p.PositionTitle,d.DepartmentName,g.GradeCode,b.SiteName,
-                db.Employees.Where(s => s.Id == h.SuperiorId).Select(s => s.FullName).FirstOrDefault(),h.Remarks)).ToListAsync(ct);
-        if (Action == "exit") Exits = await db.EmployeeExits.AsNoTracking().Where(x => x.EmployeeId == Employee.Id && x.DeletedAt == null).OrderByDescending(x => x.CreatedAt).ToListAsync(ct);
+        if (!IsExitWorkflow)
+        {
+            History = await (from h in db.EmployeeAssignmentHistories.AsNoTracking()
+                join p in db.Positions on h.PositionId equals p.Id join d in db.Departments on h.DepartmentId equals d.Id
+                join g in db.JobGrades on h.JobGradeId equals g.Id join b in db.BranchSites on h.BranchId equals b.Id
+                where h.EmployeeId == Employee.Id && h.CompanyId == _company && h.DeletedAt == null orderby h.EffectiveFrom descending
+                select new HistoryRow(h.EffectiveFrom,h.EffectiveTo,p.PositionTitle,d.DepartmentName,g.GradeCode,b.SiteName,
+                    db.Employees.Where(s => s.Id == h.SuperiorId).Select(s => s.FullName).FirstOrDefault(),h.Remarks)).ToListAsync(ct);
+        }
+        else
+        {
+            Exits = await db.EmployeeExits.AsNoTracking()
+                .Where(x => x.EmployeeId == Employee.Id && x.DeletedAt == null)
+                .OrderByDescending(x => x.CreatedAt)
+                .Select(x => new ExitHistoryRow(
+                    x.NoticeDate,
+                    x.LastWorkingDate,
+                    db.ReferenceValues.Where(value => value.Id == x.ExitTypeId).Select(value => value.ValueName).FirstOrDefault(),
+                    db.ReferenceValues.Where(value => value.Id == x.ExitReasonId).Select(value => value.ValueName).FirstOrDefault(),
+                    db.ReferenceValues.Where(value => value.Id == x.ClearanceStatusId).Select(value => value.ValueName).FirstOrDefault(),
+                    x.InterviewNotes,
+                    x.CompletedAt,
+                    x.CreatedAt))
+                .ToListAsync(ct);
+        }
     }
 }

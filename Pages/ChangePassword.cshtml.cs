@@ -14,7 +14,7 @@ namespace HrmsLogin.Pages;
 /// <summary>
 /// The signed-in user's own password change. Reached automatically (and exclusively,
 /// see <see cref="MustChangePasswordMiddleware"/>) while the account must replace the
-/// company default password. Not under /Dashboard, so it needs no company context.
+/// Global default new-user password. Not under /Dashboard, so it needs no company context.
 /// </summary>
 [Authorize]
 [AutoValidateAntiforgeryToken]

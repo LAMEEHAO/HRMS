@@ -115,6 +115,10 @@ run_sql_file Database/029_CompleteDemoCleanup.sql
 run_sql_file Database/031_AddEmployeeModule.sql
 run_sql_file Database/033_RemoveEmployeeProfileSection.sql
 run_sql_file Database/035_EmployeeListSensitive.sql
+run_sql_file Database/037_DefaultNewUserPassword.sql
+run_sql_file Database/039_ConsolidateEmploymentManagement.sql
+run_sql_file Database/041_ConsolidateEmployeeExit.sql
+run_sql_file Database/043_FlattenEmployeeManagementMenu.sql
 run_sql_file Database/004_VerifyDatabase.sql
 run_sql_file Database/007_VerifyItSetup.sql
 run_sql_file Database/010_VerifySystemSetup.sql
@@ -131,6 +135,10 @@ run_sql_file Database/030_VerifyDemoCleanup.sql
 run_sql_file Database/032_VerifyAddEmployeeModule.sql
 run_sql_file Database/034_VerifyRemoveEmployeeProfileSection.sql
 run_sql_file Database/036_VerifyEmployeeListSensitive.sql
+run_sql_file Database/038_VerifyDefaultNewUserPassword.sql
+run_sql_file Database/040_VerifyConsolidateEmploymentManagement.sql
+run_sql_file Database/042_VerifyConsolidateEmployeeExit.sql
+run_sql_file Database/044_VerifyFlattenEmployeeManagementMenu.sql
 
 port="${MSSQL_PORT:-1434}"
 echo

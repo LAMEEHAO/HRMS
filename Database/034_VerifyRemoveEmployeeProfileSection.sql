@@ -53,7 +53,7 @@ IF NOT EXISTS
       AND page_row.is_active = 1 AND page_row.deleted_at IS NULL
       AND parent.is_active = 1 AND parent.deleted_at IS NULL
 )
-    THROW 55304, 'Employee List (EMPLOYEE_LIST) and its group must remain active; it replaces Employee Profile.', 1;
+    THROW 55304, 'Employee List (EMPLOYEE_LIST) and its active parent must remain reachable; it replaces Employee Profile.', 1;
 
 /* Reports only. Permission rows are kept on purpose; they no longer show in the sidebar. */
 SELECT module_row.id, module_row.module_code, module_row.module_type, module_row.route_slug,
