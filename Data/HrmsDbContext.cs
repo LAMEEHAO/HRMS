@@ -10,18 +10,16 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     //Login, Employee, Roles
     public DbSet<UserAccount> Users => Set<UserAccount>();
     public DbSet<Employee> Employees => Set<Employee>();
-    public DbSet<EmployeePersonalProfile> EmployeePersonalProfiles =>
-        Set<EmployeePersonalProfile>();
+    public DbSet<EmployeePersonalProfile> EmployeePersonalProfiles => Set<EmployeePersonalProfile>();
     public DbSet<EmployeeContactDetail> EmployeeContactDetails => Set<EmployeeContactDetail>();
-    public DbSet<EmployeeEmergencyContact> EmployeeEmergencyContacts =>
-        Set<EmployeeEmergencyContact>();
+    public DbSet<EmployeeEmergencyContact> EmployeeEmergencyContacts => Set<EmployeeEmergencyContact>();
     public DbSet<EmployeeDependent> EmployeeDependents => Set<EmployeeDependent>();
     public DbSet<EmployeeBankAccount> EmployeeBankAccounts => Set<EmployeeBankAccount>();
-    public DbSet<EmployeeStatutoryProfile> EmployeeStatutoryProfiles =>
-        Set<EmployeeStatutoryProfile>();
+    public DbSet<EmployeeStatutoryProfile> EmployeeStatutoryProfiles => Set<EmployeeStatutoryProfile>();
     public DbSet<EmployeeDocument> EmployeeDocuments => Set<EmployeeDocument>();
-    public DbSet<EmployeeAssignmentHistory> EmployeeAssignmentHistories =>
-        Set<EmployeeAssignmentHistory>();
+    public DbSet<EmployeeAssignmentHistory> EmployeeAssignmentHistories => Set<EmployeeAssignmentHistory>();
+    public DbSet<EmployeeChangeHistory> EmployeeChangeHistories => Set<EmployeeChangeHistory>();
+    public DbSet<EmployeeExit> EmployeeExits => Set<EmployeeExit>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();

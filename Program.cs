@@ -100,8 +100,6 @@ builder.Services.AddScoped<IReferenceDataSchemaService, ReferenceDataSchemaServi
 builder.Services.AddScoped<ISystemParameterService, SystemParameterService>();
 builder.Services.AddScoped<IHrmsAuditWriter, HrmsAuditWriter>();
 builder.Services.AddScoped<EmployeeLifecycleService>();
-builder.Services.AddScoped<HrSetupWriteService>();
-builder.Services.AddScoped<RecruitmentService>();
 builder.Services.AddScoped<EmployeeCreationService>();
 builder.Services.AddScoped<AddEmployeeAccessService>();
 builder.Services.AddScoped<PersonalDataProtector>();
