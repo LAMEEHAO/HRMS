@@ -227,7 +227,7 @@ public sealed class ModuleModel(
             return RedirectToPage("/Payroll/PayrollRecords", new { roleDashboard, scope = "Full" });
         }
 
-        if (moduleSlug.Equals("allowance-deductions-admin", StringComparison.OrdinalIgnoreCase)
+        if (moduleSlug.Equals("allowance-deduction-admin", StringComparison.OrdinalIgnoreCase)
             && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN"))
         {
             return RedirectToPage("/Payroll/AllowanceDeductionAdmin", new { roleDashboard, scope = "Full" });
