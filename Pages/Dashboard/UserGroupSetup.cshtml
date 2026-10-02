@@ -13,6 +13,7 @@
     var canEdit = Model.CanEdit;
     var canDelete = Model.CanDelete;
     var selected = Model.Selected;
+    var selectedLocked = selected is not null && Model.IsLocked(selected.GroupCode);
     var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted);
     var membersMode = Model.SelectedMode == "members" && selected is not null;
     // The right-hand column always renders something (editor, details, or the
@@ -163,7 +164,7 @@
                             </dl>
 
                             <div class="ug-group-card-actions">
-                                @if (Model.CanManageMembers)
+                                @if (Model.CanManageMembers && !Model.IsLocked(group.GroupCode))
                                 {
                                     <a class="ms-mini-button primary" asp-page="/Dashboard/UserGroupSetup"
                                        asp-route-roleDashboard="@roleDashboard" asp-route-mode="members" asp-route-selectedId="@group.Id">
@@ -172,7 +173,7 @@
                                 }
                                 <a class="ms-mini-button" asp-page="/Dashboard/UserGroupSetup"
                                    asp-route-roleDashboard="@roleDashboard" asp-route-selectedId="@group.Id">View</a>
-                                @if (canEdit)
+                                @if (canEdit && !Model.IsLocked(group.GroupCode))
                                 {
                                     <a class="ms-mini-button" asp-page="/Dashboard/UserGroupSetup"
                                        asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-selectedId="@group.Id">Edit</a>
@@ -505,14 +506,19 @@
                     </div>
                 }
 
+                @if (selectedLocked)
+                {
+                    <p class="ms-delete-hint">This is a system-account group. Its members see and can do everything, so only a system account can change it or its members.</p>
+                }
+
                 <div class="ms-detail-actions">
-                    @if (canEdit)
+                    @if (canEdit && !selectedLocked)
                     {
                         <a class="dashboard-button company-primary-button" asp-page="/Dashboard/UserGroupSetup"
                            asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-selectedId="@selected.Id">Edit</a>
                     }
 
-                    @if (Model.CanManageMembers)
+                    @if (Model.CanManageMembers && !selectedLocked)
                     {
                         <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/UserGroupSetup"
                            asp-route-roleDashboard="@roleDashboard" asp-route-mode="members" asp-route-selectedId="@selected.Id">
@@ -520,7 +526,7 @@
                         </a>
                     }
 
-                    @if (canEdit)
+                    @if (canEdit && !selectedLocked)
                     {
                         <form method="post" asp-page="/Dashboard/UserGroupSetup" asp-page-handler="ToggleActive" asp-route-roleDashboard="@roleDashboard">
                             <input type="hidden" name="id" value="@selected.Id" />
@@ -533,7 +539,7 @@
                         </form>
                     }
 
-                    @if (canDelete)
+                    @if (canDelete && !selectedLocked)
                     {
                         <form method="post" asp-page="/Dashboard/UserGroupSetup" asp-page-handler="Delete" asp-route-roleDashboard="@roleDashboard">
                             <input type="hidden" name="id" value="@selected.Id" />
@@ -547,7 +553,7 @@
                     }
                 </div>
 
-                @if (canDelete && !selected.CanBeDeleted)
+                @if (canDelete && !selectedLocked && !selected.CanBeDeleted)
                 {
                     <p class="ms-delete-hint">
                         @if (selected.IsSystem)

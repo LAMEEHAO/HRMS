@@ -36,11 +36,11 @@
             <span class="setup-guidance-icon" aria-hidden="true">i</span>
             <span class="setup-guidance-heading">
                 <strong>Only safe application preferences appear here</strong>
-                <small>Database credentials, connection strings, API keys and authentication secrets remain in secure server configuration.</small>
+                <small>Infrastructure secrets remain in secure server configuration. The new-user password is encrypted and always masked.</small>
             </span>
             <span class="setup-guidance-action" aria-hidden="true"></span>
         </summary>
-        <div class="setup-guidance-body"><p>@(Model.IsGlobalDefaults ? "These are platform-wide defaults. A company uses them until an explicit override is saved." : "These values apply to the selected company. Reset an override to inherit the Global default again.") Values are validated by data type and every change is audited.</p></div>
+        <div class="setup-guidance-body"><p>@(Model.IsGlobalDefaults ? "These are platform-wide defaults. A company uses them until an explicit override is saved. The sensitive new-user password applies to every company and is never displayed after saving." : "These values apply to the selected company. Reset an override to inherit the Global default again.") Values are validated by data type and every change is audited without recording sensitive values.</p></div>
     </details>
 
     @if (!Model.IsHrManager)
@@ -63,7 +63,8 @@
         <section class="content-card company-list-card">
             <header class="company-card-header">
                 <div><span>Configuration directory</span><h2>System parameters</h2></div>
-                <small>@Model.Parameters.Count result@(Model.Parameters.Count == 1 ? "" : "s")</small>
+                @{ var visibleResultCount = Model.Parameters.Count + (Model.DefaultPasswordVisible ? 1 : 0); }
+                <small>@visibleResultCount result@(visibleResultCount == 1 ? "" : "s")</small>
             </header>
 
             <form method="get" class="company-filter-bar parameter-filter-bar" asp-page="/Dashboard/SystemParameterSetup">
@@ -91,7 +92,31 @@
             </form>
 
             <div class="parameter-list">
-                @if (Model.Parameters.Count == 0)
+                @if (Model.DefaultPasswordVisible && Model.DefaultPasswordStatus is { } passwordStatus)
+                {
+                    <article class="parameter-row parameter-sensitive-row">
+                        <div class="parameter-card-heading">
+                            <div class="parameter-main">
+                                <span class="parameter-category">Security</span>
+                                <span class="parameter-scope-badge global">Global default</span>
+                                <div><strong>Default New User Password</strong><code>DEFAULT_NEW_USER_PASSWORD</code></div>
+                                <p>Temporary password used when a new employee login account is created.</p>
+                            </div>
+                            <span class="company-status @(passwordStatus.IsConfigured ? "active" : "inactive")"><i></i>@(passwordStatus.IsConfigured ? "Configured" : "Not configured")</span>
+                        </div>
+                        <div class="parameter-facts">
+                            <div class="parameter-value"><small>Current value</small><strong>@(passwordStatus.IsConfigured ? "••••••••••••" : "Not configured")</strong><span>Password · encrypted</span></div>
+                            <div class="parameter-audit"><small>Last updated</small><strong>@(passwordStatus.UpdatedAt.HasValue ? runtimeParameters.FormatDateTime(passwordStatus.UpdatedAt.Value) : "Not yet")</strong><span>@passwordStatus.UpdatedByName</span></div>
+                        </div>
+                        @if (Model.CanManageDefaultPassword)
+                        {
+                            <footer class="parameter-actions">
+                                <a class="ms-mini-button primary" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="global" asp-route-mode="edit-default-password">@(passwordStatus.IsConfigured ? "Replace password" : "Set password")</a>
+                            </footer>
+                        }
+                    </article>
+                }
+                @if (visibleResultCount == 0)
                 {
                     <div class="company-empty"><span>⌕</span><strong>No parameters found</strong><small>Try changing your search or filters.</small></div>
                 }
@@ -123,7 +148,40 @@
             </div>
         </section>
 
-        @if (Model.SelectedParameter is not null)
+        @if (Model.SelectedMode == "edit-default-password" && Model.DefaultPasswordStatus is not null)
+        {
+            <aside class="content-card company-editor parameter-editor" aria-label="Edit default new-user password">
+                <header>
+                    <div><span>DEFAULT_NEW_USER_PASSWORD</span><h2>Default New User Password</h2></div>
+                    <a asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="global" aria-label="Close password editor">×</a>
+                </header>
+                <form method="post" asp-page="/Dashboard/SystemParameterSetup" asp-page-handler="SaveDefaultPassword" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="global" class="company-form">
+                    <div asp-validation-summary="All" class="company-validation-summary"></div>
+                    <div class="parameter-readonly-grid">
+                        <div><small>Category</small><strong>Security</strong></div>
+                        <div><small>Scope</small><strong>Global only</strong></div>
+                    </div>
+                    <label class="parameter-value-field">
+                        <span>New temporary password <b>*</b></span>
+                        <input asp-for="DefaultPasswordInput.Password" type="password" value="" autocomplete="new-password"
+                               minlength="12" maxlength="200" required
+                               pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{12,}"
+                               title="Use at least 12 characters with uppercase, lowercase, number and symbol."
+                               placeholder="At least 12 characters" aria-describedby="default-password-rules" />
+                        <span asp-validation-for="DefaultPasswordInput.Password" class="field-validation-message"></span>
+                        <small id="default-password-rules"><strong>Required:</strong> uppercase, lowercase, number and symbol. It will be encrypted and cannot be viewed after saving.</small>
+                    </label>
+                    <label class="parameter-value-field">
+                        <span>Confirm temporary password <b>*</b></span>
+                        <input asp-for="DefaultPasswordInput.ConfirmPassword" type="password" value="" autocomplete="new-password" minlength="12" maxlength="200" required placeholder="Enter the same password again" />
+                        <span asp-validation-for="DefaultPasswordInput.ConfirmPassword" class="field-validation-message"></span>
+                    </label>
+                    <div class="company-support-note"><span>i</span><p>All new employee accounts use this password once and are required to replace it at first sign-in.</p></div>
+                    <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="global">Cancel</a><button class="dashboard-button company-primary-button" type="submit">Save password</button></footer>
+                </form>
+            </aside>
+        }
+        else if (Model.SelectedParameter is not null)
         {
             var parameter = Model.SelectedParameter;
             <aside class="content-card company-editor parameter-editor" aria-label="@parameter.Name details">

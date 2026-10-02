@@ -1,0 +1,168 @@
+using System.Security.Claims;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Pages.Dashboard;
+
+[Authorize]
+public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleService lifecycle, INavigationPermissionService navigation) : PageModel
+{
+    public RoleDashboardDefinition Definition { get; private set; } = null!;
+    public Employee? Employee { get; private set; }
+    public List<Employee> Employees { get; private set; } = [];
+    public List<BranchSite> Branches { get; private set; } = [];
+    public List<Position> Positions { get; private set; } = [];
+    public List<ReferenceValue> Reasons { get; private set; } = [];
+    public List<ReferenceValue> ExitTypes { get; private set; } = [];
+    public List<string> Dependencies { get; private set; } = [];
+    public List<HistoryRow> History { get; private set; } = [];
+    public List<ExitHistoryRow> Exits { get; private set; } = [];
+    public bool CanEdit { get; private set; }
+    [BindProperty(SupportsGet = true)] public string Action { get; set; } = "assignment";
+    [BindProperty(SupportsGet = true)] public string? SourceModule { get; set; }
+    [BindProperty] public LifecycleInput Input { get; set; } = new();
+    public string Title => Action switch { "exit" => "Employee exit", "reactivate" => "Reactivate employee", "history" => "Assignment history", _ => "Employment management" };
+    public string PrimaryActionLabel => Action switch
+    {
+        "reactivate" => "Reactivate employee",
+        "assignment" => "Save assignment change",
+        _ => Title
+    };
+    public sealed record HistoryRow(DateOnly From, DateOnly? To, string Position, string Department, string Grade, string Branch, string? Supervisor, string? Remarks);
+    public sealed record ExitHistoryRow(
+        DateOnly? NoticeDate,
+        DateOnly? LastWorkingDate,
+        string? ExitType,
+        string? Reason,
+        string? ClearanceStatus,
+        string? Notes,
+        DateTimeOffset? CompletedAt,
+        DateTimeOffset CreatedAt);
+    public bool IsExitWorkflow => Action is "exit" or "reactivate";
+    private long _company;
+    private List<long>? _allowedEmployees;
+
+    private async Task<bool> AccessAsync(CancellationToken ct)
+    {
+        if (Action is not ("assignment" or "exit" or "reactivate" or "history")) return false;
+        if (RetiredModuleSlugs.IsEmploymentManagement(SourceModule))
+        {
+            SourceModule = RetiredModuleSlugs.EmploymentManagementSlug;
+            Action = "assignment";
+        }
+        if (RetiredModuleSlugs.IsEmployeeExit(SourceModule))
+            SourceModule = RetiredModuleSlugs.EmployeeExitSlug;
+        if (User.GetCompanyId() is not { } companyId) return false;
+        _company = companyId;
+        Definition = (await navigation.GetDefinitionAsync(User, ct))!;
+        if (Definition == null) return false;
+        var slug = Action switch { "exit" or "reactivate" => RetiredModuleSlugs.EmployeeExitSlug, "history" => "team-assignment-history", _ => RetiredModuleSlugs.EmploymentManagementSlug };
+        if (SourceModule != null)
+        {
+            var allowed = Action switch {
+                "assignment" => new[] { RetiredModuleSlugs.EmploymentManagementSlug },
+                "history" => new[] { "team-assignment-history" },
+                "exit" => new[] { RetiredModuleSlugs.EmployeeExitSlug },
+                _ => new[] { RetiredModuleSlugs.EmployeeExitSlug }
+            };
+            if (!allowed.Contains(SourceModule)) return false;
+            slug = SourceModule;
+        }
+        var access = await navigation.GetModuleAccessAsync(User, slug, ct);
+        if (Action == "history" && access == null)
+        {
+            access = await navigation.GetModuleAccessAsync(User, "team-assignment-history", ct);
+            if (access != null && long.TryParse(User.FindFirstValue("employee_id"), out var manager))
+                _allowedEmployees = await lifecycle.DownlineAsync(manager, ct);
+            else return false;
+        }
+        if (access == null) return false;
+        var scope = await db.Modules.Where(m => m.Id == access.ModuleId).Select(m => m.DataScope).SingleAsync(ct);
+        if (scope is "SELF" or "TEAM")
+        {
+            if (!long.TryParse(User.FindFirstValue("employee_id"), out var employee)) return false;
+            _allowedEmployees = scope == "SELF" ? [employee] : await lifecycle.DownlineAsync(employee, ct);
+        }
+        CanEdit = access.CanEdit && _allowedEmployees == null && Action != "history";
+        return true;
+    }
+
+    public async Task<IActionResult> OnGetAsync(string roleDashboard, long? id, CancellationToken ct)
+    {
+        if (!await AccessAsync(ct)) return Forbid();
+        if (Definition.Slug != roleDashboard) return RedirectToPage(new { roleDashboard = Definition.Slug, Action, SourceModule, id });
+        await LoadAsync(id, ct);
+        if (id.HasValue && Employee == null) return NotFound();
+        if (Employee != null) Input = new LifecycleInput { EmployeeId = Employee.Id, RowVersion = Convert.ToBase64String(Employee.RowVersion),
+            BranchId = Employee.BranchId, PositionId = Employee.PositionId, SuperiorId = Employee.SuperiorId,
+            NoticeDate = Employee.ResignationDate ?? EmployeeLifecycleService.Today, LastWorkingDate = Employee.LastWorkingDate };
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostAsync(string roleDashboard, string? operation, CancellationToken ct)
+    {
+        if (!await AccessAsync(ct) || !CanEdit) return Forbid();
+        try
+        {
+            if (!ModelState.IsValid) throw new EmployeeRuleException("Review the highlighted fields.");
+            if (Action == "assignment") await lifecycle.ChangeAsync(Input, ct);
+            else if (Action == "reactivate") await lifecycle.ReactivateAsync(Input, ct);
+            else if (Action == "exit" && operation is "notice" or "exit") await lifecycle.ExitAsync(Input, operation == "notice", ct);
+            else return BadRequest();
+            TempData["SuccessMessage"] = Action == "reactivate" ? "Employee reactivated. Review linked login access separately." : "Employee lifecycle action saved.";
+            return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "company", mode = "details", id = Input.EmployeeId });
+        }
+        catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateConcurrencyException or DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : "This record changed or conflicts with existing history. Refresh and try again.");
+            await LoadAsync(Input.EmployeeId, ct);
+            return Page();
+        }
+    }
+
+    private async Task LoadAsync(long? id, CancellationToken ct)
+    {
+        var scoped = db.Employees.AsNoTracking().Where(e => e.CompanyId == _company && e.DeletedAt == null);
+        if (_allowedEmployees != null) scoped = scoped.Where(e => _allowedEmployees.Contains(e.Id));
+        Employees = await scoped.OrderBy(e => e.FullName).ToListAsync(ct);
+        Employee = await scoped.Include(e => e.EmploymentStatus).SingleOrDefaultAsync(e => e.Id == id, ct);
+        Branches = await db.BranchSites.AsNoTracking().Where(b => b.CompanyId == _company && b.IsActive && b.DeletedAt == null).OrderBy(b => b.SiteName).ToListAsync(ct);
+        Positions = await db.Positions.AsNoTracking().Include(p => p.Department).Include(p => p.JobGrade).Where(p => p.CompanyId == _company && p.IsActive && p.DeletedAt == null).OrderBy(p => p.PositionTitle).ToListAsync(ct);
+        Reasons = await db.ReferenceValues.AsNoTracking().Where(r => r.ReferenceType.TypeCode == (Action == "exit" ? "EXIT_REASON" : "EMPLOYEE_CHANGE_REASON")
+            && (r.CompanyId == null || r.CompanyId == _company) && r.IsActive && r.DeletedAt == null).OrderBy(r => r.SortOrder).ToListAsync(ct);
+        ExitTypes = await db.ReferenceValues.AsNoTracking().Where(r => r.ReferenceType.TypeCode == "EXIT_TYPE" && (r.CompanyId == null || r.CompanyId == _company) && r.IsActive && r.DeletedAt == null).ToListAsync(ct);
+        if (Employee == null) return;
+        Dependencies = await lifecycle.ExitDependenciesAsync(Employee.Id, ct);
+        if (!IsExitWorkflow)
+        {
+            History = await (from h in db.EmployeeAssignmentHistories.AsNoTracking()
+                join p in db.Positions on h.PositionId equals p.Id join d in db.Departments on h.DepartmentId equals d.Id
+                join g in db.JobGrades on h.JobGradeId equals g.Id join b in db.BranchSites on h.BranchId equals b.Id
+                where h.EmployeeId == Employee.Id && h.CompanyId == _company && h.DeletedAt == null orderby h.EffectiveFrom descending
+                select new HistoryRow(h.EffectiveFrom,h.EffectiveTo,p.PositionTitle,d.DepartmentName,g.GradeCode,b.SiteName,
+                    db.Employees.Where(s => s.Id == h.SuperiorId).Select(s => s.FullName).FirstOrDefault(),h.Remarks)).ToListAsync(ct);
+        }
+        else
+        {
+            Exits = await db.EmployeeExits.AsNoTracking()
+                .Where(x => x.EmployeeId == Employee.Id && x.DeletedAt == null)
+                .OrderByDescending(x => x.CreatedAt)
+                .Select(x => new ExitHistoryRow(
+                    x.NoticeDate,
+                    x.LastWorkingDate,
+                    db.ReferenceValues.Where(value => value.Id == x.ExitTypeId).Select(value => value.ValueName).FirstOrDefault(),
+                    db.ReferenceValues.Where(value => value.Id == x.ExitReasonId).Select(value => value.ValueName).FirstOrDefault(),
+                    db.ReferenceValues.Where(value => value.Id == x.ClearanceStatusId).Select(value => value.ValueName).FirstOrDefault(),
+                    x.InterviewNotes,
+                    x.CompletedAt,
+                    x.CreatedAt))
+                .ToListAsync(ct);
+        }
+    }
+}

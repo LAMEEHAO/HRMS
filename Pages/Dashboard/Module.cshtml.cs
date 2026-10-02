@@ -27,8 +27,37 @@ public sealed class ModuleModel(
 
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
         {
-            return LocalRedirect(dashboardResolver.Resolve(roleCode));
+            return RedirectToPage("/Dashboard/Module", new { roleDashboard = Definition.Slug, moduleSlug });
         }
+
+        // The target page performs its own access check, including the rule that
+        // SYSTEM_DEVELOPER and SUPER_ADMIN system accounts are always allowed.
+        if (moduleSlug.Equals("add-employee", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Dashboard/AddEmployee", new { roleDashboard });
+
+        // The Employee Profile pages were retired; Employee List → View details shows
+        // every section. Employee List performs its own access check.
+        if (RetiredModuleSlugs.IsEmployeeProfile(moduleSlug))
+            return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "company" });
+
+        // The former promotion, transfer, department/position and history links all
+        // opened this same workflow. Canonicalize old bookmarks before looking up
+        // their now-inactive module rows.
+        if (RetiredModuleSlugs.IsEmploymentManagement(moduleSlug))
+            return RedirectToPage("/Dashboard/EmployeeLifecycle", new
+            {
+                roleDashboard,
+                action = "assignment",
+                sourceModule = RetiredModuleSlugs.EmploymentManagementSlug
+            });
+
+        if (RetiredModuleSlugs.IsEmployeeExit(moduleSlug))
+            return RedirectToPage("/Dashboard/EmployeeLifecycle", new
+            {
+                roleDashboard,
+                action = "exit",
+                sourceModule = RetiredModuleSlugs.EmployeeExitSlug
+            });
 
         if (navigation.IsDatabaseDriven)
         {
@@ -119,6 +148,28 @@ public sealed class ModuleModel(
         {
             return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "team" });
         }
+
+        var lifecycleAction = moduleSlug.ToLowerInvariant() switch
+        {
+            "employment-management" or "assignment-transfer" or "promotion" or "department-position-change" or "assignment-history" => "assignment",
+            "team-assignment-history" => "history",
+            "employee-exit" or "resignation-termination" or "exit-details" or "clearance" => "exit",
+            _ => null
+        };
+        if (lifecycleAction != null)
+            return RedirectToPage("/Dashboard/EmployeeLifecycle", new
+            {
+                roleDashboard,
+                action = lifecycleAction,
+                sourceModule = RetiredModuleSlugs.IsEmploymentManagement(moduleSlug)
+                    ? RetiredModuleSlugs.EmploymentManagementSlug
+                    : RetiredModuleSlugs.IsEmployeeExit(moduleSlug)
+                        ? RetiredModuleSlugs.EmployeeExitSlug
+                        : moduleSlug
+            });
+
+        if (moduleSlug is "job-vacancies" or "candidates-applicants" or "interviews" or "job-offers" or "recruitment-records")
+            return RedirectToPage("/Dashboard/Recruitment", new { roleDashboard, section = moduleSlug });
 
 //Leave
         if (moduleSlug.Equals("my-leave", StringComparison.OrdinalIgnoreCase))

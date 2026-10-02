@@ -24,6 +24,47 @@ public sealed partial class ModuleSetupService(
     IModuleAuditWriter audit,
     INavigationCacheSignal navigationCache) : IModuleSetupService
 {
+    // These rows remain in dbo.modules because My Profile tab authorization and
+    // historical permission records still reference them. They are implementation
+    // details, however, rather than separate modules an administrator should manage.
+    private static readonly HashSet<string> HiddenModuleCodes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "EMP_PROFILE",
+        "EMPLOYMENT_INFORMATION",
+        "PERSONAL_INFORMATION",
+        "CONTACT_INFORMATION",
+        "EMERGENCY_CONTACTS",
+        "BANK_INFORMATION",
+        "STATUTORY_INFORMATION",
+        "DEPENDANTS",
+        "DOCUMENTS",
+        "SELF_SERVICE",
+        "MY_EMPLOYMENT_INFORMATION",
+        "MY_PERSONAL_INFORMATION",
+        "MY_CONTACT_INFORMATION",
+        "MY_EMERGENCY_CONTACTS",
+        "MY_BANK_INFORMATION",
+        "MY_STATUTORY_INFORMATION",
+        "MY_DEPENDANTS",
+        "MY_DOCUMENTS",
+        // These legacy pages all rendered the same lifecycle screen. Their module
+        // and permission rows are retained for history, but Module Setup presents
+        // only the surviving ASSIGNMENT_TRANSFER row as Assignment & History.
+        "PROMOTION",
+        "DEPT_POSITION_CHANGE",
+        "ASSIGNMENT_HISTORY",
+        // Exit Details and Clearance were duplicate/placeholder routes. The
+        // surviving RESIGNATION_TERMINATION page now owns the complete workflow.
+        "EXIT_DETAILS",
+        "CLEARANCE",
+        // The four surviving Employee Management pages are direct sidebar links;
+        // these former section-only groups no longer represent user-facing modules.
+        "EMP_DIRECTORY",
+        "EMPLOYEE_NEW_HIRE",
+        "EMPLOYMENT_MANAGEMENT",
+        "EMPLOYEE_EXIT"
+    };
+
     [GeneratedRegex("^[A-Z][A-Z0-9_]{2,99}$")]
     private static partial Regex CodeRegex();
 
@@ -62,6 +103,7 @@ public sealed partial class ModuleSetupService(
             .OrderBy(m => m.SortOrder)
             .ThenBy(m => m.ModuleName)
             .ToListAsync(cancellationToken);
+        modules.RemoveAll(module => IsHiddenFromModuleSetup(module.ModuleCode));
 
         var nodes = modules.ToDictionary(
             m => m.Id,
@@ -96,7 +138,11 @@ public sealed partial class ModuleSetupService(
         }
 
         // Rebuild each root with correct depth and computed hidden state.
-        var ordered = roots.OrderBy(r => r.SortOrder).ThenBy(r => r.ModuleName).ToList();
+        // Match the live sidebar: direct pages are rendered before section groups,
+        // then each kind follows its configured sort order.  Using the row id as
+        // the final tie-breaker also matches NavigationPermissionService and keeps
+        // the order stable when older data contains duplicate sort numbers.
+        var ordered = OrderLikeSidebar(roots).ToList();
         var result = new List<ModuleTreeNode>();
         foreach (var root in ordered)
         {
@@ -127,7 +173,7 @@ public sealed partial class ModuleSetupService(
             EffectivelyHidden = ancestorHidden
         };
 
-        foreach (var child in source.Children.OrderBy(c => c.SortOrder).ThenBy(c => c.ModuleName))
+        foreach (var child in OrderLikeSidebar(source.Children))
         {
             node.Children.Add(BuildWithDepth(child, depth + 1, ancestorHidden || !source.IsActive));
         }
@@ -135,11 +181,17 @@ public sealed partial class ModuleSetupService(
         return node;
     }
 
+    private static IOrderedEnumerable<ModuleTreeNode> OrderLikeSidebar(IEnumerable<ModuleTreeNode> nodes) =>
+        nodes
+            .OrderBy(node => node.ModuleType == ModuleSetupConstants.TypePage ? 0 : 1)
+            .ThenBy(node => node.SortOrder)
+            .ThenBy(node => node.Id);
+
     public async Task<ModuleDetail?> GetAsync(long id, CancellationToken cancellationToken = default)
     {
         var module = await db.Modules.AsNoTracking()
             .FirstOrDefaultAsync(m => m.Id == id && m.DeletedAt == null, cancellationToken);
-        if (module is null) return null;
+        if (module is null || IsHiddenFromModuleSetup(module.ModuleCode)) return null;
 
         var hasChildren = await db.Modules
             .AnyAsync(m => m.ParentModuleId == id && m.DeletedAt == null, cancellationToken);
@@ -187,6 +239,7 @@ public sealed partial class ModuleSetupService(
             .OrderBy(m => m.SortOrder)
             .ThenBy(m => m.ModuleName)
             .ToListAsync(cancellationToken);
+        modules.RemoveAll(module => IsHiddenFromModuleSetup(module.ModuleCode));
 
         // Exclude the moving node's own subtree so a module can't be parented under itself.
         var excluded = excludeSubtreeRootId is { } rootId
@@ -300,6 +353,7 @@ public sealed partial class ModuleSetupService(
 
         var module = await db.Modules.FirstOrDefaultAsync(m => m.Id == id && m.DeletedAt == null, cancellationToken);
         if (module is null) return ModuleOperationResult.Fail("This module no longer exists.");
+        if (IsHiddenFromModuleSetup(module.ModuleCode)) return HiddenModuleResult();
 
         if (!SetOriginalRowVersion(module, input.RowVersion, out var rowVersionError))
             return rowVersionError!;
@@ -394,6 +448,7 @@ public sealed partial class ModuleSetupService(
     {
         var module = await db.Modules.FirstOrDefaultAsync(m => m.Id == id && m.DeletedAt == null, cancellationToken);
         if (module is null) return ModuleOperationResult.Fail("This module no longer exists.");
+        if (IsHiddenFromModuleSetup(module.ModuleCode)) return HiddenModuleResult();
 
         var result = await ExecuteInTransactionAsync(async ct =>
         {
@@ -438,6 +493,7 @@ public sealed partial class ModuleSetupService(
 
         var module = await db.Modules.FirstOrDefaultAsync(m => m.Id == id && m.DeletedAt == null, cancellationToken);
         if (module is null) return ModuleOperationResult.Fail("This module no longer exists.");
+        if (IsHiddenFromModuleSetup(module.ModuleCode)) return HiddenModuleResult();
         if (module.ParentModuleId == newParentId)
             return ModuleOperationResult.Ok(module.Id, "No change.");
 
@@ -450,6 +506,8 @@ public sealed partial class ModuleSetupService(
         {
             if (!byId.TryGetValue(parentId, out var parent))
                 return ModuleOperationResult.Fail("The selected parent no longer exists.");
+            if (IsHiddenFromModuleSetup(parent.ModuleCode))
+                return HiddenModuleResult();
             if (parent.ModuleType != ModuleSetupConstants.TypeGroup)
                 return ModuleOperationResult.Fail("A page cannot contain other modules; choose a group as the parent.");
 
@@ -501,6 +559,7 @@ public sealed partial class ModuleSetupService(
     {
         var module = await db.Modules.FirstOrDefaultAsync(m => m.Id == id && m.DeletedAt == null, cancellationToken);
         if (module is null) return ModuleOperationResult.Fail("This module no longer exists.");
+        if (IsHiddenFromModuleSetup(module.ModuleCode)) return HiddenModuleResult();
         if (!SetOriginalRowVersion(module, rowVersion, out var rowVersionError))
             return rowVersionError!;
 
@@ -577,6 +636,7 @@ public sealed partial class ModuleSetupService(
 
         var module = await db.Modules.FirstOrDefaultAsync(m => m.Id == id && m.DeletedAt == null, cancellationToken);
         if (module is null) return ModuleOperationResult.Fail("This module no longer exists.");
+        if (IsHiddenFromModuleSetup(module.ModuleCode)) return HiddenModuleResult();
 
         if (module.IsSystem)
             return ModuleOperationResult.Fail("System modules cannot be deleted. Deactivate it instead.");
@@ -630,6 +690,11 @@ public sealed partial class ModuleSetupService(
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private static bool IsHiddenFromModuleSetup(string moduleCode) => HiddenModuleCodes.Contains(moduleCode);
+
+    private static ModuleOperationResult HiddenModuleResult() =>
+        ModuleOperationResult.Fail("This internal profile module is managed by Employee List or My Profile.");
 
     private static void Normalize(ModuleSaveInput input)
     {
@@ -704,6 +769,8 @@ public sealed partial class ModuleSetupService(
             }
             else
             {
+                if (IsHiddenFromModuleSetup(parent.ModuleCode))
+                    errors[nameof(input.ParentModuleId)] = "Choose a user-facing module group as the parent.";
                 if (parent.ModuleType != ModuleSetupConstants.TypeGroup)
                     errors[nameof(input.ParentModuleId)] = "Only a group can be a parent.";
 

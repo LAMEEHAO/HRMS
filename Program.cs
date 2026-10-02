@@ -99,6 +99,12 @@ builder.Services.AddScoped<IJobGradeSchemaService, JobGradeSchemaService>();
 builder.Services.AddScoped<IReferenceDataSchemaService, ReferenceDataSchemaService>();
 builder.Services.AddScoped<ISystemParameterService, SystemParameterService>();
 builder.Services.AddScoped<IHrmsAuditWriter, HrmsAuditWriter>();
+builder.Services.AddScoped<EmployeeLifecycleService>();
+builder.Services.AddScoped<HrSetupWriteService>();
+builder.Services.AddScoped<RecruitmentService>();
+builder.Services.AddScoped<EmployeeCreationService>();
+builder.Services.AddScoped<AddEmployeeAccessService>();
+builder.Services.AddScoped<PersonalDataProtector>();
 builder.Services.AddScoped<IModuleAuditWriter, ModuleAuditWriter>();
 builder.Services.AddScoped<IModuleSetupService, ModuleSetupService>();
 builder.Services.AddScoped<IUserGroupSetupService, UserGroupSetupService>();
@@ -109,6 +115,14 @@ builder.Services.AddSingleton<IRoleDashboardResolver, RoleDashboardResolver>();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<INavigationCacheSignal, NavigationCacheSignal>();
 builder.Services.AddScoped<INavigationPermissionService, NavigationPermissionService>();
+builder.Services.AddScoped<SystemAccountGuard>();
+builder.Services.AddScoped<UserGroupGrantService>();
+builder.Services.AddScoped<PasswordChangeService>();
+// The new-user temporary password is a sensitive, encrypted global System Parameter.
+// Existing user-secret/environment configuration is migrated once for compatibility.
+builder.Services.AddScoped<DatabaseOnboardingPasswordProvider>();
+builder.Services.AddScoped<IOnboardingPasswordProvider>(services => services.GetRequiredService<DatabaseOnboardingPasswordProvider>());
+builder.Services.AddScoped<IManageableOnboardingPasswordProvider>(services => services.GetRequiredService<DatabaseOnboardingPasswordProvider>());
 
 var app = builder.Build();
 
@@ -116,16 +130,19 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error");
     app.UseHsts();
+    app.UseHttpsRedirection();
 }
 
 app.UseForwardedHeaders(new ForwardedHeadersOptions
 {
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
 });
-app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
+// Before the company guard, so neither company selection nor any dashboard URL or
+// page handler can be reached while the account must change its password.
+app.UseMiddleware<MustChangePasswordMiddleware>();
 app.UseMiddleware<CompanyContextGuardMiddleware>();
 app.UseMiddleware<DatabaseNavigationAccessMiddleware>();
 app.UseAuthorization();

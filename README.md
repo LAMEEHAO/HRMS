@@ -171,6 +171,13 @@ The command reuses existing roles and gives each account exactly one primary rol
 - Successful login resets the failure count and updates `last_login_at` and `last_login_ip`.
 - Claims include user ID, employee ID (when present), email, role code, and role name.
 - `/Dashboard` is protected with `[Authorize]` and anonymous requests are redirected to `/Login`.
+- Accounts with `must_change_password = 1` can only reach `/ChangePassword`, `/Logout` and static files until they choose their own password.
+
+## Onboarding default password (new employee logins)
+
+Add Employee creates the employee and matching login account in one transaction. The account gets the **Global default new-user password** and must change it at first sign-in. System Developer or Super Admin sets/replaces it in **System Parameter Setup → Global defaults**. It must contain at least 12 characters with uppercase, lowercase, number and symbol.
+
+The password is protected with ASP.NET Core Data Protection before it enters the existing `dbo.system_settings` table. The UI only reports Configured / Not configured and never returns the readable value; audit data records that the setting was replaced, never its value or hash. Existing `Onboarding:DefaultPassword` user-secret/environment configuration is accepted only as a one-time migration source for older installations. If no valid Global value exists, Add Employee refuses to save, so an employee cannot be created without the requested login account.
 
 ## Forgot Password
 

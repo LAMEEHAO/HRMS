@@ -43,6 +43,16 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
                 ? context.Request.RouteValues["moduleSlug"]?.ToString()
                 : null;
 
+        // Retired Employee Profile slugs redirect to Employee List, so guard them with
+        // Employee List access rather than their (now inactive) module rows.
+        if (RetiredModuleSlugs.IsEmployeeProfile(moduleSlug)) moduleSlug = RetiredModuleSlugs.EmployeeListSlug;
+        // The four legacy employment links now share one consolidated page. Keep old
+        // bookmarks authorized against the surviving module instead of returning 403.
+        if (RetiredModuleSlugs.IsEmploymentManagement(moduleSlug))
+            moduleSlug = RetiredModuleSlugs.EmploymentManagementSlug;
+        if (RetiredModuleSlugs.IsEmployeeExit(moduleSlug))
+            moduleSlug = RetiredModuleSlugs.EmployeeExitSlug;
+
         if (navigation.IsDatabaseDriven &&
             context.User.Identity?.IsAuthenticated == true &&
             !string.IsNullOrWhiteSpace(moduleSlug))

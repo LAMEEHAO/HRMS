@@ -33,6 +33,15 @@ public sealed class UserGroupSetupModel(
     /// </summary>
     public bool CanManageMembers { get; private set; }
 
+    /// <summary>True when the signed-in user is a system account (System Developer / Super Admin).</summary>
+    public bool ActorIsSystemAccount { get; private set; }
+
+    /// <summary>
+    /// System-account groups are shown to everyone but only a system account may edit
+    /// them or their members. The service enforces the same rule on every POST.
+    /// </summary>
+    public bool IsLocked(string? groupCode) => !ActorIsSystemAccount && navigation.IsSystemRoleCode(groupCode);
+
     /// <summary>add / edit / details / empty</summary>
     public string SelectedMode { get; private set; } = string.Empty;
 
@@ -220,6 +229,8 @@ public sealed class UserGroupSetupModel(
             return LocalRedirect(dashboardResolver.Resolve(roleCode));
         }
 
+        ActorIsSystemAccount = await navigation.IsSystemAccountAsync(User, cancellationToken);
+
         if (navigation.IsDatabaseDriven)
         {
             var access = await navigation.GetModuleAccessAsync(User, "user-group-setup", cancellationToken);
@@ -284,6 +295,12 @@ public sealed class UserGroupSetupModel(
             if (Selected is null)
             {
                 SelectedMode = string.Empty;
+                return;
+            }
+
+            if (SelectedMode is "members" or "edit" && IsLocked(Selected.GroupCode))
+            {
+                SelectedMode = "details";
                 return;
             }
 
