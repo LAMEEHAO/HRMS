@@ -13,17 +13,13 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.11" />
+    <PackageReference Include="QuestPDF" Version="2025.7.4" />
+
   </ItemGroup>
 
   <ItemGroup>
     <Compile Remove="Tools/**/*.cs" />
-    <Compile Remove="Models/Leave/**/*.cs" />
-    <Compile Remove="Models/Payroll/**/*.cs" />
-    <Compile Remove="Pages/Leave/**/*.cs" />
-    <Compile Remove="Pages/Payroll/**/*.cs" />
     <Content Remove="Tools/**" />
-    <Content Remove="Pages/Leave/**" />
-    <Content Remove="Pages/Payroll/**" />
     <None Remove="Tools/**" />
   </ItemGroup>
 </Project>

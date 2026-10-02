@@ -1,0 +1,394 @@
+using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using HrmsLogin.Models.EmployeeDetails;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Pages.Payroll;
+
+[Authorize(Roles = "EMPLOYEE,MANAGER_SUPERVISOR,HR_MANAGER,SUPER_ADMIN")]
+public class OvertimeClaimModel : PageModel
+{
+    private readonly HrmsDbContext _context;
+
+    public OvertimeClaimModel(HrmsDbContext context)
+    {
+        _context = context;
+    }
+
+    // =========================================================
+    // PAGE DATA
+    // =========================================================
+
+    public List<EmployeeOvertimePay> Claims { get; set; } = new();
+
+    public decimal CurrentBasicSalary { get; set; }
+
+    public decimal NormalOtRate { get; set; }
+
+    public decimal RestDayOtRate { get; set; }
+
+    public decimal PublicHolidayOtRate { get; set; }
+
+    // =========================================================
+    // INPUT MODEL
+    // =========================================================
+
+    [BindProperty]
+    public OvertimeInput Input { get; set; } = new();
+
+    public class OvertimeInput
+    {
+        [Required]
+        [DataType(DataType.Date)]
+        public DateTime OvertimeDate { get; set; } = DateTime.Today;
+
+        [Required]
+        public string OvertimeType { get; set; } = "Normal";
+
+        [Required]
+        [Range(0.01, 24)]
+        public decimal Hours { get; set; }
+
+        [MaxLength(500)]
+        public string? Reason { get; set; }
+    }
+
+    // =========================================================
+    // GET
+    // =========================================================
+
+    public async Task<IActionResult> OnGetAsync()
+    {
+        var employeeId = await GetEmployeeIdAsync();
+
+        if (employeeId == null)
+        {
+            TempData["ErrorMessage"] = "Your account is not linked to an employee record.";
+
+            return Page();
+        }
+
+        await LoadPageDataAsync(employeeId.Value);
+
+        return Page();
+    }
+
+    // =========================================================
+    // SUBMIT OVERTIME CLAIM
+    // =========================================================
+
+    public async Task<IActionResult> OnPostSubmitAsync()
+    {
+        var employeeId = await GetEmployeeIdAsync();
+
+        if (employeeId == null)
+        {
+            ModelState.AddModelError(
+                string.Empty,
+                "Your account is not linked to an employee record."
+            );
+
+            await LoadPageDataAsync();
+
+            return Page();
+        }
+
+        if (!ModelState.IsValid)
+        {
+            await LoadPageDataAsync(employeeId.Value);
+
+            return Page();
+        }
+
+        // -----------------------------------------------------
+        // Prevent overtime claims for future dates
+        // -----------------------------------------------------
+
+        if (Input.OvertimeDate.Date > DateTime.Today)
+        {
+            ModelState.AddModelError(
+                "Input.OvertimeDate",
+                "Overtime date cannot be in the future."
+            );
+
+            await LoadPageDataAsync(employeeId.Value);
+
+            return Page();
+        }
+
+        // -----------------------------------------------------
+        // Load employee
+        // -----------------------------------------------------
+
+        var employee = await _context.Employees.FirstOrDefaultAsync(e => e.Id == employeeId.Value);
+
+        if (employee == null)
+        {
+            ModelState.AddModelError(string.Empty, "Employee record could not be found.");
+
+            await LoadPageDataAsync(employeeId.Value);
+
+            return Page();
+        }
+
+        // -----------------------------------------------------
+        // Prevent duplicate pending/approved claim
+        // -----------------------------------------------------
+
+        var duplicateExists = await _context.EmployeeOvertimes.AnyAsync(x =>
+            x.EmployeeID == employeeId.Value
+            && x.OvertimeDate.Date == Input.OvertimeDate.Date
+            && x.OvertimeType == Input.OvertimeType
+            && x.Status != "Rejected"
+            && x.Status != "Cancelled"
+        );
+
+        if (duplicateExists)
+        {
+            ModelState.AddModelError(
+                string.Empty,
+                "An overtime claim already exists for this date and overtime type."
+            );
+
+            await LoadPageDataAsync(employeeId.Value);
+
+            return Page();
+        }
+
+        // -----------------------------------------------------
+        // Load current employee salary
+        // -----------------------------------------------------
+
+        var salary = await _context
+            .EmployeeSalaries.Where(x =>
+                x.EmployeeID == employeeId.Value
+                && x.IsActive
+                && x.EffectiveFrom <= Input.OvertimeDate
+                && (x.EffectiveTo == null || x.EffectiveTo >= Input.OvertimeDate)
+            )
+            .OrderByDescending(x => x.EffectiveFrom)
+            .FirstOrDefaultAsync();
+
+        if (salary == null || salary.BasicSalary <= 0)
+        {
+            ModelState.AddModelError(
+                string.Empty,
+                "No valid salary record was found for this employee."
+            );
+
+            await LoadPageDataAsync(employeeId.Value);
+
+            return Page();
+        }
+
+        // -----------------------------------------------------
+        // Load Payroll Setup
+        // -----------------------------------------------------
+
+        var settings = await _context.PayrollSetup.FirstOrDefaultAsync();
+
+        if (settings == null)
+        {
+            ModelState.AddModelError(string.Empty, "Payroll Setup has not been configured.");
+
+            await LoadPageDataAsync(employeeId.Value);
+
+            return Page();
+        }
+
+        // -----------------------------------------------------
+        // Determine OT multiplier
+        // -----------------------------------------------------
+
+        decimal multiplier;
+        switch (Input.OvertimeType)
+        {
+            case "Normal":
+                multiplier = settings.OtRateNormalDay ?? 1.50m;
+                break;
+
+            case "Rest Day":
+                multiplier = settings.OtRateRestDay ?? 2.00m;
+                break;
+
+            case "Public Holiday":
+                multiplier = settings.OtRatePublicHoliday ?? 3.00m;
+                break;
+
+            default:
+                ModelState.AddModelError("Input.OvertimeType", "Invalid overtime type.");
+
+                await LoadPageDataAsync(employeeId.Value);
+
+                return Page();
+        }
+        // -----------------------------------------------------
+        // Calculate hourly rate
+        // -----------------------------------------------------
+        decimal workingDays = settings.WorkingDaysPerMonth > 0 ? settings.WorkingDaysPerMonth : 26m;
+
+        decimal hoursPerDay = settings.WorkingHoursPerDay > 0 ? settings.WorkingHoursPerDay : 8m;
+
+        decimal hourlyRate = salary.BasicSalary / workingDays / hoursPerDay;
+
+        // -----------------------------------------------------
+        // Calculate OT amount
+        // -----------------------------------------------------
+
+        decimal amount = Math.Round(
+            hourlyRate * Input.Hours * multiplier,
+            2,
+            MidpointRounding.AwayFromZero
+        );
+
+        // -----------------------------------------------------
+        // Create claim
+        // -----------------------------------------------------
+
+        var claim = new EmployeeOvertimePay
+        {
+            EmployeeID = employeeId.Value,
+
+            OvertimeDate = Input.OvertimeDate.Date,
+
+            OvertimeType = Input.OvertimeType,
+
+            Hours = Input.Hours,
+
+            HourlyRate = Math.Round(hourlyRate, 2, MidpointRounding.AwayFromZero),
+
+            RateMultiplier = multiplier,
+
+            Amount = amount,
+
+            Status = "Pending",
+
+            Reason = string.IsNullOrWhiteSpace(Input.Reason) ? null : Input.Reason.Trim(),
+
+            CreatedAt = DateTime.UtcNow,
+
+            CreatedBy = User.Identity?.Name,
+        };
+
+        _context.EmployeeOvertimes.Add(claim);
+
+        await _context.SaveChangesAsync();
+
+        TempData["SuccessMessage"] =
+            $"Overtime claim submitted successfully. " + $"Claim amount: RM {amount:N2}.";
+
+        return RedirectToPage();
+    }
+
+    // =========================================================
+    // CANCEL CLAIM
+    // =========================================================
+
+    public async Task<IActionResult> OnPostCancelAsync(int id)
+    {
+        var employeeId = await GetEmployeeIdAsync();
+
+        if (employeeId == null)
+        {
+            return Forbid();
+        }
+
+        var claim = await _context.EmployeeOvertimes.FirstOrDefaultAsync(x =>
+            x.EmployeeOvertimeID == id && x.EmployeeID == employeeId.Value
+        );
+
+        if (claim == null)
+        {
+            return NotFound();
+        }
+
+        if (claim.Status != "Pending")
+        {
+            TempData["ErrorMessage"] = "Only pending overtime claims can be cancelled.";
+
+            return RedirectToPage();
+        }
+
+        claim.Status = "Cancelled";
+
+        await _context.SaveChangesAsync();
+
+        TempData["SuccessMessage"] = "Overtime claim cancelled.";
+
+        return RedirectToPage();
+    }
+
+    // =========================================================
+    // LOAD PAGE
+    // =========================================================
+
+    private async Task LoadPageDataAsync(int? employeeId = null)
+    {
+        employeeId ??= await GetEmployeeIdAsync();
+
+        if (employeeId == null)
+        {
+            return;
+        }
+
+        // -----------------------------------------------------
+        // Claims
+        // -----------------------------------------------------
+
+        Claims = await _context
+            .EmployeeOvertimes.Where(x => x.EmployeeID == employeeId.Value)
+            .OrderByDescending(x => x.OvertimeDate)
+            .ThenByDescending(x => x.EmployeeOvertimeID)
+            .ToListAsync();
+
+        // -----------------------------------------------------
+        // Salary
+        // -----------------------------------------------------
+
+        var salary = await _context
+            .EmployeeSalaries.Where(x =>
+                x.EmployeeID == employeeId.Value
+                && x.IsActive
+                && x.EffectiveFrom <= DateTime.Today
+                && (x.EffectiveTo == null || x.EffectiveTo >= DateTime.Today)
+            )
+            .OrderByDescending(x => x.EffectiveFrom)
+            .FirstOrDefaultAsync();
+
+        CurrentBasicSalary = salary?.BasicSalary ?? 0m;
+
+        // -----------------------------------------------------
+        // Payroll Setup
+        // -----------------------------------------------------
+
+        var settings = await _context.PayrollSetup.FirstOrDefaultAsync();
+
+        if (settings != null)
+        {
+            NormalOtRate = settings.OtRateNormalDay ?? 1.50m;
+            RestDayOtRate = settings.OtRateRestDay ?? 2.00m;
+            PublicHolidayOtRate = settings.OtRatePublicHoliday ?? 3.00m;
+        }
+    }
+
+    // =========================================================
+    // GET EMPLOYEE ID FROM LOGGED-IN USER
+    // =========================================================
+
+    private async Task<int?> GetEmployeeIdAsync()
+    {
+        var employeeIdClaim = User.FindFirst("EmployeeId")?.Value;
+
+        if (int.TryParse(employeeIdClaim, out var employeeId))
+        {
+            return employeeId;
+        }
+
+        return null;
+    }
+}

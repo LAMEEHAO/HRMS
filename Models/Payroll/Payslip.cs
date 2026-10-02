@@ -1,20 +1,51 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
-namespace HQHRMS.Models;
+namespace HrmsLogin.Models;
 
 public class Payslip
 {
-    [Key] public int PayslipID { get; set; }
+    [Key]
+    public int PayslipID { get; set; }
+
     public int? PayrollRunID { get; set; }
-    public int? EmployeeID { get; set; }
-    [Column(TypeName = "decimal(18,2)")] public decimal BasicSalary { get; set; }
-    [Column(TypeName = "decimal(18,2)")] public decimal? Allowances { get; set; }
-    [Column(TypeName = "decimal(18,2)")] public decimal? Overtime { get; set; }
-    [Column(TypeName = "decimal(18,2)")] public decimal GrossPay { get; set; }
-    [Column(TypeName = "decimal(18,2)")] public decimal? EPF_Deduction { get; set; }
-    [Column(TypeName = "decimal(18,2)")] public decimal? SOCSO_Deduction { get; set; }
-    [Column(TypeName = "decimal(18,2)")] public decimal? PCB_Deduction { get; set; }
-    [Column(TypeName = "decimal(18,2)")] public decimal TotalDeductions { get; set; }
-    [Column(TypeName = "decimal(18,2)")] public decimal NetPay { get; set; }
+
+    public long? EmployeeID { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal BasicSalary { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal? Allowances { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal? Overtime { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal GrossPay { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal? EPF_Deduction { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal? SOCSO_Deduction { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal? PCB_Deduction { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal TotalDeductions { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal NetPay { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal? EIS_Deduction { get; set; }
+
+    // Navigation properties added
+    [ForeignKey(nameof(EmployeeID))]
+    public virtual Employee? Employee { get; set; }
+
+    [ForeignKey(nameof(PayrollRunID))]
+    public virtual PayrollRun? PayrollRun { get; set; }
 }

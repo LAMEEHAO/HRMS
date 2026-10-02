@@ -23,21 +23,20 @@
     <header class="page-heading company-page-heading">
         <div>
             <span class="page-kicker">@(Model.IsTeamScope ? "My Team" : "Employee Directory")</span>
-            <h1>@(Model.IsTeamScope ? "My team" : "Employee list")</h1>
+            <h1>@(Model.IsTeamScope ? "My direct reports" : "Employee list")</h1>
             <p>@(Model.IsTeamScope
-                ? "View the employees who are in your full reporting chain in the current company workspace."
+                ? "View the employees who report directly to you in the current company workspace."
                 : "Find and maintain employee records for the current company workspace.")</p>
         </div>
         <div class="company-heading-actions">
             <span class="access-badge">@Model.AccessLabel</span>
             @if (Model.CanExport)
             {
-                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-page-handler="ExportPdf"
+                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-page-handler="Export"
                    asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-Search="@Model.Search"
                    asp-route-Status="@Model.Status" asp-route-BranchFilter="@Model.BranchFilter"
                    asp-route-DepartmentFilter="@Model.DepartmentFilter" asp-route-PositionFilter="@Model.PositionFilter"
-                   asp-route-JobGradeFilter="@Model.JobGradeFilter" asp-route-ConfirmationDue="@Model.ConfirmationDue" asp-route-EmploymentTypeFilter="@Model.EmploymentTypeFilter"
-                   data-smooth-navigation="off" download>Export PDF</a>
+                   asp-route-JobGradeFilter="@Model.JobGradeFilter" asp-route-EmploymentTypeFilter="@Model.EmploymentTypeFilter">Export CSV</a>
             }
             @if (Model.CanAddEmployee)
             {
@@ -136,7 +135,7 @@
     }
 
     <section class="company-metric-grid employee-metric-grid" aria-label="Employee summary">
-        <article><span class="company-metric-icon total">ALL</span><div><strong>@Model.TotalEmployees</strong><small>@(Model.IsTeamScope ? "Team members" : "Total employees")</small></div></article>
+        <article><span class="company-metric-icon total">ALL</span><div><strong>@Model.TotalEmployees</strong><small>@(Model.IsTeamScope ? "Direct reports" : "Total employees")</small></div></article>
         <article><span class="company-metric-icon active">✓</span><div><strong>@Model.ActiveEmployees</strong><small>Active</small></div></article>
         <article><span class="company-metric-icon inactive">–</span><div><strong>@Model.InactiveEmployees</strong><small>Inactive</small></div></article>
         <article><span class="company-metric-icon new-joiner">30</span><div><strong>@Model.NewJoiners</strong><small>Joined in last 30 days</small></div></article>
@@ -400,7 +399,6 @@
                 <select asp-for="JobGradeFilter"><option value="">All job grades</option>@foreach (var item in Model.JobGrades){<option value="@item.Id">@item.GradeName</option>}</select>
                 <select asp-for="EmploymentTypeFilter"><option value="">All employment types</option>@foreach (var item in Model.EmploymentTypes){<option value="@item.Id">@item.ValueName</option>}</select>
                 <select asp-for="Status"><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
-                <label class="employee-confirmation-filter"><input asp-for="ConfirmationDue" type="checkbox" /> <span>Confirmation due</span></label>
                 <div class="company-filter-actions">
                     <button class="company-filter-button" type="submit">Filter</button>
                     <a class="company-clear-filter" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope">Clear</a>
@@ -461,10 +459,10 @@
                     <div>
                         <a class="@(Model.PageNumber == 1 ? "disabled" : string.Empty)" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope"
                            asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-BranchFilter="@Model.BranchFilter" asp-route-DepartmentFilter="@Model.DepartmentFilter"
-                           asp-route-PositionFilter="@Model.PositionFilter" asp-route-JobGradeFilter="@Model.JobGradeFilter" asp-route-ConfirmationDue="@Model.ConfirmationDue" asp-route-EmploymentTypeFilter="@Model.EmploymentTypeFilter" asp-route-PageNumber="@(Model.PageNumber - 1)">‹</a>
+                           asp-route-PositionFilter="@Model.PositionFilter" asp-route-JobGradeFilter="@Model.JobGradeFilter" asp-route-EmploymentTypeFilter="@Model.EmploymentTypeFilter" asp-route-PageNumber="@(Model.PageNumber - 1)">‹</a>
                         <a class="@(Model.PageNumber == Model.TotalPages ? "disabled" : string.Empty)" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope"
                            asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-BranchFilter="@Model.BranchFilter" asp-route-DepartmentFilter="@Model.DepartmentFilter"
-                           asp-route-PositionFilter="@Model.PositionFilter" asp-route-JobGradeFilter="@Model.JobGradeFilter" asp-route-ConfirmationDue="@Model.ConfirmationDue" asp-route-EmploymentTypeFilter="@Model.EmploymentTypeFilter" asp-route-PageNumber="@(Model.PageNumber + 1)">›</a>
+                           asp-route-PositionFilter="@Model.PositionFilter" asp-route-JobGradeFilter="@Model.JobGradeFilter" asp-route-EmploymentTypeFilter="@Model.EmploymentTypeFilter" asp-route-PageNumber="@(Model.PageNumber + 1)">›</a>
                     </div>
                 </footer>
             }

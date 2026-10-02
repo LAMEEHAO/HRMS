@@ -25,8 +25,8 @@
     </div>
 }
 
-<div class="approval-table-wrapper table-responsive">
-    <table class="table approval-table table-hover">
+<div class="leave-table-wrapper table-responsive">
+    <table class="table leave-table table-hover">
         <thead>
             <tr>
                 <th>Leave Name</th>
@@ -80,7 +80,7 @@
                         }
                     </td>
                     <td class="text-end">
-                        <button type="button" class="btn btn-sm btn-outline-secondary me-2"
+                        <button type="button" class="approval-btn btn-edit"
                                 onclick="openPopup(@leave.LeaveTypeID, '@leave.Name', '@leave.Description', @leave.DefaultDays, @(leave.IsPaid.ToString().ToLower()), @(leave.CarryForwardAllowed.ToString().ToLower()), @leave.MaxCarryForwardDays, @(leave.IsActive.ToString().ToLower()))">
                             Edit
                         </button>
@@ -89,7 +89,7 @@
 
                             <input type="hidden" name="id" value="@leave.LeaveTypeID" />
 
-                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                            <button type="submit" class="approval-btn btn-delete">
                                 Deactivate
                             </button>
                         </form>

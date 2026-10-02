@@ -1,13 +1,15 @@
 @page
-@model HQHRMS.Pages.PayrollSetups.PayrollSetupModel
+@model HrmsLogin.Pages.Payroll.PayrollSetupModel
 
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = "Payroll Setup";
+    ViewData["CurrentModule"] = "payroll-setup";
+
 }
 
 <style>
-    .payroll-settings-wrapper {
+    .payroll-setup-wrapper {
         width: 100%;
     }
 
@@ -100,13 +102,13 @@
        EXISTING SETTINGS STYLING
        ============================================ */
 
-    .settings-table th {
+    .setup-table th {
         font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.03em;
     }
 
-    .settings-table td {
+    .setup-table td {
         vertical-align: middle;
     }
 
@@ -159,13 +161,13 @@
             padding: 15px;
         }
 
-        .settings-table {
+        .setup-table {
             min-width: 850px;
         }
     }
 </style>
 
-<div class="payroll-settings-wrapper">
+<div class="payroll-setup-wrapper">
 
     <!-- ==========================================
          PAGE HEADER
@@ -187,33 +189,23 @@
 
     <nav class="statutory-tabs" aria-label="Payroll Settings Navigation">
 
-        <button type="button"
-                class="statutory-tab active"
-                data-tab="generalPayrollTab">
+        <button type="button" class="statutory-tab active" data-tab="generalPayrollTab">
             General Payroll Settings
         </button>
 
-        <button type="button"
-                class="statutory-tab"
-                data-tab="epfTab">
+        <button type="button" class="statutory-tab" data-tab="epfTab">
             EPF / KWSP
         </button>
 
-        <button type="button"
-                class="statutory-tab"
-                data-tab="socsoTab">
+        <button type="button" class="statutory-tab" data-tab="socsoTab">
             SOCSO / PERKESO
         </button>
 
-        <button type="button"
-                class="statutory-tab"
-                data-tab="pcbTab">
+        <button type="button" class="statutory-tab" data-tab="pcbTab">
             PCB / MTD
         </button>
 
-        <button type="button"
-                class="statutory-tab"
-                data-tab="eisTab">
+        <button type="button" class="statutory-tab" data-tab="eisTab">
             EIS / SIP
         </button>
 
@@ -226,15 +218,11 @@
 
     @if (TempData["Success"] != null)
     {
-        <div class="alert alert-success alert-dismissible fade show"
-             role="alert">
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
 
             @TempData["Success"]
 
-            <button type="button"
-                    class="btn-close"
-                    data-bs-dismiss="alert"
-                    aria-label="Close">
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close">
             </button>
 
         </div>
@@ -242,15 +230,11 @@
 
     @if (TempData["Error"] != null)
     {
-        <div class="alert alert-danger alert-dismissible fade show"
-             role="alert">
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
 
             @TempData["Error"]
 
-            <button type="button"
-                    class="btn-close"
-                    data-bs-dismiss="alert"
-                    aria-label="Close">
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close">
             </button>
 
         </div>
@@ -260,19 +244,16 @@
     <!-- ==========================================
          ONE FORM FOR ALL SETTINGS
          ========================================== -->
+    <div class="statutory-tab-content">
 
-    <form method="post" asp-page-handler="Save">
-
-        <div class="statutory-tab-content">
-
-
-            <!-- =====================================================
+        <!-- =====================================================
                  GENERAL PAYROLL SETTINGS
                  ===================================================== -->
 
-            <div id="generalPayrollTab"
-                 class="statutory-panel active">
-
+        <div id="generalPayrollTab" class="statutory-panel">
+            <form method="post" asp-page-handler="Save">
+                <input type="hidden" name="section" value="general" />
+                
                 <div class="statutory-panel-header">
                     <div>
                         <h3>General Payroll Settings</h3>
@@ -286,9 +267,9 @@
 
                 <div class="card shadow-sm border-0">
 
-                    <div class="table-responsive">
+                    <div class="table-responsive active">
 
-                        <table class="table settings-table align-middle mb-0">
+                        <table class="table setup-table align-middle mb-0">
 
                             <thead class="table-light">
                                 <tr>
@@ -296,15 +277,11 @@
                                     <th style="width:22%;">VALUE</th>
                                     <th style="width:13%;">GROUP DEFAULT</th>
                                     <th style="width:8%;">OVERRIDES</th>
-                                    <th style="width:7%; text-align:right;">ACTION</th>
                                 </tr>
                             </thead>
 
                             <tbody>
-
-
                                 <!-- 1. Incomplete month divisor basis -->
-
                                 <tr>
                                     <td>
                                         <div class="setting-title">
@@ -324,8 +301,7 @@
                                     </td>
 
                                     <td>
-                                        <select asp-for="Input.IncompleteMonthBasis"
-                                                class="form-select form-select-sm">
+                                        <select asp-for="Input.IncompleteMonthBasis" class="form-select form-select-sm">
 
                                             <option value="CalendarDays">
                                                 CalendarDays
@@ -350,15 +326,8 @@
                                         none
                                     </td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.IncompleteMonthBasis"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+                                    
                                 </tr>
-
 
                                 <!-- 2. Incomplete month fixed days -->
 
@@ -378,10 +347,7 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.IncompleteMonthFixedDays"
-                                               type="number"
-                                               min="1"
-                                               max="31"
+                                        <input asp-for="Input.IncompleteMonthFixedDays" type="number" min="1" max="31"
                                                class="form-control form-control-sm" />
 
                                         <div class="range-hint">
@@ -392,15 +358,8 @@
                                     <td class="text-muted small">26</td>
                                     <td class="text-muted small">none</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.IncompleteMonthFixedDays"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+                                    
                                 </tr>
-
 
                                 <!-- 3. Normal hours -->
 
@@ -422,10 +381,7 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.NormalHoursPerDay"
-                                               type="number"
-                                               min="1"
-                                               max="12"
+                                        <input asp-for="Input.NormalHoursPerDay" type="number" min="1" max="12"
                                                class="form-control form-control-sm" />
 
                                         <div class="range-hint">
@@ -436,13 +392,7 @@
                                     <td class="text-muted small">8</td>
                                     <td class="text-muted small">none</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.NormalHoursPerDay"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+                                    
                                 </tr>
 
 
@@ -467,8 +417,7 @@
                                     </td>
 
                                     <td>
-                                        <select asp-for="Input.OrdinaryRateBasis"
-                                                class="form-select form-select-sm">
+                                        <select asp-for="Input.OrdinaryRateBasis" class="form-select form-select-sm">
 
                                             <option value="Fixed">Fixed</option>
                                             <option value="CalendarDays">CalendarDays</option>
@@ -480,13 +429,7 @@
                                     <td class="text-muted small">Fixed</td>
                                     <td class="text-muted small">none</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.OrdinaryRateBasis"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+                                    
                                 </tr>
 
 
@@ -510,10 +453,7 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.OrdinaryRateFixedDays"
-                                               type="number"
-                                               min="1"
-                                               max="31"
+                                        <input asp-for="Input.OrdinaryRateFixedDays" type="number" min="1" max="31"
                                                class="form-control form-control-sm" />
 
                                         <div class="range-hint">
@@ -524,13 +464,7 @@
                                     <td class="text-muted small">26</td>
                                     <td class="text-muted small">none</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.OrdinaryRateFixedDays"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+                                    
                                 </tr>
 
 
@@ -553,8 +487,7 @@
                                     </td>
 
                                     <td>
-                                        <select asp-for="Input.OtEpfApplicable"
-                                                class="form-select form-select-sm">
+                                        <select asp-for="Input.OtEpfApplicable" class="form-select form-select-sm">
 
                                             <option value="true">Yes</option>
                                             <option value="false">No</option>
@@ -565,13 +498,7 @@
                                     <td class="text-muted small">1</td>
                                     <td class="text-muted small">none</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.OtEpfApplicable"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+                                    
                                 </tr>
 
 
@@ -595,12 +522,8 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.OtEligibleWage"
-                                               type="number"
-                                               step="100"
-                                               min="0"
-                                               max="100000"
-                                               class="form-control form-control-sm" />
+                                        <input asp-for="Input.OtEligibleWage" type="number" step="100" min="0"
+                                               max="100000" class="form-control form-control-sm" />
 
                                         <div class="range-hint">
                                             0 to 100000
@@ -610,13 +533,7 @@
                                     <td class="text-muted small">4000</td>
                                     <td class="text-muted small">none</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.OtEligibleWage"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+                                    
                                 </tr>
 
 
@@ -638,8 +555,7 @@
                                     </td>
 
                                     <td>
-                                        <select asp-for="Input.OtPcbApplicable"
-                                                class="form-select form-select-sm">
+                                        <select asp-for="Input.OtPcbApplicable" class="form-select form-select-sm">
 
                                             <option value="true">Yes</option>
                                             <option value="false">No</option>
@@ -650,13 +566,7 @@
                                     <td class="text-muted small">1</td>
                                     <td class="text-muted small">none</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.OtPcbApplicable"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+                                    
                                 </tr>
 
 
@@ -679,11 +589,7 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.OtRateNormalDay"
-                                               type="number"
-                                               step="0.1"
-                                               min="1"
-                                               max="5"
+                                        <input asp-for="Input.OtRateNormalDay" type="number" step="0.1" min="1" max="5"
                                                class="form-control form-control-sm" />
 
                                         <div class="range-hint">
@@ -694,13 +600,7 @@
                                     <td class="text-muted small">1.5</td>
                                     <td class="text-muted small">none</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.OtRateNormalDay"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+                                    
                                 </tr>
 
 
@@ -723,12 +623,8 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.OtRatePublicHoliday"
-                                               type="number"
-                                               step="0.1"
-                                               min="1"
-                                               max="5"
-                                               class="form-control form-control-sm" />
+                                        <input asp-for="Input.OtRatePublicHoliday" type="number" step="0.1" min="1"
+                                               max="5" class="form-control form-control-sm" />
 
                                         <div class="range-hint">
                                             1 to 5
@@ -738,13 +634,7 @@
                                     <td class="text-muted small">3.0</td>
                                     <td class="text-muted small">none</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.OtRatePublicHoliday"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+                                    
                                 </tr>
 
 
@@ -767,11 +657,7 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.OtRateRestDay"
-                                               type="number"
-                                               step="0.1"
-                                               min="1"
-                                               max="5"
+                                        <input asp-for="Input.OtRateRestDay" type="number" step="0.1" min="1" max="5"
                                                class="form-control form-control-sm" />
 
                                         <div class="range-hint">
@@ -782,13 +668,7 @@
                                     <td class="text-muted small">2.0</td>
                                     <td class="text-muted small">none</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.OtRateRestDay"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+                                    
                                 </tr>
 
 
@@ -811,12 +691,8 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.PublicHolidayWorkedDays"
-                                               type="number"
-                                               step="0.1"
-                                               min="0"
-                                               max="4"
-                                               class="form-control form-control-sm" />
+                                        <input asp-for="Input.PublicHolidayWorkedDays" type="number" step="0.1" min="0"
+                                               max="4" class="form-control form-control-sm" />
 
                                         <div class="range-hint">
                                             0 to 4
@@ -826,13 +702,7 @@
                                     <td class="text-muted small">2.0</td>
                                     <td class="text-muted small">none</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.PublicHolidayWorkedDays"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+                                    
                                 </tr>
 
 
@@ -857,12 +727,8 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.RestDayFullDayFactor"
-                                               type="number"
-                                               step="0.1"
-                                               min="0"
-                                               max="3"
-                                               class="form-control form-control-sm" />
+                                        <input asp-for="Input.RestDayFullDayFactor" type="number" step="0.1" min="0"
+                                               max="3" class="form-control form-control-sm" />
 
                                         <div class="range-hint">
                                             0 to 3
@@ -872,13 +738,7 @@
                                     <td class="text-muted small">1.0</td>
                                     <td class="text-muted small">none</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.RestDayFullDayFactor"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+                                    
                                 </tr>
 
 
@@ -902,12 +762,8 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.RestDayHalfDayFactor"
-                                               type="number"
-                                               step="0.1"
-                                               min="0"
-                                               max="2"
-                                               class="form-control form-control-sm" />
+                                        <input asp-for="Input.RestDayHalfDayFactor" type="number" step="0.1" min="0"
+                                               max="2" class="form-control form-control-sm" />
 
                                         <div class="range-hint">
                                             0 to 2
@@ -917,13 +773,7 @@
                                     <td class="text-muted small">0.5</td>
                                     <td class="text-muted small">none</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.RestDayHalfDayFactor"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+                                    
                                 </tr>
 
 
@@ -946,8 +796,7 @@
                                     </td>
 
                                     <td>
-                                        <select asp-for="Input.UnpaidLeaveBasis"
-                                                class="form-select form-select-sm">
+                                        <select asp-for="Input.UnpaidLeaveBasis" class="form-select form-select-sm">
 
                                             <option value="CalendarDays">
                                                 CalendarDays
@@ -972,13 +821,7 @@
                                         none
                                     </td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.UnpaidLeaveBasis"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+                                    
                                 </tr>
 
 
@@ -1000,10 +843,7 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.UnpaidLeaveFixedDays"
-                                               type="number"
-                                               min="1"
-                                               max="31"
+                                        <input asp-for="Input.UnpaidLeaveFixedDays" type="number" min="1" max="31"
                                                class="form-control form-control-sm" />
 
                                         <div class="range-hint">
@@ -1014,13 +854,7 @@
                                     <td class="text-muted small">26</td>
                                     <td class="text-muted small">none</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.UnpaidLeaveFixedDays"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+                                    
                                 </tr>
 
 
@@ -1043,12 +877,8 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.WorkingDaysPerMonth"
-                                               type="number"
-                                               step="0.01"
-                                               min="1"
-                                               max="31"
-                                               class="form-control form-control-sm" />
+                                        <input asp-for="Input.WorkingDaysPerMonth" type="number" step="0.01" min="1"
+                                               max="31" class="form-control form-control-sm" />
 
                                         <div class="range-hint">
                                             1 to 31
@@ -1058,13 +888,7 @@
                                     <td class="text-muted small">26</td>
                                     <td class="text-muted small">none</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.WorkingDaysPerMonth"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+                                    
                                 </tr>
 
 
@@ -1087,12 +911,8 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.WorkingHoursPerDay"
-                                               type="number"
-                                               step="0.01"
-                                               min="1"
-                                               max="24"
-                                               class="form-control form-control-sm" />
+                                        <input asp-for="Input.WorkingHoursPerDay" type="number" step="0.01" min="1"
+                                               max="24" class="form-control form-control-sm" />
 
                                         <div class="range-hint">
                                             1 to 24
@@ -1102,13 +922,7 @@
                                     <td class="text-muted small">8</td>
                                     <td class="text-muted small">none</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.WorkingHoursPerDay"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+                                    
                                 </tr>
 
                             </tbody>
@@ -1118,16 +932,23 @@
                     </div>
 
                 </div>
+                <div class="section-save-bar">
+                    <button type="submit" class="btn btn-primary ">
+                        Save General Payroll Settings
+                    </button>
+                </div>
+            </form>
+        </div>
 
-            </div>
 
-
-            <!-- =====================================================
+        <!-- =====================================================
                  EPF / KWSP
                  ===================================================== -->
 
-            <div id="epfTab"
-                 class="statutory-panel">
+        <div id="epfTab" class="statutory-panel">
+
+            <form method="post" asp-page-handler="Save">
+                <input type="hidden" name="section" value="epf" />
 
                 <div class="statutory-panel-header">
                     <div>
@@ -1144,7 +965,7 @@
 
                     <div class="table-responsive">
 
-                        <table class="table settings-table align-middle mb-0">
+                        <table class="table setup-table align-middle mb-0">
 
                             <thead class="table-light">
                                 <tr>
@@ -1152,13 +973,10 @@
                                     <th style="width:22%;">VALUE</th>
                                     <th style="width:13%;">GROUP DEFAULT</th>
                                     <th style="width:8%;">OVERRIDES</th>
-                                    <th style="width:7%; text-align:right;">ACTION</th>
                                 </tr>
                             </thead>
 
                             <tbody>
-
-
                                 <!-- EPF employee rate -->
 
                                 <tr>
@@ -1177,26 +995,14 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.EpfEmployeeRate"
-                                               type="number"
-                                               step="0.001"
-                                               min="0"
-                                               max="1"
-                                               class="form-control form-control-sm" />
+                                        <input asp-for="Input.EpfEmployeeRate" type="number" step="0.001" min="0"
+                                               max="1" class="form-control form-control-sm" />
                                     </td>
 
                                     <td class="text-muted small">11%</td>
                                     <td class="text-muted small">editable</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.EpfEmployeeRate"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
                                 </tr>
-
 
                                 <!-- EPF employer below threshold -->
 
@@ -1212,26 +1018,14 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.EpfEmployerRateBelowThreshold"
-                                               type="number"
-                                               step="0.001"
-                                               min="0"
-                                               max="1"
-                                               class="form-control form-control-sm" />
+                                        <input asp-for="Input.EpfEmployerRateBelowThreshold" type="number" step="0.001"
+                                               min="0" max="1" class="form-control form-control-sm" />
                                     </td>
 
                                     <td class="text-muted small">13%</td>
                                     <td class="text-muted small">editable</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.EpfEmployerRateBelowThreshold"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
                                 </tr>
-
 
                                 <!-- EPF employer above threshold -->
 
@@ -1247,26 +1041,13 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.EpfEmployerRateAboveThreshold"
-                                               type="number"
-                                               step="0.001"
-                                               min="0"
-                                               max="1"
-                                               class="form-control form-control-sm" />
+                                        <input asp-for="Input.EpfEmployerRateAboveThreshold" type="number" step="0.001"
+                                               min="0" max="1" class="form-control form-control-sm" />
                                     </td>
 
                                     <td class="text-muted small">12%</td>
                                     <td class="text-muted small">editable</td>
-
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.EpfEmployerRateAboveThreshold"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
                                 </tr>
-
 
                                 <!-- EPF threshold -->
 
@@ -1282,10 +1063,7 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.EpfEmployerRateThreshold"
-                                               type="number"
-                                               step="100"
-                                               min="0"
+                                        <input asp-for="Input.EpfEmployerRateThreshold" type="number" step="100" min="0"
                                                class="form-control form-control-sm" />
                                     </td>
 
@@ -1297,13 +1075,6 @@
                                         editable
                                     </td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.EpfEmployerRateThreshold"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
                                 </tr>
 
                             </tbody>
@@ -1314,16 +1085,23 @@
 
                 </div>
 
-            </div>
+                <div class="section-save-bar">
+                    <button type="submit" class="btn btn-primary">
+                        Save EPF Settings
+                    </button>
+                </div>
+            </form>
+        </div>
 
 
-            <!-- =====================================================
-                 SOCSO / PERKESO
-                 ===================================================== -->
+        <!-- =====================================================
+        SOCSO / PERKESO
+        ===================================================== -->
 
-            <div id="socsoTab"
-                 class="statutory-panel">
+        <div id="socsoTab" class="statutory-panel">
 
+            <form method="post" asp-page-handler="Save">
+                <input type="hidden" name="section" value="socso" />
                 <div class="statutory-panel-header">
                     <div>
                         <h3>SOCSO / PERKESO</h3>
@@ -1339,7 +1117,7 @@
 
                     <div class="table-responsive">
 
-                        <table class="table settings-table align-middle mb-0">
+                        <table class="table setup-table align-middle mb-0">
 
                             <thead class="table-light">
                                 <tr>
@@ -1368,24 +1146,13 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.SocsoEmployeeRate"
-                                               type="number"
-                                               step="0.0001"
-                                               min="0"
-                                               max="1"
-                                               class="form-control form-control-sm" />
+                                        <input asp-for="Input.SocsoEmployeeRate" type="number" step="0.0001" min="0"
+                                               max="1" class="form-control form-control-sm" />
                                     </td>
 
                                     <td class="text-muted small">0.5%</td>
                                     <td class="text-muted small">editable</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.SocsoEmployeeRate"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
                                 </tr>
 
 
@@ -1403,24 +1170,13 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.SocsoEmployerRate"
-                                               type="number"
-                                               step="0.0001"
-                                               min="0"
-                                               max="1"
-                                               class="form-control form-control-sm" />
+                                        <input asp-for="Input.SocsoEmployerRate" type="number" step="0.0001" min="0"
+                                               max="1" class="form-control form-control-sm" />
                                     </td>
 
                                     <td class="text-muted small">1.75%</td>
                                     <td class="text-muted small">editable</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.SocsoEmployerRate"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
                                 </tr>
 
 
@@ -1438,10 +1194,7 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.SocsoWageCeiling"
-                                               type="number"
-                                               step="100"
-                                               min="0"
+                                        <input asp-for="Input.SocsoWageCeiling" type="number" step="100" min="0"
                                                class="form-control form-control-sm" />
                                     </td>
 
@@ -1453,13 +1206,6 @@
                                         editable
                                     </td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.SocsoWageCeiling"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
                                 </tr>
 
                             </tbody>
@@ -1469,23 +1215,30 @@
                     </div>
 
                 </div>
+                <div class="section-save-bar">
+                    <button type="submit" class="btn btn-primary">
+                        Save SOCSO Settings
+                    </button>
+                </div>
 
-            </div>
+            </form>
+        </div>
 
 
-            <!-- =====================================================
+        <!-- =====================================================
                  PCB / MTD
                  ===================================================== -->
 
-            <div id="pcbTab"
-                 class="statutory-panel">
+        <div id="pcbTab" class="statutory-panel">
 
+            <form method="post" asp-page-handler="Save">
+                <input type="hidden" name="section" value="pcb" />
                 <div class="statutory-panel-header">
                     <div>
                         <h3>PCB / MTD</h3>
 
                         <p>
-                            Configure monthly tax deduction settings used
+                            Configure monthly tax deduction setup used
                             by the payroll calculation.
                         </p>
                     </div>
@@ -1495,7 +1248,7 @@
 
                     <div class="table-responsive">
 
-                        <table class="table settings-table align-middle mb-0">
+                        <table class="table setup-table align-middle mb-0">
 
                             <thead class="table-light">
                                 <tr>
@@ -1528,23 +1281,13 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.PcbIndividualRelief"
-                                               type="number"
-                                               step="100"
-                                               min="0"
+                                        <input asp-for="Input.PcbIndividualRelief" type="number" step="100" min="0"
                                                class="form-control form-control-sm" />
                                     </td>
 
                                     <td class="text-muted small">RM9,000</td>
                                     <td class="text-muted small">editable</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.PcbIndividualRelief"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
                                 </tr>
 
 
@@ -1562,23 +1305,13 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.PcbEpfReliefLimit"
-                                               type="number"
-                                               step="100"
-                                               min="0"
+                                        <input asp-for="Input.PcbEpfReliefLimit" type="number" step="100" min="0"
                                                class="form-control form-control-sm" />
                                     </td>
 
                                     <td class="text-muted small">RM4,000</td>
                                     <td class="text-muted small">editable</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.PcbEpfReliefLimit"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
                                 </tr>
 
 
@@ -1596,23 +1329,13 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.PcbMinimumAmount"
-                                               type="number"
-                                               step="0.01"
-                                               min="0"
+                                        <input asp-for="Input.PcbMinimumAmount" type="number" step="0.01" min="0"
                                                class="form-control form-control-sm" />
                                     </td>
 
                                     <td class="text-muted small">RM10</td>
                                     <td class="text-muted small">editable</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.PcbMinimumAmount"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
                                 </tr>
 
 
@@ -1630,23 +1353,13 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.PcbRoundingUnit"
-                                               type="number"
-                                               step="0.01"
-                                               min="0.01"
+                                        <input asp-for="Input.PcbRoundingUnit" type="number" step="0.01" min="0.01"
                                                class="form-control form-control-sm" />
                                     </td>
 
                                     <td class="text-muted small">RM0.05</td>
                                     <td class="text-muted small">editable</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.PcbRoundingUnit"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
                                 </tr>
 
 
@@ -1676,13 +1389,6 @@
                                     <td class="text-muted small">2026</td>
                                     <td class="text-muted small">editable</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.PcbSpecificationVersion"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
                                 </tr>
 
                             </tbody>
@@ -1692,17 +1398,24 @@
                     </div>
 
                 </div>
+                <div class="section-save-bar">
+                    <button type="submit" class="btn btn-primary">
+                        Save PCB Settings
+                    </button>
+                </div>
 
-            </div>
+            </form>
+        </div>
 
 
-            <!-- =====================================================
+        <!-- =====================================================
                  EIS / SIP
                  ===================================================== -->
 
-            <div id="eisTab"
-                 class="statutory-panel">
+        <div id="eisTab" class="statutory-panel">
 
+            <form method="post" asp-page-handler="Save">
+                <input type="hidden" name="section" value="eis" />
                 <div class="statutory-panel-header">
                     <div>
                         <h3>EIS / SIP</h3>
@@ -1718,7 +1431,7 @@
 
                     <div class="table-responsive">
 
-                        <table class="table settings-table align-middle mb-0">
+                        <table class="table setup-table align-middle mb-0">
 
                             <thead class="table-light">
                                 <tr>
@@ -1747,24 +1460,13 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.EisEmployeeRate"
-                                               type="number"
-                                               step="0.0001"
-                                               min="0"
-                                               max="1"
-                                               class="form-control form-control-sm" />
+                                        <input asp-for="Input.EisEmployeeRate" type="number" step="0.0001" min="0"
+                                               max="1" class="form-control form-control-sm" />
                                     </td>
 
                                     <td class="text-muted small">0.2%</td>
                                     <td class="text-muted small">editable</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.EisEmployeeRate"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
                                 </tr>
 
 
@@ -1782,24 +1484,13 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.EisEmployerRate"
-                                               type="number"
-                                               step="0.0001"
-                                               min="0"
-                                               max="1"
-                                               class="form-control form-control-sm" />
+                                        <input asp-for="Input.EisEmployerRate" type="number" step="0.0001" min="0"
+                                               max="1" class="form-control form-control-sm" />
                                     </td>
 
                                     <td class="text-muted small">0.2%</td>
                                     <td class="text-muted small">editable</td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.EisEmployerRate"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
                                 </tr>
 
 
@@ -1817,10 +1508,7 @@
                                     </td>
 
                                     <td>
-                                        <input asp-for="Input.EisWageCeiling"
-                                               type="number"
-                                               step="100"
-                                               min="0"
+                                        <input asp-for="Input.EisWageCeiling" type="number" step="100" min="0"
                                                class="form-control form-control-sm" />
                                     </td>
 
@@ -1832,13 +1520,7 @@
                                         editable
                                     </td>
 
-                                    <td class="text-end">
-                                        <button type="submit"
-                                                asp-route-settingKey="Payroll.EisWageCeiling"
-                                                class="btn btn-sm btn-primary">
-                                            Save
-                                        </button>
-                                    </td>
+
                                 </tr>
 
                             </tbody>
@@ -1848,12 +1530,18 @@
                     </div>
 
                 </div>
+                <div class="section-save-bar">
+                    <button type="submit" class="btn btn-primary">
+                        Save EIS Settings
+                    </button>
+                </div>
 
-            </div>
-
+            </form>
         </div>
 
-    </form>
+    </div>
+
+
 
 </div>
 
@@ -1868,35 +1556,78 @@
             const tabs = document.querySelectorAll(".statutory-tab");
             const panels = document.querySelectorAll(".statutory-panel");
 
+            function activateTab(targetId) {
+
+                tabs.forEach(function (tab) {
+                    tab.classList.remove("active");
+                });
+
+                panels.forEach(function (panel) {
+                    panel.classList.remove("active");
+                });
+
+                const selectedTab =
+                    document.querySelector(
+                        '.statutory-tab[data-tab="' + targetId + '"]'
+                    );
+
+                const selectedPanel =
+                    document.getElementById(targetId);
+
+                if (selectedTab && selectedPanel) {
+
+                    selectedTab.classList.add("active");
+                    selectedPanel.classList.add("active");
+
+                } else {
+
+                    const defaultTab =
+                        document.querySelector(
+                            '.statutory-tab[data-tab="generalPayrollTab"]'
+                        );
+
+                    const defaultPanel =
+                        document.getElementById("generalPayrollTab");
+
+                    if (defaultTab && defaultPanel) {
+                        defaultTab.classList.add("active");
+                        defaultPanel.classList.add("active");
+                    }
+                }
+            }
+
+            // =====================================================
+            // TAB CLICK
+            // =====================================================
+
             tabs.forEach(function (tab) {
 
                 tab.addEventListener("click", function () {
 
-                    const targetId = this.getAttribute("data-tab");
+                    const targetId =
+                        this.getAttribute("data-tab");
 
-                    // Remove active state from every tab
-                    tabs.forEach(function (item) {
-                        item.classList.remove("active");
-                    });
-
-                    // Hide every panel
-                    panels.forEach(function (panel) {
-                        panel.classList.remove("active");
-                    });
-
-                    // Activate selected tab
-                    this.classList.add("active");
-
-                    // Display selected panel
-                    const targetPanel = document.getElementById(targetId);
-
-                    if (targetPanel) {
-                        targetPanel.classList.add("active");
-                    }
+                    activateTab(targetId);
 
                 });
 
             });
+
+            // =====================================================
+            // RESTORE TAB AFTER SAVE
+            // =====================================================
+
+            const urlParams =
+                new URLSearchParams(window.location.search);
+
+            const requestedTab =
+                urlParams.get("tab");
+
+            if (requestedTab) {
+                activateTab(requestedTab);
+            } else {
+                activateTab("generalPayrollTab");
+            }
 
         });
     </script>

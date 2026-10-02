@@ -86,10 +86,17 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                 Group("KPI & Appraisal", "target",
                     Item("Technical Support", "kpi-appraisal-support", "Support")),
                 Group("e-Leave", "calendar",
-                    Item("My Leave", "my-leave", "own"),
-                    Item("Team Leave", "team-leave", "team"),
+                    Item("My Leave", "my-leave", "Own"),
+                    Item("Team Leave", "team-leave", "Team"),
+                    Item("Holiday Calendar", "holiday-calendar", "Team"),
+                    Item("Leave Approval", "leave-approval", "Full"),
+                    Item("Leave Setup", "leave-setup", "Full"),
                     Item("Technical Support", "leave-support", "Support")),
                 Group("Payroll", "wallet",
+                    Item("My Payslip", "my-payslip", "Own"),
+                    Item("Payroll Run", "payroll-run", "Own/Full"),
+                    Item("Allowances & Deductions", "allowance-deductions", "Own"),
+                    Item("Allowances & Deductions (admin))", "allowance-deductions-admin", "Full"),
                     Item("Technical Support", "payroll-support", "Support")),
                 Group("Learning (LMS)", "learning",
                     Item("Technical Support", "learning-support", "Support"))
@@ -138,17 +145,16 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("360° Appraisal", "360-appraisal", "Full"),
                     Item("Appraisal Cycles", "appraisal-cycles", "Full")),
                 Group("e-Leave", "calendar",
-                    Item("My Leave", "my-leave", "own"),
-                    Item("Team Leave", "team-leave", "team"),
+                    Item("My Leave", "my-leave", "Own"),
+                    Item("Team Leave", "team-leave", "Team"),
                     Item("Leave Approval", "leave-approval", "Full"),
-                    Item("Leave Entitlement / Balance", "leave-entitlement-balance", "Full"),
-                    Item("Leave Types", "leave-types", "Full"),
+                    Item("Leave Setup", "leave-setup", "Full"),
                     Item("Leave Records", "leave-records", "Full")),
                 Group("Payroll", "wallet",
-                    Item("Salary Information", "salary-information", "Full"),
-                    Item("Payroll Processing", "payroll-processing", "Full"),
-                    Item("Allowances / Deductions", "allowances-deductions", "Full"),
-                    Item("Payslips", "payslips", "Full"),
+                    Item("My Payslip", "my-payslip", "Own"),
+                    Item("Payroll Run", "payroll-run", "Own/Full"),
+                    Item("Allowances & Deductions", "allowance-deductions", "Own"),
+                    Item("Allowances & Deductions (admin))", "allowance-deductions-admin", "Full"),
                     Item("Payroll Records", "payroll-records", "Full")),
                 Group("Learning (LMS)", "learning",
                     Item("Courses / Training", "courses-training", "Full"),
@@ -197,17 +203,16 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("360° Appraisal", "360-appraisal", "Full"),
                     Item("Appraisal Cycles", "appraisal-cycles", "Full")),
                 Group("e-Leave", "calendar",
-                    Item("My Leave", "my-leave", "own"),
-                    Item("Team Leave", "team-leave", "team"),
+                    Item("My Leave", "my-leave", "Own"),
+                    Item("Team Leave", "team-leave", "Team"),
                     Item("Leave Approval", "leave-approval", "Full"),
-                    Item("Leave Entitlement / Balance", "leave-entitlement-balance", "Full"),
-                    Item("Leave Types", "leave-types", "Full"),
+                    Item("Leave Setup", "leave-setup", "Full"),
                     Item("Leave Records", "leave-records", "Full")),
                 Group("Payroll", "wallet",
-                    Item("Salary Information", "salary-information", "Full"),
-                    Item("Payroll Processing", "payroll-processing", "Full"),
-                    Item("Allowances / Deductions", "allowances-deductions", "Full"),
-                    Item("Payslips", "payslips", "Full"),
+                    Item("My Payslip", "my-payslip", "Own"),
+                    Item("Payroll Run", "payroll-run", "Own/Full"),
+                    Item("Allowances & Deductions", "allowance-deductions", "Own"),
+                    Item("Allowances & Deductions (admin))", "allowance-deductions-admin", "Full"),
                     Item("Payroll Records", "payroll-records", "Full")),
                 Group("Learning (LMS)", "learning",
                     Item("Courses / Training", "courses-training", "Full"),
@@ -250,13 +255,15 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Review Subordinates", "review-subordinates", "Team"),
                     Item("Assigned 360° Reviews", "assigned-360-reviews", "Assigned")),
                 Group("e-Leave", "calendar",
-                    Item("My Leave", "my-leave", "own"),
-                    Item("Team Leave", "team-leave", "team"),
                     Item("My Leave", "my-leave", "Own"),
-                    Item("Team Leave", "team-leave", "Team / View"),
-                    Item("Leave Approval", "leave-approval", "Team / Approve")),
+                    Item("Team Leave", "team-leave", "Team"),
+                    Item("Holiday Calendar", "holiday-calendar", "Team"),
+                    Item("Leave Approval", "leave-approval", "Full"),
+                    Item("Leave Setup", "leave-setup", "Full")),
                 Group("Payroll", "wallet",
-                    Item("My Payslip", "my-payslip", "Own only")),
+                    Item("My Payslip", "my-payslip", "Own"),
+                    Item("Payroll Run", "payroll-run", "Own/Full"),
+                    Item("Allowances & Deductions", "allowance-deductions", "Own")),
                 Group("Learning (LMS)", "learning",
                     Item("My Training", "my-training", "Own"),
                     Item("Team Training", "team-training", "Team / View"),
@@ -285,12 +292,12 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                 Group("e-Leave", "calendar",
                     Item("My Leave", "my-leave", "Own"),
                     Item("Team Leave", "team-leave", "Team / View"),
-                    Item("Leave Approval", "leave-approval", "Full"),
-                    Item("My Leave Balance", "my-leave-balance", "Own / View"),
-                    Item("My Leave History", "my-leave-history", "Own / View")),
+                    Item("Holiday Calendar", "holiday-calendar", "Team / View")),
                 Group("Payroll", "wallet",
-                    Item("My Payslip", "my-payslip", "Own only"),
-                    Item("My Payroll History", "my-payroll-history", "Own / View")),
+                    Item("My Payslip", "my-payslip", "Own"),
+                    Item("Payroll Run", "payroll-run", "Own/Full"),
+                    Item("Allowances & Deductions", "allowance-deductions", "Own"),
+                    Item("Allowances & Deductions (admin))", "allowance-deductions-admin", "Full")),
                 Group("Learning (LMS)", "learning",
                     Item("Course Catalogue", "course-catalogue", "View"),
                     Item("My Training", "my-training", "Own"),
@@ -308,35 +315,10 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
 
     public IReadOnlyCollection<RoleDashboardDefinition> All => Definitions;
 
-    public RoleDashboardDefinition? FindByRoleCode(string? roleCode)
-    {
-        if (string.IsNullOrWhiteSpace(roleCode)) return null;
-        if (ByRole.TryGetValue(roleCode, out var definition)) return definition;
-
-        // User groups are configurable in the database, so a newly-created group
-        // must not need a matching C# dashboard entry before its assigned modules
-        // can be used. NavigationPermissionService replaces the empty group list
-        // with the database permission tree for the signed-in user.
-        var normalizedCode = roleCode.Trim().ToUpperInvariant();
-        var roleName = string.Join(' ', normalizedCode
-            .Split('_', StringSplitOptions.RemoveEmptyEntries)
-            .Select(part => part.Length == 1
-                ? part
-                : char.ToUpperInvariant(part[0]) + part[1..].ToLowerInvariant()));
-        var slug = string.Join('-', normalizedCode
-            .Split('_', StringSplitOptions.RemoveEmptyEntries)
-            .Select(part => part.ToLowerInvariant()));
-
-        return new RoleDashboardDefinition(
-            normalizedCode,
-            string.IsNullOrWhiteSpace(roleName) ? "Custom User Group" : roleName,
-            string.IsNullOrWhiteSpace(slug) ? "custom-user-group" : slug,
-            "Assigned company access",
-            "Role-based workspace",
-            "Your HRMS workspace is ready.",
-            "Use the modules assigned to your user groups for the active company.",
-            []);
-    }
+    public RoleDashboardDefinition? FindByRoleCode(string? roleCode) =>
+        !string.IsNullOrWhiteSpace(roleCode) && ByRole.TryGetValue(roleCode, out var definition)
+            ? definition
+            : null;
 
     public RoleDashboardDefinition? FindBySlug(string? slug) =>
         !string.IsNullOrWhiteSpace(slug) && BySlug.TryGetValue(slug, out var definition)

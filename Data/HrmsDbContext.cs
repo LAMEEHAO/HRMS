@@ -1,4 +1,5 @@
 using HrmsLogin.Models;
+using HrmsLogin.Models.EmployeeDetails;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -35,6 +36,24 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<UserCompanyAccess> UserCompanyAccesses => Set<UserCompanyAccess>();
+
+    // e-Leave
+    public DbSet<LeaveApplication> LeaveApplications => Set<LeaveApplication>();
+    public DbSet<LeaveType> LeaveTypes => Set<LeaveType>();
+    public DbSet<LeaveBalance> LeaveBalances => Set<LeaveBalance>();
+    public DbSet<PublicHoliday> PublicHolidays => Set<PublicHoliday>();
+
+    //Payroll
+    public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
+    public DbSet<PayrollItem> PayrollItems => Set<PayrollItem>();
+    public DbSet<Payslip> Payslips => Set<Payslip>();
+    public DbSet<PayrollSetup> PayrollSetup => Set<PayrollSetup>();
+    public DbSet<PcbTaxBracket> PcbTaxBrackets { get; set; }
+    public DbSet<PayrollAuditLog> PayrollAuditLogs => Set<PayrollAuditLog>();
+    public DbSet<EmployeeSalary> EmployeeSalaries { get; set; }
+    public DbSet<EmployeeAllowance> EmployeeAllowance { get; set; }
+    public DbSet<EmployeeDeduction> EmployeeDeduction { get; set; }
+    public DbSet<EmployeeOvertimePay> EmployeeOvertimes => Set<EmployeeOvertimePay>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
