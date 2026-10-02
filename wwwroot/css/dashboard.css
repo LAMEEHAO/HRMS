@@ -1189,13 +1189,24 @@ button, summary { -webkit-tap-highlight-color: transparent; }
 .parameter-readonly-grid > div { padding: 13px 14px; background: #f7f8fc; border: 1px solid var(--setup-divider); border-radius: 12px; }
 .parameter-readonly-grid strong { color: var(--dash-ink); font-size: 12px; }
 .parameter-value-field { display: grid; gap: 7px; }
-.parameter-value-field > span:first-child { color: var(--dash-ink); font-size: 12px; font-weight: 800; }
+.parameter-value-field > span:first-child, .parameter-value-field > label { color: var(--dash-ink); font-size: 12px; font-weight: 800; }
 .parameter-value-field b { color: #e6514a; }
 .parameter-value-field input, .parameter-value-field select {
     width: 100%; min-height: 48px; padding: 0 14px; color: var(--dash-ink); font: inherit; font-size: 13px;
     background: #fff; border: 1px solid var(--setup-divider); border-radius: 12px;
 }
 .parameter-value-field > small { color: var(--dash-muted); font-size: 10px; line-height: 1.5; }
+.parameter-password-field { position: relative; }
+.parameter-password-field input { padding-right: 54px; }
+.parameter-password-toggle {
+    position: absolute; top: 50%; right: 6px; width: 38px; height: 38px; padding: 0;
+    display: grid; place-items: center; transform: translateY(-50%); color: var(--dash-muted);
+    cursor: pointer; background: transparent; border: 0; border-radius: 9px;
+}
+.parameter-password-toggle:hover { color: var(--dash-ink); background: var(--dash-blue-soft); }
+.parameter-password-toggle:focus-visible { outline: 3px solid rgba(var(--dash-accent-rgb), .18); }
+.parameter-password-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.parameter-password-toggle svg[hidden] { display: none; }
 .parameter-detail-body { padding: 21px 22px 24px; }
 .parameter-detail-value { padding: 18px; background: var(--dash-blue-soft); border: 1px solid var(--dash-accent-border); border-radius: 14px; }
 .parameter-detail-value strong { display: block; color: var(--dash-ink); font-size: 20px; overflow-wrap: anywhere; }

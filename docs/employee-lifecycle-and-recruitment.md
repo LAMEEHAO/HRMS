@@ -130,10 +130,10 @@ The input shape (`EmployeeCreationInput.LoginAccount`: `CreateLogin`, `LoginEmai
 Set or replace **Default New User Password** from **System Parameter Setup → Global defaults**. Only System Developer and Super Admin may manage it.
 
 - It must meet the password rule (`Services/PasswordPolicy.cs`: at least 12 characters with uppercase, lowercase, number and symbol).
-- It is encrypted with ASP.NET Core Data Protection in the existing sensitive `dbo.system_settings` row. It is never returned to the browser after saving and never logged or included in audit payloads.
+- It is stored as a one-way ASP.NET Identity password hash in the existing sensitive `dbo.system_settings` row. The hash is shared by every HRMS instance connected to the same database, while the readable password is never stored, returned to the browser, logged or included in audit payloads.
 - It is Global-only and is used for new users in every company. Company overrides are not created.
 - While it is missing or weak, Add Employee shows a warning and blocks the whole save: "Login accounts cannot be created: the onboarding default password is not configured or does not meet the password rule. Ask an administrator."
-- Existing `Onboarding:DefaultPassword` user-secret/environment configuration is migrated into the encrypted Global setting once for backward compatibility.
+- Existing `Onboarding:DefaultPassword` configuration and decryptable legacy laptop-specific values are migrated into the shared hashed Global setting once for backward compatibility. An older value encrypted on another laptop must be replaced once because its original readable value cannot be recovered safely.
 
 ### Who may give which group (`Services/UserGroupGrantService.cs`)
 

@@ -54,7 +54,7 @@ public sealed class AddEmployeeModel(
     public bool CanOpenEmployeeList { get; private set; }
     /// <summary>User groups the signed-in user may give (server-filtered; re-checked on POST).</summary>
     public IReadOnlyList<GrantableUserGroup> UserGroups { get; private set; } = [];
-    /// <summary>False when the encrypted global default password is missing or weak.</summary>
+    /// <summary>False when the hashed global default password is missing or unavailable.</summary>
     public bool DefaultPasswordConfigured { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(string roleDashboard, CancellationToken ct)

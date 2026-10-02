@@ -1,6 +1,6 @@
 /*
-    Global, encrypted default password for employee login creation.
-    The application writes only a Data Protection ciphertext into encryptedValue.
+    Global, securely hashed default password for employee login creation.
+    The application writes only an ASP.NET Identity hash into passwordHash.
     This script never seeds, prints or handles a readable password.
 */
 SET NOCOUNT ON;
@@ -45,7 +45,7 @@ BEGIN
          is_active, is_override, created_at, updated_at, created_by, updated_by, deleted_at)
     VALUES
         (NEXT VALUE FOR dbo.seq_system_settings, NULL, @key,
-         N'{"name":"Default New User Password","category":"Security","dataType":"Password","editable":true,"encryptedValue":null}',
+         N'{"name":"Default New User Password","category":"Security","dataType":"Password","editable":true,"passwordHash":null,"encryptedValue":null}',
          N'Temporary password used only when a new employee login account is created.',
          1, 1, 0, @now, NULL, NULL, NULL, NULL);
 END;
@@ -59,4 +59,4 @@ BEGIN
     WHERE setting_key = @key AND company_id IS NULL AND deleted_at IS NULL;
 END;
 
-PRINT 'Global encrypted default new-user password parameter is ready.';
+PRINT 'Global hashed default new-user password parameter is ready.';
