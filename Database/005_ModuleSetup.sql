@@ -143,7 +143,7 @@ INSERT INTO @seed (module_code, module_name, parent_code, module_type, route_slu
 INSERT INTO @seed (module_code, module_name, parent_code, module_type, route_slug, icon_key, description, sort_order,
                    supports_create, supports_edit, supports_delete, supports_approve, supports_export, is_sensitive) VALUES
  ('EMP_DIRECTORY',            N'Employee Directory',    'EMPLOYEE',            'GROUP', NULL, NULL, NULL, 1, 0,0,0,0,0, 0),
- ('EMPLOYEE_LIST',            N'Employee List',         'EMP_DIRECTORY',       'PAGE', 'employee-list',        NULL, NULL, 1, 1,1,0,0,1, 0),
+ ('EMPLOYEE_LIST',            N'Employee List',         'EMP_DIRECTORY',       'PAGE', 'employee-list',        NULL, NULL, 1, 1,1,0,0,1, 1),
 
  ('EMP_PROFILE',              N'Employee Profile',      'EMPLOYEE',            'GROUP', NULL, NULL, NULL, 2, 0,0,0,0,0, 0),
  ('EMPLOYMENT_INFORMATION',   N'Employment Information','EMP_PROFILE',         'PAGE', 'employment-information', NULL, NULL, 1, 0,1,0,0,1, 0),

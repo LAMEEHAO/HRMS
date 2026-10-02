@@ -10,7 +10,8 @@ namespace HrmsLogin.Services;
 
 /// <summary>
 /// The rights a signed-in user holds on one module, unioned across every user
-/// group they belong to.
+/// group they belong to. For a system account every right the module supports
+/// is granted (see <see cref="NavigationOptions.SystemAccountRoleCodes"/>).
 /// </summary>
 public sealed record ModuleAccess(
     long ModuleId,
@@ -23,7 +24,9 @@ public sealed record ModuleAccess(
     bool CanDelete,
     bool CanApprove,
     bool CanExport,
-    bool CanViewSensitive);
+    bool CanViewSensitive,
+    string DataScope = "COMPANY",
+    bool IsSystemAccount = false);
 
 /// <summary>
 /// Lets Access Right Setup drop the cached menus the moment it changes a grant.
@@ -65,6 +68,31 @@ public interface INavigationPermissionService
     /// a hidden page being reached by typing its URL.
     /// </summary>
     Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal user, string? moduleSlug, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// True when the signed-in user is a system account: a currently valid
+    /// user_roles membership in one of Navigation:SystemAccountRoleCodes. The role
+    /// claim never counts. Fails closed (false) when membership cannot be read.
+    /// Memoized for the current request in HttpContext.Items, keyed by user id (the
+    /// result depends on nothing else); a failed read is not memoized.
+    /// </summary>
+    Task<bool> IsSystemAccountAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The user's effective access keyed by module id, computed by exactly the same
+    /// snapshot as the sidebar and <see cref="GetModuleAccessAsync"/>: every active module
+    /// the user may view in the session workspace (GROUP modules and modules without a
+    /// route slug included), with each right already ANDed with the module's supports_*
+    /// and is_sensitive flags. Null when the snapshot cannot be built (no company, no
+    /// membership, or a failed query). Used by <see cref="UserGroupGrantService"/>.
+    /// </summary>
+    Task<IReadOnlyDictionary<long, ModuleAccess>?> GetEffectiveAccessByModuleIdAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default);
+
+    /// <summary>True when the group code is one of the configured system-account groups.</summary>
+    bool IsSystemRoleCode(string? roleCode);
+
+    /// <summary>The configured system-account group codes.</summary>
+    IReadOnlyList<string> SystemRoleCodes { get; }
 }
 
 public sealed class NavigationPermissionService(
@@ -73,11 +101,53 @@ public sealed class NavigationPermissionService(
     IMemoryCache cache,
     INavigationCacheSignal cacheSignal,
     IOptions<NavigationOptions> navigationOptions,
-    ILogger<NavigationPermissionService> logger) : INavigationPermissionService
+    ILogger<NavigationPermissionService> logger,
+    IHttpContextAccessor? httpContextAccessor = null) : INavigationPermissionService
 {
+    /// <summary>HttpContext.Items key prefix for the per-request system-account result (bool), followed by the user id.</summary>
+    public const string SystemAccountItemKeyPrefix = "hrms:system-account:";
+
     private readonly NavigationOptions _options = navigationOptions.Value;
 
     public bool IsDatabaseDriven => _options.DatabaseDriven;
+
+    public IReadOnlyList<string> SystemRoleCodes => _options.EffectiveSystemAccountRoleCodes;
+
+    public bool IsSystemRoleCode(string? roleCode) =>
+        !string.IsNullOrWhiteSpace(roleCode)
+        && SystemRoleCodes.Any(code => string.Equals(code, roleCode.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    public async Task<bool> IsSystemAccountAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default)
+    {
+        // Only a valid membership row can make a system account, so the answer depends on
+        // the user id alone. Without a numeric id there is nothing to look up.
+        if (!long.TryParse(
+                user.FindFirstValue(ClaimTypes.NameIdentifier),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out var userId))
+        {
+            return false;
+        }
+
+        var items = httpContextAccessor?.HttpContext?.Items;
+        var itemKey = SystemAccountItemKeyPrefix + userId.ToString(CultureInfo.InvariantCulture);
+        if (items is not null && items.TryGetValue(itemKey, out var cached) && cached is bool known) return known;
+
+        try
+        {
+            var roleCode = user.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+            var isSystemAccount = (await ResolveMembershipAsync(user, roleCode, cancellationToken)).IsSystemAccount;
+            if (items is not null) items[itemKey] = isSystemAccount;
+            return isSystemAccount;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Fail closed: an unreadable membership never grants system-account rights.
+            logger.LogError(ex, "Failed to resolve system-account membership.");
+            return false;
+        }
+    }
 
     public async Task<RoleDashboardDefinition?> GetDefinitionAsync(
         ClaimsPrincipal user,
@@ -95,6 +165,15 @@ public sealed class NavigationPermissionService(
         if (!_options.DatabaseDriven || fallback is null) return fallback;
 
         var snapshot = await GetSnapshotAsync(user, roleCode, cancellationToken);
+
+        // A system-account claim without a snapshot means the membership behind it is
+        // gone (a real system account always gets one). Never show the built-in
+        // System Developer / Super Admin menu from the claim alone.
+        if (snapshot is null && IsSystemRoleCode(roleCode))
+        {
+            logger.LogWarning("Role claim {RoleCode} is not backed by a current membership; rendering an empty sidebar.", roleCode);
+            return fallback with { Groups = [] };
+        }
 
         // Fail open ONLY when there is no permission data to read - a failed query,
         // or a group that has never had a single row written for it. That means the
@@ -137,6 +216,14 @@ public sealed class NavigationPermissionService(
             : null;
     }
 
+    public async Task<IReadOnlyDictionary<long, ModuleAccess>?> GetEffectiveAccessByModuleIdAsync(
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken = default)
+    {
+        var roleCode = user.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+        return (await GetSnapshotAsync(user, roleCode, cancellationToken))?.AccessById;
+    }
+
     /* ----------------------------------------------------------------------- */
 
     private sealed record NavigationSnapshot(
@@ -148,7 +235,9 @@ public sealed class NavigationPermissionService(
         /// exists, even if nothing is granted - that is a deliberate revoke and must
         /// be honoured rather than papered over with the built-in menu.
         /// </summary>
-        bool HasAnyGrant);
+        bool HasAnyGrant,
+        /// <summary>Every module with a view grant, keyed by id (see GetEffectiveAccessByModuleIdAsync).</summary>
+        IReadOnlyDictionary<long, ModuleAccess> AccessById);
 
     private async Task<NavigationSnapshot?> GetSnapshotAsync(
         ClaimsPrincipal user,
@@ -157,27 +246,38 @@ public sealed class NavigationPermissionService(
     {
         try
         {
-            var bypass = _options.BypassRoleCodes
-                .Any(x => string.Equals(x, roleCode, StringComparison.OrdinalIgnoreCase));
             var companyId = user.GetCompanyId();
             if (!companyId.HasValue) return null;
+
+            var membership = await ResolveMembershipAsync(user, roleCode, cancellationToken);
+            var roleIds = membership.RoleIds;
+            var isSystemAccount = membership.IsSystemAccount;
 
             // Bypass roles still read their saved capability flags. The bypass only
             // guarantees visibility so a platform administrator cannot lose the
             // navigation needed to repair permissions; it must not silently turn
-            // View into Create/Edit/Delete access on business pages.
-            List<long> roleIds = await ResolveRoleIdsAsync(user, roleCode, cancellationToken);
-            if (!bypass && roleIds.Count == 0) return null;
+            // View into Create/Edit/Delete access on business pages. System accounts
+            // do not need it: they receive every supported right below.
+            // A system-account code in the role claim never earns the bypass either: a
+            // real member is already a system account, so reaching here with such a
+            // claim means the membership was revoked or has expired.
+            var bypass = !isSystemAccount && !IsSystemRoleCode(roleCode) && _options.BypassRoleCodes
+                .Any(x => string.Equals(x, roleCode, StringComparison.OrdinalIgnoreCase));
+            if (!isSystemAccount && !bypass && roleIds.Count == 0) return null;
             var hasEmployeeProfile = long.TryParse(
                 user.FindFirstValue("employee_id"), NumberStyles.Integer, CultureInfo.InvariantCulture, out _);
 
             // The version stamp means an Access Right Setup save invalidates every
             // cached menu at once, so changes are visible on the next page load.
+            // A system-account snapshot does not depend on group ids, so it has its
+            // own key and can never be served to (or from) an ordinary group union.
             var workspaceKey = $"company:{companyId}";
             var profileKey = hasEmployeeProfile ? "employee" : "account";
-            var cacheKey = bypass
-                ? $"navigation:v{cacheSignal.Version}:{workspaceKey}:{profileKey}:bypass:" + string.Join(',', roleIds)
-                : $"navigation:v{cacheSignal.Version}:{workspaceKey}:{profileKey}:roles:" + string.Join(',', roleIds);
+            var cacheKey = isSystemAccount
+                ? $"navigation:v{cacheSignal.Version}:{workspaceKey}:{profileKey}:system-account"
+                : bypass
+                    ? $"navigation:v{cacheSignal.Version}:{workspaceKey}:{profileKey}:bypass:" + string.Join(',', roleIds)
+                    : $"navigation:v{cacheSignal.Version}:{workspaceKey}:{profileKey}:roles:" + string.Join(',', roleIds);
 
             if (_options.CacheSeconds > 0 && cache.TryGetValue(cacheKey, out NavigationSnapshot? cached) && cached is not null)
             {
@@ -185,7 +285,7 @@ public sealed class NavigationPermissionService(
             }
 
             var snapshot = await BuildSnapshotAsync(
-                roleIds, bypass, companyId.Value, hasEmployeeProfile, cancellationToken);
+                roleIds, bypass, isSystemAccount, companyId.Value, hasEmployeeProfile, cancellationToken);
 
             if (_options.CacheSeconds > 0)
             {
@@ -203,12 +303,20 @@ public sealed class NavigationPermissionService(
         }
     }
 
+    private sealed record Membership(List<long> RoleIds, bool IsSystemAccount);
+
     /// <summary>
     /// Every group the user currently belongs to, so their menu is the union of all
     /// of them rather than just their primary group. Falls back to the role in the
-    /// authentication cookie when the membership rows cannot be read.
+    /// authentication cookie when the user has no usable membership rows, but only
+    /// for ordinary groups.
+    /// The user is a system account only when one of their currently valid membership
+    /// rows is a configured system-account group. The fallback never marks the user a
+    /// system account and never resolves to a system-account group id, so removing
+    /// someone's last Super Admin membership takes effect without waiting for their
+    /// cookie to expire.
     /// </summary>
-    private async Task<List<long>> ResolveRoleIdsAsync(
+    private async Task<Membership> ResolveMembershipAsync(
         ClaimsPrincipal user,
         string roleCode,
         CancellationToken cancellationToken)
@@ -220,33 +328,40 @@ public sealed class NavigationPermissionService(
                 out var userId))
         {
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
-            var ids = await db.UserRoles
+            var rows = await db.UserRoles
                 .AsNoTracking()
                 .Where(x => x.UserId == userId
                     && x.ValidFrom <= today
                     && (x.ValidUntil == null || x.ValidUntil >= today)
                     && x.Role.IsActive
                     && x.Role.DeletedAt == null)
-                .Select(x => x.RoleId)
+                .Select(x => new { x.RoleId, x.Role.RoleCode })
                 .Distinct()
                 .ToListAsync(cancellationToken);
 
-            if (ids.Count > 0)
+            if (rows.Count > 0)
             {
+                var ids = rows.Select(x => x.RoleId).Distinct().ToList();
                 ids.Sort();
-                return ids;
+                return new Membership(ids, rows.Any(x => IsSystemRoleCode(x.RoleCode)));
             }
         }
 
         // No usable membership rows: trust the signed-in role claim so the user is
-        // not locked out by a data gap.
-        if (string.IsNullOrWhiteSpace(roleCode)) return [];
+        // not locked out by a data gap. The claimed group must still be active.
+        // A system-account group is never taken from the claim: "no valid rows" is
+        // exactly what revoking (or expiring) someone's last Super Admin / System
+        // Developer membership leaves behind, and the cookie keeps the old claim.
+        if (string.IsNullOrWhiteSpace(roleCode) || IsSystemRoleCode(roleCode)) return new Membership([], false);
 
-        return await db.Roles
+        var systemCodes = SystemRoleCodes.ToArray();
+        var claimed = await db.Roles
             .AsNoTracking()
-            .Where(x => x.RoleCode == roleCode && x.IsActive && x.DeletedAt == null)
+            .Where(x => x.RoleCode == roleCode && x.IsActive && x.DeletedAt == null
+                && !systemCodes.Contains(x.RoleCode))
             .Select(x => x.Id)
             .ToListAsync(cancellationToken);
+        return new Membership(claimed, false);
     }
 
     private sealed record ModuleRow(
@@ -270,11 +385,19 @@ public sealed class NavigationPermissionService(
     private sealed class Rights
     {
         public bool Create, Edit, Delete, Approve, Export, Sensitive;
+        public bool SystemAccount;
+
+        public static Rights Full() => new()
+        {
+            Create = true, Edit = true, Delete = true, Approve = true, Export = true, Sensitive = true,
+            SystemAccount = true
+        };
     }
 
     private async Task<NavigationSnapshot> BuildSnapshotAsync(
         List<long> roleIds,
         bool bypass,
+        bool isSystemAccount,
         long companyId,
         bool hasEmployeeProfile,
         CancellationToken cancellationToken)
@@ -302,10 +425,21 @@ public sealed class NavigationPermissionService(
         // Clearing every box on a group DELETES its rows, so "this group has no
         // rows" cannot be used to detect an unmigrated database. The honest test
         // is whether the permission table holds anything at all.
-        var configured = await db.RoleModulePermissions
+        // A system-account snapshot is derived from the module table alone, so it is
+        // always authoritative (never replaced by the built-in fallback menu).
+        var configured = isSystemAccount || await db.RoleModulePermissions
             .AnyAsync(permission => permission.CompanyId == null || permission.CompanyId == companyId, cancellationToken);
 
-        if (roleIds.Count > 0)
+        if (isSystemAccount)
+        {
+            // System accounts see every active module and hold every right it
+            // supports. BuildAccess still ANDs these with the module's supports_*
+            // and is_sensitive flags, so nothing beyond the module definition is
+            // granted. Saved permission rows are deliberately not read.
+            foreach (var module in modules)
+                rights[module.Id] = Rights.Full();
+        }
+        else if (roleIds.Count > 0)
         {
             var grants = await db.RoleModulePermissions
                 .AsNoTracking()
@@ -383,7 +517,14 @@ public sealed class NavigationPermissionService(
             access.TryAdd(page.RouteSlug!, BuildAccess(page, rights[page.Id], "Dashboard"));
         }
 
-        return new NavigationSnapshot(groups, access, configured);
+        // Same rights, keyed by module id, for modules the slug dictionary cannot hold
+        // (GROUP rows and pages without a route slug). Built from the same `rights`
+        // union, so it never grants more than the sidebar/route guard computation.
+        var accessById = modules
+            .Where(module => rights.ContainsKey(module.Id))
+            .ToDictionary(module => module.Id, module => BuildAccess(module, rights[module.Id], string.Empty));
+
+        return new NavigationSnapshot(groups, access, configured, accessById);
     }
 
     /// <summary>
@@ -451,7 +592,9 @@ public sealed class NavigationPermissionService(
             rights.Delete && module.SupportsDelete,
             rights.Approve && module.SupportsApprove,
             rights.Export && module.SupportsExport,
-            rights.Sensitive && module.IsSensitive);
+            rights.Sensitive && module.IsSensitive,
+            module.DataScope,
+            rights.SystemAccount);
 
     /// <summary>
     /// The small grey label under each sidebar link. The hard-coded catalog used

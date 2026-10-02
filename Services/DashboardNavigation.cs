@@ -53,7 +53,7 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
             "Technical / system control",
             "Platform administration",
             "Keep every HRMS service connected.",
-            "Configure the platform, manage access controls and support HR modules without taking over HR business authority.",
+            "A system account: configure the platform and manage access controls, with every module and right available in each company workspace.",
             [
                 Group("System Setup", "settings",
                     Section("IT Setup"),
@@ -72,7 +72,8 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Job Grade", "job-grade", "Support / View"),
                     Item("HR Reference Data", "hr-reference-data", "Support / View")),
                 Group("Employee Management", "people",
-                    Item("Technical Support / View", "employee-management-support", "Support / View")),
+                    Item("Technical Support / View", "employee-management-support", "Support / View"),
+                    Item("Add Employee", "add-employee", "Create")),
                 Group("Recruitment", "briefcase",
                     Item("Technical Support", "recruitment-support", "Support")),
                 Group("KPI & Appraisal", "target",
@@ -113,10 +114,10 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Job Grade", "job-grade", "Full"),
                     Item("HR Reference Data", "hr-reference-data", "Full")),
                 Group("Employee Management", "people",
-                    Item("Employee Directory", "employee-directory", "Full"),
-                    Item("Employee Profile", "employee-profile", "Full"),
-                    Item("Employment Management", "employment-management", "Full"),
-                    Item("Employee Exit", "employee-exit", "Full")),
+                    Item("Employee List", "employee-list", "Full"),
+                    Item("Add Employee", "add-employee", "Create"),
+                    Item("Assignment & History", "employment-management", "Full"),
+                    Item("Exit Management & History", "employee-exit", "Full")),
                 Group("Recruitment", "briefcase",
                     Item("Job Vacancies", "job-vacancies", "Full"),
                     Item("Candidates / Applicants", "candidates-applicants", "Full"),
@@ -170,25 +171,12 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Job Grade", "job-grade", "Manage"),
                     Item("HR Reference Data", "hr-reference-data", "Manage")),
                 Group("Employee Management", "people",
+                    // Employee Profile pages were retired: every profile section is shown in
+                    // Employee List → View details (see RetiredModuleSlugs).
                     Item("Employee List", "employee-list", "Full"),
-                    Section("Employee Profile"),
-                    Item("Employment Information", "employment-information", "Full"),
-                    Item("Personal Information", "personal-information", "Full"),
-                    Item("Contact Information", "contact-information", "Full"),
-                    Item("Emergency Contacts", "emergency-contacts", "Full"),
-                    Item("Bank Information", "bank-information", "Full"),
-                    Item("Statutory Information", "statutory-information", "Full"),
-                    Item("Dependants", "dependants", "Full"),
-                    Item("Documents", "documents", "Full"),
-                    Section("Employment Management"),
-                    Item("Assignment / Transfer", "assignment-transfer", "Full"),
-                    Item("Promotion", "promotion", "Full"),
-                    Item("Department / Position Change", "department-position-change", "Full"),
-                    Item("Assignment History", "assignment-history", "Full"),
-                    Section("Employee Exit"),
-                    Item("Resignation / Termination", "resignation-termination", "Full"),
-                    Item("Exit Details", "exit-details", "Full"),
-                    Item("Clearance", "clearance", "Full")),
+                    Item("Add Employee", "add-employee", "Create"),
+                    Item("Assignment & History", "employment-management", "Full"),
+                    Item("Exit Management & History", "employee-exit", "Full")),
                 Group("Recruitment", "briefcase",
                     Item("Job Vacancies", "job-vacancies", "Full"),
                     Item("Candidates / Applicants", "candidates-applicants", "Full"),
@@ -362,4 +350,39 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
 
         return null;
     }
+}
+
+/// <summary>
+/// Module slugs whose pages were retired. Old bookmarks and links keep working: the
+/// route guard checks Employee List access instead, and the generic module page
+/// redirects to Employee List, where View details shows every profile section.
+/// Database/033_RemoveEmployeeProfileSection.sql deactivates the matching modules.
+/// The SELF_SERVICE (my-*) and team-* pages are different modules and are unaffected.
+/// </summary>
+public static class RetiredModuleSlugs
+{
+    public const string EmployeeListSlug = "employee-list";
+    public const string EmploymentManagementSlug = "employment-management";
+    public const string EmployeeExitSlug = "employee-exit";
+
+    public static readonly IReadOnlySet<string> EmployeeProfile = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "employment-information", "personal-information", "contact-information", "emergency-contacts",
+        "bank-information", "statutory-information", "dependants", "documents", "employee-profile"
+    };
+
+    public static readonly IReadOnlySet<string> EmploymentManagement = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "assignment-transfer", "promotion", "department-position-change", "assignment-history"
+    };
+
+    public static readonly IReadOnlySet<string> EmployeeExit = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "resignation-termination", "exit-details", "clearance"
+    };
+
+    public static bool IsEmployeeProfile(string? slug) => slug is not null && EmployeeProfile.Contains(slug);
+    public static bool IsEmploymentManagement(string? slug) =>
+        slug is not null && EmploymentManagement.Contains(slug);
+    public static bool IsEmployeeExit(string? slug) => slug is not null && EmployeeExit.Contains(slug);
 }

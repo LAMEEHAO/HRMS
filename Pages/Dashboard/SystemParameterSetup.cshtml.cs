@@ -17,6 +17,7 @@ public sealed class SystemParameterSetupModel(
     INavigationPermissionService navigation,
     ICompanyContextService companyContext,
     ISystemParameterService parameters,
+    IManageableOnboardingPasswordProvider onboardingPassword,
     IHrmsAuditWriter audit) : PageModel
 {
     private string _roleCode = string.Empty;
@@ -32,6 +33,10 @@ public sealed class SystemParameterSetupModel(
     public bool CanEdit { get; private set; }
     public bool IsHrManager => _roleCode == "HR_MANAGER";
     public bool IsGlobalDefaults { get; private set; }
+    public bool CanManageDefaultPassword => IsGlobalDefaults && CanEdit
+        && _roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN";
+    public OnboardingPasswordStatus? DefaultPasswordStatus { get; private set; }
+    public bool DefaultPasswordVisible { get; private set; }
     public string ParameterScopeLabel => IsGlobalDefaults
         ? "Global defaults"
         : User.FindFirstValue(CompanyClaims.CompanyName) ?? "Company workspace";
@@ -45,6 +50,7 @@ public sealed class SystemParameterSetupModel(
     [BindProperty(SupportsGet = true)] public string? Status { get; set; }
     [BindProperty(SupportsGet = true)] public string ParameterScope { get; set; } = "company";
     [BindProperty] public ParameterInput Input { get; set; } = new();
+    [BindProperty] public DefaultPasswordParameterInput DefaultPasswordInput { get; set; } = new();
 
     [TempData] public string? SuccessMessage { get; set; }
     [TempData] public string? ErrorMessage { get; set; }
@@ -59,7 +65,11 @@ public sealed class SystemParameterSetupModel(
         await LoadAsync(cancellationToken);
 
         SelectedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
-        if (SelectedMode is "edit" or "details")
+        if (SelectedMode == "edit-default-password")
+        {
+            if (!CanManageDefaultPassword) return Forbid();
+        }
+        else if (SelectedMode is "edit" or "details")
         {
             SelectedParameter = (await parameters.GetSafeParametersForScopeAsync(ParameterCompanyId, cancellationToken))
                 .FirstOrDefault(value => value.Id == id);
@@ -74,6 +84,50 @@ public sealed class SystemParameterSetupModel(
         }
 
         return Page();
+    }
+
+    public async Task<IActionResult> OnPostSaveDefaultPasswordAsync(
+        string roleDashboard, CancellationToken cancellationToken)
+    {
+        var access = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
+        if (access is not null) return access;
+        ResolveParameterScope();
+        if (!CanManageDefaultPassword) return Forbid();
+
+        // This handler validates only its own secret input. The ordinary parameter editor
+        // has a separate bound model with required fields that are intentionally absent here.
+        ModelState.Clear();
+        TryValidateModel(DefaultPasswordInput, nameof(DefaultPasswordInput));
+        if (!PasswordPolicy.IsStrong(DefaultPasswordInput.Password))
+            ModelState.AddModelError("DefaultPasswordInput.Password", PasswordPolicy.Message);
+        if (!string.Equals(DefaultPasswordInput.Password, DefaultPasswordInput.ConfirmPassword, StringComparison.Ordinal))
+            ModelState.AddModelError("DefaultPasswordInput.ConfirmPassword", "The passwords do not match.");
+
+        if (!ModelState.IsValid)
+        {
+            DefaultPasswordInput.Password = string.Empty;
+            DefaultPasswordInput.ConfirmPassword = string.Empty;
+            SelectedMode = "edit-default-password";
+            await LoadAsync(cancellationToken);
+            return Page();
+        }
+
+        try
+        {
+            await onboardingPassword.SaveAsync(DefaultPasswordInput.Password, CurrentUserId(), cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            ModelState.AddModelError(string.Empty, "The password could not be saved because the setting changed or the database was unavailable. Refresh and try again.");
+            DefaultPasswordInput.Password = string.Empty;
+            DefaultPasswordInput.ConfirmPassword = string.Empty;
+            SelectedMode = "edit-default-password";
+            db.ChangeTracker.Clear();
+            await LoadAsync(cancellationToken);
+            return Page();
+        }
+        SuccessMessage = "Default new-user password was updated. New employee accounts will use it at first sign-in.";
+        return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = "global" });
     }
 
     public async Task<IActionResult> OnPostSaveAsync(string roleDashboard, CancellationToken cancellationToken)
@@ -266,6 +320,25 @@ public sealed class SystemParameterSetupModel(
         if (Status == "inactive") query = query.Where(value => !value.IsActive);
         Parameters = query.ToArray();
 
+        DefaultPasswordStatus = IsGlobalDefaults && !IsHrManager
+            ? await onboardingPassword.GetStatusAsync(cancellationToken)
+            : null;
+        if (DefaultPasswordStatus is not null)
+        {
+            TotalCount++;
+            ActiveCount++;
+            if (CanManageDefaultPassword) EditableCount++;
+            var matchesSearch = string.IsNullOrWhiteSpace(Search)
+                || "DEFAULT_NEW_USER_PASSWORD".Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase)
+                || DatabaseOnboardingPasswordProvider.DisplayName.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase)
+                || "Temporary password used when a new employee login account is created."
+                    .Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase);
+            var matchesCategory = string.IsNullOrWhiteSpace(Category)
+                || Category.Equals("Security", StringComparison.OrdinalIgnoreCase);
+            var matchesStatus = Status is not "inactive";
+            DefaultPasswordVisible = matchesSearch && matchesCategory && matchesStatus;
+        }
+
         var companyId = User.GetCompanyId();
         var userId = CurrentUserId();
         IReadOnlyList<long> authorizedCompanyIds = IsGlobalDefaults && userId.HasValue
@@ -325,5 +398,16 @@ public sealed class SystemParameterSetupModel(
             RowVersion = Convert.ToBase64String(value.RowVersion),
             Value = value.Value
         };
+    }
+
+    public sealed class DefaultPasswordParameterInput
+    {
+        [Required(ErrorMessage = "Enter a new temporary password."), StringLength(200)]
+        [RegularExpression(PasswordPolicy.Pattern, ErrorMessage = PasswordPolicy.Message)]
+        public string Password { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Confirm the new temporary password."), StringLength(200)]
+        [Compare(nameof(Password), ErrorMessage = "The passwords do not match.")]
+        public string ConfirmPassword { get; set; } = string.Empty;
     }
 }

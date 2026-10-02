@@ -24,7 +24,8 @@ public interface IUserAccessGroupService
 public sealed class UserAccessGroupService(
     HrmsDbContext db,
     IHrmsAuditWriter audit,
-    ICurrentCompanyContext companyContext) : IUserAccessGroupService
+    ICurrentCompanyContext companyContext,
+    SystemAccountGuard systemAccounts) : IUserAccessGroupService
 {
     private const string EntityType = "UserAccessGroup";
 
@@ -157,6 +158,14 @@ public sealed class UserAccessGroupService(
             .ToListAsync(cancellationToken);
         var assignedById = assigned.ToDictionary(a => a.RoleId, a => a.IsPrimary);
 
+        // System-account groups stay visible but are read-only for everyone who is
+        // not a system account; so is a person who already holds one of them.
+        var actorIsSystemAccount = await systemAccounts.ActorIsSystemAccountAsync(cancellationToken);
+        var systemRoleIds = actorIsSystemAccount
+            ? new HashSet<long>()
+            : await systemAccounts.SystemRoleIdsAsync(cancellationToken);
+        var isProtectedAccount = assignedById.Keys.Any(systemRoleIds.Contains);
+
         var groups = await db.Roles.AsNoTracking()
             .Where(r => r.DeletedAt == null)
             .OrderBy(r => r.RoleName)
@@ -178,6 +187,7 @@ public sealed class UserAccessGroupService(
             Department = department,
             Company = company,
             IsActive = user.IsActive,
+            IsProtectedAccount = isProtectedAccount,
             Groups = groups.Select(g => new UserGroupAssignment
             {
                 GroupId = g.Id,
@@ -186,7 +196,8 @@ public sealed class UserAccessGroupService(
                 IsGroupActive = g.IsActive,
                 ModuleCount = g.ModuleCount,
                 IsAssigned = assignedById.ContainsKey(g.Id),
-                IsPrimary = assignedById.TryGetValue(g.Id, out var isPrimary) && isPrimary
+                IsPrimary = assignedById.TryGetValue(g.Id, out var isPrimary) && isPrimary,
+                IsLocked = isProtectedAccount || systemRoleIds.Contains(g.Id)
             }).ToList()
         };
     }
@@ -215,6 +226,17 @@ public sealed class UserAccessGroupService(
             .Where(ur => ur.UserId == userId)
             .ToListAsync(cancellationToken);
         var existingIds = existing.Select(ur => ur.RoleId).ToHashSet();
+
+        // A system-account group grants every right everywhere, so only a system
+        // account may assign or remove one, or edit someone who already holds one.
+        if (!await systemAccounts.ActorIsSystemAccountAsync(cancellationToken))
+        {
+            var systemRoleIds = await systemAccounts.SystemRoleIdsAsync(cancellationToken);
+            if (existingIds.Overlaps(systemRoleIds))
+                return UserAccessSaveResult.Fail(SystemAccountGuard.ProtectedAccountMessage);
+            if (desired.Any(systemRoleIds.Contains))
+                return UserAccessSaveResult.Fail(SystemAccountGuard.ProtectedGroupMessage);
+        }
 
         // New assignments must target active groups. Existing inactive groups may
         // remain selected long enough for an administrator to review or remove

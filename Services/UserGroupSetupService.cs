@@ -48,9 +48,18 @@ public interface IUserGroupSetupService
 public sealed partial class UserGroupSetupService(
     HrmsDbContext db,
     IHrmsAuditWriter audit,
-    ICurrentCompanyContext companyContext) : IUserGroupSetupService
+    ICurrentCompanyContext companyContext,
+    SystemAccountGuard systemAccounts) : IUserGroupSetupService
 {
     private const string EntityType = "UserGroup";
+
+    /// <summary>
+    /// System-account groups (System Developer / Super Admin) grant every right in
+    /// every company, so only a system account may change them or their members.
+    /// </summary>
+    private async Task<bool> IsProtectedFromActorAsync(string roleCode, CancellationToken cancellationToken) =>
+        systemAccounts.IsSystemRoleCode(roleCode)
+        && !await systemAccounts.ActorIsSystemAccountAsync(cancellationToken);
 
     [GeneratedRegex("^[A-Z][A-Z0-9_]{2,99}$")]
     private static partial Regex CodeRegex();
@@ -185,6 +194,8 @@ public sealed partial class UserGroupSetupService(
             return UserGroupOperationResult.Fail("You do not have permission to create user groups.");
 
         Normalize(input);
+        if (await IsProtectedFromActorAsync(input.GroupCode, cancellationToken))
+            return UserGroupOperationResult.FieldFail(nameof(input.GroupCode), SystemAccountGuard.ProtectedGroupMessage);
         var errors = await ValidateAsync(input, isNew: true, cancellationToken);
         if (errors.Count > 0) return UserGroupOperationResult.FieldFail(errors);
 
@@ -243,6 +254,8 @@ public sealed partial class UserGroupSetupService(
 
         var role = await db.Roles.FirstOrDefaultAsync(r => r.Id == id && r.DeletedAt == null, cancellationToken);
         if (role is null) return UserGroupOperationResult.Fail("This user group no longer exists.");
+        if (await IsProtectedFromActorAsync(role.RoleCode, cancellationToken))
+            return UserGroupOperationResult.Fail(SystemAccountGuard.ProtectedGroupMessage);
 
         if (!SetOriginalRowVersion(role, input.RowVersion, out var rowVersionError))
             return rowVersionError!;
@@ -287,6 +300,8 @@ public sealed partial class UserGroupSetupService(
     {
         var role = await db.Roles.FirstOrDefaultAsync(r => r.Id == id && r.DeletedAt == null, cancellationToken);
         if (role is null) return UserGroupOperationResult.Fail("This user group no longer exists.");
+        if (await IsProtectedFromActorAsync(role.RoleCode, cancellationToken))
+            return UserGroupOperationResult.Fail(SystemAccountGuard.ProtectedGroupMessage);
 
         if (!SetOriginalRowVersion(role, rowVersion, out var rowVersionError))
             return rowVersionError!;
@@ -323,6 +338,8 @@ public sealed partial class UserGroupSetupService(
 
         var role = await db.Roles.FirstOrDefaultAsync(r => r.Id == id && r.DeletedAt == null, cancellationToken);
         if (role is null) return UserGroupOperationResult.Fail("This user group no longer exists.");
+        if (await IsProtectedFromActorAsync(role.RoleCode, cancellationToken))
+            return UserGroupOperationResult.Fail(SystemAccountGuard.ProtectedGroupMessage);
 
         if (role.IsSystemRole)
             return UserGroupOperationResult.Fail(
@@ -595,6 +612,9 @@ public sealed partial class UserGroupSetupService(
             .FirstOrDefaultAsync(r => r.Id == groupId && r.DeletedAt == null, cancellationToken);
         if (group is null)
             return MemberAssignResult.Fail("This user group no longer exists.");
+        var actorIsSystemAccount = await systemAccounts.ActorIsSystemAccountAsync(cancellationToken);
+        if (!actorIsSystemAccount && systemAccounts.IsSystemRoleCode(group.RoleCode))
+            return MemberAssignResult.Fail(SystemAccountGuard.ProtectedGroupMessage);
 
         var distinctIds = userIds.Distinct().ToList();
         var companyId = companyContext.CompanyId;
@@ -625,7 +645,16 @@ public sealed partial class UserGroupSetupService(
             skipped.Add($"{dupe.Email}: already a member");
         }
 
-        var toAdd = validUsers.Where(u => !alreadyMembers.Contains(u.Id)).ToList();
+        // A person holding a system-account group can only be changed by a system account.
+        var protectedUsers = actorIsSystemAccount
+            ? new HashSet<long>()
+            : await systemAccounts.SystemAccountUserIdsAsync(validUsers.Select(u => u.Id).ToList(), cancellationToken);
+        foreach (var locked in validUsers.Where(u => protectedUsers.Contains(u.Id) && !alreadyMembers.Contains(u.Id)))
+        {
+            skipped.Add($"{locked.Email}: system account, only a system account can change it");
+        }
+
+        var toAdd = validUsers.Where(u => !alreadyMembers.Contains(u.Id) && !protectedUsers.Contains(u.Id)).ToList();
         if (toAdd.Count == 0)
         {
             return MemberAssignResult.Ok(0, skipped.Count, skipped,
@@ -706,6 +735,13 @@ public sealed partial class UserGroupSetupService(
             .FirstOrDefaultAsync(r => r.Id == groupId && r.DeletedAt == null, cancellationToken);
         if (group is null)
             return UserGroupOperationResult.Fail("This user group no longer exists.");
+        if (!await systemAccounts.ActorIsSystemAccountAsync(cancellationToken))
+        {
+            if (systemAccounts.IsSystemRoleCode(group.RoleCode))
+                return UserGroupOperationResult.Fail(SystemAccountGuard.ProtectedGroupMessage);
+            if ((await systemAccounts.SystemAccountUserIdsAsync([userId], cancellationToken)).Count > 0)
+                return UserGroupOperationResult.Fail(SystemAccountGuard.ProtectedAccountMessage);
+        }
 
         var companyId = companyContext.CompanyId;
         var belongsToCompany = await db.Users.AsNoTracking().AnyAsync(user =>

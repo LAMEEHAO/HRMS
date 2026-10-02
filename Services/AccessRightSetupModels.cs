@@ -175,6 +175,12 @@ public sealed class UserGroupAssignment
     public int ModuleCount { get; init; }
     public bool IsAssigned { get; set; }
     public bool IsPrimary { get; set; }
+
+    /// <summary>
+    /// A system-account group (System Developer / Super Admin) viewed by someone who
+    /// is not a system account: shown, but it cannot be assigned or removed.
+    /// </summary>
+    public bool IsLocked { get; init; }
 }
 
 /// <summary>Everything the user-centric screen needs for one person.</summary>
@@ -189,6 +195,12 @@ public sealed class UserAccessDetail
     public string? Company { get; init; }
     public bool IsActive { get; init; }
     public IReadOnlyList<UserGroupAssignment> Groups { get; init; } = [];
+
+    /// <summary>
+    /// The person belongs to a system-account group and the viewer is not a system
+    /// account, so their assignments are read-only here.
+    /// </summary>
+    public bool IsProtectedAccount { get; init; }
 
     public string DisplayName => string.IsNullOrWhiteSpace(FullName) ? Email : FullName!;
     public int AssignedCount => Groups.Count(g => g.IsAssigned);

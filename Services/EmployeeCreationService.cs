@@ -1,0 +1,455 @@
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Services;
+
+/// <summary>
+/// Raised when the identity matches an existing employee and has not been acknowledged
+/// for this exact identity. <see cref="AcknowledgementToken"/> is an opaque token for the
+/// identity that triggered the warning; it never contains the identity in readable form.
+/// </summary>
+public sealed class DuplicateIdentityException(string acknowledgementToken)
+    : EmployeeRuleException(EmployeeCreationService.DuplicateIdentityMessage)
+{
+    public string AcknowledgementToken { get; } = acknowledgementToken;
+}
+
+/// <summary>
+/// Creates a complete employee record (employment, personal, contact, statutory, bank,
+/// emergency contacts, dependants, education and previous employment) and, optionally,
+/// the employee's login account with exactly one user group, in one transaction.
+/// Nothing is saved if any part fails (duplicate login email, a group the actor may not
+/// give, a missing or weak onboarding default password, ...).
+/// </summary>
+public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLifecycleService lifecycle,
+    IHrmsAuditWriter audit, PersonalDataProtector protector, ISystemParameterService parameters,
+    IPasswordHasher<UserAccount> passwordHasher, IOnboardingPasswordProvider onboardingPassword, UserGroupGrantService userGroups)
+{
+    public const string DuplicateIdentityMessage = "This identity matches an existing employee, possibly a rehire. Confirm the duplicate-identity warning to continue.";
+    public const string DuplicateLoginEmailMessage = "This login email is already used by another account. Nothing was saved.";
+    public const string EmployeeAlreadyLinkedMessage = "This employee already has a login account. Nothing was saved.";
+    public const int MaxEmailLength = 320;
+    public const int MaxRows = 30;
+    private static readonly DateOnly Earliest = new(1900, 1, 1);
+    private static readonly EmailAddressAttribute EmailRule = new();
+
+    [GeneratedRegex("^[A-Za-z0-9-]{5,30}$")] private static partial Regex IdentityPattern();
+    [GeneratedRegex(@"^[0-9+()\- ]{6,50}$")] private static partial Regex PhonePattern();
+    [GeneratedRegex("^[A-Za-z0-9 /-]{1,50}$")] private static partial Regex StatutoryPattern();
+    [GeneratedRegex("^[0-9 -]+$")] private static partial Regex AccountPattern();
+
+    private DateTimeOffset Now => DateTimeOffset.UtcNow;
+
+    public async Task<EmployeeCreationResult> CreateAsync(EmployeeCreationInput input, CancellationToken ct, EmployeeCreationOptions? options = null)
+    {
+        var plan = ValidateStatic(input, options);
+        var login = await ValidateLoginAsync(input.LoginAccount, ct);
+        var employment = input.Employment;
+        var personal = input.Personal;
+
+        // Entities are created inside the lambda: the execution strategy may retry it.
+        return await lifecycle.TransactionAsync(async () =>
+        {
+            // Login rules first: they are cheap and fail before an employee number is drawn.
+            // Both run inside the (serializable) transaction, so the email check and the
+            // insert below cannot race another save.
+            GrantableUserGroup? group = null;
+            if (login is not null)
+            {
+                group = await userGroups.RequireGrantableAsync(login.UserGroupId, ct);
+                // UX_users_email is not filtered: soft-deleted accounts keep their email, so
+                // every row counts (no DeletedAt filter). dbo.users.email uses the
+                // case-insensitive SQL_Latin1_General_CP1_CI_AS collation, so a plain equality
+                // on the lower-cased value already ignores case and can seek on UX_users_email.
+                // That keeps the serializable range lock to one key instead of a full scan
+                // (a LOWER(email) predicate locked the whole index and blocked sign-ins).
+                if (await db.Users.AnyAsync(u => u.Email == login.Email, ct))
+                    throw new EmployeeRuleException(DuplicateLoginEmailMessage);
+            }
+
+            var status = await lifecycle.ValidateReferenceAsync(employment.StatusId, "EMPLOYMENT_STATUS", ct);
+            if (status.ValueCode is not ("PROBATION" or "CONFIRMED"))
+                throw new EmployeeRuleException("Choose Probation or Confirmed for a new employee.");
+            await lifecycle.ValidateReferenceAsync(employment.EmploymentTypeId, "EMPLOYMENT_TYPE", ct);
+            var joined = employment.DateOfJoining!.Value;
+            DateOnly? probationEnd = null, confirmation = null;
+            if (status.ValueCode == "PROBATION")
+            {
+                if (!employment.ProbationEndDate.HasValue || employment.ProbationEndDate < joined)
+                    throw new EmployeeRuleException("Enter a probation end date on or after the hire date.");
+                probationEnd = employment.ProbationEndDate;
+            }
+            else
+            {
+                if (!employment.ConfirmationDate.HasValue)
+                    throw new EmployeeRuleException("Enter the confirmation date for confirmed employment.");
+                if (employment.ConfirmationDate < joined || employment.ConfirmationDate > EmployeeLifecycleService.Today)
+                    throw new EmployeeRuleException("Confirmation date must be between hire date and today.");
+                confirmation = employment.ConfirmationDate;
+            }
+
+            var position = await lifecycle.ValidateAssignmentAsync(null, new(employment.BranchId, employment.PositionId, employment.SuperiorId), true, ct);
+            foreach (var (id, type) in new[] { (personal.GenderId, "GENDER"), (personal.RaceId, "RACE"), (personal.ReligionId, "RELIGION"),
+                         (personal.NationalityId, "NATIONALITY"), (personal.MaritalStatusId, "MARITAL_STATUS") })
+                if (id.HasValue) await lifecycle.ValidateReferenceAsync(id, type, ct);
+
+            var ciphertext = options?.Identity?.Ciphertext ?? protector.Encrypt(plan.Identity)!;
+            var blindIndex = options?.Identity?.BlindIndex ?? protector.BlindIndex(plan.Identity!);
+            var duplicate = await db.EmployeePersonalProfiles.AnyAsync(p => p.NricOrPassportBlindIndex == blindIndex && p.DeletedAt == null, ct);
+            // The acknowledgement counts only for the identity it was issued for: a token
+            // raised for identity X never lets identity Y through.
+            if (duplicate && !(input.AcknowledgeDuplicate
+                    && protector.MatchesDuplicateAcknowledgement(input.DuplicateAcknowledgementToken, blindIndex, lifecycle.CompanyId)))
+                throw new DuplicateIdentityException(protector.DuplicateAcknowledgementToken(blindIndex, lifecycle.CompanyId));
+
+            var runtime = await parameters.GetRuntimeValuesAsync(ct);
+            var salaryType = await lifecycle.ReferenceAsync("SALARY_TYPE", "MONTHLY", ct);
+            var warning = await lifecycle.HeadcountWarningAsync(position.Id, null, ct);
+
+            var e = new Employee
+            {
+                CompanyId = lifecycle.CompanyId, EmployeeNo = await lifecycle.EmployeeNumberAsync(ct),
+                FullName = employment.FullName, PreferredName = employment.PreferredName,
+                BranchId = employment.BranchId, DepartmentId = position.DepartmentId, PositionId = position.Id,
+                JobGradeId = position.JobGradeId, SuperiorId = employment.SuperiorId,
+                EmploymentTypeId = employment.EmploymentTypeId, StatusId = status.Id,
+                IsActive = EmployeeLifecycleService.ActiveStatus(status.ValueCode),
+                DateOfJoining = joined, ProbationEndDate = probationEnd, ConfirmationDate = confirmation,
+                CreatedAt = Now, CreatedBy = lifecycle.Actor
+            };
+            db.Add(e);
+            await db.SaveChangesAsync(ct);
+            lifecycle.OpenAssignment(e, e.DateOfJoining, null, options?.AssignmentRemarks ?? "Initial employment assignment");
+
+            db.Add(new EmployeeSalaryHistory
+            {
+                EmployeeId = e.Id, EffectiveFrom = e.DateOfJoining, BasicSalary = employment.BasicSalary!.Value,
+                SalaryTypeId = salaryType, CurrencyCode = runtime.DefaultCurrency, CreatedAt = Now, CreatedBy = lifecycle.Actor
+            });
+
+            db.EmployeePersonalProfiles.Add(new EmployeePersonalProfile
+            {
+                EmployeeId = e.Id, EncryptedNricOrPassport = ciphertext, NricOrPassportBlindIndex = blindIndex,
+                PassportExpiryDate = personal.PassportExpiryDate, WorkPassType = personal.WorkPassType,
+                WorkPassExpiryDate = personal.WorkPassExpiryDate, DateOfBirth = personal.DateOfBirth,
+                GenderId = personal.GenderId, RaceId = personal.RaceId, ReligionId = personal.ReligionId,
+                NationalityId = personal.NationalityId, MaritalStatusId = personal.MaritalStatusId,
+                DependentsCount = plan.Dependants.Count, CreatedAt = Now, CreatedBy = lifecycle.Actor
+            });
+
+            var contact = input.Contact;
+            db.EmployeeContactDetails.Add(new EmployeeContactDetail
+            {
+                EmployeeId = e.Id, PersonalEmail = contact.PersonalEmail, MobileNumber = contact.MobileNumber,
+                HomePhone = contact.HomePhone, CurrentAddress = contact.CurrentAddress, PermanentAddress = contact.PermanentAddress,
+                CreatedAt = Now, CreatedBy = lifecycle.Actor
+            });
+
+            var statutory = input.Statutory;
+            if (statutory.TaxResidencyId.HasValue) await lifecycle.ValidateReferenceAsync(statutory.TaxResidencyId, "TAX_RESIDENCY", ct);
+            if (plan.HasStatutory)
+                db.EmployeeStatutoryProfiles.Add(new EmployeeStatutoryProfile
+                {
+                    EmployeeId = e.Id, EncryptedEpfNumber = protector.Encrypt(statutory.EpfNumber),
+                    EncryptedSocsoNumber = protector.Encrypt(statutory.SocsoNumber), EncryptedEisNumber = protector.Encrypt(statutory.EisNumber),
+                    EncryptedIncomeTaxNumber = protector.Encrypt(statutory.IncomeTaxNumber), TaxResidencyId = statutory.TaxResidencyId,
+                    CreatedAt = Now, CreatedBy = lifecycle.Actor
+                });
+
+            if (plan.BankDigits is { } digits)
+            {
+                await lifecycle.ValidateReferenceAsync(input.Bank.BankId, "BANK", ct);
+                db.EmployeeBankAccounts.Add(new EmployeeBankAccount
+                {
+                    EmployeeId = e.Id, BankNameId = input.Bank.BankId, AccountHolderName = input.Bank.AccountHolder!,
+                    EncryptedAccountNumber = protector.Encrypt(digits), AccountNumberLast4 = digits[^4..],
+                    IsPrimary = true, ValidFrom = e.DateOfJoining, CreatedAt = Now, CreatedBy = lifecycle.Actor
+                });
+            }
+
+            for (var index = 0; index < plan.Emergency.Count; index++)
+            {
+                var row = plan.Emergency[index];
+                await lifecycle.ValidateReferenceAsync(row.RelationshipId, "RELATIONSHIP", ct);
+                // The filtered unique index allows exactly one primary contact per employee.
+                db.EmployeeEmergencyContacts.Add(new EmployeeEmergencyContact
+                {
+                    EmployeeId = e.Id, ContactName = row.ContactName!, RelationshipId = row.RelationshipId,
+                    ContactNumber = row.ContactNumber, Email = row.Email, IsPrimary = index == plan.PrimaryEmergency, CreatedAt = Now
+                });
+            }
+
+            foreach (var row in plan.Dependants)
+            {
+                await lifecycle.ValidateReferenceAsync(row.RelationshipId, "RELATIONSHIP", ct);
+                db.EmployeeDependents.Add(new EmployeeDependent
+                {
+                    EmployeeId = e.Id, FullName = row.FullName!, RelationshipId = row.RelationshipId, DateOfBirth = row.DateOfBirth,
+                    EncryptedIcOrPassport = protector.Encrypt(row.IcOrPassport), CreatedAt = Now, CreatedBy = lifecycle.Actor
+                });
+            }
+
+            foreach (var row in plan.Education)
+            {
+                await lifecycle.ValidateReferenceAsync(row.EducationLevelId, "EDUCATION_LEVEL", ct);
+                db.Add(new EmployeeEducation
+                {
+                    EmployeeId = e.Id, EducationLevelId = row.EducationLevelId!.Value, Institution = row.Institution!,
+                    FieldOfStudy = row.FieldOfStudy, GradeOrCgpa = row.GradeOrCgpa, StartYear = row.StartYear, EndYear = row.EndYear,
+                    CreatedAt = Now, CreatedBy = lifecycle.Actor
+                });
+            }
+
+            foreach (var row in plan.History)
+                db.Add(new EmployeeEmploymentHistory
+                {
+                    EmployeeId = e.Id, CompanyName = row.CompanyName!, Position = row.Position!, StartDate = row.StartDate,
+                    EndDate = row.EndDate, LastSalary = row.LastSalary, ReasonForLeaving = row.ReasonForLeaving,
+                    CreatedAt = Now, CreatedBy = lifecycle.Actor
+                });
+
+            // Ids, counts and flags only. Identity, statutory and bank numbers never enter the audit trail.
+            audit.Record("Employee", AuditAction.Create, e.Id, "Employee created from Add Employee.", new
+            {
+                employeeId = e.Id, e.EmployeeNo, companyId = lifecycle.CompanyId, source = options?.Source ?? "ADD_EMPLOYEE_PAGE",
+                emergencyContacts = plan.Emergency.Count, dependants = plan.Dependants.Count, education = plan.Education.Count,
+                employmentHistory = plan.History.Count, hasStatutory = plan.HasStatutory, hasBank = plan.BankDigits != null,
+                duplicateIdentityAcknowledged = duplicate
+            });
+
+            if (login is null || group is null)
+                return new EmployeeCreationResult(e.Id, e.EmployeeNo!, e.FullName!, warning);
+
+            var account = await CreateLoginAsync(e, login, group, ct);
+            var loginWarning = joined > EmployeeLifecycleService.Today
+                ? $"The login will work before the join date ({joined.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)})."
+                : null;
+            return new EmployeeCreationResult(e.Id, e.EmployeeNo!, e.FullName!, warning, account.Id, account.Email, group.Name, loginWarning);
+        }, ct);
+    }
+
+    /// <summary>
+    /// The employee's login: lower-case email, the onboarding default password (hashed;
+    /// the plain value is never logged, stored, rendered or audited), must_change_password,
+    /// active, and one primary user_roles row valid from today. No user_company_access row
+    /// is written: the employee link alone gives the home company (CompanyContextService).
+    /// </summary>
+    private async Task<UserAccount> CreateLoginAsync(Employee employee, LoginPlan login, GrantableUserGroup group, CancellationToken ct)
+    {
+        // Re-read at write time so a secret removed meanwhile still blocks the save.
+        var password = await onboardingPassword.GetDefaultPasswordAsync(ct)
+            ?? throw new EmployeeRuleException(OnboardingPasswordProvider.NotConfiguredMessage);
+        if (await db.Users.AnyAsync(u => u.EmployeeId == employee.Id, ct)) throw new EmployeeRuleException(EmployeeAlreadyLinkedMessage);
+
+        var account = new UserAccount
+        {
+            EmployeeId = employee.Id, Email = login.Email, StatusId = await AccountStatusAsync(ct),
+            FailedLoginAttempts = 0, MustChangePassword = true, IsActive = true, PasswordChangedAt = null,
+            CreatedAt = Now, UpdatedAt = Now, CreatedBy = lifecycle.Actor
+        };
+        account.PasswordHash = passwordHasher.HashPassword(account, password);
+        db.Users.Add(account);
+        db.UserRoles.Add(new UserRole { User = account, RoleId = group.Id, IsPrimary = true, ValidFrom = EmployeeLifecycleService.Today, ValidUntil = null });
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (UniqueIndex(ex) is { } index)
+        {
+            // A concurrent save won the unique index. The transaction rolls back; nothing is saved.
+            throw new EmployeeRuleException(index == "UX_users_employee" ? EmployeeAlreadyLinkedMessage : DuplicateLoginEmailMessage);
+        }
+
+        // Ids and flags; the email is included as in the existing user-group audit entries.
+        // Never the password or its hash.
+        audit.Record("UserAccount", AuditAction.Create, account.Id, "Login account created from Add Employee.", new
+        {
+            userId = account.Id, employeeId = employee.Id, roleId = group.Id, companyId = lifecycle.CompanyId,
+            email = account.Email, mustChangePassword = true
+        });
+        // Membership is read live (not cached) by NavigationPermissionService, and this user
+        // has no cached menu yet, so the navigation cache signal does not need a bump.
+        return account;
+    }
+
+    /// <summary>
+    /// dbo.users.status_id references reference_values. Active accounts are created with
+    /// the status already used by the existing active accounts (the same rule as
+    /// RoleDemoAccountSeeder); there is no ACCOUNT_STATUS / USER_STATUS reference type and
+    /// the legacy EMPLOYMENT_STATUS / ACTIVE value was deactivated by 025. Null when no
+    /// active account has a status (the column is nullable).
+    /// </summary>
+    private Task<long?> AccountStatusAsync(CancellationToken ct) =>
+        db.Users.AsNoTracking().Where(u => u.IsActive && u.DeletedAt == null && u.StatusId != null)
+            .OrderBy(u => u.Id).Select(u => u.StatusId).FirstOrDefaultAsync(ct);
+
+    private static string? UniqueIndex(DbUpdateException ex)
+    {
+        var message = ex.InnerException?.Message ?? ex.Message;
+        foreach (var index in new[] { "UX_users_email", "UX_users_employee" })
+            if (message.Contains(index, StringComparison.OrdinalIgnoreCase)) return index;
+        return null;
+    }
+
+    private sealed record LoginPlan(string Email, long? UserGroupId);
+
+    /// <summary>
+    /// Login rules that need no database: format, length and the onboarding default
+    /// password. Null when no login is requested. Messages never contain submitted values.
+    /// </summary>
+    private async Task<LoginPlan?> ValidateLoginAsync(NewEmployeeLoginAccount? request, CancellationToken ct)
+    {
+        if (request is not { CreateLogin: true }) return null;
+        var email = Clean(request.LoginEmail);
+        if (email == null) throw new EmployeeRuleException("Enter the login email for the new account.");
+        if (email.Length > MaxEmailLength || !EmailRule.IsValid(email)) throw new EmployeeRuleException("Enter a valid login email (at most 320 characters).");
+        if (request.UserGroupId is not > 0) throw new EmployeeRuleException(UserGroupGrantService.SelectGroupMessage);
+        if (!await onboardingPassword.IsConfiguredAsync(ct)) throw new EmployeeRuleException(OnboardingPasswordProvider.NotConfiguredMessage);
+        request.LoginEmail = email.ToLowerInvariant();
+        return new LoginPlan(request.LoginEmail, request.UserGroupId);
+    }
+
+    /// <summary>
+    /// True when <paramref name="token"/> is a current duplicate-identity acknowledgement
+    /// for <paramref name="identityNumber"/> in the active company. Used to decide whether
+    /// a re-rendered form may keep the acknowledgement. Never logs or returns the value.
+    /// </summary>
+    public bool IsAcknowledgementForIdentity(string? token, string? identityNumber)
+    {
+        var identity = Clean(identityNumber)?.ToUpperInvariant();
+        if (string.IsNullOrEmpty(token) || identity == null || !IdentityPattern().IsMatch(identity)) return false;
+        return protector.MatchesDuplicateAcknowledgement(token, protector.BlindIndex(identity), lifecycle.CompanyId);
+    }
+
+    private sealed record Plan(string? Identity, bool HasStatutory, string? BankDigits,
+        List<NewEmployeeEmergencyContact> Emergency, int PrimaryEmergency, List<NewEmployeeDependant> Dependants,
+        List<NewEmployeeEducation> Education, List<NewEmployeePreviousEmployment> History);
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static bool ValidPhone(string value) => PhonePattern().IsMatch(value) && value.Count(char.IsDigit) >= 6;
+
+    /// <summary>
+    /// Trims the input (blank becomes null) and applies every rule that needs no
+    /// database. Messages never contain the submitted values.
+    /// </summary>
+    private static Plan ValidateStatic(EmployeeCreationInput input, EmployeeCreationOptions? options)
+    {
+        if (input.EmergencyContacts.Count > MaxRows || input.Dependants.Count > MaxRows
+            || input.Education.Count > MaxRows || input.EmploymentHistory.Count > MaxRows)
+            throw new EmployeeRuleException("Use at most 30 entries in each section.");
+
+        var employment = input.Employment;
+        employment.FullName = Clean(employment.FullName);
+        employment.PreferredName = Clean(employment.PreferredName);
+        if (employment.FullName == null) throw new EmployeeRuleException("Full name is required.");
+        if (!employment.DateOfJoining.HasValue || employment.DateOfJoining < Earliest) throw new EmployeeRuleException("Enter a valid hire date.");
+        if (employment.BasicSalary is not { } salary || salary <= 0 || salary > 999999999999.99m || decimal.Round(salary, 2) != salary)
+            throw new EmployeeRuleException("Enter a monthly basic salary greater than zero with at most two decimal places.");
+
+        var personal = input.Personal;
+        personal.IdentityNumber = Clean(personal.IdentityNumber)?.ToUpperInvariant();
+        personal.WorkPassType = Clean(personal.WorkPassType);
+        if (options?.Identity == null && (personal.IdentityNumber == null || !IdentityPattern().IsMatch(personal.IdentityNumber)))
+            throw new EmployeeRuleException("Enter an NRIC or passport number of 5 to 30 letters, digits or hyphens.");
+        if (!personal.DateOfBirth.HasValue || personal.DateOfBirth < Earliest || personal.DateOfBirth >= EmployeeLifecycleService.Today)
+            throw new EmployeeRuleException("Enter a date of birth in the past.");
+
+        var contact = input.Contact;
+        contact.PersonalEmail = Clean(contact.PersonalEmail);
+        contact.MobileNumber = Clean(contact.MobileNumber);
+        contact.HomePhone = Clean(contact.HomePhone);
+        contact.CurrentAddress = Clean(contact.CurrentAddress);
+        contact.PermanentAddress = contact.PermanentSameAsCurrent ? contact.CurrentAddress : Clean(contact.PermanentAddress);
+        if (contact.MobileNumber == null) throw new EmployeeRuleException("Mobile number is required.");
+        if (!ValidPhone(contact.MobileNumber)) throw new EmployeeRuleException("Enter a valid mobile number.");
+        if (contact.HomePhone != null && !ValidPhone(contact.HomePhone)) throw new EmployeeRuleException("Enter a valid home phone number.");
+        if (contact.PersonalEmail != null && !EmailRule.IsValid(contact.PersonalEmail)) throw new EmployeeRuleException("Enter a valid personal email.");
+
+        var statutory = input.Statutory;
+        statutory.EpfNumber = Clean(statutory.EpfNumber);
+        statutory.SocsoNumber = Clean(statutory.SocsoNumber);
+        statutory.EisNumber = Clean(statutory.EisNumber);
+        statutory.IncomeTaxNumber = Clean(statutory.IncomeTaxNumber);
+        foreach (var number in new[] { statutory.EpfNumber, statutory.SocsoNumber, statutory.EisNumber, statutory.IncomeTaxNumber })
+            if (number != null && !StatutoryPattern().IsMatch(number))
+                throw new EmployeeRuleException("Statutory numbers may contain only letters, digits, spaces, slashes and hyphens.");
+        var hasStatutory = statutory.EpfNumber != null || statutory.SocsoNumber != null || statutory.EisNumber != null
+            || statutory.IncomeTaxNumber != null || statutory.TaxResidencyId.HasValue;
+
+        var bank = input.Bank;
+        bank.AccountHolder = Clean(bank.AccountHolder);
+        bank.AccountNumber = Clean(bank.AccountNumber);
+        string? digits = null;
+        if (bank.BankId.HasValue || bank.AccountHolder != null || bank.AccountNumber != null)
+        {
+            if (!bank.BankId.HasValue || bank.AccountHolder == null || bank.AccountNumber == null)
+                throw new EmployeeRuleException("Bank, account holder and account number are required.");
+            digits = string.Concat(bank.AccountNumber.Where(char.IsDigit));
+            if (!AccountPattern().IsMatch(bank.AccountNumber) || digits.Length is < 4 or > 40)
+                throw new EmployeeRuleException("Enter a valid bank account number.");
+        }
+
+        var emergency = new List<NewEmployeeEmergencyContact>();
+        var primary = -1;
+        for (var index = 0; index < input.EmergencyContacts.Count; index++)
+        {
+            var row = input.EmergencyContacts[index];
+            row.ContactName = Clean(row.ContactName);
+            row.ContactNumber = Clean(row.ContactNumber);
+            row.Email = Clean(row.Email);
+            if (row.ContactName == null) continue;
+            if (row.ContactNumber == null || !ValidPhone(row.ContactNumber))
+                throw new EmployeeRuleException("Enter a valid phone number for each emergency contact.");
+            if (row.Email != null && !EmailRule.IsValid(row.Email)) throw new EmployeeRuleException("Enter a valid email for each emergency contact.");
+            if (index == input.PrimaryEmergencyContact) primary = emergency.Count;
+            emergency.Add(row);
+        }
+        // Exactly one primary: the selected row, or the first entered contact.
+        if (emergency.Count > 0 && primary < 0) primary = 0;
+
+        var dependants = new List<NewEmployeeDependant>();
+        foreach (var row in input.Dependants)
+        {
+            row.FullName = Clean(row.FullName);
+            row.IcOrPassport = Clean(row.IcOrPassport)?.ToUpperInvariant();
+            if (row.FullName == null) continue;
+            if (row.DateOfBirth > EmployeeLifecycleService.Today || row.DateOfBirth < Earliest)
+                throw new EmployeeRuleException("Enter a valid date of birth for each dependant; it cannot be in the future.");
+            if (row.IcOrPassport != null && !IdentityPattern().IsMatch(row.IcOrPassport))
+                throw new EmployeeRuleException("A dependant's IC or passport must be 5 to 30 letters, digits or hyphens.");
+            dependants.Add(row);
+        }
+
+        var education = new List<NewEmployeeEducation>();
+        foreach (var row in input.Education)
+        {
+            row.Institution = Clean(row.Institution);
+            row.FieldOfStudy = Clean(row.FieldOfStudy);
+            row.GradeOrCgpa = Clean(row.GradeOrCgpa);
+            if (row.Institution == null) continue;
+            if (!row.EducationLevelId.HasValue) throw new EmployeeRuleException("Select an education level for each education entry.");
+            if (row.StartYear is < 1900 || row.EndYear < row.StartYear || row.EndYear > EmployeeLifecycleService.Today.Year + 10)
+                throw new EmployeeRuleException("Review education years.");
+            education.Add(row);
+        }
+
+        var history = new List<NewEmployeePreviousEmployment>();
+        foreach (var row in input.EmploymentHistory)
+        {
+            row.CompanyName = Clean(row.CompanyName);
+            row.Position = Clean(row.Position);
+            row.ReasonForLeaving = Clean(row.ReasonForLeaving);
+            if (row.CompanyName == null) continue;
+            if (row.Position == null || row.EndDate < row.StartDate || row.LastSalary < 0)
+                throw new EmployeeRuleException("Review employment position, dates and salary.");
+            history.Add(row);
+        }
+
+        return new Plan(personal.IdentityNumber, hasStatutory, digits, emergency, primary, dependants, education, history);
+    }
+}
