@@ -18,7 +18,7 @@ public static partial class PasswordPolicy
 
 /// <summary>
 /// Supplies the temporary password given to new employee logins. Production reads the
-/// encrypted global System Parameter; the configuration implementation remains useful
+/// securely hashed global System Parameter; the configuration implementation remains useful
 /// for tests and as a one-time migration source for existing installations.
 /// </summary>
 public interface IOnboardingPasswordProvider
@@ -45,10 +45,21 @@ public interface IOnboardingPasswordProvider
 public sealed record OnboardingPasswordStatus(
     bool IsConfigured,
     DateTimeOffset? UpdatedAt,
-    string UpdatedByName);
+    string UpdatedByName,
+    bool RequiresReset = false);
 
-/// <summary>Administrative operations for the encrypted, global onboarding password.</summary>
-public interface IManageableOnboardingPasswordProvider : IOnboardingPasswordProvider
+/// <summary>
+/// Supplies the reusable one-way hash stored in the global database setting. The
+/// application can copy this hash to a newly-created account without ever recovering
+/// the readable password, so every app instance connected to the database behaves alike.
+/// </summary>
+public interface IOnboardingPasswordHashProvider
+{
+    Task<string?> GetPasswordHashAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>Administrative operations for the securely hashed, global onboarding password.</summary>
+public interface IManageableOnboardingPasswordProvider : IOnboardingPasswordProvider, IOnboardingPasswordHashProvider
 {
     Task<OnboardingPasswordStatus> GetStatusAsync(CancellationToken cancellationToken = default);
     Task SaveAsync(string password, long? actorUserId, CancellationToken cancellationToken = default);

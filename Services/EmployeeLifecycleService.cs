@@ -299,7 +299,10 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
         var statusCode = type.ValueCode switch { "RESIGNATION" => "RESIGNED", "TERMINATION" => "TERMINATED", _ => "ENDED" };
         if (!noticeOnly)
         {
-            if (input.LastWorkingDate > Today) throw new EmployeeRuleException("Use Record notice for a future last working date. Finalize exit on or after that date.");
+            if (input.LastWorkingDate > Today)
+                throw new EmployeeRuleException(
+                    $"The last working date is {input.LastWorkingDate:dd MMM yyyy}. Save the notice period now, then complete the exit on or after that date. "
+                    + "To complete the exit today, change the last working date to today only if that is the employee's actual last day.");
             var reports = await db.Employees.CountAsync(r => r.CompanyId == CompanyId && r.SuperiorId == e.Id && r.Id != input.SuccessorId && r.IsActive && r.DeletedAt == null, ct);
             if (reports > 0 || await db.Departments.AnyAsync(d => d.DepartmentHeadId == e.Id && d.DeletedAt == null, ct)
                 || await db.BranchSites.AnyAsync(b => b.SiteManagerId == e.Id && b.DeletedAt == null, ct))
@@ -345,8 +348,15 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
         var e = await EmployeeAsync(input.EmployeeId, input.RowVersion, ct);
         var status = await db.ReferenceValues.Where(r => r.Id == e.StatusId).Select(r => r.ValueCode).SingleOrDefaultAsync(ct);
         if (e.IsActive && status != "NOTICE") throw new EmployeeRuleException("Only employees on notice or employees who left can be reactivated.");
-        if (input.EffectiveDate > Today || input.EffectiveDate < e.DateOfJoining || (!e.IsActive && e.LastWorkingDate.HasValue && input.EffectiveDate <= e.LastWorkingDate))
-            throw new EmployeeRuleException("Reactivation must follow the previous last working date and cannot be in the future.");
+        if (input.EffectiveDate > Today)
+            throw new EmployeeRuleException($"The reactivation date cannot be after today ({Today:dd MMM yyyy}).");
+        if (input.EffectiveDate < e.DateOfJoining)
+            throw new EmployeeRuleException($"The reactivation date cannot be before the employee's hire date ({e.DateOfJoining:dd MMM yyyy}).");
+        if (!e.IsActive && e.LastWorkingDate.HasValue && input.EffectiveDate <= e.LastWorkingDate)
+        {
+            var earliestReactivationDate = e.LastWorkingDate.Value.AddDays(1);
+            throw new EmployeeRuleException($"The reactivation date must be after the previous last working date ({e.LastWorkingDate:dd MMM yyyy}). The earliest valid date is {earliestReactivationDate:dd MMM yyyy}.");
+        }
         await ValidateReferenceAsync(input.ReasonId, "EMPLOYEE_CHANGE_REASON", ct);
         var p = await ValidateAssignmentAsync(e.Id, new(input.BranchId, input.PositionId, input.SuperiorId), true, ct);
         if (await HeadcountWarningAsync(p.Id, e.Id, ct) is { } warning && !input.AcknowledgeWarning)

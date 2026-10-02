@@ -51,14 +51,22 @@ await using(var tx=await db.Database.BeginTransactionAsync(System.Data.Isolation
     try
     {
         var secureDefault = new DatabaseOnboardingPasswordProvider(db, testDataProtection,
-            new ConfigurationBuilder().Build(), new HrmsAuditWriter(db, http));
+            new ConfigurationBuilder().Build(), hasher, new HrmsAuditWriter(db, http));
         await secureDefault.SaveAsync(testDefaultPassword, actor, ct);
         var secureRow = await db.SystemSettings.AsNoTracking().SingleAsync(s =>
             s.CompanyId == null && s.SettingKey == DatabaseOnboardingPasswordProvider.SettingKey && s.DeletedAt == null, ct);
         Assert(secureRow.IsSensitive && !secureRow.ValueJson.Contains(testDefaultPassword, StringComparison.Ordinal)
+            && secureRow.ValueJson.Contains("passwordHash", StringComparison.OrdinalIgnoreCase)
             && await secureDefault.IsConfiguredAsync(ct)
             && await secureDefault.IsDefaultAsync(testDefaultPassword, ct),
-            "global default new-user password is encrypted, masked and readable only through its provider");
+            "global default new-user password is hashed, masked and verifiable through its provider");
+        var secondDeviceKeys = Directory.CreateDirectory(Path.Combine(testKeys, "second-device-keys"));
+        var secondDevice = new DatabaseOnboardingPasswordProvider(db,
+            DataProtectionProvider.Create(secondDeviceKeys), new ConfigurationBuilder().Build(), hasher,
+            new HrmsAuditWriter(db, http));
+        Assert(await secondDevice.IsConfiguredAsync(ct)
+            && await secondDevice.IsDefaultAsync(testDefaultPassword, ct),
+            "global default new-user password works with a different laptop key ring");
         db.ChangeTracker.Clear();
 
         var position=await db.Positions.Include(p=>p.Department).FirstAsync(p=>p.CompanyId==companyId&&p.IsActive&&p.DeletedAt==null&&p.Department.IsActive);

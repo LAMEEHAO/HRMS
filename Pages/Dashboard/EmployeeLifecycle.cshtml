@@ -6,6 +6,7 @@
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = Model.SourceModule ?? (Model.Action switch { "history" => "team-assignment-history", "exit" or "reactivate" => "employee-exit", _ => "employment-management" });
     var role = Model.Definition.Slug;
+    var today = DateOnly.FromDateTime(DateTime.Today);
 }
 <div class="company-page setup-page employee-directory-page lifecycle-page">
     <nav class="breadcrumb"><a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role">Employee directory</a><span>›</span><strong>@Model.Title</strong></nav>
@@ -20,11 +21,17 @@
     }
     @if(Model.Employee is {} employee)
     {
+        DateOnly? earliestReactivationDate = !employee.IsActive
+            ? employee.LastWorkingDate?.AddDays(1)
+            : null;
+        var canReactivateOnSelectedDate = Model.Action != "reactivate"
+            || ((!earliestReactivationDate.HasValue || Model.Input.EffectiveDate >= earliestReactivationDate.Value)
+                && Model.Input.EffectiveDate <= today);
         <section class="content-card" style="margin-top:var(--space-6,24px)">
             <header class="company-card-header"><div><span>@employee.EmployeeNo</span><h2>@employee.FullName</h2></div><span class="company-status @(employee.IsActive ? "active" : "inactive")">@employee.EmploymentStatus?.ValueName</span></header>
             @if(Model.Action != "history" && Model.CanEdit && (Model.Action != "exit" || employee.IsActive))
             {
-                <form method="post" class="company-form" data-smooth-submit>
+                <form method="post" class="company-form" data-smooth-submit data-employee-lifecycle-form data-workflow="@Model.Action" data-today="@today.ToString("yyyy-MM-dd")" data-earliest-reactivation="@(earliestReactivationDate?.ToString("yyyy-MM-dd"))">
                     <div asp-validation-summary="All" class="company-validation-summary"></div>
                     <input asp-for="Input.EmployeeId" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/>
                     <input asp-for="SourceModule" type="hidden"/>
@@ -38,11 +45,18 @@
                             <label><span>Branch / Site</span><select asp-for="Input.BranchId">@foreach(var b in Model.Branches){<option value="@b.Id">@b.SiteName</option>}</select></label>
                             <label><span>Position → Department / Grade</span><select asp-for="Input.PositionId">@foreach(var p in Model.Positions){<option value="@p.Id">@p.PositionTitle · @p.Department.DepartmentName · @p.JobGrade.GradeCode</option>}</select><small>Department and grade are set from this position.</small></label>
                             <label><span>Supervisor</span><select asp-for="Input.SuperiorId"><option value="">Company leader (one per company)</option>@foreach(var e in Model.Employees.Where(e => e.IsActive && e.Id != employee.Id)){<option value="@e.Id">@e.FullName (@e.EmployeeNo)</option>}</select></label>
-                            <label><span>Effective date</span><input asp-for="Input.EffectiveDate" type="date" max="@DateTime.Today.ToString("yyyy-MM-dd")"/></label>
+                            @if (Model.Action == "reactivate")
+                            {
+                                <label><span>Effective date</span><input asp-for="Input.EffectiveDate" type="date" min="@(earliestReactivationDate?.ToString("yyyy-MM-dd"))" max="@today.ToString("yyyy-MM-dd")" data-reactivation-effective-date/><small>Must be after the previous last working date and cannot be later than today.</small></label>
+                            }
+                            else
+                            {
+                                <label><span>Effective date</span><input asp-for="Input.EffectiveDate" type="date" max="@today.ToString("yyyy-MM-dd")"/></label>
+                            }
                         }
                         else
                         {
-                            <label><span>Notice date</span><input asp-for="Input.NoticeDate" type="date"/></label><label><span>Last working date</span><input asp-for="Input.LastWorkingDate" type="date"/></label>
+                            <label><span>Notice date</span><input asp-for="Input.NoticeDate" type="date" max="@today.ToString("yyyy-MM-dd")"/><small>The date notice was received; it cannot be later than today.</small></label><label><span>Last working date</span><input asp-for="Input.LastWorkingDate" type="date" data-last-working-date/><small>A future date saves a notice period. The exit can be completed on or after this date.</small></label>
                             <label><span>Exit type</span><select asp-for="Input.ExitTypeId"><option value="">Select exit type</option>@foreach(var r in Model.ExitTypes){<option value="@r.Id">@r.ValueName</option>}</select></label>
                             @if(employee.SuperiorId == null){<label><span>Company leader successor</span><select asp-for="Input.SuccessorId"><option value="">Select successor</option>@foreach(var e in Model.Employees.Where(e => e.IsActive && e.Id != employee.Id)){<option value="@e.Id">@e.FullName (@e.EmployeeNo)</option>}</select></label>}
                         }
@@ -50,8 +64,32 @@
                         <label class="span-two"><span>Remarks</span><textarea asp-for="Input.Remarks" rows="3" maxlength="1000"></textarea></label>
                     </div>
                     @if(Model.Action != "exit"){<label class="company-status-toggle"><input asp-for="Input.AcknowledgeWarning"/><span><i></i></span><p>I have reviewed reporting responsibilities and any headcount warning.</p></label>}
+                    @if (Model.Action == "reactivate" && earliestReactivationDate.HasValue)
+                    {
+                        <div class="exit-finalize-guidance" data-reactivation-guidance role="status">
+                            <strong>@(earliestReactivationDate.Value > today ? "Reactivation is not available yet" : "Choose a valid reactivation date")</strong>
+                            <span data-reactivation-guidance-text>The previous last working date was @employee.LastWorkingDate?.ToString("dd MMM yyyy"). The earliest valid reactivation date is @earliestReactivationDate.Value.ToString("dd MMM yyyy").</span>
+                        </div>
+                    }
+                    @if (Model.Action == "exit")
+                    {
+                        var canCompleteExit = Model.Input.LastWorkingDate.HasValue && Model.Input.LastWorkingDate.Value <= today;
+                        <div class="exit-finalize-guidance" data-finalize-guidance hidden="@canCompleteExit" role="status">
+                            <strong>Complete Employee Exit is not available yet</strong>
+                            <span data-finalize-guidance-text>Select a last working date on or before today, or save a future departure as a notice period.</span>
+                        </div>
+                    }
                     <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role">Cancel</a>
-                        @if(Model.Action == "exit"){<button class="dashboard-button company-cancel-button" name="operation" value="notice">Record notice</button><button class="dashboard-button company-primary-button" name="operation" value="exit">Finalize exit</button>}
+                        @if(Model.Action == "exit")
+                        {
+                            var canCompleteExit = Model.Input.LastWorkingDate.HasValue && Model.Input.LastWorkingDate.Value <= today;
+                            <button class="dashboard-button company-cancel-button" name="operation" value="notice">@(employee.EmploymentStatus?.ValueCode == "NOTICE" ? "Update notice" : "Save notice period")</button>
+                            <button class="dashboard-button company-primary-button" name="operation" value="exit" data-finalize-exit disabled="@(!canCompleteExit)">Complete employee exit</button>
+                        }
+                        else if(Model.Action == "reactivate")
+                        {
+                            <button class="dashboard-button company-primary-button" type="submit" data-reactivate-employee disabled="@(!canReactivateOnSelectedDate)">@Model.PrimaryActionLabel</button>
+                        }
                         else{<button class="dashboard-button company-primary-button" type="submit">@Model.PrimaryActionLabel</button>}
                     </footer>
                 </form>
@@ -79,3 +117,7 @@
         </section>
     }
 </div>
+
+@section Scripts {
+    <script src="~/js/employee-lifecycle.js" asp-append-version="true"></script>
+}

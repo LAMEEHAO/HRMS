@@ -1,0 +1,17 @@
+(() => {
+    document.querySelectorAll("[data-parameter-password-toggle]").forEach((button) => {
+        button.addEventListener("click", () => {
+            const field = button.closest("[data-parameter-password-field]");
+            const input = field?.querySelector("input");
+            if (!input) return;
+
+            const show = input.type === "password";
+            input.type = show ? "text" : "password";
+            button.setAttribute("aria-pressed", show.toString());
+            button.setAttribute("aria-label", show ? "Hide password" : "Show password");
+            button.querySelector(".icon-eye")?.toggleAttribute("hidden", !show);
+            button.querySelector(".icon-eye-off")?.toggleAttribute("hidden", show);
+            input.focus({ preventScroll: true });
+        });
+    });
+})();

@@ -11795,6 +11795,61 @@ body.holiday-modal-open {
   font-weight: 700;
   color: #0f172a;
 }
+.parameter-facts > div {
+    min-width: 0;
+    padding: 12px 14px;
+    background: #f8f9fc;
+    border: 1px solid #edf0f5;
+    border-radius: 11px;
+}
+.parameter-value, .parameter-audit { min-width: 0; }
+.parameter-value small, .parameter-audit small, .parameter-readonly-grid small,
+.parameter-detail-value small { display: block; margin-bottom: 5px; color: #788399; font-size: 9px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }
+.parameter-value strong, .parameter-audit strong { display: block; color: var(--dash-ink); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.parameter-value span, .parameter-audit span { display: block; margin-top: 3px; color: var(--dash-muted); font-size: 10px; overflow-wrap: anywhere; }
+.parameter-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 15px 20px 18px;
+    background: #fcfcfe;
+    border-top: 1px solid var(--setup-divider);
+}
+.parameter-actions .ms-mini-button { min-width: 100px; justify-content: center; }
+
+.parameter-readonly-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px; }
+.parameter-readonly-grid > div { padding: 13px 14px; background: #f7f8fc; border: 1px solid var(--setup-divider); border-radius: 12px; }
+.parameter-readonly-grid strong { color: var(--dash-ink); font-size: 12px; }
+.parameter-value-field { display: grid; gap: 7px; }
+.parameter-value-field > span:first-child, .parameter-value-field > label { color: var(--dash-ink); font-size: 12px; font-weight: 800; }
+.parameter-value-field b { color: #e6514a; }
+.parameter-value-field input, .parameter-value-field select {
+    width: 100%; min-height: 48px; padding: 0 14px; color: var(--dash-ink); font: inherit; font-size: 13px;
+    background: #fff; border: 1px solid var(--setup-divider); border-radius: 12px;
+}
+.parameter-value-field > small { color: var(--dash-muted); font-size: 10px; line-height: 1.5; }
+.parameter-password-field { position: relative; }
+.parameter-password-field input { padding-right: 54px; }
+.parameter-password-toggle {
+    position: absolute; top: 50%; right: 6px; width: 38px; height: 38px; padding: 0;
+    display: grid; place-items: center; transform: translateY(-50%); color: var(--dash-muted);
+    cursor: pointer; background: transparent; border: 0; border-radius: 9px;
+}
+.parameter-password-toggle:hover { color: var(--dash-ink); background: var(--dash-blue-soft); }
+.parameter-password-toggle:focus-visible { outline: 3px solid rgba(var(--dash-accent-rgb), .18); }
+.parameter-password-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.parameter-password-toggle svg[hidden] { display: none; }
+.parameter-detail-body { padding: 21px 22px 24px; }
+.parameter-detail-value { padding: 18px; background: var(--dash-blue-soft); border: 1px solid var(--dash-accent-border); border-radius: 14px; }
+.parameter-detail-value strong { display: block; color: var(--dash-ink); font-size: 20px; overflow-wrap: anywhere; }
+.parameter-detail-body dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 17px 0 0; }
+.parameter-detail-body dl > div { padding: 12px 0; border-bottom: 1px solid var(--setup-divider); }
+.parameter-detail-body dt { color: #7a8497; font-size: 9px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }
+.parameter-detail-body dd { margin: 5px 0 0; color: var(--dash-ink); font-size: 12px; font-weight: 700; overflow-wrap: anywhere; }
+.parameter-detail-body > p { margin: 17px 0 0; color: var(--dash-muted); font-size: 11px; line-height: 1.6; }
+.parameter-detail-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--setup-divider); }
+.parameter-detail-actions form { margin: 0; }
 
 .company-subtitle {
   margin-top: 4px;
@@ -12435,6 +12490,77 @@ body.modal-open {
   margin-right: 4px;
 }
 
+/* Hiring forms reuse the setup typography, controls and company theme. */
+.workflow-empty { padding:28px; margin-top:24px; }
+.workflow-empty h2 { margin:0 0 10px; font-size:21px; }
+.workflow-empty p { color:var(--dash-muted); font-size:13px; line-height:1.7; max-width:72ch; }
+.workflow-empty .dashboard-button { margin-top:12px; }
+.lifecycle-page .lifecycle-selector { overflow:hidden; }
+.lifecycle-page .company-filter-bar { grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+.lifecycle-page .company-filter-button { white-space:nowrap; padding-inline:22px; }
+.lifecycle-page .company-form footer { flex-wrap:wrap; }
+.lifecycle-page .company-table small { display:block; margin-top:5px; color:var(--dash-muted); }
+.employee-directory-page .employee-filter-bar .employee-confirmation-filter { display:flex; align-items:center; gap:9px; min-height:46px; font-size:13px; cursor:pointer; }
+.employee-directory-page .employee-filter-bar .employee-confirmation-filter input { width:18px; height:18px; min-height:18px; margin:0; padding:0; accent-color:var(--dash-blue); flex:0 0 18px; }
+.employee-directory-page .employee-filter-bar .company-filter-actions { grid-column:1 / -1; justify-self:end; }
+.recruitment-page > .content-card { overflow:hidden; margin-bottom:24px; }
+.recruitment-page .company-filter-bar { grid-template-columns:minmax(0,1fr) auto auto; align-items:center; }
+.recruitment-page .company-search-field input { padding-left:14px; }
+.recruitment-page .company-heading-actions { display:flex; flex-wrap:wrap; gap:12px; }
+.recruitment-page .company-form > h3 { padding-top:22px; margin-top:24px; border-top:1px solid var(--dash-border); font-size:17px; }
+.recruitment-page .company-form > h3:first-of-type { padding-top:0; margin-top:0; border-top:0; }
+@media(max-width:720px) {
+    .lifecycle-page .company-filter-bar,.recruitment-page .company-filter-bar { grid-template-columns:1fr; }
+    .lifecycle-page .company-filter-bar > *, .recruitment-page .company-filter-bar > * { min-width:0; grid-column:1; }
+    .lifecycle-page .company-form footer .dashboard-button { flex:1 1 auto; text-align:center; }
+    .workflow-empty { padding:20px; }
+}
+.recruitment-tabs, .recruitment-actions { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+.recruitment-tabs, .recruitment-editor { margin-bottom:24px; }
+.recruitment-fields { min-width:0; padding:0; margin:0; border:0; }
+.recruitment-fields h3 { margin:24px 0 12px; }
+.recruitment-fields p { color:var(--text-muted, #687386); line-height:1.65; }
+.recruitment-background { padding:20px; margin:16px 0; border:1px solid var(--border-color,#e5e8f1); border-radius:18px; }
+.recruitment-check { display:flex!important; flex-direction:row!important; align-items:center; gap:12px; }
+.recruitment-check input { width:20px!important; min-height:20px!important; height:20px!important; flex:0 0 20px; }
+.recruitment-pagination { padding:20px; justify-content:flex-end; }
+.recruitment-page .company-table td { vertical-align:middle; }
+.recruitment-page .company-table small { display:block; margin-top:6px; }
+.recruitment-page .company-form footer { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:12px; padding-top:24px; }
+.recruitment-page .company-form-grid > * { min-width:0; }
+.recruitment-page input[type=number] { min-width:0; }
+.employee-history-panel { padding:20px; }
+.employee-history-panel article { margin-top:16px; padding:16px; border:1px solid #e5e8f1; border-radius:14px; }
+.employee-history-panel p { margin:8px 0; color:var(--dash-muted); overflow-wrap:anywhere; }
+@media(max-width:720px) { .recruitment-tabs .dashboard-button { flex:1 1 40%; } .recruitment-background { padding:12px; } }
+
+/* Employee lifecycle: scheduled exits */
+.exit-finalize-guidance { display: grid; gap: 4px; margin: 0 20px 4px; padding: 13px 15px; color: #76532a; background: #fff8e9; border: 1px solid #efd7ad; border-radius: 12px; }
+.exit-finalize-guidance[hidden] { display: none; }
+.exit-finalize-guidance strong { color: var(--dash-ink); font-size: 11px; }
+.exit-finalize-guidance span { font-size: 10px; line-height: 1.5; }
+.lifecycle-page .dashboard-button:disabled { cursor: not-allowed; opacity: .5; transform: none; box-shadow: none; }
+
+/* Add Employee */
+.add-employee-jump { position: sticky; top: 88px; z-index: 15; display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; padding: 10px 12px; background: var(--dash-surface); border: 1px solid var(--dash-border); border-radius: 14px; box-shadow: 0 8px 22px rgba(24, 34, 69, .06); }
+.add-employee-jump a { padding: 7px 12px; color: var(--dash-ink); font-size: 10px; font-weight: 720; white-space: nowrap; background: var(--dash-canvas); border: 1px solid var(--dash-border); border-radius: 999px; }
+.add-employee-jump a:hover, .add-employee-jump a:focus-visible, .add-employee-jump a.is-active { color: var(--dash-blue); background: var(--dash-blue-soft); border-color: var(--dash-accent-border); }
+.add-employee-form { padding: 0; }
+.add-employee-form [hidden] { display: none !important; }
+.add-employee-card { margin-bottom: 24px; scroll-margin-top: 96px; }
+.add-employee-card > .company-form-grid, .add-employee-card > .add-employee-repeat { padding: 0 20px 20px; }
+.add-employee-form .company-form-grid > * { min-width: 0; }
+.add-employee-form .company-form-grid small { color: var(--dash-muted); font-size: 8px; }
+.add-employee-form .add-employee-derived { color: var(--dash-muted); background: var(--dash-canvas); }
+.add-employee-note { margin: 0; padding: 0 20px 14px; color: var(--dash-muted); font-size: 10px; }
+.add-employee-subheading { margin: 4px 20px 0; font-size: 13px; }
+.add-employee-row { margin: 14px 0; padding: 18px; border: 1px solid var(--dash-border); border-radius: 16px; }
+.add-employee-row > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.add-employee-row > header h3, .add-employee-row > header h4 { margin: 0; font-size: 12px; }
+.add-employee-row .company-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.add-employee-footer { position: sticky; bottom: 0; z-index: 5; display: flex; justify-content: flex-end; gap: 12px; padding: 14px 20px; background: var(--dash-surface); border-top: 1px solid var(--dash-border); }
+@media (max-width: 1080px) {
+    .add-employee-row .company-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .leave-btn.btn-edit:hover {
   background-color: #e2e8f0;
   color: #0f172a;
