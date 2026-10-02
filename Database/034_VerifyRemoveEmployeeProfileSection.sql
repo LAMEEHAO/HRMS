@@ -13,7 +13,7 @@ INSERT INTO @retired (module_code, module_type) VALUES
     ('DEPENDANTS',             'PAGE'),
     ('DOCUMENTS',              'PAGE');
 
-/* 033 only deactivates. The rows (and their permission history) must still exist. */
+/* 033 deactivates first; 045 later soft-deletes the same obsolete rows. */
 IF EXISTS
 (
     SELECT 1 FROM @retired retired
@@ -22,10 +22,9 @@ IF EXISTS
         SELECT 1 FROM dbo.modules module_row
         WHERE module_row.module_code = retired.module_code
           AND module_row.module_type = retired.module_type
-          AND module_row.deleted_at IS NULL
     )
 )
-    THROW 55301, 'An Employee Profile module row is missing or soft-deleted; 033 must deactivate, never delete.', 1;
+    THROW 55301, 'An expected historical Employee Profile module row is missing.', 1;
 
 IF EXISTS
 (
@@ -49,13 +48,13 @@ IF NOT EXISTS
 (
     SELECT 1 FROM dbo.modules page_row
     JOIN dbo.modules parent ON parent.id = page_row.parent_module_id
-    WHERE page_row.module_code = 'EMPLOYEE_LIST' AND page_row.route_slug = 'employee-list'
+WHERE page_row.module_code = 'EMPLOYEE_LIST' AND page_row.route_slug = 'employee-list'
       AND page_row.is_active = 1 AND page_row.deleted_at IS NULL
       AND parent.is_active = 1 AND parent.deleted_at IS NULL
 )
     THROW 55304, 'Employee List (EMPLOYEE_LIST) and its active parent must remain reachable; it replaces Employee Profile.', 1;
 
-/* Reports only. Permission rows are kept on purpose; they no longer show in the sidebar. */
+/* Reports only. After 045, permission rows are removed and modules are soft-deleted. */
 SELECT module_row.id, module_row.module_code, module_row.module_type, module_row.route_slug,
        module_row.is_active,
        (SELECT COUNT(*) FROM dbo.role_module_permissions permission WHERE permission.module_id = module_row.id) AS kept_permission_rows

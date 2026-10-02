@@ -241,9 +241,18 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
     /// </summary>
     private async Task<UserAccount> CreateLoginAsync(Employee employee, LoginPlan login, GrantableUserGroup group, CancellationToken ct)
     {
-        // Re-read at write time so a secret removed meanwhile still blocks the save.
-        var password = await onboardingPassword.GetDefaultPasswordAsync(ct)
-            ?? throw new EmployeeRuleException(OnboardingPasswordProvider.NotConfiguredMessage);
+        // Re-read at write time so a setting removed meanwhile still blocks the save.
+        // The database provider supplies a portable one-way hash; configuration-based
+        // providers used by tests retain the legacy readable-value fallback.
+        var sharedPasswordHash = onboardingPassword is IOnboardingPasswordHashProvider hashProvider
+            ? await hashProvider.GetPasswordHashAsync(ct)
+            : null;
+        string? legacyPassword = null;
+        if (string.IsNullOrWhiteSpace(sharedPasswordHash))
+        {
+            legacyPassword = await onboardingPassword.GetDefaultPasswordAsync(ct)
+                ?? throw new EmployeeRuleException(OnboardingPasswordProvider.NotConfiguredMessage);
+        }
         if (await db.Users.AnyAsync(u => u.EmployeeId == employee.Id, ct)) throw new EmployeeRuleException(EmployeeAlreadyLinkedMessage);
 
         var account = new UserAccount
@@ -252,7 +261,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             FailedLoginAttempts = 0, MustChangePassword = true, IsActive = true, PasswordChangedAt = null,
             CreatedAt = Now, UpdatedAt = Now, CreatedBy = lifecycle.Actor
         };
-        account.PasswordHash = passwordHasher.HashPassword(account, password);
+        account.PasswordHash = sharedPasswordHash ?? passwordHasher.HashPassword(account, legacyPassword!);
         db.Users.Add(account);
         db.UserRoles.Add(new UserRole { User = account, RoleId = group.Id, IsPrimary = true, ValidFrom = EmployeeLifecycleService.Today, ValidUntil = null });
         try

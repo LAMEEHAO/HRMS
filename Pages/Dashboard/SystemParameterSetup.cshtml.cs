@@ -126,7 +126,7 @@ public sealed class SystemParameterSetupModel(
             await LoadAsync(cancellationToken);
             return Page();
         }
-        SuccessMessage = "Default new-user password was updated. New employee accounts will use it at first sign-in.";
+        SuccessMessage = "Default new-user password was updated for every HRMS instance using this database. New employee accounts will use it at first sign-in.";
         return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = "global" });
     }
 
@@ -326,7 +326,7 @@ public sealed class SystemParameterSetupModel(
         if (DefaultPasswordStatus is not null)
         {
             TotalCount++;
-            ActiveCount++;
+            if (DefaultPasswordStatus.IsConfigured) ActiveCount++;
             if (CanManageDefaultPassword) EditableCount++;
             var matchesSearch = string.IsNullOrWhiteSpace(Search)
                 || "DEFAULT_NEW_USER_PASSWORD".Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase)
@@ -335,7 +335,9 @@ public sealed class SystemParameterSetupModel(
                     .Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase);
             var matchesCategory = string.IsNullOrWhiteSpace(Category)
                 || Category.Equals("Security", StringComparison.OrdinalIgnoreCase);
-            var matchesStatus = Status is not "inactive";
+            var matchesStatus = string.IsNullOrWhiteSpace(Status)
+                || Status == "active" && DefaultPasswordStatus.IsConfigured
+                || Status == "inactive" && !DefaultPasswordStatus.IsConfigured;
             DefaultPasswordVisible = matchesSearch && matchesCategory && matchesStatus;
         }
 

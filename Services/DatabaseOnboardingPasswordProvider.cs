@@ -4,6 +4,7 @@ using System.Text.Json;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
@@ -11,12 +12,13 @@ namespace HrmsLogin.Services;
 /// <summary>
 /// Stores the global new-user temporary password in the existing system_settings table.
 /// The browser, audits and database never receive the readable value: only an ASP.NET
-/// Data Protection ciphertext is persisted. Company overrides are deliberately unsupported.
+/// Identity password hash is persisted. Company overrides are deliberately unsupported.
 /// </summary>
 public sealed class DatabaseOnboardingPasswordProvider(
     HrmsDbContext db,
     IDataProtectionProvider dataProtection,
     IConfiguration configuration,
+    IPasswordHasher<UserAccount> passwordHasher,
     IHrmsAuditWriter audit) : IManageableOnboardingPasswordProvider
 {
     public const string SettingKey = "security.default_new_user_password";
@@ -34,13 +36,24 @@ public sealed class DatabaseOnboardingPasswordProvider(
         && string.Equals(password, Legacy, StringComparison.Ordinal);
 
     public async Task<bool> IsConfiguredAsync(CancellationToken cancellationToken = default) =>
-        await GetDefaultPasswordAsync(cancellationToken) is not null;
+        await GetPasswordHashAsync(cancellationToken) is not null;
+
+    public async Task<string?> GetPasswordHashAsync(CancellationToken cancellationToken = default)
+    {
+        var setting = await EnsureSettingAsync(cancellationToken);
+        if (!setting.IsActive) return null;
+        var hash = Read(setting.ValueJson).PasswordHash;
+        return string.IsNullOrWhiteSpace(hash) ? null : hash;
+    }
 
     public async Task<string?> GetDefaultPasswordAsync(CancellationToken cancellationToken = default)
     {
         var setting = await EnsureSettingAsync(cancellationToken);
         if (!setting.IsActive) return null;
         var payload = Read(setting.ValueJson);
+        // New settings are deliberately one-way and can never return a readable value.
+        // This path exists only long enough to migrate a legacy laptop-local ciphertext.
+        if (!string.IsNullOrWhiteSpace(payload.PasswordHash)) return null;
         if (string.IsNullOrWhiteSpace(payload.EncryptedValue)) return null;
         try
         {
@@ -65,6 +78,15 @@ public sealed class DatabaseOnboardingPasswordProvider(
     public async Task<bool> IsDefaultAsync(string? password, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrEmpty(password)) return false;
+        var setting = await EnsureSettingAsync(cancellationToken);
+        if (!setting.IsActive) return false;
+        var payload = Read(setting.ValueJson);
+        if (!string.IsNullOrWhiteSpace(payload.PasswordHash))
+        {
+            return passwordHasher.VerifyHashedPassword(new UserAccount(), payload.PasswordHash, password)
+                is not PasswordVerificationResult.Failed;
+        }
+
         var configured = await GetDefaultPasswordAsync(cancellationToken);
         return configured is not null && string.Equals(configured, password, StringComparison.Ordinal);
     }
@@ -77,24 +99,18 @@ public sealed class DatabaseOnboardingPasswordProvider(
             ? await db.Users.AsNoTracking().Where(value => value.Id == actorId.Value)
                 .Select(value => value.Email).FirstOrDefaultAsync(cancellationToken) ?? $"User #{actorId}"
             : "System";
-        return new(await GetDefaultPasswordAsync(cancellationToken) is not null,
-            setting.UpdatedAt ?? setting.CreatedAt, actor);
+        var payload = Read(setting.ValueJson);
+        var configured = setting.IsActive && !string.IsNullOrWhiteSpace(payload.PasswordHash);
+        var requiresReset = !configured && !string.IsNullOrWhiteSpace(payload.EncryptedValue);
+        return new(configured, setting.UpdatedAt ?? setting.CreatedAt, actor, requiresReset);
     }
 
     public async Task SaveAsync(string password, long? actorUserId, CancellationToken cancellationToken = default)
     {
         if (!PasswordPolicy.IsStrong(password)) throw new ArgumentException(PasswordPolicy.Message, nameof(password));
         var setting = await EnsureSettingAsync(cancellationToken);
-        var plainBytes = Encoding.UTF8.GetBytes(password);
-        try
-        {
-            var protectedBytes = _protector.Protect(plainBytes);
-            setting.ValueJson = Serialize(Convert.ToBase64String(protectedBytes));
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(plainBytes);
-        }
+        var hash = passwordHasher.HashPassword(new UserAccount(), password);
+        setting.ValueJson = Serialize(hash, null);
         setting.IsSensitive = true;
         setting.IsActive = true;
         setting.IsOverride = false;
@@ -118,7 +134,7 @@ public sealed class DatabaseOnboardingPasswordProvider(
             {
                 CompanyId = null,
                 SettingKey = SettingKey,
-                ValueJson = Serialize(null),
+                ValueJson = Serialize(null, null),
                 Description = "Temporary password used only when a new employee login account is created.",
                 IsSensitive = true,
                 IsActive = true,
@@ -129,22 +145,43 @@ public sealed class DatabaseOnboardingPasswordProvider(
             await db.SaveChangesAsync(cancellationToken);
         }
 
-        // Seamlessly migrate an existing user-secret/environment value once. The readable
-        // value remains outside audit data and is never placed in ValueJson.
+        // Migrate a legacy laptop-specific Data Protection ciphertext when this is the
+        // laptop that owns its key ring. Other laptops detect it as RequiresReset and can
+        // replace it once. The new one-way hash is portable across every app instance.
         var payload = Read(setting.ValueJson);
-        if (string.IsNullOrWhiteSpace(payload.EncryptedValue) && PasswordPolicy.IsStrong(Legacy))
+        if (string.IsNullOrWhiteSpace(payload.PasswordHash))
         {
-            var bytes = Encoding.UTF8.GetBytes(Legacy!);
-            try { setting.ValueJson = Serialize(Convert.ToBase64String(_protector.Protect(bytes))); }
-            finally { CryptographicOperations.ZeroMemory(bytes); }
-            setting.UpdatedAt = DateTimeOffset.UtcNow;
-            await db.SaveChangesAsync(cancellationToken);
+            var legacyPassword = TryUnprotect(payload.EncryptedValue);
+            if (!PasswordPolicy.IsStrong(legacyPassword) && PasswordPolicy.IsStrong(Legacy))
+                legacyPassword = Legacy;
+
+            if (PasswordPolicy.IsStrong(legacyPassword))
+            {
+                setting.ValueJson = Serialize(passwordHasher.HashPassword(new UserAccount(), legacyPassword!), null);
+                setting.UpdatedAt = DateTimeOffset.UtcNow;
+                await db.SaveChangesAsync(cancellationToken);
+            }
         }
         return setting;
     }
 
-    private static string Serialize(string? encryptedValue) => JsonSerializer.Serialize(new PasswordMetadata(
-        DisplayName, "Security", "Password", true, encryptedValue), JsonOptions);
+    private string? TryUnprotect(string? encryptedValue)
+    {
+        if (string.IsNullOrWhiteSpace(encryptedValue)) return null;
+        try
+        {
+            var plainBytes = _protector.Unprotect(Convert.FromBase64String(encryptedValue));
+            try { return Encoding.UTF8.GetString(plainBytes); }
+            finally { CryptographicOperations.ZeroMemory(plainBytes); }
+        }
+        catch (Exception exception) when (exception is CryptographicException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    private static string Serialize(string? passwordHash, string? encryptedValue) => JsonSerializer.Serialize(new PasswordMetadata(
+        DisplayName, "Security", "Password", true, passwordHash, encryptedValue), JsonOptions);
 
     private static PasswordMetadata Read(string json)
     {
@@ -157,5 +194,6 @@ public sealed class DatabaseOnboardingPasswordProvider(
         string? Category = null,
         string? DataType = null,
         bool? Editable = null,
+        string? PasswordHash = null,
         string? EncryptedValue = null);
 }

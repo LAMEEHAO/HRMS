@@ -54,6 +54,14 @@ public sealed class AccessRightSetupService(
         CancellationToken cancellationToken = default)
     {
         var companyId = companyContext.CompanyId;
+        var moduleCatalog = await db.Modules.AsNoTracking()
+            .Where(module => module.DeletedAt == null)
+            .Select(module => new { module.Id, module.ModuleCode })
+            .ToListAsync(cancellationToken);
+        var configurableModuleIds = moduleCatalog
+            .Where(module => ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode))
+            .Select(module => module.Id)
+            .ToArray();
         var companyUserIds = db.Users
             .Where(user => user.DeletedAt == null
                 && user.EmployeeId.HasValue
@@ -75,7 +83,8 @@ public sealed class AccessRightSetupService(
                 IsActive = r.IsActive,
                 AssignedUserCount = db.UserRoles.Count(ur => ur.RoleId == r.Id
                     && companyUserIds.Contains(ur.UserId)),
-                ModuleCount = db.RoleModulePermissions.Count(p => (p.CompanyId == null || p.CompanyId == companyId)
+                ModuleCount = db.RoleModulePermissions.Count(p => configurableModuleIds.Contains(p.ModuleId)
+                    && (p.CompanyId == null || p.CompanyId == companyId)
                     && p.RoleId == r.Id && p.CanView),
                 CreatedAt = r.CreatedAt,
                 UpdatedAt = r.UpdatedAt,
@@ -100,6 +109,7 @@ public sealed class AccessRightSetupService(
                 m.SupportsApprove, m.SupportsExport, m.IsSensitive
             })
             .ToListAsync(cancellationToken);
+        modules.RemoveAll(module => !ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode));
 
         var systemIds = modules.Where(module => module.WorkspaceScope == ModuleSetupConstants.ScopeSystem).Select(module => module.Id).ToArray();
         var companyIds = modules.Where(module => module.WorkspaceScope == ModuleSetupConstants.ScopeCompany).Select(module => module.Id).ToArray();
@@ -122,7 +132,12 @@ public sealed class AccessRightSetupService(
         // Order the flat list as a depth-first tree so the matrix reads top-down.
         var childrenByParent = modules
             .GroupBy(m => m.ParentModuleId ?? 0)
-            .ToDictionary(g => g.Key, g => g.OrderBy(m => m.SortOrder).ThenBy(m => m.ModuleName).ToList());
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(m => m.ModuleType == ModuleSetupConstants.TypePage ? 0 : 1)
+                    .ThenBy(m => m.SortOrder)
+                    .ThenBy(m => m.Id)
+                    .ToList());
 
         var rows = new List<AccessRightRow>();
 

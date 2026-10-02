@@ -19,7 +19,14 @@ public sealed record RoleDashboardDefinition(
     string Eyebrow,
     string WelcomeTitle,
     string Description,
-    IReadOnlyList<DashboardNavGroup> Groups);
+    IReadOnlyList<DashboardNavGroup> Groups)
+{
+    /// <summary>
+    /// Active, permitted PAGE rows with no parent. Dashboard is rendered by the
+    /// layout itself; every other top-level page is rendered here in database order.
+    /// </summary>
+    public IReadOnlyList<DashboardNavItem> TopLevelItems { get; init; } = [];
+}
 
 public sealed record DashboardModuleMatch(
     DashboardNavGroup Group,
@@ -323,6 +330,13 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
         var definition = FindByRoleCode(roleCode);
         if (definition is null || string.IsNullOrWhiteSpace(moduleSlug)) return null;
 
+        var topLevelItem = definition.TopLevelItems.FirstOrDefault(x =>
+            x.Slug.Equals(moduleSlug, StringComparison.OrdinalIgnoreCase));
+        if (topLevelItem is not null)
+            return new DashboardModuleMatch(
+                new DashboardNavGroup("Workspace", "settings", definition.TopLevelItems),
+                topLevelItem);
+
         foreach (var group in definition.Groups)
         {
             var item = group.Items.FirstOrDefault(x =>
@@ -338,7 +352,8 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
 /// Module slugs whose pages were retired. Old bookmarks and links keep working: the
 /// route guard checks Employee List access instead, and the generic module page
 /// redirects to Employee List, where View details shows every profile section.
-/// Database/033_RemoveEmployeeProfileSection.sql deactivates the matching modules.
+/// Database/045_RemoveRetiredModuleAccess.sql removes their access rows and
+/// soft-deletes the matching modules after preserving access on Employee List.
 /// The SELF_SERVICE (my-*) and team-* pages are different modules and are unaffected.
 /// </summary>
 public static class RetiredModuleSlugs

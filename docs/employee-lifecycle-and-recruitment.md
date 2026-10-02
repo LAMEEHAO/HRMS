@@ -68,8 +68,8 @@ The former **Employee Management → Employee Profile** pages (Employment Inform
 
 - The built-in fallback menu no longer lists the section. Super Admin's `employee-profile` placeholder and HR Manager's fallback Add Employee link were also removed; that link always ended in 403 when the fallback menu was in use.
 - Old links (`/Dashboard/{role}/module/employment-information`, …) redirect to Employee List. The route guard checks Employee List access for them.
-- `Database/033_RemoveEmployeeProfileSection.sql` sets `is_active = 0` on `EMP_PROFILE` and its eight PAGE children only, and only where they are currently active. It deletes no modules and no permission rows. It is not version-gated because rerunning `005_ModuleSetup.sql` re-activates seeded modules, so it stays after 005 in the setup list.
-- `Database/034_VerifyRemoveEmployeeProfileSection.sql` checks that the rows still exist, are inactive, and that Employee List is still active, then reports the kept permission rows.
+- `Database/033_RemoveEmployeeProfileSection.sql` first deactivates `EMP_PROFILE` and its eight PAGE children. The final catalogue cleanup in `Database/045_RemoveRetiredModuleAccess.sql` preserves the strongest profile grant on Employee List, removes obsolete permission rows, and soft-deletes the retired module rows so they cannot remain in Access Right Setup.
+- `Database/034_VerifyRemoveEmployeeProfileSection.sql` checks the historical rows are inactive (including after soft deletion) and that Employee List remains active.
 - 007/010/018/022/032 do not depend on these modules being active.
 
 **033/034 were NOT run against the shared database.** Back up first, then:
@@ -130,10 +130,10 @@ The input shape (`EmployeeCreationInput.LoginAccount`: `CreateLogin`, `LoginEmai
 Set or replace **Default New User Password** from **System Parameter Setup → Global defaults**. Only System Developer and Super Admin may manage it.
 
 - It must meet the password rule (`Services/PasswordPolicy.cs`: at least 12 characters with uppercase, lowercase, number and symbol).
-- It is encrypted with ASP.NET Core Data Protection in the existing sensitive `dbo.system_settings` row. It is never returned to the browser after saving and never logged or included in audit payloads.
+- It is stored as a one-way ASP.NET Identity password hash in the existing sensitive `dbo.system_settings` row. The hash is shared by every HRMS instance connected to the same database, while the readable password is never stored, returned to the browser, logged or included in audit payloads.
 - It is Global-only and is used for new users in every company. Company overrides are not created.
 - While it is missing or weak, Add Employee shows a warning and blocks the whole save: "Login accounts cannot be created: the onboarding default password is not configured or does not meet the password rule. Ask an administrator."
-- Existing `Onboarding:DefaultPassword` user-secret/environment configuration is migrated into the encrypted Global setting once for backward compatibility.
+- Existing `Onboarding:DefaultPassword` configuration and decryptable legacy laptop-specific values are migrated into the shared hashed Global setting once for backward compatibility. An older value encrypted on another laptop must be replaced once because its original readable value cannot be recovered safely.
 
 ### Who may give which group (`Services/UserGroupGrantService.cs`)
 

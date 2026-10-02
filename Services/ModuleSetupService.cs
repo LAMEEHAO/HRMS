@@ -16,7 +16,7 @@ public interface IModuleSetupService
     Task<ModuleOperationResult> MoveAsync(long id, ModuleMoveDirection direction, long? userId, CancellationToken cancellationToken = default);
     Task<ModuleOperationResult> MoveToParentAsync(long id, long? newParentId, long? userId, bool canEditStructure, CancellationToken cancellationToken = default);
     Task<ModuleOperationResult> SetActiveAsync(long id, bool isActive, string? rowVersion, long? userId, CancellationToken cancellationToken = default);
-    Task<ModuleOperationResult> DeleteAsync(long id, string? rowVersion, long? userId, bool canEditStructure, CancellationToken cancellationToken = default);
+    Task<ModuleOperationResult> DeleteAsync(long id, string? rowVersion, long? userId, bool canDelete, CancellationToken cancellationToken = default);
 }
 
 public sealed partial class ModuleSetupService(
@@ -24,47 +24,6 @@ public sealed partial class ModuleSetupService(
     IModuleAuditWriter audit,
     INavigationCacheSignal navigationCache) : IModuleSetupService
 {
-    // These rows remain in dbo.modules because My Profile tab authorization and
-    // historical permission records still reference them. They are implementation
-    // details, however, rather than separate modules an administrator should manage.
-    private static readonly HashSet<string> HiddenModuleCodes = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "EMP_PROFILE",
-        "EMPLOYMENT_INFORMATION",
-        "PERSONAL_INFORMATION",
-        "CONTACT_INFORMATION",
-        "EMERGENCY_CONTACTS",
-        "BANK_INFORMATION",
-        "STATUTORY_INFORMATION",
-        "DEPENDANTS",
-        "DOCUMENTS",
-        "SELF_SERVICE",
-        "MY_EMPLOYMENT_INFORMATION",
-        "MY_PERSONAL_INFORMATION",
-        "MY_CONTACT_INFORMATION",
-        "MY_EMERGENCY_CONTACTS",
-        "MY_BANK_INFORMATION",
-        "MY_STATUTORY_INFORMATION",
-        "MY_DEPENDANTS",
-        "MY_DOCUMENTS",
-        // These legacy pages all rendered the same lifecycle screen. Their module
-        // and permission rows are retained for history, but Module Setup presents
-        // only the surviving ASSIGNMENT_TRANSFER row as Assignment & History.
-        "PROMOTION",
-        "DEPT_POSITION_CHANGE",
-        "ASSIGNMENT_HISTORY",
-        // Exit Details and Clearance were duplicate/placeholder routes. The
-        // surviving RESIGNATION_TERMINATION page now owns the complete workflow.
-        "EXIT_DETAILS",
-        "CLEARANCE",
-        // The four surviving Employee Management pages are direct sidebar links;
-        // these former section-only groups no longer represent user-facing modules.
-        "EMP_DIRECTORY",
-        "EMPLOYEE_NEW_HIRE",
-        "EMPLOYMENT_MANAGEMENT",
-        "EMPLOYEE_EXIT"
-    };
-
     [GeneratedRegex("^[A-Z][A-Z0-9_]{2,99}$")]
     private static partial Regex CodeRegex();
 
@@ -103,7 +62,7 @@ public sealed partial class ModuleSetupService(
             .OrderBy(m => m.SortOrder)
             .ThenBy(m => m.ModuleName)
             .ToListAsync(cancellationToken);
-        modules.RemoveAll(module => IsHiddenFromModuleSetup(module.ModuleCode));
+        modules.RemoveAll(module => !ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode));
 
         var nodes = modules.ToDictionary(
             m => m.Id,
@@ -191,14 +150,20 @@ public sealed partial class ModuleSetupService(
     {
         var module = await db.Modules.AsNoTracking()
             .FirstOrDefaultAsync(m => m.Id == id && m.DeletedAt == null, cancellationToken);
-        if (module is null || IsHiddenFromModuleSetup(module.ModuleCode)) return null;
+        if (module is null || !ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode)) return null;
 
-        var hasChildren = await db.Modules
-            .AnyAsync(m => m.ParentModuleId == id && m.DeletedAt == null, cancellationToken);
+        var modules = await db.Modules.AsNoTracking()
+            .Where(m => m.DeletedAt == null)
+            .ToListAsync(cancellationToken);
+        var subtreeIds = CollectSubtreeIds(modules, id);
+        var descendantCount = Math.Max(0, subtreeIds.Count - 1);
         var referencingPermissions = await db.RoleModulePermissions
-            .CountAsync(p => p.ModuleId == id, cancellationToken);
+            .CountAsync(p => subtreeIds.Contains(p.ModuleId), cancellationToken);
         var usedByRoles = await db.RoleModulePermissions
-            .CountAsync(p => p.ModuleId == id && p.CanView, cancellationToken);
+            .Where(p => subtreeIds.Contains(p.ModuleId) && p.CanView)
+            .Select(p => p.RoleId)
+            .Distinct()
+            .CountAsync(cancellationToken);
 
         return new ModuleDetail
         {
@@ -222,7 +187,8 @@ public sealed partial class ModuleSetupService(
             SupportsApprove = module.SupportsApprove,
             SupportsExport = module.SupportsExport,
             IsTopLevel = module.ParentModuleId is null,
-            HasChildren = hasChildren,
+            HasChildren = descendantCount > 0,
+            DescendantCount = descendantCount,
             UsedByRoleCount = usedByRoles,
             ReferencingPermissionCount = referencingPermissions,
             CreatedAt = module.CreatedAt,
@@ -239,7 +205,7 @@ public sealed partial class ModuleSetupService(
             .OrderBy(m => m.SortOrder)
             .ThenBy(m => m.ModuleName)
             .ToListAsync(cancellationToken);
-        modules.RemoveAll(module => IsHiddenFromModuleSetup(module.ModuleCode));
+        modules.RemoveAll(module => !ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode));
 
         // Exclude the moving node's own subtree so a module can't be parented under itself.
         var excluded = excludeSubtreeRootId is { } rootId
@@ -353,7 +319,7 @@ public sealed partial class ModuleSetupService(
 
         var module = await db.Modules.FirstOrDefaultAsync(m => m.Id == id && m.DeletedAt == null, cancellationToken);
         if (module is null) return ModuleOperationResult.Fail("This module no longer exists.");
-        if (IsHiddenFromModuleSetup(module.ModuleCode)) return HiddenModuleResult();
+        if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode)) return HiddenModuleResult();
 
         if (!SetOriginalRowVersion(module, input.RowVersion, out var rowVersionError))
             return rowVersionError!;
@@ -448,7 +414,7 @@ public sealed partial class ModuleSetupService(
     {
         var module = await db.Modules.FirstOrDefaultAsync(m => m.Id == id && m.DeletedAt == null, cancellationToken);
         if (module is null) return ModuleOperationResult.Fail("This module no longer exists.");
-        if (IsHiddenFromModuleSetup(module.ModuleCode)) return HiddenModuleResult();
+        if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode)) return HiddenModuleResult();
 
         var result = await ExecuteInTransactionAsync(async ct =>
         {
@@ -493,7 +459,7 @@ public sealed partial class ModuleSetupService(
 
         var module = await db.Modules.FirstOrDefaultAsync(m => m.Id == id && m.DeletedAt == null, cancellationToken);
         if (module is null) return ModuleOperationResult.Fail("This module no longer exists.");
-        if (IsHiddenFromModuleSetup(module.ModuleCode)) return HiddenModuleResult();
+        if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode)) return HiddenModuleResult();
         if (module.ParentModuleId == newParentId)
             return ModuleOperationResult.Ok(module.Id, "No change.");
 
@@ -506,7 +472,7 @@ public sealed partial class ModuleSetupService(
         {
             if (!byId.TryGetValue(parentId, out var parent))
                 return ModuleOperationResult.Fail("The selected parent no longer exists.");
-            if (IsHiddenFromModuleSetup(parent.ModuleCode))
+            if (!ModuleCatalogPolicy.IsVisibleInSetup(parent.ModuleCode))
                 return HiddenModuleResult();
             if (parent.ModuleType != ModuleSetupConstants.TypeGroup)
                 return ModuleOperationResult.Fail("A page cannot contain other modules; choose a group as the parent.");
@@ -559,7 +525,7 @@ public sealed partial class ModuleSetupService(
     {
         var module = await db.Modules.FirstOrDefaultAsync(m => m.Id == id && m.DeletedAt == null, cancellationToken);
         if (module is null) return ModuleOperationResult.Fail("This module no longer exists.");
-        if (IsHiddenFromModuleSetup(module.ModuleCode)) return HiddenModuleResult();
+        if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode)) return HiddenModuleResult();
         if (!SetOriginalRowVersion(module, rowVersion, out var rowVersionError))
             return rowVersionError!;
 
@@ -629,45 +595,75 @@ public sealed partial class ModuleSetupService(
     }
 
     public async Task<ModuleOperationResult> DeleteAsync(
-        long id, string? rowVersion, long? userId, bool canEditStructure, CancellationToken cancellationToken = default)
+        long id, string? rowVersion, long? userId, bool canDelete, CancellationToken cancellationToken = default)
     {
-        if (!canEditStructure)
+        if (!canDelete)
             return ModuleOperationResult.Fail("You do not have permission to delete modules.");
 
-        var module = await db.Modules.FirstOrDefaultAsync(m => m.Id == id && m.DeletedAt == null, cancellationToken);
+        var module = await db.Modules.AsNoTracking()
+            .FirstOrDefaultAsync(m => m.Id == id && m.DeletedAt == null, cancellationToken);
         if (module is null) return ModuleOperationResult.Fail("This module no longer exists.");
-        if (IsHiddenFromModuleSetup(module.ModuleCode)) return HiddenModuleResult();
-
-        if (module.IsSystem)
-            return ModuleOperationResult.Fail("System modules cannot be deleted. Deactivate it instead.");
-
-        var hasChildren = await db.Modules
-            .AnyAsync(m => m.ParentModuleId == id && m.DeletedAt == null, cancellationToken);
-        if (hasChildren)
-            return ModuleOperationResult.Fail("Remove or move the child modules first. Deactivate it instead if you want to hide it.");
-
-        var referenced = await db.RoleModulePermissions.AnyAsync(p => p.ModuleId == id, cancellationToken);
-        if (referenced)
-            return ModuleOperationResult.Fail("This module is referenced by role permissions and cannot be deleted. Deactivate it instead.");
-
-        if (!SetOriginalRowVersion(module, rowVersion, out var rowVersionError))
-            return rowVersionError!;
+        if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode)) return HiddenModuleResult();
+        if (!RowVersionMatches(module, rowVersion)) return ModuleOperationResult.Conflict();
 
         var result = await ExecuteInTransactionAsync(async ct =>
         {
-            var parentId = module.ParentModuleId;
-            module.DeletedAt = DateTimeOffset.UtcNow;
-            module.IsActive = false;
-            module.UpdatedAt = DateTimeOffset.UtcNow;
-            module.UpdatedBy = userId;
+            // Re-read inside the transaction so a stale confirmation cannot delete a
+            // module that changed after the detail screen was rendered.
+            var current = await db.Modules
+                .FirstOrDefaultAsync(m => m.Id == id && m.DeletedAt == null, ct);
+            if (current is null) return ModuleOperationResult.Fail("This module no longer exists.");
+            if (!RowVersionMatches(current, rowVersion)) return ModuleOperationResult.Conflict();
 
-            audit.Record(ModuleAuditAction.Delete, module.Id,
-                $"Deleted module '{module.ModuleName}' ({module.ModuleCode}).",
-                new { before = Snapshot(module) });
+            var allModules = await db.Modules
+                .Where(m => m.DeletedAt == null)
+                .ToListAsync(ct);
+            var subtreeIds = CollectSubtreeIds(allModules, id);
+            var parentId = current.ParentModuleId;
+            var archivedModules = allModules.Where(m => subtreeIds.Contains(m.Id)).ToList();
+            var before = Snapshot(current);
+            var now = DateTimeOffset.UtcNow;
+
+            foreach (var archivedModule in archivedModules)
+            {
+                archivedModule.IsActive = false;
+                archivedModule.DeletedAt = now;
+                archivedModule.UpdatedAt = now;
+                archivedModule.UpdatedBy = userId;
+            }
+
+            // Permission rows do not have a deleted_at column. Retain them for
+            // history, but revoke every capability so no user group keeps access.
+            var revokedPermissions = await db.RoleModulePermissions
+                .Where(permission => subtreeIds.Contains(permission.ModuleId))
+                .ToListAsync(ct);
+            foreach (var permission in revokedPermissions)
+            {
+                permission.CanView = false;
+                permission.CanCreate = false;
+                permission.CanEdit = false;
+                permission.CanDelete = false;
+                permission.CanApprove = false;
+                permission.CanExport = false;
+                permission.CanViewSensitive = false;
+            }
+
+            audit.Record(ModuleAuditAction.Delete, current.Id,
+                $"Archived module '{current.ModuleName}' ({current.ModuleCode}), " +
+                $"{archivedModules.Count - 1} descendant module(s), and revoked {revokedPermissions.Count} access-right row(s).",
+                new
+                {
+                    before,
+                    deletedAt = now,
+                    archivedModules = archivedModules.Select(m => new { m.Id, m.ModuleCode, m.ModuleName }).ToList(),
+                    revokedPermissionRows = revokedPermissions.Count
+                });
 
             // Renumber remaining siblings.
             var siblings = await db.Modules
-                .Where(m => m.ParentModuleId == parentId && m.DeletedAt == null && m.Id != id)
+                .Where(m => m.ParentModuleId == parentId
+                    && m.DeletedAt == null
+                    && !subtreeIds.Contains(m.Id))
                 .OrderBy(m => m.SortOrder)
                 .ThenBy(m => m.ModuleName)
                 .ToListAsync(ct);
@@ -682,7 +678,12 @@ public sealed partial class ModuleSetupService(
                 return ModuleOperationResult.Conflict();
             }
 
-            return ModuleOperationResult.Ok(module.Id, $"{module.ModuleName} was deleted.");
+            var descendantCount = archivedModules.Count - 1;
+            return ModuleOperationResult.Ok(current.Id,
+                $"{current.ModuleName} was removed from the HRMS and archived in the database" +
+                (descendantCount > 0 ? $" with {descendantCount} child module{(descendantCount == 1 ? "" : "s")}" : string.Empty) +
+                (revokedPermissions.Count > 0 ? $"; access was revoked from {revokedPermissions.Count} user-group permission row{(revokedPermissions.Count == 1 ? "" : "s")}" : string.Empty) +
+                ".");
         }, cancellationToken);
 
         if (result.Succeeded) navigationCache.Invalidate();
@@ -690,8 +691,6 @@ public sealed partial class ModuleSetupService(
     }
 
     // ---------------------------------------------------------------- helpers
-
-    private static bool IsHiddenFromModuleSetup(string moduleCode) => HiddenModuleCodes.Contains(moduleCode);
 
     private static ModuleOperationResult HiddenModuleResult() =>
         ModuleOperationResult.Fail("This internal profile module is managed by Employee List or My Profile.");
@@ -741,6 +740,8 @@ public sealed partial class ModuleSetupService(
                 errors[nameof(input.RouteSlug)] = "A page must have a route slug.";
             else if (!SlugRegex().IsMatch(input.RouteSlug))
                 errors[nameof(input.RouteSlug)] = "Slug must be kebab-case, for example employee-list.";
+            else if (input.RouteSlug.StartsWith(ModuleSetupConstants.GroupOverviewRoutePrefix, StringComparison.OrdinalIgnoreCase))
+                errors[nameof(input.RouteSlug)] = $"Slugs beginning with '{ModuleSetupConstants.GroupOverviewRoutePrefix}' are reserved for automatic group overview pages.";
             else if (await db.Modules.AnyAsync(m => m.RouteSlug == input.RouteSlug && m.DeletedAt == null, cancellationToken))
                 errors[nameof(input.RouteSlug)] = "This slug is already in use.";
         }
@@ -769,7 +770,7 @@ public sealed partial class ModuleSetupService(
             }
             else
             {
-                if (IsHiddenFromModuleSetup(parent.ModuleCode))
+                if (!ModuleCatalogPolicy.IsVisibleInSetup(parent.ModuleCode))
                     errors[nameof(input.ParentModuleId)] = "Choose a user-facing module group as the parent.";
                 if (parent.ModuleType != ModuleSetupConstants.TypeGroup)
                     errors[nameof(input.ParentModuleId)] = "Only a group can be a parent.";
@@ -810,6 +811,19 @@ public sealed partial class ModuleSetupService(
         catch (FormatException)
         {
             error = ModuleOperationResult.Conflict();
+            return false;
+        }
+    }
+
+    private static bool RowVersionMatches(Module module, string? rowVersion)
+    {
+        if (string.IsNullOrWhiteSpace(rowVersion)) return true;
+        try
+        {
+            return module.RowVersion.SequenceEqual(Convert.FromBase64String(rowVersion));
+        }
+        catch (FormatException)
+        {
             return false;
         }
     }
