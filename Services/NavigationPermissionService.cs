@@ -57,9 +57,9 @@ public interface INavigationPermissionService
 
     /// <summary>
     /// The dashboard definition for the signed-in user. Role metadata (name, slug,
-    /// scope label, welcome copy) always comes from the hard-coded catalog; only the
-    /// navigation groups are replaced when the database-driven flag is on.
-    /// Returns null for a role that has no catalog entry, matching current behaviour.
+    /// scope label and welcome copy) comes from the built-in catalog for standard
+    /// roles and a safe generic definition for custom user groups. Navigation groups
+    /// are replaced from the database when the database-driven flag is on.
     /// </summary>
     Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default);
 
@@ -155,9 +155,13 @@ public sealed class NavigationPermissionService(
     {
         var roleCode = user.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
         var fallback = catalog.FindByRoleCode(roleCode);
+        var claimedRoleName = user.FindFirstValue("role_name");
+        if (fallback is not null && !string.IsNullOrWhiteSpace(claimedRoleName)
+            && !catalog.All.Any(definition => definition.RoleCode.Equals(roleCode, StringComparison.OrdinalIgnoreCase)))
+        {
+            fallback = fallback with { RoleName = claimedRoleName.Trim() };
+        }
 
-        // Role metadata only exists in the catalog, so a role the catalog does not
-        // know still cannot render a workspace. That is today's behaviour too.
         if (!_options.DatabaseDriven || fallback is null) return fallback;
 
         var snapshot = await GetSnapshotAsync(user, roleCode, cancellationToken);
@@ -370,6 +374,7 @@ public sealed class NavigationPermissionService(
         string? IconKey,
         int SortOrder,
         string WorkspaceScope,
+        string DataScope,
         bool SupportsCreate,
         bool SupportsEdit,
         bool SupportsDelete,
@@ -394,6 +399,7 @@ public sealed class NavigationPermissionService(
         bool bypass,
         bool isSystemAccount,
         long companyId,
+        bool hasEmployeeProfile,
         CancellationToken cancellationToken)
     {
         var modules = await db.Modules
@@ -401,9 +407,16 @@ public sealed class NavigationPermissionService(
             .Where(x => x.IsActive && x.DeletedAt == null)
             .Select(x => new ModuleRow(
                 x.Id, x.ModuleCode, x.ModuleName, x.ParentModuleId, x.ModuleType, x.RouteSlug, x.IconKey, x.SortOrder,
-                x.WorkspaceScope,
+                x.WorkspaceScope, x.DataScope,
                 x.SupportsCreate, x.SupportsEdit, x.SupportsDelete, x.SupportsApprove, x.SupportsExport, x.IsSensitive))
             .ToListAsync(cancellationToken);
+        if (!hasEmployeeProfile)
+        {
+            // A technical or administrative account can operate without a fake
+            // employee record. SELF and TEAM pages have no valid target for such an account,
+            // so keep them out of both the sidebar and direct module lookup.
+            modules.RemoveAll(module => module.DataScope is "SELF" or "TEAM");
+        }
         var systemModuleIds = modules.Where(module => module.WorkspaceScope == "SYSTEM").Select(module => module.Id).ToArray();
         var companyModuleIds = modules.Where(module => module.WorkspaceScope == "COMPANY").Select(module => module.Id).ToArray();
 
