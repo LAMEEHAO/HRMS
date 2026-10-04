@@ -102,7 +102,8 @@ public sealed class NavigationPermissionService(
     INavigationCacheSignal cacheSignal,
     IOptions<NavigationOptions> navigationOptions,
     ILogger<NavigationPermissionService> logger,
-    IHttpContextAccessor? httpContextAccessor = null) : INavigationPermissionService
+    IHttpContextAccessor? httpContextAccessor = null,
+    ICompanyTimeService? companyTime = null) : INavigationPermissionService
 {
     /// <summary>HttpContext.Items key prefix for the per-request system-account result (bool), followed by the user id.</summary>
     public const string SystemAccountItemKeyPrefix = "hrms:system-account:";
@@ -254,6 +255,13 @@ public sealed class NavigationPermissionService(
             var roleIds = membership.RoleIds;
             var isSystemAccount = membership.IsSystemAccount;
 
+            // The database membership is authoritative for every account type. An old
+            // cookie may still name an ordinary or system role after its membership was
+            // removed; render no protected navigation until the user signs in again.
+            if (roleIds.Count == 0)
+                return new NavigationSnapshot([], [], new Dictionary<string, ModuleAccess>(), true,
+                    new Dictionary<long, ModuleAccess>());
+
             // Bypass roles still read their saved capability flags. The bypass only
             // guarantees visibility so a platform administrator cannot lose the
             // navigation needed to repair permissions; it must not silently turn
@@ -264,7 +272,6 @@ public sealed class NavigationPermissionService(
             // claim means the membership was revoked or has expired.
             var bypass = !isSystemAccount && !IsSystemRoleCode(roleCode) && _options.BypassRoleCodes
                 .Any(x => string.Equals(x, roleCode, StringComparison.OrdinalIgnoreCase));
-            if (!isSystemAccount && !bypass && roleIds.Count == 0) return null;
             var hasEmployeeProfile = long.TryParse(
                 user.FindFirstValue("employee_id"), NumberStyles.Integer, CultureInfo.InvariantCulture, out _);
 
@@ -308,14 +315,12 @@ public sealed class NavigationPermissionService(
 
     /// <summary>
     /// Every group the user currently belongs to, so their menu is the union of all
-    /// of them rather than just their primary group. Falls back to the role in the
-    /// authentication cookie when the user has no usable membership rows, but only
-    /// for ordinary groups.
+    /// of them rather than just their primary group. The cookie's display-role claim
+    /// is never used as a membership fallback.
     /// The user is a system account only when one of their currently valid membership
-    /// rows is a configured system-account group. The fallback never marks the user a
-    /// system account and never resolves to a system-account group id, so removing
-    /// someone's last Super Admin membership takes effect without waiting for their
-    /// cookie to expire.
+    /// rows is a configured system-account group. Membership rows are authoritative:
+    /// an expired or revoked membership must take effect immediately even while the
+    /// authentication cookie still contains an older display-role claim.
     /// </summary>
     private async Task<Membership> ResolveMembershipAsync(
         ClaimsPrincipal user,
@@ -328,7 +333,9 @@ public sealed class NavigationPermissionService(
                 CultureInfo.InvariantCulture,
                 out var userId))
         {
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var today = companyTime is null
+                ? DateOnly.FromDateTime(DateTime.UtcNow)
+                : await companyTime.GetTodayAsync(cancellationToken);
             var rows = await db.UserRoles
                 .AsNoTracking()
                 .Where(x => x.UserId == userId
@@ -348,21 +355,7 @@ public sealed class NavigationPermissionService(
             }
         }
 
-        // No usable membership rows: trust the signed-in role claim so the user is
-        // not locked out by a data gap. The claimed group must still be active.
-        // A system-account group is never taken from the claim: "no valid rows" is
-        // exactly what revoking (or expiring) someone's last Super Admin / System
-        // Developer membership leaves behind, and the cookie keeps the old claim.
-        if (string.IsNullOrWhiteSpace(roleCode) || IsSystemRoleCode(roleCode)) return new Membership([], false);
-
-        var systemCodes = SystemRoleCodes.ToArray();
-        var claimed = await db.Roles
-            .AsNoTracking()
-            .Where(x => x.RoleCode == roleCode && x.IsActive && x.DeletedAt == null
-                && !systemCodes.Contains(x.RoleCode))
-            .Select(x => x.Id)
-            .ToListAsync(cancellationToken);
-        return new Membership(claimed, false);
+        return new Membership([], false);
     }
 
     private sealed record ModuleRow(
@@ -500,18 +493,8 @@ public sealed class NavigationPermissionService(
             var items = new List<DashboardNavItem>();
             Flatten(group, items, group.ModuleName, childrenOf, rights, access, depth: 0);
 
-            // A permitted top-level group is a usable module even before child
-            // pages are added. Its synthetic overview route is resolved from the
-            // group id, so administrators never need to hard-code a route in C#.
-            if (rights.TryGetValue(group.Id, out var groupRights))
-            {
-                var overviewSlug = ModuleSetupConstants.GroupOverviewRoutePrefix
-                    + group.Id.ToString(CultureInfo.InvariantCulture);
-                items.Insert(0, new DashboardNavItem("Overview", overviewSlug, "View"));
-                access.TryAdd(overviewSlug,
-                    BuildAccess(group, groupRights, group.ModuleName) with { RouteSlug = overviewSlug });
-            }
-
+            // Groups are containers only. Do not manufacture an Overview page for
+            // them; an empty group stays out of navigation until it has a visible page.
             if (!items.Any(x => !x.IsSection)) continue;
 
             groups.Add(new DashboardNavGroup(

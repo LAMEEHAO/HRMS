@@ -18,10 +18,12 @@ public sealed class EmployeeListModel(
     ISystemParameterService systemParameters,
     IHrmsAuditWriter audit,
     EmployeeLifecycleService lifecycle,
-    AddEmployeeAccessService addEmployeeAccess) : PageModel
+    AddEmployeeAccessService addEmployeeAccess,
+    AccountAdministrationService accountAdministration) : PageModel
 {
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private long _companyId;
+    private DateOnly _today = DateOnly.FromDateTime(DateTime.UtcNow);
     private long? _managerEmployeeId;
     private List<long> _downlineIds = [];
     public IReadOnlyList<EmployeeIntegrityIssue> IntegrityIssues { get; private set; } = [];
@@ -54,6 +56,7 @@ public sealed class EmployeeListModel(
     public bool CanEdit { get; private set; }
     public bool CanExport { get; private set; }
     public bool CanViewSensitive { get; private set; }
+    public bool CanManageLoginAccounts { get; private set; }
     public IReadOnlyList<EmployeeEducation> Education { get; private set; } = [];
     public IReadOnlyList<EmployeeEmploymentHistory> PreviousEmployment { get; private set; } = [];
 
@@ -83,8 +86,8 @@ public sealed class EmployeeListModel(
 
     public sealed record SalaryHistoryRow(DateOnly From, DateOnly? To, decimal BasicSalary, string CurrencyCode, string SalaryType, string? Reason);
     public sealed record EmployeeDocumentRow(string Name, string DocumentType, DateOnly? IssueDate, DateOnly? ExpiryDate, string VerificationStatus, DateTimeOffset AddedAt);
-    public sealed record LoginAccountSummary(string Email, bool IsActive, DateTimeOffset? LastLoginAt,
-        bool MustChangePassword, DateTimeOffset? PasswordChangedAt, string? PrimaryGroup);
+    public sealed record LoginAccountSummary(string Email, bool IsActive, DateTimeOffset? LockedAt, int FailedLoginAttempts,
+        DateTimeOffset? LastLoginAt, bool MustChangePassword, DateTimeOffset? PasswordChangedAt, string? PrimaryGroup);
 
     public sealed class EmployeeIntegrityIssue
     {
@@ -268,15 +271,20 @@ public sealed class EmployeeListModel(
                         EmployeeId = e.Id, ChangeTypeId = changeType, FieldName = field, OldValue = before,
                         NewValue = after, ChangedBy = CurrentUserId(), ChangedAt = now });
                 }
-                Track("full_name", e.FullName, Input.FullName); Track("preferred_name", e.PreferredName, Input.PreferredName);
-                Track("employment_type_id", e.EmploymentTypeId, Input.EmploymentTypeId); Track("status_id", e.StatusId, Input.StatusId);
-                Track("confirmation_date", e.ConfirmationDate, Input.ConfirmationDate); Track("probation_end_date", e.ProbationEndDate, Input.ProbationEndDate);
-                if (Input.ConfirmationDate.HasValue && (Input.ConfirmationDate < e.DateOfJoining || Input.ConfirmationDate > EmployeeLifecycleService.Today))
+                if (Input.ConfirmationDate.HasValue && (Input.ConfirmationDate < e.DateOfJoining || Input.ConfirmationDate > _today))
                     throw new EmployeeRuleException("Confirmation date must be between hire date and today.");
                 if (status.ValueCode == "CONFIRMED" && !Input.ConfirmationDate.HasValue)
                     throw new EmployeeRuleException("Enter the confirmation date for confirmed employment.");
                 if (status.ValueCode == "PROBATION" && (!Input.ProbationEndDate.HasValue || Input.ProbationEndDate < e.DateOfJoining))
                     throw new EmployeeRuleException("Enter a probation end date on or after the hire date.");
+                // Keep the lifecycle dates internally consistent. A confirmed employee no
+                // longer has an active probation end date; a probationary employee cannot
+                // retain a previous confirmation date.
+                if (status.ValueCode == "CONFIRMED") Input.ProbationEndDate = null;
+                else Input.ConfirmationDate = null;
+                Track("full_name", e.FullName, Input.FullName); Track("preferred_name", e.PreferredName, Input.PreferredName);
+                Track("employment_type_id", e.EmploymentTypeId, Input.EmploymentTypeId); Track("status_id", e.StatusId, Input.StatusId);
+                Track("confirmation_date", e.ConfirmationDate, Input.ConfirmationDate); Track("probation_end_date", e.ProbationEndDate, Input.ProbationEndDate);
                 e.FullName = Input.FullName; e.PreferredName = Input.PreferredName; e.EmploymentTypeId = Input.EmploymentTypeId;
                 e.StatusId = status.Id; e.IsActive = EmployeeLifecycleService.ActiveStatus(status.ValueCode);
                 e.ConfirmationDate = Input.ConfirmationDate; e.ProbationEndDate = Input.ProbationEndDate; lifecycle.Touch(e);
@@ -298,6 +306,49 @@ public sealed class EmployeeListModel(
             return Page();
         }
         return RedirectToDirectory(roleDashboard, scope);
+    }
+
+    public async Task<IActionResult> OnPostSetLoginStateAsync(
+        string roleDashboard,
+        string? scope,
+        long id,
+        bool enabled,
+        CancellationToken cancellationToken)
+    {
+        var accessResult = await ValidateAccessAsync(roleDashboard, scope, cancellationToken);
+        if (accessResult is not null) return accessResult;
+        if (IsTeamScope || !CanManageLoginAccounts) return Forbid();
+        try
+        {
+            await accountAdministration.SetEnabledAsync(id, enabled, User, cancellationToken);
+            SuccessMessage = enabled ? "The login account is active and unlocked." : "The login account is disabled.";
+        }
+        catch (EmployeeRuleException exception)
+        {
+            ErrorMessage = exception.Message;
+        }
+        return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard = Definition.Slug, scope = "company", mode = "details", id });
+    }
+
+    public async Task<IActionResult> OnPostUnlockLoginAsync(
+        string roleDashboard,
+        string? scope,
+        long id,
+        CancellationToken cancellationToken)
+    {
+        var accessResult = await ValidateAccessAsync(roleDashboard, scope, cancellationToken);
+        if (accessResult is not null) return accessResult;
+        if (IsTeamScope || !CanManageLoginAccounts) return Forbid();
+        try
+        {
+            await accountAdministration.UnlockAsync(id, User, cancellationToken);
+            SuccessMessage = "The login account is unlocked.";
+        }
+        catch (EmployeeRuleException exception)
+        {
+            ErrorMessage = exception.Message;
+        }
+        return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard = Definition.Slug, scope = "company", mode = "details", id });
     }
 
     public async Task<IActionResult> OnPostResolveLegacyStatusAsync(
@@ -461,6 +512,7 @@ public sealed class EmployeeListModel(
         var companyId = User.GetCompanyId();
         if (!companyId.HasValue) return Forbid();
         _companyId = companyId.Value;
+        _today = await lifecycle.TodayAsync(cancellationToken);
         if (IsTeamScope)
         {
             _managerEmployeeId = CurrentEmployeeId();
@@ -468,7 +520,8 @@ public sealed class EmployeeListModel(
             _downlineIds = await lifecycle.DownlineAsync(_managerEmployeeId.Value, cancellationToken);
         }
         CanAddEmployee = !IsTeamScope && (await addEmployeeAccess.ResolveAsync(User, cancellationToken)).Allowed;
-        CanReviewIntegrityIssues = !IsTeamScope && (navigation.IsSystemRoleCode(roleCode) || CanEdit);
+        CanManageLoginAccounts = !IsTeamScope && await accountAdministration.CanManageAsync(User, cancellationToken);
+        CanReviewIntegrityIssues = !IsTeamScope && (CanManageLoginAccounts || CanEdit);
 
         CanChangeAssignment = (await navigation.GetModuleAccessAsync(User, RetiredModuleSlugs.EmploymentManagementSlug, cancellationToken))?.CanEdit == true;
         CanExit = (await navigation.GetModuleAccessAsync(User, RetiredModuleSlugs.EmployeeExitSlug, cancellationToken))?.CanEdit == true;
@@ -505,7 +558,7 @@ public sealed class EmployeeListModel(
         if (PositionFilter.HasValue) query = query.Where(value => value.PositionId == PositionFilter);
         if (JobGradeFilter.HasValue) query = query.Where(value => value.JobGradeId == JobGradeFilter);
         if (EmploymentTypeFilter.HasValue) query = query.Where(value => value.EmploymentTypeId == EmploymentTypeFilter);
-        if (ConfirmationDue) query = query.Where(e => e.IsActive && e.EmploymentStatus != null && e.EmploymentStatus.ValueCode == "PROBATION" && e.ProbationEndDate <= EmployeeLifecycleService.Today);
+        if (ConfirmationDue) query = query.Where(e => e.IsActive && e.EmploymentStatus != null && e.EmploymentStatus.ValueCode == "PROBATION" && e.ProbationEndDate <= _today);
         return query;
     }
 
@@ -564,8 +617,8 @@ public sealed class EmployeeListModel(
         var all = ScopedEmployees();
         TotalEmployees = await all.CountAsync(cancellationToken);
         ActiveEmployees = await all.CountAsync(value => value.IsActive, cancellationToken);
-        var threshold = DateOnly.FromDateTime(DateTime.Today.AddDays(-30));
-        NewJoiners = await all.CountAsync(value => value.DateOfJoining >= threshold, cancellationToken);
+        var threshold = _today.AddDays(-30);
+        NewJoiners = await all.CountAsync(value => value.DateOfJoining >= threshold && value.DateOfJoining <= _today, cancellationToken);
 
         var filtered = ApplyFilters(all);
         FilteredCount = await filtered.CountAsync(cancellationToken);
@@ -682,17 +735,17 @@ public sealed class EmployeeListModel(
         var account = await db.Users.AsNoTracking()
             .Where(u => u.EmployeeId == employeeId && u.DeletedAt == null)
             .OrderByDescending(u => u.IsActive).ThenBy(u => u.Id)
-            .Select(u => new { u.Id, u.Email, u.IsActive, u.MustChangePassword, u.PasswordChangedAt, u.LastLoginAt })
+            .Select(u => new { u.Id, u.Email, u.IsActive, u.LockedAt, u.FailedLoginAttempts, u.MustChangePassword, u.PasswordChangedAt, u.LastLoginAt })
             .FirstOrDefaultAsync(cancellationToken);
         if (account is null) return null;
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = _today;
         var group = await db.UserRoles.AsNoTracking()
             .Where(r => r.UserId == account.Id && r.ValidFrom <= today && (r.ValidUntil == null || r.ValidUntil >= today)
                 && r.Role.IsActive && r.Role.DeletedAt == null)
             .OrderByDescending(r => r.IsPrimary).ThenBy(r => r.Role.RoleName)
             .Select(r => r.Role.RoleName)
             .FirstOrDefaultAsync(cancellationToken);
-        return new LoginAccountSummary(account.Email, account.IsActive, account.LastLoginAt,
+        return new LoginAccountSummary(account.Email, account.IsActive, account.LockedAt, account.FailedLoginAttempts, account.LastLoginAt,
             account.MustChangePassword, account.PasswordChangedAt, group);
     }
 

@@ -1,6 +1,12 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 const string UserSecretsId = "hqhrms-local-development";
 
@@ -62,7 +68,11 @@ var setupScripts = new[]
     "Database/039_ConsolidateEmploymentManagement.sql",
     "Database/041_ConsolidateEmployeeExit.sql",
     "Database/043_FlattenEmployeeManagementMenu.sql",
-    "Database/045_RemoveRetiredModuleAccess.sql"
+    "Database/045_RemoveRetiredModuleAccess.sql",
+    "Database/047_SharedDataProtectionKeys.sql",
+    "Database/049_SharedFormSubmissionTokens.sql",
+    "Database/051_AssetManagement.sql",
+    "Database/053_ConsolidateRecruitmentMenu.sql"
 };
 
 var verificationScripts = new[]
@@ -84,7 +94,11 @@ var verificationScripts = new[]
     "Database/040_VerifyConsolidateEmploymentManagement.sql",
     "Database/042_VerifyConsolidateEmployeeExit.sql",
     "Database/044_VerifyFlattenEmployeeManagementMenu.sql",
-    "Database/046_VerifyModuleAccessAlignment.sql"
+    "Database/046_VerifyModuleAccessAlignment.sql",
+    "Database/048_VerifySharedDataProtectionKeys.sql",
+    "Database/050_VerifySharedFormSubmissionTokens.sql",
+    "Database/052_VerifyAssetManagement.sql",
+    "Database/054_VerifyConsolidateRecruitmentMenu.sql"
 };
 
 var scripts = verifyOnly ? verificationScripts : setupScripts.Concat(verificationScripts);
@@ -115,6 +129,33 @@ foreach (var relativePath in scripts)
             $"{relativePath} failed with SQL Server error {exception.Number}: {exception.Message}",
             exception);
     }
+}
+
+if (!verifyOnly && selectedScript is null or "Database/047_SharedDataProtectionKeys.sql" or "Database/049_SharedFormSubmissionTokens.sql")
+{
+    var services = new ServiceCollection();
+    services.AddLogging();
+    services.AddDataProtection()
+        .SetApplicationName("HQHRMS")
+        .SetDefaultKeyLifetime(TimeSpan.FromDays(90))
+        .AddKeyManagementOptions(options => options.XmlRepository = new SqlDataProtectionKeyRepository(
+            builder.ConnectionString, Path.Combine(projectDirectory, ".data-protection")));
+    using var securityServices = services.BuildServiceProvider();
+    var protectionProvider = securityServices.GetRequiredService<IDataProtectionProvider>();
+    _ = protectionProvider.CreateProtector("HRMS.DatabaseSetup.SecurityProbe.v1").Protect("ok");
+
+    var configuration = new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:HRMS"] = builder.ConnectionString })
+        .Build();
+    var rotation = new DataProtectionKeyRotationInitializer(
+        configuration,
+        securityServices.GetRequiredService<IKeyManager>(),
+        NullLogger<DataProtectionKeyRotationInitializer>.Instance);
+    await rotation.StartAsync(CancellationToken.None);
+
+    var identityKeys = new IdentityBlindIndexKeyProvider(builder.ConnectionString, protectionProvider, projectDirectory).GetKey();
+    System.Security.Cryptography.CryptographicOperations.ZeroMemory(identityKeys);
+    Console.WriteLine("Shared Data Protection and identity-key material initialized.");
 }
 
 await using var summaryCommand = new SqlCommand(@"

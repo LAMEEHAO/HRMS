@@ -11,7 +11,6 @@ public static class ModuleSetupConstants
     public const string DataScopeCompany = "COMPANY";
     public const string DataScopeTeam = "TEAM";
     public const string DataScopeSelf = "SELF";
-    public const string GroupOverviewRoutePrefix = "module-group-";
     public static readonly string[] WorkspaceScopes = [ScopeSystem, ScopeCompany];
     public static readonly string[] DataScopes = [DataScopeOrganization, DataScopeCompany, DataScopeTeam, DataScopeSelf];
     public const int MaxDepth = 4;

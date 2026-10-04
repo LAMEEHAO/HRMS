@@ -17,7 +17,9 @@ public sealed class BranchSiteModel(
     IRoleDashboardResolver dashboardResolver,
     INavigationPermissionService navigation,
     IBranchSiteSchemaService branchSiteSchema,
-    ISystemParameterService systemParameters) : PageModel
+    ISystemParameterService systemParameters,
+    HrSetupWriteService setupWriter,
+    ICompanyTimeService companyTime) : PageModel
 {
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private SystemParameterRuntimeValues _runtimeParameters = SystemParameterRuntimeValues.Defaults;
@@ -90,7 +92,7 @@ public sealed class BranchSiteModel(
             {
                 IsActive = true,
                 Country = _runtimeParameters.DefaultCountry,
-                EffectiveDate = DateOnly.FromDateTime(DateTime.Today),
+                EffectiveDate = await companyTime.GetTodayForCompanyAsync(defaultCompanyId, cancellationToken),
                 CompanyId = defaultCompanyId
             };
         }
@@ -169,7 +171,13 @@ public sealed class BranchSiteModel(
 
         try
         {
-            await db.SaveChangesAsync(cancellationToken);
+            await setupWriter.SaveAsync(cancellationToken);
+        }
+        catch (EmployeeRuleException ex)
+        {
+            db.ChangeTracker.Clear();
+            ErrorMessage = ex.Message;
+            return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard });
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -210,6 +218,7 @@ public sealed class BranchSiteModel(
         var site = await FindSiteAsync(siteId, cancellationToken);
         if (site is null) return NotFound();
 
+        if (string.IsNullOrWhiteSpace(rowVersion)) { ErrorMessage = "Refresh this record before changing its status."; return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard }); }
         if (!string.IsNullOrWhiteSpace(rowVersion))
         {
             try
@@ -229,8 +238,14 @@ public sealed class BranchSiteModel(
 
         try
         {
-            await db.SaveChangesAsync(cancellationToken);
+            await setupWriter.SaveAsync(cancellationToken);
             SuccessMessage = $"{site.SiteName} is now {(site.IsActive ? "active" : "inactive")}.";
+        }
+        catch (EmployeeRuleException ex)
+        {
+            db.ChangeTracker.Clear();
+            ErrorMessage = ex.Message;
+            return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard });
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -449,7 +464,7 @@ public sealed class BranchSiteModel(
 
     private bool TrySetSubmittedRowVersion(BranchSite site)
     {
-        if (string.IsNullOrWhiteSpace(Input.RowVersion)) return true;
+        if (string.IsNullOrWhiteSpace(Input.RowVersion)) { ModelState.AddModelError(string.Empty, "Refresh this record before saving."); return false; }
         try
         {
             db.Entry(site).Property(value => value.RowVersion).OriginalValue = Convert.FromBase64String(Input.RowVersion);

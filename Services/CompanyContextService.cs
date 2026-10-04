@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
 using HrmsLogin.Data;
+using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
@@ -62,14 +63,33 @@ public sealed class CurrentCompanyContext(IHttpContextAccessor httpContextAccess
             "An active company is required. Sign out and sign in again to select a company workspace.");
 }
 
-public sealed class CompanyContextService(HrmsDbContext db) : ICompanyContextService
+public sealed class CompanyContextService(HrmsDbContext db, ICompanyTimeService? companyTime = null) : ICompanyContextService
 {
+    private static bool IsHeadquarters(string code, string name) =>
+        code.Trim().Equals("HQ", StringComparison.OrdinalIgnoreCase)
+        || name.Trim().Equals("HQ Holding Sdn Bhd", StringComparison.OrdinalIgnoreCase)
+        || name.Trim().Equals("HQ Holdings Sdn Bhd", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Chooses a starting company exclusively from the caller's authorized
+    /// choices. The order is: sole company, HQ, configured default, home, then
+    /// the first deterministic choice.
+    /// </summary>
+    public static CompanyChoice? SelectDefault(IReadOnlyList<CompanyChoice> choices)
+    {
+        if (choices.Count == 0) return null;
+        if (choices.Count == 1) return choices[0];
+        return choices.FirstOrDefault(choice => IsHeadquarters(choice.Code, choice.Name))
+            ?? choices.FirstOrDefault(choice => choice.IsDefault)
+            ?? choices.FirstOrDefault(choice => choice.IsHomeCompany)
+            ?? choices[0];
+    }
+
     public async Task<IReadOnlyList<long>> GetAuthorizedCompanyIdsAsync(
         long userId,
         bool includeInactive = false,
         CancellationToken cancellationToken = default)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var homeCompanyId = await (
             from user in db.Users.AsNoTracking()
             join employee in db.Employees.AsNoTracking() on user.EmployeeId equals employee.Id
@@ -77,27 +97,36 @@ public sealed class CompanyContextService(HrmsDbContext db) : ICompanyContextSer
             select (long?)employee.CompanyId)
             .SingleOrDefaultAsync(cancellationToken);
 
-        var grantedIds = db.UserCompanyAccesses.AsNoTracking()
-            .Where(grant => grant.UserId == userId
-                && (grant.ValidFrom == null || grant.ValidFrom <= today)
-                && (grant.ValidUntil == null || grant.ValidUntil >= today))
-            .Select(grant => grant.CompanyId);
-
-        return await db.Companies.AsNoTracking()
+        var grants = await db.UserCompanyAccesses.AsNoTracking()
+            .Where(grant => grant.UserId == userId)
+            .ToListAsync(cancellationToken);
+        var candidateIds = grants.Select(grant => grant.CompanyId).Append(homeCompanyId ?? 0).Distinct().ToArray();
+        var companies = await db.Companies.AsNoTracking()
             .Where(company => company.DeletedAt == null
                 && (includeInactive || company.IsActive)
-                && (company.Id == homeCompanyId || grantedIds.Contains(company.Id)))
+                && candidateIds.Contains(company.Id))
             .OrderBy(company => company.CompanyName)
-            .Select(company => company.Id)
             .ToListAsync(cancellationToken);
+        var allowed = new List<long>();
+        foreach (var company in companies)
+        {
+            if (company.Id == homeCompanyId) { allowed.Add(company.Id); continue; }
+            var today = companyTime is null ? DateOnly.FromDateTime(DateTime.UtcNow)
+                : await companyTime.GetTodayForCompanyAsync(company.Id, cancellationToken);
+            if (grants.Any(grant => grant.CompanyId == company.Id
+                && (grant.ValidFrom == null || grant.ValidFrom <= today)
+                && (grant.ValidUntil == null || grant.ValidUntil >= today))) allowed.Add(company.Id);
+        }
+        return allowed;
     }
 
     public async Task<IReadOnlyList<CompanyChoice>> GetAllowedAsync(
         long userId,
         CancellationToken cancellationToken = default)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-
+        // Exit disables the linked account; existing sessions must not retain company access.
+        if (!await db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.IsActive && u.DeletedAt == null, cancellationToken))
+            return [];
         var homeCompanyId = await (
             from user in db.Users.AsNoTracking()
             join employee in db.Employees.AsNoTracking() on user.EmployeeId equals employee.Id
@@ -108,10 +137,7 @@ public sealed class CompanyContextService(HrmsDbContext db) : ICompanyContextSer
             .SingleOrDefaultAsync(cancellationToken);
 
         var grants = await db.UserCompanyAccesses.AsNoTracking()
-            .Where(grant => grant.UserId == userId
-                && (grant.ValidFrom == null || grant.ValidFrom <= today)
-                && (grant.ValidUntil == null || grant.ValidUntil >= today))
-            .Select(grant => new { grant.CompanyId, grant.IsDefault })
+            .Where(grant => grant.UserId == userId)
             .ToListAsync(cancellationToken);
 
         var grantIds = grants.Select(grant => grant.CompanyId).ToArray();
@@ -123,17 +149,32 @@ public sealed class CompanyContextService(HrmsDbContext db) : ICompanyContextSer
             .Select(company => new { company.Id, company.CompanyCode, company.CompanyName })
             .ToListAsync(cancellationToken);
 
-        var defaultCompanyId = grants
-            .Where(grant => grant.IsDefault)
-            .Select(grant => (long?)grant.CompanyId)
-            .FirstOrDefault() ?? homeCompanyId;
+        var validGrants = new List<UserCompanyAccess>();
+        foreach (var grant in grants)
+        {
+            var today = companyTime is null ? DateOnly.FromDateTime(DateTime.UtcNow)
+                : await companyTime.GetTodayForCompanyAsync(grant.CompanyId, cancellationToken);
+            if ((grant.ValidFrom == null || grant.ValidFrom <= today)
+                && (grant.ValidUntil == null || grant.ValidUntil >= today)) validGrants.Add(grant);
+        }
+        var validGrantIds = validGrants.Select(grant => grant.CompanyId).ToHashSet();
+        companies = companies.Where(value => value.Id == homeCompanyId || validGrantIds.Contains(value.Id)).ToList();
 
-        return companies.Select(company => new CompanyChoice(
+        var configuredDefaultIds = validGrants
+            .Where(grant => grant.IsDefault)
+            .Select(grant => grant.CompanyId)
+            .ToHashSet();
+        var choices = companies.Select(company => new CompanyChoice(
                 company.Id,
                 company.CompanyCode,
                 company.CompanyName,
-                company.Id == defaultCompanyId,
+                configuredDefaultIds.Contains(company.Id),
                 company.Id == homeCompanyId))
             .ToList();
+        var effectiveDefault = SelectDefault(choices);
+        return choices.Select(choice => choice with
+        {
+            IsDefault = choice.Id == effectiveDefault?.Id
+        }).ToList();
     }
 }

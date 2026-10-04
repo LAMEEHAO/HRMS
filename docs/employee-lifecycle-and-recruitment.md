@@ -251,7 +251,7 @@ Sign out and sign back in after upgrading so stale employee claims are refreshed
 | Employment Management | Assignment History | Effective-dated assignment records |
 | Employee Exit | Resignation / Termination; Exit Details | Notice, exit, reactivation and read-only exit records |
 | My Team | Employee List; Assignment History | Reporting downline restricted to a linked employee |
-| Recruitment | Job Vacancies; Candidates / Applicants; Interviews; Job Offers; Recruitment Records / Onboarding | Hiring through accepted-offer conversion and onboarding |
+| Recruitment | Recruitment Management (Vacancies, Applicants, Interviews, Offers, and Onboarding tabs) | Hiring through accepted-offer conversion and onboarding |
 | HR Setup | Branch / Site; Department; Position; Job Grade | Prevent changes that invalidate occupied employee assignments |
 
 Promotion and Department / Position Change deliberately share the assignment editor. They do not create separate employee records. Other sidebar modules such as Clearance are not newly completed workflows in this change. The Employee Profile section was retired (see above).

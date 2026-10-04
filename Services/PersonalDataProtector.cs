@@ -6,17 +6,39 @@ using Microsoft.AspNetCore.WebUtilities;
 namespace HrmsLogin.Services;
 
 /// <summary>Protects new identity/statutory values; conversion copies ciphertext unchanged.</summary>
-public sealed class PersonalDataProtector(IDataProtectionProvider provider, IWebHostEnvironment environment)
+public sealed class PersonalDataProtector
 {
-    private readonly IDataProtector _protector = provider.CreateProtector("HRMS.PersonalData.v1");
-    private static readonly object Gate = new();
+    private readonly IDataProtectionProvider _provider;
+    private readonly IDataProtector _protector;
+    private readonly IdentityBlindIndexKeyProvider? _blindIndexKeys;
+    private readonly IWebHostEnvironment? _legacyEnvironment;
+
+    public PersonalDataProtector(IDataProtectionProvider provider, IdentityBlindIndexKeyProvider blindIndexKeys)
+    {
+        _provider = provider;
+        _protector = provider.CreateProtector("HRMS.PersonalData.v1");
+        _blindIndexKeys = blindIndexKeys;
+    }
+
+    // Used only by the standalone lifecycle verifier. Keeping this constructor private
+    // leaves exactly one public constructor for ASP.NET Core dependency injection.
+    private PersonalDataProtector(IDataProtectionProvider provider, IWebHostEnvironment environment)
+    {
+        _provider = provider;
+        _protector = provider.CreateProtector("HRMS.PersonalData.v1");
+        _legacyEnvironment = environment;
+    }
+
+    public static PersonalDataProtector CreateForStandaloneVerifier(
+        IDataProtectionProvider provider,
+        IWebHostEnvironment environment) => new(provider, environment);
     public byte[]? Encrypt(string? value) => string.IsNullOrWhiteSpace(value) ? null : _protector.Protect(Encoding.UTF8.GetBytes(value.Trim()));
 
     /// <summary>How long a duplicate-identity acknowledgement token stays valid.</summary>
     public static readonly TimeSpan DuplicateAcknowledgementLifetime = TimeSpan.FromHours(2);
 
     private ITimeLimitedDataProtector DuplicateAcknowledgementProtector(long companyId) =>
-        provider.CreateProtector("HRMS.AddEmployee.DuplicateIdentityAcknowledgement.v1", companyId.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        _provider.CreateProtector("HRMS.AddEmployee.DuplicateIdentityAcknowledgement.v1", companyId.ToString(System.Globalization.CultureInfo.InvariantCulture))
             .ToTimeLimitedDataProtector();
 
     /// <summary>
@@ -42,29 +64,17 @@ public sealed class PersonalDataProtector(IDataProtectionProvider provider, IWeb
     }
     public byte[] BlindIndex(string value)
     {
-        // Store a random HMAC key protected by the existing deployment data-protection keys.
-        // Never put the key in the application settings table or source control.
-        var path = Path.Combine(environment.ContentRootPath, ".data-protection", "identity-index.key");
-        byte[] key;
-        lock (Gate)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            if (!File.Exists(path))
-            {
-                var protectedKey = _protector.Protect(RandomNumberGenerator.GetBytes(32));
-                // Publish a complete key atomically; another app process may initialize it too.
-                var temporary=path+"."+Guid.NewGuid().ToString("N");
-                try
-                {
-                    File.WriteAllBytes(temporary,protectedKey);
-                    if(!OperatingSystem.IsWindows())File.SetUnixFileMode(temporary,UnixFileMode.UserRead|UnixFileMode.UserWrite);
-                    try{File.Move(temporary,path,false);}catch(IOException)when(File.Exists(path)){ /* The other process won. */ }
-                }
-                finally{if(File.Exists(temporary))File.Delete(temporary);}
-            }
-            key = _protector.Unprotect(File.ReadAllBytes(path));
-        }
+        var key = _blindIndexKeys?.GetKey() ?? LoadLegacyKey();
         try { return HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(string.Concat(value.Where(char.IsLetterOrDigit)).ToUpperInvariant())); }
         finally { CryptographicOperations.ZeroMemory(key); }
+    }
+
+    private byte[] LoadLegacyKey()
+    {
+        if (_legacyEnvironment is null) throw new InvalidOperationException("The shared identity key provider is unavailable.");
+        var path = Path.Combine(_legacyEnvironment.ContentRootPath, ".data-protection", "identity-index.key");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (!File.Exists(path)) File.WriteAllBytes(path, _protector.Protect(RandomNumberGenerator.GetBytes(32)));
+        return _protector.Unprotect(File.ReadAllBytes(path));
     }
 }

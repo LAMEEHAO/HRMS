@@ -18,7 +18,7 @@
         <div>
             <span class="page-kicker">IT Setup</span>
             <h1>Company Access Setup</h1>
-            <p>Assign each user the companies they may enter and choose their default company.</p>
+            <p>Assign each user the companies they may enter. Their sign-in company is selected automatically.</p>
         </div>
         <span class="access-badge">@(Model.CanEdit ? "Full control" : "View only")</span>
     </header>
@@ -40,6 +40,7 @@
         </summary>
         <div class="setup-guidance-body">
             <p>Every user keeps access to their employee home company. Add named company grants here, optionally with validity dates.
+                A sole company opens automatically. For multi-company users, HQ Holdings opens first when available; otherwise the saved preference or home company is used.
                 User groups control features inside each company; they no longer create a separate Global workspace.</p>
         </div>
     </details>
@@ -128,7 +129,7 @@
                             <dl>
                                 <div><dt>Starts</dt><dd>@(grant.ValidFrom?.ToString("dd MMM yyyy") ?? "Immediately")</dd></div>
                                 <div><dt>Ends</dt><dd>@(grant.ValidUntil?.ToString("dd MMM yyyy") ?? "No end date")</dd></div>
-                                <div><dt>Sign-in default</dt><dd>@(grant.IsDefault ? "Yes" : "No")</dd></div>
+                                <div><dt>Saved preference</dt><dd>@(grant.IsDefault ? "Yes" : "No")</dd></div>
                             </dl>
                             @if (Model.CanEdit || Model.CanDelete)
                             {
@@ -142,7 +143,7 @@
                                                 <input type="hidden" name="companyId" value="@grant.CompanyId" />
                                                 <label><span>Valid from</span><input type="date" name="validFrom" value="@(grant.ValidFrom?.ToString("yyyy-MM-dd"))" /></label>
                                                 <label><span>Valid until</span><input type="date" name="validUntil" value="@(grant.ValidUntil?.ToString("yyyy-MM-dd"))" /></label>
-                                                <label class="company-access-check"><input type="checkbox" name="isDefault" value="true" checked="@grant.IsDefault" /><span>Open first after sign-in</span></label>
+                                                <label class="company-access-check"><input type="checkbox" name="isDefault" value="true" checked="@grant.IsDefault" /><span>Prefer after sign-in when HQ is not assigned</span></label>
                                                 <button type="submit" class="ms-mini-button primary">Save changes</button>
                                             </form>
                                         </details>
@@ -170,7 +171,7 @@
                             <label class="span-two"><span>Company</span><select name="companyId" required><option value="">Choose an active company</option>@foreach (var company in Model.AvailableCompanies){<option value="@company.Id">@company.CompanyName (@company.CompanyCode)</option>}</select></label>
                             <label><span>Valid from</span><input type="date" name="validFrom" value="@DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd")" /></label>
                             <label><span>Valid until</span><input type="date" name="validUntil" /></label>
-                            <label class="company-access-check span-two"><input type="checkbox" name="isDefault" value="true" /><span>Open this company first after sign-in</span></label>
+                            <label class="company-access-check span-two"><input type="checkbox" name="isDefault" value="true" /><span>Prefer after sign-in when HQ is not assigned</span></label>
                             <footer class="span-two"><button type="submit" class="ms-mini-button primary">Add access</button></footer>
                         </form>
                     </details>

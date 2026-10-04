@@ -9,8 +9,7 @@ namespace HrmsLogin.Pages.Dashboard;
 [Authorize]
 public sealed class ModuleModel(
     IRoleDashboardCatalog catalog,
-    INavigationPermissionService navigation,
-    IRoleDashboardResolver dashboardResolver) : PageModel
+    INavigationPermissionService navigation) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public DashboardModuleMatch Module { get; private set; } = null!;
@@ -59,11 +58,23 @@ public sealed class ModuleModel(
                 sourceModule = RetiredModuleSlugs.EmployeeExitSlug
             });
 
+        // Recruitment stages are tabs on one page. Canonicalize legacy sidebar
+        // links and bookmarks before looking up their retired module rows.
+        if (RecruitmentModuleSlugs.TryResolveSection(moduleSlug, out var recruitmentSection))
+            return RedirectToPage("/Dashboard/Recruitment", new
+            {
+                roleDashboard,
+                section = recruitmentSection
+            });
+
         if (navigation.IsDatabaseDriven)
         {
             Access = await navigation.GetModuleAccessAsync(User, moduleSlug, cancellationToken);
             if (Access is null) return Forbid();
         }
+
+        if (AssetService.Sections.ContainsKey(moduleSlug))
+            return RedirectToPage("/Dashboard/Assets", new { roleDashboard, section = moduleSlug });
 
         if (moduleSlug.Equals("company", StringComparison.OrdinalIgnoreCase)
             && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN", "HR_MANAGER"))
@@ -168,9 +179,6 @@ public sealed class ModuleModel(
                         : moduleSlug
             });
 
-        if (moduleSlug is "job-vacancies" or "candidates-applicants" or "interviews" or "job-offers" or "recruitment-records")
-            return RedirectToPage("/Dashboard/Recruitment", new { roleDashboard, section = moduleSlug });
-
 //Leave
         if (moduleSlug.Equals("my-leave", StringComparison.OrdinalIgnoreCase))
         {
@@ -182,60 +190,13 @@ public sealed class ModuleModel(
             return RedirectToPage("/Leave/TeamLeave", new { roleDashboard, scope = "team" });
         }
 
-        if (moduleSlug.Equals("holiday-calendar", StringComparison.OrdinalIgnoreCase))
-        {
-            return RedirectToPage("/Leave/HolidayCalendar", new { roleDashboard, scope = "team" });
-        }
-
         if (moduleSlug.Equals("leave-approval", StringComparison.OrdinalIgnoreCase)
             && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN"))
         {
             return RedirectToPage("/Leave/LeaveApproval", new { roleDashboard, scope = "full" });
         }
 
-        if (moduleSlug.Equals("leave-setup", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN"))
-        {
-            return RedirectToPage("/Leave/LeaveSetup", new { roleDashboard, scope = "full" });
-        }
-
-//Payroll
-        if (moduleSlug.Equals("my-payslip", StringComparison.OrdinalIgnoreCase))
-        {
-            return RedirectToPage("/Payroll/MyPayslip", new { roleDashboard, scope = "own" });
-        }
-
-        if (moduleSlug.Equals("allowance-deductions", StringComparison.OrdinalIgnoreCase))
-        {
-            return RedirectToPage("/Payroll/AllowanceDeduction", new { roleDashboard, scope = "own" });
-        }
-
-        if (moduleSlug.Equals("overtime-claim", StringComparison.OrdinalIgnoreCase))
-        {
-            return RedirectToPage("/Payroll/OvertimeClaim", new { roleDashboard, scope = "Own" });
-        }
-
-       if (moduleSlug.Equals("payroll-run", StringComparison.OrdinalIgnoreCase))
-        {
-            return RedirectToPage("/Payroll/PayrollRun", new { roleDashboard, scope = "Own" });
-        }
-
-    
-        if (moduleSlug.Equals("payroll-records", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN"))
-        {
-            return RedirectToPage("/Payroll/PayrollRecords", new { roleDashboard, scope = "Full" });
-        }
-
-        if (moduleSlug.Equals("allowance-deductions-admin", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN"))
-        {
-            return RedirectToPage("/Payroll/AllowanceDeductionAdmin", new { roleDashboard, scope = "Full" });
-        }
-
-
 //If no page rendered
-
         if (moduleSlug.Equals("team-employee-list", StringComparison.OrdinalIgnoreCase)
             && IsAllowed(roleCode, "MANAGER_SUPERVISOR"))
         {

@@ -115,6 +115,9 @@ The database sources are:
 - `Database/022_VerifySystemAdministrationAndCompanyContext.sql` — verifies the final page ownership, data scope, and legacy-flag removal.
 - `Database/045_RemoveRetiredModuleAccess.sql` — preserves access on the surviving Employee List/lifecycle pages, removes obsolete permission rows, and soft-deletes retired duplicate modules so Module Setup, Access Right Setup, and the sidebar share one catalogue.
 - `Database/046_VerifyModuleAccessAlignment.sql` — verifies the four Employee Management pages, retired-module cleanup, route uniqueness, and access/sidebar alignment.
+- `Database/047_SharedDataProtectionKeys.sql` / `048_VerifySharedDataProtectionKeys.sql` — stores the application key ring in HRMS so encrypted global settings work on every app instance.
+- `Database/049_SharedFormSubmissionTokens.sql` / `050_VerifySharedFormSubmissionTokens.sql` — provides atomic, cross-instance one-time Add Employee submission protection.
+- `Database/053_ConsolidateRecruitmentMenu.sql` / `054_VerifyConsolidateRecruitmentMenu.sql` — merges the five recruitment links and permissions into one Recruitment Management page while retaining the workflow tabs.
 
 ## System Administration and company context
 
@@ -226,7 +229,7 @@ The merged IT Setup provides Module Setup, User Group Setup, Access Right Setup,
 
 `Navigation:DatabaseDriven` is enabled by default. The shared sidebar and protected HR/IT pages resolve visibility from `dbo.modules` and `dbo.role_module_permissions`; changing a group's access therefore affects the wider system, not only the Access Right screen. Existing role checks remain as an additional business-level gate, and System Developer retains the configured technical-support bypass.
 
-Active top-level PAGE rows render as direct workspace links. Active top-level GROUP rows render as sidebar modules with an automatic Overview route, even before child pages are added. Child pages and section groups are derived recursively from the same module tree. Module create, rename, move, activate/deactivate, delete, and access-right saves invalidate the navigation cache immediately; no C# menu entry is required for a newly configured module.
+Active top-level PAGE rows render as direct workspace links. Active top-level GROUP rows are containers only and appear when they contain at least one accessible page; HRMS does not generate Overview pages. Child pages and section groups are derived recursively from the same module tree. Module create, rename, move, activate/deactivate, delete, and access-right saves invalidate the navigation cache immediately; no C# menu entry is required for a newly configured module.
 
 Run `./scripts/setup-database.sh` after pulling this branch. It installs the IT Setup schema and seed permissions after the shared HRMS seed, then validates both the core database and the IT navigation relationships. Database credentials are never committed: configure them through `.env`, an environment variable, or ASP.NET Core user secrets.
 

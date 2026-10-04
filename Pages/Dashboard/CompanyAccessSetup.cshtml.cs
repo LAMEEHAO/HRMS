@@ -15,7 +15,8 @@ public sealed class CompanyAccessSetupModel(
     INavigationPermissionService navigation,
     IRoleDashboardResolver dashboardResolver,
     ICompanyContextService companyContext,
-    IHrmsAuditWriter audit) : PageModel
+    IHrmsAuditWriter audit,
+    ICompanyTimeService companyTime) : PageModel
 {
     private const string Slug = "company-access-setup";
     private HashSet<long> _authorizedCompanyIds = [];
@@ -131,7 +132,7 @@ public sealed class CompanyAccessSetupModel(
 
         if (SelectedUser is not null)
         {
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var today = await companyTime.GetTodayAsync(cancellationToken);
             var rows = await db.UserCompanyAccesses.AsNoTracking()
                 .Where(grant => grant.UserId == SelectedUser.Id
                     && _authorizedCompanyIds.Contains(grant.CompanyId))
@@ -205,7 +206,7 @@ public sealed class CompanyAccessSetupModel(
             }
         }
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = await companyTime.GetTodayAsync(cancellationToken);
         validFrom ??= today;
         if (validUntil is { } until && until < validFrom.Value)
         {

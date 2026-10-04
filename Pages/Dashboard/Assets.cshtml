@@ -1,0 +1,147 @@
+@page "/Dashboard/{roleDashboard}/asset-management/{section}"
+@model HrmsLogin.Pages.Dashboard.AssetsModel
+@using HrmsLogin.Services
+@{
+    Layout="_DashboardLayout";
+    ViewData["Title"]=Model.Title;
+    ViewData["DashboardDefinition"]=Model.Definition;
+    ViewData["CurrentModule"]=Model.Section;
+    var role=Model.Definition.Slug;
+    var editing=Model.Mode!=null && Model.Mode!="view";
+}
+<link rel="stylesheet" href="~/css/assets.css" asp-append-version="true" />
+<div class="company-page setup-page asset-page">
+<nav class="breadcrumb"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a><span>›</span><span>Asset Management</span><span>›</span><strong>@Model.Title</strong></nav>
+<header class="page-heading company-page-heading asset-page-heading"><div><span class="page-kicker">Asset Management</span><h1>@Model.Title</h1><p>@Model.Description</p></div>
+<div class="asset-heading-actions">
+@if(!editing){
+@if(Model.Section=="asset-dashboard" && Model.Rights.ContainsKey("assets")){<a class="dashboard-button company-cancel-button" href="@Model.Link("assets")">View inventory</a>}
+@if(Model.Section=="assets" && Model.Can("assets","create")){<a class="dashboard-button company-primary-button" href="@Model.Link("assets","create")"><span aria-hidden="true">＋</span>Add asset</a>}
+@if(Model.Section=="asset-assignments" && Model.Can("asset-assignments","create")){<a class="dashboard-button company-primary-button" href="@Model.Link("asset-assignments",status:"AVAILABLE")">Choose available asset</a>}
+@if(Model.Section=="asset-maintenance" && Model.Can("asset-maintenance","create")){<a class="dashboard-button company-cancel-button" href="@Model.Link("asset-maintenance",status:"AVAILABLE")">Find serviceable asset</a>}
+@if(Model.Section=="asset-setup" && Model.Can("asset-setup","create")){<a class="dashboard-button company-primary-button" href="@Model.Link("asset-setup","category")"><span aria-hidden="true">＋</span>Add category</a>}
+}
+</div>
+</header>
+@if(Model.Message!=null){<div class="company-alert success" role="status">@Model.Message</div>}
+@if(Model.Section=="asset-dashboard"){
+<div class="asset-stats">
+<a class="content-card asset-stat asset-stat-total" href="@Model.Link(Model.Rights.ContainsKey("assets")?"assets":"asset-dashboard")"><span>Total assets</span><strong>@Model.Counts.Values.Sum()</strong><small>All registered items</small></a>
+@foreach(var status in AssetService.Statuses){<a class="content-card asset-stat @HrmsLogin.Pages.Dashboard.AssetsModel.StatusClass(status)" href="@Model.Link(Model.Rights.ContainsKey("assets")?"assets":"asset-dashboard",status:status)"><span>@HrmsLogin.Pages.Dashboard.AssetsModel.Label(status)</span><strong>@Model.Counts.GetValueOrDefault(status)</strong><small>Open filtered list</small></a>}
+</div>
+<section class="content-card asset-panel"><header class="asset-section-heading"><div><span>Inventory breakdown</span><h2>Assets by category</h2></div><small>@Model.CategoryCounts.Count categor@(Model.CategoryCounts.Count==1?"y":"ies") in use</small></header><div class="asset-category-counts">@foreach(var item in Model.CategoryCounts){<span><b>@item.Label</b><strong>@item.Count</strong></span>}@if(Model.CategoryCounts.Count==0){<div class="asset-empty compact"><strong>No assets registered</strong><p>Add the first asset to see its category summary here.</p></div>}</div></section>
+}
+@if(editing){
+<section class="content-card asset-panel asset-editor @(Model.Mode is "archive" or "delete-category"?"asset-editor-danger":"")">
+<header class="asset-panel-heading"><div><span class="asset-panel-kicker">@Model.Title</span><h2>@HrmsLogin.Pages.Dashboard.AssetsModel.ModeTitle(Model.Mode!) @(Model.Detail?.Code)</h2></div><a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">Close</a></header>
+<form method="post" class="company-form">
+<input asp-for="Input.Id" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/>
+<div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
+<div class="company-form-grid">
+@if(Model.Mode=="category"){
+<label><span>Category name *</span><input asp-for="Input.Name" maxlength="100" required/></label>
+<label class="asset-check"><input asp-for="Input.IsActive"/><span>Active — available when adding assets</span></label>
+}else if(Model.Mode is "create" or "edit"){
+<label><span>Asset name *</span><input asp-for="Input.Name" required/></label>
+<label><span>Category *</span><select asp-for="Input.CategoryId" required><option value="">Select category</option>@foreach(var category in Model.Categories.Where(c=>c.IsActive || c.Id==Model.Input.CategoryId)){<option value="@category.Id">@category.Name</option>}</select></label>
+<label><span>Branch / Site</span><select asp-for="Input.BranchId"><option value="">Company inventory</option>@foreach(var branch in Model.Branches){<option value="@branch.Id">@branch.Label</option>}</select></label>
+<label><span>Brand</span><input asp-for="Input.Brand"/></label><label><span>Model</span><input asp-for="Input.Model"/></label>
+<label><span>Serial number</span><input asp-for="Input.SerialNumber"/></label><label><span>Vehicle plate number</span><input asp-for="Input.PlateNumber"/></label>
+<label><span>Purchase date</span><input asp-for="Input.PurchaseDate" type="date"/></label><label><span>Purchase cost (@Model.Currency)</span><input asp-for="Input.PurchaseCost" type="number" min="0" step="0.01"/></label>
+<label><span>Warranty expiry</span><input asp-for="Input.WarrantyExpiryDate" type="date"/></label>
+<label class="span-two"><span>Notes</span><textarea asp-for="Input.Notes" rows="3"></textarea></label>
+}else if(Model.Mode is "archive" or "delete-category"){
+<div class="span-two asset-confirmation"><span aria-hidden="true">!</span><div><strong>Remove this record from active lists?</strong><p>Its database record is retained. Records already used in asset history cannot be removed.</p></div></div>
+}else{
+@if(Model.Mode=="assign"){
+<label><span>Employee *</span><select asp-for="Input.EmployeeId" required><option value="">Select employee</option>@foreach(var employee in Model.Employees){<option value="@employee.Id">@employee.Label</option>}</select></label>
+<label><span>Expected return date</span><input asp-for="Input.ExpectedReturnDate" type="date"/></label>
+}
+@if(Model.Mode!="status"){
+<label><span>@(Model.Mode=="assign"?"Assigned date":Model.Mode=="return"?"Return date":Model.Mode=="maintain"?"Reported date":"Action date") *</span><input asp-for="Input.Date" type="date" required/></label>
+}
+@if(Model.Mode is "assign" or "return"){
+<label><span>Condition on @(Model.Mode=="assign"?"issue":"return") *</span><input asp-for="Input.Condition" required placeholder="For example: Good, charger included"/></label>
+}
+@if(Model.Mode is "return" or "complete" or "status"){
+<label><span>Resulting status</span><select asp-for="Input.Outcome"><option value="AVAILABLE">Available</option><option value="DAMAGED">Damaged</option>
+@if(Model.Mode!="complete"){<option value="LOST">Lost</option>}
+@if(Model.Mode=="return"){<option value="UNDER_MAINTENANCE">Send for maintenance</option>}
+@if(Model.Mode=="status"){<option value="RETIRED">Retired</option><option value="DISPOSED">Disposed</option>}
+</select></label>
+}
+@if(Model.Mode=="maintain"){
+<label><span>Maintenance type *</span><input asp-for="Input.MaintenanceType" required placeholder="Repair or routine service"/></label><label><span>Planned service date</span><input asp-for="Input.ServiceDate" type="date"/></label>
+}
+@if(Model.Mode is "maintain" or "start" or "complete" or "cancel"){
+<label><span>Service provider</span><input asp-for="Input.Provider"/></label><label><span>Maintenance cost (@Model.Currency)</span><input asp-for="Input.Cost" type="number" step="0.01" min="0"/></label>
+}
+<label class="span-two"><span>@(Model.Mode=="maintain"?"Problem / description *":Model.Mode=="status"?"Reason for change *":"Remarks")</span><textarea asp-for="Input.Notes" rows="3" required="@(Model.Mode is "maintain" or "status")"></textarea></label>
+}
+</div>
+<div class="asset-actions asset-form-actions"><a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">Cancel</a><button type="submit" class="dashboard-button @(Model.Mode is "archive" or "delete-category"?"asset-danger-button":"company-primary-button")">@(Model.Mode=="assign"?"Assign asset":Model.Mode=="return"?"Record return":Model.Mode=="archive" || Model.Mode=="delete-category"?"Remove record":"Save changes")</button></div>
+</form></section>
+}
+@if(Model.Detail!=null && Model.Mode=="view"){
+<section class="content-card asset-panel asset-details">
+<header class="asset-panel-heading"><div><span class="asset-panel-kicker">@Model.Detail.Code</span><h2>@Model.Detail.Name</h2></div><span class="asset-status @HrmsLogin.Pages.Dashboard.AssetsModel.StatusClass(Model.Detail.Status)"><i></i>@HrmsLogin.Pages.Dashboard.AssetsModel.Label(Model.Detail.Status)</span></header>
+<div class="asset-detail-grid">
+<div><span>Category</span><strong>@Model.Categories.FirstOrDefault(c=>c.Id==Model.Detail.CategoryId)?.Name</strong></div>
+<div><span>Branch / Site</span><strong>@(Model.Branches.FirstOrDefault(b=>b.Id==Model.Detail.BranchId)?.Label??"Company inventory")</strong></div>
+<div><span>Brand / Model</span><strong>@Model.Detail.Brand @Model.Detail.Model</strong></div><div><span>Serial number</span><strong>@(Model.Detail.SerialNumber??"Not provided")</strong></div>
+<div><span>Vehicle plate</span><strong>@(Model.Detail.PlateNumber??"Not applicable")</strong></div><div><span>Warranty expiry</span><strong>@(Model.Detail.WarrantyExpiryDate?.ToString("dd MMM yyyy")??"Not provided")</strong></div>
+@if(!Model.Scoped){<div><span>Purchase date</span><strong>@(Model.Detail.PurchaseDate?.ToString("dd MMM yyyy")??"Not provided")</strong></div><div><span>Purchase cost</span><strong>@(Model.Detail.PurchaseCost.HasValue?$"{Model.Currency} {Model.Detail.PurchaseCost:N2}":"Not provided")</strong></div><div class="asset-detail-wide"><span>Notes</span><strong>@(Model.Detail.Notes??"None")</strong></div>}
+</div>
+<div class="asset-actions">
+@if(Model.Can("assets","edit")){<a class="dashboard-button company-cancel-button" href="@Model.Link("assets","edit",Model.Detail.Id)">Edit asset</a>}
+@if(Model.Detail.Status=="AVAILABLE" && Model.Can("asset-assignments","create")){<a class="dashboard-button company-primary-button" href="@Model.Link("asset-assignments","assign",Model.Detail.Id)">Assign asset</a>}
+@if(Model.Detail.Status=="ASSIGNED" && Model.Can("asset-assignments","edit")){<a class="dashboard-button company-primary-button" href="@Model.Link("asset-assignments","return",Model.Detail.Id)">Return asset</a>}
+@if(Model.Detail.Status is "AVAILABLE" or "DAMAGED" && Model.Can("asset-maintenance","create")){<a class="dashboard-button company-cancel-button" href="@Model.Link("asset-maintenance","maintain",Model.Detail.Id)">Send for maintenance</a>}
+@if(Model.Detail.Status=="UNDER_MAINTENANCE" && Model.Can("asset-maintenance","edit")){
+@if(Model.Maintenance.Any(m=>m.Status=="SCHEDULED")){<a class="dashboard-button company-cancel-button" href="@Model.Link("asset-maintenance","start",Model.Detail.Id)">Start service</a>}
+<a class="dashboard-button company-primary-button" href="@Model.Link("asset-maintenance","complete",Model.Detail.Id)">Complete maintenance</a><a class="dashboard-button company-cancel-button" href="@Model.Link("asset-maintenance","cancel",Model.Detail.Id)">Cancel maintenance</a>
+}
+@if(Model.Detail.Status is not ("ASSIGNED" or "UNDER_MAINTENANCE" or "DISPOSED") && Model.Can("assets","edit")){<a class="dashboard-button company-cancel-button" href="@Model.Link("assets","status",Model.Detail.Id)">Change condition / retire</a>}
+@if(Model.Can("assets","delete") && Model.History.Count==0 && Model.Maintenance.Count==0){<a class="dashboard-button company-cancel-button" href="@Model.Link("assets","archive",Model.Detail.Id)">Remove asset</a>}
+<a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">Back to list</a>
+</div></section>
+}
+@if(Model.Section=="asset-setup"){
+<section class="content-card asset-panel"><header class="asset-section-heading"><div><span>Company configuration</span><h2>Asset categories</h2><p>Deactivate categories you no longer use. Existing records keep their category.</p></div><small>@Model.Categories.Count total</small></header>
+<div class="company-table-wrap"><table class="company-table asset-setup-table"><thead><tr><th>Category</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+@foreach(var c in Model.Categories){<tr><td><strong>@c.Name</strong></td><td><span class="asset-status @(c.IsActive?"is-positive":"is-neutral")"><i></i>@(c.IsActive?"Active":"Inactive")</span></td><td class="asset-action-cell"><div class="asset-inline-actions">@if(Model.Access.CanEdit){<a class="asset-text-action" href="@Model.Link("asset-setup","category",c.Id)">Edit</a>}@if(Model.Access.CanDelete){<a class="asset-text-action danger" href="@Model.Link("asset-setup","delete-category",c.Id)">Remove</a>}</div></td></tr>}
+@if(Model.Categories.Count==0){<tr><td colspan="3">Add a category to start registering assets.</td></tr>}
+</tbody></table></div></section>
+<section class="content-card asset-panel"><header class="asset-section-heading"><div><span>Lifecycle guide</span><h2>Asset statuses</h2><p>Statuses update through assignment, return, service and retirement actions.</p></div></header><div class="asset-status-guide">@foreach(var status in AssetService.Statuses){<span class="asset-status @HrmsLogin.Pages.Dashboard.AssetsModel.StatusClass(status)"><i></i>@HrmsLogin.Pages.Dashboard.AssetsModel.Label(status)</span>}</div></section>
+}else if(Model.Mode==null && Model.Section!="asset-dashboard"){
+<section class="content-card asset-panel">
+<header class="asset-section-heading"><div><span>@(Model.Scoped?"Assigned inventory":"Company inventory")</span><h2>@(Model.Section=="asset-assignments"?"Assets and custodians":Model.Section=="asset-maintenance"?"Assets and service status":"Asset records")</h2></div><small>@Model.Count record@(Model.Count==1?"":"s")</small></header>
+<form method="get" class="asset-filters" aria-label="Filter assets">
+<label class="asset-search-field"><span>Search assets</span><input name="Search" value="@Model.Search" placeholder="Name, code, serial number or plate" type="search"/></label>
+<label><span>Status</span><select name="Status"><option value="">All statuses</option>@foreach(var status in AssetService.Statuses){<option value="@status" selected="@(Model.Status==status)">@HrmsLogin.Pages.Dashboard.AssetsModel.Label(status)</option>}</select></label>
+<label><span>Category</span><select name="Category"><option value="">All categories</option>@foreach(var c in Model.Categories){<option value="@c.Id" selected="@(Model.Category==c.Id)">@c.Name</option>}</select></label>
+<label><span>Assigned employee</span><select name="Employee"><option value="">All employees</option>@foreach(var e in Model.Employees){<option value="@e.Id" selected="@(Model.Employee==e.Id)">@e.Label</option>}</select></label>
+<label><span>Sort by</span><select name="Sort"><option value="code" selected="@(Model.Sort=="code")">Asset code</option><option value="name" selected="@(Model.Sort=="name")">Name</option><option value="newest" selected="@(Model.Sort=="newest")">Newest first</option></select></label>
+<div class="asset-filter-actions"><button class="dashboard-button company-primary-button" type="submit">Apply filters</button><a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">Clear</a></div>
+</form>
+@if(Model.Rows.Count>0){<div class="company-table-wrap asset-table-wrap"><table class="company-table asset-table"><thead><tr><th>Asset</th><th>Category / Site</th><th>Assigned employee</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
+@foreach(var a in Model.Rows){<tr><td><strong class="asset-name">@a.Name</strong><small>@a.Code</small></td><td><strong>@a.Category</strong><small>@(a.Branch??"Company inventory")</small></td><td><strong>@(a.Employee??"Unassigned")</strong>@if(a.AssignedDate!=null){<small>Assigned @a.AssignedDate?.ToString("dd MMM yyyy")</small>}@if(a.ExpectedReturnDate!=null){<small>Due @a.ExpectedReturnDate?.ToString("dd MMM yyyy")</small>}</td><td><span class="asset-status @HrmsLogin.Pages.Dashboard.AssetsModel.StatusClass(a.Status)"><i></i>@HrmsLogin.Pages.Dashboard.AssetsModel.Label(a.Status)</span></td><td class="asset-action-cell"><a class="asset-row-action" href="@Model.Link(Model.Section,"view",a.Id)">View details <span aria-hidden="true">→</span></a></td></tr>}
+</tbody></table></div>}else{<div class="asset-empty"><span aria-hidden="true">⌕</span><strong>No assets found</strong><p>@(string.IsNullOrWhiteSpace(Model.Search)&&string.IsNullOrWhiteSpace(Model.Status)&&Model.Category==null&&Model.Employee==null?"There are no asset records available in this view yet.":"Try clearing one or more filters to see additional records.")</p>@if(Model.Section=="assets"&&Model.Can("assets","create")){<a class="dashboard-button company-primary-button" href="@Model.Link("assets","create")">Add the first asset</a>}</div>}
+<nav class="asset-pagination" aria-label="Asset pages"><span>@Model.Count assets · Page @Model.PageNumber of @Model.Pages</span><div class="asset-actions">
+@if(Model.PageNumber>1){<a asp-route-pageNumber="@(Model.PageNumber-1)" asp-route-search="@Model.Search" asp-route-status="@Model.Status" asp-route-category="@Model.Category" asp-route-employee="@Model.Employee" asp-route-sort="@Model.Sort">Previous</a>}
+@if(Model.PageNumber<Model.Pages){<a asp-route-pageNumber="@(Model.PageNumber+1)" asp-route-search="@Model.Search" asp-route-status="@Model.Status" asp-route-category="@Model.Category" asp-route-employee="@Model.Employee" asp-route-sort="@Model.Sort">Next</a>}
+</div></nav></section>
+}
+@if(!editing && Model.Section!="asset-setup"){
+@if(Model.History.Count>0){
+<section class="content-card asset-panel"><header class="asset-section-heading"><div><span>Custody records</span><h2>@(Model.Detail==null?"Assignments and returns":"Assignment and return history")</h2><p>See who received each asset and when it returned to company inventory.</p></div><small>@Model.History.Count shown</small></header>
+<div class="company-table-wrap"><table class="company-table"><thead><tr><th>Asset / Employee</th><th>Issued</th><th>Returned</th></tr></thead><tbody>
+@foreach(var h in Model.History){<tr><td><strong>@h.AssetCode</strong><small>@h.Employee</small></td><td>@h.Record.AssignedDate.ToString("dd MMM yyyy")<small>@h.Record.IssueCondition</small><small>@h.Record.Remarks</small>@if(!Model.Scoped){<small>Issued by @h.AssignedBy</small>}</td><td>@(h.Record.ReturnDate?.ToString("dd MMM yyyy")??"Currently assigned")<small>@h.Record.ReturnCondition</small><small>@h.Record.ReturnRemarks</small>@if(!Model.Scoped && h.ReceivedBy!=null){<small>Received by @h.ReceivedBy</small>}</td></tr>}
+</tbody></table></div><nav class="asset-pagination" aria-label="Assignment history pages"><span>Page @Model.HistoryPage of @Model.HistoryPages</span><div class="asset-actions">@if(Model.HistoryPage>1){<a href="@Model.HistoryLink("history",Model.HistoryPage-1)">Previous</a>}@if(Model.HistoryPage<Model.HistoryPages){<a href="@Model.HistoryLink("history",Model.HistoryPage+1)">Next</a>}</div></nav></section>}
+@if(!Model.Scoped && (Model.Section=="asset-maintenance" || Model.Detail!=null) && Model.Maintenance.Count>0){
+<section class="content-card asset-panel"><header class="asset-section-heading"><div><span>Service records</span><h2>Maintenance history</h2><p>Track reported issues, scheduled work, providers and completed repairs.</p></div><small>@Model.Maintenance.Count shown</small></header><div class="company-table-wrap"><table class="company-table"><thead><tr><th>Asset / Work</th><th>Dates</th><th>Provider / Cost</th><th>Status</th></tr></thead><tbody>
+@foreach(var m in Model.Maintenance){<tr><td><a class="asset-name" href="@Model.Link("asset-maintenance","view",m.AssetId)">View asset</a><small>@m.Type — @m.Description</small><small>@m.Remarks</small></td><td>Reported @m.ReportedDate.ToString("dd MMM yyyy")<small>Service: @(m.ServiceDate?.ToString("dd MMM yyyy")??"Not set")</small><small>Closed: @(m.CompletionDate?.ToString("dd MMM yyyy")??"Open")</small></td><td>@(m.Provider??"Not provided")<small>@(m.Cost.HasValue?$"{Model.Currency} {m.Cost:N2}":"No cost recorded")</small></td><td><span class="asset-status @HrmsLogin.Pages.Dashboard.AssetsModel.StatusClass(m.Status)"><i></i>@HrmsLogin.Pages.Dashboard.AssetsModel.Label(m.Status)</span></td></tr>}
+</tbody></table></div><nav class="asset-pagination" aria-label="Maintenance history pages"><span>Page @Model.MaintenancePage of @Model.MaintenancePages</span><div class="asset-actions">@if(Model.MaintenancePage>1){<a href="@Model.HistoryLink("maintenance",Model.MaintenancePage-1)">Previous</a>}@if(Model.MaintenancePage<Model.MaintenancePages){<a href="@Model.HistoryLink("maintenance",Model.MaintenancePage+1)">Next</a>}</div></nav></section>}
+@if(Model.Timeline.Count>0){<section class="content-card asset-panel"><header class="asset-section-heading"><div><span>Audit trail</span><h2>Asset activity</h2><p>A chronological record of important changes made to this asset.</p></div></header><ol class="asset-timeline">@foreach(var item in Model.Timeline){<li><i aria-hidden="true"></i><div><time>@item.At.ToString("dd MMM yyyy · HH:mm")</time><span>@item.Text</span></div></li>}</ol><nav class="asset-pagination" aria-label="Asset activity pages"><span>Page @Model.ActivityPage of @Model.ActivityPages</span><div class="asset-actions">@if(Model.ActivityPage>1){<a href="@Model.HistoryLink("activity",Model.ActivityPage-1)">Previous</a>}@if(Model.ActivityPage<Model.ActivityPages){<a href="@Model.HistoryLink("activity",Model.ActivityPage+1)">Next</a>}</div></nav></section>}
+}
+</div>

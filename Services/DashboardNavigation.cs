@@ -133,11 +133,7 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Assignment & History", "employment-management", "Full"),
                     Item("Exit Management & History", "employee-exit", "Full")),
                 Group("Recruitment", "briefcase",
-                    Item("Job Vacancies", "job-vacancies", "Full"),
-                    Item("Candidates / Applicants", "candidates-applicants", "Full"),
-                    Item("Interviews", "interviews", "Full"),
-                    Item("Job Offers", "job-offers", "Full"),
-                    Item("Recruitment Records", "recruitment-records", "Full")),
+                    Item("Recruitment Management", "recruitment-management", "Full")),
                 Group("KPI & Appraisal", "target",
                     Item("Corporate KPI", "corporate-kpi", "Full"),
                     Item("Site Operational KPI", "site-operational-kpi", "Full"),
@@ -191,11 +187,7 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Assignment & History", "employment-management", "Full"),
                     Item("Exit Management & History", "employee-exit", "Full")),
                 Group("Recruitment", "briefcase",
-                    Item("Job Vacancies", "job-vacancies", "Full"),
-                    Item("Candidates / Applicants", "candidates-applicants", "Full"),
-                    Item("Interviews", "interviews", "Full"),
-                    Item("Job Offers", "job-offers", "Full"),
-                    Item("Recruitment Records", "recruitment-records", "Full")),
+                    Item("Recruitment Management", "recruitment-management", "Full")),
                 Group("KPI & Appraisal", "target",
                     Item("Corporate KPI", "corporate-kpi", "Full"),
                     Item("Site Operational KPI", "site-operational-kpi", "Full"),
@@ -382,4 +374,40 @@ public static class RetiredModuleSlugs
     public static bool IsEmploymentManagement(string? slug) =>
         slug is not null && EmploymentManagement.Contains(slug);
     public static bool IsEmployeeExit(string? slug) => slug is not null && EmployeeExit.Contains(slug);
+}
+
+/// <summary>
+/// Recruitment is one product page with five in-page workflow tabs. The legacy
+/// slugs remain accepted for bookmarks, but authorization and sidebar state use
+/// the single surviving module record.
+/// </summary>
+public static class RecruitmentModuleSlugs
+{
+    public const string Canonical = "recruitment-management";
+    public const string DefaultSection = "job-vacancies";
+
+    private static readonly IReadOnlySet<string> Sections = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "job-vacancies", "candidates-applicants", "interviews", "job-offers", "recruitment-records"
+    };
+
+    public static bool IsSection(string? slug) => slug is not null && Sections.Contains(slug);
+
+    public static bool TryResolveSection(string? slug, out string section)
+    {
+        if (slug is not null && Sections.Contains(slug))
+        {
+            section = slug.ToLowerInvariant();
+            return true;
+        }
+
+        if (string.Equals(slug, Canonical, StringComparison.OrdinalIgnoreCase))
+        {
+            section = DefaultSection;
+            return true;
+        }
+
+        section = string.Empty;
+        return false;
+    }
 }

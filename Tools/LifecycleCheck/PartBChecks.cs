@@ -126,6 +126,26 @@ static class PartB
             && !audits.Any(a => forbidden.Any((a.MetadataJson ?? "").Contains)) && !audits.Any(a => (a.ActionDescription ?? "").Contains(testDefault)),
             "UserAccount audit holds ids and flags only: no password, hash, identity, statutory or bank numbers");
 
+        // Administrator login controls use current database membership and remain company-scoped.
+        var currentCompany = new CurrentCompanyContext(http);
+        var accountAdministration = new AccountAdministrationService(db, navigation, currentCompany,
+            new CompanyTimeService(db, currentCompany), new HrmsAuditWriter(db, http));
+        await accountAdministration.SetEnabledAsync(created.EmployeeId, false, http.HttpContext!.User, ct);
+        db.ChangeTracker.Clear();
+        Assert(!(await new HrmsAuthenticationService(db, hasher, Options.Create(new AuthenticationOptions()))
+                .AuthenticateAsync(account.Email, testDefault, "127.0.0.1", ct)).Succeeded,
+            "administrator disable blocks login immediately");
+        await accountAdministration.SetEnabledAsync(created.EmployeeId, true, http.HttpContext!.User, ct);
+        await db.Users.Where(u => u.Id == account.Id).ExecuteUpdateAsync(update => update
+            .SetProperty(u => u.FailedLoginAttempts, 4)
+            .SetProperty(u => u.LockedAt, now), ct);
+        db.ChangeTracker.Clear(); // Simulate the next administrator HTTP request/scope.
+        await accountAdministration.UnlockAsync(created.EmployeeId, http.HttpContext!.User, ct);
+        db.ChangeTracker.Clear();
+        var unlocked = await db.Users.AsNoTracking().SingleAsync(u => u.Id == account.Id, ct);
+        Assert(unlocked.IsActive && unlocked.LockedAt == null && unlocked.FailedLoginAttempts == 0,
+            "administrator enable and unlock restore an active login");
+
         // (b) Duplicate login email (different case, then a soft-deleted holder) saves nothing.
         var before = await Counts();
         await RejectWith(() => creation.CreateAsync(WithLogin(email.ToUpperInvariant(), openRole.Id), ct), EmployeeCreationService.DuplicateLoginEmailMessage,

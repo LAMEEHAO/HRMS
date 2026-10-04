@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.EntityFrameworkCore;
 
 var seedSystemDeveloper = args.Contains("--seed-system-developer", StringComparer.OrdinalIgnoreCase);
@@ -57,8 +58,14 @@ builder.Services.Configure<NavigationOptions>(
     builder.Configuration.GetSection(NavigationOptions.SectionName));
 
 builder.Services.AddDataProtection()
-    .PersistKeysToFileSystem(new DirectoryInfo(
-        Path.Combine(builder.Environment.ContentRootPath, ".data-protection")));
+    .SetApplicationName("HQHRMS")
+    .SetDefaultKeyLifetime(TimeSpan.FromDays(90))
+    .AddKeyManagementOptions(options =>
+    {
+        options.XmlRepository = new SqlDataProtectionKeyRepository(
+            connectionString,
+            Path.Combine(builder.Environment.ContentRootPath, ".data-protection"));
+    });
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -88,6 +95,7 @@ builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAcco
 builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
 builder.Services.AddScoped<ICompanyContextService, CompanyContextService>();
 builder.Services.AddScoped<ICurrentCompanyContext, CurrentCompanyContext>();
+builder.Services.AddScoped<ICompanyTimeService, CompanyTimeService>();
 builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 builder.Services.AddScoped<IHrmsEmailSender, NotConfiguredEmailSender>();
 builder.Services.AddScoped<ISystemThemeService, SystemThemeService>();
@@ -100,9 +108,15 @@ builder.Services.AddScoped<IReferenceDataSchemaService, ReferenceDataSchemaServi
 builder.Services.AddScoped<ISystemParameterService, SystemParameterService>();
 builder.Services.AddScoped<IHrmsAuditWriter, HrmsAuditWriter>();
 builder.Services.AddScoped<EmployeeLifecycleService>();
+builder.Services.AddScoped<HrSetupWriteService>();
+builder.Services.AddScoped<RecruitmentService>();
+builder.Services.AddScoped<AssetService>();
 builder.Services.AddScoped<EmployeeCreationService>();
 builder.Services.AddScoped<AddEmployeeAccessService>();
+builder.Services.AddScoped<FormSubmissionTokenService>();
+builder.Services.AddSingleton<IdentityBlindIndexKeyProvider>();
 builder.Services.AddScoped<PersonalDataProtector>();
+builder.Services.AddHostedService<DataProtectionKeyRotationInitializer>();
 builder.Services.AddScoped<IModuleAuditWriter, ModuleAuditWriter>();
 builder.Services.AddScoped<IModuleSetupService, ModuleSetupService>();
 builder.Services.AddScoped<IUserGroupSetupService, UserGroupSetupService>();
@@ -116,6 +130,7 @@ builder.Services.AddScoped<INavigationPermissionService, NavigationPermissionSer
 builder.Services.AddScoped<SystemAccountGuard>();
 builder.Services.AddScoped<UserGroupGrantService>();
 builder.Services.AddScoped<PasswordChangeService>();
+builder.Services.AddScoped<AccountAdministrationService>();
 // The new-user temporary password is a sensitive, encrypted global System Parameter.
 // Existing user-secret/environment configuration is migrated once for compatibility.
 builder.Services.AddScoped<DatabaseOnboardingPasswordProvider>();

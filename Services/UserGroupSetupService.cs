@@ -49,7 +49,8 @@ public sealed partial class UserGroupSetupService(
     HrmsDbContext db,
     IHrmsAuditWriter audit,
     ICurrentCompanyContext companyContext,
-    SystemAccountGuard systemAccounts) : IUserGroupSetupService
+    SystemAccountGuard systemAccounts,
+    ICompanyTimeService? companyTime = null) : IUserGroupSetupService
 {
     private const string EntityType = "UserGroup";
 
@@ -145,7 +146,8 @@ public sealed partial class UserGroupSetupService(
             .FirstOrDefaultAsync(r => r.Id == id && r.DeletedAt == null, cancellationToken);
         if (role is null) return null;
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = companyTime is null ? DateOnly.FromDateTime(DateTime.UtcNow)
+            : await companyTime.GetTodayAsync(cancellationToken);
 
         var assigned = await db.UserRoles.CountAsync(
             ur => ur.RoleId == id && companyUserIds.Contains(ur.UserId), cancellationToken);
@@ -663,7 +665,8 @@ public sealed partial class UserGroupSetupService(
 
         var result = await ExecuteInTransactionAsync(async ct =>
         {
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var today = companyTime is null ? DateOnly.FromDateTime(DateTime.UtcNow)
+                : await companyTime.GetTodayAsync(ct);
 
             foreach (var user in toAdd)
             {
