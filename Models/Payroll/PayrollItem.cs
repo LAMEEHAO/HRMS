@@ -7,7 +7,7 @@ public class PayrollItem
 {
     public int Id { get; set; }
     public int PayrollRunId { get; set; }
-    public int EmployeeId { get; set; }
+    public long EmployeeId { get; set; }
     [MaxLength(200)] public string EmployeeName { get; set; } = string.Empty;
     [MaxLength(50)] public string EmployeeNumber { get; set; } = string.Empty;
     [MaxLength(100)] public string Department { get; set; } = string.Empty;
