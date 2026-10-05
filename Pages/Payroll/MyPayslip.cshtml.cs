@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.AspNetCore.Mvc;
@@ -6,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
-using System.Security.Claims;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -23,7 +23,6 @@ public class PayslipModel : PageModel
         _context = context;
     }
 
-
     // =========================================================
     // EMPLOYEE INFORMATION
     // =========================================================
@@ -31,7 +30,6 @@ public class PayslipModel : PageModel
     public string EmployeeName { get; set; } = "";
     public string EmployeeId { get; set; } = "";
     public string JobTitle { get; set; } = "";
-
 
     // =========================================================
     // KPI INFORMATION
@@ -43,7 +41,6 @@ public class PayslipModel : PageModel
 
     public decimal YtdGross { get; set; }
     public decimal YtdEpf { get; set; }
-
 
     // =========================================================
     // PAYSLIP HISTORY
@@ -62,8 +59,8 @@ public class PayslipModel : PageModel
         }
         else if (long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
         {
-            employeeId = await _context.Users
-                .Where(x => x.Id == userId)
+            employeeId = await _context
+                .Users.Where(x => x.Id == userId)
                 .Select(x => x.EmployeeId)
                 .FirstOrDefaultAsync();
         }
@@ -73,8 +70,10 @@ public class PayslipModel : PageModel
             : null;
     }
 
-    private static int GetPayrollEmployeeId(Employee employee) => checked((int)employee.Id);
-
+    private static long GetPayrollEmployeeId(Employee employee)
+    {
+        return employee.Id;
+    }
 
     // =========================================================
     // GET PAYSLIP PAGE
@@ -99,30 +98,25 @@ public class PayslipModel : PageModel
         JobTitle = "";
         var payrollEmployeeId = GetPayrollEmployeeId(employee);
 
-
         // =========================================================
         // GET LATEST FINALIZED PAYROLL FOR THIS EMPLOYEE
         // =========================================================
 
-        var latestPayslip = await _context.Payslips
-            .Where(x =>
-                x.EmployeeID == payrollEmployeeId)
+        var latestPayslip = await _context
+            .Payslips.Where(x => x.EmployeeID == payrollEmployeeId)
             .Join(
                 _context.PayrollRuns,
                 payslip => payslip.PayrollRunID,
                 payroll => payroll.PayrollRunID,
-                (payslip, payroll) => new
-                {
-                    Payslip = payslip,
-                    Payroll = payroll
-                })
+                (payslip, payroll) => new { Payslip = payslip, Payroll = payroll }
+            )
             .Where(x =>
-                x.Payroll.Status == "Approved" ||
-                x.Payroll.Status == "Paid" ||
-                x.Payroll.Status == "Bank File Sent")
+                x.Payroll.Status == "Approved"
+                || x.Payroll.Status == "Paid"
+                || x.Payroll.Status == "Bank File Sent"
+            )
             .OrderByDescending(x => x.Payroll.PayDate)
             .FirstOrDefaultAsync();
-
 
         // ---------------------------------------------------------
         // LATEST PAYSLIP KPI
@@ -134,35 +128,28 @@ public class PayslipModel : PageModel
 
             LatestMonth = latestPayslip.Payroll.PayPeriod;
 
-            LatestPayDate =
-                latestPayslip.Payroll.PayDate
-                    ?.ToString("dd MMM yyyy") ?? "";
+            LatestPayDate = latestPayslip.Payroll.PayDate?.ToString("dd MMM yyyy") ?? "";
         }
-
 
         // =========================================================
         // GET EMPLOYEE PAYSLIP HISTORY
         // =========================================================
 
-        var payslips = await _context.Payslips
-            .Where(x =>
-                x.EmployeeID == payrollEmployeeId)
+        var payslips = await _context
+            .Payslips.Where(x => x.EmployeeID == payrollEmployeeId)
             .Join(
                 _context.PayrollRuns,
                 payslip => payslip.PayrollRunID,
                 payroll => payroll.PayrollRunID,
-                (payslip, payroll) => new
-                {
-                    Payslip = payslip,
-                    Payroll = payroll
-                })
+                (payslip, payroll) => new { Payslip = payslip, Payroll = payroll }
+            )
             .Where(x =>
-                x.Payroll.Status == "Approved" ||
-                x.Payroll.Status == "Paid" ||
-                x.Payroll.Status == "Bank File Sent")
+                x.Payroll.Status == "Approved"
+                || x.Payroll.Status == "Paid"
+                || x.Payroll.Status == "Bank File Sent"
+            )
             .OrderByDescending(x => x.Payroll.PayDate)
             .ToListAsync();
-
 
         // =========================================================
         // CONVERT DATABASE RECORDS
@@ -175,8 +162,7 @@ public class PayslipModel : PageModel
 
                 Month = x.Payroll.PayPeriod,
 
-                Year = x.Payroll.PayDate?.Year
-                       ?? DateTime.Today.Year,
+                Year = x.Payroll.PayDate?.Year ?? DateTime.Today.Year,
 
                 Gross = x.Payslip.GrossPay,
 
@@ -184,11 +170,10 @@ public class PayslipModel : PageModel
 
                 NetPay = x.Payslip.NetPay,
 
-                Status = x.Payroll.Status ?? ""
+                Status = x.Payroll.Status ?? "",
             })
             .ToList();
     }
-
 
     // =========================================================
     // GENERATE PAYSLIP
@@ -197,10 +182,6 @@ public class PayslipModel : PageModel
     public async Task<IActionResult> OnPostGeneratePayslipAsync()
     {
         // ---------------------------------------------------------
-        // 1. GET CURRENT USER
-        // ---------------------------------------------------------
-
-        // ---------------------------------------------------------
         // 2. FIND EMPLOYEE
         // ---------------------------------------------------------
 
@@ -208,22 +189,19 @@ public class PayslipModel : PageModel
 
         if (employee == null)
         {
-            TempData["Error"] =
-                "Your employee record could not be found.";
+            TempData["Error"] = "Your employee record could not be found.";
 
             return RedirectToPage();
         }
-
 
         // ---------------------------------------------------------
         // 3. FIND LATEST FINALIZED PAYROLL
         // ---------------------------------------------------------
 
-        var payroll = await _context.PayrollRuns
-            .Where(x =>
-                x.Status == "Approved" ||
-                x.Status == "Paid" ||
-                x.Status == "Bank File Sent")
+        var payroll = await _context
+            .PayrollRuns.Where(x =>
+                x.Status == "Approved" || x.Status == "Paid" || x.Status == "Bank File Sent"
+            )
             .OrderByDescending(x => x.PayDate)
             .FirstOrDefaultAsync();
 
@@ -235,42 +213,35 @@ public class PayslipModel : PageModel
             return RedirectToPage();
         }
 
-
         // ---------------------------------------------------------
         // 4. FIND THIS EMPLOYEE'S PAYROLL ITEM
         // ---------------------------------------------------------
 
-        var payrollItem = await _context.PayrollItems
-            .FirstOrDefaultAsync(x =>
-                x.PayrollRunId == payroll.PayrollRunID &&
-                x.EmployeeId == GetPayrollEmployeeId(employee));
+        var payrollItem = await _context.PayrollItems.FirstOrDefaultAsync(x =>
+            x.PayrollRunId == payroll.PayrollRunID && x.EmployeeId == GetPayrollEmployeeId(employee)
+        );
 
         if (payrollItem == null)
         {
-            TempData["Error"] =
-                "Payroll information for your employee record could not be found.";
+            TempData["Error"] = "Payroll information for your employee record could not be found.";
 
             return RedirectToPage();
         }
-
 
         // ---------------------------------------------------------
         // 5. CHECK FOR DUPLICATE PAYSLIP
         // ---------------------------------------------------------
 
-        var existingPayslip = await _context.Payslips
-            .FirstOrDefaultAsync(x =>
-                x.PayrollRunID == payroll.PayrollRunID &&
-                x.EmployeeID == GetPayrollEmployeeId(employee));
+        var existingPayslip = await _context.Payslips.FirstOrDefaultAsync(x =>
+            x.PayrollRunID == payroll.PayrollRunID && x.EmployeeID == GetPayrollEmployeeId(employee)
+        );
 
         if (existingPayslip != null)
         {
-            TempData["Info"] =
-                $"Your payslip for {payroll.PayPeriod} has already been generated.";
+            TempData["Info"] = $"Your payslip for {payroll.PayPeriod} has already been generated.";
 
             return RedirectToPage();
         }
-
 
         // ---------------------------------------------------------
         // 6. CREATE PAYSLIP
@@ -280,7 +251,7 @@ public class PayslipModel : PageModel
         {
             PayrollRunID = payroll.PayrollRunID,
 
-            EmployeeID = GetPayrollEmployeeId(employee),
+            EmployeeID = employee.Id,
 
             BasicSalary = payrollItem.BasicSalary,
 
@@ -288,20 +259,24 @@ public class PayslipModel : PageModel
 
             Overtime = payrollItem.Overtime,
 
+            UnpaidLeaveDays = payrollItem.UnpaidLeaveDays,
+
+            UnpaidLeaveDeduction = payrollItem.UnpaidLeaveDeduction,
+
             GrossPay = payrollItem.GrossSalary,
 
             EPF_Deduction = payrollItem.EpfEmployee,
 
             SOCSO_Deduction = payrollItem.SocsoEmployee,
 
+            EIS_Deduction = payrollItem.EisEmployee,
+
             PCB_Deduction = payrollItem.Pcb,
 
             TotalDeductions = payrollItem.TotalDeductions,
 
-            NetPay = payrollItem.NetSalary
+            NetPay = payrollItem.NetSalary,
         };
-
-
         // ---------------------------------------------------------
         // 7. SAVE
         // ---------------------------------------------------------
@@ -310,17 +285,14 @@ public class PayslipModel : PageModel
 
         await _context.SaveChangesAsync();
 
-
         // ---------------------------------------------------------
         // 8. SUCCESS
         // ---------------------------------------------------------
 
-        TempData["Success"] =
-            $"Payslip for {payroll.PayPeriod} has been generated successfully.";
+        TempData["Success"] = $"Payslip for {payroll.PayPeriod} has been generated successfully.";
 
         return RedirectToPage();
     }
-
 
     // =========================================================
     // VIEW PAYSLIP DETAILS
@@ -333,18 +305,13 @@ public class PayslipModel : PageModel
         if (employee == null)
             return NotFound();
 
-
-        var payslip = await BuildPayslipDetailsAsync(
-            id,
-            GetPayrollEmployeeId(employee));
+        var payslip = await BuildPayslipDetailsAsync(id, GetPayrollEmployeeId(employee));
 
         if (payslip == null)
             return NotFound();
 
-
         return new JsonResult(payslip);
     }
-
 
     // =========================================================
     // DOWNLOAD PDF
@@ -357,18 +324,12 @@ public class PayslipModel : PageModel
         if (employee == null)
             return NotFound();
 
-
-        var payslip = await BuildPayslipDetailsAsync(
-            id,
-            GetPayrollEmployeeId(employee));
+        var payslip = await BuildPayslipDetailsAsync(id, GetPayrollEmployeeId(employee));
 
         if (payslip == null)
             return NotFound();
 
-
-        QuestPDF.Settings.License =
-            LicenseType.Community;
-
+        QuestPDF.Settings.License = LicenseType.Community;
 
         // =====================================================
         // CREATE PDF
@@ -382,10 +343,7 @@ public class PayslipModel : PageModel
 
                 page.Margin(40);
 
-                page.DefaultTextStyle(x =>
-                    x.FontSize(10)
-                     .FontFamily("Arial"));
-
+                page.DefaultTextStyle(x => x.FontSize(10).FontFamily("Arial"));
 
                 // =================================================
                 // HEADER
@@ -396,19 +354,15 @@ public class PayslipModel : PageModel
                     {
                         header.Column(column =>
                         {
-                            column.Item()
-                                .Text("Original Intelligence Sdn Bhd")
-                                .Bold()
-                                .FontSize(18);
+                            column.Item().Text("Original Intelligence Sdn Bhd").Bold().FontSize(18);
 
-                            column.Item()
-                                .Text(
-                                    $"Payslip — {payslip.Month} {payslip.Year}")
+                            column
+                                .Item()
+                                .Text($"Payslip — {payslip.Month} {payslip.Year}")
                                 .FontSize(12)
                                 .FontColor("#64748B");
                         });
                     });
-
 
                 // =================================================
                 // CONTENT
@@ -418,17 +372,14 @@ public class PayslipModel : PageModel
                     .PaddingTop(25)
                     .Column(column =>
                     {
-
                         // =================================================
                         // EMPLOYEE INFORMATION
                         // =================================================
 
-                        column.Item()
-                            .Text("Employee Information")
-                            .Bold()
-                            .FontSize(13);
+                        column.Item().Text("Employee Information").Bold().FontSize(13);
 
-                        column.Item()
+                        column
+                            .Item()
                             .PaddingTop(8)
                             .Table(table =>
                             {
@@ -438,51 +389,29 @@ public class PayslipModel : PageModel
                                     columns.RelativeColumn();
                                 });
 
+                                table.Cell().Text("Employee").Bold();
 
-                                table.Cell()
-                                    .Text("Employee")
-                                    .Bold();
+                                table.Cell().Text($"{payslip.EmployeeName} ({payslip.EmployeeId})");
 
-                                table.Cell()
-                                    .Text(
-                                        $"{payslip.EmployeeName} ({payslip.EmployeeId})");
+                                table.Cell().Text("Position").Bold();
 
+                                table.Cell().Text($"{payslip.Position} · {payslip.Location}");
 
-                                table.Cell()
-                                    .Text("Position")
-                                    .Bold();
+                                table.Cell().Text("Bank").Bold();
 
-                                table.Cell()
-                                    .Text(
-                                        $"{payslip.Position} · {payslip.Location}");
-
-
-                                table.Cell()
-                                    .Text("Bank")
-                                    .Bold();
-
-                                table.Cell()
-                                    .Text(payslip.Bank);
+                                table.Cell().Text(payslip.Bank);
                             });
-
 
                         // =================================================
                         // EARNINGS
                         // =================================================
 
-                        column.Item()
-                            .PaddingTop(25)
-                            .LineHorizontal(1);
+                        column.Item().PaddingTop(25).LineHorizontal(1);
 
+                        column.Item().PaddingTop(20).Text("Earnings").Bold().FontSize(13);
 
-                        column.Item()
-                            .PaddingTop(20)
-                            .Text("Earnings")
-                            .Bold()
-                            .FontSize(13);
-
-
-                        column.Item()
+                        column
+                            .Item()
                             .PaddingTop(8)
                             .Table(table =>
                             {
@@ -492,60 +421,36 @@ public class PayslipModel : PageModel
                                     columns.ConstantColumn(120);
                                 });
 
+                                table.Cell().Text("Basic Salary");
 
-                                table.Cell()
-                                    .Text("Basic Salary");
+                                table.Cell().AlignRight().Text($"RM {payslip.BasicSalary:N2}");
 
-                                table.Cell()
-                                    .AlignRight()
-                                    .Text(
-                                        $"RM {payslip.BasicSalary:N2}");
+                                table.Cell().Text("Fixed Allowance");
 
+                                table.Cell().AlignRight().Text($"RM {payslip.FixedAllowance:N2}");
 
-                                table.Cell()
-                                    .Text("Fixed Allowance");
+                                table.Cell().Text("Overtime");
 
-                                table.Cell()
-                                    .AlignRight()
-                                    .Text(
-                                        $"RM {payslip.FixedAllowance:N2}");
+                                table.Cell().AlignRight().Text($"RM {payslip.Overtime:N2}");
 
+                                table.Cell().PaddingTop(8).Text("Gross Pay").Bold();
 
-                                table.Cell()
-                                    .Text("Overtime");
-
-                                table.Cell()
-                                    .AlignRight()
-                                    .Text(
-                                        $"RM {payslip.Overtime:N2}");
-
-
-                                table.Cell()
-                                    .PaddingTop(8)
-                                    .Text("Gross Pay")
-                                    .Bold();
-
-                                table.Cell()
+                                table
+                                    .Cell()
                                     .PaddingTop(8)
                                     .AlignRight()
-                                    .Text(
-                                        $"RM {payslip.GrossPay:N2}")
+                                    .Text($"RM {payslip.GrossPay:N2}")
                                     .Bold();
                             });
-
 
                         // =================================================
                         // DEDUCTIONS
                         // =================================================
 
-                        column.Item()
-                            .PaddingTop(25)
-                            .Text("Deductions")
-                            .Bold()
-                            .FontSize(13);
+                        column.Item().PaddingTop(25).Text("Deductions").Bold().FontSize(13);
 
-
-                        column.Item()
+                        column
+                            .Item()
                             .PaddingTop(8)
                             .Table(table =>
                             {
@@ -555,93 +460,65 @@ public class PayslipModel : PageModel
                                     columns.ConstantColumn(120);
                                 });
 
+                                table.Cell().Text("EPF — Employee");
 
-                                table.Cell()
-                                    .Text("EPF — Employee");
+                                table.Cell().AlignRight().Text($"RM {payslip.EpfEmployee:N2}");
 
-                                table.Cell()
-                                    .AlignRight()
-                                    .Text(
-                                        $"RM {payslip.EpfEmployee:N2}");
+                                table.Cell().Text("SOCSO — Employee");
 
+                                table.Cell().AlignRight().Text($"RM {payslip.SocsoEmployee:N2}");
 
-                                table.Cell()
-                                    .Text("SOCSO — Employee");
+                                table.Cell().Text("EIS — Employee");
 
-                                table.Cell()
-                                    .AlignRight()
-                                    .Text(
-                                        $"RM {payslip.SocsoEmployee:N2}");
+                                table.Cell().AlignRight().Text($"RM {payslip.EisEmployee:N2}");
 
+                                table.Cell().Text("PCB (Income Tax)");
 
-                                table.Cell()
-                                    .Text("EIS — Employee");
+                                table.Cell().AlignRight().Text($"RM {payslip.Pcb:N2}");
 
-                                table.Cell()
-                                    .AlignRight()
-                                    .Text(
-                                        $"RM {payslip.EisEmployee:N2}");
+                                table.Cell().PaddingTop(8).Text("Total Deductions").Bold();
 
-
-                                table.Cell()
-                                    .Text("PCB (Income Tax)");
-
-                                table.Cell()
-                                    .AlignRight()
-                                    .Text(
-                                        $"RM {payslip.Pcb:N2}");
-
-
-                                table.Cell()
-                                    .PaddingTop(8)
-                                    .Text("Total Deductions")
-                                    .Bold();
-
-                                table.Cell()
+                                table
+                                    .Cell()
                                     .PaddingTop(8)
                                     .AlignRight()
-                                    .Text(
-                                        $"RM {payslip.TotalDeductions:N2}")
+                                    .Text($"RM {payslip.TotalDeductions:N2}")
                                     .Bold();
                             });
-
 
                         // =================================================
                         // NET PAY
                         // =================================================
 
-                        column.Item()
+                        column
+                            .Item()
                             .PaddingTop(25)
                             .Background("#DCFCE7")
                             .Padding(15)
                             .Row(row =>
                             {
-                                row.RelativeItem()
-                                    .Text("Net Pay")
-                                    .Bold()
-                                    .FontSize(14);
+                                row.RelativeItem().Text("Net Pay").Bold().FontSize(14);
 
                                 row.ConstantItem(150)
                                     .AlignRight()
-                                    .Text(
-                                        $"RM {payslip.NetPay:N2}")
+                                    .Text($"RM {payslip.NetPay:N2}")
                                     .Bold()
                                     .FontSize(16);
                             });
-
 
                         // =================================================
                         // EMPLOYER CONTRIBUTIONS
                         // =================================================
 
-                        column.Item()
+                        column
+                            .Item()
                             .PaddingTop(25)
                             .Text("Employer Contributions")
                             .Bold()
                             .FontSize(13);
 
-
-                        column.Item()
+                        column
+                            .Item()
                             .PaddingTop(8)
                             .Table(table =>
                             {
@@ -651,48 +528,32 @@ public class PayslipModel : PageModel
                                     columns.ConstantColumn(120);
                                 });
 
+                                table.Cell().Text("EPF — Employer");
 
-                                table.Cell()
-                                    .Text("EPF — Employer");
+                                table.Cell().AlignRight().Text($"RM {payslip.EpfEmployer:N2}");
 
-                                table.Cell()
-                                    .AlignRight()
-                                    .Text(
-                                        $"RM {payslip.EpfEmployer:N2}");
+                                table.Cell().Text("SOCSO — Employer");
 
+                                table.Cell().AlignRight().Text($"RM {payslip.SocsoEmployer:N2}");
 
-                                table.Cell()
-                                    .Text("SOCSO — Employer");
+                                table.Cell().Text("EIS — Employer");
 
-                                table.Cell()
-                                    .AlignRight()
-                                    .Text(
-                                        $"RM {payslip.SocsoEmployer:N2}");
-
-
-                                table.Cell()
-                                    .Text("EIS — Employer");
-
-                                table.Cell()
-                                    .AlignRight()
-                                    .Text(
-                                        $"RM {payslip.EisEmployer:N2}");
+                                table.Cell().AlignRight().Text($"RM {payslip.EisEmployer:N2}");
                             });
-
 
                         // =================================================
                         // YEAR TO DATE
                         // =================================================
 
-                        column.Item()
+                        column
+                            .Item()
                             .PaddingTop(25)
-                            .Text(
-                                $"Year to Date ({payslip.Year})")
+                            .Text($"Year to Date ({payslip.Year})")
                             .Bold()
                             .FontSize(13);
 
-
-                        column.Item()
+                        column
+                            .Item()
                             .PaddingTop(8)
                             .Table(table =>
                             {
@@ -702,35 +563,19 @@ public class PayslipModel : PageModel
                                     columns.ConstantColumn(120);
                                 });
 
+                                table.Cell().Text("Gross");
 
-                                table.Cell()
-                                    .Text("Gross");
+                                table.Cell().AlignRight().Text($"RM {payslip.YtdGross:N2}");
 
-                                table.Cell()
-                                    .AlignRight()
-                                    .Text(
-                                        $"RM {payslip.YtdGross:N2}");
+                                table.Cell().Text("EPF (Employee)");
 
+                                table.Cell().AlignRight().Text($"RM {payslip.YtdEpf:N2}");
 
-                                table.Cell()
-                                    .Text("EPF (Employee)");
+                                table.Cell().Text("PCB");
 
-                                table.Cell()
-                                    .AlignRight()
-                                    .Text(
-                                        $"RM {payslip.YtdEpf:N2}");
-
-
-                                table.Cell()
-                                    .Text("PCB");
-
-                                table.Cell()
-                                    .AlignRight()
-                                    .Text(
-                                        $"RM {payslip.YtdPcb:N2}");
+                                table.Cell().AlignRight().Text($"RM {payslip.YtdPcb:N2}");
                             });
                     });
-
 
                 // =================================================
                 // FOOTER
@@ -740,151 +585,115 @@ public class PayslipModel : PageModel
                     .AlignCenter()
                     .Text(text =>
                     {
-                        text.Span(
-                            "Original Intelligence Sdn Bhd · ");
+                        text.Span("Original Intelligence Sdn Bhd · ");
 
-                        text.Span(
-                            $"Payslip {payslip.Month} {payslip.Year}");
+                        text.Span($"Payslip {payslip.Month} {payslip.Year}");
                     });
             });
         });
-
 
         // =====================================================
         // GENERATE PDF
         // =====================================================
 
-        byte[] pdfBytes =
-            document.GeneratePdf();
+        byte[] pdfBytes = document.GeneratePdf();
 
+        string fileName = $"Payslip-{payslip.Month}-{payslip.Year}-{payslip.EmployeeId}.pdf";
 
-        string fileName =
-            $"Payslip-{payslip.Month}-{payslip.Year}-{payslip.EmployeeId}.pdf";
-
-
-        return File(
-            pdfBytes,
-            "application/pdf",
-            fileName);
+        return File(pdfBytes, "application/pdf", fileName);
     }
-
 
     // =========================================================
     // BUILD PAYSLIP DETAILS
     // =========================================================
 
-    private async Task<PayslipDetails?> BuildPayslipDetailsAsync(
-        int payslipId,
-        int employeeId)
+    private async Task<PayslipDetails?> BuildPayslipDetailsAsync(int payslipId, long employeeId)
     {
         // ---------------------------------------------------------
         // 1. FIND PAYSLIP
         // ---------------------------------------------------------
 
-        var payslip = await _context.Payslips
-            .FirstOrDefaultAsync(x =>
-                x.PayslipID == payslipId &&
-                x.EmployeeID == employeeId);
+        var payslip = await _context.Payslips.FirstOrDefaultAsync(x =>
+            x.PayslipID == payslipId && x.EmployeeID == employeeId
+        );
 
         if (payslip == null)
             return null;
-
 
         // ---------------------------------------------------------
         // 2. FIND PAYROLL RUN
         // ---------------------------------------------------------
 
-        var payroll = await _context.PayrollRuns
-            .FirstOrDefaultAsync(x =>
-                x.PayrollRunID == payslip.PayrollRunID);
+        var payroll = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
+            x.PayrollRunID == payslip.PayrollRunID
+        );
 
         if (payroll == null)
             return null;
-
 
         // ---------------------------------------------------------
         // 3. FIND EMPLOYEE
         // ---------------------------------------------------------
 
-        var employee = await _context.Employees
-            .FirstOrDefaultAsync(x => x.Id == employeeId);
+        var employee = await _context.Employees.FirstOrDefaultAsync(x => x.Id == employeeId);
 
         if (employee == null)
             return null;
-
 
         // ---------------------------------------------------------
         // 4. FIND PAYROLL ITEM
         // ---------------------------------------------------------
 
-        var payrollItem = await _context.PayrollItems
-            .FirstOrDefaultAsync(x =>
-                x.PayrollRunId == payroll.PayrollRunID &&
-                x.EmployeeId == employeeId);
-
+        var payrollItem = await _context.PayrollItems.FirstOrDefaultAsync(x =>
+            x.PayrollRunId == payroll.PayrollRunID && x.EmployeeId == employeeId
+        );
 
         // ---------------------------------------------------------
         // 5. GET YEAR
         // ---------------------------------------------------------
 
-        int year =
-            payroll.PayDate?.Year
-            ?? DateTime.Today.Year;
-
+        int year = payroll.PayDate?.Year ?? DateTime.Today.Year;
 
         // ---------------------------------------------------------
         // 6. GET YTD PAYSLIPS
         // ---------------------------------------------------------
 
-        var ytdPayslips = await _context.Payslips
-            .Where(x =>
-                x.EmployeeID == employeeId)
+        var ytdPayslips = await _context
+            .Payslips.Where(x => x.EmployeeID == employeeId)
             .Join(
                 _context.PayrollRuns,
                 p => p.PayrollRunID,
                 r => r.PayrollRunID,
-                (p, r) => new
-                {
-                    Payslip = p,
-                    Payroll = r
-                })
+                (p, r) => new { Payslip = p, Payroll = r }
+            )
             .Where(x =>
-                x.Payroll.PayDate.HasValue &&
-                x.Payroll.PayDate.Value.Year == year &&
-                (
-                    x.Payroll.Status == "Approved" ||
-                    x.Payroll.Status == "Paid" ||
-                    x.Payroll.Status == "Bank File Sent"
-                ))
+                x.Payroll.PayDate.HasValue
+                && x.Payroll.PayDate.Value.Year == year
+                && (
+                    x.Payroll.Status == "Approved"
+                    || x.Payroll.Status == "Paid"
+                    || x.Payroll.Status == "Bank File Sent"
+                )
+            )
             .ToListAsync();
-
 
         // ---------------------------------------------------------
         // YTD GROSS
         // ---------------------------------------------------------
 
-        decimal ytdGross =
-            ytdPayslips.Sum(x =>
-                x.Payslip.GrossPay);
-
+        decimal ytdGross = ytdPayslips.Sum(x => x.Payslip.GrossPay);
 
         // ---------------------------------------------------------
         // YTD EPF
         // ---------------------------------------------------------
 
-        decimal ytdEpf =
-            ytdPayslips.Sum(x =>
-                x.Payslip.EPF_Deduction ?? 0m);
-
+        decimal ytdEpf = ytdPayslips.Sum(x => x.Payslip.EPF_Deduction ?? 0m);
 
         // ---------------------------------------------------------
         // YTD PCB
         // ---------------------------------------------------------
 
-        decimal ytdPcb =
-            ytdPayslips.Sum(x =>
-                x.Payslip.PCB_Deduction ?? 0m);
-
+        decimal ytdPcb = ytdPayslips.Sum(x => x.Payslip.PCB_Deduction ?? 0m);
 
         // ---------------------------------------------------------
         // RETURN DETAILS
@@ -908,59 +717,41 @@ public class PayslipModel : PageModel
 
             Bank = "N/A",
 
-            BasicSalary =
-                payslip.BasicSalary,
+            BasicSalary = payslip.BasicSalary,
 
-            FixedAllowance =
-                payslip.Allowances ?? 0m,
+            FixedAllowance = payslip.Allowances ?? 0m,
 
-            Overtime =
-                payslip.Overtime ?? 0m,
+            Overtime = payslip.Overtime ?? 0m,
 
-            GrossPay =
-                payslip.GrossPay,
+            GrossPay = payslip.GrossPay,
 
-            EpfEmployee =
-                payslip.EPF_Deduction ?? 0m,
+            EpfEmployee = payslip.EPF_Deduction ?? 0m,
 
-            SocsoEmployee =
-                payslip.SOCSO_Deduction ?? 0m,
+            SocsoEmployee = payslip.SOCSO_Deduction ?? 0m,
 
-            EisEmployee =
-                payrollItem?.EisEmployee ?? 0m,
+            EisEmployee = payrollItem?.EisEmployee ?? 0m,
 
-            Pcb =
-                payslip.PCB_Deduction ?? 0m,
+            Pcb = payslip.PCB_Deduction ?? 0m,
 
-            TotalDeductions =
-                payslip.TotalDeductions,
+            TotalDeductions = payslip.TotalDeductions,
 
-            NetPay =
-                payslip.NetPay,
+            NetPay = payslip.NetPay,
 
-            EpfEmployer =
-                payrollItem?.EpfEmployer ?? 0m,
+            EpfEmployer = payrollItem?.EpfEmployer ?? 0m,
 
-            SocsoEmployer =
-                payrollItem?.SocsoEmployer ?? 0m,
+            SocsoEmployer = payrollItem?.SocsoEmployer ?? 0m,
 
-            EisEmployer =
-                payrollItem?.EisEmployer ?? 0m,
+            EisEmployer = payrollItem?.EisEmployer ?? 0m,
 
-            YtdGross =
-                ytdGross,
+            YtdGross = ytdGross,
 
-            YtdEpf =
-                ytdEpf,
+            YtdEpf = ytdEpf,
 
-            YtdPcb =
-                ytdPcb,
+            YtdPcb = ytdPcb,
 
-            Status =
-                payroll.Status ?? ""
+            Status = payroll.Status ?? "",
         };
     }
-
 
     // =========================================================
     // PAYSLIP HISTORY MODEL
@@ -982,7 +773,6 @@ public class PayslipModel : PageModel
 
         public string Status { get; set; } = "";
     }
-
 
     // =========================================================
     // PAYSLIP DETAILS MODEL
