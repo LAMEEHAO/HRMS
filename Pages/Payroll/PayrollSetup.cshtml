@@ -798,6 +798,10 @@
                                     <td>
                                         <select asp-for="Input.UnpaidLeaveBasis" class="form-select form-select-sm">
 
+                                            <option value="StatutoryIncompleteMonth">
+                                                StatutoryIncompleteMonth
+                                            </option>
+
                                             <option value="CalendarDays">
                                                 CalendarDays
                                             </option>
@@ -932,6 +936,27 @@
                     </div>
 
                 </div>
+                <div class="card shadow-sm border-0 mt-3">
+                    <div class="statutory-panel-header px-3 pt-3">
+                        <div>
+                            <h3>Company Working Days</h3>
+                            <p>Choose which days count as working days for this company. Weekends and public holidays on non-working dates are excluded when leave days are calculated.</p>
+                        </div>
+                    </div>
+                    <div class="p-3">
+                        <div class="row g-2">
+                            <div class="col-md-3 col-6"><label class="form-check"><input asp-for="Input.MondayWorking" class="form-check-input" /><span class="form-check-label">Monday</span></label></div>
+                            <div class="col-md-3 col-6"><label class="form-check"><input asp-for="Input.TuesdayWorking" class="form-check-input" /><span class="form-check-label">Tuesday</span></label></div>
+                            <div class="col-md-3 col-6"><label class="form-check"><input asp-for="Input.WednesdayWorking" class="form-check-input" /><span class="form-check-label">Wednesday</span></label></div>
+                            <div class="col-md-3 col-6"><label class="form-check"><input asp-for="Input.ThursdayWorking" class="form-check-input" /><span class="form-check-label">Thursday</span></label></div>
+                            <div class="col-md-3 col-6"><label class="form-check"><input asp-for="Input.FridayWorking" class="form-check-input" /><span class="form-check-label">Friday</span></label></div>
+                            <div class="col-md-3 col-6"><label class="form-check"><input asp-for="Input.SaturdayWorking" class="form-check-input" /><span class="form-check-label">Saturday</span></label></div>
+                            <div class="col-md-3 col-6"><label class="form-check"><input asp-for="Input.SundayWorking" class="form-check-input" /><span class="form-check-label">Sunday</span></label></div>
+                        </div>
+                        <div class="setting-desc mt-2">Example: a Monday–Saturday company can enable Saturday. This schedule is company-specific and is used by My Leave and payroll calculations.</div>
+                    </div>
+                </div>
+
                 <div class="section-save-bar">
                     <button type="submit" class="btn btn-primary ">
                         Save General Payroll Settings

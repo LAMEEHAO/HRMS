@@ -13,11 +13,19 @@ public class PayrollSetupModel : PageModel
     private readonly HrmsDbContext _context;
 
     private readonly IHrmsAuditWriter _audit;
+    private readonly WorkingCalendarService _workingCalendar;
+    private readonly ICurrentCompanyContext _companyContext;
 
-    public PayrollSetupModel(HrmsDbContext context, IHrmsAuditWriter audit)
+    public PayrollSetupModel(
+        HrmsDbContext context,
+        IHrmsAuditWriter audit,
+        WorkingCalendarService workingCalendar,
+        ICurrentCompanyContext companyContext)
     {
         _context = context;
         _audit = audit;
+        _workingCalendar = workingCalendar;
+        _companyContext = companyContext;
     }
 
     // =========================================================
@@ -127,6 +135,16 @@ public class PayrollSetupModel : PageModel
             };
         }
 
+        var companyId = _companyContext.RequireCompanyId();
+        var schedule = await _workingCalendar.GetScheduleAsync(companyId);
+        Input.MondayWorking = schedule.GetValueOrDefault(DayOfWeek.Monday)?.IsWorkingDay ?? true;
+        Input.TuesdayWorking = schedule.GetValueOrDefault(DayOfWeek.Tuesday)?.IsWorkingDay ?? true;
+        Input.WednesdayWorking = schedule.GetValueOrDefault(DayOfWeek.Wednesday)?.IsWorkingDay ?? true;
+        Input.ThursdayWorking = schedule.GetValueOrDefault(DayOfWeek.Thursday)?.IsWorkingDay ?? true;
+        Input.FridayWorking = schedule.GetValueOrDefault(DayOfWeek.Friday)?.IsWorkingDay ?? true;
+        Input.SaturdayWorking = schedule.GetValueOrDefault(DayOfWeek.Saturday)?.IsWorkingDay ?? false;
+        Input.SundayWorking = schedule.GetValueOrDefault(DayOfWeek.Sunday)?.IsWorkingDay ?? false;
+
         return Page();
     }
 
@@ -213,6 +231,10 @@ public class PayrollSetupModel : PageModel
             setup.WorkingDaysPerMonth = Input.WorkingDaysPerMonth;
 
             setup.WorkingHoursPerDay = Input.WorkingHoursPerDay;
+
+            await SaveWorkingScheduleAsync(
+                _companyContext.RequireCompanyId(),
+                cancellationToken: HttpContext.RequestAborted);
         }
         // =========================================================
         // EPF
@@ -329,6 +351,34 @@ public class PayrollSetupModel : PageModel
     // =========================================================
     // CONVERT SECTION TO TAB ID
     // =========================================================
+
+    private async Task SaveWorkingScheduleAsync(long companyId, CancellationToken cancellationToken)
+    {
+        await _workingCalendar.EnsureDefaultScheduleAsync(companyId, cancellationToken);
+
+        var schedule = await _context.CompanyWorkingDays
+            .Where(x => x.CompanyId == companyId)
+            .ToListAsync(cancellationToken);
+
+        var values = new Dictionary<DayOfWeek, bool>
+        {
+            [DayOfWeek.Monday] = Input.MondayWorking,
+            [DayOfWeek.Tuesday] = Input.TuesdayWorking,
+            [DayOfWeek.Wednesday] = Input.WednesdayWorking,
+            [DayOfWeek.Thursday] = Input.ThursdayWorking,
+            [DayOfWeek.Friday] = Input.FridayWorking,
+            [DayOfWeek.Saturday] = Input.SaturdayWorking,
+            [DayOfWeek.Sunday] = Input.SundayWorking,
+        };
+
+        foreach (var row in schedule)
+        {
+            if (values.TryGetValue(row.DayOfWeek, out var working))
+                row.IsWorkingDay = working;
+
+            row.WorkingHours = Input.WorkingHoursPerDay;
+        }
+    }
 
     private static Dictionary<string, object?> CapturePayrollSetupValues(PayrollSetup setup)
     {
@@ -500,13 +550,22 @@ public class PayrollSetupModel : PageModel
 
         public decimal? RestDayHalfDayFactor { get; set; } = 0.50m;
 
-        public string UnpaidLeaveBasis { get; set; } = "CalendarDays";
+        public string UnpaidLeaveBasis { get; set; } = "StatutoryIncompleteMonth";
 
         public int? UnpaidLeaveFixedDays { get; set; } = 26;
 
         public decimal WorkingDaysPerMonth { get; set; } = 26m;
 
         public decimal WorkingHoursPerDay { get; set; } = 8m;
+
+        // Company-specific weekly working calendar
+        public bool MondayWorking { get; set; } = true;
+        public bool TuesdayWorking { get; set; } = true;
+        public bool WednesdayWorking { get; set; } = true;
+        public bool ThursdayWorking { get; set; } = true;
+        public bool FridayWorking { get; set; } = true;
+        public bool SaturdayWorking { get; set; } = false;
+        public bool SundayWorking { get; set; } = false;
 
         // =====================================================
         // EPF

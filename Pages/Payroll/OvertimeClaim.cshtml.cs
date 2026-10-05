@@ -26,6 +26,8 @@ public class OvertimeClaimModel : PageModel
 
     public List<EmployeeOvertimePay> Claims { get; set; } = new();
 
+    public bool IsApprover => User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+
     public decimal CurrentBasicSalary { get; set; }
 
     public decimal NormalOtRate { get; set; }
@@ -140,7 +142,7 @@ public class OvertimeClaimModel : PageModel
         // Prevent duplicate pending/approved claim
         // -----------------------------------------------------
 
-        var duplicateExists = await _context.EmployeeOvertimes.AnyAsync(x =>
+        var duplicateExists = await _context.EmployeeOvertimePay.AnyAsync(x =>
             x.EmployeeID == employeeId.Value
             && x.OvertimeDate.Date == Input.OvertimeDate.Date
             && x.OvertimeType == Input.OvertimeType
@@ -164,8 +166,13 @@ public class OvertimeClaimModel : PageModel
         // Load current employee salary
         // -----------------------------------------------------
 
+        if (employeeId == null)
+        {
+            return Page();
+        }
+
         var salary = await _context
-            .EmployeeSalaries.Where(x =>
+            .EmployeeSalary.Where(x =>
                 x.EmployeeID == employeeId.Value
                 && x.IsActive
                 && x.EffectiveFrom <= Input.OvertimeDate
@@ -275,13 +282,45 @@ public class OvertimeClaimModel : PageModel
             CreatedBy = User.Identity?.Name,
         };
 
-        _context.EmployeeOvertimes.Add(claim);
+        _context.EmployeeOvertimePay.Add(claim);
 
         await _context.SaveChangesAsync();
 
         TempData["SuccessMessage"] =
             $"Overtime claim submitted successfully. " + $"Claim amount: RM {amount:N2}.";
 
+        return RedirectToPage();
+    }
+
+
+    // =========================================================
+    // HR / ADMIN: APPROVE OVERTIME CLAIM
+    // =========================================================
+
+    public async Task<IActionResult> OnPostApproveAsync(int id)
+    {
+        if (!IsApprover)
+            return Forbid();
+
+        var claim = await _context.EmployeeOvertimePay
+            .FirstOrDefaultAsync(x => x.EmployeeOvertimeID == id);
+
+        if (claim == null)
+            return NotFound();
+
+        if (claim.Status != "Pending")
+        {
+            TempData["ErrorMessage"] = "Only pending overtime claims can be approved.";
+            return RedirectToPage();
+        }
+
+        claim.Status = "Approved";
+        claim.ApprovedAt = DateTime.UtcNow;
+        claim.ApprovedBy = User.Identity?.Name ?? "System";
+
+        await _context.SaveChangesAsync();
+
+        TempData["SuccessMessage"] = "Overtime claim approved. It will be included in the next payroll calculation.";
         return RedirectToPage();
     }
 
@@ -298,7 +337,7 @@ public class OvertimeClaimModel : PageModel
             return Forbid();
         }
 
-        var claim = await _context.EmployeeOvertimes.FirstOrDefaultAsync(x =>
+        var claim = await _context.EmployeeOvertimePay.FirstOrDefaultAsync(x =>
             x.EmployeeOvertimeID == id && x.EmployeeID == employeeId.Value
         );
 
@@ -331,7 +370,7 @@ public class OvertimeClaimModel : PageModel
     {
         employeeId ??= await GetEmployeeIdAsync();
 
-        if (employeeId == null)
+        if (employeeId == null && !IsApprover)
         {
             return;
         }
@@ -340,18 +379,34 @@ public class OvertimeClaimModel : PageModel
         // Claims
         // -----------------------------------------------------
 
-        Claims = await _context
-            .EmployeeOvertimes.Where(x => x.EmployeeID == employeeId.Value)
-            .OrderByDescending(x => x.OvertimeDate)
-            .ThenByDescending(x => x.EmployeeOvertimeID)
-            .ToListAsync();
+        if (IsApprover)
+        {
+            Claims = await _context.EmployeeOvertimePay
+                .Include(x => x.Employee)
+                .OrderByDescending(x => x.OvertimeDate)
+                .ThenByDescending(x => x.EmployeeOvertimeID)
+                .ToListAsync();
+        }
+        else
+        {
+            Claims = await _context
+                .EmployeeOvertimePay.Where(x => x.EmployeeID == employeeId.Value)
+                .OrderByDescending(x => x.OvertimeDate)
+                .ThenByDescending(x => x.EmployeeOvertimeID)
+                .ToListAsync();
+        }
 
         // -----------------------------------------------------
         // Salary
         // -----------------------------------------------------
 
+        if (employeeId == null)
+        {
+            return;
+        }
+
         var salary = await _context
-            .EmployeeSalaries.Where(x =>
+            .EmployeeSalary.Where(x =>
                 x.EmployeeID == employeeId.Value
                 && x.IsActive
                 && x.EffectiveFrom <= DateTime.Today

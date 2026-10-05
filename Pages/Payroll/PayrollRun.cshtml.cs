@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -16,10 +17,15 @@ namespace HrmsLogin.Pages.Payroll
     public class PayrollRunModel : PageModel
     {
         private readonly HrmsDbContext _context;
+        private readonly PayrollCalculationService _payrollCalculationService;
 
-        public PayrollRunModel(HrmsDbContext context)
+        public PayrollRunModel(
+            HrmsDbContext context,
+            PayrollCalculationService payrollCalculationService
+        )
         {
             _context = context;
+            _payrollCalculationService = payrollCalculationService;
         }
 
         public PayrollRun? CurrentBatch { get; set; }
@@ -48,8 +54,7 @@ namespace HrmsLogin.Pages.Payroll
         public int PendingConfirmationCount { get; set; }
         public bool AllEmployeesConfirmed { get; set; }
 
-        private bool IsHrOrAdmin() =>
-            User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+        private bool IsHrOrAdmin() => User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
 
         private async Task<int?> GetCurrentEmployeeIdAsync()
         {
@@ -111,9 +116,10 @@ namespace HrmsLogin.Pages.Payroll
                 // above has accurate totals, but it must not reach the view.
                 var employeeId = await GetCurrentEmployeeIdAsync();
 
-                MyRecord = employeeId != null
-                    ? Records.FirstOrDefault(x => x.EmployeeId == employeeId.Value)
-                    : null;
+                MyRecord =
+                    employeeId != null
+                        ? Records.FirstOrDefault(x => x.EmployeeId == employeeId.Value)
+                        : null;
 
                 Records = new List<PayrollItem>();
             }
@@ -166,131 +172,251 @@ namespace HrmsLogin.Pages.Payroll
         // STEP 1: CALCULATE
         // ============================================================
 
-        public async Task<IActionResult> OnPostCalculateBatchAsync()
+public async Task<IActionResult> OnPostCalculateBatchAsync()
+{
+    if (!IsHrOrAdmin())
+    {
+        return Forbid();
+    }
+
+    // ============================================================
+    // DETERMINE PAYROLL PERIOD
+    // ============================================================
+
+    var periodStart = new DateTime(
+        DateTime.Today.Year,
+        DateTime.Today.Month,
+        1
+    );
+
+    var periodEnd = periodStart
+        .AddMonths(1)
+        .AddDays(-1);
+
+    var period = periodStart.ToString("yyyy-MM");
+
+    // ============================================================
+    // PREVENT DUPLICATE ACTIVE PAYROLL RUN
+    // ============================================================
+
+    var existingBatch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
+        x.PayPeriod == period &&
+        x.Status != "Paid"
+    );
+
+    if (existingBatch != null)
+    {
+        TempData["Toast"] =
+            "An active payroll batch for this period already exists.";
+
+        return RedirectToPage();
+    }
+
+    // ============================================================
+    // LOAD EMPLOYEES WITH VALID SALARY
+    // ============================================================
+
+    var employees = await _context
+        .Employees
+        .Where(e =>
+            _context.EmployeeSalary.Any(s =>
+                s.EmployeeID == e.Id &&
+                s.IsActive &&
+                s.BasicSalary > 0 &&
+                s.EffectiveFrom <= periodEnd &&
+                (s.EffectiveTo == null ||
+                 s.EffectiveTo >= periodStart)
+            )
+        )
+        .ToListAsync();
+
+    if (!employees.Any())
+    {
+        TempData["Toast"] =
+            "No employees with valid salary records were found. Payroll cannot be calculated.";
+
+        return RedirectToPage();
+    }
+
+    // ============================================================
+    // LOAD PAYROLL SETUP
+    // ============================================================
+
+    var setup = await _context.PayrollSetup.FirstOrDefaultAsync();
+
+    if (setup == null)
+    {
+        TempData["Toast"] =
+            "Payroll Setup has not been configured.";
+
+        return RedirectToPage();
+    }
+
+    // ============================================================
+    // CREATE PAYROLL RUN
+    // ============================================================
+
+    var payrollRun = new PayrollRun
+    {
+        PayPeriod = period,
+        Status = "Calculated",
+        CreatedAt = DateTime.Now,
+        CreatedBy =
+            User.FindFirstValue(ClaimTypes.Name)
+            ?? User.Identity?.Name
+            ?? "System"
+    };
+
+    _context.PayrollRuns.Add(payrollRun);
+
+    // Save first so PayrollRunID is generated.
+    await _context.SaveChangesAsync();
+
+    // ============================================================
+    // CALCULATE EACH EMPLOYEE
+    // ============================================================
+
+    var payrollItems = new List<PayrollItem>();
+    var calculationErrors = new List<string>();
+
+    foreach (var employee in employees)
+    {
+        try
         {
-            if (!IsHrOrAdmin())
+            var result =
+                await _payrollCalculationService.CalculateAsync(
+                    employee.Id,
+                    periodStart,
+                    periodEnd,
+                    setup
+                );
+
+            var payrollItem = new PayrollItem
             {
-                return Forbid();
-            }
+                PayrollRunId = payrollRun.PayrollRunID,
 
-            var period = DateTime.Now.ToString("yyyy-MM");
+                // Employee identification
+                EmployeeId = employee.Id,
+                EmployeeName = employee.FullName,
 
-            // Prevent another active payroll run for the same period
-            var existingBatch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
-                x.PayPeriod == period && x.Status != "Paid"
-            );
+                // IMPORTANT:
+                // If your Employee model uses a different property
+                // name for the employee number, change this line.
+                EmployeeNumber = employee.EmployeeNo,
 
-            if (existingBatch != null)
-            {
-                TempData["Toast"] = "An active payroll batch for this period already exists.";
+                // Salary
+                BasicSalary = result.BasicSalary,
+                Allowance = result.Allowance,
+                Overtime = result.Overtime,
+                Bonus = result.Bonus,
 
-                return RedirectToPage();
-            }
+                // Unpaid leave
+                UnpaidLeaveDays = result.UnpaidLeaveDays,
+                UnpaidLeaveDeduction = result.UnpaidLeaveDeduction,
 
-            // Load employees
-            var employees = await _context.Employees.ToListAsync();
+                // Gross
+                GrossSalary = result.GrossSalary,
 
-            if (!employees.Any())
-            {
-                TempData["Toast"] = "No employees were found. Payroll cannot be calculated.";
+                // Employee statutory deductions
+                EpfEmployee = result.EpfEmployee,
+                SocsoEmployee = result.SocsoEmployee,
+                EisEmployee = result.EisEmployee,
+                Pcb = result.Pcb,
 
-                return RedirectToPage();
-            }
+                // Other deductions
+                OtherDeductions = result.OtherDeductions,
+                TotalDeductions = result.TotalDeductions,
 
-            // Load all payslips once instead of querying once per employee
-            var allPayslips = await _context
-                .Payslips.Where(x => x.EmployeeID.HasValue)
-                .OrderByDescending(x => x.PayslipID)
-                .ToListAsync();
+                // Net
+                NetSalary = result.NetSalary,
 
-            var latestPayslips = allPayslips
-                .GroupBy(x => x.EmployeeID!.Value)
-                .ToDictionary(g => g.Key, g => g.First());
+                // Employer contributions
+                EpfEmployer = result.EpfEmployer,
+                SocsoEmployer = result.SocsoEmployer,
+                EisEmployer = result.EisEmployer,
+                TotalEmployerContribution =
+                    result.TotalEmployerContribution,
 
-            // Create payroll run
-            var payrollRun = new PayrollRun
-            {
-                PayPeriod = period,
-                Status = "Calculated",
-                CreatedAt = DateTime.Now,
-                CreatedBy = User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "System",
+                // Employee confirmation
+                EmployeeConfirmed = false,
+                EmployeeConfirmedAt = null
             };
 
-            _context.PayrollRuns.Add(payrollRun);
-
-            // Save first so PayrollRunID is generated
-            await _context.SaveChangesAsync();
-
-            var payrollItems = new List<PayrollItem>();
-
-            foreach (var employee in employees)
-            {
-                var employeeId = checked((int)employee.Id);
-
-                latestPayslips.TryGetValue(employeeId, out var latestPayslip);
-
-                var item = new PayrollItem
-                {
-                    PayrollRunId = payrollRun.PayrollRunID,
-
-                    EmployeeId = employeeId,
-
-                    EmployeeName = employee.FullName ?? string.Empty,
-
-                    EmployeeNumber = employee.EmployeeNo ?? string.Empty,
-
-                    BasicSalary = latestPayslip?.BasicSalary ?? 0m,
-
-                    Allowance = latestPayslip?.Allowances ?? 0m,
-
-                    Overtime = latestPayslip?.Overtime ?? 0m,
-
-                    Bonus = 0m,
-
-                    Department = string.Empty,
-
-                    EpfEmployee = latestPayslip?.EPF_Deduction ?? 0m,
-
-                    SocsoEmployee = latestPayslip?.SOCSO_Deduction ?? 0m,
-
-                    Pcb = latestPayslip?.PCB_Deduction ?? 0m,
-
-                    EisEmployee = 0m,
-
-                    OtherDeductions = 0m,
-
-                    EpfEmployer = 0m,
-                    SocsoEmployer = 0m,
-                    EisEmployer = 0m,
-
-                    TotalEmployerContribution = 0m,
-                };
-
-                item.GrossSalary = item.BasicSalary + item.Allowance + item.Overtime + item.Bonus;
-
-                item.TotalDeductions = latestPayslip?.TotalDeductions ?? 0m;
-
-                item.NetSalary = item.GrossSalary - item.TotalDeductions;
-
-                payrollItems.Add(item);
-
-                _context.PayrollItems.Add(item);
-            }
-            // Save all payroll items
-            await _context.SaveChangesAsync();
-
-            // ============================================================
-            // UPDATE PAYROLL RUN TOTALS
-            // ============================================================
-
-            UpdatePayrollRunTotals(payrollRun, payrollItems);
-
-            await _context.SaveChangesAsync();
-
-            TempData["Toast"] = "Payroll batch calculated successfully.";
-
-            return RedirectToPage();
+            payrollItems.Add(payrollItem);
         }
+        catch (Exception ex)
+        {
+            calculationErrors.Add(
+                $"{employee.Id} - {employee.FullName}: {ex.Message}"
+            );
+        }
+    }
+
+    // ============================================================
+    // IF ANY EMPLOYEE FAILED, DELETE THE NEW PAYROLL RUN
+    // ============================================================
+
+    if (calculationErrors.Any())
+    {
+        _context.PayrollRuns.Remove(payrollRun);
+
+        await _context.SaveChangesAsync();
+
+        TempData["Toast"] =
+            "Payroll calculation failed. "
+            + string.Join(
+                " | ",
+                calculationErrors.Take(3)
+            );
+
+        return RedirectToPage();
+    }
+
+    // ============================================================
+    // SAVE PAYROLL ITEMS
+    // ============================================================
+
+    _context.PayrollItems.AddRange(payrollItems);
+
+    // ============================================================
+    // LOCK APPROVED OT CLAIMS TO THIS PAYROLL RUN
+    // ============================================================
+
+    var approvedOt = await _context
+        .EmployeeOvertimePay
+        .Where(x =>
+            x.Status == "Approved" &&
+            x.PayrollRunID == null &&
+            x.OvertimeDate >= periodStart &&
+            x.OvertimeDate <= periodEnd
+        )
+        .ToListAsync();
+
+    foreach (var claim in approvedOt)
+    {
+        claim.PayrollRunID = payrollRun.PayrollRunID;
+    }
+
+    // ============================================================
+    // UPDATE PAYROLL RUN TOTALS
+    // ============================================================
+
+    UpdatePayrollRunTotals(
+        payrollRun,
+        payrollItems
+    );
+
+    // ============================================================
+    // SAVE EVERYTHING
+    // ============================================================
+
+    await _context.SaveChangesAsync();
+
+    TempData["Toast"] =
+        "Payroll batch calculated successfully, including approved overtime and approved unpaid leave.";
+
+    return RedirectToPage();
+}
 
         // ============================================================
         // STEP 2: VALIDATE
@@ -826,6 +952,9 @@ namespace HrmsLogin.Pages.Payroll
                 payslip.Allowances = item.Allowance;
 
                 payslip.Overtime = item.Overtime;
+
+                payslip.UnpaidLeaveDays = item.UnpaidLeaveDays;
+                payslip.UnpaidLeaveDeduction = item.UnpaidLeaveDeduction;
 
                 payslip.GrossPay = item.GrossSalary;
 
