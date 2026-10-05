@@ -4,6 +4,20 @@ namespace HrmsLogin.Services;
 
 public sealed class RecruitmentInput
 {
+    public long? RequisitionId { get; set; }
+    public long? VacancyBranchId { get; set; }
+    public long? VacancyEmploymentTypeId { get; set; }
+    public decimal? SalaryMinimum { get; set; }
+    public decimal? SalaryMaximum { get; set; }
+    [StringLength(4000)] public string? Requirements { get; set; }
+    [StringLength(2000)] public string? Reason { get; set; }
+    [StringLength(2000)] public string? OverrideReason { get; set; }
+    public bool AcknowledgeRecruitmentDuplicate { get; set; }
+    public bool ConfirmVacancyClosure { get; set; }
+    public List<long> InterviewerIds { get; set; } = [];
+    public long? LeadInterviewerId { get; set; }
+    public bool AcknowledgeInterviewClash { get; set; }
+    public bool Reopen { get; set; }
     public long? Id { get; set; }
     public string? RowVersion { get; set; }
     public long PositionId { get; set; }

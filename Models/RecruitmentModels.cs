@@ -2,6 +2,13 @@ namespace HrmsLogin.Models;
 
 public sealed class JobVacancy
 {
+    public long? RequisitionId { get; set; }
+    public long? EmploymentTypeId { get; set; }
+    public long? BranchId { get; set; }
+    public decimal? SalaryMinimum { get; set; }
+    public decimal? SalaryMaximum { get; set; }
+    public string? Requirements { get; set; }
+    public string? OverrideReason { get; set; }
     public long Id { get; set; }
     public long CompanyId { get; set; }
     public long PositionId { get; set; }
@@ -25,6 +32,7 @@ public sealed class JobVacancy
 
 public sealed class JobApplication
 {
+    public string? RejectionReason { get; set; }
     public long Id { get; set; }
     public long VacancyId { get; set; }
     public long AppliedCompanyId { get; set; }
@@ -48,6 +56,10 @@ public sealed class JobApplication
 
 public sealed class JobOffer
 {
+    public long? ApprovedBy { get; set; }
+    public DateTimeOffset? ApprovedAt { get; set; }
+    public bool SalaryOverride { get; set; }
+    public string? OverrideReason { get; set; }
     public long Id { get; set; }
     public long ApplicationId { get; set; }
     public string OfferNo { get; set; } = "";
@@ -210,6 +222,9 @@ public sealed class ApplicantReference
 
 public sealed class ApplicationInterview
 {
+    public DateOnly? DecisionDueDate { get; set; }
+    public DateTimeOffset? FeedbackLockedAt { get; set; }
+    public int CalendarSequence { get; set; }
     public long Id { get; set; }
     public long ApplicationId { get; set; }
     public int RoundNo { get; set; }

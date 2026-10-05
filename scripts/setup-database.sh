@@ -119,6 +119,18 @@ run_sql_file Database/037_DefaultNewUserPassword.sql
 run_sql_file Database/039_ConsolidateEmploymentManagement.sql
 run_sql_file Database/041_ConsolidateEmployeeExit.sql
 run_sql_file Database/043_FlattenEmployeeManagementMenu.sql
+run_sql_file Database/045_RemoveRetiredModuleAccess.sql
+run_sql_file Database/047_SharedDataProtectionKeys.sql
+run_sql_file Database/049_SharedFormSubmissionTokens.sql
+run_sql_file Database/051_AssetManagement.sql
+run_sql_file Database/053_ConsolidateRecruitmentMenu.sql
+run_sql_file Database/055_RecruitmentWorkflow.sql
+run_sql_file Database/057_RecruitmentReferences.sql
+run_sql_file Database/059_RecruitmentNavigation.sql
+run_sql_file Database/061_RecruitmentHardening.sql
+run_sql_file Database/063_RecruitmentWelcomeCompatibility.sql
+run_sql_file Database/065_RecruitmentPasswordTokenMapping.sql
+run_sql_file Database/067_RecruitmentManagerAccess.sql
 run_sql_file Database/004_VerifyDatabase.sql
 run_sql_file Database/007_VerifyItSetup.sql
 run_sql_file Database/010_VerifySystemSetup.sql
@@ -139,6 +151,18 @@ run_sql_file Database/038_VerifyDefaultNewUserPassword.sql
 run_sql_file Database/040_VerifyConsolidateEmploymentManagement.sql
 run_sql_file Database/042_VerifyConsolidateEmployeeExit.sql
 run_sql_file Database/044_VerifyFlattenEmployeeManagementMenu.sql
+run_sql_file Database/046_VerifyModuleAccessAlignment.sql
+run_sql_file Database/048_VerifySharedDataProtectionKeys.sql
+run_sql_file Database/050_VerifySharedFormSubmissionTokens.sql
+run_sql_file Database/052_VerifyAssetManagement.sql
+run_sql_file Database/054_VerifyConsolidateRecruitmentMenu.sql
+run_sql_file Database/056_VerifyRecruitmentWorkflow.sql
+run_sql_file Database/058_VerifyRecruitmentReferences.sql
+run_sql_file Database/060_VerifyRecruitmentNavigation.sql
+run_sql_file Database/062_VerifyRecruitmentHardening.sql
+run_sql_file Database/064_VerifyRecruitmentWelcomeCompatibility.sql
+run_sql_file Database/066_VerifyRecruitmentPasswordTokenMapping.sql
+run_sql_file Database/068_VerifyRecruitmentManagerAccess.sql
 
 port="${MSSQL_PORT:-1434}"
 echo

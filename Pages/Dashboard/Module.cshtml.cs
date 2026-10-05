@@ -73,6 +73,9 @@ public sealed class ModuleModel(
             if (Access is null) return Forbid();
         }
 
+        if (moduleSlug is "hiring-requests" or "my-interviews")
+            return RedirectToPage("/Dashboard/RecruitmentWorkflow", new { roleDashboard, section = moduleSlug });
+
         if (AssetService.Sections.ContainsKey(moduleSlug))
             return RedirectToPage("/Dashboard/Assets", new { roleDashboard, section = moduleSlug });
 

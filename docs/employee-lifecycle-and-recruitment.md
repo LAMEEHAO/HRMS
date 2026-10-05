@@ -11,13 +11,15 @@ Branch: `Main_New_UI`. Database: the existing `HRMS` connection configured in us
 - Notice, final exit, successor handling and reactivation use dedicated actions. Final exit disables linked logins. Reactivation deliberately leaves login re-enablement to account administration.
 - Probation end dates and the confirmation-due directory filter are available.
 - Company-scoped vacancy, applicant, interview, offer and onboarding pages reuse the existing permissions and layout.
-- Accepted offers can be converted once. Conversion creates one employee, initial assignment and salary history, copies personal/statutory/background data, and links onboarding without creating a user account.
+- Accepted offers can be converted once through the shared Add Employee workflow. Conversion creates the employee, login, initial assignment and salary history, copies personal/statutory/background data, and creates onboarding tasks and an encrypted welcome-email outbox entry in one transaction. The welcome message contains a password-setup link, never the default password.
 - Applications include structured Malaysian personal/address/statutory fields, education, employment history, referees and consent. Bank details, emergency contacts and dependants are collected at onboarding.
 - New writes use transactions, concurrency checks and the existing audit writer. Applicant child changes use their versioned parent as the aggregate concurrency boundary; onboarding also checks the employee version.
 
 The review's optional Phase 5 (approval for My Profile bank/identity changes) is not included. Leave, payroll, appraisal and a login-flow redesign are not part of this update (Part B adds only the forced first-sign-in password change).
 
 ## Add Employee (Part A)
+
+For the October 2026 recruitment expansion, current setup instructions and acceptance checks, see [Recruitment deployment and acceptance](recruitment-deployment-and-acceptance.md). That document supersedes historical recruitment limitations below. Initial applications collect contact/background/CV only; identity and statutory details are collected after offer acceptance.
 
 Route: `/Dashboard/{role}/add-employee` (module slug `add-employee`). Sidebar: **Employee Management → New Employee → Add Employee**. The sidebar link `/Dashboard/{role}/module/add-employee` redirects to the page, which performs its own access check.
 

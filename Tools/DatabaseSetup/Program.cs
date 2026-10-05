@@ -13,6 +13,8 @@ const string UserSecretsId = "hqhrms-local-development";
 var projectDirectory = ReadArgument(args, "--project-dir") ?? Directory.GetCurrentDirectory();
 projectDirectory = Path.GetFullPath(projectDirectory);
 var verifyOnly = args.Contains("--verify-only", StringComparer.OrdinalIgnoreCase);
+var recruitmentOnly = args.Contains("--recruitment-only", StringComparer.OrdinalIgnoreCase);
+var rehearsal = args.Contains("--rehearse", StringComparer.OrdinalIgnoreCase);
 
 var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__HRMS")
     ?? ReadUserSecret(UserSecretsId, "ConnectionStrings:HRMS")
@@ -72,7 +74,8 @@ var setupScripts = new[]
     "Database/047_SharedDataProtectionKeys.sql",
     "Database/049_SharedFormSubmissionTokens.sql",
     "Database/051_AssetManagement.sql",
-    "Database/053_ConsolidateRecruitmentMenu.sql"
+    "Database/053_ConsolidateRecruitmentMenu.sql",
+    "Database/055_RecruitmentWorkflow.sql", "Database/057_RecruitmentReferences.sql", "Database/059_RecruitmentNavigation.sql", "Database/061_RecruitmentHardening.sql", "Database/063_RecruitmentWelcomeCompatibility.sql", "Database/065_RecruitmentPasswordTokenMapping.sql", "Database/067_RecruitmentManagerAccess.sql"
 };
 
 var verificationScripts = new[]
@@ -98,10 +101,14 @@ var verificationScripts = new[]
     "Database/048_VerifySharedDataProtectionKeys.sql",
     "Database/050_VerifySharedFormSubmissionTokens.sql",
     "Database/052_VerifyAssetManagement.sql",
-    "Database/054_VerifyConsolidateRecruitmentMenu.sql"
+    "Database/054_VerifyConsolidateRecruitmentMenu.sql",
+    "Database/056_VerifyRecruitmentWorkflow.sql", "Database/058_VerifyRecruitmentReferences.sql", "Database/060_VerifyRecruitmentNavigation.sql", "Database/062_VerifyRecruitmentHardening.sql", "Database/064_VerifyRecruitmentWelcomeCompatibility.sql", "Database/066_VerifyRecruitmentPasswordTokenMapping.sql", "Database/068_VerifyRecruitmentManagerAccess.sql"
 };
 
 var scripts = verifyOnly ? verificationScripts : setupScripts.Concat(verificationScripts);
+if (recruitmentOnly) scripts = scripts.Where(path => int.TryParse(Path.GetFileName(path)[..3], out var number) && number >= 55);
+if (rehearsal && !recruitmentOnly) throw new InvalidOperationException("Rehearsal is limited to --recruitment-only.");
+await using var rehearsalTransaction = rehearsal ? (SqlTransaction)await connection.BeginTransactionAsync() : null;
 foreach (var relativePath in scripts)
 {
     var fullPath = Path.Combine(projectDirectory, relativePath);
@@ -119,7 +126,7 @@ foreach (var relativePath in scripts)
     {
         foreach (var batch in batches.Where(batch => !string.IsNullOrWhiteSpace(batch)))
         {
-            await using var command = new SqlCommand(batch, connection) { CommandTimeout = 180 };
+            await using var command = new SqlCommand(batch, connection, rehearsalTransaction) { CommandTimeout = 180 };
             await command.ExecuteNonQueryAsync();
         }
     }
@@ -131,7 +138,9 @@ foreach (var relativePath in scripts)
     }
 }
 
-if (!verifyOnly && selectedScript is null or "Database/047_SharedDataProtectionKeys.sql" or "Database/049_SharedFormSubmissionTokens.sql")
+if (rehearsalTransaction is not null) { await rehearsalTransaction.RollbackAsync(); Console.WriteLine("Recruitment rehearsal verified and rolled back; no schema changes retained."); }
+
+if (!verifyOnly && !recruitmentOnly)
 {
     var services = new ServiceCollection();
     services.AddLogging();

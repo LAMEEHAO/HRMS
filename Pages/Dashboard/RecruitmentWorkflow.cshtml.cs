@@ -1,0 +1,162 @@
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Pages.Dashboard;
+
+public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentService service, RecruitmentSecurity security,
+    INavigationPermissionService navigation, ICompanyTimeService clock, IConfiguration configuration) : PageModel
+{
+    public static readonly Dictionary<string,string> Sections = new() { ["hiring-requests"]="Hiring requests", ["requisitions"]="Requisitions", ["job-postings"]="Job postings", ["invitations"]="Candidate invitations", ["decisions"]="Hiring decisions", ["onboarding-tasks"]="Onboarding tasks", ["email-delivery"]="Email delivery", ["my-interviews"]="My interviews" };
+    [BindProperty(SupportsGet=true)] public string Section { get; set; } = "hiring-requests";
+    [BindProperty] public RecruitmentWorkflowInput Input { get; set; } = new();
+    [BindProperty(SupportsGet=true)] public int PageNumber { get; set; } = 1;
+    [BindProperty(SupportsGet=true)] public long? ApplicationId { get; set; }
+    public bool HasMore { get; private set; }
+    private void FinishPage(){HasMore=Rows.Count>100;Rows=Rows.Take(100).ToList();}
+    public string Module => Section is "hiring-requests" or "my-interviews" ? Section : RecruitmentModuleSlugs.Canonical;
+    public string Title => Sections.GetValueOrDefault(Section,"Recruitment");
+    public RoleDashboardDefinition Definition { get; set; } = null!;
+    public ModuleAccess Access { get; set; } = null!;
+    public bool EmailConfigured => !string.IsNullOrWhiteSpace(configuration["Recruitment:Smtp:Host"]) && !string.IsNullOrWhiteSpace(configuration["Recruitment:PublicBaseUrl"]);
+    public List<Item> Rows { get; set; } = [];
+    public List<RecruitmentModel.Choice> Positions { get; set; } = [];
+    public List<RecruitmentModel.Choice> Users { get; set; } = [];
+    public List<RecruitmentModel.Choice> Vacancies { get; set; } = [];
+    public List<ReferenceValue> References { get; set; } = [];
+    public List<InterviewFeedback> Feedback { get; set; } = [];
+    public List<ApplicantEducation> Education { get; set; } = [];
+    public List<ApplicantEmploymentHistory> Employment { get; set; } = [];
+    public List<ApplicantDocument> Documents { get; set; } = [];
+    public List<RecruitmentStatusHistory> History { get; set; } = [];
+    public List<JobRequisitionApproval> Approvals { get; set; } = [];
+    public string? TaskDescription { get; private set; }
+    public IEnumerable<ReferenceValue> Ref(string type) => References.Where(x=>x.ReferenceType.TypeCode==type);
+    public string Label(long? id) => References.FirstOrDefault(r=>r.Id==id)?.ValueName??"—";
+    public sealed record Item(long Id,string Name,string Detail,string Status,string Version,long? ApplicationId=null);
+    [TempData] public string? Message { get; set; }
+    private async Task AuthorizeAsync(CancellationToken ct)
+    {
+        if(!Sections.ContainsKey(Section))throw new EmployeeRuleException("Unknown recruitment page.");
+        Access=await security.AccessAsync(Module,ct); Definition=(await navigation.GetDefinitionAsync(User,ct))!;
+        if(Section is "invitations" or "decisions" && !Access.CanViewSensitive)throw new EmployeeRuleException("Sensitive recruitment access is required.");
+    }
+    public async Task<IActionResult> OnGetAsync(long? id,CancellationToken ct)
+    {
+        try { await AuthorizeAsync(ct); await LoadAsync(ct); FinishPage(); Input.PostedDate=await clock.GetTodayAsync(ct); if(id.HasValue)await EditAsync(id.Value,ct); return Page(); }
+        catch(EmployeeRuleException){return Forbid();}
+    }
+    public async Task<IActionResult> OnPostAsync(CancellationToken ct)
+    {
+        try{await AuthorizeAsync(ct);}catch(EmployeeRuleException){return Forbid();}
+        try
+        {
+            if(Section!="invitations")ModelState.Remove("Input.Name");
+            if(!ModelState.IsValid)throw new EmployeeRuleException("Review the highlighted fields.");
+            switch(Section)
+            {
+                case "hiring-requests": case "requisitions": await service.RequisitionAsync(Input,ct,Module);break;
+                case "job-postings": await service.PostingAsync(Input,ct);break;
+                case "invitations": await service.InviteCandidateAsync(Input,ct);break;
+                case "decisions": await service.DecisionAsync(Input,ct);break;
+                case "my-interviews": await service.FeedbackAsync(Input,ct);break;
+                case "onboarding-tasks": await service.TaskAsync(Input,ct);break;
+                case "email-delivery": await service.RetryEmailAsync(Input,ct);break;
+                default:return BadRequest();
+            }
+            Message="Changes saved. Any emails are queued for delivery.";
+            if(Section=="decisions"&&Input.Action is "OFFER" or "NEXT_ROUND")return RedirectToPage("/Dashboard/Recruitment",new{roleDashboard=Definition.Slug,section=Input.Action=="OFFER"?"job-offers":"interviews",mode="add",applicationId=Input.ApplicationId});
+            return RedirectToPage(new{roleDashboard=Definition.Slug,Section});
+        }
+        catch(Exception e)when(e is EmployeeRuleException or DbUpdateException)
+        {db.ChangeTracker.Clear();ModelState.AddModelError("",e is EmployeeRuleException?e.Message:"This record changed. Refresh before trying again.");await LoadAsync(ct);FinishPage();return Page();}
+    }
+    private async Task LoadAsync(CancellationToken ct)
+    {
+        var company=security.Company;
+        PageNumber=Math.Clamp(PageNumber,1,100000);
+        References=await db.ReferenceValues.Include(r=>r.ReferenceType).AsNoTracking().Where(r=>(r.CompanyId==null||r.CompanyId==company)&&r.DeletedAt==null&&r.IsActive).OrderBy(r=>r.SortOrder).ToListAsync(ct);
+        var apps=db.Set<JobApplication>().AsNoTracking().Where(a=>a.AppliedCompanyId==company&&a.DeletedAt==null);
+        var vacancies=db.Set<JobVacancy>().AsNoTracking().Where(v=>v.CompanyId==company&&v.DeletedAt==null);
+        if(Section=="my-interviews")
+        {
+            var employee=await security.EmployeeIdAsync(ct);
+            var rows=await(from i in db.Set<ApplicationInterview>().AsNoTracking() join a in apps on i.ApplicationId equals a.Id join p in db.Set<ApplicantPersonalDetail>() on a.Id equals p.ApplicationId
+                where i.DeletedAt==null&&p.DeletedAt==null&&db.Set<ApplicationInterviewer>().Any(x=>x.InterviewId==i.Id&&x.InterviewerEmployeeId==employee)
+                orderby i.ScheduledStart descending select new{i,p.FullName}).Skip((PageNumber-1)*100).Take(101).ToListAsync(ct);
+            var zone=await clock.GetTimeZoneAsync(ct);
+            Rows=rows.Select(x=>new Item(x.i.Id,x.FullName,$"Round {x.i.RoundNo} · {TimeZoneInfo.ConvertTime(x.i.ScheduledStart,zone):dd MMM yyyy HH:mm} · {x.i.Location}",Label(x.i.StatusId),Convert.ToBase64String(x.i.RowVersion),x.i.ApplicationId)).ToList();return;
+        }
+        if((Section is "hiring-requests" or "requisitions"))
+        {
+            var departments=await security.DepartmentsAsync(ct,Module);
+            var rows=await db.Set<JobRequisition>().AsNoTracking().Where(r=>r.CompanyId==company&&r.DeletedAt==null&&((Section=="requisitions"&&departments.Contains(r.DepartmentId))||r.CreatedBy==security.Actor||r.FirstApproverId==security.Actor||r.SecondApproverId==security.Actor)).OrderByDescending(r=>r.Id).Skip((PageNumber-1)*100).Take(101).ToListAsync(ct);
+            Rows=rows.Select(r=>new Item(r.Id,r.RequisitionNo,$"{r.Headcount} opening(s) · {r.Justification}",Label(r.StatusId),Convert.ToBase64String(r.RowVersion))).ToList();
+            Positions=await db.Positions.Where(p=>p.CompanyId==company&&p.IsActive&&p.DeletedAt==null&&departments.Contains(p.DepartmentId)).Select(p=>new RecruitmentModel.Choice(p.Id,p.PositionTitle)).ToListAsync(ct);
+        }
+        if(Section=="job-postings")
+        {
+            var rows=await(from p in db.Set<JobPosting>().AsNoTracking() join v in vacancies on p.VacancyId equals v.Id where p.DeletedAt==null orderby p.Id descending select new{p,v.Title}).Skip((PageNumber-1)*100).Take(101).ToListAsync(ct);
+            var today=await clock.GetTodayAsync(ct);
+            Rows=rows.Select(x=>new Item(x.p.Id,x.Title,Label(x.p.PlatformId)+" · "+x.p.AdUrl,x.p.Status=="ACTIVE"&&x.p.ExpiryDate<today?"EXPIRED":x.p.Status,Convert.ToBase64String(x.p.RowVersion))).ToList();
+        }
+        if(Section is "invitations" or "decisions")
+        {
+            var code=Section=="invitations"?"INVITED":"INTERVIEW";
+            var rows=await(from a in apps join p in db.Set<ApplicantPersonalDetail>() on a.Id equals p.ApplicationId where p.DeletedAt==null&&db.ReferenceValues.Any(r=>r.Id==a.StatusId&&r.ValueCode==code) orderby a.Id descending select new{a,p.FullName}).Skip((PageNumber-1)*100).Take(101).ToListAsync(ct);
+            Rows=rows.Select(x=>new Item(x.a.Id,x.FullName,x.a.ApplicationNo,Label(x.a.StatusId),Convert.ToBase64String(x.a.RowVersion),x.a.Id)).ToList();
+        }
+        if(Section=="onboarding-tasks")
+        {
+            var rows=await(from t in db.Set<OnboardingTask>().AsNoTracking() join o in db.Set<OnboardingCase>() on t.OnboardingCaseId equals o.Id join a in apps on o.ApplicationId equals a.Id
+                where t.DeletedAt==null&&o.DeletedAt==null orderby t.Id descending select new{t,o.OnboardingNo}).Skip((PageNumber-1)*100).Take(101).ToListAsync(ct);
+            Rows=rows.Select(x=>new Item(x.t.Id,x.t.TaskName,x.OnboardingNo+" · Due "+x.t.DueDate?.ToString("dd MMM yyyy"),Label(x.t.StatusId),Convert.ToBase64String(x.t.RowVersion))).ToList();
+        }
+        if(Section=="email-delivery")
+        {
+            var rows=await db.Set<RecruitmentEmail>().AsNoTracking().Where(x=>x.CompanyId==company&&x.DeletedAt==null&&(!ApplicationId.HasValue||x.ApplicationId==ApplicationId)).OrderByDescending(x=>x.Id).Skip((PageNumber-1)*100).Take(101).ToListAsync(ct);
+            Rows=rows.Select(x=>new Item(x.Id,x.TemplateCode,$"Application: {x.ApplicationId?.ToString()??"—"} · Attempts: {x.Attempts}. {x.LastError}",x.Status,Convert.ToBase64String(x.RowVersion))).ToList();
+        }
+        Vacancies=await vacancies.Where(v=>v.IsActive).Select(v=>new RecruitmentModel.Choice(v.Id,v.VacancyCode+" · "+v.Title)).ToListAsync(ct);
+        if(Section is "hiring-requests" or "requisitions" or "onboarding-tasks")
+        {
+            var candidates=await db.Users.Where(u=>u.IsActive&&u.DeletedAt==null).Select(u=>new RecruitmentModel.Choice(u.Id,u.Email)).ToListAsync(ct);
+            foreach(var u in candidates)if(Section=="onboarding-tasks"?await security.UserAssignedAsync(u.Id,ct):await security.CanApproveRequestsAsync(u.Id,ct))Users.Add(u);
+        }
+    }
+    private async Task EditAsync(long id,CancellationToken ct)
+    {
+        var row=Rows.SingleOrDefault(r=>r.Id==id)??throw new EmployeeRuleException("Record unavailable in this page.");
+        Input.Id=id;Input.RowVersion=row.Version;Input.Name=row.Name;Input.ApplicationId=row.ApplicationId??0;
+        if((Section is "hiring-requests" or "requisitions"))
+        {
+            var r=await db.Set<JobRequisition>().AsNoTracking().SingleAsync(r=>r.Id==id&&r.CompanyId==security.Company,ct);
+            Input.PositionId=r.PositionId;Input.Headcount=r.Headcount;Input.ReasonId=r.ReasonId;Input.Notes=r.Justification;Input.TargetDate=r.TargetStartDate;Input.FirstApproverId=r.FirstApproverId;Input.SecondApproverId=r.SecondApproverId;
+            Approvals=await db.Set<JobRequisitionApproval>().AsNoTracking().Where(x=>x.RequisitionId==id&&x.DeletedAt==null).OrderBy(x=>x.LevelNo).ToListAsync(ct);
+        }
+        if(Section=="job-postings")
+        {var p=await db.Set<JobPosting>().AsNoTracking().SingleAsync(p=>p.Id==id,ct);Input.VacancyId=p.VacancyId;Input.PlatformId=p.PlatformId;Input.Url=p.AdUrl;Input.PostedDate=p.PostedDate;Input.ExpiryDate=p.ExpiryDate;Input.Notes=p.Notes;
+            if(!Vacancies.Any(v=>v.Id==p.VacancyId))Vacancies.Add(await db.Set<JobVacancy>().Where(v=>v.Id==p.VacancyId&&v.CompanyId==security.Company).Select(v=>new RecruitmentModel.Choice(v.Id,v.VacancyCode+" · "+v.Title)).SingleAsync(ct));}
+        if(Section=="invitations")
+        {var a=await db.Set<JobApplication>().SingleAsync(a=>a.Id==id&&a.AppliedCompanyId==security.Company,ct);var p=await db.Set<ApplicantPersonalDetail>().SingleAsync(p=>p.ApplicationId==id&&p.DeletedAt==null,ct);Input.VacancyId=a.VacancyId;Input.SourceId=a.SourceId;Input.Email=p.PersonalEmail;Input.MobileNo=p.MobileNo;}
+        if(Section=="my-interviews")
+        {
+            var employee=await security.EmployeeIdAsync(ct);
+            var f=await db.Set<InterviewFeedback>().AsNoTracking().SingleOrDefaultAsync(f=>f.InterviewId==id&&f.InterviewerEmployeeId==employee&&f.DeletedAt==null,ct);
+            Education=await db.Set<ApplicantEducation>().AsNoTracking().Where(e=>e.ApplicationId==row.ApplicationId&&e.DeletedAt==null).ToListAsync(ct);
+            Employment=await db.Set<ApplicantEmploymentHistory>().AsNoTracking().Where(e=>e.ApplicationId==row.ApplicationId&&e.DeletedAt==null).ToListAsync(ct);
+            Documents=await db.Set<ApplicantDocument>().AsNoTracking().Where(d=>d.ApplicationId==row.ApplicationId&&d.DeletedAt==null&&d.Metadata!=null&&d.Metadata.Contains("CV")).ToListAsync(ct);
+            if(f!=null){Input.Score=f.OverallScore;Input.RecommendationId=f.RecommendationId;Input.Strengths=f.Strengths;Input.Concerns=f.Concerns;Input.Notes=f.Comments;}
+        }
+        if(Section=="decisions")
+        {
+            Feedback=await db.Set<InterviewFeedback>().AsNoTracking().Where(f=>f.DeletedAt==null&&db.Set<ApplicationInterview>().Any(i=>i.Id==f.InterviewId&&i.ApplicationId==id&&i.DeletedAt==null)).OrderByDescending(f=>f.SubmittedAt).ToListAsync(ct);
+            History=await db.Set<RecruitmentStatusHistory>().AsNoTracking().Where(h=>h.ApplicationId==id&&h.DeletedAt==null).OrderByDescending(h=>h.CreatedAt).ToListAsync(ct);
+        }
+        if(Section=="onboarding-tasks")
+        {var t=await db.Set<OnboardingTask>().AsNoTracking().SingleAsync(t=>t.Id==id,ct);Input.AssignedUserId=t.AssignedToUserId;Input.TargetDate=t.DueDate.HasValue?DateOnly.FromDateTime(t.DueDate.Value):null;TaskDescription=t.Description;}
+    }
+}

@@ -1,0 +1,64 @@
+@page "/Dashboard/{roleDashboard}/recruitment-workflow/{section}"
+@model HrmsLogin.Pages.Dashboard.RecruitmentWorkflowModel
+@{Layout="_DashboardLayout"; ViewData["Title"]=Model.Title;ViewData["DashboardDefinition"]=Model.Definition;ViewData["CurrentModule"]=Model.Module;var role=Model.Definition.Slug;}
+<link rel="stylesheet" href="~/css/recruitment-workflow.css" asp-append-version="true"/>
+<div class="company-page setup-page recruitment-page">
+<header class="page-heading company-page-heading"><div><span class="page-kicker">Recruitment · Current company</span><h1>@Model.Title</h1><p>Keep hiring requests, decisions and follow-up in one connected workflow.</p></div></header>
+@if(Model.Module==HrmsLogin.Services.RecruitmentModuleSlugs.Canonical){<nav class="recruitment-tabs" aria-label="Recruitment workflow"><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-section="job-vacancies">Hiring pipeline</a>@foreach(var p in RecruitmentWorkflowModel.Sections.Where(p=>p.Key is not ("my-interviews" or "hiring-requests"))){<a class="dashboard-button @(p.Key==Model.Section?"company-primary-button":"company-cancel-button")" asp-route-roleDashboard="@role" asp-route-section="@p.Key">@p.Value</a>}</nav>}
+@if(!Model.EmailConfigured && (Model.Section is "invitations" or "email-delivery")){<div class="company-alert warning"><p>Email delivery requires a public recruitment URL and SMTP configuration. Undelivered messages stay queued.</p></div>}
+@if(Model.Message!=null){<div class="company-alert success" role="status"><p>@Model.Message</p></div>}
+<div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
+@if(Model.Input.Id.HasValue || Model.Access.CanCreate && (Model.Section is "hiring-requests" or "requisitions" or "job-postings" or "invitations")){
+<section class="content-card recruitment-editor"><header class="company-card-header"><h2>@(Model.Input.Id.HasValue?Model.Input.Name:"New record")</h2><a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-section="@Model.Section">Close</a></header>
+<form method="post" class="company-form"><input asp-for="Input.Id" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/><input asp-for="Input.ApplicationId" type="hidden"/>
+<div class="company-form-grid">
+@if((Model.Section is "hiring-requests" or "requisitions")){
+<label><span>Position / Department</span><select asp-for="Input.PositionId"><option value="">Select…</option>@foreach(var c in Model.Positions){<option value="@c.Id">@c.Label</option>}</select></label>
+<label><span>Requested headcount</span><input asp-for="Input.Headcount" type="number" min="1" max="10000"/></label>
+<label><span>Reason</span><select asp-for="Input.ReasonId"><option value="">Select…</option>@foreach(var c in Model.Ref("REQUISITION_REASON")){<option value="@c.Id">@c.ValueName</option>}</select></label>
+<label><span>Target start date</span><input asp-for="Input.TargetDate" type="date"/></label>
+<label><span>First approver</span><select asp-for="Input.FirstApproverId"><option value="">Select…</option>@foreach(var c in Model.Users){<option value="@c.Id">@c.Label</option>}</select></label>
+<label><span>Second approver (if required)</span><select asp-for="Input.SecondApproverId"><option value="">Select…</option>@foreach(var c in Model.Users){<option value="@c.Id">@c.Label</option>}</select></label>
+}else if(Model.Section=="job-postings"){
+<label><span>Vacancy</span><select asp-for="Input.VacancyId"><option value="">Select…</option>@foreach(var c in Model.Vacancies){<option value="@c.Id">@c.Label</option>}</select></label>
+<label><span>Platform</span><select asp-for="Input.PlatformId"><option value="">Select…</option>@foreach(var c in Model.Ref("JOB_PLATFORM")){<option value="@c.Id">@c.ValueName</option>}</select></label>
+<label class="span-two"><span>Advertisement URL (HTTPS)</span><input asp-for="Input.Url" type="url"/></label>
+<label><span>Posted date</span><input asp-for="Input.PostedDate" type="date"/></label><label><span>Expiry date</span><input asp-for="Input.ExpiryDate" type="date"/></label>
+}else if(Model.Section=="invitations"){
+<label><span>Candidate name</span><input asp-for="Input.Name"/></label><label><span>Personal email</span><input asp-for="Input.Email" type="email"/></label>
+<label><span>Mobile number (optional)</span><input asp-for="Input.MobileNo"/></label><label><span>Application source</span><select asp-for="Input.SourceId"><option value="">Select…</option>@foreach(var c in Model.Ref("APPLICATION_SOURCE")){<option value="@c.Id">@c.ValueName</option>}</select></label>
+<label class="span-two"><span>Open vacancy</span><select asp-for="Input.VacancyId"><option value="">Select…</option>@foreach(var c in Model.Vacancies){<option value="@c.Id">@c.Label</option>}</select></label>
+<p class="span-two">The candidate receives a private, expiring link. Resending revokes the previous invitation.</p>
+}else if(Model.Section=="my-interviews"){
+<label><span>Overall score (1–5)</span><input asp-for="Input.Score" type="number" min="1" max="5"/></label>
+<label><span>Recommendation</span><select asp-for="Input.RecommendationId"><option value="">Select…</option>@foreach(var c in Model.Ref("INTERVIEW_RECOMMENDATION")){<option value="@c.Id">@c.ValueName</option>}</select></label>
+<label><span>Strengths</span><textarea asp-for="Input.Strengths" rows="3"></textarea></label><label><span>Concerns</span><textarea asp-for="Input.Concerns" rows="3"></textarea></label>
+<p class="span-two">Only your own feedback is shown here. HR final decisions lock further feedback changes.</p>
+}else if(Model.Section=="onboarding-tasks"){
+@if(Model.TaskDescription!=null){<p class="span-two">@Model.TaskDescription</p>}
+<label><span>Assigned user</span><select asp-for="Input.AssignedUserId"><option value="">Unassigned</option>@foreach(var c in Model.Users){<option value="@c.Id">@c.Label</option>}</select></label><label><span>Due date</span><input asp-for="Input.TargetDate" type="date"/></label>
+}
+@if(Model.Section is "hiring-requests" or "requisitions" or "job-postings" or "my-interviews" or "decisions"){<label class="span-two"><span>@((Model.Section is "hiring-requests" or "requisitions")?"Justification / decision comment":"Comments / reason")</span><textarea asp-for="Input.Notes" rows="4" maxlength="2000"></textarea></label>}
+@if(Model.Section=="decisions"){<label class="span-two recruitment-confirmation"><input asp-for="Input.SendRejectionEmail" type="checkbox"/><span>Send the candidate a standard rejection email if I choose Reject. Internal feedback and reasons are not included.</span></label>}
+</div><div class="company-form-actions">
+@if((Model.Section is "hiring-requests" or "requisitions")){
+@if(Model.Access.CanCreate||Model.Access.CanEdit){<button name="Input.Action" value="save" class="dashboard-button company-cancel-button">Save draft</button><button name="Input.Action" value="submit" class="dashboard-button company-primary-button">Submit request</button>}
+@if(Model.Input.Id.HasValue&&Model.Access.CanApprove){<button name="Input.Action" value="approve" class="dashboard-button company-primary-button">Approve level</button><button name="Input.Action" value="reject" class="dashboard-button company-cancel-button">Reject</button>}
+@if(Model.Input.Id.HasValue&&Model.Access.CanEdit){<button name="Input.Action" value="cancel" class="dashboard-button company-cancel-button">Cancel request</button>}
+}else if(Model.Section=="decisions"){
+@if(Model.Access.CanApprove){<button name="Input.Action" value="NEXT_ROUND" class="dashboard-button company-cancel-button">Next round</button><button name="Input.Action" value="HOLD" class="dashboard-button company-cancel-button">Hold</button><button name="Input.Action" value="REJECT" class="dashboard-button company-cancel-button">Reject</button><button name="Input.Action" value="OFFER" class="dashboard-button company-primary-button">Proceed to offer</button>}
+}else if(Model.Section=="onboarding-tasks"){
+@if(Model.Access.CanEdit){<button name="Input.Action" value="progress" class="dashboard-button company-cancel-button">Update task</button><button name="Input.Action" value="complete" class="dashboard-button company-primary-button">Complete task</button>}
+}else if(Model.Section=="email-delivery"){
+@if(Model.Access.CanEdit){<button name="Input.Action" value="retry" class="dashboard-button company-primary-button">Retry failed delivery</button>}
+}else if(Model.Input.Id.HasValue?Model.Access.CanEdit:Model.Access.CanCreate){<button name="Input.Action" value="save" class="dashboard-button company-primary-button">@(Model.Section=="invitations"?"Send invitation":"Save changes")</button>@if(Model.Section=="job-postings"&&Model.Input.Id.HasValue){<button name="Input.Action" value="close" class="dashboard-button company-cancel-button">Remove posting</button>}}
+</div></form></section>
+}
+@if(Model.Approvals.Count>0){<section class="content-card"><header class="company-card-header"><h2>Approval history</h2></header><div class="company-form">@foreach(var a in Model.Approvals){<p>Level @a.LevelNo · @a.Decision · @a.DecidedAt.ToString("dd MMM yyyy") — @a.Comment</p>}</div></section>}
+@if(Model.Section=="my-interviews"&&Model.Input.Id.HasValue){<section class="content-card"><header class="company-card-header"><h2>Candidate background</h2></header><div class="company-form"><h3>Education</h3>@foreach(var e in Model.Education){<p>@e.Institution · @e.FieldOfStudy · @e.StartYear–@e.EndYear</p>}@if(Model.Education.Count==0){<p>No education entries provided.</p>}<h3>Previous employment</h3>@foreach(var e in Model.Employment){<p>@e.CompanyName · @e.Position · @e.StartDate–@e.EndDate</p>}@if(Model.Employment.Count==0){<p>No employment entries provided.</p>}<div class="recruitment-actions">@foreach(var d in Model.Documents){<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentDocument" asp-route-id="@d.Id">Download CV @d.Id</a>}</div></div></section>}
+@if(Model.Feedback.Count>0){<section class="content-card"><header class="company-card-header"><h2>Interview feedback</h2></header><div class="company-form">@foreach(var f in Model.Feedback){<article><h3>@Model.Label(f.RecommendationId) · @f.OverallScore / 5</h3><p>@f.Strengths</p><p>@f.Concerns</p><p>@f.Comments</p></article>}</div></section>}
+@if(Model.History.Count>0){<section class="content-card"><header class="company-card-header"><h2>Application history</h2></header><div class="company-form">@foreach(var h in Model.History){<p>@h.CreatedAt.ToString("dd MMM yyyy") · @h.OldStatus → @h.NewStatus · @h.Reason</p>}</div></section>}
+<section class="content-card"><header class="company-card-header"><div><span>Current company</span><h2>@Model.Title</h2></div><span>@Model.Rows.Count records · Page @Model.PageNumber</span></header><div class="company-table-wrap"><table class="company-table"><thead><tr><th>Record</th><th>Details</th><th>Status</th><th>Action</th></tr></thead><tbody>
+@foreach(var row in Model.Rows){<tr><td><strong>@row.Name</strong></td><td>@row.Detail</td><td>@row.Status</td><td><div class="recruitment-actions"><a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-section="@Model.Section" asp-route-id="@row.Id" asp-route-pageNumber="@Model.PageNumber">Review</a>@if(Model.Section=="requisitions"&&row.Status=="Approved"&&Model.Access.CanCreate){<a class="dashboard-button company-primary-button" asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-section="job-vacancies" asp-route-mode="add" asp-route-requisitionId="@row.Id">Create vacancy</a>}</div></td></tr>}
+@if(Model.Rows.Count==0){<tr><td colspan="4"><div class="company-empty-state">No records to display.</div></td></tr>}
+</tbody></table></div><div class="company-form recruitment-actions">@if(Model.PageNumber>1){<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-section="@Model.Section" asp-route-pageNumber="@(Model.PageNumber-1)">Previous</a>}@if(Model.HasMore){<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-section="@Model.Section" asp-route-pageNumber="@(Model.PageNumber+1)">Next</a>}</div></section></div>

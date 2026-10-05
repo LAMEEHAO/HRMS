@@ -4,12 +4,27 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
 
-public sealed class RecruitmentService(HrmsDbContext db, EmployeeLifecycleService lifecycle, IHrmsAuditWriter audit,
-    PersonalDataProtector protector, EmployeeCreationService employeeCreation)
+public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecycleService lifecycle, IHrmsAuditWriter audit,
+    PersonalDataProtector protector, EmployeeCreationService employeeCreation,
+    RecruitmentSecurity? security = null, RecruitmentMessaging? messaging = null, RecruitmentSettings? settings = null,
+    ICompanyTimeService? companyTime = null)
 {
-    private long Company => lifecycle.CompanyId;
+    private long? publicCompany;
+    private long Company => publicCompany ?? lifecycle.CompanyId;
+    private long? Actor => publicCompany.HasValue ? null : lifecycle.Actor;
+    private Task<DateOnly> TodayAsync(CancellationToken ct) => companyTime?.GetTodayForCompanyAsync(Company, ct) ?? lifecycle.TodayAsync(ct);
+    private async Task<long> RefAsync(string type, string code, CancellationToken ct) =>
+        await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == type && r.ValueCode == code && r.IsActive && r.DeletedAt == null
+            && (r.CompanyId == null || r.CompanyId == Company)).OrderByDescending(r => r.CompanyId).Select(r => r.Id).FirstOrDefaultAsync(ct)
+            is var id && id > 0 ? id : throw new EmployeeRuleException($"The {type} / {code} reference is unavailable.");
+    private async Task ValidateRefAsync(long? id, string type, CancellationToken ct)
+    {
+        if (!await db.ReferenceValues.AnyAsync(r => r.Id == id && r.ReferenceType.TypeCode == type && r.IsActive && r.DeletedAt == null
+            && (r.CompanyId == null || r.CompanyId == Company), ct)) throw new EmployeeRuleException($"Select a valid {type.Replace('_', ' ').ToLowerInvariant()}.");
+    }
     public Task<bool> SaveOnboardingAsync(OnboardingInput i,CancellationToken ct)=>lifecycle.TransactionAsync(async()=>
     {
+        if(security!=null){await security.RequireAsync("edit",ct);await security.RequireAsync("sensitive",ct);}
         var o=await db.Set<OnboardingCase>().SingleOrDefaultAsync(o=>o.Id==i.Id&&o.DeletedAt==null,ct)
             ??throw new EmployeeRuleException("Onboarding is unavailable.");
         if(!o.EmployeeId.HasValue)throw new EmployeeRuleException("Convert the accepted offer before onboarding.");
@@ -39,6 +54,7 @@ public sealed class RecruitmentService(HrmsDbContext db, EmployeeLifecycleServic
                 if(personal!=null){personal.DependentsCount=await db.EmployeeDependents.CountAsync(d=>d.EmployeeId==e.Id&&d.DeletedAt==null,ct)+1;personal.UpdatedAt=Now;personal.UpdatedBy=lifecycle.Actor;}
                 break;
             case "complete":
+                if(await db.Set<OnboardingTask>().AnyAsync(t=>t.OnboardingCaseId==o.Id&&t.IsRequired&&t.DeletedAt==null&&t.CompletedAt==null,ct))throw new EmployeeRuleException("Complete the required onboarding tasks before closing this case.");
                 if(!i.DependantsReviewed||!await db.EmployeeBankAccounts.AnyAsync(b=>b.EmployeeId==e.Id&&b.IsPrimary&&b.DeletedAt==null,ct)||!await db.EmployeeEmergencyContacts.AnyAsync(c=>c.EmployeeId==e.Id,ct))throw new EmployeeRuleException("Record a primary bank account, an emergency contact and confirm the dependants review before completing onboarding.");
                 o.StatusId=await lifecycle.ReferenceAsync("ONBOARDING_STATUS","COMPLETED",ct);o.CompletedAt=Now;
                 break;
@@ -52,8 +68,8 @@ public sealed class RecruitmentService(HrmsDbContext db, EmployeeLifecycleServic
     private void Stamp<T>(T entity, bool create) where T : class
     {
         var entry = db.Entry(entity);
-        if (create) { entry.Property("CreatedAt").CurrentValue = Now; entry.Property("CreatedBy").CurrentValue = lifecycle.Actor; }
-        if (entry.Metadata.FindProperty("UpdatedAt") != null) { entry.Property("UpdatedAt").CurrentValue = Now; entry.Property("UpdatedBy").CurrentValue = lifecycle.Actor; }
+        if (create) { entry.Property("CreatedAt").CurrentValue = Now; entry.Property("CreatedBy").CurrentValue = Actor; }
+        if (entry.Metadata.FindProperty("UpdatedAt") != null) { entry.Property("UpdatedAt").CurrentValue = Now; entry.Property("UpdatedBy").CurrentValue = Actor; }
     }
     public void Version<T>(T entity, string? encoded) where T : class
     {
@@ -70,10 +86,15 @@ public sealed class RecruitmentService(HrmsDbContext db, EmployeeLifecycleServic
     private async Task<Position> PositionAsync(long id, CancellationToken ct) =>
         await db.Positions.SingleOrDefaultAsync(p => p.Id == id && p.CompanyId == Company && p.IsActive && p.DeletedAt == null, ct)
         ?? throw new EmployeeRuleException("Select an active position in this company.");
-    private async Task OptionalReference(long? id, string type, CancellationToken ct) { if (id.HasValue) await lifecycle.ValidateReferenceAsync(id,type,ct); }
+    private async Task OptionalReference(long? id, string type, CancellationToken ct) { if (id.HasValue) await ValidateRefAsync(id,type,ct); }
 
     public Task<long> SaveAsync(string section, RecruitmentInput input, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
+        if (security != null)
+        {
+            await security.RequireAsync(input.Id.HasValue ? "edit" : "create", ct);
+            if (section is "candidates-applicants" or "job-offers") await security.RequireAsync("sensitive", ct);
+        }
         long id = section switch {
             "job-vacancies" => await VacancyAsync(input, ct),
             "candidates-applicants" => await ApplicantAsync(input, ct),
@@ -82,7 +103,7 @@ public sealed class RecruitmentService(HrmsDbContext db, EmployeeLifecycleServic
             _ => throw new EmployeeRuleException("This section is read only.")
         };
         audit.Record("Recruitment", input.Id.HasValue ? AuditAction.Update : AuditAction.Create, id,
-            "Recruitment record saved.", new { section, companyId = Company });
+            $"Saved {section.Replace('-', ' ')}.", new { section, companyId = Company, recordId = id, status = input.Status });
         return id;
     }, ct);
 
@@ -99,6 +120,7 @@ public sealed class RecruitmentService(HrmsDbContext db, EmployeeLifecycleServic
         if (i.Id.HasValue) Version(v,i.RowVersion); else db.Add(v);
         if (i.Id.HasValue && v.PositionId != p.Id && await db.Set<JobApplication>().AnyAsync(a => a.VacancyId == v.Id && a.DeletedAt == null, ct))
             throw new EmployeeRuleException("This vacancy has applications. Create a new vacancy to hire for another position.");
+        await ValidateVacancyAsync(v, p, i, ct);
         v.PositionId=p.Id; v.Title=i.Title.Trim(); v.Description=i.Description; v.Openings=i.Openings; v.OpeningDate=i.OpeningDate; v.ClosingDate=i.ClosingDate;
         v.HiringManagerId=i.HiringManagerId;
         if (!i.Id.HasValue || !v.RecruiterUserId.HasValue) v.RecruiterUserId=lifecycle.Actor;
@@ -108,33 +130,40 @@ public sealed class RecruitmentService(HrmsDbContext db, EmployeeLifecycleServic
 
     private async Task<long> ApplicantAsync(RecruitmentInput i, CancellationToken ct)
     {
-        var today = await lifecycle.TodayAsync(ct);
+        var preHire = i.Id.HasValue && await db.Set<JobOffer>().AnyAsync(o=>o.ApplicationId==i.Id&&o.AcceptedAt!=null&&o.DeletedAt==null,ct);
+        if(!preHire)
+        {
+            ClearPreHire(i);i.GenderId=i.RaceId=i.ReligionId=i.NationalityId=i.MaritalStatusId=null;
+        }
+        var today = await TodayAsync(ct);
         if (string.IsNullOrWhiteSpace(i.FullName) || string.IsNullOrWhiteSpace(i.PersonalEmail) || !i.DataConsent || string.IsNullOrWhiteSpace(i.PrivacyNoticeVersion))
             throw new EmployeeRuleException("Full name, email, PDPA consent and the privacy notice version are required.");
         if (i.DateOfBirth >= today || i.ExpectedSalary < 0 || i.NoticePeriodDays < 0)
             throw new EmployeeRuleException("Review date of birth, salary and notice period.");
         if (string.Join(", ", new[]{i.Address,i.AddressCity,i.AddressPostcode,i.AddressState,i.AddressCountry}.Where(x=>!string.IsNullOrWhiteSpace(x))).Length > 500)
             throw new EmployeeRuleException("The complete address must be 500 characters or fewer.");
-        if (i.Status is not ("NEW" or "SCREENING" or "INTERVIEW" or "OFFER" or "REJECTED" or "WITHDRAWN")) throw new EmployeeRuleException("Select a valid application status.");
+        if (i.Status is not ("INVITED" or "NEW" or "SCREENING" or "INTERVIEW" or "OFFER" or "REJECTED" or "WITHDRAWN")) throw new EmployeeRuleException("Select a valid application status.");
         var vacancy = await db.Set<JobVacancy>().SingleOrDefaultAsync(v => v.Id == i.VacancyId && v.CompanyId == Company && v.DeletedAt == null,ct)
             ?? throw new EmployeeRuleException("Select a vacancy in this company.");
         if (!i.Id.HasValue && (!vacancy.IsActive || vacancy.ClosingDate < today)) throw new EmployeeRuleException("This vacancy is closed.");
-        if (!i.Id.HasValue && !string.IsNullOrWhiteSpace(i.IdentityNumber))
-        {
-            var identityIndex = protector.BlindIndex(i.IdentityNumber);
-            if (await (from existing in db.Set<JobApplication>()
-                join person in db.Set<ApplicantPersonalDetail>() on existing.Id equals person.ApplicationId
-                where existing.VacancyId == vacancy.Id && existing.DeletedAt == null && person.DeletedAt == null
-                    && person.NricOrPassportBlindIndex == identityIndex
-                select existing.Id).AnyAsync(ct))
-                throw new EmployeeRuleException("This person already has an application for the selected vacancy.");
-        }
+        await ValidateDuplicatesAsync(i, ct);
         var a = i.Id.HasValue ? await ApplicationAsync(i.Id.Value,ct) : new JobApplication { AppliedCompanyId=Company,ApplicationNo=await lifecycle.NumberAsync("APPLICATION_NO","APP",ct),ApplicationDate=Now };
         if (a.ConvertedEmployeeId.HasValue) throw new EmployeeRuleException("This application has been converted. Maintain its employee profile instead.");
+        if(i.Id.HasValue&&RecruitmentRules.IsClosed(await CodeAsync(a.StatusId,ct))&&!i.Reopen)throw new EmployeeRuleException("This application is closed. Reopen it to Screening with approval and a reason before editing.");
         if (i.Id.HasValue) { Version(a,i.RowVersion); if (a.VacancyId!=vacancy.Id) throw new EmployeeRuleException("An existing application's vacancy cannot be changed."); } else db.Add(a);
         await OptionalReference(i.SourceId,"APPLICATION_SOURCE",ct);
-        a.VacancyId=vacancy.Id;a.AppliedPositionId=vacancy.PositionId;a.StatusId=await lifecycle.ReferenceAsync("APPLICATION_STATUS",i.Status,ct);
-        a.SourceId=i.SourceId;a.ExpectedSalary=i.ExpectedSalary;a.NoticePeriodDays=i.NoticePeriodDays;Stamp(a,!i.Id.HasValue);await db.SaveChangesAsync(ct);
+        a.VacancyId=vacancy.Id;a.AppliedPositionId=vacancy.PositionId;
+        if (!i.Id.HasValue) a.StatusId = await RefAsync("APPLICATION_STATUS","NEW",ct);
+        else
+        {
+            var current=await CodeAsync(a.StatusId,ct);
+            if(i.Status!=current && i.Status is "INTERVIEW" or "OFFER")throw new EmployeeRuleException("Use interview scheduling or Hiring decisions to move to this stage.");
+            if(current=="INVITED"&&!publicCompany.HasValue)throw new EmployeeRuleException("The candidate must submit the invitation before HR can edit it.");
+            await MoveApplicationAsync(a, i.Status, i.Reason, ct, i.Reopen);
+        }
+        if(!publicCompany.HasValue)a.SourceId=i.SourceId;
+        a.ExpectedSalary=i.ExpectedSalary;a.NoticePeriodDays=i.NoticePeriodDays;Stamp(a,!i.Id.HasValue);await db.SaveChangesAsync(ct);
+        if (!i.Id.HasValue) AddHistory(a.Id, null, "", "NEW", null);
         var p=await db.Set<ApplicantPersonalDetail>().SingleOrDefaultAsync(p=>p.ApplicationId==a.Id,ct);
         if(p==null){p=new(){ApplicationId=a.Id};db.Add(p);Stamp(p,true);} else Stamp(p,false);
         foreach(var pair in new[]{(i.GenderId,"GENDER"),(i.RaceId,"RACE"),(i.ReligionId,"RELIGION"),(i.NationalityId,"NATIONALITY"),(i.MaritalStatusId,"MARITAL_STATUS"),(i.TaxResidencyId,"TAX_RESIDENCY")}) await OptionalReference(pair.Item1,pair.Item2,ct);
@@ -162,8 +191,8 @@ public sealed class RecruitmentService(HrmsDbContext db, EmployeeLifecycleServic
         if(i.Education.Count>30||i.Employment.Count>30||i.References.Count>30)throw new EmployeeRuleException("Use at most 30 entries in each background section.");
         foreach(var row in i.Education.Where(x=>!string.IsNullOrWhiteSpace(x.Institution)))
         {
-            await lifecycle.ValidateReferenceAsync(row.EducationLevelId,"EDUCATION_LEVEL",ct);
-            if(row.StartYear is <1900 || row.EndYear<row.StartYear || row.EndYear>(await lifecycle.TodayAsync(ct)).Year+10)throw new EmployeeRuleException("Review education years.");
+            await ValidateRefAsync(row.EducationLevelId,"EDUCATION_LEVEL",ct);
+            if(row.StartYear is <1900 || row.EndYear<row.StartYear || row.EndYear>(await TodayAsync(ct)).Year+10)throw new EmployeeRuleException("Review education years.");
             var e=row.Id.HasValue?await db.Set<ApplicantEducation>().SingleOrDefaultAsync(x=>x.Id==row.Id&&x.ApplicationId==id&&x.DeletedAt==null,ct)??throw new EmployeeRuleException("Education entry is unavailable."):new ApplicantEducation{ApplicationId=id};
             if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.EducationLevelId=row.EducationLevelId;e.Institution=row.Institution!.Trim();e.FieldOfStudy=row.FieldOfStudy;e.GradeOrCgpa=row.GradeOrCgpa;e.StartYear=row.StartYear;e.EndYear=row.EndYear;
         }
@@ -194,59 +223,78 @@ public sealed class RecruitmentService(HrmsDbContext db, EmployeeLifecycleServic
     {
         var a=await ApplicationAsync(i.ApplicationId,ct);
         if(a.ConvertedEmployeeId.HasValue)throw new EmployeeRuleException("The application has already been converted.");
+        await ValidateInterviewAsync(a, i, ct);
         if(i.RoundNo<1||i.ScheduledEnd<=i.ScheduledStart)throw new EmployeeRuleException("Enter a positive round and an end time after the start.");
         if(i.Status is not ("SCHEDULED" or "COMPLETED" or "CANCELLED" or "RESCHEDULED"))throw new EmployeeRuleException("Select a valid interview status.");
         await OptionalReference(i.InterviewTypeId,"INTERVIEW_TYPE",ct);await OptionalReference(i.OutcomeId,"INTERVIEW_OUTCOME",ct);
         var e=i.Id.HasValue?await db.Set<ApplicationInterview>().SingleOrDefaultAsync(x=>x.Id==i.Id&&x.ApplicationId==a.Id&&x.DeletedAt==null,ct)??throw new EmployeeRuleException("Interview is unavailable."):new ApplicationInterview{ApplicationId=a.Id};
-        if(i.Id.HasValue)Version(e,i.RowVersion);else db.Add(e);
+        if(i.Id.HasValue){Version(e,i.RowVersion);if(e.FeedbackLockedAt!=null)throw new EmployeeRuleException("This interview has a recorded decision and is locked. Create the next round instead.");}else db.Add(e);
         e.RoundNo=i.RoundNo;e.ScheduledStart=i.ScheduledStart;e.ScheduledEnd=i.ScheduledEnd;e.InterviewTypeId=i.InterviewTypeId;e.StatusId=await lifecycle.ReferenceAsync("INTERVIEW_STATUS",i.Status,ct);e.OutcomeId=i.OutcomeId;e.Location=i.Location;e.MeetingUrl=i.MeetingUrl;Stamp(e,!i.Id.HasValue);
-        Stamp(a,false);await db.SaveChangesAsync(ct);return e.Id;
+        e.CalendarSequence++;
+        if (i.Status == "COMPLETED" && !e.DecisionDueDate.HasValue)
+            e.DecisionDueDate = RecruitmentRules.DecisionDue(await TodayAsync(ct), settings == null ? 3 : await settings.NumberAsync(Company,"RECRUITMENT_DECISION_DAYS",3,1,30,ct));
+        Stamp(a,false);await db.SaveChangesAsync(ct);
+        await SaveInterviewersAsync(e,i,ct);
+        if (i.Status is "SCHEDULED" or "RESCHEDULED") await MoveApplicationAsync(a,"INTERVIEW",null,ct);
+        if (messaging != null) await messaging.InterviewAsync(Company,a,e,i.InterviewerIds,ct);
+        return e.Id;
     }
 
     private async Task<long> OfferAsync(RecruitmentInput i, CancellationToken ct)
     {
-        var a=await ApplicationAsync(i.ApplicationId,ct);var p=await PositionAsync(i.PositionId,ct);
-        if(a.ConvertedEmployeeId.HasValue)throw new EmployeeRuleException("The application has already been converted.");
-        var applicationStatus = await db.ReferenceValues.Where(value => value.Id == a.StatusId).Select(value => value.ValueCode).SingleAsync(ct);
-        if (applicationStatus is "REJECTED" or "WITHDRAWN")
-            throw new EmployeeRuleException("A rejected or withdrawn application cannot receive an offer. Create a new application if the candidate reapplies.");
-        if(i.BasicSalary<=0||i.BasicSalary>999999999999m||i.OfferDate.Year<1900||i.ExpiryDate<i.OfferDate||!i.ProposedStartDate.HasValue||i.ProposedStartDate<i.OfferDate)
-            throw new EmployeeRuleException("Enter valid offer dates, a start date and a positive salary.");
-        if(i.Status is not ("DRAFT" or "SENT" or "ACCEPTED" or "REJECTED" or "EXPIRED"))throw new EmployeeRuleException("Select a valid offer status.");
-        var o=i.Id.HasValue?await db.Set<JobOffer>().SingleOrDefaultAsync(x=>x.Id==i.Id&&x.ApplicationId==a.Id&&x.DeletedAt==null,ct)??throw new EmployeeRuleException("Offer is unavailable."):new JobOffer{ApplicationId=a.Id,OfferNo=await lifecycle.NumberAsync("OFFER_NO","OFF",ct)};
-        string? previousStatus = null;
-        if(i.Id.HasValue)
+        var a = await ApplicationAsync(i.ApplicationId,ct);
+        var p = await PositionAsync(i.PositionId,ct);
+        var stage = await CodeAsync(a.StatusId,ct);
+        if (RecruitmentRules.IsClosed(stage) || a.ConvertedEmployeeId.HasValue)
+            throw new EmployeeRuleException("Reopen the application before creating an offer.");
+        if (stage != "OFFER") throw new EmployeeRuleException("Record the hiring decision to offer before creating an offer.");
+        if(!i.Id.HasValue&&await db.Set<JobOffer>().AnyAsync(o=>o.ApplicationId==a.Id&&o.DeletedAt==null&&db.ReferenceValues.Any(r=>r.Id==o.StatusId&&r.ValueCode!="REJECTED"&&r.ValueCode!="EXPIRED"),ct))throw new EmployeeRuleException("This application already has an active offer. Update that offer instead.");
+        if (i.PositionId != a.AppliedPositionId) throw new EmployeeRuleException("The offered position must match this application.");
+        if (i.BasicSalary <= 0 || i.BasicSalary > 999999999999m || i.OfferDate.Year < 1900 || !i.ExpiryDate.HasValue
+            || i.ExpiryDate < i.OfferDate || !i.ProposedStartDate.HasValue || i.ProposedStartDate < i.OfferDate)
+            throw new EmployeeRuleException("Enter valid offer dates, an expiry date, a start date and a positive salary.");
+        var o = i.Id.HasValue ? await db.Set<JobOffer>().SingleOrDefaultAsync(x=>x.Id==i.Id&&x.ApplicationId==a.Id&&x.DeletedAt==null,ct)
+            ?? throw new EmployeeRuleException("Offer is unavailable.") : new JobOffer { ApplicationId=a.Id, OfferNo=await lifecycle.NumberAsync("OFFER_NO","OFF",ct) };
+        var previous = i.Id.HasValue ? await CodeAsync(o.StatusId,ct) : "";
+        if (i.Id.HasValue) Version(o,i.RowVersion); else db.Add(o);
+        if (previous is "ACCEPTED" or "REJECTED" or "EXPIRED") throw new EmployeeRuleException("This offer is finalized. Create a new offer after reopening the application if needed.");
+        if (!RecruitmentRules.CanMoveOffer(previous,i.Status)) throw new EmployeeRuleException("This offer status change is not allowed.");
+        var changedTerms = i.Id.HasValue && (o.BasicSalary != i.BasicSalary || o.PositionId != i.PositionId || o.ProposedStartDate != i.ProposedStartDate || o.ExpiryDate != i.ExpiryDate || o.OfferDate != i.OfferDate || o.OverrideReason != i.OverrideReason);
+        if (changedTerms && previous != "DRAFT") throw new EmployeeRuleException("Return the offer to Draft before changing approved terms.");
+        var band = await db.CompanyJobGrades.SingleOrDefaultAsync(g=>g.CompanyId==Company&&g.JobGradeId==p.JobGradeId&&g.IsActive&&g.DeletedAt==null,ct)
+            ?? throw new EmployeeRuleException("Configure the salary range for this position's company grade first.");
+        var outside = i.BasicSalary < band.MinimumSalary || i.BasicSalary > band.MaximumSalary;
+        if (outside && string.IsNullOrWhiteSpace(i.OverrideReason)) throw new EmployeeRuleException("The salary is outside the grade range. Enter an override reason for the approver.");
+        if (i.Status == "APPROVED" && previous != i.Status)
         {
-            Version(o,i.RowVersion);
-            previousStatus = await db.ReferenceValues.Where(value => value.Id == o.StatusId).Select(value => value.ValueCode).SingleAsync(ct);
-            var allowed = previousStatus switch
-            {
-                "DRAFT" => new[] { "DRAFT", "SENT" },
-                "SENT" => new[] { "SENT", "ACCEPTED", "REJECTED", "EXPIRED" },
-                _ => []
-            };
-            if (!allowed.Contains(i.Status)) throw new EmployeeRuleException($"An offer in {previousStatus.Replace('_', ' ')} status cannot move to {i.Status.Replace('_', ' ')}.");
+            if (security == null) throw new EmployeeRuleException("Offer approval requires authorization.");
+            await security.RequireAsync("approve",ct);
+            if (o.CreatedBy == Actor) throw new EmployeeRuleException("Another authorized user must approve this offer.");
+            o.ApprovedBy=Actor; o.ApprovedAt=Now;
         }
-        else
-        {
-            if (i.Status is not ("DRAFT" or "SENT")) throw new EmployeeRuleException("Create the offer as Draft or Sent before recording a decision.");
-            db.Add(o);
-        }
-        if(o.AcceptedAt.HasValue)throw new EmployeeRuleException("Accepted offers are fixed. Convert this offer or record a new hiring process.");
-        var today = await lifecycle.TodayAsync(ct);
-        if(i.Status=="ACCEPTED"&&(i.ExpiryDate<today||await db.Set<JobOffer>().AnyAsync(x=>x.ApplicationId==a.Id&&x.Id!=o.Id&&x.AcceptedAt!=null&&x.DeletedAt==null,ct)))
-            throw new EmployeeRuleException("An expired offer or an application with an accepted offer cannot be accepted again.");
+        if (i.Status == "DRAFT") { o.ApprovedBy=null; o.ApprovedAt=null; }
+        if (i.Status == "SENT" && previous != i.Status && (!o.ApprovedAt.HasValue || !o.ApprovedBy.HasValue))
+            throw new EmployeeRuleException("Approve the offer before sending it.");
         o.PositionId=p.Id;o.OfferDate=i.OfferDate;o.ProposedStartDate=i.ProposedStartDate;o.BasicSalary=i.BasicSalary;o.ExpiryDate=i.ExpiryDate;
-        o.StatusId=await lifecycle.ReferenceAsync("OFFER_STATUS",i.Status,ct);o.AcceptedAt=i.Status=="ACCEPTED"?Now:null;o.RejectedAt=i.Status=="REJECTED"?Now:null;
-        Stamp(o,!i.Id.HasValue);Stamp(a,false);a.StatusId=await lifecycle.ReferenceAsync("APPLICATION_STATUS","OFFER",ct);await db.SaveChangesAsync(ct);return o.Id;
+        o.SalaryOverride=outside;o.OverrideReason=i.OverrideReason;
+        if (i.Status is "ACCEPTED" or "REJECTED" or "EXPIRED")
+            await DecideOfferAsync(a,o,i.Status,i.Reason,ct);
+        else o.StatusId=await RefAsync("OFFER_STATUS",i.Status,ct);
+        Stamp(o,!i.Id.HasValue);Stamp(a,false);
+        await db.SaveChangesAsync(ct);
+        if (previous != i.Status) AddHistory(a.Id,o.Id,previous,i.Status,i.Reason);
+        if (i.Status == "SENT" && previous != i.Status && messaging != null) await messaging.OfferAsync(Company,a,o,ct);
+        return o.Id;
     }
 
     public Task<EmployeeCreationResult> ConvertAsync(RecruitmentInput i,CancellationToken ct)=>lifecycle.TransactionAsync(async()=>
     {
+        if(security!=null){await security.RequireAsync("create",ct);await security.RequireAsync("edit",ct);await security.RequireAsync("sensitive",ct);}
         var offer=await db.Set<JobOffer>().SingleOrDefaultAsync(value=>value.Id==i.Id&&value.DeletedAt==null,ct)
             ??throw new EmployeeRuleException("Offer is unavailable.");
         var application=await ApplicationAsync(offer.ApplicationId,ct);Version(offer,i.RowVersion);
         if(application.ConvertedEmployeeId.HasValue)throw new EmployeeRuleException("This application is already converted.");
+        if (await CodeAsync(application.StatusId,ct) != "OFFER") throw new EmployeeRuleException("Only an application in the Offer stage can be converted.");
         var accepted=await lifecycle.ReferenceAsync("OFFER_STATUS","ACCEPTED",ct);
         if(offer.StatusId!=accepted||offer.AcceptedAt==null||offer.ProposedStartDate==null)
             throw new EmployeeRuleException("Only an accepted offer with a start date can be converted.");
@@ -300,7 +348,12 @@ public sealed class RecruitmentService(HrmsDbContext db, EmployeeLifecycleServic
         if(onboardingCase==null){onboardingCase=new OnboardingCase{ApplicationId=application.Id,OnboardingNo=await lifecycle.NumberAsync("ONBOARDING_NO","ONB",ct),AssignedHrUserId=lifecycle.Actor!.Value,StatusId=await lifecycle.ReferenceAsync("ONBOARDING_STATUS","IN_PROGRESS",ct)};db.Add(onboardingCase);Stamp(onboardingCase,true);}else Stamp(onboardingCase,false);
         if(onboardingCase.EmployeeId.HasValue)throw new EmployeeRuleException("Onboarding is already linked to an employee.");
         onboardingCase.EmployeeId=result.EmployeeId;onboardingCase.StartDate=offer.ProposedStartDate.Value;
-        application.ConvertedEmployeeId=result.EmployeeId;application.ConvertedAt=Now;application.StatusId=await lifecycle.ReferenceAsync("APPLICATION_STATUS","HIRED",ct);Stamp(application,false);Stamp(offer,false);
+        application.ConvertedEmployeeId=result.EmployeeId;application.ConvertedAt=Now;
+        await MoveApplicationAsync(application,"HIRED",null,ct);Stamp(application,false);Stamp(offer,false);
+        await db.SaveChangesAsync(ct);
+        await EnsureOnboardingTasksAsync(onboardingCase,ct);
+        if (messaging != null && result.UserId.HasValue) await messaging.WelcomeAsync(Company,application.Id,result.UserId.Value,personal.PersonalEmail,ct);
+        await FulfilRequisitionAsync(vacancy.RequisitionId,ct);
         if(filled+1>=vacancy.Openings){vacancy.StatusId=await lifecycle.ReferenceAsync("VACANCY_STATUS","CLOSED",ct);vacancy.IsActive=false;Stamp(vacancy,false);}
         audit.Record("JobApplication",AuditAction.Update,application.Id,"Accepted offer converted to employee, login and onboarding.",new{employeeId=result.EmployeeId,offerId=offer.Id,companyId=Company,loginCreated=result.UserId.HasValue,vacancyId=vacancy.Id,vacancyFilled=filled+1,vacancy.Openings});
         return result;

@@ -30,10 +30,16 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
     public List<Choice> Applications { get; private set; } = [];
     public List<Choice> Branches { get; private set; } = [];
     public List<Choice> Employees { get; private set; } = [];
+    public List<Choice> Requisitions { get; private set; } = [];
+    public List<JobPosting> VacancyPostings { get; private set; } = [];
+    public DateOnly CompanyToday { get; private set; }
+    public bool PreHireAllowed { get; private set; }
+    public List<ApplicantDocument> Documents { get; private set; } = [];
+    public List<RecruitmentStatusHistory> History { get; private set; } = [];
     public IReadOnlyList<GrantableUserGroup> UserGroups { get; private set; } = [];
     public List<ReferenceValue> References { get; private set; } = [];
     public IEnumerable<ReferenceValue> Ref(string type) => References.Where(r=>r.ReferenceType.TypeCode==type);
-    public string[] Statuses => Section switch { "job-vacancies"=>["DRAFT","OPEN","CLOSED","CANCELLED"],"candidates-applicants"=>["NEW","SCREENING","INTERVIEW","OFFER","REJECTED","WITHDRAWN"],"interviews"=>["SCHEDULED","COMPLETED","CANCELLED","RESCHEDULED"],"job-offers"=>Access.CanApprove?["DRAFT","SENT","ACCEPTED","REJECTED","EXPIRED"]:["DRAFT","SENT","REJECTED","EXPIRED"],_=>[] };
+    public string[] Statuses => Section switch { "job-vacancies"=>["DRAFT","OPEN","CLOSED","CANCELLED"],"candidates-applicants"=>["INVITED","NEW","SCREENING","INTERVIEW","OFFER","REJECTED","WITHDRAWN"],"interviews"=>["SCHEDULED","COMPLETED","CANCELLED","RESCHEDULED"],"job-offers"=>Access.CanApprove?["DRAFT","PENDING_APPROVAL","APPROVED","SENT","ACCEPTED","REJECTED","EXPIRED"]:["DRAFT","PENDING_APPROVAL","SENT","REJECTED","EXPIRED"],_=>[] };
     public bool CanSave => Mode=="convert" ? CanConvert : (Section is "candidates-applicants" or "job-offers")&&!Access.CanViewSensitive ? false : Mode=="add" ? Access.CanCreate : Access.CanEdit;
     public bool CanConvert { get; private set; }
     public bool Editable => CanSave && Mode is "add" or "edit" or "convert";
@@ -48,6 +54,7 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
         public long? StatusId {get;set;}
         public bool Locked {get;set;}
         public long? EmployeeId {get;set;}
+        public string? DecisionNotice {get;set;}
     }
 
     private async Task<bool> AuthorizeAsync(CancellationToken ct)
@@ -62,11 +69,11 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
         if(scope is "SELF" or "TEAM" or "ASSIGNED")return false;
         foreach(var pair in Sections)AllowedSections.Add(pair.Key,pair.Value);
         var employees=await navigation.GetModuleAccessAsync(User,"employee-list",ct);
-        CanConvert=Section=="job-offers"&&Access.CanCreate&&Access.CanEdit&&employees?.CanCreate==true&&employees.CanViewSensitive;
+        CanConvert=Section=="job-offers"&&Access.CanCreate&&Access.CanEdit&&Access.CanViewSensitive&&employees?.CanCreate==true&&employees.CanViewSensitive;
         return true;
     }
 
-    public async Task<IActionResult> OnGetAsync(string roleDashboard,long? id,CancellationToken ct)
+    public async Task<IActionResult> OnGetAsync(string roleDashboard,long? id,long? requisitionId,long? applicationId,CancellationToken ct)
     {
         if(!await AuthorizeAsync(ct))return Forbid();
         if(Definition.Slug!=roleDashboard)return RedirectToPage(new{roleDashboard=Definition.Slug,Section,Mode,id});
@@ -79,13 +86,39 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
         else if(Mode is "edit" or "view" or "convert")return BadRequest();
         else
         {
-            Input.Status=Statuses.FirstOrDefault()??"";
+            Input.Status=Section=="candidates-applicants"?"NEW":Statuses.FirstOrDefault()??"";
             var today=await companyTime.GetTodayAsync(ct);
             Input.OpeningDate=today;Input.OfferDate=today;
+            var localNow=TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,await companyTime.GetTimeZoneAsync(ct));
+            Input.ScheduledStart=localNow;Input.ScheduledEnd=localNow.AddHours(1);
+            Input.PrivacyNoticeVersion="RECRUITMENT_V1";
+            if(applicationId.HasValue&&Mode=="add"&&Section is "interviews" or "job-offers")
+            {
+                var application=await Apps.SingleOrDefaultAsync(a=>a.Id==applicationId,ct);
+                if(application==null)return NotFound();
+                Input.ApplicationId=application.Id;Input.PositionId=application.AppliedPositionId;
+                Input.RoundNo=1+(await db.Set<ApplicationInterview>().Where(i=>i.ApplicationId==application.Id&&i.DeletedAt==null).MaxAsync(i=>(int?)i.RoundNo,ct)??0);
+            }
+            if(requisitionId.HasValue&&Section=="job-vacancies"&&Mode=="add")
+            {
+                var request=await db.Set<JobRequisition>().AsNoTracking().SingleOrDefaultAsync(r=>r.Id==requisitionId&&r.CompanyId==_company&&r.DeletedAt==null&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&s.ValueCode=="APPROVED"),ct);
+                if(request==null)return NotFound();
+                var allocated=await db.Set<JobVacancy>().Where(v=>v.RequisitionId==request.Id&&v.DeletedAt==null).SumAsync(v=>v.Openings,ct);
+                Input.RequisitionId=request.Id;Input.PositionId=request.PositionId;Input.Title=await db.Positions.Where(p=>p.Id==request.PositionId&&p.CompanyId==_company).Select(p=>p.PositionTitle).SingleAsync(ct);
+                Input.HiringManagerId=request.RequestedByEmployeeId;Input.Openings=Math.Max(0,request.Headcount-allocated);
+            }
         }
         return Page();
     }
 
+    public async Task<IActionResult> OnPostResendAsync(string roleDashboard,CancellationToken ct)
+    {
+        if(!await AuthorizeAsync(ct)||Section!="job-offers"||!Access.CanEdit||!Access.CanViewSensitive||!Input.Id.HasValue)return Forbid();
+        try{await service.ResendOfferLinkAsync(Input.Id.Value,Input.RowVersion,ct);Message="A fresh candidate link has been queued. Previous unused links are revoked.";}
+        catch(EmployeeRuleException e){Message=e.Message;}
+        catch(DbUpdateException){Message="This offer changed. Refresh and try again.";}
+        return RedirectToPage(new{roleDashboard=Definition.Slug,Section,mode="view",id=Input.Id});
+    }
     public async Task<IActionResult> OnPostAsync(string roleDashboard,CancellationToken ct)
     {
         if(!await AuthorizeAsync(ct))return Forbid();
@@ -97,6 +130,14 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
         {
             if(Mode=="convert")ModelState.Remove("Input.Status"); // Conversion uses the stored accepted offer, never a posted status.
             if(!ModelState.IsValid)throw new EmployeeRuleException("Review the highlighted fields.");
+            if(Section=="interviews")
+            {
+                var zone=await companyTime.GetTimeZoneAsync(ct);
+                var start=DateTime.SpecifyKind(Input.ScheduledStart.DateTime,DateTimeKind.Unspecified);
+                var end=DateTime.SpecifyKind(Input.ScheduledEnd.DateTime,DateTimeKind.Unspecified);
+                if(zone.IsInvalidTime(start)||zone.IsInvalidTime(end)||zone.IsAmbiguousTime(start)||zone.IsAmbiguousTime(end))throw new EmployeeRuleException("Choose an unambiguous company-local interview time.");
+                Input.ScheduledStart=new DateTimeOffset(start,zone.GetUtcOffset(start));Input.ScheduledEnd=new DateTimeOffset(end,zone.GetUtcOffset(end));
+            }
             if(Mode=="convert")
             {
                 var result=await service.ConvertAsync(Input,ct);
@@ -106,6 +147,8 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
             }
             var saved=await service.SaveAsync(Section,Input,ct);
             Message="Changes saved.";
+            if(Section=="interviews"&&Uri.TryCreate(Input.MeetingUrl,UriKind.Absolute,out var meeting)&&!meeting.Host.Equals("zoom.us",StringComparison.OrdinalIgnoreCase)&&!meeting.Host.EndsWith(".zoom.us",StringComparison.OrdinalIgnoreCase))
+                Message+=" This is not a Zoom link. Confirm the meeting provider and joining instructions with all participants.";
             return RedirectToPage(new{roleDashboard=Definition.Slug,Section,Mode="view",id=saved});
         }
         catch(Exception ex) when(ex is EmployeeRuleException or DbUpdateException)
@@ -140,12 +183,20 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
         if(!string.IsNullOrWhiteSpace(Search))query=query.Where(r=>r.Code.Contains(Search)||r.Name.Contains(Search));
         Count=await query.CountAsync(ct);PageNumber=Math.Clamp(PageNumber,1,Math.Max(1,(Count+19)/20));
         Rows=await query.OrderByDescending(r=>r.Id).Skip((PageNumber-1)*20).Take(20).ToListAsync(ct);
+        if(Section is "interviews" or "candidates-applicants")
+        {
+            var ids=Rows.Select(r=>r.Id).ToArray();var today=await companyTime.GetTodayAsync(ct);
+            var pending=await db.Set<ApplicationInterview>().AsNoTracking().Where(i=>i.DeletedAt==null&&i.DecisionDueDate!=null&&i.FeedbackLockedAt==null&&(Section=="interviews"?ids.Contains(i.Id):ids.Contains(i.ApplicationId))&&Apps.Any(a=>a.Id==i.ApplicationId)).ToListAsync(ct);
+            foreach(var row in Rows){var interview=pending.Where(i=>Section=="interviews"?i.Id==row.Id:i.ApplicationId==row.Id).OrderByDescending(i=>i.RoundNo).FirstOrDefault();if(interview!=null)row.DecisionNotice=(interview.DecisionDueDate<today?"Overdue":"Awaiting decision")+" · "+interview.DecisionDueDate?.ToString("dd MMM yyyy");}
+        }
         if(Mode==null)return;
         Positions=await db.Positions.AsNoTracking().Where(p=>p.CompanyId==_company&&p.IsActive&&p.DeletedAt==null).Select(p=>new Choice(p.Id,p.PositionTitle+" · "+p.Department.DepartmentName+" · "+p.JobGrade.GradeCode)).ToListAsync(ct);
         Vacancies=await db.Set<JobVacancy>().AsNoTracking().Where(v=>v.CompanyId==_company&&v.DeletedAt==null).Select(v=>new Choice(v.Id,v.VacancyCode+" · "+v.Title)).ToListAsync(ct);
         Applications=await(from a in Apps join p in db.Set<ApplicantPersonalDetail>() on a.Id equals p.ApplicationId where p.DeletedAt==null select new Choice(a.Id,a.ApplicationNo+" · "+p.FullName)).ToListAsync(ct);
         Branches=await db.BranchSites.AsNoTracking().Where(b=>b.CompanyId==_company&&b.IsActive&&b.DeletedAt==null).Select(b=>new Choice(b.Id,b.SiteName)).ToListAsync(ct);
         Employees=await db.Employees.AsNoTracking().Where(e=>e.CompanyId==_company&&e.IsActive&&e.DeletedAt==null).Select(e=>new Choice(e.Id,e.EmployeeNo+" · "+e.FullName)).ToListAsync(ct);
+        Requisitions=await db.Set<JobRequisition>().AsNoTracking().Where(r=>r.CompanyId==_company&&r.DeletedAt==null&&db.ReferenceValues.Any(v=>v.Id==r.StatusId&&v.ValueCode=="APPROVED")).Select(r=>new Choice(r.Id,r.RequisitionNo+" · "+r.Headcount+" opening(s)")).ToListAsync(ct);
+        if(Input.Id.HasValue && Section=="candidates-applicants")PreHireAllowed=await db.Set<JobOffer>().AnyAsync(o=>o.ApplicationId==Input.Id&&o.AcceptedAt!=null&&o.DeletedAt==null,ct);
         if(Mode=="convert")UserGroups=await userGroups.GetGrantableAsync(ct);
     }
 
@@ -182,17 +233,41 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
                 .Where(value=>value.ApplicationId==applicationId&&value.DeletedAt==null)
                 .Select(value=>value.PersonalEmail).SingleOrDefaultAsync(ct);
             Input.UserGroupId=UserGroups.FirstOrDefault()?.Id;
+            var offerVacancy=await(from a in Apps join v in db.Set<JobVacancy>() on a.VacancyId equals v.Id where a.Id==applicationId select v).SingleAsync(ct);
+            Input.BranchId=offerVacancy.BranchId??0;Input.EmploymentTypeId=offerVacancy.EmploymentTypeId??0;
         }
         if(Section=="candidates-applicants")
         {
+            PreHireAllowed=await db.Set<JobOffer>().AnyAsync(o=>o.ApplicationId==id&&o.AcceptedAt!=null&&o.DeletedAt==null,ct);
+            History=await db.Set<RecruitmentStatusHistory>().AsNoTracking().Where(h=>h.ApplicationId==id&&h.DeletedAt==null).OrderByDescending(h=>h.CreatedAt).ToListAsync(ct);
             if(!Access.CanViewSensitive){Mode=null;return true;}
             var personal=await db.Set<ApplicantPersonalDetail>().AsNoTracking().SingleAsync(p=>p.ApplicationId==id&&p.DeletedAt==null,ct);Copy(personal);
+            Documents=await db.Set<ApplicantDocument>().AsNoTracking().Where(d=>d.ApplicationId==id&&d.DeletedAt==null).ToListAsync(ct);
             var statutory=await db.Set<ApplicantStatutoryInfo>().AsNoTracking().SingleOrDefaultAsync(p=>p.ApplicationId==id&&p.DeletedAt==null,ct);if(statutory!=null)Copy(statutory);
             var consent=await db.Set<ApplicantDeclaration>().AsNoTracking().SingleOrDefaultAsync(p=>p.ApplicationId==id&&p.DeletedAt==null,ct);if(consent!=null)Copy(consent);
             Input.Education=await db.Set<ApplicantEducation>().AsNoTracking().Where(e=>e.ApplicationId==id&&e.DeletedAt==null).Select(e=>new EducationInput{Id=e.Id,Institution=e.Institution,EducationLevelId=e.EducationLevelId,FieldOfStudy=e.FieldOfStudy,GradeOrCgpa=e.GradeOrCgpa,StartYear=e.StartYear,EndYear=e.EndYear}).ToListAsync(ct);
             Input.Employment=await db.Set<ApplicantEmploymentHistory>().AsNoTracking().Where(e=>e.ApplicationId==id&&e.DeletedAt==null).Select(e=>new EmploymentInput{Id=e.Id,CompanyName=e.CompanyName,Position=e.Position,StartDate=e.StartDate,EndDate=e.EndDate,LastSalary=e.LastSalary,ReasonForLeaving=e.ReasonForLeaving}).ToListAsync(ct);
             Input.References=await db.Set<ApplicantReference>().AsNoTracking().Where(e=>e.ApplicationId==id&&e.DeletedAt==null).Select(e=>new RefereeInput{Id=e.Id,RefereeName=e.RefereeName,Relationship=e.Relationship,ContactNo=e.ContactNo,Email=e.Email,CompanyName=e.CompanyName,ConsentObtained=e.ConsentObtained}).ToListAsync(ct);
         }
+        Input.Id=id;
+        Input.RowVersion=Convert.ToBase64String((byte[])entity.GetType().GetProperty("RowVersion")!.GetValue(entity)!);
+        if(entity is JobVacancy vacancy)
+        {
+            Input.VacancyBranchId=vacancy.BranchId;Input.VacancyEmploymentTypeId=vacancy.EmploymentTypeId;
+            CompanyToday=await companyTime.GetTodayAsync(ct);
+            VacancyPostings=await db.Set<JobPosting>().AsNoTracking().Where(p=>p.VacancyId==vacancy.Id&&p.DeletedAt==null).OrderByDescending(p=>p.PostedDate).ToListAsync(ct);
+            if(vacancy.RequisitionId.HasValue&&!Requisitions.Any(r=>r.Id==vacancy.RequisitionId))
+                Requisitions.Add(await db.Set<JobRequisition>().Where(r=>r.Id==vacancy.RequisitionId&&r.CompanyId==_company).Select(r=>new Choice(r.Id,r.RequisitionNo)).SingleAsync(ct));
+        }
+        if(entity is ApplicationInterview interview)
+        {
+            var participants=await db.Set<ApplicationInterviewer>().Where(p=>p.InterviewId==id).ToListAsync(ct);
+            Input.InterviewerIds=participants.Where(p=>p.InterviewerEmployeeId.HasValue).Select(p=>p.InterviewerEmployeeId!.Value).ToList();
+            Input.LeadInterviewerId=participants.FirstOrDefault(p=>p.IsLeadInterviewer)?.InterviewerEmployeeId;
+            var zone=await companyTime.GetTimeZoneAsync(ct);
+            Input.ScheduledStart=TimeZoneInfo.ConvertTime(interview.ScheduledStart,zone);Input.ScheduledEnd=TimeZoneInfo.ConvertTime(interview.ScheduledEnd,zone);
+        }
+        if(Section=="candidates-applicants")PreHireAllowed=await db.Set<JobOffer>().AnyAsync(o=>o.ApplicationId==id&&o.AcceptedAt!=null&&o.DeletedAt==null,ct);
         return true;
     }
 }

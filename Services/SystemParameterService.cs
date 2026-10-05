@@ -93,6 +93,9 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
         new("DEFAULT_CURRENCY", "Default Currency", "Payroll", "Currency", "MYR", "ISO currency code used for monetary values."),
         new("DATE_FORMAT", "Date Format", "General", "Date Format", "dd MMM yyyy", "Standard display format for dates across the HRMS."),
         new("DEFAULT_PAGE_SIZE", "Default Page Size", "General", "Integer", "20", "Default number of records shown in a list."),
+        new("RECRUITMENT_REQUISITION_APPROVAL_LEVELS", "Hiring request approval levels", "Recruitment", "Integer", "1", "One or two separate approvers for hiring requests."),
+        new("RECRUITMENT_INVITATION_DAYS", "Candidate invitation validity", "Recruitment", "Integer", "7", "Private invitation lifetime in days (1–30)."),
+        new("RECRUITMENT_DECISION_DAYS", "Interview decision target", "Recruitment", "Integer", "3", "Working days after interview completion (1–30; weekends excluded)."),
         new("SESSION_TIMEOUT", "Session Timeout", "Security", "Minutes", "480", "Idle session duration in minutes before re-authentication is required."),
         new("DEFAULT_LEAVE_YEAR", "Default Leave Year", "Leave", "Year", DateTime.UtcNow.Year.ToString(CultureInfo.InvariantCulture), "Leave year selected by default for leave administration.")
     ];
@@ -299,6 +302,8 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
                     && companyId != companyContext.CompanyId)
                 || !db.Companies.Any(value => value.Id == companyId && value.IsActive && value.DeletedAt == null)) => "Choose the active company workspace.",
             "Integer" when parameter.Code == "DEFAULT_PAGE_SIZE" && int.Parse(normalized, CultureInfo.InvariantCulture) is < 10 or > 200 => "Enter a page size from 10 to 200.",
+            "Integer" when parameter.Code == "RECRUITMENT_REQUISITION_APPROVAL_LEVELS" && int.Parse(normalized, CultureInfo.InvariantCulture) is < 1 or > 2 => "Choose one or two approval levels.",
+            "Integer" when parameter.Code is "RECRUITMENT_INVITATION_DAYS" or "RECRUITMENT_DECISION_DAYS" && int.Parse(normalized, CultureInfo.InvariantCulture) is < 1 or > 30 => "Enter between 1 and 30 days.",
             _ => null
         };
     }

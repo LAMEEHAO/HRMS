@@ -1,0 +1,96 @@
+# Recruitment management — deployment and acceptance
+
+Branch: `Main_New_UI`. Uses the existing HRMS database and existing employee creation workflow. No replacement employee, account or company tables.
+
+## Workflow
+
+1. **Hiring Requests**: a linked employee requests a position in their department/subdepartments. Company-scoped grants allow all company departments. Save a draft, select distinct approvers and submit. The requester cannot approve their own request. One or two sequential levels are supported.
+2. **Recruitment Management → Requisitions**: assigned approvers approve/reject. Create vacancy pre-fills the approved position, requester and remaining headcount. Existing direct recruitment remains supported. A headcount excess requires an approver's recorded override reason.
+3. **Job postings**: record board, HTTPS advert URL, dates and notes. Expiry is derived when displayed. Remove posting changes its status, retaining history. Board publishing is manual.
+4. **Candidate invitations**: record name, email, optional phone and source. The candidate receives an expiring private link. Initial intake includes contact/address, education, employment, referees with consent, CV and declaration. Drafts are encrypted. Submission consumes the link once. Duplicate applications for the same vacancy are blocked; review the existing application instead of creating another.
+5. **Interviews**: assign company employees and a lead interviewer; paste an HTTPS meeting link. Calendar emails carry company-local display times, a stable event UID and incrementing sequence. Candidate clashes are blocked; interviewer clashes require acknowledgement.
+6. **My Interviews**: only assigned interviews and limited background/CVs; only the interviewer's own feedback. No identity, statutory or demographic details. HR can review all feedback and decide after all assigned interviewers submit. Decisions lock feedback. Next round and Proceed to offer open their corresponding forms.
+7. **Job offers**: Draft → Pending approval → Approved → Sent. The author cannot approve their own offer. Candidate acceptance/decline uses a single-use link; manual acceptance requires approval permission. Accepted offers are immutable. HR can resend a fresh offer/prehire link; old unused links are revoked.
+8. **Post-acceptance details**: the candidate supplies identity, date of birth, optional demographic/work-pass/statutory information and consent. Identity/statutory values are encrypted and identity is blind-indexed. Conversion requires the completed identity/contact/consent information.
+9. **Convert to employee**: choose branch, supervisor, employment type, probation and login/user group. Employee, account, assignment/salary history, copied background, onboarding case, seven required tasks, status history and welcome outbox entry commit together. No default password appears in email. Password setup tokens are issued at delivery so time spent queued does not consume their lifetime.
+10. **Onboarding**: HR updates assignee/due date and completes tasks. The mailbox task is assigned to an available company-authorized IT_ADMIN, IT_SUPPORT or SYSTEM_DEVELOPER user; if none exists it remains unassigned for HR to allocate. Mailbox provisioning is manual. Required tasks plus bank, emergency contact and dependants review must be completed before closing the case.
+
+One private Razor route handles APPLICATION, OFFER and PREHIRE purposes: `/Recruitment/Candidate?token=...`. Company scope comes only from the server-side invitation. No public company/application ID is trusted. Do not forward or log bearer links.
+
+## Database
+
+New paired migration/verification scripts: **055–068**. Includes requisitions/postings/invitations/feedback/decisions/status history/encrypted outbox, reference values, new navigation/permission defaults, interviewer audit/soft-delete compatibility, business numbering, and password-setup compatibility (existing reset table lacked audit columns and its binary hash did not match the EF mapping).
+
+The user authorized applying verified scripts to the shared HRMS database. Each set was rehearsed in a transaction and rolled back before application. Scripts are repeatable, do not hard-delete recruitment records, and do not overwrite existing role grants. The combined `MANAGER_SUPERVISOR` default is handled by 067. Administrator-deleted modules are not resurrected.
+
+For another installation, back up the database, stop competing deployments and run from the repository root:
+
+```sh
+dotnet run --project Tools/DatabaseSetup -- --project-dir "$PWD" --recruitment-only --rehearse
+dotnet run --project Tools/DatabaseSetup -- --project-dir "$PWD" --recruitment-only
+dotnet run --project Tools/DatabaseSetup -- --project-dir "$PWD" --recruitment-only --verify-only
+```
+
+`--recruitment-only` expects the existing installation through 054. Full setup includes these scripts. Database sequence values can advance during rollback-only rehearsals/tests; this is normal and not missing business records.
+
+## Configuration required before external use
+
+Use environment variables or user secrets; never commit credentials:
+
+| Key | Purpose |
+| --- | --- |
+| `Recruitment:PublicBaseUrl` | Public HTTPS HRMS origin/base path reachable by candidates; loopback HTTP allowed for development only |
+| `Recruitment:Smtp:Host` / `Port` | SMTP host; default 587 with mandatory STARTTLS, 465 uses implicit TLS |
+| `Recruitment:Smtp:Username` / `Password` | Provider-issued SMTP credentials |
+| `Recruitment:Smtp:From` / `FromName` | Authorized sender address and display name |
+| `Recruitment:Smtp:ReplyTo` | Shared recruitment mailbox |
+| `Recruitment:Files:Path` | Private persistent directory, outside `wwwroot`; default `App_Data/recruitment-files` |
+| `Recruitment:Files:ScannerPath` | Trusted ClamAV-compatible scanner executable, invoked without a shell with `--no-summary <file>`; exit 0 means clean |
+
+All app instances need the existing shared Data Protection key ring and access to the same private document storage. Back up keys, database and files together. Restrict storage/scanner and database access to the application account. Configure the reverse proxy not to log candidate/reset query strings; application request-start logging is suppressed, but upstream logs are outside this code's control.
+
+SMTP is **not configured on the tested workstation**. Email delivery and receipt through a real provider have not been verified. Missing SMTP leaves encrypted messages queued, without failing business transactions. Configuring SMTP later can deliver existing pending messages: review **Email delivery** first. Failures retry with backoff up to five attempts; HR can retry failed items. Delivery is at-least-once: an SMTP acceptance followed by a process crash may cause a duplicate email.
+
+Uploads accept PDF/DOC/DOCX/JPG/PNG up to 5 MB each, five documents per application. Extension, MIME, signature and checksum checks run. Without a working scanner, files remain quarantined and downloads fail closed. Do not disable this protection to make uploads downloadable. Actual malware-scanner integration still needs deployment verification.
+
+System Parameter Setup exposes:
+
+- `RECRUITMENT_REQUISITION_APPROVAL_LEVELS`: 1–2, default 1.
+- `RECRUITMENT_INVITATION_DAYS`: 1–30, default 7.
+- `RECRUITMENT_DECISION_DAYS`: 1–30, default 3 weekdays (weekends skipped; no public-holiday integration).
+
+These follow company override/global-default behavior. Module Setup and Access Right Setup contain **Hiring Requests** and **My Interviews** as separate permission boundaries; existing recruitment tools remain tabs under the single **Recruitment Management** menu. A platform account without an employee link cannot act as a requester/interviewer.
+
+## Repeatable verification
+
+Final verification on 5 October 2026:
+
+- Build succeeded with zero warnings and zero errors.
+- All 43 rollback-only recruitment checks passed; no test employee/application records or emails were retained/sent.
+- HTTP rendering checks passed for both assigned companies, including Module Setup and Access Right Setup; anonymous invitation cache/antiforgery checks passed.
+- Scripts 055–068 were rehearsed, applied and verified successfully against the existing HRMS database.
+- Browser checks covered the hiring pipeline, vacancy details, requisition and invitation forms; the invitation form was also checked at a 390-pixel mobile width. No browser console errors were observed in the final test tab.
+
+These checks do not substitute for the external SMTP, scanner and public-link acceptance checks below.
+
+```sh
+dotnet build
+dotnet run --project Tools/RecruitmentCheck -- "$PWD"
+# Optional read-only HTTP rendering/security checks against the local running app:
+dotnet run --project Tools/RecruitmentCheck -- "$PWD" http://localhost:7248
+```
+
+The integration test uses the configured HRMS connection and a serializable rollback-only transaction, synthetic `example.invalid` records and a temporary encryption key ring. It sends no email and retains no employee/application/test-account records. Run off-peak: serializable tests can briefly block concurrent writers. The HTTP verifier uses a short-lived in-memory test ticket only for localhost and never prints/persists credentials or cookies.
+
+Acceptance checks cover request self-approval/order, both approval levels, linked vacancy, invitation hash/draft/CV requirement/single-use behavior, calendar sequence, offer approval separation, candidate response replay protection, encrypted prehire data, atomic conversion/login/tasks/welcome, password-token database mapping and locked/unassigned interviewer feedback. HTTP checks render recruitment lists/add forms and workflow tabs for both assigned companies, Module Setup/Access Right Setup, and verify anonymous invalid-link/no-store/antiforgery behavior.
+
+Before production release, also test with real HOD/interviewer/HR accounts, a controlled SMTP mailbox, an approved antivirus installation and the public HTTPS URL. Verify multi-device drafts, mobile layout, delivery/retry, CV download permissions and actual calendar updates in your mail client. Do not use real applicants as test fixtures.
+
+## Intentional boundaries
+
+- Manual JobStreet/SEEK posting, pasted Zoom/meeting links and manual mailbox tasks; extension interfaces are present, no vendor API integration.
+- Documents stay on the recruitment application; not copied into employee documents.
+- Automatic retention/anonymization and holiday-aware deadlines are not implemented. Set an organizational retention policy before collecting real applicant data.
+- Candidate prehire collection follows the user's decision to defer sensitive details until acceptance, overriding the original prompt's initial-form identity collection.
+- Existing unrelated payroll/leave EF precision warnings are not changed by this recruitment task.
+- During final testing, the shared local server also logged an unrelated Company creation failure: `Company.cshtml.cs` composes `SELECT NEXT VALUE FOR dbo.seq_companies` through `SingleAsync`, which SQL Server rejects as a derived-table sequence query. That existing page was not modified in this recruitment task; it needs a separate fix before claiming system-wide acceptance.

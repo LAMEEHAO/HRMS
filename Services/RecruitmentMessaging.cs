@@ -1,0 +1,171 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Services;
+
+public sealed record RecruitmentMail(string To, string Subject, string Body, string? Calendar = null, string? PasswordSetupEmail = null);
+
+// Token-bearing messages are encrypted at rest. Neither tokens nor message bodies enter logs/audits.
+public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvider protection,
+    RecruitmentSettings settings)
+{
+    public static byte[] Hash(string token) => SHA256.HashData(Encoding.UTF8.GetBytes(token));
+    public async Task QueueAsync(long company, long? application, string template, string key, RecruitmentMail mail, CancellationToken ct)
+    {
+        if (await db.Set<RecruitmentEmail>().AnyAsync(x => x.DeduplicationKey == key, ct)) return;
+        db.Add(new RecruitmentEmail { CompanyId = company, ApplicationId = application, TemplateCode = template,
+            DeduplicationKey = key, Payload = protection.CreateProtector("Recruitment.Email.v1").Protect(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(mail))),
+            NextAttemptAt = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow });
+    }
+    public async Task InviteAsync(long company, JobApplication app, string purpose, JobOffer? offer, CancellationToken ct)
+    {
+        var person = await db.Set<ApplicantPersonalDetail>().SingleAsync(x => x.ApplicationId == app.Id && x.DeletedAt == null, ct);
+        if (string.IsNullOrWhiteSpace(person.PersonalEmail)) throw new EmployeeRuleException("Record the candidate's personal email first.");
+        var now = DateTimeOffset.UtcNow;
+        var old = await db.Set<ApplicationInvitation>().Where(x => x.ApplicationId == app.Id && x.Purpose == purpose && x.RevokedAt == null && x.ConsumedAt == null).ToListAsync(ct);
+        if (old.Any(x => x.LastSentAt > now.AddMinutes(-2))) throw new EmployeeRuleException("Please wait two minutes before resending this invitation.");
+        foreach (var row in old) { row.RevokedAt = now; row.UpdatedAt = now; }
+        foreach(var mail in await db.Set<RecruitmentEmail>().Where(m=>m.ApplicationId==app.Id&&m.TemplateCode==purpose&&(m.Status=="PENDING"||m.Status=="FAILED")).ToListAsync(ct)){mail.Status="CANCELLED";mail.UpdatedAt=now;}
+        var token = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+        var url = "{{RECRUITMENT_PUBLIC_URL}}/Recruitment/Candidate?token=" + Uri.EscapeDataString(token);
+        var days = await settings.NumberAsync(company, "RECRUITMENT_INVITATION_DAYS", 7, 1, 30, ct);
+        var invitation = new ApplicationInvitation { ApplicationId = app.Id, OfferId = offer?.Id, Purpose = purpose,
+            TokenHash = Hash(token), ExpiresAt = now.AddDays(days), LastSentAt = now, CreatedAt = now };
+        if(purpose=="OFFER"&&offer?.ExpiryDate is {} expiry)
+        {
+            var zone=CompanyTimeService.Resolve(await db.Companies.Where(c=>c.Id==company).Select(c=>c.Timezone).SingleAsync(ct));
+            var midnight=expiry.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            var deadline=new DateTimeOffset(midnight,zone.GetUtcOffset(midnight));
+            if(deadline<invitation.ExpiresAt)invitation.ExpiresAt=deadline;
+        }
+        db.Add(invitation);
+        await QueueAsync(company, app.Id, purpose, "invite:" + Convert.ToHexString(invitation.TokenHash), new(person.PersonalEmail,
+            purpose == "OFFER" ? "Your employment offer" : purpose == "PREHIRE" ? "Complete your pre-employment details" : "Complete your job application",
+            $"Hello {person.FullName},\n\nPlease use your private link to {(purpose == "OFFER" ? "review and respond to your offer" : "complete your details")}:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message."), ct);
+    }
+    public Task OfferAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => InviteAsync(company, a, "OFFER", o, ct);
+    public Task PreHireAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => InviteAsync(company, a, "PREHIRE", o, ct);
+    public async Task ApplicationReceivedAsync(long company,JobApplication app,CancellationToken ct)
+    {
+        var p=await db.Set<ApplicantPersonalDetail>().SingleAsync(p=>p.ApplicationId==app.Id&&p.DeletedAt==null,ct);
+        if(!string.IsNullOrWhiteSpace(p.PersonalEmail))await QueueAsync(company,app.Id,"APPLICATION_RECEIVED","received:"+app.Id,
+            new(p.PersonalEmail,"Application received","Thank you. Your application has been received. The recruitment team will contact you about the next steps."),ct);
+        await RecruiterNoticeAsync(company,app,"APPLICATION_RECEIVED","received-hr:"+app.Id,"A candidate has submitted application "+app.ApplicationNo+". Review it in Recruitment Management.",ct);
+    }
+    public async Task RecruiterNoticeAsync(long company,JobApplication app,string template,string key,string body,CancellationToken ct)
+    {
+        var userId=await db.Set<JobVacancy>().Where(v=>v.Id==app.VacancyId&&v.CompanyId==company).Select(v=>v.RecruiterUserId).SingleAsync(ct);
+        var email=await db.Users.Where(u=>u.Id==userId&&u.IsActive&&u.DeletedAt==null).Select(u=>u.Email).SingleOrDefaultAsync(ct);
+        if(email!=null)await QueueAsync(company,app.Id,template,key,new(email,"Recruitment update · "+app.ApplicationNo,body),ct);
+    }
+    public async Task RequisitionNoticeAsync(long company,JobRequisition request,string action,CancellationToken ct)
+    {
+        long? target=action=="submit"?request.FirstApproverId:action=="next-level"?request.SecondApproverId:request.CreatedBy;
+        var email=await db.Users.Where(u=>u.Id==target&&u.IsActive&&u.DeletedAt==null).Select(u=>u.Email).SingleOrDefaultAsync(ct);
+        if(email!=null)await QueueAsync(company,null,action=="submit"?"REQUISITION_SUBMITTED":"REQUISITION_DECIDED",$"request:{request.Id}:{action}:{request.StatusId}",
+            new(email,"Hiring request · "+request.RequisitionNo,$"Hiring request {request.RequisitionNo} has an update ({action}). Sign in to HRMS to review it."),ct);
+    }
+    public async Task WelcomeAsync(long company, long application, long? userId, string? delivery, CancellationToken ct)
+    {
+        var user = await db.Users.SingleOrDefaultAsync(x => x.Id == userId && x.IsActive && x.DeletedAt == null, ct);
+        if (user == null || string.IsNullOrWhiteSpace(delivery)) throw new EmployeeRuleException("A login and personal delivery email are required for onboarding.");
+        // Issue the short-lived password token at delivery, not while mail may be queued for days.
+        var url = "{{RECRUITMENT_PUBLIC_URL}}/ResetPassword?email=" + Uri.EscapeDataString(user.Email) + "&token={{PASSWORD_SETUP_TOKEN}}";
+        await QueueAsync(company, application, "WELCOME", "welcome:" + application, new(delivery, "Welcome — set up your HRMS login",
+            $"Your HRMS login is {user.Email}. Set your password using this private link:\n{url}\n\nIf the link expires, use Forgot password on the sign-in page or contact HR.", PasswordSetupEmail:user.Email), ct);
+    }
+    public async Task InterviewAsync(long company, JobApplication a, ApplicationInterview interview, IReadOnlyCollection<long> employees, CancellationToken ct)
+    {
+        var person = await db.Set<ApplicantPersonalDetail>().SingleAsync(x => x.ApplicationId == a.Id && x.DeletedAt == null, ct);
+        var status = await db.ReferenceValues.Where(r => r.Id == interview.StatusId).Select(r => r.ValueCode).SingleAsync(ct);
+        if (status is not ("SCHEDULED" or "RESCHEDULED" or "CANCELLED")) return;
+        var recipients = await db.Users.Where(u => u.EmployeeId != null && employees.Contains(u.EmployeeId.Value) && u.IsActive && u.DeletedAt == null).Select(u => u.Email).ToListAsync(ct);
+        if (!string.IsNullOrWhiteSpace(person.PersonalEmail)) recipients.Add(person.PersonalEmail);
+        var calendar = Calendar(interview, status == "CANCELLED");
+        var zone=CompanyTimeService.Resolve(await db.Companies.Where(c=>c.Id==company).Select(c=>c.Timezone).SingleAsync(ct));
+        foreach (var email in recipients.Distinct(StringComparer.OrdinalIgnoreCase))
+            await QueueAsync(company, a.Id, "INTERVIEW", $"interview:{interview.Id}:{interview.CalendarSequence}:{Convert.ToHexString(Hash(email.ToUpperInvariant()))}",
+                new(email, status == "CANCELLED" ? "Interview cancelled" : "Interview appointment",
+                    $"Interview round {interview.RoundNo}.\nCompany timezone: {zone.Id}\nStart: {TimeZoneInfo.ConvertTime(interview.ScheduledStart,zone):dd MMM yyyy HH:mm}\nEnd: {TimeZoneInfo.ConvertTime(interview.ScheduledEnd,zone):dd MMM yyyy HH:mm}\nLocation: {interview.Location}\nMeeting: {interview.MeetingUrl}\n\nThe attached calendar displays the time in your calendar's timezone.", calendar), ct);
+    }
+    public static string Calendar(ApplicationInterview i, bool cancel)
+    {
+        static string Escape(string? s) => (s ?? "").Replace("\\", "\\\\").Replace("\r", "").Replace("\n", "\\n").Replace(";", "\\;").Replace(",", "\\,");
+        return string.Join("\r\n", new[] { "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//HQHRMS//Recruitment//EN", "METHOD:" + (cancel ? "CANCEL" : "PUBLISH"),
+            "BEGIN:VEVENT", $"UID:recruitment-interview-{i.Id}@hqhrms", $"SEQUENCE:{i.CalendarSequence}", "DTSTAMP:" + DateTimeOffset.UtcNow.ToString("yyyyMMdd'T'HHmmss'Z'"),
+            "DTSTART:" + i.ScheduledStart.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'"), "DTEND:" + i.ScheduledEnd.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'"),
+            "SUMMARY:Recruitment interview", "LOCATION:" + Escape(i.Location), "DESCRIPTION:" + Escape(i.MeetingUrl), "STATUS:" + (cancel ? "CANCELLED" : "CONFIRMED"), "END:VEVENT", "END:VCALENDAR", "" });
+    }
+}
+
+public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfiguration config, ILogger<RecruitmentOutboxWorker> log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (string.IsNullOrWhiteSpace(config["Recruitment:Smtp:Host"])) { log.LogWarning("Recruitment SMTP is not configured. Messages remain queued."); return; }
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try { await DeliverAsync(stoppingToken); }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (Exception) { log.LogWarning("Recruitment outbox is temporarily unavailable; it will retry."); }
+            await Task.Delay(TimeSpan.FromSeconds(20), stoppingToken);
+        }
+    }
+    private async Task DeliverAsync(CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HrmsDbContext>();
+        var now = DateTimeOffset.UtcNow;
+        await db.Set<RecruitmentEmail>().Where(x=>x.Status=="SENDING"&&x.Attempts>=5&&x.UpdatedAt<now.AddMinutes(-10)&&x.DeletedAt==null)
+            .ExecuteUpdateAsync(s=>s.SetProperty(x=>x.Status,"FAILED").SetProperty(x=>x.LastError,"Delivery lease expired after the final attempt. Review delivery before retrying."),ct);
+        var candidates = await db.Set<RecruitmentEmail>().Where(x => x.DeletedAt == null && x.Attempts < 5 && x.NextAttemptAt <= now
+            && (x.Status == "PENDING" || (x.Status == "SENDING" && x.UpdatedAt < now.AddMinutes(-10)))).OrderBy(x => x.Id).Take(10).Select(x => x.Id).ToListAsync(ct);
+        foreach (var id in candidates)
+        {
+            // Atomic lease: multiple app instances cannot normally send the same row simultaneously.
+            var claimed = await db.Set<RecruitmentEmail>().Where(x => x.Id == id && x.Attempts < 5 && x.NextAttemptAt <= now
+                && (x.Status == "PENDING" || (x.Status == "SENDING" && x.UpdatedAt < now.AddMinutes(-10))))
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "SENDING").SetProperty(x => x.UpdatedAt, now).SetProperty(x => x.Attempts, x => x.Attempts + 1), ct);
+            if (claimed == 0) continue;
+            var row = await db.Set<RecruitmentEmail>().SingleAsync(x => x.Id == id, ct);
+            try
+            {
+                if(row.DeduplicationKey.StartsWith("invite:"))
+                {
+                    var tokenHash=Convert.FromHexString(row.DeduplicationKey[7..]);
+                    var deliveryNow=DateTimeOffset.UtcNow;
+                    if(!await db.Set<ApplicationInvitation>().AnyAsync(i=>i.TokenHash==tokenHash&&i.DeletedAt==null&&i.RevokedAt==null&&i.ConsumedAt==null&&i.ExpiresAt>deliveryNow,ct))
+                    {row.Status="CANCELLED";row.UpdatedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync(ct);continue;}
+                }
+                var protector = scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>().CreateProtector("Recruitment.Email.v1");
+                var mail = JsonSerializer.Deserialize<RecruitmentMail>(protector.Unprotect(row.Payload))!;
+                if(mail.Body.Contains("{{RECRUITMENT_PUBLIC_URL}}"))
+                    mail=mail with {Body=mail.Body.Replace("{{RECRUITMENT_PUBLIC_URL}}",scope.ServiceProvider.GetRequiredService<RecruitmentSettings>().PublicUrl("").TrimEnd('/'))};
+                if(mail.PasswordSetupEmail is {} login)
+                {
+                    var token=await scope.ServiceProvider.GetRequiredService<IPasswordResetService>().CreateTokenAsync(login,null,ct);
+                    if(token==null){row.Status="CANCELLED";row.UpdatedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync(ct);continue;}
+                    mail=mail with {Body=mail.Body.Replace("{{PASSWORD_SETUP_TOKEN}}",Uri.EscapeDataString(token))};
+                }
+                await scope.ServiceProvider.GetRequiredService<IHrmsEmailSender>().SendAsync(new(mail.To, mail.Subject, mail.Body,
+                    Attachments: mail.Calendar == null ? [] : [new("interview.ics", "text/calendar", Encoding.UTF8.GetBytes(mail.Calendar))]), ct);
+                row.Status = "SENT"; row.SentAt = DateTimeOffset.UtcNow; row.LastError = null;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                row.Status = row.Attempts >= 5 ? "FAILED" : "PENDING";
+                row.LastError = "Delivery failed. Check SMTP configuration and recipient address.";
+                row.NextAttemptAt = DateTimeOffset.UtcNow.AddMinutes(Math.Pow(2, row.Attempts));
+                log.LogWarning("Recruitment message {Id} delivery failed on attempt {Attempt}.", id, row.Attempts);
+            }
+            row.UpdatedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(ct);
+        }
+    }
+}

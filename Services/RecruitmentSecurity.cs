@@ -1,0 +1,60 @@
+using System.Security.Claims;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Services;
+
+public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionService navigation,
+    IHttpContextAccessor http, ICurrentCompanyContext company, ICompanyContextService companies)
+{
+    public long Company => company.RequireCompanyId();
+    public long Actor => long.TryParse(http.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
+        ? id : throw new EmployeeRuleException("Sign in before continuing.");
+    public async Task<bool> UserAssignedAsync(long id, CancellationToken ct) =>
+        (await companies.GetAllowedAsync(id, ct)).Any(c => c.Id == Company);
+    public async Task<bool> CanApproveRequestsAsync(long id,CancellationToken ct)
+    {
+        if(!await UserAssignedAsync(id,ct))return false;
+        var employee=await db.Users.Where(u=>u.Id==id&&u.IsActive&&u.DeletedAt==null).Select(u=>u.EmployeeId).SingleOrDefaultAsync(ct);
+        var claims=new List<Claim>{new(ClaimTypes.NameIdentifier,id.ToString()),new(CompanyClaims.CompanyId,Company.ToString())};
+        if(employee.HasValue)claims.Add(new("employee_id",employee.Value.ToString()));
+        var principal=new ClaimsPrincipal(new ClaimsIdentity(claims,"permission-check"));
+        return (await navigation.GetModuleAccessAsync(principal,RecruitmentModuleSlugs.Canonical,ct))?.CanApprove==true
+            ||(await navigation.GetModuleAccessAsync(principal,"hiring-requests",ct))?.CanApprove==true;
+    }
+    public async Task<ModuleAccess> AccessAsync(string module, CancellationToken ct)
+    {
+        var access = await navigation.GetModuleAccessAsync(http.HttpContext!.User, module, ct)
+            ?? throw new EmployeeRuleException("You do not have access to this recruitment page.");
+        if (module == RecruitmentModuleSlugs.Canonical && access.DataScope is "SELF" or "TEAM" or "ASSIGNED")
+            throw new EmployeeRuleException("This page requires company recruitment access.");
+        return access;
+    }
+    public async Task RequireAsync(string action, CancellationToken ct, string module = RecruitmentModuleSlugs.Canonical)
+    {
+        var a = await AccessAsync(module, ct);
+        if (!(action switch { "create" => a.CanCreate, "edit" => a.CanEdit, "approve" => a.CanApprove,
+            "delete" => a.CanDelete, "export" => a.CanExport, "sensitive" => a.CanViewSensitive, _ => false }))
+            throw new EmployeeRuleException("You do not have permission for this action.");
+    }
+    public Task<long?> EmployeeIdAsync(CancellationToken ct) =>
+        (from u in db.Users join e in db.Employees on u.EmployeeId equals e.Id
+         where u.Id == Actor && u.IsActive && u.DeletedAt == null && e.CompanyId == Company && e.IsActive && e.DeletedAt == null
+         select (long?)e.Id).SingleOrDefaultAsync(ct);
+    public async Task<HashSet<long>> DepartmentsAsync(CancellationToken ct, string module = RecruitmentModuleSlugs.Canonical)
+    {
+        var full = await navigation.GetModuleAccessAsync(http.HttpContext!.User, module, ct);
+        var recruitment = module == RecruitmentModuleSlugs.Canonical ? full : await navigation.GetModuleAccessAsync(http.HttpContext!.User, RecruitmentModuleSlugs.Canonical, ct);
+        var rows = await db.Departments.Where(d => d.CompanyId == Company && d.IsActive && d.DeletedAt == null)
+            .Select(d => new { d.Id, d.ParentDepartmentId }).ToListAsync(ct);
+        if (full?.DataScope == "COMPANY" || recruitment?.DataScope == "COMPANY") return rows.Select(d => d.Id).ToHashSet();
+        var employee = await EmployeeIdAsync(ct);
+        var own = await db.Employees.Where(e => e.Id == employee && e.CompanyId == Company).Select(e => (long?)e.DepartmentId).SingleOrDefaultAsync(ct);
+        var result = new HashSet<long>();
+        if (own.HasValue) result.Add(own.Value);
+        bool changed;
+        do { changed = false; foreach (var d in rows) if (d.ParentDepartmentId.HasValue && result.Contains(d.ParentDepartmentId.Value)) changed |= result.Add(d.Id); } while (changed);
+        return result;
+    }
+}

@@ -1,0 +1,40 @@
+using System.Text.Json;
+using System.Security.Cryptography;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Pages.Dashboard;
+
+public sealed class RecruitmentDocumentModel(HrmsDbContext db,RecruitmentSecurity security,INavigationPermissionService navigation,
+    IRecruitmentFileStorage files,IHrmsAuditWriter audit,EmployeeLifecycleService lifecycle):PageModel
+{
+    public async Task<IActionResult> OnGetAsync(long id,CancellationToken ct)
+    {
+        var d=await db.Set<ApplicantDocument>().AsNoTracking().SingleOrDefaultAsync(d=>d.Id==id&&d.DeletedAt==null&&db.Set<JobApplication>().Any(a=>a.Id==d.ApplicationId&&a.AppliedCompanyId==security.Company&&a.DeletedAt==null),ct);
+        if(d==null)return NotFound();
+        var access=await navigation.GetModuleAccessAsync(User,RecruitmentModuleSlugs.Canonical,ct);
+        using var metadata=JsonDocument.Parse(d.Metadata??"{}");
+        if(access?.CanViewSensitive!=true||access.DataScope is "SELF" or "TEAM" or "ASSIGNED")
+        {
+            if(await navigation.GetModuleAccessAsync(User,"my-interviews",ct)==null)return Forbid();
+            var employee=await security.EmployeeIdAsync(ct);
+            if(!metadata.RootElement.TryGetProperty("kind",out var kind)||kind.GetString()!="CV"||!await db.Set<ApplicationInterview>().AnyAsync(i=>i.ApplicationId==d.ApplicationId&&i.DeletedAt==null&&db.Set<ApplicationInterviewer>().Any(p=>p.InterviewId==i.Id&&p.InterviewerEmployeeId==employee),ct))return Forbid();
+        }
+        Response.Headers.CacheControl="no-store";Response.Headers["X-Content-Type-Options"]="nosniff";
+        try
+        {
+            if(!await files.ScanAsync(d.FileObjectKey,ct))return StatusCode(503,"Document is quarantined. Ask the administrator to configure the malware scanner or investigate this file.");
+            using var stream=files.Read(d.FileObjectKey);using var buffer=new MemoryStream();await stream.CopyToAsync(buffer,ct);var bytes=buffer.ToArray();
+            if(!string.Equals(Convert.ToHexString(SHA256.HashData(bytes)),d.Checksum,StringComparison.OrdinalIgnoreCase))return StatusCode(409,"Document integrity verification failed.");
+            await lifecycle.TransactionAsync(async()=>{audit.Record("Applicant document",AuditAction.Update,d.Id,"Document downloaded",new{companyId=security.Company,applicationId=d.ApplicationId});await Task.CompletedTask;return true;},ct);
+            var name=metadata.RootElement.TryGetProperty("fileName",out var fileName)?fileName.GetString():"document";
+            var type=metadata.RootElement.TryGetProperty("contentType",out var contentType)?contentType.GetString():"application/octet-stream";
+            return File(bytes,type??"application/octet-stream",Path.GetFileName(name??"document"));
+        }
+        catch(Exception e)when(e is IOException or System.ComponentModel.Win32Exception or EmployeeRuleException || e is OperationCanceledException&&!ct.IsCancellationRequested){return StatusCode(503,"Document storage or malware scanning is unavailable. Contact the administrator.");}
+    }
+}

@@ -5,6 +5,7 @@
 <nav class="breadcrumb"><a asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-section="recruitment-records">Onboarding</a><span>›</span><strong>@Model.Case.OnboardingNo</strong></nav>
 <header class="page-heading company-page-heading"><div><span class="page-kicker">Employee onboarding</span><h1>@Model.Employee.FullName</h1><p>@Model.Employee.EmployeeNo · Complete the employee's starting information securely.</p></div><span class="access-badge">@(Model.Case.CompletedAt!=null?"Completed":Model.CanEdit?"View / Manage":"Read only")</span></header>
 @if(Model.Message!=null){<div class="company-alert success"><p>@Model.Message</p></div>}
+<nav class="recruitment-tabs"><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentWorkflow" asp-route-roleDashboard="@role" asp-route-section="onboarding-tasks">Manage onboarding tasks</a></nav>
 <section class="content-card"><header class="company-card-header"><h2>Onboarding information</h2></header>
 <div class="company-form"><div asp-validation-summary="All" class="company-validation-summary"></div>
 <h3>Bank account</h3>

@@ -59,6 +59,18 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.ConfigureAssets();
+        MapLifecycleEntity<RecruitmentStatusHistory>(builder, "application_status_history");
+        MapLifecycleEntity<JobRequisition>(builder, "job_requisitions");
+        MapLifecycleEntity<JobRequisitionApproval>(builder, "job_requisition_approvals");
+        MapLifecycleEntity<JobPosting>(builder, "job_postings");
+        MapLifecycleEntity<InterviewFeedback>(builder, "interview_feedback");
+        MapLifecycleEntity<ApplicationDecision>(builder, "application_decisions");
+        MapLifecycleEntity<ApplicationInvitation>(builder, "application_invitations");
+        MapLifecycleEntity<RecruitmentEmail>(builder, "email_outbox");
+        MapLifecycleEntity<ApplicationInterviewer>(builder, "application_interviewers");
+        builder.Entity<ApplicationInterviewer>().HasQueryFilter(p => p.DeletedAt == null);
+        MapLifecycleEntity<ApplicantDocument>(builder, "applicant_documents");
+        MapLifecycleEntity<OnboardingTask>(builder, "onboarding_tasks");
         MapLifecycleEntity<JobVacancy>(builder, "job_vacancies");
         MapLifecycleEntity<JobApplication>(builder, "job_applications");
         MapLifecycleEntity<JobOffer>(builder, "job_offers");
@@ -388,7 +400,8 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.Id).HasColumnName("id")
                 .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_password_reset_tokens])").ValueGeneratedOnAdd();
             entity.Property(x => x.UserId).HasColumnName("user_id");
-            entity.Property(x => x.TokenHash).HasColumnName("token_hash").HasMaxLength(64);
+            entity.Property(x => x.TokenHash).HasColumnName("token_hash").HasMaxLength(64)
+                .HasConversion(value => Convert.FromHexString(value), value => Convert.ToHexString(value));
             entity.Property(x => x.ExpiresAt).HasColumnName("expires_at");
             entity.Property(x => x.UsedAt).HasColumnName("used_at");
             entity.Property(x => x.RequestedIpAddress).HasColumnName("requested_ip_address").HasMaxLength(45);
