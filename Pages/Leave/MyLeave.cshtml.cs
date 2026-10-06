@@ -99,6 +99,10 @@ public class LeaveModel : PageModel
             ModelState.AddModelError("", "Your employee record could not be found.");
         }
 
+        if (employee != null && user != null)
+        {
+            await _leaveBalances.EnsureBalancesAsync(employee.Id, FromDate.Year);
+        }
         // =====================================================
         // 1. VALIDATE DATES
         // =====================================================
@@ -311,7 +315,7 @@ public class LeaveModel : PageModel
             var employee = await _context.Employees.FirstOrDefaultAsync(x =>
                 x.Id == user.EmployeeId
             );
-            
+
             int currentYear = DateTime.Today.Year;
 
             // Create missing balances without replacing existing balances.
