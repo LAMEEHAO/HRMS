@@ -10,11 +10,16 @@ public class PayrollRun
 
     [MaxLength(50)]
     public string PayPeriod { get; set; } = string.Empty;
+
     public DateTime? PayDate { get; set; }
 
     [MaxLength(50)]
     public string? Status { get; set; }
+
     public ICollection<Payslip> Payslips { get; set; } = new List<Payslip>();
+
+    public ICollection<PayrollItem> PayrollItems { get; set; } = new List<PayrollItem>();
+
     public int EmployeeCount { get; set; }
 
     [Column(TypeName = "decimal(18,2)")]
@@ -52,19 +57,19 @@ public class PayrollRun
 
     [MaxLength(450)]
     public string? CreatedBy { get; set; }
+
     public DateTime? CreatedAt { get; set; }
 
     [MaxLength(450)]
     public string? ApprovedBy { get; set; }
+
     public DateTime? ApprovedAt { get; set; }
 
     [MaxLength(1000)]
     public string? RejectionReason { get; set; }
-    public ICollection<PayrollItem> PayrollItems { get; set; } = new List<PayrollItem>();
 
-    // Add to PayrollRun.cs
     public bool HasEditsDuringValidation { get; set; }
 
     [MaxLength(2000)]
-    public string? ValidationNotes { get; set; } // Stores a summary like: "Allowance edited for Emp #102 by Admin"
+    public string? ValidationNotes { get; set; }
 }

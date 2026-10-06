@@ -11,11 +11,16 @@ public class LeaveApprovalsModel : PageModel
 {
     private readonly HrmsDbContext _context;
     private readonly ILeaveBalanceService _leaveBalances;
+    private readonly WorkingCalendarService _workingCalendar;
 
-    public LeaveApprovalsModel(HrmsDbContext context, ILeaveBalanceService leaveBalances)
+    public LeaveApprovalsModel(
+        HrmsDbContext context,
+        ILeaveBalanceService leaveBalances,
+        WorkingCalendarService workingCalendar)
     {
         _context = context;
         _leaveBalances = leaveBalances;
+        _workingCalendar = workingCalendar;
     }
 
     // =========================================================
@@ -46,32 +51,6 @@ public class LeaveApprovalsModel : PageModel
         await LoadApprovalSummary();
 
         await LoadLeaveCalendar();
-
-        // -----------------------------------------------------
-        // LEAVE HISTORY
-        // -----------------------------------------------------
-
-        LeaveHistories = new List<LeaveHistory>
-        {
-            new LeaveHistory
-            {
-                Dates = "02 – 03 Jun 2026",
-                Type = "Annual Leave",
-                Days = 2,
-                Reason = "Family matters",
-                Status = "Approved",
-                ApproverNote = "Building Manager",
-            },
-            new LeaveHistory
-            {
-                Dates = "14 May 2026",
-                Type = "Medical (MC)",
-                Days = 1,
-                Reason = "Clinic visit — MC attached",
-                Status = "Approved",
-                ApproverNote = "Building Manager",
-            },
-        };
 
         // -----------------------------------------------------
         // LOAD PENDING APPLICATIONS
@@ -349,11 +328,11 @@ public class LeaveApprovalsModel : PageModel
 
         var balance = FindMatchingBalance(balances, application);
 
-        // -----------------------------------------------------
-        // NO BALANCE RECORD
-        // -----------------------------------------------------
+        var isUnpaidLeave = application.LeaveType.Equals("Unpaid Leave", StringComparison.OrdinalIgnoreCase);
 
-        if (balance == null)
+        // Unpaid leave does not consume a paid leave entitlement.
+        // Paid leave still requires a balance record.
+        if (balance == null && !isUnpaidLeave)
         {
             TempData["Error"] =
                 $"Unable to approve {application.EmployeeName}'s leave. "
@@ -366,22 +345,65 @@ public class LeaveApprovalsModel : PageModel
         // CURRENT REMAINING BALANCE
         // -----------------------------------------------------
 
-        decimal currentRemaining = balance.TotalDays - (balance.UsedDays ?? 0);
+        decimal currentRemaining = balance == null
+            ? decimal.MaxValue
+            : balance.TotalDays - (balance.UsedDays ?? 0);
 
         // -----------------------------------------------------
         // REQUESTED DAYS
         // -----------------------------------------------------
 
-        decimal requestedDays =
-            application.Days > 0
-                ? application.Days
-                : (decimal)(application.ToDate.Date - application.FromDate.Date).TotalDays + 1;
+        var applicantEmployeeId = await _context.Users
+            .Where(u => u.Id.ToString() == application.UserId)
+            .Select(u => u.EmployeeId)
+            .FirstOrDefaultAsync();
+
+        if (!applicantEmployeeId.HasValue)
+        {
+            TempData["Error"] = "Unable to determine the employee for this leave application.";
+            return RedirectToPage();
+        }
+
+        var applicantEmployee = await _context.Employees
+            .FirstOrDefaultAsync(e => e.Id == applicantEmployeeId.Value);
+
+        if (applicantEmployee == null)
+        {
+            TempData["Error"] = "Unable to determine the employee's company for this leave application.";
+            return RedirectToPage();
+        }
+
+        decimal requestedDays;
+        try
+        {
+            requestedDays = await _workingCalendar.CalculateLeaveDaysAsync(
+                applicantEmployee.CompanyId,
+                application.FromDate,
+                application.ToDate,
+                application.Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase),
+                HttpContext.RequestAborted);
+        }
+        catch (InvalidOperationException ex)
+        {
+            TempData["Error"] = ex.Message;
+            return RedirectToPage();
+        }
+
+        if (requestedDays <= 0)
+        {
+            TempData["Error"] = "This leave contains no company working days because weekends and public holidays are excluded.";
+            return RedirectToPage();
+        }
+
+        // Refresh the stored Days value before approval so the balance and
+        // payroll always use the current company working calendar.
+        application.Days = requestedDays;
 
         // -----------------------------------------------------
         // CHECK SUFFICIENT BALANCE
         // -----------------------------------------------------
 
-        if (requestedDays > currentRemaining)
+        if (!isUnpaidLeave && requestedDays > currentRemaining)
         {
             TempData["Error"] =
                 $"Insufficient {application.LeaveType} balance for "
@@ -396,7 +418,8 @@ public class LeaveApprovalsModel : PageModel
         // SUFFICIENT BALANCE
         // -----------------------------------------------------
 
-        balance.UsedDays = (balance.UsedDays ?? 0) + requestedDays;
+        if (!isUnpaidLeave && balance != null)
+            balance.UsedDays = (balance.UsedDays ?? 0) + requestedDays;
 
         application.Status = "Approved";
 
@@ -454,9 +477,10 @@ public class LeaveApprovalsModel : PageModel
             "Emergency Leave" => "EL",
             "Emergency" => "EL",
             "Unpaid Leave" => "UL",
+            "Unpaid" => "UL",
             "Other Leaves" => "OL",
             "Other Leave" => "OL",
-            _ => "LV",
+            _ => "OL",
         };
     }
 

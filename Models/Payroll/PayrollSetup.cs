@@ -68,7 +68,7 @@ public class PayrollSetup
     // 15. Unpaid leave divisor basis (Payroll.UnpaidLeaveBasis)
     [Required]
     [MaxLength(50)]
-    public string UnpaidLeaveBasis { get; set; } = "CalendarDays";
+    public string UnpaidLeaveBasis { get; set; } = "StatutoryIncompleteMonth";
 
     // 16. Unpaid leave fixed days (Payroll.UnpaidLeaveFixedDays)
     public int? UnpaidLeaveFixedDays { get; set; } = 26;

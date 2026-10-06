@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -11,10 +12,18 @@ namespace HrmsLogin.Pages.Leave.MyLeave;
 public class LeaveModel : PageModel
 {
     private readonly HrmsDbContext _context;
+    private readonly WorkingCalendarService _workingCalendar;
+    private readonly ILeaveBalanceService _leaveBalances;
 
-    public LeaveModel(HrmsDbContext context)
+    public LeaveModel(
+        HrmsDbContext context,
+        WorkingCalendarService workingCalendar,
+        ILeaveBalanceService leaveBalances
+    )
     {
         _context = context;
+        _workingCalendar = workingCalendar;
+        _leaveBalances = leaveBalances;
     }
 
     // =====================================================
@@ -76,6 +85,24 @@ public class LeaveModel : PageModel
             return Challenge();
         }
 
+        var user = await _context.Users.FirstOrDefaultAsync(x => x.Id == userId);
+
+        if (user == null)
+        {
+            return Unauthorized();
+        }
+
+        var employee = await _context.Employees.FirstOrDefaultAsync(x => x.Id == user.EmployeeId);
+
+        if (employee == null)
+        {
+            ModelState.AddModelError("", "Your employee record could not be found.");
+        }
+
+        if (employee != null && user != null)
+        {
+            await _leaveBalances.EnsureBalancesAsync(employee.Id, FromDate.Year);
+        }
         // =====================================================
         // 1. VALIDATE DATES
         // =====================================================
@@ -89,18 +116,33 @@ public class LeaveModel : PageModel
         // 2. CALCULATE NUMBER OF DAYS
         // =====================================================
 
-        decimal days = (ToDate.Date - FromDate.Date).Days + 1;
+        decimal days = 0m;
 
-        if (Duration == "Half day")
+        if (employee != null)
         {
-            days -= 0.5m;
-        }
+            try
+            {
+                days = await _workingCalendar.CalculateLeaveDaysAsync(
+                    employee.CompanyId,
+                    FromDate,
+                    ToDate,
+                    Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase),
+                    HttpContext.RequestAborted
+                );
 
-        if (days <= 0)
-        {
-            ModelState.AddModelError("", "Invalid leave duration.");
+                if (days <= 0)
+                {
+                    ModelState.AddModelError(
+                        "",
+                        "The selected date range contains no company working days. Weekends and public holidays do not count as leave days."
+                    );
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                ModelState.AddModelError("", ex.Message);
+            }
         }
-
         // =====================================================
         // 3. VALIDATE REASON
         // =====================================================
@@ -130,15 +172,6 @@ public class LeaveModel : PageModel
         // =====================================================
         // 5. CHECK USER & HR MANAGER
         // =====================================================
-
-        var user = await _context.Users.FirstOrDefaultAsync(x => x.Id == userId);
-
-        if (user == null)
-        {
-            return Unauthorized();
-        }
-
-        var employee = await _context.Employees.FirstOrDefaultAsync(x => x.Id == user.EmployeeId);
 
         var hrManager = await _context.Users.Where(x => x.IsActive).FirstOrDefaultAsync();
 
@@ -282,6 +315,11 @@ public class LeaveModel : PageModel
             var employee = await _context.Employees.FirstOrDefaultAsync(x =>
                 x.Id == user.EmployeeId
             );
+
+            int currentYear = DateTime.Today.Year;
+
+            // Create missing balances without replacing existing balances.
+            await _leaveBalances.EnsureBalancesAsync(employee.Id, currentYear);
 
             CurrentUserName = employee?.FullName ?? user.Email;
         }

@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -11,9 +12,20 @@ public class PayrollSetupModel : PageModel
 {
     private readonly HrmsDbContext _context;
 
-    public PayrollSetupModel(HrmsDbContext context)
+    private readonly IHrmsAuditWriter _audit;
+    private readonly WorkingCalendarService _workingCalendar;
+    private readonly ICurrentCompanyContext _companyContext;
+
+    public PayrollSetupModel(
+        HrmsDbContext context,
+        IHrmsAuditWriter audit,
+        WorkingCalendarService workingCalendar,
+        ICurrentCompanyContext companyContext)
     {
         _context = context;
+        _audit = audit;
+        _workingCalendar = workingCalendar;
+        _companyContext = companyContext;
     }
 
     // =========================================================
@@ -123,6 +135,16 @@ public class PayrollSetupModel : PageModel
             };
         }
 
+        var companyId = _companyContext.RequireCompanyId();
+        var schedule = await _workingCalendar.GetScheduleAsync(companyId);
+        Input.MondayWorking = schedule.GetValueOrDefault(DayOfWeek.Monday)?.IsWorkingDay ?? true;
+        Input.TuesdayWorking = schedule.GetValueOrDefault(DayOfWeek.Tuesday)?.IsWorkingDay ?? true;
+        Input.WednesdayWorking = schedule.GetValueOrDefault(DayOfWeek.Wednesday)?.IsWorkingDay ?? true;
+        Input.ThursdayWorking = schedule.GetValueOrDefault(DayOfWeek.Thursday)?.IsWorkingDay ?? true;
+        Input.FridayWorking = schedule.GetValueOrDefault(DayOfWeek.Friday)?.IsWorkingDay ?? true;
+        Input.SaturdayWorking = schedule.GetValueOrDefault(DayOfWeek.Saturday)?.IsWorkingDay ?? false;
+        Input.SundayWorking = schedule.GetValueOrDefault(DayOfWeek.Sunday)?.IsWorkingDay ?? false;
+
         return Page();
     }
 
@@ -153,6 +175,10 @@ public class PayrollSetupModel : PageModel
 
         var setup = await _context.PayrollSetup.FirstOrDefaultAsync();
 
+        var isNewSetup = setup == null;
+
+        var oldValues =
+            setup == null ? new Dictionary<string, object?>() : CapturePayrollSetupValues(setup);
         // ---------------------------------------------------------
         // Create setup record if none exists
         // ---------------------------------------------------------
@@ -205,6 +231,10 @@ public class PayrollSetupModel : PageModel
             setup.WorkingDaysPerMonth = Input.WorkingDaysPerMonth;
 
             setup.WorkingHoursPerDay = Input.WorkingHoursPerDay;
+
+            await SaveWorkingScheduleAsync(
+                _companyContext.RequireCompanyId(),
+                cancellationToken: HttpContext.RequestAborted);
         }
         // =========================================================
         // EPF
@@ -276,10 +306,12 @@ public class PayrollSetupModel : PageModel
         // =========================================================
         // AUDIT INFORMATION
         // =========================================================
+        var newValues = CapturePayrollSetupValues(setup);
+
+        var changes = BuildAuditChanges(oldValues, newValues);
 
         setup.LastUpdatedAt = DateTime.UtcNow;
         setup.LastUpdatedBy = User.Identity?.Name;
-
         // =========================================================
         // SAVE
         // =========================================================
@@ -287,6 +319,20 @@ public class PayrollSetupModel : PageModel
         try
         {
             await _context.SaveChangesAsync();
+
+            if (changes.Count > 0)
+            {
+                _audit.RecordChanges(
+                    "PayrollSetup",
+                    AuditAction.Update,
+                    setup.Id,
+                    $"Updated payroll setup ({section}).",
+                    section,
+                    changes
+                );
+
+                await _context.SaveChangesAsync();
+            }
 
             TempData["Success"] = "Payroll setup saved successfully.";
 
@@ -305,6 +351,154 @@ public class PayrollSetupModel : PageModel
     // =========================================================
     // CONVERT SECTION TO TAB ID
     // =========================================================
+
+    private async Task SaveWorkingScheduleAsync(long companyId, CancellationToken cancellationToken)
+    {
+        await _workingCalendar.EnsureDefaultScheduleAsync(companyId, cancellationToken);
+
+        var schedule = await _context.CompanyWorkingDays
+            .Where(x => x.CompanyId == companyId)
+            .ToListAsync(cancellationToken);
+
+        var values = new Dictionary<DayOfWeek, bool>
+        {
+            [DayOfWeek.Monday] = Input.MondayWorking,
+            [DayOfWeek.Tuesday] = Input.TuesdayWorking,
+            [DayOfWeek.Wednesday] = Input.WednesdayWorking,
+            [DayOfWeek.Thursday] = Input.ThursdayWorking,
+            [DayOfWeek.Friday] = Input.FridayWorking,
+            [DayOfWeek.Saturday] = Input.SaturdayWorking,
+            [DayOfWeek.Sunday] = Input.SundayWorking,
+        };
+
+        foreach (var row in schedule)
+        {
+            if (values.TryGetValue(row.DayOfWeek, out var working))
+                row.IsWorkingDay = working;
+
+            row.WorkingHours = Input.WorkingHoursPerDay;
+        }
+    }
+
+    private static Dictionary<string, object?> CapturePayrollSetupValues(PayrollSetup setup)
+    {
+        return new Dictionary<string, object?>
+        {
+            [nameof(PayrollSetup.IncompleteMonthBasis)] = setup.IncompleteMonthBasis,
+
+            [nameof(PayrollSetup.IncompleteMonthFixedDays)] = setup.IncompleteMonthFixedDays,
+
+            [nameof(PayrollSetup.NormalHoursPerDay)] = setup.NormalHoursPerDay,
+
+            [nameof(PayrollSetup.OrdinaryRateBasis)] = setup.OrdinaryRateBasis,
+
+            [nameof(PayrollSetup.OrdinaryRateFixedDays)] = setup.OrdinaryRateFixedDays,
+
+            [nameof(PayrollSetup.OtEpfApplicable)] = setup.OtEpfApplicable,
+
+            [nameof(PayrollSetup.OtEligibleWage)] = setup.OtEligibleWage,
+
+            [nameof(PayrollSetup.OtPcbApplicable)] = setup.OtPcbApplicable,
+
+            [nameof(PayrollSetup.OtRateNormalDay)] = setup.OtRateNormalDay,
+
+            [nameof(PayrollSetup.OtRatePublicHoliday)] = setup.OtRatePublicHoliday,
+
+            [nameof(PayrollSetup.OtRateRestDay)] = setup.OtRateRestDay,
+
+            [nameof(PayrollSetup.PublicHolidayWorkedDays)] = setup.PublicHolidayWorkedDays,
+
+            [nameof(PayrollSetup.RestDayFullDayFactor)] = setup.RestDayFullDayFactor,
+
+            [nameof(PayrollSetup.RestDayHalfDayFactor)] = setup.RestDayHalfDayFactor,
+
+            [nameof(PayrollSetup.UnpaidLeaveBasis)] = setup.UnpaidLeaveBasis,
+
+            [nameof(PayrollSetup.UnpaidLeaveFixedDays)] = setup.UnpaidLeaveFixedDays,
+
+            [nameof(PayrollSetup.WorkingDaysPerMonth)] = setup.WorkingDaysPerMonth,
+
+            [nameof(PayrollSetup.WorkingHoursPerDay)] = setup.WorkingHoursPerDay,
+
+            [nameof(PayrollSetup.EpfEmployeeRate)] = setup.EpfEmployeeRate,
+
+            [nameof(PayrollSetup.EpfEmployerRateBelowThreshold)] =
+                setup.EpfEmployerRateBelowThreshold,
+
+            [nameof(PayrollSetup.EpfEmployerRateAboveThreshold)] =
+                setup.EpfEmployerRateAboveThreshold,
+
+            [nameof(PayrollSetup.EpfEmployerRateThreshold)] = setup.EpfEmployerRateThreshold,
+
+            [nameof(PayrollSetup.EpfPercentageCalculationThreshold)] =
+                setup.EpfPercentageCalculationThreshold,
+
+            [nameof(PayrollSetup.SocsoEmployeeRate)] = setup.SocsoEmployeeRate,
+
+            [nameof(PayrollSetup.SocsoEmployerRate)] = setup.SocsoEmployerRate,
+
+            [nameof(PayrollSetup.SocsoWageCeiling)] = setup.SocsoWageCeiling,
+
+            [nameof(PayrollSetup.EisEmployeeRate)] = setup.EisEmployeeRate,
+
+            [nameof(PayrollSetup.EisEmployerRate)] = setup.EisEmployerRate,
+
+            [nameof(PayrollSetup.EisWageCeiling)] = setup.EisWageCeiling,
+
+            [nameof(PayrollSetup.PcbIndividualRelief)] = setup.PcbIndividualRelief,
+
+            [nameof(PayrollSetup.PcbEpfReliefLimit)] = setup.PcbEpfReliefLimit,
+
+            [nameof(PayrollSetup.PcbMinimumAmount)] = setup.PcbMinimumAmount,
+
+            [nameof(PayrollSetup.PcbRoundingUnit)] = setup.PcbRoundingUnit,
+
+            [nameof(PayrollSetup.PcbSpecificationVersion)] = setup.PcbSpecificationVersion,
+        };
+    }
+
+    private static List<AuditChange> BuildAuditChanges(
+        IReadOnlyDictionary<string, object?> oldValues,
+        IReadOnlyDictionary<string, object?> newValues
+    )
+    {
+        var changes = new List<AuditChange>();
+
+        foreach (var key in newValues.Keys)
+        {
+            oldValues.TryGetValue(key, out var oldValue);
+            var newValue = newValues[key];
+
+            if (ValuesEqual(oldValue, newValue))
+                continue;
+
+            changes.Add(
+                new AuditChange
+                {
+                    Field = key,
+                    OldValue = oldValue,
+                    NewValue = newValue,
+                }
+            );
+        }
+
+        return changes;
+    }
+
+    private static bool ValuesEqual(object? oldValue, object? newValue)
+    {
+        if (oldValue == null && newValue == null)
+            return true;
+
+        if (oldValue == null || newValue == null)
+            return false;
+
+        return string.Equals(
+            Convert.ToString(oldValue, System.Globalization.CultureInfo.InvariantCulture),
+            Convert.ToString(newValue, System.Globalization.CultureInfo.InvariantCulture),
+            StringComparison.Ordinal
+        );
+    }
 
     private static string GetTabFromSection(string section)
     {
@@ -356,13 +550,22 @@ public class PayrollSetupModel : PageModel
 
         public decimal? RestDayHalfDayFactor { get; set; } = 0.50m;
 
-        public string UnpaidLeaveBasis { get; set; } = "CalendarDays";
+        public string UnpaidLeaveBasis { get; set; } = "StatutoryIncompleteMonth";
 
         public int? UnpaidLeaveFixedDays { get; set; } = 26;
 
         public decimal WorkingDaysPerMonth { get; set; } = 26m;
 
         public decimal WorkingHoursPerDay { get; set; } = 8m;
+
+        // Company-specific weekly working calendar
+        public bool MondayWorking { get; set; } = true;
+        public bool TuesdayWorking { get; set; } = true;
+        public bool WednesdayWorking { get; set; } = true;
+        public bool ThursdayWorking { get; set; } = true;
+        public bool FridayWorking { get; set; } = true;
+        public bool SaturdayWorking { get; set; } = false;
+        public bool SundayWorking { get; set; } = false;
 
         // =====================================================
         // EPF

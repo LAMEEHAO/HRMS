@@ -9,6 +9,9 @@ namespace HrmsLogin.Pages.Dashboard;
 [Authorize]
 public sealed class ModuleModel(
     INavigationPermissionService navigation) : PageModel
+    INavigationPermissionService navigation,
+    IRoleDashboardResolver dashboardResolver
+) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public DashboardModuleMatch Module { get; private set; } = null!;
@@ -17,15 +20,20 @@ public sealed class ModuleModel(
     public async Task<IActionResult> OnGetAsync(
         string roleDashboard,
         string moduleSlug,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
         Definition = (await navigation.GetDefinitionAsync(User, cancellationToken))!;
-        if (Definition is null) return Forbid();
+        if (Definition is null)
+            return Forbid();
 
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage("/Dashboard/Module", new { roleDashboard = Definition.Slug, moduleSlug });
+            return RedirectToPage(
+                "/Dashboard/Module",
+                new { roleDashboard = Definition.Slug, moduleSlug }
+            );
         }
 
         // The target page performs its own access check, including the rule that
@@ -36,26 +44,35 @@ public sealed class ModuleModel(
         // The Employee Profile pages were retired; Employee List → View details shows
         // every section. Employee List performs its own access check.
         if (RetiredModuleSlugs.IsEmployeeProfile(moduleSlug))
-            return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "company" });
+            return RedirectToPage(
+                "/Dashboard/EmployeeList",
+                new { roleDashboard, scope = "company" }
+            );
 
         // The former promotion, transfer, department/position and history links all
         // opened this same workflow. Canonicalize old bookmarks before looking up
         // their now-inactive module rows.
         if (RetiredModuleSlugs.IsEmploymentManagement(moduleSlug))
-            return RedirectToPage("/Dashboard/EmployeeLifecycle", new
-            {
-                roleDashboard,
-                action = "assignment",
-                sourceModule = RetiredModuleSlugs.EmploymentManagementSlug
-            });
+            return RedirectToPage(
+                "/Dashboard/EmployeeLifecycle",
+                new
+                {
+                    roleDashboard,
+                    action = "assignment",
+                    sourceModule = RetiredModuleSlugs.EmploymentManagementSlug,
+                }
+            );
 
         if (RetiredModuleSlugs.IsEmployeeExit(moduleSlug))
-            return RedirectToPage("/Dashboard/EmployeeLifecycle", new
-            {
-                roleDashboard,
-                action = "exit",
-                sourceModule = RetiredModuleSlugs.EmployeeExitSlug
-            });
+            return RedirectToPage(
+                "/Dashboard/EmployeeLifecycle",
+                new
+                {
+                    roleDashboard,
+                    action = "exit",
+                    sourceModule = RetiredModuleSlugs.EmployeeExitSlug,
+                }
+            );
 
         // Recruitment stages are tabs on one page. Canonicalize legacy sidebar
         // links and bookmarks before looking up their retired module rows.
@@ -146,7 +163,10 @@ public sealed class ModuleModel(
 
         if (moduleSlug.Equals("employee-list", StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "company" });
+            return RedirectToPage(
+                "/Dashboard/EmployeeList",
+                new { roleDashboard, scope = "company" }
+            );
         }
 
         if (moduleSlug.Equals("team-employee-list", StringComparison.OrdinalIgnoreCase))
@@ -156,18 +176,24 @@ public sealed class ModuleModel(
 
         var lifecycleAction = moduleSlug.ToLowerInvariant() switch
         {
-            "employment-management" or "assignment-transfer" or "promotion" or "department-position-change" or "assignment-history" => "assignment",
+            "employment-management"
+            or "assignment-transfer"
+            or "promotion"
+            or "department-position-change"
+            or "assignment-history" => "assignment",
             "team-assignment-history" => "history",
             "employee-exit" or "resignation-termination" or "exit-details" or "clearance" => "exit",
-            _ => null
+            _ => null,
         };
         if (lifecycleAction != null)
-            return RedirectToPage("/Dashboard/EmployeeLifecycle", new
-            {
-                roleDashboard,
-                action = lifecycleAction,
-                sourceModule = RetiredModuleSlugs.IsEmploymentManagement(moduleSlug)
-                    ? RetiredModuleSlugs.EmploymentManagementSlug
+            return RedirectToPage(
+                "/Dashboard/EmployeeLifecycle",
+                new
+                {
+                    roleDashboard,
+                    action = lifecycleAction,
+                    sourceModule = RetiredModuleSlugs.IsEmploymentManagement(moduleSlug)
+                        ? RetiredModuleSlugs.EmploymentManagementSlug
                     : RetiredModuleSlugs.IsEmployeeExit(moduleSlug)
                         ? RetiredModuleSlugs.EmployeeExitSlug
                         : moduleSlug
@@ -184,25 +210,94 @@ public sealed class ModuleModel(
             return RedirectToPage("/Leave/TeamLeave", new { roleDashboard, scope = "team" });
         }
 
-        if (moduleSlug.Equals("leave-approval", StringComparison.OrdinalIgnoreCase))
+        if (moduleSlug.Equals("holiday-calendar", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Leave/HolidayCalendar", new { roleDashboard, scope = "team" });
+        }
+
+        if (
+            moduleSlug.Equals("leave-approval", StringComparison.OrdinalIgnoreCase)
+            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN")
+        )
         {
             return RedirectToPage("/Leave/LeaveApproval", new { roleDashboard, scope = "full" });
         }
 
-//If no page rendered
-        if (moduleSlug.Equals("team-employee-list", StringComparison.OrdinalIgnoreCase))
+        if (
+            moduleSlug.Equals("leave-setup", StringComparison.OrdinalIgnoreCase)
+            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN")
+        )
+        {
+            return RedirectToPage("/Leave/LeaveSetup", new { roleDashboard, scope = "full" });
+        }
+
+        //Payroll
+        if (moduleSlug.Equals("my-payslip", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/MyPayslip", new { roleDashboard, scope = "own" });
+        }
+
+        if (moduleSlug.Equals("allowance-deductions", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage(
+                "/Payroll/AllowanceDeduction",
+                new { roleDashboard, scope = "own" }
+            );
+        }
+
+        if (moduleSlug.Equals("overtime-claim", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/OvertimeClaim", new { roleDashboard, scope = "Own" });
+        }
+
+        if (moduleSlug.Equals("payroll-run", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/PayrollRun", new { roleDashboard, scope = "Own" });
+        }
+
+        if (moduleSlug.Equals("payroll-setup", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/PayrollSetup", new { roleDashboard, scope = "Own" });
+        }
+
+        if (moduleSlug.Equals("payroll-audit", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/PayrollAudit", new { roleDashboard, scope = "Own" });
+        }
+
+        if (moduleSlug.Equals("payroll-records", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/PayrollRecords", new { roleDashboard, scope = "Full" });
+        }
+
+        if (
+            moduleSlug.Equals("allowance-deduction-admin", StringComparison.OrdinalIgnoreCase)
+            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN")
+        )
+        {
+            return RedirectToPage(
+                "/Payroll/AllowanceDeductionAdmin",
+                new { roleDashboard, scope = "Full" }
+            );
+        }
+
+        //If no page rendered
+
+        if (
+            moduleSlug.Equals("team-employee-list", StringComparison.OrdinalIgnoreCase)
+            && IsAllowed(roleCode, "MANAGER_SUPERVISOR")
+        )
         {
             return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "team" });
-        }        
+        }
 
         var myProfileSection = ResolveMyProfileSection(moduleSlug);
         if (myProfileSection is not null)
         {
-            return RedirectToPage("/Dashboard/MyProfile", new
-            {
-                roleDashboard,
-                section = myProfileSection
-            });
+            return RedirectToPage(
+                "/Dashboard/MyProfile",
+                new { roleDashboard, section = myProfileSection }
+            );
         }
 
         Module = FindModule(moduleSlug)!;
@@ -221,25 +316,29 @@ public sealed class ModuleModel(
             "my-statutory-information" => "statutory",
             "my-dependants" => "dependants",
             "my-documents" => "documents",
-            _ => null
+            _ => null,
         };
 
     private DashboardModuleMatch? FindModule(string moduleSlug)
     {
         var topLevelItem = Definition.TopLevelItems.FirstOrDefault(x =>
-            x.Slug.Equals(moduleSlug, StringComparison.OrdinalIgnoreCase));
+            x.Slug.Equals(moduleSlug, StringComparison.OrdinalIgnoreCase)
+        );
         if (topLevelItem is not null)
         {
             return new DashboardModuleMatch(
                 new DashboardNavGroup("Workspace", "settings", Definition.TopLevelItems),
-                topLevelItem);
+                topLevelItem
+            );
         }
 
         foreach (var group in Definition.Groups)
         {
             var item = group.Items.FirstOrDefault(x =>
-                !x.IsSection && x.Slug.Equals(moduleSlug, StringComparison.OrdinalIgnoreCase));
-            if (item is not null) return new DashboardModuleMatch(group, item);
+                !x.IsSection && x.Slug.Equals(moduleSlug, StringComparison.OrdinalIgnoreCase)
+            );
+            if (item is not null)
+                return new DashboardModuleMatch(group, item);
         }
 
         return null;

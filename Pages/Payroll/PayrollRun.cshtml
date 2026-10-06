@@ -14,7 +14,20 @@
         : PayrollRunModel.Stages.IndexOf(currentStatus);
 }
 <div class="payroll-page">
-
+@if (TempData["Toast"] is string toast)
+{
+    <div style="
+        background:#eff6ff;
+        border:1px solid #93c5fd;
+        color:#1e40af;
+        padding:12px 16px;
+        border-radius:8px;
+        margin-bottom:20px;
+        font-size:14px;
+        ">
+        @toast
+    </div>
+}
     <div style="
         display:flex;
         justify-content:space-between;

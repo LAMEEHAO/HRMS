@@ -7,13 +7,15 @@ public class PayrollItem
 {
     public int Id { get; set; }
     public int PayrollRunId { get; set; }
-    public int EmployeeId { get; set; }
+    public long EmployeeId { get; set; }
     [MaxLength(200)] public string EmployeeName { get; set; } = string.Empty;
     [MaxLength(50)] public string EmployeeNumber { get; set; } = string.Empty;
     [MaxLength(100)] public string Department { get; set; } = string.Empty;
     [Column(TypeName = "decimal(18,2)")] public decimal BasicSalary { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal Allowance { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal Overtime { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal UnpaidLeaveDays { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal UnpaidLeaveDeduction { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal Bonus { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal GrossSalary { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal EpfEmployee { get; set; }

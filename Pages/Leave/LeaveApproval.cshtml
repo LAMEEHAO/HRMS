@@ -197,21 +197,23 @@
                             {
                                 <div class="approval-actions">
 
-                                    <input type="text" name="comment" placeholder="Reason for rejection" />
                                     <div>
-                                        <form method="post" asp-page-handler="Approve">
+                                        <!-- APPROVE FORM -->
+                                        <form method="post" asp-page-handler="Approve" class="d-inline">
                                             <input type="hidden" name="id" value="@application.Id" />
                                             <button type="submit" class="approval-btn btn-approve">
-                                                <span>✓</span>
-                                                Approve
+                                                <span>✓</span> Approve
                                             </button>
                                         </form>
-                                        <form method="post" asp-page-handler="Reject">
-                                            <input type="hidden" name="id" value="@application.Id" />
 
+                                        <!-- REJECT FORM -->
+                                        <form method="post" asp-page-handler="Reject"
+                                              class="d-inline-flex gap-1 align-items-center">
+                                            <input type="hidden" name="id" value="@application.Id" />
+                                            <input type="text" name="comment" placeholder="Reason"
+                                                   class="form-control form-control-sm" required />
                                             <button type="submit" class="approval-btn btn-reject">
-                                                <span>X</span>
-                                                Reject
+                                                <span>✕</span> Reject
                                             </button>
                                         </form>
 
@@ -297,11 +299,11 @@
                     <div class="calendar-day">
 
                         <div class="day-number
-                            @(day == 11 ? "today" : "")">
+                            @(day == DateTime.Today.Day ? "today" : "")">
 
                             @day
 
-                            @if (day == 11)
+                            @if (day == DateTime.Today.Day)
                             {
                                 <span>•</span>
                             }
@@ -336,6 +338,10 @@
                                         "leave-other",
 
                                     "Unpaid Leave" =>
+                                        "leave-unpaid",
+                                    "Unpaid Leaves" =>
+                                        "leave-unpaid",
+                                    "Unpaid" =>
                                         "leave-unpaid",
 
                                     _ =>
