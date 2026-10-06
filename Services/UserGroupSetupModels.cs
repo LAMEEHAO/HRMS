@@ -38,6 +38,12 @@ public sealed class UserGroupDetail
     public int ActiveAssignedUserCount { get; init; }
     public int ModuleCount { get; init; }
     public int PermissionRowCount { get; init; }
+
+    /// <summary>
+    /// Current memberships not listed on this page: accounts without an employee
+    /// record or users of another company. Deleting the group removes their access.
+    /// </summary>
+    public int HiddenActiveMemberCount { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? UpdatedAt { get; init; }
     public string RowVersion { get; init; } = string.Empty;

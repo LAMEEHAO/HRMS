@@ -18,15 +18,11 @@ public sealed class CompanyModel(
     INavigationPermissionService navigation,
     ICompanyContextService companyContext,
     ICompanySchemaService companySchema,
-    ISystemParameterService systemParameters,
-    IWebHostEnvironment environment) : PageModel
+    ISystemParameterService systemParameters) : PageModel
 {
     private HashSet<long> _authorizedCompanyIds = [];
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private SystemParameterRuntimeValues _runtimeParameters = SystemParameterRuntimeValues.Defaults;
-    private const long MaximumLogoBytes = 2 * 1024 * 1024;
-    private static readonly HashSet<string> AllowedLogoExtensions =
-        new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".webp" };
 
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public IReadOnlyList<Company> Companies { get; private set; } = [];
@@ -58,9 +54,6 @@ public sealed class CompanyModel(
 
     [BindProperty]
     public CompanyInput Input { get; set; } = new();
-
-    [BindProperty]
-    public IFormFile? LogoFile { get; set; }
 
     [TempData]
     public string? SuccessMessage { get; set; }
@@ -111,7 +104,7 @@ public sealed class CompanyModel(
         await companySchema.EnsureReadyAsync(cancellationToken);
         await LoadRuntimeParametersAsync(cancellationToken);
         NormalizeInput();
-        ValidateLogo();
+        ValidateLogoUrl();
 
         if (!Input.IsActive && Input.Id is { } companyToDeactivateId
             && !await CanDeactivateAsync(companyToDeactivateId, cancellationToken))
@@ -147,13 +140,12 @@ public sealed class CompanyModel(
 
         if (isNew)
         {
-            var nextId = await db.Database
-                .SqlQueryRaw<long>("SELECT NEXT VALUE FOR dbo.seq_companies AS [Value]")
-                .SingleAsync(cancellationToken);
-
+            // Id is left unset: dbo.companies has DF_companies_id (NEXT VALUE FOR
+            // seq_companies) and EF maps it as store-generated. Composing NEXT VALUE
+            // FOR through SqlQueryRaw(...).SingleAsync() wrapped it in a derived
+            // table, which SQL Server rejects (Msg 11719) - that broke Add company.
             company = new Company
             {
-                Id = nextId,
                 CreatedAt = now,
                 CreatedBy = userId,
                 DefaultCurrencyCode = _runtimeParameters.DefaultCurrency,
@@ -165,7 +157,8 @@ public sealed class CompanyModel(
                 db.UserCompanyAccesses.Add(new UserCompanyAccess
                 {
                     UserId = userId.Value,
-                    CompanyId = company.Id,
+                    // Linked through the navigation so EF fills company_id after insert.
+                    Company = company,
                     ValidFrom = DateOnly.FromDateTime(
                         TimeZoneInfo.ConvertTime(now, CompanyTimeService.Resolve(company.Timezone)).DateTime)
                 });
@@ -186,11 +179,6 @@ public sealed class CompanyModel(
         ApplyInput(company);
         company.UpdatedAt = now;
         company.UpdatedBy = userId;
-
-        if (LogoFile is not null)
-        {
-            company.LogoUrl = await SaveLogoAsync(company.Id, cancellationToken);
-        }
 
         try
         {
@@ -410,6 +398,7 @@ public sealed class CompanyModel(
         Input.Phone = Input.Phone?.Trim() ?? string.Empty;
         Input.Email = Input.Email?.Trim().ToLowerInvariant() ?? string.Empty;
         Input.Website = string.IsNullOrWhiteSpace(Input.Website) ? null : Input.Website.Trim();
+        Input.LogoUrl = string.IsNullOrWhiteSpace(Input.LogoUrl) ? null : Input.LogoUrl.Trim();
     }
 
     private void ApplyInput(Company company)
@@ -424,6 +413,7 @@ public sealed class CompanyModel(
         company.Phone = Input.Phone;
         company.Email = Input.Email;
         company.Website = Input.Website;
+        company.LogoUrl = Input.LogoUrl;
         company.IsActive = Input.IsActive;
     }
 
@@ -443,31 +433,24 @@ public sealed class CompanyModel(
         }
     }
 
-    private void ValidateLogo()
+    /// <summary>
+    /// The logo is a link to an image hosted elsewhere. Only absolute http/https
+    /// URLs are accepted so the value can never become a javascript: or data: URI
+    /// in the img src. Logos saved by the old file upload (/uploads/company-logos/...)
+    /// stay valid so existing companies can still be edited.
+    /// </summary>
+    private void ValidateLogoUrl()
     {
-        if (LogoFile is null) return;
-        var extension = Path.GetExtension(LogoFile.FileName);
-        if (LogoFile.Length == 0 || LogoFile.Length > MaximumLogoBytes)
-        {
-            ModelState.AddModelError(nameof(LogoFile), "Choose a logo smaller than 2 MB.");
-        }
-        else if (!AllowedLogoExtensions.Contains(extension))
-        {
-            ModelState.AddModelError(nameof(LogoFile), "Logo must be a PNG, JPG, JPEG or WebP image.");
-        }
-    }
+        if (Input.LogoUrl is null) return;
+        if (Input.LogoUrl.StartsWith("/uploads/company-logos/", StringComparison.OrdinalIgnoreCase)
+            && !Input.LogoUrl.Contains("..", StringComparison.Ordinal)) return;
 
-    private async Task<string> SaveLogoAsync(long companyId, CancellationToken cancellationToken)
-    {
-        var extension = Path.GetExtension(LogoFile!.FileName).ToLowerInvariant();
-        var fileName = $"{companyId}-{Guid.NewGuid():N}{extension}";
-        var relativeDirectory = Path.Combine("uploads", "company-logos");
-        var physicalDirectory = Path.Combine(environment.WebRootPath, relativeDirectory);
-        Directory.CreateDirectory(physicalDirectory);
-
-        await using var stream = System.IO.File.Create(Path.Combine(physicalDirectory, fileName));
-        await LogoFile.CopyToAsync(stream, cancellationToken);
-        return $"/uploads/company-logos/{fileName}";
+        if (!Uri.TryCreate(Input.LogoUrl, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            ModelState.AddModelError("Input.LogoUrl",
+                "Enter a complete image link starting with https://, for example https://company.com/logo.png.");
+        }
     }
 
     private static bool IsDuplicateCompanyCode(DbUpdateException exception) =>
@@ -521,6 +504,10 @@ public sealed class CompanyModel(
         [Url(ErrorMessage = "Enter a complete website URL, for example https://company.com.")]
         public string? Website { get; set; }
 
+        // Format (absolute http/https link) is checked in ValidateLogoUrl.
+        [StringLength(500, ErrorMessage = "The logo link cannot exceed 500 characters.")]
+        public string? LogoUrl { get; set; }
+
         public bool IsActive { get; set; } = true;
         public string? RowVersion { get; set; }
 
@@ -537,6 +524,7 @@ public sealed class CompanyModel(
             Phone = company.Phone ?? string.Empty,
             Email = company.Email ?? string.Empty,
             Website = company.Website,
+            LogoUrl = company.LogoUrl,
             IsActive = company.IsActive,
             RowVersion = Convert.ToBase64String(company.RowVersion)
         };

@@ -546,12 +546,19 @@
                             <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
                             <button type="submit" class="dashboard-button ms-delete-button"
                                     @(selected.CanBeDeleted ? "" : "disabled")
-                                    data-ms-confirm="Delete &quot;@selected.GroupName&quot;? This is a soft delete.">
+                                    data-ms-confirm="Delete &quot;@selected.GroupName&quot;?@(selected.HiddenActiveMemberCount > 0 ? $" {selected.HiddenActiveMemberCount} account(s) outside this company or without an employee record will lose this group." : "") This is a soft delete.">
                                 Delete
                             </button>
                         </form>
                     }
                 </div>
+
+                @if (canDelete && !selectedLocked && selected.CanBeDeleted && selected.HiddenActiveMemberCount > 0)
+                {
+                    <p class="ms-delete-hint">
+                        @selected.HiddenActiveMemberCount account@(selected.HiddenActiveMemberCount == 1 ? " is" : "s are") also in this group but not listed here (no employee record, or another company). Deleting the group removes it from @(selected.HiddenActiveMemberCount == 1 ? "that account" : "those accounts").
+                    </p>
+                }
 
                 @if (canDelete && !selectedLocked && !selected.CanBeDeleted)
                 {

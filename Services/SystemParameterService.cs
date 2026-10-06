@@ -87,7 +87,7 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
     private static readonly SystemParameterDefinition[] Definitions =
     [
         new("SYSTEM_NAME", "System Name", "General", "Text", "HQ HRMS", "Name displayed for the HRMS platform."),
-        new("EMPLOYEE_ID_PREFIX", "Employee ID Prefix", "Employee", "Prefix", "EMP", "Prefix used when employee numbers are generated."),
+        new("EMPLOYEE_ID_PREFIX", "Employee ID Prefix", "Employee", "Prefix", "EMP", "Employee numbers use the company code as prefix. Set a company override here to use a different prefix for that company."),
         new("DEFAULT_COMPANY", "Default Company", "General", "Company", "", "Company selected by default in organisation-wide forms."),
         new("DEFAULT_COUNTRY", "Default Country", "General", "Country", "Malaysia", "Country preselected for new organisation and employee records."),
         new("DEFAULT_CURRENCY", "Default Currency", "Payroll", "Currency", "MYR", "ISO currency code used for monetary values."),

@@ -3748,21 +3748,9 @@ summary {
 .company-form-grid .span-two {
   grid-column: 1 / -1;
 }
-.company-logo-upload {
-  padding: 11px;
-  background: #fafbfe;
-  border: 1px dashed #d9deea;
-  border-radius: 10px;
-}
-.company-logo-upload input {
-  height: auto;
-  padding: 0;
-  background: transparent;
-  border: 0;
-}
-.company-logo-upload em {
+.company-field-hint {
   color: var(--dash-muted);
-  font-size: 8px;
+  font-size: 11px;
   font-style: normal;
 }
 .company-status-toggle {
@@ -11773,7 +11761,9 @@ body.holiday-modal-open {
   margin-bottom: 25px;
 }
 
-.company-logo {
+/* Scoped to the payslip: an unscoped .company-logo here overrode the white
+   logo tile on Company, Department, Position and other setup pages. */
+.payslip-company .company-logo {
   width: 48px;
   height: 48px;
   display: flex;
@@ -11790,7 +11780,7 @@ body.holiday-modal-open {
   font-weight: 700;
 }
 
-.company-name {
+.payslip-company .company-name {
   font-size: 17px;
   font-weight: 700;
   color: #0f172a;

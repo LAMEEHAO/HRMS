@@ -11,11 +11,10 @@ public sealed class NavigationOptions
     public static readonly string[] DefaultSystemAccountRoleCodes = ["SYSTEM_DEVELOPER", "SUPER_ADMIN"];
 
     /// <summary>
-    /// When false (the default) the sidebar is rendered from the hard-coded
-    /// <c>RoleDashboardCatalog</c>, exactly as it always has been. When true it is
-    /// rendered from <c>dbo.role_module_permissions</c> so Access Right Setup drives
-    /// the menu. Defaulting to false means deploying this code changes nothing until
-    /// someone deliberately switches it on.
+    /// When true the sidebar is rendered from <c>dbo.role_module_permissions</c> so
+    /// Access Right Setup drives the menu. There is no hardcoded per-group menu any
+    /// more, so when false the sidebar is empty (only the Dashboard link). Keep this
+    /// on in every environment.
     /// </summary>
     public bool DatabaseDriven { get; set; }
 
