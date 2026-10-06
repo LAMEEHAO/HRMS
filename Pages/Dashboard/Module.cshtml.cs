@@ -8,7 +8,6 @@ namespace HrmsLogin.Pages.Dashboard;
 
 [Authorize]
 public sealed class ModuleModel(
-    IRoleDashboardCatalog catalog,
     INavigationPermissionService navigation) : PageModel
     INavigationPermissionService navigation,
     IRoleDashboardResolver dashboardResolver
@@ -91,12 +90,10 @@ public sealed class ModuleModel(
                 section = "requisitions"
             });
 
-        if (navigation.IsDatabaseDriven)
-        {
-            Access = await navigation.GetModuleAccessAsync(User, moduleSlug, cancellationToken);
-            if (Access is null)
-                return Forbid();
-        }
+        // Access comes from the user's groups in role_module_permissions only; no
+        // role code is hardcoded here, so custom user groups work like built-in ones.
+        Access = await navigation.GetModuleAccessAsync(User, moduleSlug, cancellationToken);
+        if (Access is null) return Forbid();
 
         if (moduleSlug is "hiring-requests" or "my-interviews")
             return RedirectToPage("/Dashboard/RecruitmentWorkflow", new { roleDashboard, section = moduleSlug });
@@ -104,128 +101,67 @@ public sealed class ModuleModel(
         if (AssetService.Sections.ContainsKey(moduleSlug))
             return RedirectToPage("/Dashboard/Assets", new { roleDashboard, section = moduleSlug });
 
-        if (moduleSlug.Equals("company", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN", "HR_MANAGER"))
+        if (moduleSlug.Equals("company", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Dashboard/Company", new { roleDashboard });
         }
 
-        if (
-            moduleSlug.Equals("branch-site", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(
-                roleCode,
-                "SYSTEM_DEVELOPER",
-                "SUPER_ADMIN",
-                "HR_MANAGER",
-                "MANAGER_SUPERVISOR"
-            )
-        )
+        if (moduleSlug.Equals("branch-site", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard });
         }
 
-        if (
-            moduleSlug.Equals("department", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(
-                roleCode,
-                "SYSTEM_DEVELOPER",
-                "SUPER_ADMIN",
-                "HR_MANAGER",
-                "MANAGER_SUPERVISOR"
-            )
-        )
+        if (moduleSlug.Equals("department", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Dashboard/Department", new { roleDashboard });
         }
 
-        if (
-            moduleSlug.Equals("position", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(
-                roleCode,
-                "SYSTEM_DEVELOPER",
-                "SUPER_ADMIN",
-                "HR_MANAGER",
-                "MANAGER_SUPERVISOR"
-            )
-        )
+        if (moduleSlug.Equals("position", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Dashboard/Position", new { roleDashboard });
         }
 
-        if (
-            moduleSlug.Equals("job-grade", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(
-                roleCode,
-                "SYSTEM_DEVELOPER",
-                "SUPER_ADMIN",
-                "HR_MANAGER",
-                "MANAGER_SUPERVISOR"
-            )
-        )
+        if (moduleSlug.Equals("job-grade", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard });
         }
 
-        if (
-            moduleSlug.Equals("hr-reference-data", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN", "HR_MANAGER")
-        )
+        if (moduleSlug.Equals("hr-reference-data", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Dashboard/HrReferenceData", new { roleDashboard });
         }
 
-        if (
-            moduleSlug.Equals("module-setup", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN")
-        )
+        if (moduleSlug.Equals("module-setup", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Dashboard/ModuleSetup", new { roleDashboard });
         }
 
-        if (
-            moduleSlug.Equals("user-group-setup", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN")
-        )
+        if (moduleSlug.Equals("user-group-setup", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Dashboard/UserGroupSetup", new { roleDashboard });
         }
 
-        if (
-            moduleSlug.Equals("access-right-setup", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN")
-        )
+        if (moduleSlug.Equals("access-right-setup", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard });
         }
 
-        if (
-            moduleSlug.Equals("user-access-group-setup", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN")
-        )
+        if (moduleSlug.Equals("user-access-group-setup", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Dashboard/UserAccessGroupSetup", new { roleDashboard });
         }
 
-        if (
-            moduleSlug.Equals("system-parameter-setup", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN", "HR_MANAGER")
-        )
+        if (moduleSlug.Equals("system-parameter-setup", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard });
         }
 
-        if (
-            moduleSlug.Equals("company-access-setup", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN")
-        )
+        if (moduleSlug.Equals("company-access-setup", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Dashboard/CompanyAccessSetup", new { roleDashboard });
         }
 
-        if (
-            moduleSlug.Equals("employee-list", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN", "HR_MANAGER")
-        )
+        if (moduleSlug.Equals("employee-list", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage(
                 "/Dashboard/EmployeeList",
@@ -233,10 +169,7 @@ public sealed class ModuleModel(
             );
         }
 
-        if (
-            moduleSlug.Equals("team-employee-list", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(roleCode, "MANAGER_SUPERVISOR")
-        )
+        if (moduleSlug.Equals("team-employee-list", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "team" });
         }
@@ -367,13 +300,9 @@ public sealed class ModuleModel(
             );
         }
 
-        Module = FindModule(roleCode, moduleSlug)!;
+        Module = FindModule(moduleSlug)!;
         return Module is null ? Forbid() : Page();
     }
-
-    private bool IsAllowed(string roleCode, params string[] roleCodes) =>
-        navigation.IsDatabaseDriven
-        || roleCodes.Contains(roleCode, StringComparer.OrdinalIgnoreCase);
 
     private static string? ResolveMyProfileSection(string moduleSlug) =>
         moduleSlug.ToLowerInvariant() switch
@@ -390,7 +319,7 @@ public sealed class ModuleModel(
             _ => null,
         };
 
-    private DashboardModuleMatch? FindModule(string roleCode, string moduleSlug)
+    private DashboardModuleMatch? FindModule(string moduleSlug)
     {
         var topLevelItem = Definition.TopLevelItems.FirstOrDefault(x =>
             x.Slug.Equals(moduleSlug, StringComparison.OrdinalIgnoreCase)
@@ -412,6 +341,6 @@ public sealed class ModuleModel(
                 return new DashboardModuleMatch(group, item);
         }
 
-        return catalog.FindModule(roleCode, moduleSlug);
+        return null;
     }
 }

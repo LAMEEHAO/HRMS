@@ -240,13 +240,56 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
         return (string)output.Value;
     }
 
+    /// <summary>
+    /// Prefix for new employee numbers in the active company. The company code is
+    /// the prefix (HQ1, HQ2 ... / OI1, OI2 ...), which continues the counters the
+    /// existing employees were numbered with. A company-level override of the
+    /// EMPLOYEE_ID_PREFIX system parameter replaces it; the inherited global value
+    /// ("EMP") is never used, because it would give every company the same prefix.
+    /// </summary>
+    public async Task<string> EmployeeNumberPrefixAsync(CancellationToken ct)
+    {
+        // One direct read: this runs inside the serializable Add Employee transaction.
+        var overrideJson = await db.SystemSettings.AsNoTracking()
+            .Where(s => s.CompanyId == CompanyId && s.SettingKey == "parameter.employee_id_prefix"
+                && s.IsOverride && s.IsActive && s.DeletedAt == null)
+            .Select(s => s.ValueJson)
+            .FirstOrDefaultAsync(ct);
+        var prefix = ReadSettingValue(overrideJson)
+            ?? await db.Companies.AsNoTracking().Where(c => c.Id == CompanyId).Select(c => c.CompanyCode).SingleAsync(ct);
+        prefix = prefix.Trim().ToUpperInvariant();
+        // business_number_counters.prefix is varchar(30); employee_no is 50 wide.
+        if (prefix.Length is 0 or > 30)
+            throw new EmployeeRuleException("The company code is too long to use as an employee number prefix. Set a shorter Employee ID Prefix for this company in System Parameter Setup.");
+        return prefix;
+    }
+
+    // system_settings.value_json is {"value": "...", ...}; null when absent or blank.
+    private static string? ReadSettingValue(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            return document.RootElement.TryGetProperty("value", out var value)
+                && value.ValueKind == System.Text.Json.JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(value.GetString())
+                    ? value.GetString()
+                    : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
     public async Task<string> EmployeeNumberAsync(CancellationToken ct)
     {
-        var runtime = await parameters.GetRuntimeValuesAsync(ct);
+        var prefix = await EmployeeNumberPrefixAsync(ct);
         // The business number is globally unique even if two companies configure the same prefix.
         for (var attempt = 0; attempt < 10000; attempt++)
         {
-            var number = await NumberAsync("EMPLOYEE_NO", runtime.EmployeeIdPrefix, ct);
+            var number = await NumberAsync("EMPLOYEE_NO", prefix, ct);
             if (!await db.Employees.AnyAsync(e => e.EmployeeNo == number, ct)) return number;
         }
         throw new EmployeeRuleException("Employee numbering needs reconciliation. Please contact an administrator.");

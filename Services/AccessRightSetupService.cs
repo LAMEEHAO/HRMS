@@ -54,14 +54,8 @@ public sealed class AccessRightSetupService(
         CancellationToken cancellationToken = default)
     {
         var companyId = companyContext.CompanyId;
-        var moduleCatalog = await db.Modules.AsNoTracking()
-            .Where(module => module.DeletedAt == null)
-            .Select(module => new { module.Id, module.ModuleCode })
-            .ToListAsync(cancellationToken);
-        var configurableModuleIds = moduleCatalog
-            .Where(module => ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode))
-            .Select(module => module.Id)
-            .ToArray();
+        var (systemModuleIds, companyModuleIds) =
+            await ModuleCatalogPolicy.LoadConfigurableModuleIdsAsync(db, cancellationToken);
         var companyUserIds = db.Users
             .Where(user => user.DeletedAt == null
                 && user.EmployeeId.HasValue
@@ -83,9 +77,9 @@ public sealed class AccessRightSetupService(
                 IsActive = r.IsActive,
                 AssignedUserCount = db.UserRoles.Count(ur => ur.RoleId == r.Id
                     && companyUserIds.Contains(ur.UserId)),
-                ModuleCount = db.RoleModulePermissions.Count(p => configurableModuleIds.Contains(p.ModuleId)
-                    && (p.CompanyId == null || p.CompanyId == companyId)
-                    && p.RoleId == r.Id && p.CanView),
+                ModuleCount = db.RoleModulePermissions.Count(p => p.RoleId == r.Id && p.CanView
+                    && ((p.CompanyId == null && systemModuleIds.Contains(p.ModuleId))
+                        || (companyId != null && p.CompanyId == companyId && companyModuleIds.Contains(p.ModuleId)))),
                 CreatedAt = r.CreatedAt,
                 UpdatedAt = r.UpdatedAt,
                 RowVersion = Convert.ToBase64String(r.RowVersion)

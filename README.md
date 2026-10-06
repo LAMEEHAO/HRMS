@@ -259,7 +259,7 @@ The System Developer dashboard includes a protected theme picker in the header w
 >>>>>>> origin/hqhrms-upload
 - System Developer has technical support/read-only access.
 - Company codes are unique, and new primary keys are database-generated `bigint` values.
-- Logo uploads accept PNG, JPG/JPEG, or WebP files up to 2 MB and are stored under `wwwroot/uploads/company-logos`.
+- The company logo is a link (absolute `http`/`https` URL, up to 500 characters) to an image hosted elsewhere; files are no longer uploaded.
 - Search, status filtering, company-type filtering, details, audit dates, validation, and optimistic concurrency are included.
 
 The page runs the same idempotent schema extension contained in `Database/CompanyMasterSupport.sql`. It only adds missing nullable master-data columns to the existing `dbo.companies` table; it does not create another company table.
