@@ -95,6 +95,8 @@ public sealed partial class UserGroupSetupService(
                     && (companyId == null || employee.CompanyId == companyId)
                     && employee.DeletedAt == null))
             .Select(user => user.Id);
+        var (systemModuleIds, companyModuleIds) =
+            await ModuleCatalogPolicy.LoadConfigurableModuleIdsAsync(db, cancellationToken);
         var query = db.Roles.AsNoTracking().Where(r => r.DeletedAt == null);
 
         var term = search?.Trim();
@@ -123,8 +125,9 @@ public sealed partial class UserGroupSetupService(
                 IsSystem = r.IsSystemRole,
                 IsActive = r.IsActive,
                 AssignedUserCount = db.UserRoles.Count(ur => ur.RoleId == r.Id && companyUserIds.Contains(ur.UserId)),
-                ModuleCount = db.RoleModulePermissions.Count(p => p.CompanyId == companyId
-                    && p.RoleId == r.Id && p.CanView),
+                ModuleCount = db.RoleModulePermissions.Count(p => p.RoleId == r.Id && p.CanView
+                    && ((p.CompanyId == null && systemModuleIds.Contains(p.ModuleId))
+                        || (companyId != null && p.CompanyId == companyId && companyModuleIds.Contains(p.ModuleId)))),
                 CreatedAt = r.CreatedAt,
                 UpdatedAt = r.UpdatedAt,
                 RowVersion = Convert.ToBase64String(r.RowVersion)
@@ -156,8 +159,21 @@ public sealed partial class UserGroupSetupService(
                 && companyUserIds.Contains(ur.UserId)
                 && (ur.ValidUntil == null || ur.ValidUntil >= today),
             cancellationToken);
+        // Current memberships the page cannot list (no employee record, another
+        // company). They do not block delete but the admin is warned about them.
+        var hiddenActive = await db.UserRoles.CountAsync(
+            ur => ur.RoleId == id
+                && !companyUserIds.Contains(ur.UserId)
+                && (ur.ValidUntil == null || ur.ValidUntil >= today)
+                && db.Users.Any(user => user.Id == ur.UserId && user.DeletedAt == null),
+            cancellationToken);
+        var (systemModuleIds, companyModuleIds) =
+            await ModuleCatalogPolicy.LoadConfigurableModuleIdsAsync(db, cancellationToken);
         var moduleCount = await db.RoleModulePermissions
-            .CountAsync(p => p.CompanyId == companyId && p.RoleId == id && p.CanView, cancellationToken);
+            .CountAsync(p => p.RoleId == id && p.CanView
+                && ((p.CompanyId == null && systemModuleIds.Contains(p.ModuleId))
+                    || (companyId != null && p.CompanyId == companyId && companyModuleIds.Contains(p.ModuleId))),
+                cancellationToken);
         var permissionRows = await db.RoleModulePermissions
             .CountAsync(p => p.CompanyId == companyId && p.RoleId == id, cancellationToken);
 
@@ -178,6 +194,7 @@ public sealed partial class UserGroupSetupService(
             IsActive = role.IsActive,
             AssignedUserCount = assigned,
             ActiveAssignedUserCount = activeAssigned,
+            HiddenActiveMemberCount = hiddenActive,
             ModuleCount = moduleCount,
             PermissionRowCount = permissionRows,
             CreatedAt = role.CreatedAt,
@@ -347,10 +364,19 @@ public sealed partial class UserGroupSetupService(
             return UserGroupOperationResult.Fail(
                 "Built-in user groups cannot be deleted. Deactivate it instead.");
 
-        var assigned = await db.UserRoles.CountAsync(ur => ur.RoleId == id, cancellationToken);
+        // Use exactly the member set the page shows (CompanyUserIds), so a group the
+        // admin sees with 0 members can actually be deleted. Memberships the page
+        // cannot show - technical accounts without an employee record, users of
+        // another company, deleted users - stop working once the group is deleted
+        // (membership lookups ignore deleted groups) and are recorded in the audit.
+        var companyUserIds = CompanyUserIds(companyContext.CompanyId);
+        var assigned = await db.UserRoles.CountAsync(
+            ur => ur.RoleId == id && companyUserIds.Contains(ur.UserId), cancellationToken);
         if (assigned > 0)
             return UserGroupOperationResult.Fail(
                 $"{assigned} user{(assigned == 1 ? " is" : "s are")} still assigned to this group. Remove them first, or deactivate the group instead.");
+        var hiddenMemberships = await db.UserRoles.CountAsync(
+            ur => ur.RoleId == id && !companyUserIds.Contains(ur.UserId), cancellationToken);
 
         if (!SetOriginalRowVersion(role, rowVersion, out var rowVersionError))
             return rowVersionError!;
@@ -368,7 +394,7 @@ public sealed partial class UserGroupSetupService(
 
             audit.Record(EntityType, AuditAction.Delete, role.Id,
                 $"Deleted user group '{role.RoleName}' ({role.RoleCode}).",
-                new { before = Snapshot(role), orphanedPermissionRows = permissionRows });
+                new { before = Snapshot(role), orphanedPermissionRows = permissionRows, hiddenMemberships });
 
             try
             {
@@ -822,6 +848,19 @@ public sealed partial class UserGroupSetupService(
 
         return errors;
     }
+
+    /// <summary>
+    /// Users counted as group members on this page: live accounts linked to a live
+    /// employee of the active company (any company when no company is active).
+    /// </summary>
+    private IQueryable<long> CompanyUserIds(long? companyId) =>
+        db.Users
+            .Where(user => user.DeletedAt == null
+                && user.EmployeeId.HasValue
+                && db.Employees.Any(employee => employee.Id == user.EmployeeId.Value
+                    && (companyId == null || employee.CompanyId == companyId)
+                    && employee.DeletedAt == null))
+            .Select(user => user.Id);
 
     private bool SetOriginalRowVersion(Role role, string? rowVersion, out UserGroupOperationResult? error)
     {

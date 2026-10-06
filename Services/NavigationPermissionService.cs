@@ -56,10 +56,10 @@ public interface INavigationPermissionService
     bool IsDatabaseDriven { get; }
 
     /// <summary>
-    /// The dashboard definition for the signed-in user. Role metadata (name, slug,
-    /// scope label and welcome copy) comes from the built-in catalog for standard
-    /// roles and a safe generic definition for custom user groups. Navigation groups
-    /// are replaced from the database when the database-driven flag is on.
+    /// The dashboard definition for the signed-in user. Every user group, built-in
+    /// or custom, gets the same generic shell (slug derived from the role code, name
+    /// from the role_name claim). Navigation groups come from the database when the
+    /// database-driven flag is on and are empty otherwise.
     /// </summary>
     Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default);
 
@@ -155,15 +155,18 @@ public sealed class NavigationPermissionService(
         CancellationToken cancellationToken = default)
     {
         var roleCode = user.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+        // Every group - built-in or custom - gets the same generic shell. Its menu
+        // comes only from the database below; nothing is hardcoded per group.
         var fallback = catalog.FindByRoleCode(roleCode);
+        if (fallback is null) return null;
+
         var claimedRoleName = user.FindFirstValue("role_name");
-        if (fallback is not null && !string.IsNullOrWhiteSpace(claimedRoleName)
-            && !catalog.All.Any(definition => definition.RoleCode.Equals(roleCode, StringComparison.OrdinalIgnoreCase)))
+        if (!string.IsNullOrWhiteSpace(claimedRoleName))
         {
             fallback = fallback with { RoleName = claimedRoleName.Trim() };
         }
 
-        if (!_options.DatabaseDriven || fallback is null) return fallback;
+        if (!_options.DatabaseDriven) return fallback;
 
         var snapshot = await GetSnapshotAsync(user, roleCode, cancellationToken);
 
@@ -176,13 +179,12 @@ public sealed class NavigationPermissionService(
             return fallback with { Groups = [] };
         }
 
-        // Fail open ONLY when there is no permission data to read - a failed query,
-        // or a group that has never had a single row written for it. That means the
-        // migration has not run, not that the user is meant to see nothing.
+        // No permission data to read (failed query or unmigrated table). There is no
+        // built-in menu to fall back to, so the sidebar stays empty (fail closed).
         if (snapshot is null || !snapshot.HasAnyGrant)
         {
             logger.LogWarning(
-                "No navigation permissions found for role {RoleCode}; falling back to the built-in menu. "
+                "No navigation permissions found for role {RoleCode}; rendering an empty sidebar. "
                 + "Run Database/006_NavigationPermissions.sql if this is unexpected.",
                 roleCode);
             return fallback;

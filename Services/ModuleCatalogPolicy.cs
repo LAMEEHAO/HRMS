@@ -1,3 +1,6 @@
+using HrmsLogin.Data;
+using Microsoft.EntityFrameworkCore;
+
 namespace HrmsLogin.Services;
 
 /// <summary>
@@ -26,4 +29,30 @@ public static class ModuleCatalogPolicy
     public static bool IsVisibleInSetup(string? moduleCode) =>
         moduleCode is not null
         && !InternalSelfServiceCodes.Contains(moduleCode);
+
+    /// <summary>
+    /// Ids of the modules a group's "module count" may include: not deleted, visible
+    /// in Access Right Setup, split by workspace scope. A permission row only counts
+    /// when its company_id matches its module's scope (NULL for SYSTEM, the active
+    /// company for COMPANY) - exactly the rows Access Right Setup shows and can clear.
+    /// Anything else (hidden My Profile tabs, deleted modules, legacy rows saved
+    /// with the wrong scope) is not editable there and must not be counted.
+    /// </summary>
+    public static async Task<ConfigurableModuleIds> LoadConfigurableModuleIdsAsync(
+        HrmsDbContext db, CancellationToken cancellationToken = default)
+    {
+        var modules = await db.Modules.AsNoTracking()
+            .Where(module => module.DeletedAt == null)
+            .Select(module => new { module.Id, module.ModuleCode, module.WorkspaceScope })
+            .ToListAsync(cancellationToken);
+        var configurable = modules.Where(module => IsVisibleInSetup(module.ModuleCode)).ToList();
+
+        return new ConfigurableModuleIds(
+            configurable.Where(module => module.WorkspaceScope == ModuleSetupConstants.ScopeSystem)
+                .Select(module => module.Id).ToArray(),
+            configurable.Where(module => module.WorkspaceScope == ModuleSetupConstants.ScopeCompany)
+                .Select(module => module.Id).ToArray());
+    }
 }
+
+public sealed record ConfigurableModuleIds(long[] SystemModuleIds, long[] CompanyModuleIds);
