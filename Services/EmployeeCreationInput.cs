@@ -108,6 +108,7 @@ public sealed class NewEmployeeDependant
 
 public sealed class NewEmployeeEducation
 {
+    public long? SourceApplicantEducationId { get; set; }
     [StringLength(300)] public string? Institution { get; set; }
     public long? EducationLevelId { get; set; }
     [StringLength(300)] public string? FieldOfStudy { get; set; }
@@ -118,6 +119,7 @@ public sealed class NewEmployeeEducation
 
 public sealed class NewEmployeePreviousEmployment
 {
+    public long? SourceApplicantEmploymentHistoryId { get; set; }
     [StringLength(300)] public string? CompanyName { get; set; }
     [StringLength(200)] public string? Position { get; set; }
     public DateOnly? StartDate { get; set; }
@@ -142,6 +144,12 @@ public sealed class NewEmployeeLoginAccount
 
 /// <summary>Identity already encrypted elsewhere (e.g. an applicant record), copied unchanged.</summary>
 public sealed record PreparedIdentity(byte[] Ciphertext, byte[] BlindIndex);
+public sealed record PreparedStatutory(
+    byte[]? EpfNumber,
+    byte[]? SocsoNumber,
+    byte[]? EisNumber,
+    byte[]? IncomeTaxNumber,
+    long? TaxResidencyId);
 
 /// <summary>
 /// Server-side options that must never come from the form. Accepted-offer conversion
@@ -151,7 +159,8 @@ public sealed record PreparedIdentity(byte[] Ciphertext, byte[] BlindIndex);
 public sealed record EmployeeCreationOptions(
     string AssignmentRemarks = "Initial employment assignment",
     string Source = "ADD_EMPLOYEE_PAGE",
-    PreparedIdentity? Identity = null);
+    PreparedIdentity? Identity = null,
+    PreparedStatutory? Statutory = null);
 
 /// <summary>
 /// <see cref="LoginEmail"/>/<see cref="UserGroupName"/>/<see cref="UserId"/> are set only when a

@@ -133,11 +133,10 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Assignment & History", "employment-management", "Full"),
                     Item("Exit Management & History", "employee-exit", "Full")),
                 Group("Recruitment", "briefcase",
-                    Item("Job Vacancies", "job-vacancies", "Full"),
-                    Item("Candidates / Applicants", "candidates-applicants", "Full"),
-                    Item("Interviews", "interviews", "Full"),
-                    Item("Job Offers", "job-offers", "Full"),
-                    Item("Recruitment Records", "recruitment-records", "Full")),
+                    Item("Recruitment Management", "recruitment-management", "Full"),
+                    Item("Recruitment Tools", "recruitment-tools", "Full"),
+                    Item("Hiring Requests", "hiring-requests", "Department"),
+                    Item("My Interviews", "my-interviews", "Assigned")),
                 Group("KPI & Appraisal", "target",
                     Item("Corporate KPI", "corporate-kpi", "Full"),
                     Item("Site Operational KPI", "site-operational-kpi", "Full"),
@@ -191,11 +190,10 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Assignment & History", "employment-management", "Full"),
                     Item("Exit Management & History", "employee-exit", "Full")),
                 Group("Recruitment", "briefcase",
-                    Item("Job Vacancies", "job-vacancies", "Full"),
-                    Item("Candidates / Applicants", "candidates-applicants", "Full"),
-                    Item("Interviews", "interviews", "Full"),
-                    Item("Job Offers", "job-offers", "Full"),
-                    Item("Recruitment Records", "recruitment-records", "Full")),
+                    Item("Recruitment Management", "recruitment-management", "Full"),
+                    Item("Recruitment Tools", "recruitment-tools", "Full"),
+                    Item("Hiring Requests", "hiring-requests", "Department"),
+                    Item("My Interviews", "my-interviews", "Assigned")),
                 Group("KPI & Appraisal", "target",
                     Item("Corporate KPI", "corporate-kpi", "Full"),
                     Item("Site Operational KPI", "site-operational-kpi", "Full"),
@@ -245,9 +243,8 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Contact Information", "team-contact-information", "Limited"),
                     Item("Assignment History", "team-assignment-history", "Team / View")),
                 Group("Recruitment", "briefcase",
-                    Item("Department Vacancies", "department-vacancies", "View / Request"),
-                    Item("Candidates", "assigned-candidates", "Assigned only"),
-                    Item("Interviews", "assigned-interviews", "Assigned interviewer")),
+                    Item("Hiring Requests", "hiring-requests", "Department"),
+                    Item("My Interviews", "my-interviews", "Assigned")),
                 Group("KPI & Appraisal", "target",
                     Item("My Appraisal", "my-appraisal", "Own"),
                     Item("Team Scorecards", "team-scorecards", "Team / View"),
@@ -283,7 +280,8 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                 Group("Employee Management", "people",
                     Item("My Profile", "my-profile", "Own")),
                 Group("Recruitment", "briefcase",
-                    Item("Internal Job Vacancies", "internal-job-vacancies", "Optional")),
+                    Item("Internal Job Vacancies", "internal-job-vacancies", "Optional"),
+                    Item("My Interviews", "my-interviews", "Assigned")),
                 Group("KPI & Appraisal", "target",
                     Item("My Scorecard", "my-scorecard", "Own / View"),
                     Item("My Appraisal", "my-appraisal", "Own"),
@@ -382,4 +380,47 @@ public static class RetiredModuleSlugs
     public static bool IsEmploymentManagement(string? slug) =>
         slug is not null && EmploymentManagement.Contains(slug);
     public static bool IsEmployeeExit(string? slug) => slug is not null && EmployeeExit.Contains(slug);
+}
+
+/// <summary>
+/// Recruitment is one product page with five in-page workflow tabs. The legacy
+/// slugs remain accepted for bookmarks, but authorization and sidebar state use
+/// the single surviving module record.
+/// </summary>
+public static class RecruitmentModuleSlugs
+{
+    public const string Canonical = "recruitment-management";
+    public const string Tools = "recruitment-tools";
+    public const string DefaultSection = "job-vacancies";
+
+    private static readonly IReadOnlySet<string> ToolSections = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "requisitions", "job-postings", "invitations", "email-delivery"
+    };
+
+    private static readonly IReadOnlySet<string> Sections = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "job-vacancies", "candidates-applicants", "interviews", "job-offers", "recruitment-records"
+    };
+
+    public static bool IsSection(string? slug) => slug is not null && Sections.Contains(slug);
+    public static bool IsToolSection(string? section) => section is not null && ToolSections.Contains(section);
+
+    public static bool TryResolveSection(string? slug, out string section)
+    {
+        if (slug is not null && Sections.Contains(slug))
+        {
+            section = slug.ToLowerInvariant();
+            return true;
+        }
+
+        if (string.Equals(slug, Canonical, StringComparison.OrdinalIgnoreCase))
+        {
+            section = DefaultSection;
+            return true;
+        }
+
+        section = string.Empty;
+        return false;
+    }
 }

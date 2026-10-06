@@ -740,8 +740,6 @@ public sealed partial class ModuleSetupService(
                 errors[nameof(input.RouteSlug)] = "A page must have a route slug.";
             else if (!SlugRegex().IsMatch(input.RouteSlug))
                 errors[nameof(input.RouteSlug)] = "Slug must be kebab-case, for example employee-list.";
-            else if (input.RouteSlug.StartsWith(ModuleSetupConstants.GroupOverviewRoutePrefix, StringComparison.OrdinalIgnoreCase))
-                errors[nameof(input.RouteSlug)] = $"Slugs beginning with '{ModuleSetupConstants.GroupOverviewRoutePrefix}' are reserved for automatic group overview pages.";
             else if (await db.Modules.AnyAsync(m => m.RouteSlug == input.RouteSlug && m.DeletedAt == null, cancellationToken))
                 errors[nameof(input.RouteSlug)] = "This slug is already in use.";
         }

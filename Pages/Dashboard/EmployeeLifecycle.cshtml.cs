@@ -26,7 +26,13 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
     [BindProperty(SupportsGet = true)] public string Action { get; set; } = "assignment";
     [BindProperty(SupportsGet = true)] public string? SourceModule { get; set; }
     [BindProperty] public LifecycleInput Input { get; set; } = new();
-    public string Title => Action switch { "exit" => "Employee exit", "reactivate" => "Reactivate employee", "history" => "Assignment history", _ => "Employment management" };
+    public string Title => Action switch
+    {
+        "exit" => "Exit management & history",
+        "reactivate" => "Reactivate employee",
+        "history" => "Assignment history",
+        _ => "Assignment & history"
+    };
     public string PrimaryActionLabel => Action switch
     {
         "reactivate" => "Reactivate employee",
@@ -98,9 +104,10 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
         if (Definition.Slug != roleDashboard) return RedirectToPage(new { roleDashboard = Definition.Slug, Action, SourceModule, id });
         await LoadAsync(id, ct);
         if (id.HasValue && Employee == null) return NotFound();
+        var today = await lifecycle.TodayAsync(ct);
         if (Employee != null) Input = new LifecycleInput { EmployeeId = Employee.Id, RowVersion = Convert.ToBase64String(Employee.RowVersion),
             BranchId = Employee.BranchId, PositionId = Employee.PositionId, SuperiorId = Employee.SuperiorId,
-            NoticeDate = Employee.ResignationDate ?? EmployeeLifecycleService.Today, LastWorkingDate = Employee.LastWorkingDate };
+            EffectiveDate = today, NoticeDate = Employee.ResignationDate ?? today, LastWorkingDate = Employee.LastWorkingDate };
         return Page();
     }
 

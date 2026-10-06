@@ -16,6 +16,7 @@ public sealed class CompanyContextGuardMiddleware(RequestDelegate next)
         ICompanyContextService companyContext)
     {
         if (context.User.Identity?.IsAuthenticated != true
+            || context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.RazorPages.PageActionDescriptor>()?.ViewEnginePath == "/Recruitment/Candidate"
             || context.Request.Path.StartsWithSegments("/Login")
             || context.Request.Path.StartsWithSegments("/ForgotPassword")
             || context.Request.Path.StartsWithSegments("/ResetPassword"))
@@ -38,34 +39,30 @@ public sealed class CompanyContextGuardMiddleware(RequestDelegate next)
         }
 
         var activeCompanyId = context.User.GetCompanyId();
-        if (activeCompanyId.HasValue && choices.Any(choice => choice.Id == activeCompanyId.Value))
+        var activeCompany = activeCompanyId.HasValue
+            ? choices.FirstOrDefault(choice => choice.Id == activeCompanyId.Value)
+            : null;
+        if (activeCompany is not null)
         {
+            var shouldAllowSwitching = choices.Count > 1;
+            var claimsAreCurrent = string.Equals(
+                    context.User.FindFirstValue(CompanyClaims.CanSwitch),
+                    shouldAllowSwitching ? "true" : "false",
+                    StringComparison.OrdinalIgnoreCase)
+                && context.User.FindFirstValue(CompanyClaims.CompanyCode) == activeCompany.Code
+                && context.User.FindFirstValue(CompanyClaims.CompanyName) == activeCompany.Name;
+            if (!claimsAreCurrent)
+                await ReplaceCompanyClaimsAsync(context, activeCompany, shouldAllowSwitching);
             await next(context);
             return;
         }
 
-        if (choices.Count == 1)
-        {
-            await ReplaceCompanyClaimsAsync(context, choices[0], canSwitch: false);
-            await next(context);
-            return;
-        }
-
-        // The chooser itself must remain reachable when no valid company is in
-        // the cookie. Every other protected request is returned to the chooser.
-        // The forced password change and sign-out need no company; sending them to the
-        // chooser would loop, because MustChangePasswordMiddleware (which runs first)
-        // sends the chooser back to the change page.
-        if (context.Request.Path.StartsWithSegments("/ChooseCompany")
-            || context.Request.Path.StartsWithSegments(MustChangePasswordMiddleware.ChangePasswordPath)
-            || context.Request.Path.StartsWithSegments("/Logout"))
-        {
-            await next(context);
-            return;
-        }
-
-        var returnUrl = context.Request.PathBase + context.Request.Path + context.Request.QueryString;
-        context.Response.Redirect($"/ChooseCompany?returnUrl={Uri.EscapeDataString(returnUrl)}");
+        // Missing and revoked company claims are repaired to the same effective
+        // default used at login. The chooser remains an explicit switcher in the
+        // header, never a mandatory stop in the login flow.
+        var startingCompany = CompanyContextService.SelectDefault(choices)!;
+        await ReplaceCompanyClaimsAsync(context, startingCompany, choices.Count > 1);
+        await next(context);
     }
 
     private static async Task ReplaceCompanyClaimsAsync(

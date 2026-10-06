@@ -1,0 +1,244 @@
+using System.ComponentModel.DataAnnotations;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Pages.Dashboard;
+
+[Authorize]
+public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigationPermissionService navigation,ICompanyTimeService time):PageModel
+{
+    public RoleDashboardDefinition Definition {get;private set;}=null!;
+    public ModuleAccess Access {get;private set;}=null!;
+    [BindProperty(SupportsGet=true)] public string Section {get;set;}="assets";
+    [BindProperty(SupportsGet=true)] public string? Mode {get;set;}
+    [BindProperty(SupportsGet=true)] public string? Search {get;set;}
+    [BindProperty(SupportsGet=true)] public string? Status {get;set;}
+    [BindProperty(SupportsGet=true)] public long? Category {get;set;}
+    [BindProperty(SupportsGet=true)] public long? Employee {get;set;}
+    [BindProperty(SupportsGet=true)] public string? Sort {get;set;}="code";
+    [BindProperty(SupportsGet=true)] public int PageNumber {get;set;}=1;
+    [BindProperty(SupportsGet=true)] public int HistoryPage {get;set;}=1;
+    [BindProperty(SupportsGet=true)] public int MaintenancePage {get;set;}=1;
+    [BindProperty(SupportsGet=true)] public int ActivityPage {get;set;}=1;
+    public int HistoryPages {get;private set;}=1;
+    public int MaintenancePages {get;private set;}=1;
+    public int ActivityPages {get;private set;}=1;
+    [BindProperty] public AssetInput Input {get;set;}=new();
+    [TempData] public string? Message {get;set;}
+    public string Title=>AssetService.Sections.GetValueOrDefault(Section,"Assets");
+    public string Description=>Section switch
+    {
+        "asset-dashboard"=>"A clear view of company assets and their current condition.",
+        "assets"=>"Register, locate and manage every company-owned item.",
+        "asset-assignments"=>"Issue assets to employees and keep every return traceable.",
+        "asset-maintenance"=>"Track repairs and servicing from report through completion.",
+        "asset-setup"=>"Maintain the categories used to organise company assets.",
+        "my-assets"=>"View the company items currently assigned to you.",
+        "team-assets"=>"View the company items currently held by your reporting team.",
+        _=>"Track company items, their custodians and their history."
+    };
+    public Dictionary<string,ModuleAccess> Rights {get;}=[];
+    public List<AssetCategory> Categories {get;private set;}=[];
+    public List<Choice> Employees {get;private set;}=[];
+    public List<Choice> Branches {get;private set;}=[];
+    public List<AssetRow> Rows {get;private set;}=[];
+    public List<HistoryRow> History {get;private set;}=[];
+    public List<AssetMaintenance> Maintenance {get;private set;}=[];
+    public List<TimelineRow> Timeline {get;private set;}=[];
+    public Dictionary<string,int> Counts {get;private set;}=[];
+    public List<ChoiceCount> CategoryCounts {get;private set;}=[];
+    public CompanyAsset? Detail {get;private set;}
+    public int Count {get;private set;}
+    public int Pages=>Math.Max(1,(Count+19)/20);
+    public bool Scoped {get;private set;}
+    public string Currency {get;private set;}="";
+    public sealed record Choice(long Id,string Label);
+    public sealed record ChoiceCount(string Label,int Count);
+    public sealed record TimelineRow(DateTimeOffset At,string Text);
+    public sealed class AssetRow
+    {
+        public long Id {get;set;} public string Code {get;set;}="";public string Name {get;set;}="";
+        public string Category {get;set;}="";public string Status {get;set;}="";public string? Employee {get;set;}
+        public string? Branch {get;set;}public DateOnly? AssignedDate {get;set;}public DateOnly? ExpectedReturnDate {get;set;}
+    }
+    public sealed record HistoryRow(AssetAssignment Record,string Employee,string AssignedBy,string? ReceivedBy,string AssetCode);
+    private List<long>? _scope;
+
+    private async Task<bool> InitializeAsync(CancellationToken ct)
+    {
+        if(User.GetCompanyId()==null)return false;
+        try{Access=await service.AccessAsync(Section,ct);}catch(UnauthorizedAccessException){return false;}
+        Definition=(await navigation.GetDefinitionAsync(User,ct))!;if(Definition==null)return false;
+        _scope=await service.EmployeeScopeAsync(Access,ct);Scoped=_scope!=null;
+        foreach(var key in AssetService.Sections.Keys)
+        {var right=await navigation.GetModuleAccessAsync(User,key,ct);if(right!=null)Rights[key]=right;}
+        return true;
+    }
+    public bool Can(string section,string action)=>Rights.TryGetValue(section,out var right) && !Scoped && action switch
+    {"create"=>right.CanCreate,"edit"=>right.CanEdit,"delete"=>right.CanDelete,_=>true};
+
+    public async Task<IActionResult> OnGetAsync(string roleDashboard,long? id,CancellationToken ct)
+    {
+        if(!await InitializeAsync(ct))return Forbid();
+        if(roleDashboard!=Definition.Slug)return RedirectToPage(new{roleDashboard=Definition.Slug,Section,Mode,id});
+        if(Mode is not (null or "view" or "create" or "edit" or "category" or "assign" or "return" or "maintain" or "start" or "complete" or "cancel" or "status" or "archive" or "delete-category"))return BadRequest();
+        Input.Date=await time.GetTodayAsync(ct);
+        if(id.HasValue)
+        {
+            if(Section=="asset-setup")
+            {
+                var category=await db.Set<AssetCategory>().AsNoTracking().SingleOrDefaultAsync(c=>c.Id==id && c.CompanyId==service.CompanyId && c.DeletedAt==null,ct);
+                if(category==null)return NotFound();
+                Input.Id=category.Id;Input.Name=category.Name;Input.IsActive=category.IsActive;Input.RowVersion=Convert.ToBase64String(category.RowVersion);
+            }
+            else
+            {
+                Detail=await service.VisibleAssets(_scope).SingleOrDefaultAsync(a=>a.Id==id,ct);if(Detail==null)return NotFound();
+                Input.Id=Detail.Id;Input.RowVersion=Convert.ToBase64String(Detail.RowVersion);
+                if(Mode is "edit" or "view")
+                {
+                    Input.Name=Detail.Name;Input.CategoryId=Detail.CategoryId;Input.BranchId=Detail.BranchId;Input.Brand=Detail.Brand;Input.Model=Detail.Model;
+                    Input.SerialNumber=Detail.SerialNumber;Input.PlateNumber=Detail.PlateNumber;Input.PurchaseDate=Detail.PurchaseDate;Input.PurchaseCost=Detail.PurchaseCost;
+                    Input.WarrantyExpiryDate=Detail.WarrantyExpiryDate;Input.Notes=Detail.Notes;
+                }
+                if(Mode is "start" or "complete" or "cancel")
+                {
+                    var maintenance=await db.Set<AssetMaintenance>().AsNoTracking().SingleOrDefaultAsync(m=>m.AssetId==id && (m.Status=="SCHEDULED" || m.Status=="IN_PROGRESS"),ct);
+                    if(maintenance==null)return NotFound();Input.Provider=maintenance.Provider;Input.Cost=maintenance.Cost;
+                }
+            }
+        }
+        else if(Mode is not (null or "create" or "category"))return BadRequest();
+        if(Mode!=null && Mode!="view" && !CanAction(Mode))return Forbid();
+        await LoadAsync(ct);return Page();
+    }
+    private bool CanAction(string action)=>!Scoped && action switch
+    {
+        "create"=>Section=="assets" && Access.CanCreate,
+        "edit" or "status"=>Section=="assets" && Access.CanEdit,
+        "archive"=>Section=="assets" && Access.CanDelete,
+        "category"=>Section=="asset-setup" && (Input.Id==0?Access.CanCreate:Access.CanEdit),
+        "delete-category"=>Section=="asset-setup" && Access.CanDelete,
+        "assign"=>Section=="asset-assignments" && Access.CanCreate,
+        "return"=>Section=="asset-assignments" && Access.CanEdit,
+        "maintain"=>Section=="asset-maintenance" && Access.CanCreate,
+        "start" or "complete" or "cancel"=>Section=="asset-maintenance" && Access.CanEdit,
+        _=>false
+    };
+    public async Task<IActionResult> OnPostAsync(CancellationToken ct)
+    {
+        if(!await InitializeAsync(ct) || !CanAction(Mode??""))return Forbid();
+        try
+        {
+            if(!ModelState.IsValid)throw new AssetRuleException("Review the highlighted fields.");
+            var id=await service.SaveAsync(Section,Mode!,Input,ct);Message="Changes saved.";
+            return RedirectToPage(new{roleDashboard=Definition.Slug,Section,Mode=Section=="asset-setup" || Mode=="archive"?null:"view",id=Section=="asset-setup" || Mode=="archive"?(long?)null:id});
+        }
+        catch(UnauthorizedAccessException){return Forbid();}
+        catch(Exception ex) when(ex is AssetRuleException or ValidationException or DbUpdateException)
+        {
+            db.ChangeTracker.Clear();ModelState.AddModelError("",ex is DbUpdateException?"This record changed or conflicts with another record. Refresh and try again.":ex.Message);
+            if(Section!="asset-setup")Detail=await service.VisibleAssets(_scope).SingleOrDefaultAsync(a=>a.Id==Input.Id,ct);
+            await LoadAsync(ct);return Page();
+        }
+    }
+    private async Task LoadAsync(CancellationToken ct)
+    {
+        Currency=await db.Companies.Where(c=>c.Id==service.CompanyId).Select(c=>c.DefaultCurrencyCode).SingleAsync(ct);
+        Categories=await db.Set<AssetCategory>().AsNoTracking().Where(c=>c.CompanyId==service.CompanyId && c.DeletedAt==null).OrderBy(c=>c.Name).ToListAsync(ct);
+        var staff=db.Employees.AsNoTracking().Where(e=>e.CompanyId==service.CompanyId && e.DeletedAt==null);
+        if(_scope!=null)staff=staff.Where(e=>_scope.Contains(e.Id));
+        Employees=await staff.Where(e=>Mode!="assign" || e.IsActive).OrderBy(e=>e.FullName).Select(e=>new Choice(e.Id,e.EmployeeNo+" · "+e.FullName)).ToListAsync(ct);
+        Branches=await db.BranchSites.AsNoTracking().Where(b=>b.CompanyId==service.CompanyId && b.DeletedAt==null && b.IsActive).OrderBy(b=>b.SiteName).Select(b=>new Choice(b.Id,b.SiteName)).ToListAsync(ct);
+        var assets=service.VisibleAssets(_scope);
+        Counts=await assets.GroupBy(a=>a.Status).Select(g=>new {Status=g.Key,Count=g.Count()}).ToDictionaryAsync(g=>g.Status,g=>g.Count,ct);
+        CategoryCounts=await (from a in assets join c in db.Set<AssetCategory>() on a.CategoryId equals c.Id group a by c.Name into g select new ChoiceCount(g.Key,g.Count())).ToListAsync(ct);
+        if(!string.IsNullOrWhiteSpace(Search))assets=assets.Where(a=>a.Code.Contains(Search) || a.Name.Contains(Search) || (a.SerialNumber!=null && a.SerialNumber.Contains(Search)) || (a.PlateNumber!=null && a.PlateNumber.Contains(Search)));
+        if(!string.IsNullOrWhiteSpace(Status))assets=assets.Where(a=>a.Status==Status);
+        if(Category.HasValue)assets=assets.Where(a=>a.CategoryId==Category);
+        var historyAssets=assets;
+        if(Employee.HasValue)assets=assets.Where(a=>db.Set<AssetAssignment>().Any(x=>x.AssetId==a.Id && x.EmployeeId==Employee && x.ReturnDate==null));
+        if(Section=="asset-maintenance" && Status==null)assets=assets.Where(a=>a.Status=="UNDER_MAINTENANCE" || a.Status=="AVAILABLE" || a.Status=="DAMAGED");
+        Count=await assets.CountAsync(ct);PageNumber=Math.Clamp(PageNumber,1,Pages);
+        assets=Sort=="name"?assets.OrderBy(a=>a.Name).ThenBy(a=>a.Id):Sort=="newest"?assets.OrderByDescending(a=>a.Id):assets.OrderBy(a=>a.Code);
+        Rows=await (from a in assets.Skip((PageNumber-1)*20).Take(20)
+            join c in db.Set<AssetCategory>() on a.CategoryId equals c.Id
+            select new AssetRow{Id=a.Id,Code=a.Code,Name=a.Name,Category=c.Name,Status=a.Status,
+                Employee=(from x in db.Set<AssetAssignment>() join e in db.Employees on x.EmployeeId equals e.Id where x.AssetId==a.Id && x.ReturnDate==null select e.EmployeeNo+" · "+e.FullName).FirstOrDefault(),
+                Branch=db.BranchSites.Where(b=>b.Id==a.BranchId).Select(b=>b.SiteName).FirstOrDefault(),
+                AssignedDate=db.Set<AssetAssignment>().Where(x=>x.AssetId==a.Id && x.ReturnDate==null).Select(x=>(DateOnly?)x.AssignedDate).FirstOrDefault(),
+                ExpectedReturnDate=db.Set<AssetAssignment>().Where(x=>x.AssetId==a.Id && x.ReturnDate==null).Select(x=>x.ExpectedReturnDate).FirstOrDefault()}).ToListAsync(ct);
+        // Scoped users see only their own/team assignment records, never another custodian's history.
+        var detailId=Detail?.Id;
+        var assignmentQuery=from x in db.Set<AssetAssignment>().AsNoTracking() join a in service.CompanyAssets on x.AssetId equals a.Id select x;
+        if(_scope!=null)assignmentQuery=assignmentQuery.Where(x=>_scope.Contains(x.EmployeeId));
+        if(detailId.HasValue)assignmentQuery=assignmentQuery.Where(x=>x.AssetId==detailId);
+        if(Employee.HasValue)assignmentQuery=assignmentQuery.Where(x=>x.EmployeeId==Employee);
+        if(Detail==null)assignmentQuery=assignmentQuery.Where(x=>historyAssets.Select(a=>a.Id).Contains(x.AssetId));
+        HistoryPages=Math.Max(1,((await assignmentQuery.CountAsync(ct))+19)/20);
+        HistoryPage=Math.Clamp(HistoryPage,1,HistoryPages);
+        History=await (from x in assignmentQuery orderby x.Id descending
+            join e in db.Employees on x.EmployeeId equals e.Id
+            join u in db.Users on x.AssignedBy equals u.Id
+            select new HistoryRow(x,e.EmployeeNo+" · "+e.FullName,u.Email,db.Users.Where(u=>u.Id==x.ReceivedBy).Select(u=>u.Email).FirstOrDefault(),db.Set<CompanyAsset>().Where(a=>a.Id==x.AssetId).Select(a=>a.Code).First())).Skip((HistoryPage-1)*20).Take(20).ToListAsync(ct);
+        if(!Scoped)
+        {
+            var maintenanceQuery=db.Set<AssetMaintenance>().AsNoTracking().Where(m=>service.CompanyAssets.Select(a=>a.Id).Contains(m.AssetId) && (detailId==null || m.AssetId==detailId));
+            MaintenancePages=Math.Max(1,((await maintenanceQuery.CountAsync(ct))+19)/20);MaintenancePage=Math.Clamp(MaintenancePage,1,MaintenancePages);
+            Maintenance=await maintenanceQuery.OrderByDescending(m=>m.Id).Skip((MaintenancePage-1)*20).Take(20).ToListAsync(ct);
+            if(Detail!=null)
+            {
+                var auditQuery=db.AuditLogs.AsNoTracking().Where(a=>a.CompanyId==service.CompanyId && a.EntityType=="Asset" && a.EntityId==detailId);
+                ActivityPages=Math.Max(1,((await auditQuery.CountAsync(ct))+19)/20);ActivityPage=Math.Clamp(ActivityPage,1,ActivityPages);
+                var audit=await auditQuery.OrderByDescending(a=>a.CreatedAt).ThenByDescending(a=>a.Id).Skip((ActivityPage-1)*20).Take(20).ToListAsync(ct);
+                var zone=await time.GetTimeZoneAsync(ct);
+                Timeline=audit.Select(a=>new TimelineRow(TimeZoneInfo.ConvertTime(a.CreatedAt,zone),ActivityText(a))).ToList();
+            }
+        }
+    }
+    public string Link(string section,string? mode=null,long? id=null,string? status=null)=>Url.Page("/Dashboard/Assets",new{roleDashboard=Definition.Slug,section,mode,id,status})!;
+    public string HistoryLink(string kind,int number)=>Url.Page("/Dashboard/Assets",new{roleDashboard=Definition.Slug,Section,Mode,id=Detail?.Id,Search,Status,Category,Employee,Sort,PageNumber,historyPage=kind=="history"?number:HistoryPage,maintenancePage=kind=="maintenance"?number:MaintenancePage,activityPage=kind=="activity"?number:ActivityPage})!;
+    private static string ActivityText(AuditLog log)
+    {
+        var action=log.ActionDescription?.Replace("Asset management: ","")??"edit";
+        var label=action switch{"create"=>"Asset registered","edit"=>"Asset details updated","assign"=>"Asset assigned","return"=>"Asset returned","maintain"=>"Maintenance scheduled","start"=>"Maintenance started","complete"=>"Maintenance completed","cancel"=>"Maintenance cancelled","status"=>"Asset condition changed",_=>"Asset updated"};
+        if(action=="status" && log.MetadataJson!=null)
+        {
+            using var json=System.Text.Json.JsonDocument.Parse(log.MetadataJson);
+            if(json.RootElement.TryGetProperty("After",out var after) && after.TryGetProperty("Status",out var status))label+=" to "+Label(status.GetString()??"");
+            if(json.RootElement.TryGetProperty("Reason",out var reason) && reason.ValueKind==System.Text.Json.JsonValueKind.String)label+=" — "+reason.GetString();
+        }
+        return label;
+    }
+    public static string Label(string value)=>System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace('_',' ').ToLowerInvariant());
+    public static string StatusClass(string value)=>value switch
+    {
+        "AVAILABLE" or "COMPLETED"=>"is-positive",
+        "ASSIGNED" or "IN_PROGRESS"=>"is-info",
+        "UNDER_MAINTENANCE" or "SCHEDULED"=>"is-warning",
+        "DAMAGED" or "LOST"=>"is-danger",
+        "RETIRED" or "DISPOSED" or "CANCELLED"=>"is-neutral",
+        _=>"is-neutral"
+    };
+    public static string ModeTitle(string value)=>value switch
+    {
+        "create"=>"Add asset",
+        "edit"=>"Edit asset",
+        "assign"=>"Assign asset",
+        "return"=>"Return asset",
+        "maintain"=>"Record maintenance",
+        "start"=>"Start maintenance",
+        "complete"=>"Complete maintenance",
+        "cancel"=>"Cancel maintenance",
+        "status"=>"Change asset status",
+        "archive"=>"Remove asset",
+        "category"=>"Asset category",
+        "delete-category"=>"Remove category",
+        _=>Label(value)
+    };
+}

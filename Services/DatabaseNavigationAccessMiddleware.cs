@@ -52,6 +52,10 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
             moduleSlug = RetiredModuleSlugs.EmploymentManagementSlug;
         if (RetiredModuleSlugs.IsEmployeeExit(moduleSlug))
             moduleSlug = RetiredModuleSlugs.EmployeeExitSlug;
+        // All recruitment stages are tabs inside one product page. Old module
+        // bookmarks are authorized against the consolidated page permission.
+        if (RecruitmentModuleSlugs.IsSection(moduleSlug))
+            moduleSlug = RecruitmentModuleSlugs.Canonical;
 
         if (navigation.IsDatabaseDriven &&
             context.User.Identity?.IsAuthenticated == true &&

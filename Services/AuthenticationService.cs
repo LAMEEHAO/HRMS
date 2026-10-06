@@ -21,7 +21,8 @@ public sealed record AuthenticationResult(
 public sealed class AuthenticationService(
     HrmsDbContext db,
     IPasswordHasher<UserAccount> passwordHasher,
-    IOptions<AuthenticationOptions> options) : IAuthenticationService
+    IOptions<AuthenticationOptions> options,
+    ICompanyTimeService? companyTime = null) : IAuthenticationService
 {
     public async Task<AuthenticationResult> AuthenticateAsync(
         string email,
@@ -31,7 +32,6 @@ public sealed class AuthenticationService(
     {
         var normalizedEmail = email.Trim();
         var now = DateTimeOffset.UtcNow;
-        var today = DateOnly.FromDateTime(now.UtcDateTime);
 
         var user = await db.Users
             .Include(x => x.UserRoles)
@@ -48,21 +48,19 @@ public sealed class AuthenticationService(
         var verification = passwordHasher.VerifyHashedPassword(user, user.PasswordHash, password);
         if (verification == PasswordVerificationResult.Failed)
         {
-            user.FailedLoginAttempts++;
-            user.UpdatedAt = now;
-            if (user.FailedLoginAttempts >= Math.Max(1, options.Value.MaximumFailedAttempts))
-            {
-                user.LockedAt = now;
-            }
-
-            await db.SaveChangesAsync(cancellationToken);
+            var maximum = Math.Max(1, options.Value.MaximumFailedAttempts);
+            await db.Users.Where(value => value.Id == user.Id && value.LockedAt == null)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(value => value.FailedLoginAttempts, value => value.FailedLoginAttempts + 1)
+                    .SetProperty(value => value.LockedAt,
+                        value => value.FailedLoginAttempts + 1 >= maximum ? now : value.LockedAt)
+                    .SetProperty(value => value.UpdatedAt, now), cancellationToken);
             return new AuthenticationResult(false);
         }
 
         if (verification == PasswordVerificationResult.SuccessRehashNeeded)
         {
             user.PasswordHash = passwordHasher.HashPassword(user, password);
-            user.PasswordChangedAt = now;
         }
 
         user.FailedLoginAttempts = 0;
@@ -71,6 +69,12 @@ public sealed class AuthenticationService(
         user.UpdatedAt = now;
         await db.SaveChangesAsync(cancellationToken);
 
+        var homeCompanyId = user.EmployeeId.HasValue
+            ? await db.Employees.AsNoTracking().Where(value => value.Id == user.EmployeeId.Value && value.DeletedAt == null)
+                .Select(value => (long?)value.CompanyId).SingleOrDefaultAsync(cancellationToken)
+            : null;
+        var today = companyTime is null ? DateOnly.FromDateTime(DateTime.UtcNow)
+            : await companyTime.GetTodayForCompanyAsync(homeCompanyId, cancellationToken);
         var role = user.UserRoles
             .Where(x => x.ValidFrom <= today
                 && (x.ValidUntil is null || x.ValidUntil >= today)

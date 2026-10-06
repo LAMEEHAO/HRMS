@@ -1,0 +1,13 @@
+/* Scoped recruitment enhancements; do not alter other HRMS pages. */
+.recruitment-page .company-form-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px;margin-top:24px;padding-top:24px;border-top:1px solid var(--dash-border,#e1e6f0)}
+.recruitment-page .recruitment-confirmation{display:flex;align-items:flex-start;gap:12px;padding:16px;border:1px solid var(--dash-border,#e1e6f0);border-radius:14px}
+.recruitment-page .recruitment-confirmation input{width:20px;min-width:20px;height:20px;margin:2px 0}
+.recruitment-page .company-form article+article{margin-top:20px;padding-top:20px;border-top:1px solid var(--dash-border,#e1e6f0)}
+.recruitment-page .company-form h3{margin:20px 0 12px}
+.recruitment-page .company-table td{overflow-wrap:anywhere;max-width:600px}
+.recruitment-page .company-form .recruitment-actions{margin-top:16px}
+@media(max-width:640px){.recruitment-page .company-form-actions .dashboard-button{flex:1 1 100%;text-align:center}.recruitment-page .company-card-header{gap:16px;flex-wrap:wrap}}
+.recruitment-page .recruitment-decision-feedback,.recruitment-page .recruitment-task-list{display:grid;gap:14px}
+.recruitment-page .recruitment-decision-feedback article,.recruitment-page .recruitment-task-card{display:grid;gap:10px;padding:16px;border:1px solid var(--dash-border,#e1e6f0);border-radius:14px;background:var(--dash-surface-soft,#f8f9fc)}
+.recruitment-page .recruitment-decision-feedback p,.recruitment-page .recruitment-task-card p{margin:4px 0 0}
+.recruitment-page .recruitment-task-card>form{padding:14px 0 0;border-top:1px solid var(--dash-border,#e1e6f0)}

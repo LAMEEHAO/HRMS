@@ -15,7 +15,12 @@ await using var db=new HrmsDbContext(new DbContextOptionsBuilder<HrmsDbContext>(
 if(args.Length>1){await HttpChecks.Run(db,root,args[1]);return;}
 var testKeys=Directory.CreateTempSubdirectory("hrms-lifecycle-check-").FullName;
 var env=new TestEnvironment { ContentRootPath=testKeys };
-var actor=await db.Users.Where(u=>u.IsActive&&u.DeletedAt==null).Select(u=>u.Id).FirstAsync();
+var actor=await db.UserRoles
+    .Where(row=>row.User.IsActive&&row.User.DeletedAt==null
+        && (row.Role.RoleCode=="SYSTEM_DEVELOPER"||row.Role.RoleCode=="SUPER_ADMIN")
+        && row.Role.IsActive&&row.Role.DeletedAt==null)
+    .Select(row=>row.UserId).FirstOrDefaultAsync();
+if(actor==0)actor=await db.Users.Where(u=>u.IsActive&&u.DeletedAt==null).Select(u=>u.Id).FirstAsync();
 var companyId=await db.Companies.Where(c=>c.IsActive&&c.DeletedAt==null).Select(c=>c.Id).FirstAsync();
 var http=new HttpContextAccessor{HttpContext=new DefaultHttpContext{User=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim(ClaimTypes.NameIdentifier,actor.ToString()),new Claim("company_id",companyId.ToString())},"test"))}};
 var company=new CurrentCompanyContext(http);
@@ -23,8 +28,7 @@ var parameters=new SystemParameterService(db,company);
 await parameters.GetRuntimeValuesAsync();
 var lifecycle=new EmployeeLifecycleService(db,new HrmsAuditWriter(db,http),http,company,parameters);
 var testDataProtection=DataProtectionProvider.Create(new DirectoryInfo(testKeys));
-var protection=new PersonalDataProtector(testDataProtection,env);
-var recruitment=new RecruitmentService(db,lifecycle,new HrmsAuditWriter(db,http),protection,parameters);
+var protection=PersonalDataProtector.CreateForStandaloneVerifier(testDataProtection,env);
 // A random, strong TEST onboarding default password, injected through in-memory configuration only.
 // It is generated per run and never printed, logged or persisted.
 var testDefaultPassword="Rb-"+Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(12))+"aA1!";
@@ -33,9 +37,40 @@ var hasher=new Microsoft.AspNetCore.Identity.PasswordHasher<UserAccount>();
 var topNavigation=new NavigationPermissionService(db,new RoleDashboardCatalog(),new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()),new NavigationCacheSignal(),
     Microsoft.Extensions.Options.Options.Create(new HrmsLogin.Options.NavigationOptions{DatabaseDriven=true,CacheSeconds=0}),Microsoft.Extensions.Logging.Abstractions.NullLogger<NavigationPermissionService>.Instance);
 var creation=new EmployeeCreationService(db,lifecycle,new HrmsAuditWriter(db,http),protection,parameters,hasher,onboarding,new UserGroupGrantService(db,topNavigation,http));
+var recruitment=new RecruitmentService(db,lifecycle,new HrmsAuditWriter(db,http),protection,creation);
 var ct=CancellationToken.None;
 void Assert(bool ok,string message){if(!ok)throw new Exception(message);Console.WriteLine("PASS "+message);}
 async Task Reject(Func<Task> action,string message){try{await action();}catch(EmployeeRuleException){Console.WriteLine("PASS "+message);return;}throw new Exception("Expected rejection: "+message);}
+var onlyCompany = new CompanyChoice(10,"OI","Original Intelligence Sdn Bhd",false,true);
+Assert(CompanyContextService.SelectDefault([onlyCompany])?.Id==onlyCompany.Id,
+    "single assigned company automatically becomes the login default");
+var hqCompany = new CompanyChoice(1,"HQ","HQ Holdings Sdn Bhd",false,false);
+var savedOther = new CompanyChoice(2,"OI","Original Intelligence Sdn Bhd",true,true);
+Assert(CompanyContextService.SelectDefault([savedOther,hqCompany])?.Id==hqCompany.Id,
+    "HQ Holdings is the login default when the user has multiple assigned companies");
+var configuredOther = new CompanyChoice(3,"IR","i-Ruma",true,false);
+Assert(CompanyContextService.SelectDefault([onlyCompany,configuredOther])?.Id==configuredOther.Id,
+    "configured default remains effective for a multi-company user without HQ");
+Assert(CompanyContextService.SelectDefault([])==null,
+    "an account without assigned companies receives no company context");
+await CompanyContextChecks.Run();
+var companyContextCheck = new CompanyContextService(db);
+var activeLoginIds = await db.Users.AsNoTracking()
+    .Where(user => user.IsActive && user.DeletedAt == null)
+    .Select(user => user.Id)
+    .ToListAsync(ct);
+var persistedCompanyRulesValid = true;
+foreach (var loginId in activeLoginIds)
+{
+    var choices = await companyContextCheck.GetAllowedAsync(loginId, ct);
+    var authorized = (await companyContextCheck.GetAuthorizedCompanyIdsAsync(loginId, cancellationToken: ct)).ToHashSet();
+    persistedCompanyRulesValid &= choices.All(choice => authorized.Contains(choice.Id));
+    if (choices.Count > 0) persistedCompanyRulesValid &= choices.Count(choice => choice.IsDefault) == 1;
+    if (choices.Count > 1 && choices.Any(choice => choice.Code.Equals("HQ", StringComparison.OrdinalIgnoreCase)))
+        persistedCompanyRulesValid &= choices.Single(choice => choice.IsDefault).Code.Equals("HQ", StringComparison.OrdinalIgnoreCase);
+}
+Assert(persistedCompanyRulesValid,
+    "all current users resolve one authorized default and multi-company HQ users default to HQ");
 foreach(var type in new[]{typeof(JobVacancy),typeof(JobApplication),typeof(JobOffer),typeof(OnboardingCase),typeof(ApplicantPersonalDetail),typeof(ApplicantStatutoryInfo),typeof(ApplicantDeclaration),typeof(ApplicantEducation),typeof(ApplicantEmploymentHistory),typeof(ApplicantReference),typeof(ApplicationInterview),typeof(EmployeeEducation),typeof(EmployeeEmploymentHistory),typeof(EmployeeSalaryHistory),typeof(EmployeeExit),typeof(EmployeeChangeHistory),typeof(EmployeePersonalProfile),typeof(EmployeeContactDetail),typeof(EmployeeStatutoryProfile),typeof(EmployeeBankAccount),typeof(EmployeeEmergencyContact),typeof(EmployeeDependent)})
 {
     var table=db.Model.FindEntityType(type)!.GetTableName();
@@ -67,6 +102,12 @@ await using(var tx=await db.Database.BeginTransactionAsync(System.Data.Isolation
         Assert(await secondDevice.IsConfiguredAsync(ct)
             && await secondDevice.IsDefaultAsync(testDefaultPassword, ct),
             "global default new-user password works with a different laptop key ring");
+        var submissionTokens = new FormSubmissionTokenService(db);
+        var submissionToken = await submissionTokens.IssueAsync(actor, companyId, "ADD_EMPLOYEE", ct);
+        Assert(await submissionTokens.ConsumeAsync(submissionToken, actor, companyId, "ADD_EMPLOYEE", ct),
+            "shared form submission token is consumed once");
+        Assert(!await submissionTokens.ConsumeAsync(submissionToken, actor, companyId, "ADD_EMPLOYEE", ct),
+            "shared form submission token blocks a replay");
         db.ChangeTracker.Clear();
 
         var position=await db.Positions.Include(p=>p.Department).FirstAsync(p=>p.CompanyId==companyId&&p.IsActive&&p.DeletedAt==null&&p.Department.IsActive);
@@ -77,11 +118,17 @@ await using(var tx=await db.Database.BeginTransactionAsync(System.Data.Isolation
         await Reject(async()=>{await recruitment.SaveAsync("candidates-applicants",new(){VacancyId=vacancy,FullName="Invalid education",PersonalEmail="test@example.invalid",DataConsent=true,PrivacyNoticeVersion="test",Status="NEW",Education=[new(){Institution="Invalid",EducationLevelId=-1}]},ct);},"failed multi-record application rejected");
         Assert(await db.Set<JobApplication>().CountAsync()==applicationsBefore,"partial application writes rolled back");
         var educationLevel=await db.ReferenceValues.Where(r=>r.ReferenceType.TypeCode=="EDUCATION_LEVEL"&&r.IsActive&&r.DeletedAt==null&&(r.CompanyId==null||r.CompanyId==companyId)).Select(r=>r.Id).FirstAsync();
-        var application=await recruitment.SaveAsync("candidates-applicants",new(){VacancyId=vacancy,FullName="Rollback Test Applicant",PersonalEmail="rollback@example.invalid",DataConsent=true,PrivacyNoticeVersion="test",Status="NEW",IdentityNumber="TEST-ROLLBACK-IDENTITY",EpfNo="TEST",Education=[new(){Institution="Test",EducationLevelId=educationLevel}],Employment=[new(){CompanyName="Test",Position="Test"}]},ct);
+        var application=await recruitment.SaveAsync("candidates-applicants",new(){VacancyId=vacancy,FullName="Rollback Test Applicant",PersonalEmail="rollback@example.invalid",MobileNo="0123456789",DateOfBirth=new DateOnly(1990,1,1),DataConsent=true,PrivacyNoticeVersion="test",Status="NEW",IdentityNumber="TEST-ROLLBACK-IDENTITY",EpfNo="TEST",Education=[new(){Institution="Test",EducationLevelId=educationLevel}],Employment=[new(){CompanyName="Test",Position="Test"}]},ct);
         var interview=await recruitment.SaveAsync("interviews",new(){ApplicationId=application,Status="SCHEDULED"},ct);
-        var offer=await recruitment.SaveAsync("job-offers",new(){ApplicationId=application,PositionId=position.Id,OfferDate=EmployeeLifecycleService.Today.AddDays(-10),ProposedStartDate=EmployeeLifecycleService.Today.AddDays(-5),BasicSalary=3000,Status="ACCEPTED"},ct);
+        var offerDate=EmployeeLifecycleService.Today.AddDays(-10);
+        var startDate=EmployeeLifecycleService.Today.AddDays(-5);
+        var expiryDate=EmployeeLifecycleService.Today.AddDays(5);
+        var offer=await recruitment.SaveAsync("job-offers",new(){ApplicationId=application,PositionId=position.Id,OfferDate=offerDate,ProposedStartDate=startDate,ExpiryDate=expiryDate,BasicSalary=3000,Status="SENT"},ct);
         var offerRow=await db.Set<JobOffer>().AsNoTracking().SingleAsync(o=>o.Id==offer);
-        var convert=new RecruitmentInput{Id=offer,RowVersion=Convert.ToBase64String(offerRow.RowVersion),BranchId=branch,SuperiorId=superior,EmploymentTypeId=await lifecycle.ReferenceAsync("EMPLOYMENT_TYPE","FULL_TIME",ct),ProbationMonths=3};
+        await recruitment.SaveAsync("job-offers",new(){Id=offer,RowVersion=Convert.ToBase64String(offerRow.RowVersion),ApplicationId=application,PositionId=position.Id,OfferDate=offerDate,ProposedStartDate=startDate,ExpiryDate=expiryDate,BasicSalary=3000,Status="ACCEPTED"},ct);
+        offerRow=await db.Set<JobOffer>().AsNoTracking().SingleAsync(o=>o.Id==offer);
+        var conversionRole=await db.Roles.Where(role=>role.IsActive&&role.DeletedAt==null&&role.RoleCode!="SYSTEM_DEVELOPER"&&role.RoleCode!="SUPER_ADMIN").OrderBy(role=>role.Id).Select(role=>role.Id).FirstAsync();
+        var convert=new RecruitmentInput{Id=offer,RowVersion=Convert.ToBase64String(offerRow.RowVersion),BranchId=branch,SuperiorId=superior,EmploymentTypeId=await lifecycle.ReferenceAsync("EMPLOYMENT_TYPE","FULL_TIME",ct),ProbationMonths=3,LoginEmail="rollback.convert@example.invalid",UserGroupId=conversionRole};
         var converted=await recruitment.ConvertAsync(convert,ct);
         Assert(await db.Employees.CountAsync()==before+1,"conversion creates one employee");
         Assert(await db.EmployeeAssignmentHistories.CountAsync(h=>h.EmployeeId==converted.EmployeeId)==1,"initial assignment created");
@@ -126,9 +173,8 @@ await using(var tx=await db.Database.BeginTransactionAsync(System.Data.Isolation
         await Reject(async()=>{await new HrSetupWriteService(db,new HrmsAuditWriter(db,http),company).SaveAsync(ct);},"deactivating occupied position blocked");db.ChangeTracker.Clear();
         var exitType=await lifecycle.ReferenceAsync("EXIT_TYPE","RESIGNATION",ct);
         var exitReason=await db.ReferenceValues.Where(r=>r.ReferenceType.TypeCode=="EXIT_REASON"&&r.IsActive&&r.DeletedAt==null&&(r.CompanyId==null||r.CompanyId==companyId)).Select(r=>r.Id).FirstAsync();
-        // Temporarily link an existing account inside this rollback-only transaction.
-        var linkedUser=await db.Users.FirstAsync(u=>u.EmployeeId==null&&u.IsActive&&u.DeletedAt==null);
-        linkedUser.EmployeeId=emp.Id;await db.SaveChangesAsync();
+        // Recruitment conversion now creates the login through the same workflow as Add Employee.
+        var linkedUser=await db.Users.SingleAsync(u=>u.EmployeeId==emp.Id&&u.IsActive&&u.DeletedAt==null);
         var linkedUserId=linkedUser.Id;
         var input=new LifecycleInput{EmployeeId=emp.Id,RowVersion=Convert.ToBase64String(emp.RowVersion),NoticeDate=EmployeeLifecycleService.Today.AddDays(-3),LastWorkingDate=EmployeeLifecycleService.Today.AddDays(-1),ExitTypeId=exitType,ReasonId=exitReason};
         await lifecycle.ExitAsync(input,false,ct);
@@ -330,6 +376,8 @@ await using(var tx3=await db.Database.BeginTransactionAsync(System.Data.Isolatio
             "system-account membership gets every supported right on a module with no permission rows");
         var definition=await navigation.GetDefinitionAsync(member);
         Assert(definition!=null&&definition.Groups.SelectMany(g=>g.Items).Any(i=>i.Slug==unconfigured.RouteSlug),"system account sees an unconfigured module in the sidebar");
+        Assert(definition!.Groups.SelectMany(g=>g.Items).All(i=>!i.Slug.StartsWith("module-group-",StringComparison.OrdinalIgnoreCase)),
+            "module groups do not generate Overview pages");
         var noEmployee=Principal(candidate.Id,plainRole.RoleCode,null);
         Assert(await navigation.IsSystemAccountAsync(noEmployee)&&(await navigation.GetModuleAccessAsync(noEmployee,unconfigured.RouteSlug))?.CanEdit==true
             &&await navigation.GetModuleAccessAsync(noEmployee,"team-employee-list")==null,"system account without an employee link still gets no SELF/TEAM pages");
@@ -378,10 +426,10 @@ await using(var tx3=await db.Database.BeginTransactionAsync(System.Data.Isolatio
             Assert(!await new SystemAccountGuard(db,navigation,new HttpContextAccessor{HttpContext=new DefaultHttpContext{User=claimed}}).ActorIsSystemAccountAsync(ct),
                 $"{code} claim after the last system membership is {how}: SystemAccountGuard does not treat the actor as a system account");
         }
-        // The fallback still works for ordinary groups: no rows, claim = the plain group.
+        // Ordinary role claims are display metadata only; no current membership means no access.
         db.UserRoles.RemoveRange(await db.UserRoles.Where(r=>r.UserId==candidate.Id).ToListAsync());await db.SaveChangesAsync();db.ChangeTracker.Clear();
-        Assert(!await navigation.IsSystemAccountAsync(member)&&(await navigation.GetModuleAccessAsync(member,viewOnlyModule.RouteSlug)) is {IsSystemAccount:false,CanCreate:false},
-            "ordinary group claim without membership rows still falls back to that group's rows");
+        Assert(!await navigation.IsSystemAccountAsync(member)&&await navigation.GetModuleAccessAsync(member,viewOnlyModule.RouteSlug)==null,
+            "ordinary group claim without current membership grants no access");
 
         // Per-request memoization of the system-account result (HttpContext.Items, keyed by user id).
         db.UserRoles.Add(new UserRole{UserId=candidate.Id,RoleId=superAdminRole,IsPrimary=true,ValidFrom=validFrom});await db.SaveChangesAsync();db.ChangeTracker.Clear();

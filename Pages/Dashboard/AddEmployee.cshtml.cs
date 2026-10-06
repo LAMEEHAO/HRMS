@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -28,9 +27,10 @@ public sealed class AddEmployeeModel(
     ISystemParameterService systemParameters,
     UserGroupGrantService userGroups,
     IOnboardingPasswordProvider onboardingPassword,
-    IMemoryCache cache) : PageModel
+    FormSubmissionTokenService submissionTokens,
+    ICompanyTimeService companyTime) : PageModel
 {
-    private static readonly object TokenGate = new();
+    private const string SubmissionPurpose = "ADD_EMPLOYEE";
     private long _companyId;
 
     public RoleDashboardDefinition Definition { get; private set; } = null!;
@@ -62,7 +62,7 @@ public sealed class AddEmployeeModel(
         var denied = await AuthorizeAsync(roleDashboard, ct);
         if (denied is not null) return denied;
         await LoadChoicesAsync(ct);
-        var today = EmployeeLifecycleService.Today;
+        var today = await companyTime.GetTodayAsync(ct);
         Input.Employment.DateOfJoining = today;
         Input.Employment.StatusId = StatusChoices.FirstOrDefault(r => r.ValueCode == "PROBATION")?.Id;
         Input.Employment.ProbationEndDate = today.AddMonths(3);
@@ -71,7 +71,7 @@ public sealed class AddEmployeeModel(
         Input.PrimaryEmergencyContact = 0;
         // Add Employee creates the login account; HR types the email and picks the group.
         Input.LoginAccount = new() { CreateLogin = true };
-        IssueToken();
+        await IssueTokenAsync(ct);
         return Page();
     }
 
@@ -79,7 +79,7 @@ public sealed class AddEmployeeModel(
     {
         var denied = await AuthorizeAsync(roleDashboard, ct);
         if (denied is not null) return denied;
-        if (!TryConsumeToken())
+        if (!await ConsumeSubmissionTokenAsync(ct))
         {
             ModelState.AddModelError(string.Empty, "This form was already submitted or has expired. Check the Employee List before adding this employee again.");
             KeepAcknowledgementOnlyForSameIdentity();
@@ -174,7 +174,7 @@ public sealed class AddEmployeeModel(
     private async Task<IActionResult> RenderAsync(CancellationToken ct)
     {
         await LoadChoicesAsync(ct);
-        IssueToken();
+        await IssueTokenAsync(ct);
         return Page();
     }
 
@@ -204,40 +204,18 @@ public sealed class AddEmployeeModel(
         HasTopLevelEmployee = await db.Employees.AnyAsync(e => e.CompanyId == _companyId && e.IsActive && e.DeletedAt == null && e.SuperiorId == null, ct);
     }
 
-    /* One-time submission token: a second POST of the same form (double click,
-       refresh-resubmit) cannot create a second employee. The cache is per process.
-       Memory is bounded: one cache entry per user holding at most MaxLiveTokens
-       tokens (the newest win), so reloading the page cannot grow the cache. A few
-       live tokens let two open tabs both submit once. */
-    internal const int MaxLiveTokens = 5;
-    internal static readonly TimeSpan TokenLifetime = TimeSpan.FromHours(2);
-
-    private string TokenListKey => $"add-employee-submit:{User.FindFirstValue(ClaimTypes.NameIdentifier)}";
-
-    private void IssueToken()
+    private async Task IssueTokenAsync(CancellationToken cancellationToken)
     {
-        SubmissionToken = Guid.NewGuid().ToString("N");
-        lock (TokenGate)
-        {
-            var live = cache.TryGetValue(TokenListKey, out string[]? existing) && existing is not null ? existing : [];
-            cache.Set(TokenListKey, live.Append(SubmissionToken).TakeLast(MaxLiveTokens).ToArray(), TokenLifetime);
-        }
+        if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            throw new InvalidOperationException("The signed-in user id is unavailable.");
+        SubmissionToken = await submissionTokens.IssueAsync(userId, _companyId, SubmissionPurpose, cancellationToken);
         ModelState.Remove(nameof(SubmissionToken)); // Render the new token, not the posted one.
     }
 
-    private bool TryConsumeToken()
+    private async Task<bool> ConsumeSubmissionTokenAsync(CancellationToken cancellationToken)
     {
-        var token = SubmissionToken;
-        if (string.IsNullOrWhiteSpace(token) || token.Length != 32 || !token.All(Uri.IsHexDigit)) return false;
-        lock (TokenGate)
-        {
-            if (!cache.TryGetValue(TokenListKey, out string[]? live) || live is null) return false;
-            var index = Array.FindIndex(live, candidate => string.Equals(candidate, token, StringComparison.OrdinalIgnoreCase));
-            if (index < 0) return false;
-            var remaining = live.Where((_, position) => position != index).ToArray();
-            if (remaining.Length == 0) cache.Remove(TokenListKey);
-            else cache.Set(TokenListKey, remaining, TokenLifetime);
-            return true;
-        }
+        return long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
+            && await submissionTokens.ConsumeAsync(
+                SubmissionToken, userId, _companyId, SubmissionPurpose, cancellationToken);
     }
 }

@@ -1,12 +1,20 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 const string UserSecretsId = "hqhrms-local-development";
 
 var projectDirectory = ReadArgument(args, "--project-dir") ?? Directory.GetCurrentDirectory();
 projectDirectory = Path.GetFullPath(projectDirectory);
 var verifyOnly = args.Contains("--verify-only", StringComparer.OrdinalIgnoreCase);
+var recruitmentOnly = args.Contains("--recruitment-only", StringComparer.OrdinalIgnoreCase);
+var rehearsal = args.Contains("--rehearse", StringComparer.OrdinalIgnoreCase);
 
 var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__HRMS")
     ?? ReadUserSecret(UserSecretsId, "ConnectionStrings:HRMS")
@@ -62,7 +70,12 @@ var setupScripts = new[]
     "Database/039_ConsolidateEmploymentManagement.sql",
     "Database/041_ConsolidateEmployeeExit.sql",
     "Database/043_FlattenEmployeeManagementMenu.sql",
-    "Database/045_RemoveRetiredModuleAccess.sql"
+    "Database/045_RemoveRetiredModuleAccess.sql",
+    "Database/047_SharedDataProtectionKeys.sql",
+    "Database/049_SharedFormSubmissionTokens.sql",
+    "Database/051_AssetManagement.sql",
+    "Database/053_ConsolidateRecruitmentMenu.sql",
+    "Database/055_RecruitmentWorkflow.sql", "Database/057_RecruitmentReferences.sql", "Database/059_RecruitmentNavigation.sql", "Database/061_RecruitmentHardening.sql", "Database/063_RecruitmentWelcomeCompatibility.sql", "Database/065_RecruitmentPasswordTokenMapping.sql", "Database/067_RecruitmentManagerAccess.sql", "Database/069_RecruitmentToolsNavigation.sql"
 };
 
 var verificationScripts = new[]
@@ -84,10 +97,18 @@ var verificationScripts = new[]
     "Database/040_VerifyConsolidateEmploymentManagement.sql",
     "Database/042_VerifyConsolidateEmployeeExit.sql",
     "Database/044_VerifyFlattenEmployeeManagementMenu.sql",
-    "Database/046_VerifyModuleAccessAlignment.sql"
+    "Database/046_VerifyModuleAccessAlignment.sql",
+    "Database/048_VerifySharedDataProtectionKeys.sql",
+    "Database/050_VerifySharedFormSubmissionTokens.sql",
+    "Database/052_VerifyAssetManagement.sql",
+    "Database/054_VerifyConsolidateRecruitmentMenu.sql",
+    "Database/056_VerifyRecruitmentWorkflow.sql", "Database/058_VerifyRecruitmentReferences.sql", "Database/060_VerifyRecruitmentNavigation.sql", "Database/062_VerifyRecruitmentHardening.sql", "Database/064_VerifyRecruitmentWelcomeCompatibility.sql", "Database/066_VerifyRecruitmentPasswordTokenMapping.sql", "Database/068_VerifyRecruitmentManagerAccess.sql", "Database/070_VerifyRecruitmentToolsNavigation.sql"
 };
 
 var scripts = verifyOnly ? verificationScripts : setupScripts.Concat(verificationScripts);
+if (recruitmentOnly) scripts = scripts.Where(path => int.TryParse(Path.GetFileName(path)[..3], out var number) && number >= 55);
+if (rehearsal && !recruitmentOnly) throw new InvalidOperationException("Rehearsal is limited to --recruitment-only.");
+await using var rehearsalTransaction = rehearsal ? (SqlTransaction)await connection.BeginTransactionAsync() : null;
 foreach (var relativePath in scripts)
 {
     var fullPath = Path.Combine(projectDirectory, relativePath);
@@ -105,7 +126,7 @@ foreach (var relativePath in scripts)
     {
         foreach (var batch in batches.Where(batch => !string.IsNullOrWhiteSpace(batch)))
         {
-            await using var command = new SqlCommand(batch, connection) { CommandTimeout = 180 };
+            await using var command = new SqlCommand(batch, connection, rehearsalTransaction) { CommandTimeout = 180 };
             await command.ExecuteNonQueryAsync();
         }
     }
@@ -115,6 +136,35 @@ foreach (var relativePath in scripts)
             $"{relativePath} failed with SQL Server error {exception.Number}: {exception.Message}",
             exception);
     }
+}
+
+if (rehearsalTransaction is not null) { await rehearsalTransaction.RollbackAsync(); Console.WriteLine("Recruitment rehearsal verified and rolled back; no schema changes retained."); }
+
+if (!verifyOnly && !recruitmentOnly)
+{
+    var services = new ServiceCollection();
+    services.AddLogging();
+    services.AddDataProtection()
+        .SetApplicationName("HQHRMS")
+        .SetDefaultKeyLifetime(TimeSpan.FromDays(90))
+        .AddKeyManagementOptions(options => options.XmlRepository = new SqlDataProtectionKeyRepository(
+            builder.ConnectionString, Path.Combine(projectDirectory, ".data-protection")));
+    using var securityServices = services.BuildServiceProvider();
+    var protectionProvider = securityServices.GetRequiredService<IDataProtectionProvider>();
+    _ = protectionProvider.CreateProtector("HRMS.DatabaseSetup.SecurityProbe.v1").Protect("ok");
+
+    var configuration = new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:HRMS"] = builder.ConnectionString })
+        .Build();
+    var rotation = new DataProtectionKeyRotationInitializer(
+        configuration,
+        securityServices.GetRequiredService<IKeyManager>(),
+        NullLogger<DataProtectionKeyRotationInitializer>.Instance);
+    await rotation.StartAsync(CancellationToken.None);
+
+    var identityKeys = new IdentityBlindIndexKeyProvider(builder.ConnectionString, protectionProvider, projectDirectory).GetKey();
+    System.Security.Cryptography.CryptographicOperations.ZeroMemory(identityKeys);
+    Console.WriteLine("Shared Data Protection and identity-key material initialized.");
 }
 
 await using var summaryCommand = new SqlCommand(@"

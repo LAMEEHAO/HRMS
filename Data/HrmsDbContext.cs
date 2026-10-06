@@ -40,6 +40,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<UserCompanyAccess> UserCompanyAccesses => Set<UserCompanyAccess>();
+    public DbSet<FormSubmissionToken> FormSubmissionTokens => Set<FormSubmissionToken>();
 
     // e-Leave
     public DbSet<LeaveApplication> LeaveApplications => Set<LeaveApplication>();
@@ -62,6 +63,19 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
+        builder.ConfigureAssets();
+        MapLifecycleEntity<RecruitmentStatusHistory>(builder, "application_status_history");
+        MapLifecycleEntity<JobRequisition>(builder, "job_requisitions");
+        MapLifecycleEntity<JobRequisitionApproval>(builder, "job_requisition_approvals");
+        MapLifecycleEntity<JobPosting>(builder, "job_postings");
+        MapLifecycleEntity<InterviewFeedback>(builder, "interview_feedback");
+        MapLifecycleEntity<ApplicationDecision>(builder, "application_decisions");
+        MapLifecycleEntity<ApplicationInvitation>(builder, "application_invitations");
+        MapLifecycleEntity<RecruitmentEmail>(builder, "email_outbox");
+        MapLifecycleEntity<ApplicationInterviewer>(builder, "application_interviewers");
+        builder.Entity<ApplicationInterviewer>().HasQueryFilter(p => p.DeletedAt == null);
+        MapLifecycleEntity<ApplicantDocument>(builder, "applicant_documents");
+        MapLifecycleEntity<OnboardingTask>(builder, "onboarding_tasks");
         MapLifecycleEntity<JobVacancy>(builder, "job_vacancies");
         MapLifecycleEntity<JobApplication>(builder, "job_applications");
         MapLifecycleEntity<JobOffer>(builder, "job_offers");
@@ -578,7 +592,8 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
                 .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_password_reset_tokens])")
                 .ValueGeneratedOnAdd();
             entity.Property(x => x.UserId).HasColumnName("user_id");
-            entity.Property(x => x.TokenHash).HasColumnName("token_hash").HasMaxLength(64);
+            entity.Property(x => x.TokenHash).HasColumnName("token_hash").HasMaxLength(64)
+                .HasConversion(value => Convert.FromHexString(value), value => Convert.ToHexString(value));
             entity.Property(x => x.ExpiresAt).HasColumnName("expires_at");
             entity.Property(x => x.UsedAt).HasColumnName("used_at");
             entity
@@ -1020,6 +1035,21 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
             entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
         });
 
+        builder.Entity<FormSubmissionToken>(entity =>
+        {
+            entity.ToTable("form_submission_tokens", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").UseIdentityColumn();
+            entity.Property(x => x.TokenHash).HasColumnName("token_hash").HasMaxLength(32);
+            entity.Property(x => x.UserId).HasColumnName("user_id");
+            entity.Property(x => x.CompanyId).HasColumnName("company_id");
+            entity.Property(x => x.Purpose).HasColumnName("purpose").HasMaxLength(100);
+            entity.Property(x => x.ExpiresAt).HasColumnName("expires_at");
+            entity.Property(x => x.ConsumedAt).HasColumnName("consumed_at");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.HasIndex(x => x.TokenHash).IsUnique();
+            entity.HasIndex(x => new { x.UserId, x.CompanyId, x.Purpose, x.ExpiresAt });
+        });
         builder
             .Entity<EmployeeSalary>()
             .HasOne(x => x.Employee)

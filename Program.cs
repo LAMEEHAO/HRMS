@@ -6,7 +6,10 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.EntityFrameworkCore;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 var seedSystemDeveloper = args.Contains("--seed-system-developer", StringComparer.OrdinalIgnoreCase);
 var seedRoleDemoAccounts = args.Contains("--seed-role-demo-accounts", StringComparer.OrdinalIgnoreCase);
@@ -44,6 +47,8 @@ if (seedSystemDeveloper || seedRoleDemoAccounts)
 }
 
 var builder = WebApplication.CreateBuilder(args);
+// Public recruitment and reset URLs carry secrets. Avoid framework request-start URL logging.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 
 var connectionString = builder.Configuration.GetConnectionString("HRMS")
     ?? throw new InvalidOperationException("Connection string 'HRMS' is not configured.");
@@ -57,8 +62,14 @@ builder.Services.Configure<NavigationOptions>(
     builder.Configuration.GetSection(NavigationOptions.SectionName));
 
 builder.Services.AddDataProtection()
-    .PersistKeysToFileSystem(new DirectoryInfo(
-        Path.Combine(builder.Environment.ContentRootPath, ".data-protection")));
+    .SetApplicationName("HQHRMS")
+    .SetDefaultKeyLifetime(TimeSpan.FromDays(90))
+    .AddKeyManagementOptions(options =>
+    {
+        options.XmlRepository = new SqlDataProtectionKeyRepository(
+            connectionString,
+            Path.Combine(builder.Environment.ContentRootPath, ".data-protection"));
+    });
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -74,6 +85,19 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     });
 
 builder.Services.AddAuthorization();
+builder.Services.AddRateLimiter(options =>
+{
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+    {
+        if(!context.Request.Path.Equals("/Recruitment/Candidate",StringComparison.OrdinalIgnoreCase))return RateLimitPartition.GetNoLimiter("other");
+        var token=context.Request.Query["token"].ToString();
+        return RateLimitPartition.GetFixedWindowLimiter(Convert.ToHexString(RecruitmentMessaging.Hash(token)),_=>new FixedWindowRateLimiterOptions{PermitLimit=60,Window=TimeSpan.FromMinutes(1),QueueLimit=0});
+    });
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("recruitment-public", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+        { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+});
 builder.Services.AddRazorPages(options =>
 {
     options.Conventions.AllowAnonymousToPage("/Login");
@@ -88,8 +112,10 @@ builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAcco
 builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
 builder.Services.AddScoped<ICompanyContextService, CompanyContextService>();
 builder.Services.AddScoped<ICurrentCompanyContext, CurrentCompanyContext>();
+builder.Services.AddScoped<ICompanyTimeService, CompanyTimeService>();
 builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
-builder.Services.AddScoped<IHrmsEmailSender, NotConfiguredEmailSender>();
+if (string.IsNullOrWhiteSpace(builder.Configuration["Recruitment:Smtp:Host"])) builder.Services.AddScoped<IHrmsEmailSender, NotConfiguredEmailSender>();
+else builder.Services.AddScoped<IHrmsEmailSender, SmtpHrmsEmailSender>();
 builder.Services.AddScoped<ISystemThemeService, SystemThemeService>();
 builder.Services.AddScoped<ICompanySchemaService, CompanySchemaService>();
 builder.Services.AddScoped<IBranchSiteSchemaService, BranchSiteSchemaService>();
@@ -100,9 +126,25 @@ builder.Services.AddScoped<IReferenceDataSchemaService, ReferenceDataSchemaServi
 builder.Services.AddScoped<ISystemParameterService, SystemParameterService>();
 builder.Services.AddScoped<IHrmsAuditWriter, HrmsAuditWriter>();
 builder.Services.AddScoped<EmployeeLifecycleService>();
+builder.Services.AddScoped<HrSetupWriteService>();
+builder.Services.AddScoped<RecruitmentService>();
+builder.Services.AddScoped<RecruitmentSecurity>();
+builder.Services.AddScoped<RecruitmentSettings>();
+builder.Services.AddScoped<RecruitmentMessaging>();
+builder.Services.AddScoped<IRecruitmentFileScanner, CommandRecruitmentFileScanner>();
+builder.Services.AddScoped<IRecruitmentFileStorage, LocalRecruitmentFileStorage>();
+builder.Services.AddScoped<IJobBoardPublisher, ManualJobBoardPublisher>();
+builder.Services.AddScoped<IMeetingProvider, ManualMeetingProvider>();
+builder.Services.AddScoped<IMailboxProvisioner, ManualMailboxProvisioner>();
+builder.Services.AddHostedService<RecruitmentOutboxWorker>();
+builder.Services.AddHostedService<RecruitmentReminderWorker>();
+builder.Services.AddScoped<AssetService>();
 builder.Services.AddScoped<EmployeeCreationService>();
 builder.Services.AddScoped<AddEmployeeAccessService>();
+builder.Services.AddScoped<FormSubmissionTokenService>();
+builder.Services.AddSingleton<IdentityBlindIndexKeyProvider>();
 builder.Services.AddScoped<PersonalDataProtector>();
+builder.Services.AddHostedService<DataProtectionKeyRotationInitializer>();
 builder.Services.AddScoped<IModuleAuditWriter, ModuleAuditWriter>();
 builder.Services.AddScoped<IModuleSetupService, ModuleSetupService>();
 builder.Services.AddScoped<IUserGroupSetupService, UserGroupSetupService>();
@@ -116,6 +158,7 @@ builder.Services.AddScoped<INavigationPermissionService, NavigationPermissionSer
 builder.Services.AddScoped<SystemAccountGuard>();
 builder.Services.AddScoped<UserGroupGrantService>();
 builder.Services.AddScoped<PasswordChangeService>();
+builder.Services.AddScoped<AccountAdministrationService>();
 // The new-user temporary password is a sensitive, encrypted global System Parameter.
 // Existing user-secret/environment configuration is migrated once for compatibility.
 builder.Services.AddScoped<DatabaseOnboardingPasswordProvider>();
@@ -141,6 +184,7 @@ app.UseForwardedHeaders(new ForwardedHeadersOptions
 });
 app.UseStaticFiles();
 app.UseRouting();
+app.UseRateLimiter();
 app.UseAuthentication();
 // Before the company guard, so neither company selection nor any dashboard URL or
 // page handler can be reached while the account must change its password.

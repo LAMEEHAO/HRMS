@@ -1,0 +1,87 @@
+using System.Security.Claims;
+using HrmsLogin.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Services;
+
+public sealed class AccountAdministrationService(
+    HrmsDbContext db,
+    INavigationPermissionService navigation,
+    ICurrentCompanyContext company,
+    ICompanyTimeService companyTime,
+    IHrmsAuditWriter audit)
+{
+    public async Task<bool> CanManageAsync(ClaimsPrincipal principal, CancellationToken cancellationToken)
+    {
+        if (!long.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId)) return false;
+        var today = await companyTime.GetTodayAsync(cancellationToken);
+        var codes = await db.UserRoles.AsNoTracking()
+            .Where(value => value.UserId == actorId && value.ValidFrom <= today
+                && (value.ValidUntil == null || value.ValidUntil >= today)
+                && value.Role.IsActive && value.Role.DeletedAt == null)
+            .Select(value => value.Role.RoleCode)
+            .ToListAsync(cancellationToken);
+        return codes.Any(navigation.IsSystemRoleCode);
+    }
+
+    public async Task SetEnabledAsync(long employeeId, bool enabled, ClaimsPrincipal actor, CancellationToken cancellationToken)
+    {
+        await RequireAdministratorAsync(actor, cancellationToken);
+        var companyId = company.RequireCompanyId();
+        var employee = await db.Employees.AsNoTracking().SingleOrDefaultAsync(value =>
+            value.Id == employeeId && value.CompanyId == companyId && value.DeletedAt == null, cancellationToken)
+            ?? throw new EmployeeRuleException("Employee is unavailable in the current company.");
+        var account = await db.Users.SingleOrDefaultAsync(value => value.EmployeeId == employeeId && value.DeletedAt == null, cancellationToken)
+            ?? throw new EmployeeRuleException("This employee does not have a login account.");
+        if (long.TryParse(actor.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId)
+            && account.Id == actorId && !enabled)
+            throw new EmployeeRuleException("You cannot disable the account you are currently using.");
+        if (enabled && !employee.IsActive)
+            throw new EmployeeRuleException("Reactivate the employee record before enabling this login account.");
+        if (account.IsActive == enabled) return;
+
+        var before = new { account.IsActive, account.LockedAt, account.FailedLoginAttempts };
+        account.IsActive = enabled;
+        if (enabled)
+        {
+            account.LockedAt = null;
+            account.LockReasonId = null;
+            account.FailedLoginAttempts = 0;
+        }
+        account.UpdatedAt = DateTimeOffset.UtcNow;
+        account.UpdatedBy = actorId;
+        audit.Record("UserAccount", AuditAction.Update, account.Id,
+            enabled ? "Login account enabled by an administrator." : "Login account disabled by an administrator.",
+            new { employeeId, companyId, before, after = new { account.IsActive, account.LockedAt, account.FailedLoginAttempts } });
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task UnlockAsync(long employeeId, ClaimsPrincipal actor, CancellationToken cancellationToken)
+    {
+        await RequireAdministratorAsync(actor, cancellationToken);
+        var companyId = company.RequireCompanyId();
+        var account = await (from user in db.Users
+            join employee in db.Employees on user.EmployeeId equals employee.Id
+            where employee.Id == employeeId && employee.CompanyId == companyId
+                && employee.DeletedAt == null && user.DeletedAt == null
+            select user).SingleOrDefaultAsync(cancellationToken)
+            ?? throw new EmployeeRuleException("This employee does not have a login account.");
+        if (!account.IsActive) throw new EmployeeRuleException("Enable this account before unlocking it.");
+        if (account.LockedAt is null && account.FailedLoginAttempts == 0) return;
+
+        var before = new { account.LockedAt, account.LockReasonId, account.FailedLoginAttempts };
+        account.LockedAt = null;
+        account.LockReasonId = null;
+        account.FailedLoginAttempts = 0;
+        account.UpdatedAt = DateTimeOffset.UtcNow;
+        account.UpdatedBy = long.TryParse(actor.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) ? actorId : null;
+        audit.Record("UserAccount", AuditAction.Update, account.Id, "Login account unlocked by an administrator.",
+            new { employeeId, companyId, before, after = new { account.LockedAt, account.LockReasonId, account.FailedLoginAttempts } });
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task RequireAdministratorAsync(ClaimsPrincipal actor, CancellationToken cancellationToken)
+    {
+        if (!await CanManageAsync(actor, cancellationToken)) throw new EmployeeRuleException("Administrator access is required to manage login accounts.");
+    }
+}

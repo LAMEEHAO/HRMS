@@ -14,7 +14,7 @@
     const string Protected = "Protected record on file";
 }
 
-<div class="dashboard-enter company-page setup-page employee-directory-page">
+<div class="dashboard-enter company-page setup-page employee-management-page employee-directory-page">
     <nav class="breadcrumb" aria-label="Breadcrumb">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
         <span>›</span><span>Employee Management</span><span>›</span><strong>@(Model.IsTeamScope ? "My Team" : "Employee List")</strong>
@@ -152,27 +152,27 @@
                     <div><span class="employee-profile-kicker">@employee.EmployeeNo · Employee details</span><strong id="employee-details-title">@employee.FullName</strong><small>@employee.PositionTitle · @employee.DepartmentName · @(employee.WorkEmail ?? "No login account")</small></div>
                     <span class="company-status @(employee.IsActive ? "active" : "inactive")"><i></i>@employee.EmploymentStatusName</span>
                 </div>
-                <nav class="employee-profile-jump" aria-label="Employee detail sections">
-                    <a href="#employee-employment">Employment</a>
-                    <a href="#employee-assignments">Assignment history</a>
-                    @if (Model.ShowProfileCards)
-                    {
-                        <a href="#employee-login">Login account</a>
-                        <a href="#employee-personal">Personal</a>
-                        <a href="#employee-contact">Contact</a>
-                        <a href="#employee-emergency">Emergency contacts</a>
-                        @if (Model.ShowSensitiveCards) { <a href="#employee-bank">Bank</a><a href="#employee-statutory">Statutory</a> }
-                        <a href="#employee-dependants">Dependants</a>
-                        <a href="#employee-documents">Documents</a>
-                        @if (Model.ShowSensitiveCards) { <a href="#employee-education">Education</a><a href="#employee-previous">Previous employment</a> }
-                    }
-                </nav>
-                <footer class="employee-profile-actions">
-                    <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope">Close</a>
-                    @if (Model.CanChangeAssignment && employee.IsActive) { <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="assignment" asp-route-id="@employee.Id">Change assignment</a> }
-                    @if (Model.CanEdit) { <a class="dashboard-button company-primary-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-mode="edit" asp-route-id="@employee.Id">Edit employee</a> }
-                </footer>
             </article>
+            <nav class="employee-profile-jump" aria-label="Employee detail sections" data-employee-profile-section-nav>
+                <a href="#employee-employment">Employment</a>
+                <a href="#employee-assignments">Assignment history</a>
+                @if (Model.ShowProfileCards)
+                {
+                    <a href="#employee-login">Login account</a>
+                    <a href="#employee-personal">Personal</a>
+                    <a href="#employee-contact">Contact</a>
+                    <a href="#employee-emergency">Emergency contacts</a>
+                    @if (Model.ShowSensitiveCards) { <a href="#employee-bank">Bank</a><a href="#employee-statutory">Statutory</a> }
+                    <a href="#employee-dependants">Dependants</a>
+                    <a href="#employee-documents">Documents</a>
+                    @if (Model.ShowSensitiveCards) { <a href="#employee-education">Education</a><a href="#employee-previous">Previous employment</a> }
+                }
+            </nav>
+            <footer class="employee-profile-actions">
+                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope">Close</a>
+                @if (Model.CanChangeAssignment && employee.IsActive) { <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="assignment" asp-route-id="@employee.Id">Change assignment</a> }
+                @if (Model.CanEdit) { <a class="dashboard-button company-primary-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-mode="edit" asp-route-id="@employee.Id">Edit employee</a> }
+            </footer>
 
             @if (Model.ShowProfileCards && !Model.ShowSensitiveCards)
             {
@@ -226,6 +226,7 @@
 
                 @if (Model.ShowProfileCards)
                 {
+                    <div class="employee-profile-columns">
                     @* PART B: Login account card (model: EmployeeListModel.LoginAccount / LoadLoginAccountAsync).
                        Read-only. Shown to anyone who can open details outside team scope. Keep the id for the section link. *@
                     <article class="content-card employee-profile-card" id="employee-login">
@@ -234,12 +235,26 @@
                         {
                             <dl class="my-profile-detail-grid two-column">
                                 <div class="span-two"><dt>Login email</dt><dd>@login.Email</dd></div>
-                                <div><dt>Login status</dt><dd>@(login.IsActive ? "Active" : "Disabled")</dd></div>
+                                <div><dt>Login status</dt><dd>@(!login.IsActive ? "Disabled" : login.LockedAt.HasValue ? "Locked" : "Active")</dd></div>
                                 <div><dt>Primary user group</dt><dd>@(login.PrimaryGroup ?? "No current group")</dd></div>
                                 <div><dt>Must change password</dt><dd>@(login.MustChangePassword ? "Yes, at next sign-in" : "No")</dd></div>
                                 <div><dt>Password changed</dt><dd>@(login.PasswordChangedAt is { } changed ? Model.RuntimeParameters.FormatDateTime(changed) : "Never (Global default)")</dd></div>
                                 <div class="span-two"><dt>Last sign-in</dt><dd>@(login.LastLoginAt is { } last ? Model.RuntimeParameters.FormatDateTime(last) : "Never")</dd></div>
                             </dl>
+                            @if (Model.CanManageLoginAccounts)
+                            {
+                                <div class="employee-login-actions">
+                                    @if (login.IsActive && login.LockedAt.HasValue)
+                                    {
+                                        <form method="post" asp-page-handler="UnlockLogin" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-id="@employee.Id">
+                                            <button class="dashboard-button company-cancel-button" type="submit">Unlock account</button>
+                                        </form>
+                                    }
+                                    <form method="post" asp-page-handler="SetLoginState" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-id="@employee.Id" asp-route-enabled="@(!login.IsActive)">
+                                        <button class="dashboard-button @(login.IsActive ? "company-cancel-button" : "company-primary-button")" type="submit">@(login.IsActive ? "Disable account" : "Enable account")</button>
+                                    </form>
+                                </div>
+                            }
                         }
                         else
                         {
@@ -375,6 +390,7 @@
                             </div>
                         </article>
                     }
+                    </div>
                 }
             </div>
         </section>
@@ -389,16 +405,20 @@
 
             <form method="get" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope"
                   class="company-filter-bar employee-filter-bar">
-                <label class="company-search-field">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
-                    <input asp-for="Search" placeholder="Search employee ID, name or work email" autocomplete="off" />
+                <label class="employee-filter-field employee-search-filter">
+                    <span class="employee-filter-label">Search</span>
+                    <span class="company-search-field">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+                        <input asp-for="Search" placeholder="Employee ID, name or work email" autocomplete="off" />
+                    </span>
                 </label>
-                <select asp-for="BranchFilter"><option value="">All branches</option>@foreach (var item in Model.Branches){<option value="@item.Id">@item.SiteName</option>}</select>
-                <select asp-for="DepartmentFilter"><option value="">All departments</option>@foreach (var item in Model.Departments){<option value="@item.Id">@item.DepartmentName</option>}</select>
-                <select asp-for="PositionFilter"><option value="">All positions</option>@foreach (var item in Model.Positions){<option value="@item.Id">@item.PositionTitle</option>}</select>
-                <select asp-for="JobGradeFilter"><option value="">All job grades</option>@foreach (var item in Model.JobGrades){<option value="@item.Id">@item.GradeName</option>}</select>
-                <select asp-for="EmploymentTypeFilter"><option value="">All employment types</option>@foreach (var item in Model.EmploymentTypes){<option value="@item.Id">@item.ValueName</option>}</select>
-                <select asp-for="Status"><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
+                <label class="employee-filter-field"><span class="employee-filter-label">Branch</span><select asp-for="BranchFilter"><option value="">All branches</option>@foreach (var item in Model.Branches){<option value="@item.Id">@item.SiteName</option>}</select></label>
+                <label class="employee-filter-field"><span class="employee-filter-label">Department</span><select asp-for="DepartmentFilter"><option value="">All departments</option>@foreach (var item in Model.Departments){<option value="@item.Id">@item.DepartmentName</option>}</select></label>
+                <label class="employee-filter-field"><span class="employee-filter-label">Position</span><select asp-for="PositionFilter"><option value="">All positions</option>@foreach (var item in Model.Positions){<option value="@item.Id">@item.PositionTitle</option>}</select></label>
+                <label class="employee-filter-field"><span class="employee-filter-label">Job grade</span><select asp-for="JobGradeFilter"><option value="">All job grades</option>@foreach (var item in Model.JobGrades){<option value="@item.Id">@item.GradeName</option>}</select></label>
+                <label class="employee-filter-field"><span class="employee-filter-label">Employment type</span><select asp-for="EmploymentTypeFilter"><option value="">All employment types</option>@foreach (var item in Model.EmploymentTypes){<option value="@item.Id">@item.ValueName</option>}</select></label>
+                <label class="employee-filter-field"><span class="employee-filter-label">Employment status</span><select asp-for="Status"><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
+                <label class="employee-filter-field employee-confirmation-filter"><span class="employee-filter-label">Review</span><span class="employee-confirmation-control"><input asp-for="ConfirmationDue" type="checkbox" /> <span>Confirmation due</span></span></label>
                 <div class="company-filter-actions">
                     <button class="company-filter-button" type="submit">Filter</button>
                     <a class="company-clear-filter" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope">Clear</a>
@@ -496,3 +516,7 @@
         }
     </div>
 </div>
+
+@section Scripts {
+    <script src="~/js/employee-list.js" asp-append-version="true"></script>
+}

@@ -78,8 +78,7 @@ public sealed class LoginModel(
         }
 
         var companyChoices = await companyContext.GetAllowedAsync(result.User.Id, cancellationToken);
-        var startingCompany = companyChoices.FirstOrDefault(company => company.IsDefault)
-            ?? companyChoices.FirstOrDefault();
+        var startingCompany = CompanyContextService.SelectDefault(companyChoices);
         if (startingCompany is null)
         {
             // This runs only after a correct password, so the message does not
@@ -136,12 +135,16 @@ public sealed class LoginModel(
                 ExpiresUtc = issuedUtc.AddMinutes(runtimeParameters.SessionTimeoutMinutes)
             });
 
-        var target = !string.IsNullOrWhiteSpace(ReturnUrl) && Url.IsLocalUrl(ReturnUrl)
+        var dashboardTarget = dashboardResolver.Resolve(result.RoleCode);
+        var target = !string.IsNullOrWhiteSpace(ReturnUrl)
+                     && Url.IsLocalUrl(ReturnUrl)
+                     && !ReturnUrl.StartsWith("/ChooseCompany", StringComparison.OrdinalIgnoreCase)
             ? ReturnUrl
-            : dashboardResolver.Resolve(result.RoleCode);
-        RedirectUrl = companyChoices.Count > 1
-            ? Url.Page("/ChooseCompany", new { returnUrl = target }) ?? target
-            : target;
+            : dashboardTarget;
+        // The effective default company is already signed into the cookie.
+        // Multi-company users enter it immediately and can switch later from
+        // the existing header selector.
+        RedirectUrl = target;
         if (result.User.MustChangePassword)
         {
             // Straight to the change form; afterwards it continues to the normal target.

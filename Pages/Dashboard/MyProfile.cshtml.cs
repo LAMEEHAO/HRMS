@@ -22,7 +22,9 @@ public sealed class MyProfileModel(
     IRoleDashboardResolver dashboardResolver,
     IHrmsAuditWriter audit,
     ISystemParameterService systemParameters,
-    IWebHostEnvironment environment) : PageModel
+    IWebHostEnvironment environment,
+    ICurrentCompanyContext companyContext,
+    ICompanyTimeService companyTime) : PageModel
 {
     private const long MaximumDocumentBytes = 10 * 1024 * 1024;
     private static readonly HashSet<string> AllowedDocumentExtensions =
@@ -97,7 +99,7 @@ public sealed class MyProfileModel(
         await ValidateReferenceAsync(personal.ReligionId, "RELIGION", nameof(personal.ReligionId), cancellationToken);
         await ValidateReferenceAsync(personal.NationalityId, "NATIONALITY", nameof(personal.NationalityId), cancellationToken);
         await ValidateReferenceAsync(personal.MaritalStatusId, "MARITAL_STATUS", nameof(personal.MaritalStatusId), cancellationToken);
-        if (personal.DateOfBirth > DateOnly.FromDateTime(DateTime.UtcNow))
+        if (personal.DateOfBirth > await companyTime.GetTodayAsync(cancellationToken))
             ModelState.AddModelError(nameof(personal.DateOfBirth), "Date of birth cannot be in the future.");
 
         if (!ModelState.IsValid)
@@ -125,6 +127,19 @@ public sealed class MyProfileModel(
             action = AuditAction.Create;
         }
 
+        var personalChanges = action == AuditAction.Create
+            ? new[] { "dateOfBirth", "passportExpiryDate", "gender", "race", "religion", "nationality", "maritalStatus", "disabilityStatus", "okuRegistrationNumber" }
+            : ChangedFields(
+                ("dateOfBirth", profile.DateOfBirth, personal.DateOfBirth),
+                ("passportExpiryDate", profile.PassportExpiryDate, personal.PassportExpiryDate),
+                ("gender", profile.GenderId, personal.GenderId),
+                ("race", profile.RaceId, personal.RaceId),
+                ("religion", profile.ReligionId, personal.ReligionId),
+                ("nationality", profile.NationalityId, personal.NationalityId),
+                ("maritalStatus", profile.MaritalStatusId, personal.MaritalStatusId),
+                ("disabilityStatus", profile.DisabilityStatus, personal.DisabilityStatus),
+                ("okuRegistrationNumber", profile.OkuRegistrationNumber, Normalize(personal.OkuRegistrationNumber)));
+
         profile.DateOfBirth = personal.DateOfBirth;
         profile.PassportExpiryDate = personal.PassportExpiryDate;
         profile.GenderId = personal.GenderId;
@@ -136,7 +151,8 @@ public sealed class MyProfileModel(
         profile.OkuRegistrationNumber = Normalize(personal.OkuRegistrationNumber);
         profile.UpdatedAt = now;
         profile.UpdatedBy = userId;
-        audit.Record("EmployeePersonalProfile", action, profile.Id, "Employee updated their own personal information.", new { employeeId = Employee.Id });
+        audit.Record("EmployeePersonalProfile", action, profile.Id, "Employee updated their own personal information.",
+            new { employeeId = Employee.Id, companyId = Employee.CompanyId, changedFields = personalChanges });
         await db.SaveChangesAsync(cancellationToken);
 
         SuccessMessage = "Personal information saved.";
@@ -176,6 +192,15 @@ public sealed class MyProfileModel(
             action = AuditAction.Create;
         }
 
+        var contactChanges = action == AuditAction.Create
+            ? new[] { "personalEmail", "mobileNumber", "homePhone", "currentAddress", "permanentAddress" }
+            : ChangedFields(
+                ("personalEmail", detail.PersonalEmail, Normalize(contact.PersonalEmail)),
+                ("mobileNumber", detail.MobileNumber, Normalize(contact.MobileNumber)),
+                ("homePhone", detail.HomePhone, Normalize(contact.HomePhone)),
+                ("currentAddress", detail.CurrentAddress, Normalize(contact.CurrentAddress)),
+                ("permanentAddress", detail.PermanentAddress, Normalize(contact.PermanentAddress)));
+
         detail.PersonalEmail = Normalize(contact.PersonalEmail);
         detail.MobileNumber = Normalize(contact.MobileNumber);
         detail.HomePhone = Normalize(contact.HomePhone);
@@ -183,7 +208,8 @@ public sealed class MyProfileModel(
         detail.PermanentAddress = Normalize(contact.PermanentAddress);
         detail.UpdatedAt = now;
         detail.UpdatedBy = userId;
-        audit.Record("EmployeeContactDetail", action, detail.Id, "Employee updated their own contact information.", new { employeeId = Employee.Id });
+        audit.Record("EmployeeContactDetail", action, detail.Id, "Employee updated their own contact information.",
+            new { employeeId = Employee.Id, companyId = Employee.CompanyId, changedFields = contactChanges });
         await db.SaveChangesAsync(cancellationToken);
 
         SuccessMessage = "Contact information saved.";
@@ -226,6 +252,15 @@ public sealed class MyProfileModel(
             action = AuditAction.Create;
         }
 
+        var emergencyChanges = action == AuditAction.Create
+            ? new[] { "contactName", "relationship", "contactNumber", "email", "isPrimary" }
+            : ChangedFields(
+                ("contactName", contact.ContactName, emergency.ContactName.Trim()),
+                ("relationship", contact.RelationshipId, emergency.RelationshipId),
+                ("contactNumber", contact.ContactNumber, Normalize(emergency.ContactNumber)),
+                ("email", contact.Email, Normalize(emergency.Email)),
+                ("isPrimary", contact.IsPrimary, emergency.IsPrimary));
+
         if (emergency.IsPrimary)
         {
             var otherPrimaryContacts = await db.EmployeeEmergencyContacts
@@ -239,7 +274,8 @@ public sealed class MyProfileModel(
         contact.ContactNumber = Normalize(emergency.ContactNumber);
         contact.Email = Normalize(emergency.Email);
         contact.IsPrimary = emergency.IsPrimary;
-        audit.Record("EmployeeEmergencyContact", action, contact.Id, "Employee maintained their own emergency contact.", new { employeeId = Employee.Id });
+        audit.Record("EmployeeEmergencyContact", action, contact.Id, "Employee maintained their own emergency contact.",
+            new { employeeId = Employee.Id, companyId = Employee.CompanyId, changedFields = emergencyChanges });
         await db.SaveChangesAsync(cancellationToken);
 
         SuccessMessage = emergency.Id.HasValue ? "Emergency contact updated." : "Emergency contact added.";
@@ -261,7 +297,8 @@ public sealed class MyProfileModel(
         if (contact is null) return NotFound();
 
         db.EmployeeEmergencyContacts.Remove(contact);
-        audit.Record("EmployeeEmergencyContact", AuditAction.Delete, contact.Id, "Employee removed their own emergency contact.", new { employeeId = Employee.Id });
+        audit.Record("EmployeeEmergencyContact", AuditAction.Delete, contact.Id, "Employee removed their own emergency contact.",
+            new { employeeId = Employee.Id, companyId = Employee.CompanyId, wasPrimary = contact.IsPrimary });
         await db.SaveChangesAsync(cancellationToken);
         SuccessMessage = "Emergency contact removed.";
         return RedirectToProfile(roleDashboard, "emergency");
@@ -277,7 +314,7 @@ public sealed class MyProfileModel(
         if (Employee is null || (dependant.Id.HasValue ? !CanEditCurrent : !CanCreateCurrent)) return Forbid();
 
         await ValidateReferenceAsync(dependant.RelationshipId, "RELATIONSHIP", nameof(dependant.RelationshipId), cancellationToken);
-        if (dependant.DateOfBirth > DateOnly.FromDateTime(DateTime.UtcNow))
+        if (dependant.DateOfBirth > await companyTime.GetTodayAsync(cancellationToken))
             ModelState.AddModelError(nameof(dependant.DateOfBirth), "Date of birth cannot be in the future.");
         if (dependant.IsNominee && !dependant.NominationPercentage.HasValue)
             ModelState.AddModelError(nameof(dependant.NominationPercentage), "Enter a nomination percentage for a nominee.");
@@ -308,6 +345,15 @@ public sealed class MyProfileModel(
             action = AuditAction.Create;
         }
 
+        var dependantChanges = action == AuditAction.Create
+            ? new[] { "fullName", "relationship", "dateOfBirth", "isNominee", "nominationPercentage" }
+            : ChangedFields(
+                ("fullName", record.FullName, dependant.FullName.Trim()),
+                ("relationship", record.RelationshipId, dependant.RelationshipId),
+                ("dateOfBirth", record.DateOfBirth, dependant.DateOfBirth),
+                ("isNominee", record.IsNominee, dependant.IsNominee),
+                ("nominationPercentage", record.NominationPercentage, dependant.IsNominee ? dependant.NominationPercentage : null));
+
         record.FullName = dependant.FullName.Trim();
         record.RelationshipId = dependant.RelationshipId;
         record.DateOfBirth = dependant.DateOfBirth;
@@ -315,7 +361,8 @@ public sealed class MyProfileModel(
         record.NominationPercentage = dependant.IsNominee ? dependant.NominationPercentage : null;
         record.UpdatedAt = now;
         record.UpdatedBy = userId;
-        audit.Record("EmployeeDependent", action, record.Id, "Employee maintained their own dependant record.", new { employeeId = Employee.Id });
+        audit.Record("EmployeeDependent", action, record.Id, "Employee maintained their own dependant record.",
+            new { employeeId = Employee.Id, companyId = Employee.CompanyId, changedFields = dependantChanges });
         await SyncDependantsCountAsync(Employee.Id, userId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
@@ -340,7 +387,8 @@ public sealed class MyProfileModel(
         record.DeletedAt = DateTimeOffset.UtcNow;
         record.UpdatedAt = DateTimeOffset.UtcNow;
         record.UpdatedBy = CurrentUserId();
-        audit.Record("EmployeeDependent", AuditAction.Delete, record.Id, "Employee removed their own dependant record.", new { employeeId = Employee.Id });
+        audit.Record("EmployeeDependent", AuditAction.Delete, record.Id, "Employee removed their own dependant record.",
+            new { employeeId = Employee.Id, companyId = Employee.CompanyId, wasNominee = record.IsNominee });
         await SyncDependantsCountAsync(Employee.Id, CurrentUserId(), cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         SuccessMessage = "Dependant removed.";
@@ -370,13 +418,20 @@ public sealed class MyProfileModel(
             cancellationToken);
         if (account is null) return NotFound();
 
+        var bankChanges = ChangedFields(
+            ("bank", account.BankNameId, bank.BankNameId),
+            ("accountHolderName", account.AccountHolderName, bank.AccountHolderName.Trim()),
+            ("validFrom", account.ValidFrom, bank.ValidFrom),
+            ("validUntil", account.ValidUntil, bank.ValidUntil));
+
         account.BankNameId = bank.BankNameId;
         account.AccountHolderName = bank.AccountHolderName.Trim();
         account.ValidFrom = bank.ValidFrom;
         account.ValidUntil = bank.ValidUntil;
         account.UpdatedAt = DateTimeOffset.UtcNow;
         account.UpdatedBy = CurrentUserId();
-        audit.Record("EmployeeBankAccount", AuditAction.Update, account.Id, "Employee updated non-secret fields on their own bank account.", new { employeeId = Employee.Id });
+        audit.Record("EmployeeBankAccount", AuditAction.Update, account.Id, "Employee updated non-secret fields on their own bank account.",
+            new { employeeId = Employee.Id, companyId = Employee.CompanyId, changedFields = bankChanges });
         await db.SaveChangesAsync(cancellationToken);
         SuccessMessage = "Bank information saved. The protected account number was not changed.";
         return RedirectToProfile(roleDashboard, "bank");
@@ -626,6 +681,7 @@ public sealed class MyProfileModel(
 
         if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), NumberStyles.Integer, CultureInfo.InvariantCulture, out var userId))
             return Forbid();
+        var companyId = companyContext.RequireCompanyId();
 
         Account = await db.Users.AsNoTracking().FirstOrDefaultAsync(
             value => value.Id == userId && value.IsActive && value.DeletedAt == null,
@@ -643,15 +699,16 @@ public sealed class MyProfileModel(
             .Include(value => value.JobGrade)
             .Include(value => value.EmploymentType)
             .Include(value => value.EmploymentStatus)
-            .FirstOrDefaultAsync(value => value.Id == Account.EmployeeId.Value && value.DeletedAt == null, cancellationToken);
+            .FirstOrDefaultAsync(value => value.Id == Account.EmployeeId.Value
+                && value.CompanyId == companyId && value.DeletedAt == null, cancellationToken);
         if (Employee is null) return null;
 
-        await LoadProfileDataAsync(Employee.Id, cancellationToken);
+        await LoadProfileDataAsync(Employee.Id, companyId, cancellationToken);
         if (loadInputs) PopulateInputs();
         return null;
     }
 
-    private async Task LoadProfileDataAsync(long employeeId, CancellationToken cancellationToken)
+    private async Task LoadProfileDataAsync(long employeeId, long companyId, CancellationToken cancellationToken)
     {
         PersonalProfile = await db.EmployeePersonalProfiles.AsNoTracking()
             .FirstOrDefaultAsync(value => value.EmployeeId == employeeId && value.DeletedAt == null, cancellationToken);
@@ -679,7 +736,9 @@ public sealed class MyProfileModel(
         var typeCodes = new[] { "GENDER", "RACE", "RELIGION", "NATIONALITY", "MARITAL_STATUS", "RELATIONSHIP", "BANK", "DOCUMENT_TYPE", "TAX_RESIDENCY" };
         var references = await db.ReferenceValues.AsNoTracking()
             .Include(value => value.ReferenceType)
-            .Where(value => value.IsActive && value.DeletedAt == null && typeCodes.Contains(value.ReferenceType.TypeCode))
+            .Where(value => value.IsActive && value.DeletedAt == null
+                && (value.CompanyId == companyId || (value.CompanyId == null && value.IsSystem))
+                && typeCodes.Contains(value.ReferenceType.TypeCode))
             .OrderBy(value => value.SortOrder).ThenBy(value => value.ValueName)
             .ToListAsync(cancellationToken);
         foreach (var reference in references) _referenceNames[reference.Id] = reference.ValueName;
@@ -742,6 +801,8 @@ public sealed class MyProfileModel(
         if (!value.HasValue) return;
         var valid = await db.ReferenceValues.AsNoTracking().AnyAsync(reference =>
             reference.Id == value && reference.IsActive && reference.DeletedAt == null
+            && (reference.CompanyId == companyContext.RequireCompanyId()
+                || (reference.CompanyId == null && reference.IsSystem))
             && reference.ReferenceType.TypeCode == typeCode,
             cancellationToken);
         if (!valid) ModelState.AddModelError(field, "Choose a valid value.");
@@ -850,6 +911,9 @@ public sealed class MyProfileModel(
             : "employment";
 
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string[] ChangedFields(params (string Name, object? Before, object? After)[] values) =>
+        values.Where(value => !Equals(value.Before, value.After)).Select(value => value.Name).ToArray();
 
     private static IReadOnlyList<ReferenceValue> Options(IEnumerable<ReferenceValue> values, string typeCode) =>
         values.Where(value => value.ReferenceType.TypeCode == typeCode).ToArray();

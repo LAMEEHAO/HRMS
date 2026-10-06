@@ -20,7 +20,7 @@ public class LeaveSetupModel : PageModel
     public List<LeaveType> LeaveTypes { get; set; } = new();
 
     [TempData]
-    public string Message { get; set; }
+    public string Message { get; set; } = string.Empty;
 
     [TempData]
     public bool IsSuccess { get; set; }

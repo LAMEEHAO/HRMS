@@ -1,0 +1,113 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace HrmsLogin.Services;
+
+public sealed class RecruitmentInput
+{
+    public long? RequisitionId { get; set; }
+    public long? VacancyBranchId { get; set; }
+    public long? VacancyEmploymentTypeId { get; set; }
+    public decimal? SalaryMinimum { get; set; }
+    public decimal? SalaryMaximum { get; set; }
+    [StringLength(4000)] public string? Requirements { get; set; }
+    [StringLength(2000)] public string? Reason { get; set; }
+    [StringLength(2000)] public string? OverrideReason { get; set; }
+    public bool AcknowledgeRecruitmentDuplicate { get; set; }
+    public bool ConfirmVacancyClosure { get; set; }
+    public List<long> InterviewerIds { get; set; } = [];
+    public long? LeadInterviewerId { get; set; }
+    public bool AcknowledgeInterviewClash { get; set; }
+    public bool Reopen { get; set; }
+    public long? Id { get; set; }
+    public string? RowVersion { get; set; }
+    public long PositionId { get; set; }
+    public long VacancyId { get; set; }
+    public long ApplicationId { get; set; }
+    [StringLength(200)] public string? Title { get; set; }
+    [StringLength(4000)] public string? Description { get; set; }
+    public int Openings { get; set; } = 1;
+    public DateOnly OpeningDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow);
+    public DateOnly? ClosingDate { get; set; }
+    public long? HiringManagerId { get; set; }
+    public string Status { get; set; } = "";
+    [StringLength(200)] public string? FullName { get; set; }
+    [StringLength(100)] public string? IdentityNumber { get; set; }
+    public DateOnly? PassportExpiryDate { get; set; }
+    [StringLength(100)] public string? WorkPassType { get; set; }
+    public DateOnly? WorkPassExpiryDate { get; set; }
+    public DateOnly? DateOfBirth { get; set; }
+    public long? GenderId { get; set; }
+    public long? RaceId { get; set; }
+    public long? ReligionId { get; set; }
+    public long? NationalityId { get; set; }
+    public long? MaritalStatusId { get; set; }
+    [StringLength(500)] public string? Address { get; set; }
+    [StringLength(100)] public string? AddressCity { get; set; }
+    [StringLength(20)] public string? AddressPostcode { get; set; }
+    [StringLength(100)] public string? AddressState { get; set; }
+    [StringLength(100)] public string? AddressCountry { get; set; } = "Malaysia";
+    [EmailAddress, StringLength(320)] public string? PersonalEmail { get; set; }
+    [Phone, StringLength(50)] public string? MobileNo { get; set; }
+    public long? SourceId { get; set; }
+    public decimal? ExpectedSalary { get; set; }
+    public int? NoticePeriodDays { get; set; }
+    [StringLength(100)] public string? EpfNo { get; set; }
+    [StringLength(100)] public string? SocsoNo { get; set; }
+    [StringLength(100)] public string? EisNo { get; set; }
+    [StringLength(100)] public string? IncomeTaxNo { get; set; }
+    public long? TaxResidencyId { get; set; }
+    public bool DataConsent { get; set; }
+    [StringLength(50)] public string? PrivacyNoticeVersion { get; set; }
+    public List<EducationInput> Education { get; set; } = [];
+    public List<EmploymentInput> Employment { get; set; } = [];
+    public List<RefereeInput> References { get; set; } = [];
+    public int RoundNo { get; set; } = 1;
+    public DateTimeOffset ScheduledStart { get; set; } = DateTimeOffset.Now.AddDays(1);
+    public DateTimeOffset ScheduledEnd { get; set; } = DateTimeOffset.Now.AddDays(1).AddHours(1);
+    public long? InterviewTypeId { get; set; }
+    public long? OutcomeId { get; set; }
+    [StringLength(300)] public string? Location { get; set; }
+    [Url, StringLength(1000)] public string? MeetingUrl { get; set; }
+    public DateOnly OfferDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow);
+    public DateOnly? ProposedStartDate { get; set; }
+    public DateOnly? ExpiryDate { get; set; }
+    public decimal BasicSalary { get; set; }
+    public long BranchId { get; set; }
+    public long? SuperiorId { get; set; }
+    public long EmploymentTypeId { get; set; }
+    [Range(0,24)] public int ProbationMonths { get; set; } = 3;
+    public bool AcknowledgeDuplicate { get; set; }
+    [StringLength(1024)] public string? DuplicateAcknowledgementToken { get; set; }
+    [EmailAddress, StringLength(320)] public string? LoginEmail { get; set; }
+    public long? UserGroupId { get; set; }
+}
+public sealed class EducationInput
+{
+    public long? Id { get; set; }
+    public long EducationLevelId { get; set; }
+    [StringLength(300)] public string? Institution { get; set; }
+    [StringLength(300)] public string? FieldOfStudy { get; set; }
+    [StringLength(50)] public string? GradeOrCgpa { get; set; }
+    public int? StartYear { get; set; }
+    public int? EndYear { get; set; }
+}
+public sealed class EmploymentInput
+{
+    public long? Id { get; set; }
+    [StringLength(300)] public string? CompanyName { get; set; }
+    [StringLength(200)] public string? Position { get; set; }
+    public DateOnly? StartDate { get; set; }
+    public DateOnly? EndDate { get; set; }
+    public decimal? LastSalary { get; set; }
+    [StringLength(500)] public string? ReasonForLeaving { get; set; }
+}
+public sealed class RefereeInput
+{
+    public long? Id { get; set; }
+    [StringLength(200)] public string? RefereeName { get; set; }
+    [StringLength(100)] public string? Relationship { get; set; }
+    [Phone, StringLength(50)] public string? ContactNo { get; set; }
+    [EmailAddress, StringLength(320)] public string? Email { get; set; }
+    [StringLength(300)] public string? CompanyName { get; set; }
+    public bool ConsentObtained { get; set; }
+}

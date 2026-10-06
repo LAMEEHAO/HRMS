@@ -1,8 +1,12 @@
 namespace HrmsLogin.Services;
 
+public sealed record EmailAttachment(string Name, string ContentType, byte[] Content);
+public sealed record EmailMessage(string To, string Subject, string Text, string? Html = null, IReadOnlyList<EmailAttachment>? Attachments = null);
+
 public interface IHrmsEmailSender
 {
     Task SendPasswordResetAsync(string email, string resetUrl, CancellationToken cancellationToken);
+    Task SendAsync(EmailMessage message, CancellationToken cancellationToken) => throw new InvalidOperationException("Email delivery is not configured.");
 }
 
 // Replace this registration with an SMTP, SendGrid, Microsoft Graph, or other

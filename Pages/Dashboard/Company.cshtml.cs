@@ -166,7 +166,8 @@ public sealed class CompanyModel(
                 {
                     UserId = userId.Value,
                     CompanyId = company.Id,
-                    ValidFrom = DateOnly.FromDateTime(DateTime.UtcNow)
+                    ValidFrom = DateOnly.FromDateTime(
+                        TimeZoneInfo.ConvertTime(now, CompanyTimeService.Resolve(company.Timezone)).DateTime)
                 });
             }
         }

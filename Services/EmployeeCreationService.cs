@@ -47,7 +47,8 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
 
     public async Task<EmployeeCreationResult> CreateAsync(EmployeeCreationInput input, CancellationToken ct, EmployeeCreationOptions? options = null)
     {
-        var plan = ValidateStatic(input, options);
+        var today = await lifecycle.TodayAsync(ct);
+        var plan = ValidateStatic(input, options, today);
         var login = await ValidateLoginAsync(input.LoginAccount, ct);
         var employment = input.Employment;
         var personal = input.Personal;
@@ -88,7 +89,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             {
                 if (!employment.ConfirmationDate.HasValue)
                     throw new EmployeeRuleException("Enter the confirmation date for confirmed employment.");
-                if (employment.ConfirmationDate < joined || employment.ConfirmationDate > EmployeeLifecycleService.Today)
+                if (employment.ConfirmationDate < joined || employment.ConfirmationDate > today)
                     throw new EmployeeRuleException("Confirmation date must be between hire date and today.");
                 confirmation = employment.ConfirmationDate;
             }
@@ -151,13 +152,16 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             });
 
             var statutory = input.Statutory;
-            if (statutory.TaxResidencyId.HasValue) await lifecycle.ValidateReferenceAsync(statutory.TaxResidencyId, "TAX_RESIDENCY", ct);
+            var statutoryTaxResidency = options?.Statutory?.TaxResidencyId ?? statutory.TaxResidencyId;
+            if (statutoryTaxResidency.HasValue) await lifecycle.ValidateReferenceAsync(statutoryTaxResidency, "TAX_RESIDENCY", ct);
             if (plan.HasStatutory)
                 db.EmployeeStatutoryProfiles.Add(new EmployeeStatutoryProfile
                 {
-                    EmployeeId = e.Id, EncryptedEpfNumber = protector.Encrypt(statutory.EpfNumber),
-                    EncryptedSocsoNumber = protector.Encrypt(statutory.SocsoNumber), EncryptedEisNumber = protector.Encrypt(statutory.EisNumber),
-                    EncryptedIncomeTaxNumber = protector.Encrypt(statutory.IncomeTaxNumber), TaxResidencyId = statutory.TaxResidencyId,
+                    EmployeeId = e.Id, EncryptedEpfNumber = options?.Statutory?.EpfNumber ?? protector.Encrypt(statutory.EpfNumber),
+                    EncryptedSocsoNumber = options?.Statutory?.SocsoNumber ?? protector.Encrypt(statutory.SocsoNumber),
+                    EncryptedEisNumber = options?.Statutory?.EisNumber ?? protector.Encrypt(statutory.EisNumber),
+                    EncryptedIncomeTaxNumber = options?.Statutory?.IncomeTaxNumber ?? protector.Encrypt(statutory.IncomeTaxNumber),
+                    TaxResidencyId = statutoryTaxResidency,
                     CreatedAt = Now, CreatedBy = lifecycle.Actor
                 });
 
@@ -199,7 +203,8 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
                 await lifecycle.ValidateReferenceAsync(row.EducationLevelId, "EDUCATION_LEVEL", ct);
                 db.Add(new EmployeeEducation
                 {
-                    EmployeeId = e.Id, EducationLevelId = row.EducationLevelId!.Value, Institution = row.Institution!,
+                    EmployeeId = e.Id, SourceApplicantEducationId = row.SourceApplicantEducationId,
+                    EducationLevelId = row.EducationLevelId!.Value, Institution = row.Institution!,
                     FieldOfStudy = row.FieldOfStudy, GradeOrCgpa = row.GradeOrCgpa, StartYear = row.StartYear, EndYear = row.EndYear,
                     CreatedAt = Now, CreatedBy = lifecycle.Actor
                 });
@@ -208,7 +213,8 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             foreach (var row in plan.History)
                 db.Add(new EmployeeEmploymentHistory
                 {
-                    EmployeeId = e.Id, CompanyName = row.CompanyName!, Position = row.Position!, StartDate = row.StartDate,
+                    EmployeeId = e.Id, SourceApplicantEmploymentHistoryId = row.SourceApplicantEmploymentHistoryId,
+                    CompanyName = row.CompanyName!, Position = row.Position!, StartDate = row.StartDate,
                     EndDate = row.EndDate, LastSalary = row.LastSalary, ReasonForLeaving = row.ReasonForLeaving,
                     CreatedAt = Now, CreatedBy = lifecycle.Actor
                 });
@@ -226,7 +232,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
                 return new EmployeeCreationResult(e.Id, e.EmployeeNo!, e.FullName!, warning);
 
             var account = await CreateLoginAsync(e, login, group, ct);
-            var loginWarning = joined > EmployeeLifecycleService.Today
+            var loginWarning = joined > today
                 ? $"The login will work before the join date ({joined.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)})."
                 : null;
             return new EmployeeCreationResult(e.Id, e.EmployeeNo!, e.FullName!, warning, account.Id, account.Email, group.Name, loginWarning);
@@ -263,7 +269,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
         };
         account.PasswordHash = sharedPasswordHash ?? passwordHasher.HashPassword(account, legacyPassword!);
         db.Users.Add(account);
-        db.UserRoles.Add(new UserRole { User = account, RoleId = group.Id, IsPrimary = true, ValidFrom = EmployeeLifecycleService.Today, ValidUntil = null });
+        db.UserRoles.Add(new UserRole { User = account, RoleId = group.Id, IsPrimary = true, ValidFrom = await lifecycle.TodayAsync(ct), ValidUntil = null });
         try
         {
             await db.SaveChangesAsync(ct);
@@ -346,7 +352,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
     /// Trims the input (blank becomes null) and applies every rule that needs no
     /// database. Messages never contain the submitted values.
     /// </summary>
-    private static Plan ValidateStatic(EmployeeCreationInput input, EmployeeCreationOptions? options)
+    private static Plan ValidateStatic(EmployeeCreationInput input, EmployeeCreationOptions? options, DateOnly today)
     {
         if (input.EmergencyContacts.Count > MaxRows || input.Dependants.Count > MaxRows
             || input.Education.Count > MaxRows || input.EmploymentHistory.Count > MaxRows)
@@ -365,7 +371,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
         personal.WorkPassType = Clean(personal.WorkPassType);
         if (options?.Identity == null && (personal.IdentityNumber == null || !IdentityPattern().IsMatch(personal.IdentityNumber)))
             throw new EmployeeRuleException("Enter an NRIC or passport number of 5 to 30 letters, digits or hyphens.");
-        if (!personal.DateOfBirth.HasValue || personal.DateOfBirth < Earliest || personal.DateOfBirth >= EmployeeLifecycleService.Today)
+        if (!personal.DateOfBirth.HasValue || personal.DateOfBirth < Earliest || personal.DateOfBirth >= today)
             throw new EmployeeRuleException("Enter a date of birth in the past.");
 
         var contact = input.Contact;
@@ -387,7 +393,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
         foreach (var number in new[] { statutory.EpfNumber, statutory.SocsoNumber, statutory.EisNumber, statutory.IncomeTaxNumber })
             if (number != null && !StatutoryPattern().IsMatch(number))
                 throw new EmployeeRuleException("Statutory numbers may contain only letters, digits, spaces, slashes and hyphens.");
-        var hasStatutory = statutory.EpfNumber != null || statutory.SocsoNumber != null || statutory.EisNumber != null
+        var hasStatutory = options?.Statutory is not null || statutory.EpfNumber != null || statutory.SocsoNumber != null || statutory.EisNumber != null
             || statutory.IncomeTaxNumber != null || statutory.TaxResidencyId.HasValue;
 
         var bank = input.Bank;
@@ -427,7 +433,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             row.FullName = Clean(row.FullName);
             row.IcOrPassport = Clean(row.IcOrPassport)?.ToUpperInvariant();
             if (row.FullName == null) continue;
-            if (row.DateOfBirth > EmployeeLifecycleService.Today || row.DateOfBirth < Earliest)
+            if (row.DateOfBirth > today || row.DateOfBirth < Earliest)
                 throw new EmployeeRuleException("Enter a valid date of birth for each dependant; it cannot be in the future.");
             if (row.IcOrPassport != null && !IdentityPattern().IsMatch(row.IcOrPassport))
                 throw new EmployeeRuleException("A dependant's IC or passport must be 5 to 30 letters, digits or hyphens.");
@@ -442,7 +448,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             row.GradeOrCgpa = Clean(row.GradeOrCgpa);
             if (row.Institution == null) continue;
             if (!row.EducationLevelId.HasValue) throw new EmployeeRuleException("Select an education level for each education entry.");
-            if (row.StartYear is < 1900 || row.EndYear < row.StartYear || row.EndYear > EmployeeLifecycleService.Today.Year + 10)
+            if (row.StartYear is < 1900 || row.EndYear < row.StartYear || row.EndYear > today.Year + 10)
                 throw new EmployeeRuleException("Review education years.");
             education.Add(row);
         }

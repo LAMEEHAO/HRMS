@@ -25,7 +25,8 @@ public sealed class UserAccessGroupService(
     HrmsDbContext db,
     IHrmsAuditWriter audit,
     ICurrentCompanyContext companyContext,
-    SystemAccountGuard systemAccounts) : IUserAccessGroupService
+    SystemAccountGuard systemAccounts,
+    ICompanyTimeService? companyTime = null) : IUserAccessGroupService
 {
     private const string EntityType = "UserAccessGroup";
 
@@ -291,7 +292,8 @@ public sealed class UserAccessGroupService(
             changes.Add($"added {groupNameById[id]}");
         }
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = companyTime is null ? DateOnly.FromDateTime(DateTime.UtcNow)
+            : await companyTime.GetTodayAsync(cancellationToken);
 
         db.UserRoles.RemoveRange(toRemove);
 
