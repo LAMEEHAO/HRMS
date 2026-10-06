@@ -85,11 +85,11 @@
                     <div class="calendar-day">
 
                         <div class="day-number
-                            @(day == 11 ? "today" : "")">
+                            @(day == DateTime.Today.Day ? "today" : "")">
 
                             @day
 
-                            @if (day == 11)
+                            @if (day == DateTime.Today.Day)
                             {
                                 <span>•</span>
                             }
