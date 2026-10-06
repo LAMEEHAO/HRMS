@@ -30,12 +30,10 @@ public class AllowanceDeductionModel : PageModel
     {
         var employeeIdClaim = User.FindFirst("employee_id")?.Value;
 
-if (!int.TryParse(employeeIdClaim, out var employeeId))
-{
-    throw new Exception(
-        $"EmployeeID claim not found. Claims: {string.Join(", ", User.Claims.Select(c => $"{c.Type}={c.Value}"))}"
-    );
-}
+        if (!int.TryParse(employeeIdClaim, out var employeeId))
+        {
+            TempData["Toast"] = "EmployeeID claim not found.";
+        }
 
         var today = DateTime.Today;
 
