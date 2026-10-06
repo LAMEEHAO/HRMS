@@ -13,11 +13,17 @@ public class LeaveModel : PageModel
 {
     private readonly HrmsDbContext _context;
     private readonly WorkingCalendarService _workingCalendar;
+    private readonly ILeaveBalanceService _leaveBalances;
 
-    public LeaveModel(HrmsDbContext context, WorkingCalendarService workingCalendar)
+    public LeaveModel(
+        HrmsDbContext context,
+        WorkingCalendarService workingCalendar,
+        ILeaveBalanceService leaveBalances
+    )
     {
         _context = context;
         _workingCalendar = workingCalendar;
+        _leaveBalances = leaveBalances;
     }
 
     // =====================================================
@@ -117,11 +123,15 @@ public class LeaveModel : PageModel
                     FromDate,
                     ToDate,
                     Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase),
-                    HttpContext.RequestAborted);
+                    HttpContext.RequestAborted
+                );
 
                 if (days <= 0)
                 {
-                    ModelState.AddModelError("", "The selected date range contains no company working days. Weekends and public holidays do not count as leave days.");
+                    ModelState.AddModelError(
+                        "",
+                        "The selected date range contains no company working days. Weekends and public holidays do not count as leave days."
+                    );
                 }
             }
             catch (InvalidOperationException ex)
@@ -301,6 +311,11 @@ public class LeaveModel : PageModel
             var employee = await _context.Employees.FirstOrDefaultAsync(x =>
                 x.Id == user.EmployeeId
             );
+            
+            int currentYear = DateTime.Today.Year;
+
+            // Create missing balances without replacing existing balances.
+            await _leaveBalances.EnsureBalancesAsync(employee.Id, currentYear);
 
             CurrentUserName = employee?.FullName ?? user.Email;
         }

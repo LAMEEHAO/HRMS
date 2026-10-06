@@ -9998,6 +9998,7 @@ body.holiday-modal-open {
   margin-top: 5px;
   background-color: #ffffff;
   box-shadow: var(--shadow-sm);
+  width:inherit;
 }
 
 .card-grid {
@@ -10038,6 +10039,16 @@ body.holiday-modal-open {
   color: #cb7100;
 }
 
+.leave-other {
+  background: lightgray;
+  color:#607493;
+}
+
+.leave-unpaid {
+  background:lightpink;
+  color: #db514a;
+}
+
 .calendar-legend {
   display: flex;
   gap: 17px;
@@ -10056,6 +10067,14 @@ body.holiday-modal-open {
 
 .legend-emergency {
   background: #df7900;
+}
+
+.legend-unpaid {
+  background:#db514a;
+}
+
+.legend-other {
+  background: lightgray;
 }
 
 .card-title {
@@ -11041,7 +11060,6 @@ body.holiday-modal-open {
 
 .summary-grid {
   width: 100%;
-  max-width: 1230px;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 20px;

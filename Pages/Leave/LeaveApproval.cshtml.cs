@@ -53,32 +53,6 @@ public class LeaveApprovalsModel : PageModel
         await LoadLeaveCalendar();
 
         // -----------------------------------------------------
-        // LEAVE HISTORY
-        // -----------------------------------------------------
-
-        LeaveHistories = new List<LeaveHistory>
-        {
-            new LeaveHistory
-            {
-                Dates = "02 – 03 Jun 2026",
-                Type = "Annual Leave",
-                Days = 2,
-                Reason = "Family matters",
-                Status = "Approved",
-                ApproverNote = "Building Manager",
-            },
-            new LeaveHistory
-            {
-                Dates = "14 May 2026",
-                Type = "Medical (MC)",
-                Days = 1,
-                Reason = "Clinic visit — MC attached",
-                Status = "Approved",
-                ApproverNote = "Building Manager",
-            },
-        };
-
-        // -----------------------------------------------------
         // LOAD PENDING APPLICATIONS
         // -----------------------------------------------------
 
@@ -503,9 +477,10 @@ public class LeaveApprovalsModel : PageModel
             "Emergency Leave" => "EL",
             "Emergency" => "EL",
             "Unpaid Leave" => "UL",
+            "Unpaid" => "UL",
             "Other Leaves" => "OL",
             "Other Leave" => "OL",
-            _ => "LV",
+            _ => "OL",
         };
     }
 
