@@ -10,7 +10,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Payroll;
 
-[Authorize(Roles = "EMPLOYEE,MANAGER_SUPERVISOR,HR_MANAGER,SUPER_ADMIN")]
 public class OvertimeClaimModel : PageModel
 {
     private readonly HrmsDbContext _context;
@@ -437,7 +436,7 @@ public class OvertimeClaimModel : PageModel
 
     private async Task<int?> GetEmployeeIdAsync()
     {
-        var employeeIdClaim = User.FindFirst("EmployeeId")?.Value;
+        var employeeIdClaim = User.FindFirst("employee_id")?.Value;
 
         if (int.TryParse(employeeIdClaim, out var employeeId))
         {

@@ -228,10 +228,20 @@ public sealed class ModuleModel(
             return RedirectToPage("/Leave/LeaveSetup", new { roleDashboard, scope = "full" });
         }
 
+        if (moduleSlug.Equals("leave-records", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Leave/LeaveRecord", new { roleDashboard, scope = "full" });
+        }
+
         //Payroll
         if (moduleSlug.Equals("my-payslip", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Payroll/MyPayslip", new { roleDashboard, scope = "own" });
+        }
+
+        if (moduleSlug.Equals("my-payroll", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/MyPayroll", new { roleDashboard, scope = "own" });
         }
 
         if (moduleSlug.Equals("allowance-deductions", StringComparison.OrdinalIgnoreCase))
@@ -271,6 +281,14 @@ public sealed class ModuleModel(
         {
             return RedirectToPage(
                 "/Payroll/AllowanceDeductionAdmin",
+                new { roleDashboard, scope = "Full" }
+            );
+        }
+
+        if (moduleSlug.Equals("overtime-approval", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage(
+                "/Payroll/OvertimeApproval",
                 new { roleDashboard, scope = "Full" }
             );
         }
