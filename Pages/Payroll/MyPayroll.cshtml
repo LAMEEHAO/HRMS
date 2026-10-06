@@ -1,0 +1,138 @@
+@page
+@model HrmsLogin.Pages.Payroll.MyPayrollModel
+
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "My Payroll";
+    ViewData["CurrentModule"] = "my-payroll";
+}
+
+<div class="container-fluid">
+
+    <div class="page-header">
+        <h1>My Payroll</h1>
+        <p>Review and confirm your payroll information.</p>
+    </div>
+
+    @if (Model.CurrentBatch == null)
+    {
+        <div class="alert alert-info">
+            There is currently no payroll available for confirmation.
+        </div>
+    }
+    else if (Model.MyRecord == null)
+    {
+        <div class="alert alert-info">
+            Your payroll record has not been prepared yet.
+        </div>
+    }
+    else
+    {
+        <div class="card">
+
+            <div class="card-header">
+                <h3>
+                    Payroll for @Model.CurrentBatch.PayPeriod
+                </h3>
+            </div>
+
+            <div class="card-body">
+
+                <div class="row">
+                    <div class="col-md-6">
+                        <strong>Employee</strong>
+                        <p>@Model.MyRecord.EmployeeName</p>
+                    </div>
+
+                    <div class="col-md-6">
+                        <strong>Employee Number</strong>
+                        <p>@Model.MyRecord.EmployeeNumber</p>
+                    </div>
+                </div>
+
+                <hr />
+
+                <div class="row">
+                    <div class="col-md-4">
+                        <strong>Basic Salary</strong>
+                        <p>RM @Model.MyRecord.BasicSalary.ToString("N2")</p>
+                    </div>
+
+                    <div class="col-md-4">
+                        <strong>Allowance</strong>
+                        <p>RM @Model.MyRecord.Allowance.ToString("N2")</p>
+                    </div>
+
+                    <div class="col-md-4">
+                        <strong>Overtime</strong>
+                        <p>RM @Model.MyRecord.Overtime.ToString("N2")</p>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-4">
+                        <strong>Gross Salary</strong>
+                        <p>RM @Model.MyRecord.GrossSalary.ToString("N2")</p>
+                    </div>
+
+                    <div class="col-md-4">
+                        <strong>Total Deductions</strong>
+                        <p>RM @Model.MyRecord.TotalDeductions.ToString("N2")</p>
+                    </div>
+
+                    <div class="col-md-4">
+                        <strong>Net Salary</strong>
+                        <p>
+                            <strong>
+                                RM @Model.MyRecord.NetSalary.ToString("N2")
+                            </strong>
+                        </p>
+                    </div>
+                </div>
+
+                <hr />
+
+                @if (Model.MyRecord.EmployeeConfirmed)
+                {
+                    <div class="alert alert-success">
+                        You have confirmed your payroll information.
+
+                        @if (Model.MyRecord.EmployeeConfirmedAt.HasValue)
+                        {
+                            <br />
+                            <small>
+                                Confirmed on
+                                @Model.MyRecord.EmployeeConfirmedAt.Value
+                                    .ToString("dd/MM/yyyy HH:mm")
+                            </small>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="alert alert-warning">
+                        Please review your payroll information carefully.
+                        Once confirmed, your payroll record will be locked
+                        from automatic refresh.
+                    </div>
+
+                    <form method="post"
+                          asp-page-handler="Confirm"
+                          onsubmit="return confirm('Are you sure you want to confirm your payroll information?');">
+
+                        <input type="hidden"
+                               name="recordId"
+                               value="@Model.MyRecord.Id" />
+
+                        <button type="submit"
+                                class="btn btn-primary">
+                            Confirm My Payroll Information
+                        </button>
+
+                    </form>
+                }
+
+            </div>
+        </div>
+    }
+</div>

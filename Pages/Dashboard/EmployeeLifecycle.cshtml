@@ -37,7 +37,17 @@
                     <input asp-for="SourceModule" type="hidden"/>
                     @if(Model.Dependencies.Count > 0)
                     {
-                        <div class="company-support-note lifecycle-support-note"><span aria-hidden="true">i</span><div><strong>Reporting and responsibility review</strong><ul>@foreach(var item in Model.Dependencies){<li>@item</li>}</ul><p>@(Model.Action == "exit" ? "Reassign these responsibilities before finalizing exit. A company leader's named successor can be promoted in the same transaction." : "Subordinates retain their reporting relationship, including across departments.")</p></div></div>
+                        <details class="company-support-note lifecycle-support-note lifecycle-review" open>
+                            <summary>
+                                <span class="lifecycle-review-icon" aria-hidden="true">i</span>
+                                <strong>Reporting and responsibility review</strong>
+                                <span class="lifecycle-review-toggle" aria-hidden="true"><span class="when-open">Hide review</span><span class="when-closed">Show review</span><i></i></span>
+                            </summary>
+                            <div class="lifecycle-review-body">
+                                <ul>@foreach(var item in Model.Dependencies){<li>@item</li>}</ul>
+                                <p>@(Model.Action == "exit" ? "Reassign these responsibilities before finalizing exit. A company leader's named successor can be promoted in the same transaction." : "Subordinates retain their reporting relationship, including across departments.")</p>
+                            </div>
+                        </details>
                     }
                     <div class="company-form-grid">
                         @if(Model.Action is "assignment" or "reactivate")
@@ -96,7 +106,7 @@
             }
             @if (Model.Action == "exit" && !employee.IsActive)
             {
-                <div class="company-support-note lifecycle-support-note"><span aria-hidden="true">i</span><div><strong>This employee has already left</strong><p>Review the exit history below. Use Reactivate from Employee List if the employee returns.</p></div></div>
+                <div class="company-support-note lifecycle-inactive-note"><span aria-hidden="true">i</span><div><strong>This employee has already left</strong><p>Review the exit history below. Use Reactivate from Employee List if the employee returns.</p></div></div>
             }
             @if (Model.IsExitWorkflow)
             {

@@ -19,6 +19,7 @@ public sealed class JobVacancy
     public long StatusId { get; set; }
     public DateOnly OpeningDate { get; set; }
     public DateOnly? ClosingDate { get; set; }
+    public DateOnly? TargetStartDate { get; set; }
     public long? HiringManagerId { get; set; }
     public long? RecruiterUserId { get; set; }
     public bool IsActive { get; set; } = true;

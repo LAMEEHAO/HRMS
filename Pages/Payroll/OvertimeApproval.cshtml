@@ -1,0 +1,196 @@
+@page
+@model HrmsLogin.Pages.Payroll.OvertimeApprovalModel
+
+@{
+    Layout = "_DashboardLayout";
+    
+    ViewData["Title"] = "Overtime Approval";
+    ViewData["CurrentModule"] = "overtime-approval";
+}
+
+<div class="page-container">
+
+    <div class="page-header">
+        <div>
+            <h1>Overtime Approval</h1>
+            <p>Review and approve employee overtime claims.</p>
+        </div>
+    </div>
+
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success">
+            @TempData["SuccessMessage"]
+        </div>
+    }
+
+    @if (TempData["ErrorMessage"] != null)
+    {
+        <div class="alert alert-danger">
+            @TempData["ErrorMessage"]
+        </div>
+    }
+
+    <div class="card">
+
+        <div class="card-header">
+            <h2>Overtime Claims</h2>
+        </div>
+
+        <div class="table-responsive">
+
+            <table class="table">
+
+                <thead>
+                    <tr>
+                        <th>Employee</th>
+                        <th>Date</th>
+                        <th>Type</th>
+                        <th>Hours</th>
+                        <th>Hourly Rate</th>
+                        <th>Multiplier</th>
+                        <th>Amount</th>
+                        <th>Reason</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                @if (!Model.Claims.Any())
+                {
+                    <tr>
+                        <td colspan="10" class="text-center">
+                            No overtime claims found.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    foreach (var claim in Model.Claims)
+                    {
+                        <tr>
+
+                            <td>
+                                @(claim.Employee?.EmployeeNo
+                                    ?? claim.EmployeeID.ToString())
+                            </td>
+
+                            <td>
+                                @claim.OvertimeDate.ToString("dd/MM/yyyy")
+                            </td>
+
+                            <td>
+                                @claim.OvertimeType
+                            </td>
+
+                            <td>
+                                @claim.Hours.ToString("0.##")
+                            </td>
+
+                            <td>
+                                RM @claim.HourlyRate.ToString("N2")
+                            </td>
+
+                            <td>
+                                @claim.RateMultiplier.ToString("0.00")x
+                            </td>
+
+                            <td>
+                                <strong>
+                                    RM @claim.Amount.ToString("N2")
+                                </strong>
+                            </td>
+
+                            <td>
+                                @(string.IsNullOrWhiteSpace(claim.Reason)
+                                    ? "-"
+                                    : claim.Reason)
+                            </td>
+
+                            <td>
+                                @if (claim.Status == "Pending")
+                                {
+                                    <span class="status-badge status-pending">
+                                        Pending
+                                    </span>
+                                }
+                                else if (claim.Status == "Approved")
+                                {
+                                    <span class="status-badge status-approved">
+                                        Approved
+                                    </span>
+                                }
+                                else if (claim.Status == "Rejected")
+                                {
+                                    <span class="status-badge status-rejected">
+                                        Rejected
+                                    </span>
+                                }
+                                else if (claim.Status == "Cancelled")
+                                {
+                                    <span class="status-badge status-cancelled">
+                                        Cancelled
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="status-badge">
+                                        @claim.Status
+                                    </span>
+                                }
+                            </td>
+
+                            <td>
+
+                                @if (claim.Status == "Pending")
+                                {
+                                    <div class="action-buttons">
+
+                                        <form method="post"
+                                              asp-page-handler="Approve"
+                                              asp-route-id="@claim.EmployeeOvertimeID">
+
+                                            <button type="submit"
+                                                    class="btn btn-success">
+                                                Approve
+                                            </button>
+
+                                        </form>
+
+                                        <form method="post"
+                                              asp-page-handler="Reject"
+                                              asp-route-id="@claim.EmployeeOvertimeID">
+
+                                            <button type="submit"
+                                                    class="btn btn-danger">
+                                                Reject
+                                            </button>
+
+                                        </form>
+
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="no-action">
+                                        No action
+                                    </span>
+                                }
+
+                            </td>
+
+                        </tr>
+                    }
+                }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+</div>

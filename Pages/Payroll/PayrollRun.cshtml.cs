@@ -10,10 +10,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Payroll
 {
-    // Any authenticated user can open this page now. Employees get a
-    // read-only view of their own payslip; admin-only actions are
-    // still individually guarded by IsHrOrAdmin() below.
-    [Authorize]
     public class PayrollRunModel : PageModel
     {
         private readonly HrmsDbContext _context;
@@ -37,37 +33,11 @@ namespace HrmsLogin.Pages.Payroll
         [BindProperty]
         public EditRecordForm? EditForm { get; set; }
 
-        // ============================================================
-        // ROLE / EMPLOYEE-VIEW SUPPORT
-        // ============================================================
-
-        // True for HR_MANAGER / SUPER_ADMIN. The Razor page uses this
-        // to switch between the full admin view and the single-record
-        // employee view.
-        public bool IsAdmin { get; private set; }
-
-        // Only populated for non-admin users: their own line item in
-        // the current payroll run, if one has been calculated for them.
-        public PayrollItem? MyRecord { get; set; }
-
         public int ConfirmedCount { get; set; }
         public int PendingConfirmationCount { get; set; }
         public bool AllEmployeesConfirmed { get; set; }
 
         private bool IsHrOrAdmin() => User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
-
-        private async Task<int?> GetCurrentEmployeeIdAsync()
-        {
-            if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
-                return null;
-
-            var employeeId = await _context
-                .Users.Where(u => u.Id == userId)
-                .Select(u => u.EmployeeId)
-                .FirstOrDefaultAsync();
-
-            return employeeId.HasValue ? checked((int)employeeId.Value) : (int?)null;
-        }
 
         private void ComputeConfirmationStatus()
         {
@@ -100,72 +70,11 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task OnGetAsync()
         {
-            IsAdmin = IsHrOrAdmin();
-
             await LoadCurrentBatchAsync();
+
             ComputeConfirmationStatus();
 
-            if (IsAdmin)
-            {
-                RunValidationCheck();
-            }
-            else
-            {
-                // Employees only ever see their own figures. Records was
-                // loaded with everyone's items so ComputeConfirmationStatus()
-                // above has accurate totals, but it must not reach the view.
-                var employeeId = await GetCurrentEmployeeIdAsync();
-
-                MyRecord =
-                    employeeId != null
-                        ? Records.FirstOrDefault(x => x.EmployeeId == employeeId.Value)
-                        : null;
-
-                Records = new List<PayrollItem>();
-            }
-        }
-
-        // ============================================================
-        // EMPLOYEE: CONFIRM MY PAYSLIP
-        // ============================================================
-
-        public async Task<IActionResult> OnPostConfirmMyPayslipAsync(int recordId)
-        {
-            var employeeId = await GetCurrentEmployeeIdAsync();
-
-            if (employeeId == null)
-            {
-                return Forbid();
-            }
-
-            var record = await _context.PayrollItems.FirstOrDefaultAsync(x =>
-                x.Id == recordId && x.EmployeeId == employeeId.Value
-            );
-
-            if (record == null)
-            {
-                return NotFound();
-            }
-
-            var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
-                x.PayrollRunID == record.PayrollRunId
-            );
-
-            if (batch == null || batch.Status != "Calculated")
-            {
-                TempData["Toast"] = "This payslip can no longer be confirmed.";
-
-                return RedirectToPage();
-            }
-
-            record.EmployeeConfirmed = true;
-            record.EmployeeConfirmedAt = DateTime.Now;
-
-            await _context.SaveChangesAsync();
-
-            TempData["Toast"] = "Thanks — your payslip figures have been confirmed.";
-
-            return RedirectToPage();
+            RunValidationCheck();
         }
 
         // ============================================================
@@ -202,7 +111,7 @@ namespace HrmsLogin.Pages.Payroll
             {
                 TempData["Toast"] =
                     $"A payroll run already exists for {period}. and cannot be recalculated. Please delete the existing run first if you wish to recalculate.";
-                    //+ $"Payroll Run #{existingPayroll.PayrollRunID} is currently '{existingPayroll.Status}'.";
+                //+ $"Payroll Run #{existingPayroll.PayrollRunID} is currently '{existingPayroll.Status}'.";
 
                 return RedirectToPage();
             }
@@ -395,6 +304,133 @@ namespace HrmsLogin.Pages.Payroll
         }
 
         // ============================================================
+        // REFRESH PAYROLL ITEMS
+        // Recalculate only employees who have NOT confirmed their payslip
+        // ============================================================
+
+        public async Task<IActionResult> OnPostRefreshBatchAsync(int batchId)
+        {
+            if (!IsHrOrAdmin())
+            {
+                return Forbid();
+            }
+
+            var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
+                x.PayrollRunID == batchId
+            );
+
+            if (batch == null)
+            {
+                return NotFound();
+            }
+
+            // Refresh is only allowed while payroll is still being prepared.
+            if (batch.Status != "Calculated")
+            {
+                TempData["Toast"] =
+                    "Payroll can only be refreshed while it is in Calculated status.";
+
+                return RedirectToPage();
+            }
+
+            var periodStart = DateTime.ParseExact(batch.PayPeriod + "-01", "yyyy-MM-dd", null);
+
+            var periodEnd = periodStart.AddMonths(1).AddDays(-1);
+
+            var setup = await _context.PayrollSetup.FirstOrDefaultAsync();
+
+            if (setup == null)
+            {
+                TempData["Toast"] = "Payroll Setup has not been configured.";
+                return RedirectToPage();
+            }
+
+            var items = await _context
+                .PayrollItems.Where(x => x.PayrollRunId == batchId)
+                .ToListAsync();
+
+            var refreshedCount = 0;
+            var skippedConfirmedCount = 0;
+            var errors = new List<string>();
+
+            foreach (var item in items)
+            {
+                // IMPORTANT:
+                // Confirmed employees are frozen.
+                if (item.EmployeeConfirmed)
+                {
+                    skippedConfirmedCount++;
+                    continue;
+                }
+
+                try
+                {
+                    var result = await _payrollCalculationService.CalculateAsync(
+                        item.EmployeeId,
+                        periodStart,
+                        periodEnd,
+                        setup
+                    );
+
+                    // Recalculate the payroll item
+                    item.BasicSalary = result.BasicSalary;
+                    item.Allowance = result.Allowance;
+                    item.Overtime = result.Overtime;
+                    item.Bonus = result.Bonus;
+
+                    item.UnpaidLeaveDays = result.UnpaidLeaveDays;
+                    item.UnpaidLeaveDeduction = result.UnpaidLeaveDeduction;
+
+                    item.GrossSalary = result.GrossSalary;
+
+                    item.EpfEmployee = result.EpfEmployee;
+                    item.SocsoEmployee = result.SocsoEmployee;
+                    item.EisEmployee = result.EisEmployee;
+                    item.Pcb = result.Pcb;
+
+                    item.OtherDeductions = result.OtherDeductions;
+                    item.TotalDeductions = result.TotalDeductions;
+
+                    item.NetSalary = result.NetSalary;
+
+                    item.EpfEmployer = result.EpfEmployer;
+                    item.SocsoEmployer = result.SocsoEmployer;
+                    item.EisEmployer = result.EisEmployer;
+                    item.TotalEmployerContribution = result.TotalEmployerContribution;
+
+                    // Remain unconfirmed
+                    item.EmployeeConfirmed = false;
+                    item.EmployeeConfirmedAt = null;
+
+                    refreshedCount++;
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"{item.EmployeeId} - {item.EmployeeName}: {ex.Message}");
+                }
+            }
+
+            if (errors.Any())
+            {
+                TempData["Toast"] =
+                    "Refresh completed with errors: " + string.Join(" | ", errors.Take(3));
+
+                return RedirectToPage();
+            }
+
+            // Recalculate payroll batch totals
+            UpdatePayrollRunTotals(batch, items);
+
+            await _context.SaveChangesAsync();
+
+            TempData["Toast"] =
+                $"Payroll refreshed. {refreshedCount} employee(s) recalculated. "
+                + $"{skippedConfirmedCount} confirmed employee(s) were left unchanged.";
+
+            return RedirectToPage();
+        }
+
+        // ============================================================
         // STEP 2: VALIDATE
         // ============================================================
 
@@ -444,6 +480,10 @@ namespace HrmsLogin.Pages.Payroll
             if (pendingConfirmations > 0)
             {
                 ComputeConfirmationStatus();
+
+                // Do not allow the Adjust Payslip modal to open
+                // when validation is blocked by pending confirmations.
+                EditForm = null;
 
                 TempData["Toast"] =
                     $"Cannot validate: {pendingConfirmations} employee(s) have not yet "
@@ -658,6 +698,13 @@ namespace HrmsLogin.Pages.Payroll
             if (record == null)
             {
                 TempData["Toast"] = "Payroll record could not be found.";
+                return RedirectToPage();
+            }
+
+            if (record.EmployeeConfirmed)
+            {
+                TempData["Toast"] =
+                    "This payroll record is locked because the employee has already confirmed it.";
 
                 return RedirectToPage();
             }
@@ -673,6 +720,12 @@ namespace HrmsLogin.Pages.Payroll
             {
                 TempData["Toast"] = "This payroll record is locked.";
 
+                return RedirectToPage();
+            }
+
+            if (batch.Status != "Calculated")
+            {
+                TempData["Toast"] = "Only a calculated payroll run can be edited.";
                 return RedirectToPage();
             }
 
@@ -727,6 +780,14 @@ namespace HrmsLogin.Pages.Payroll
                 return RedirectToPage();
             }
 
+            if (record.EmployeeConfirmed)
+            {
+                TempData["Toast"] =
+                    "This payroll record is locked because the employee has already confirmed it.";
+
+                return RedirectToPage();
+            }
+
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == record.PayrollRunId
             );
@@ -734,10 +795,9 @@ namespace HrmsLogin.Pages.Payroll
             if (batch == null)
                 return RedirectToPage();
 
-            if (batch.Status != "Calculated" && batch.Status != "Validated")
+            if (batch.Status != "Calculated")
             {
-                TempData["Toast"] = "This payroll record is locked.";
-
+                TempData["Toast"] = "Only a calculated payroll run can be edited.";
                 return RedirectToPage();
             }
 
@@ -770,13 +830,6 @@ namespace HrmsLogin.Pages.Payroll
             // ========================================================
 
             record.NetSalary = record.GrossSalary - record.TotalDeductions;
-
-            // If a validated payroll is edited,
-            // return it to Calculated.
-            if (batch.Status == "Validated")
-            {
-                batch.Status = "Calculated";
-            }
 
             // Refresh PayrollRun totals
             var items = await _context

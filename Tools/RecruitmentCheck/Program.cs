@@ -3,11 +3,13 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Pages.Dashboard;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
@@ -23,7 +25,10 @@ void Check(bool value,string text){if(!value)throw new Exception(text);count++;C
 async Task Reject(Func<Task> action,string text){try{await action();}catch(EmployeeRuleException){Check(true,text);return;}throw new Exception("Expected rejection: "+text);}
 Check(!RecruitmentRules.CanMoveApplication("HIRED","SCREENING",true),"Hired cannot reopen");
 Check(!RecruitmentRules.CanMoveOffer("DRAFT","SENT"),"Offers require approval");
+Check(RecruitmentRules.CanMoveVacancy("DRAFT","OPEN")&&!RecruitmentRules.CanMoveVacancy("CLOSED","OPEN"),"Vacancy lifecycle prevents reopening closed records");
+Check(RecruitmentRules.PostingStatus("ACTIVE",new DateOnly(2026,10,1),new DateOnly(2026,10,2))=="EXPIRED","Expired postings display as expired without deletion");
 Check(RecruitmentRules.DecisionDue(new DateOnly(2026,10,2),3)==new DateOnly(2026,10,7),"Decision dates skip weekends");
+Check(Attribute.IsDefined(typeof(RecruitmentModel).GetProperty(nameof(RecruitmentModel.DecisionInput))!,typeof(ValidateNeverAttribute)),"Vacancy submissions ignore unrelated hiring-decision validation");
 foreach(var type in new[]{typeof(JobRequisition),typeof(JobRequisitionApproval),typeof(JobPosting),typeof(ApplicationInvitation),typeof(RecruitmentEmail),typeof(RecruitmentStatusHistory),typeof(InterviewFeedback),typeof(ApplicationDecision),typeof(ApplicationInterviewer),typeof(ApplicantDocument),typeof(OnboardingTask),typeof(JobVacancy),typeof(JobOffer),typeof(ApplicationInterview)})
 {
     var model=db.Model.FindEntityType(type)!;
@@ -78,15 +83,54 @@ try
     db.Add(new UserRole{UserId=reviewer.Id,RoleId=roleId,IsPrimary=true,ValidFrom=new DateOnly(2000,1,1)});
     db.Add(new UserCompanyAccess{UserId=reviewer.Id,CompanyId=companyId,IsDefault=true});await db.SaveChangesAsync(ct);
     var position=await db.Positions.Where(p=>p.CompanyId==companyId&&p.IsActive&&p.DeletedAt==null&&p.DepartmentId==employee.DepartmentId).FirstAsync(ct);
-    var request=new RecruitmentWorkflowInput{PositionId=position.Id,Headcount=2,Notes="Rollback-only recruitment test",ReasonId=await lifecycle.ReferenceAsync("REQUISITION_REASON","NEW_ROLE",ct),FirstApproverId=reviewer.Id,Action="submit"};
-    var req=await service.RequisitionAsync(request,ct);
-    var requestRow=await db.Set<JobRequisition>().AsNoTracking().SingleAsync(r=>r.Id==req,ct);request.Id=req;request.RowVersion=Version(requestRow.RowVersion);request.Action="approve";
-    await Reject(async()=>await service.RequisitionAsync(request,ct),"Requester self-approval blocked");
-    Actor(reviewer.Id);await service.RequisitionAsync(request,ct);Actor(actor);
-    Check(await db.Set<JobRequisition>().AnyAsync(r=>r.Id==req&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&s.ValueCode=="APPROVED"),ct),"Request approved by assigned independent approver");
     var today=await clock.GetTodayAsync(ct);
-    var vacancy=await service.SaveAsync("job-vacancies",new(){RequisitionId=req,PositionId=position.Id,Title="Rollback-only recruitment test",Openings=2,OpeningDate=today,ClosingDate=today.AddDays(30),Status="OPEN",OverrideReason="Test approved capacity override"},ct);
+    Actor(reviewer.Id);
+    await Reject(async()=>await service.RequisitionAsync(new(){PositionId=position.Id,Headcount=1,TargetDate=today.AddDays(30),Notes="Unlinked requester test",ReasonId=await lifecycle.ReferenceAsync("REQUISITION_REASON","NEW_ROLE",ct),FirstApproverId=actor,Action="submit"},ct),"Unlinked account cannot submit a requisition");
+    Actor(actor);
+    var request=new RecruitmentWorkflowInput{PositionId=position.Id,Headcount=3,TargetDate=today.AddDays(30),Notes="Rollback-only recruitment test",ReasonId=await lifecycle.ReferenceAsync("REQUISITION_REASON","NEW_ROLE",ct),FirstApproverId=reviewer.Id,Action="save"};
+    var req=await service.RequisitionAsync(request,ct);
+    var requestRow=await db.Set<JobRequisition>().AsNoTracking().SingleAsync(r=>r.Id==req,ct);
+    Check(await db.ReferenceValues.AnyAsync(s=>s.Id==requestRow.StatusId&&s.ValueCode=="DRAFT",ct),"Requester can save a requisition draft");
+    request.Id=req;request.RowVersion=Version(requestRow.RowVersion);var staleRequestVersion=request.RowVersion;request.Notes="Updated rollback-only recruitment test";await service.RequisitionAsync(request,ct);
+    requestRow=await db.Set<JobRequisition>().AsNoTracking().SingleAsync(r=>r.Id==req,ct);request.RowVersion=staleRequestVersion;
+    await Reject(async()=>await service.RequisitionAsync(request,ct),"Stale requisition draft cannot overwrite a newer save");
+    request.RowVersion=Version(requestRow.RowVersion);request.Action="submit";await service.RequisitionAsync(request,ct);
+    requestRow=await db.Set<JobRequisition>().AsNoTracking().SingleAsync(r=>r.Id==req,ct);request.RowVersion=Version(requestRow.RowVersion);request.Action="approve";
+    Check(requestRow.ApprovalLevels==2&&requestRow.SecondApproverId.HasValue&&requestRow.SecondApproverId!=requestRow.FirstApproverId,"Requisition automatically assigns a distinct Super Admin final approver");
+    var vacancyInput=new RecruitmentInput{RequisitionId=req,PositionId=position.Id,Title="Rollback-only recruitment test",Openings=2,OpeningDate=today,ClosingDate=today.AddDays(30),Status="DRAFT",OverrideReason="Test approved capacity override"};
+    await Reject(async()=>await service.SaveAsync("job-vacancies",vacancyInput,ct),"Vacancy cannot be created from an unapproved requisition");
+    await Reject(async()=>await service.SaveAsync("job-vacancies",new(){PositionId=position.Id,Title="Direct vacancy",Openings=1,OpeningDate=today,ClosingDate=today.AddDays(30),Status="DRAFT"},ct),"New vacancy requires an approved requisition");
+    Actor(requestRow.SecondApproverId!.Value);await Reject(async()=>await service.RequisitionAsync(request,ct),"Super Admin cannot skip the first approval");
+    Actor(actor);
+    await Reject(async()=>await service.RequisitionAsync(request,ct),"Requester self-approval blocked");
+    request.Action="save";await Reject(async()=>await service.RequisitionAsync(request,ct),"Submitted requisition is locked against requester editing");request.Action="approve";
+    Actor(reviewer.Id);request.Action="reject";request.ApprovalComment=null;await Reject(async()=>await service.RequisitionAsync(request,ct),"Rejection requires a comment");request.Action="approve";await service.RequisitionAsync(request,ct);Actor(actor);
+    Check(await db.Set<JobRequisition>().AnyAsync(r=>r.Id==req&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&s.ValueCode=="SUBMITTED"),ct),"Request stays submitted after the first approval");
+    request.RowVersion=Version((await db.Set<JobRequisition>().AsNoTracking().SingleAsync(r=>r.Id==req,ct)).RowVersion);
+    Actor(requestRow.SecondApproverId.Value);await service.RequisitionAsync(request,ct);Actor(actor);
+    Check(await db.Set<JobRequisition>().AnyAsync(r=>r.Id==req&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&s.ValueCode=="APPROVED"),ct),"Super Admin completes the final requisition approval");
+    var rejectedInput=new RecruitmentWorkflowInput{PositionId=position.Id,Headcount=1,TargetDate=today.AddDays(45),Notes="Rollback rejection test",ReasonId=await lifecycle.ReferenceAsync("REQUISITION_REASON","NEW_ROLE",ct),FirstApproverId=reviewer.Id,Action="submit"};
+    var rejectedRequest=await service.RequisitionAsync(rejectedInput,ct);var rejectedRow=await db.Set<JobRequisition>().AsNoTracking().SingleAsync(r=>r.Id==rejectedRequest,ct);
+    rejectedInput.Id=rejectedRequest;rejectedInput.RowVersion=Version(rejectedRow.RowVersion);rejectedInput.Action="reject";rejectedInput.ApprovalComment="Headcount is not approved for this test.";Actor(reviewer.Id);await service.RequisitionAsync(rejectedInput,ct);Actor(actor);
+    Check(await db.Set<JobRequisition>().AnyAsync(r=>r.Id==rejectedRequest&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&s.ValueCode=="REJECTED"),ct),"Assigned first approver can reject with a recorded comment");
+    var vacancy=await service.SaveAsync("job-vacancies",vacancyInput,ct);
+    var vacancyRow=await db.Set<JobVacancy>().AsNoTracking().SingleAsync(v=>v.Id==vacancy,ct);vacancyInput.Id=vacancy;vacancyInput.RowVersion=Version(vacancyRow.RowVersion);vacancyInput.Status="OPEN";await service.SaveAsync("job-vacancies",vacancyInput,ct);
     Check(vacancy>0,"Approved request linked to vacancy");
+    var secondInput=new RecruitmentInput{RequisitionId=req,PositionId=position.Id,Title="Second rollback vacancy",Openings=1,OpeningDate=today,ClosingDate=today.AddDays(30),Status="DRAFT",OverrideReason="Test approved capacity override"};
+    var secondVacancy=await service.SaveAsync("job-vacancies",secondInput,ct);
+    await Reject(async()=>await service.SaveAsync("job-vacancies",new(){RequisitionId=req,PositionId=position.Id,Title="Over allocated vacancy",Openings=1,OpeningDate=today,ClosingDate=today.AddDays(30),Status="DRAFT"},ct),"Vacancy openings cannot exceed remaining approved headcount");
+    Check(await db.Set<JobRequisition>().AnyAsync(r=>r.Id==req&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&s.ValueCode=="FULFILLED"),ct),"Multiple vacancies consume approved headcount and fulfil the allocation");
+    var platform=await db.ReferenceValues.Where(r=>r.ReferenceType.TypeCode=="JOB_PLATFORM"&&r.IsActive&&r.DeletedAt==null&&(r.CompanyId==null||r.CompanyId==companyId)).Select(r=>r.Id).FirstAsync(ct);
+    await Reject(async()=>await service.PostingAsync(new(){VacancyId=secondVacancy,PlatformId=platform,Url="https://example.invalid/jobs/test",PostedDate=today,ExpiryDate=today.AddDays(14)},ct),"Draft vacancy cannot be published");
+    var secondRow=await db.Set<JobVacancy>().AsNoTracking().SingleAsync(v=>v.Id==secondVacancy,ct);secondInput.Id=secondVacancy;secondInput.RowVersion=Version(secondRow.RowVersion);secondInput.Status="OPEN";await service.SaveAsync("job-vacancies",secondInput,ct);
+    var postingInput=new RecruitmentWorkflowInput{VacancyId=secondVacancy,PlatformId=platform,Url="https://example.invalid/jobs/test",PostedDate=today,ExpiryDate=today.AddDays(14)};
+    var posting=await service.PostingAsync(postingInput,ct);
+    secondRow=await db.Set<JobVacancy>().AsNoTracking().SingleAsync(v=>v.Id==secondVacancy,ct);secondInput.RowVersion=Version(secondRow.RowVersion);secondInput.Status="CLOSED";secondInput.ConfirmVacancyClosure=true;
+    await Reject(async()=>await service.SaveAsync("job-vacancies",secondInput,ct),"Active postings must be removed before vacancy closure");
+    var postingRow=await db.Set<JobPosting>().AsNoTracking().SingleAsync(p=>p.Id==posting,ct);postingInput.Id=posting;postingInput.RowVersion=Version(postingRow.RowVersion);postingInput.Action="close";await service.PostingAsync(postingInput,ct);
+    secondRow=await db.Set<JobVacancy>().AsNoTracking().SingleAsync(v=>v.Id==secondVacancy,ct);secondInput.RowVersion=Version(secondRow.RowVersion);await service.SaveAsync("job-vacancies",secondInput,ct);
+    secondRow=await db.Set<JobVacancy>().AsNoTracking().SingleAsync(v=>v.Id==secondVacancy,ct);secondInput.RowVersion=Version(secondRow.RowVersion);secondInput.Status="OPEN";
+    await Reject(async()=>await service.SaveAsync("job-vacancies",secondInput,ct),"Closed vacancy cannot be reopened");
     var app=await service.InviteCandidateAsync(new(){VacancyId=vacancy,Name="Rollback candidate",Email="candidate-"+Guid.NewGuid().ToString("N")+"@example.invalid"},ct);
     var token=await Token(app,"APPLICATION");
     Check(token.Length>30,"Candidate token delivered only through encrypted outbox");
@@ -149,22 +193,6 @@ try
     Check(welcomeMail.PasswordSetupEmail==login&&welcomeMail.Body.Contains("{{PASSWORD_SETUP_TOKEN}}"),"Welcome token is deferred until delivery so queued mail does not expire it");
     await Reject(async()=>await service.ConvertAsync(new(){Id=offer,RowVersion=Version(finalOffer.RowVersion)},ct),"Repeated conversion rejected");
 
-    // Verify the configurable two-level path without changing the shared configuration permanently.
-    var key="recruitment_requisition_approval_levels";
-    var setting=await db.SystemSettings.SingleOrDefaultAsync(s=>s.SettingKey==key&&s.CompanyId==companyId&&s.DeletedAt==null,ct);
-    if(setting==null){setting=new SystemSetting{SettingKey=key,CompanyId=companyId,CreatedAt=DateTimeOffset.UtcNow};db.Add(setting);}
-    setting.IsActive=true;setting.IsOverride=true;setting.ValueJson="{\"value\":\"2\"}";
-    var second=new UserAccount{Email="second-"+Guid.NewGuid().ToString("N")+"@example.invalid",IsActive=true,PasswordHash=hash.HashPassword(null!,Guid.NewGuid().ToString()),CreatedAt=DateTimeOffset.UtcNow,UpdatedAt=DateTimeOffset.UtcNow};db.Add(second);await db.SaveChangesAsync(ct);
-    db.Add(new UserRole{UserId=second.Id,RoleId=roleId,IsPrimary=true,ValidFrom=new DateOnly(2000,1,1)});db.Add(new UserCompanyAccess{UserId=second.Id,CompanyId=companyId});await db.SaveChangesAsync(ct);
-    var twoInput=new RecruitmentWorkflowInput{PositionId=position.Id,Headcount=1,Notes="Two-stage rollback test",ReasonId=request.ReasonId,FirstApproverId=reviewer.Id,SecondApproverId=second.Id,Action="submit"};
-    var two=await service.RequisitionAsync(twoInput,ct);twoInput.Id=two;twoInput.Action="approve";twoInput.RowVersion=Version((await db.Set<JobRequisition>().AsNoTracking().SingleAsync(r=>r.Id==two,ct)).RowVersion);
-    Actor(second.Id);await Reject(async()=>await service.RequisitionAsync(twoInput,ct),"Second approver cannot skip first approval");
-    Actor(reviewer.Id);await service.RequisitionAsync(twoInput,ct);
-    Check(await db.Set<JobRequisition>().AnyAsync(r=>r.Id==two&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&s.ValueCode=="SUBMITTED"),ct),"Two-level request stays submitted after first approval");
-    twoInput.RowVersion=Version((await db.Set<JobRequisition>().AsNoTracking().SingleAsync(r=>r.Id==two,ct)).RowVersion);
-    Actor(second.Id);await service.RequisitionAsync(twoInput,ct);
-    Check(await db.Set<JobRequisition>().AnyAsync(r=>r.Id==two&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&s.ValueCode=="APPROVED"),ct),"Two-level request completes after independent second approval");
-    Actor(actor);
     await Reject(async()=>await service.FeedbackAsync(new(){Id=interview,RowVersion=Version((await db.Set<ApplicationInterview>().AsNoTracking().SingleAsync(x=>x.Id==interview,ct)).RowVersion),Score=3,Notes="Late edit"},ct),"HR decision locks interviewer feedback");
     Actor(reviewer.Id);await Reject(async()=>await service.FeedbackAsync(new(){Id=interview},ct),"Unassigned user cannot submit feedback");Actor(actor);
     var originalCompany=companyId;
@@ -175,18 +203,17 @@ try
         await Reject(async()=>await service.ResendOfferLinkAsync(offer,Version(finalOffer.RowVersion),ct),"Cross-company offer ID rejected");
         companyId=originalCompany;Actor(actor);
     }
-    // A DB-backed department-only role must not inherit the stale System Developer claim.
-    var hodRole=new Role{RoleCode="TEST_"+Guid.NewGuid().ToString("N")[..12],RoleName="Rollback HOD",IsActive=true,CreatedAt=DateTimeOffset.UtcNow};db.Add(hodRole);await db.SaveChangesAsync(ct);
+    // A DB-backed ordinary role must receive only its consolidated Recruitment
+    // Management grant and must not inherit the stale System Developer claim.
+    var hodRole=new Role{RoleCode="TEST_"+Guid.NewGuid().ToString("N")[..12],RoleName="Rollback recruiter",IsActive=true,CreatedAt=DateTimeOffset.UtcNow};db.Add(hodRole);await db.SaveChangesAsync(ct);
     var originalUser=await db.Users.SingleAsync(u=>u.Id==actor,ct);originalUser.EmployeeId=null;await db.SaveChangesAsync(ct);
     var hodUser=await db.Users.SingleAsync(u=>u.Id==reviewer.Id,ct);hodUser.EmployeeId=employee.Id;
     var member=await db.UserRoles.SingleAsync(r=>r.UserId==reviewer.Id,ct);member.RoleId=hodRole.Id;
-    var hiringModule=await db.Modules.SingleAsync(m=>m.RouteSlug=="hiring-requests"&&m.DeletedAt==null,ct);
-    db.Add(new RoleModulePermission{CompanyId=companyId,RoleId=hodRole.Id,ModuleId=hiringModule.Id,CanView=true,CanCreate=true,CanEdit=true});await db.SaveChangesAsync(ct);Actor(reviewer.Id);
-    await Reject(async()=>await security.AccessAsync(RecruitmentModuleSlugs.Canonical,ct),"HOD cannot access recruitment or inherit stale privileged role claims");
-    var allowedDepartments=await security.DepartmentsAsync(ct,"hiring-requests");
-    Check(allowedDepartments.Contains(employee.DepartmentId),"HOD department scope includes own department");
-    var outside=await db.Positions.Where(p=>p.CompanyId==companyId&&p.IsActive&&p.DeletedAt==null&&!allowedDepartments.Contains(p.DepartmentId)).Select(p=>(long?)p.Id).FirstOrDefaultAsync(ct);
-    if(outside.HasValue)await Reject(async()=>await service.RequisitionAsync(new(){PositionId=outside.Value,Headcount=1,Notes="Out-of-scope test",ReasonId=request.ReasonId},ct,"hiring-requests"),"HOD cannot request outside department scope");
+    var managementModule=await db.Modules.SingleAsync(m=>m.RouteSlug==RecruitmentModuleSlugs.Canonical&&m.DeletedAt==null,ct);
+    db.Add(new RoleModulePermission{CompanyId=companyId,RoleId=hodRole.Id,ModuleId=managementModule.Id,CanView=true,CanCreate=true,CanEdit=true});await db.SaveChangesAsync(ct);Actor(reviewer.Id);
+    Check((await security.AccessAsync(RecruitmentModuleSlugs.Canonical,ct)).CanCreate,"Ordinary recruiter receives its Recruitment Management grant");
+    await Reject(async()=>await security.AccessAsync(RecruitmentModuleSlugs.Tools,ct),"Ordinary recruiter does not inherit Recruitment Tools from a stale privileged role claim");
+    Check(await db.Modules.CountAsync(m=>new[]{"INTERNAL_JOB_VACANCIES","DEPARTMENT_VACANCIES","ASSIGNED_CANDIDATES","ASSIGNED_INTERVIEWS","HIRING_REQUESTS","MY_INTERVIEWS"}.Contains(m.ModuleCode)&&m.DeletedAt==null,ct)==0,"Redundant Recruitment navigation pages remain archived");
 }
 finally {await tx.RollbackAsync(ct);Console.WriteLine("All recruitment test records rolled back. No emails sent.");}
 Console.WriteLine($"Recruitment checks passed: {count}");

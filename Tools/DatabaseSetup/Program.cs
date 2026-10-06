@@ -75,7 +75,7 @@ var setupScripts = new[]
     "Database/049_SharedFormSubmissionTokens.sql",
     "Database/051_AssetManagement.sql",
     "Database/053_ConsolidateRecruitmentMenu.sql",
-    "Database/055_RecruitmentWorkflow.sql", "Database/057_RecruitmentReferences.sql", "Database/059_RecruitmentNavigation.sql", "Database/061_RecruitmentHardening.sql", "Database/063_RecruitmentWelcomeCompatibility.sql", "Database/065_RecruitmentPasswordTokenMapping.sql", "Database/067_RecruitmentManagerAccess.sql", "Database/069_RecruitmentToolsNavigation.sql"
+    "Database/055_RecruitmentWorkflow.sql", "Database/057_RecruitmentReferences.sql", "Database/059_RecruitmentNavigation.sql", "Database/061_RecruitmentHardening.sql", "Database/063_RecruitmentWelcomeCompatibility.sql", "Database/065_RecruitmentPasswordTokenMapping.sql", "Database/067_RecruitmentManagerAccess.sql", "Database/069_RecruitmentToolsNavigation.sql", "Database/071_RequisitionApprovalFlow.sql", "Database/073_RemoveRedundantRecruitmentPages.sql", "Database/075_RequisitionVacancyPhaseOne.sql"
 };
 
 var verificationScripts = new[]
@@ -102,7 +102,7 @@ var verificationScripts = new[]
     "Database/050_VerifySharedFormSubmissionTokens.sql",
     "Database/052_VerifyAssetManagement.sql",
     "Database/054_VerifyConsolidateRecruitmentMenu.sql",
-    "Database/056_VerifyRecruitmentWorkflow.sql", "Database/058_VerifyRecruitmentReferences.sql", "Database/060_VerifyRecruitmentNavigation.sql", "Database/062_VerifyRecruitmentHardening.sql", "Database/064_VerifyRecruitmentWelcomeCompatibility.sql", "Database/066_VerifyRecruitmentPasswordTokenMapping.sql", "Database/068_VerifyRecruitmentManagerAccess.sql", "Database/070_VerifyRecruitmentToolsNavigation.sql"
+    "Database/056_VerifyRecruitmentWorkflow.sql", "Database/058_VerifyRecruitmentReferences.sql", "Database/060_VerifyRecruitmentNavigation.sql", "Database/062_VerifyRecruitmentHardening.sql", "Database/064_VerifyRecruitmentWelcomeCompatibility.sql", "Database/066_VerifyRecruitmentPasswordTokenMapping.sql", "Database/068_VerifyRecruitmentManagerAccess.sql", "Database/070_VerifyRecruitmentToolsNavigation.sql", "Database/072_VerifyRequisitionApprovalFlow.sql", "Database/074_VerifyRemoveRedundantRecruitmentPages.sql", "Database/076_VerifyRequisitionVacancyPhaseOne.sql"
 };
 
 var scripts = verifyOnly ? verificationScripts : setupScripts.Concat(verificationScripts);

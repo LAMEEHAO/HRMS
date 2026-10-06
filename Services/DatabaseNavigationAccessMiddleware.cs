@@ -56,6 +56,9 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         // bookmarks are authorized against the consolidated page permission.
         if (RecruitmentModuleSlugs.IsSection(moduleSlug))
             moduleSlug = RecruitmentModuleSlugs.Canonical;
+        if (string.Equals(moduleSlug, "hiring-requests", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(moduleSlug, "my-interviews", StringComparison.OrdinalIgnoreCase))
+            moduleSlug = RecruitmentModuleSlugs.Canonical;
 
         if (navigation.IsDatabaseDriven &&
             context.User.Identity?.IsAuthenticated == true &&

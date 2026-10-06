@@ -85,7 +85,22 @@ public sealed class ModuleModel(
         if (moduleSlug.Equals(RecruitmentModuleSlugs.Tools, StringComparison.OrdinalIgnoreCase))
             return RedirectToPage(
                 "/Dashboard/RecruitmentWorkflow",
+                new { roleDashboard, section = "job-postings" }
+            );
+
+        // The former standalone request/interviewer pages are no longer navigation
+        // or permission records. Keep old bookmarks useful by sending them into the
+        // matching consolidated Recruitment Management workflow.
+        if (moduleSlug.Equals("hiring-requests", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage(
+                "/Dashboard/RecruitmentWorkflow",
                 new { roleDashboard, section = "requisitions" }
+            );
+
+        if (moduleSlug.Equals("my-interviews", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage(
+                "/Dashboard/Recruitment",
+                new { roleDashboard, section = "interviews" }
             );
 
         // Access comes from the user's groups in role_module_permissions only; no
@@ -93,12 +108,6 @@ public sealed class ModuleModel(
         Access = await navigation.GetModuleAccessAsync(User, moduleSlug, cancellationToken);
         if (Access is null)
             return Forbid();
-
-        if (moduleSlug is "hiring-requests" or "my-interviews")
-            return RedirectToPage(
-                "/Dashboard/RecruitmentWorkflow",
-                new { roleDashboard, section = moduleSlug }
-            );
 
         if (AssetService.Sections.ContainsKey(moduleSlug))
             return RedirectToPage("/Dashboard/Assets", new { roleDashboard, section = moduleSlug });
@@ -228,10 +237,20 @@ public sealed class ModuleModel(
             return RedirectToPage("/Leave/LeaveSetup", new { roleDashboard, scope = "full" });
         }
 
+        if (moduleSlug.Equals("leave-records", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Leave/LeaveRecord", new { roleDashboard, scope = "full" });
+        }
+
         //Payroll
         if (moduleSlug.Equals("my-payslip", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Payroll/MyPayslip", new { roleDashboard, scope = "own" });
+        }
+
+        if (moduleSlug.Equals("my-payroll", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/MyPayroll", new { roleDashboard, scope = "own" });
         }
 
         if (moduleSlug.Equals("allowance-deductions", StringComparison.OrdinalIgnoreCase))
@@ -271,6 +290,14 @@ public sealed class ModuleModel(
         {
             return RedirectToPage(
                 "/Payroll/AllowanceDeductionAdmin",
+                new { roleDashboard, scope = "Full" }
+            );
+        }
+
+        if (moduleSlug.Equals("overtime-approval", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage(
+                "/Payroll/OvertimeApproval",
                 new { roleDashboard, scope = "Full" }
             );
         }

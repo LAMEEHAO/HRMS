@@ -20,7 +20,7 @@ public sealed class RecruitmentDocumentModel(HrmsDbContext db,RecruitmentSecurit
         using var metadata=JsonDocument.Parse(d.Metadata??"{}");
         if(access?.CanViewSensitive!=true||access.DataScope is "SELF" or "TEAM" or "ASSIGNED")
         {
-            if(await navigation.GetModuleAccessAsync(User,"my-interviews",ct)==null)return Forbid();
+            if(access==null)return Forbid();
             var employee=await security.EmployeeIdAsync(ct);
             if(!metadata.RootElement.TryGetProperty("kind",out var kind)||kind.GetString()!="CV"||!await db.Set<ApplicationInterview>().AnyAsync(i=>i.ApplicationId==d.ApplicationId&&i.DeletedAt==null&&db.Set<ApplicationInterviewer>().Any(p=>p.InterviewId==i.Id&&p.InterviewerEmployeeId==employee),ct))return Forbid();
         }

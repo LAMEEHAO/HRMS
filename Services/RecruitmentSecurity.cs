@@ -8,6 +8,7 @@ namespace HrmsLogin.Services;
 public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionService navigation,
     IHttpContextAccessor http, ICurrentCompanyContext company, ICompanyContextService companies)
 {
+    public sealed record Approver(long Id,string Email);
     public long Company => company.RequireCompanyId();
     public long Actor => long.TryParse(http.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
         ? id : throw new EmployeeRuleException("Sign in before continuing.");
@@ -21,8 +22,20 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
         if(employee.HasValue)claims.Add(new("employee_id",employee.Value.ToString()));
         var principal=new ClaimsPrincipal(new ClaimsIdentity(claims,"permission-check"));
         return (await navigation.GetModuleAccessAsync(principal,RecruitmentModuleSlugs.Tools,ct))?.CanApprove==true
-            ||(await navigation.GetModuleAccessAsync(principal,RecruitmentModuleSlugs.Canonical,ct))?.CanApprove==true
-            ||(await navigation.GetModuleAccessAsync(principal,"hiring-requests",ct))?.CanApprove==true;
+            ||(await navigation.GetModuleAccessAsync(principal,RecruitmentModuleSlugs.Canonical,ct))?.CanApprove==true;
+    }
+    public async Task<Approver?> DefaultSuperAdminApproverAsync(CancellationToken ct,long? excludeUserId=null)
+    {
+        var today=DateOnly.FromDateTime(DateTime.UtcNow);
+        var candidates=await db.UserRoles.AsNoTracking()
+            .Where(r=>r.Role.RoleCode=="SUPER_ADMIN"&&r.Role.IsActive&&r.Role.DeletedAt==null
+                &&r.User.IsActive&&r.User.DeletedAt==null&&r.ValidFrom<=today
+                &&(r.ValidUntil==null||r.ValidUntil>=today)&&r.UserId!=excludeUserId)
+            .OrderByDescending(r=>r.IsPrimary).ThenBy(r=>r.UserId)
+            .Select(r=>new Approver(r.UserId,r.User.Email)).Distinct().ToListAsync(ct);
+        foreach(var candidate in candidates)
+            if(await UserAssignedAsync(candidate.Id,ct))return candidate;
+        return null;
     }
     public async Task<ModuleAccess> AccessAsync(string module, CancellationToken ct)
     {

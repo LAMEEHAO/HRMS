@@ -18,6 +18,7 @@ public sealed class RecruitmentWorkflowInput
     public DateOnly? TargetDate { get; set; }
     public long? FirstApproverId { get; set; }
     public long? SecondApproverId { get; set; }
+    [StringLength(2000)] public string? ApprovalComment { get; set; }
     public string Action { get; set; } = "save";
     public long PlatformId { get; set; }
     [Url, StringLength(1000)] public string? Url { get; set; }
@@ -79,14 +80,14 @@ public sealed partial class RecruitmentService
             var level = prior.Count + 1;
             if (Actor != (level == 1 ? r.FirstApproverId : r.SecondApproverId) || r.CreatedBy == Actor)
                 throw new EmployeeRuleException("Only the assigned approver can decide this level; self-approval is not allowed.");
-            if (i.Action == "reject" && string.IsNullOrWhiteSpace(i.Notes)) throw new EmployeeRuleException("Enter a rejection reason.");
+            if (i.Action == "reject" && string.IsNullOrWhiteSpace(i.ApprovalComment)) throw new EmployeeRuleException("Enter a rejection reason.");
             db.Add(new JobRequisitionApproval { RequisitionId = r.Id, LevelNo = level, ApproverUserId = security.Actor,
-                Decision = i.Action=="approve"?"APPROVED":"REJECTED", Comment = i.Notes, DecidedAt = Now, CreatedAt = Now, CreatedBy = Actor });
+                Decision = i.Action=="approve"?"APPROVED":"REJECTED", Comment = i.ApprovalComment, DecidedAt = Now, CreatedAt = Now, CreatedBy = Actor });
             if (i.Action == "reject" || level >= r.ApprovalLevels) r.StatusId = await RefAsync("REQUISITION_STATUS", i.Action == "reject" ? "REJECTED" : "APPROVED", ct);
         }
         else if (i.Action == "cancel")
         {
-            if (r.CreatedBy != Actor || old is not ("DRAFT" or "SUBMITTED")) throw new EmployeeRuleException("This request cannot be cancelled after approval.");
+            if (r.CreatedBy != Actor || old != "DRAFT") throw new EmployeeRuleException("Only your own draft request can be cancelled.");
             if (await db.Set<JobVacancy>().AnyAsync(v => v.RequisitionId == r.Id && v.DeletedAt == null, ct)) throw new EmployeeRuleException("This request already has a vacancy.");
             r.StatusId = await RefAsync("REQUISITION_STATUS", "CANCELLED", ct);
         }
@@ -95,15 +96,18 @@ public sealed partial class RecruitmentService
             if (old != "DRAFT" || (i.Id.HasValue && r.CreatedBy != Actor)) throw new EmployeeRuleException("Only the requester can edit a draft.");
             var p = await PositionAsync(i.PositionId, ct);
             if (!allowed.Contains(p.DepartmentId)) throw new EmployeeRuleException("Choose a position in your department scope.");
-            if (i.Headcount < 1 || i.Headcount > 10000 || string.IsNullOrWhiteSpace(i.Notes)) throw new EmployeeRuleException("Headcount and justification are required.");
+            if (i.Headcount < 1 || i.Headcount > 10000 || !i.TargetDate.HasValue || string.IsNullOrWhiteSpace(i.Notes)) throw new EmployeeRuleException("Headcount, target start date and business justification are required.");
             await ValidateRefAsync(i.ReasonId, "REQUISITION_REASON", ct);
             r.DepartmentId = p.DepartmentId; r.PositionId = p.Id; r.Headcount = i.Headcount; r.Justification = i.Notes; r.ReasonId = i.ReasonId; r.TargetStartDate = i.TargetDate;
-            r.ApprovalLevels = settings == null ? 1 : await settings.NumberAsync(Company, "RECRUITMENT_REQUISITION_APPROVAL_LEVELS", 1, 1, 2, ct);
-            r.FirstApproverId = i.FirstApproverId; r.SecondApproverId = r.ApprovalLevels == 2 ? i.SecondApproverId : null;
+            var superAdmin=await security.DefaultSuperAdminApproverAsync(ct,Actor)
+                ??throw new EmployeeRuleException("Assign an active Super Admin to this company before submitting a hiring requisition.");
+            r.ApprovalLevels=2;
+            r.FirstApproverId=i.FirstApproverId;
+            r.SecondApproverId=superAdmin.Id;
             if (i.Action == "submit")
             {
-                if (!r.FirstApproverId.HasValue || r.FirstApproverId == Actor || (r.ApprovalLevels == 2 && (!r.SecondApproverId.HasValue || r.SecondApproverId == Actor || r.SecondApproverId == r.FirstApproverId)))
-                    throw new EmployeeRuleException("Select distinct approvers, excluding yourself.");
+                if (!r.FirstApproverId.HasValue || r.FirstApproverId == Actor || r.SecondApproverId == r.FirstApproverId)
+                    throw new EmployeeRuleException("Select a first approver who is different from you and the assigned Super Admin.");
                 foreach (var id in new[] { r.FirstApproverId, r.SecondApproverId }.Where(x => x.HasValue))
                     if (!await security.CanApproveRequestsAsync(id!.Value, ct))
                         throw new EmployeeRuleException("Approvers must be assigned to this company and have hiring approval permission.");
@@ -122,9 +126,9 @@ public sealed partial class RecruitmentService
         await security!.RequireAsync(i.Id.HasValue ? "edit" : "create", ct, module);
         var v = await db.Set<JobVacancy>().SingleOrDefaultAsync(v => v.Id == i.VacancyId && v.CompanyId == Company && v.DeletedAt == null, ct)
             ?? throw new EmployeeRuleException("Vacancy unavailable.");
-        if (!v.IsActive && !i.Id.HasValue) throw new EmployeeRuleException("Open the vacancy before posting it.");
+        if (!v.IsActive || await CodeAsync(v.StatusId,ct)!="OPEN") throw new EmployeeRuleException("Only an open vacancy can be published.");
         await ValidateRefAsync(i.PlatformId, "JOB_PLATFORM", ct); RecruitmentRules.Https(i.Url);
-        if (i.PostedDate.Year < 1900 || i.ExpiryDate < i.PostedDate) throw new EmployeeRuleException("Review posting dates.");
+        if (string.IsNullOrWhiteSpace(i.Url)||i.PostedDate.Year < 1900 || !i.ExpiryDate.HasValue || i.ExpiryDate < i.PostedDate) throw new EmployeeRuleException("Enter an HTTPS posting URL and valid posting and expiry dates.");
         var p = i.Id.HasValue ? await db.Set<JobPosting>().SingleOrDefaultAsync(p => p.Id == i.Id && p.VacancyId == v.Id && p.DeletedAt == null, ct)
             ?? throw new EmployeeRuleException("Posting unavailable.") : new JobPosting { VacancyId = v.Id };
         if (i.Id.HasValue) Version(p, i.RowVersion); else db.Add(p);
@@ -162,7 +166,7 @@ public sealed partial class RecruitmentService
 
     public Task<bool> FeedbackAsync(RecruitmentWorkflowInput i, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
-        await security!.RequireAsync("edit", ct, "my-interviews");
+        await security!.RequireAsync("edit", ct, RecruitmentModuleSlugs.Canonical);
         var employee = await security.EmployeeIdAsync(ct) ?? throw new EmployeeRuleException("A linked employee is required.");
         var interview = await db.Set<ApplicationInterview>().SingleOrDefaultAsync(x => x.Id == i.Id && x.DeletedAt == null
             && db.Set<JobApplication>().Any(a => a.Id == x.ApplicationId && a.AppliedCompanyId == Company && a.DeletedAt == null)
