@@ -18,7 +18,7 @@ IF EXISTS
            OR module_type <> 'PAGE'
            OR supports_create = 0
            OR supports_edit = 0
-           OR supports_approve = 0
+           OR supports_approve <> 0
            OR is_sensitive = 0)
 )
     THROW 55274, 'The active Recruitment Tools module has invalid capability metadata.', 1;

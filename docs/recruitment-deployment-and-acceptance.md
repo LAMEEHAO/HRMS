@@ -19,7 +19,7 @@ One private Razor route handles APPLICATION, OFFER and PREHIRE purposes: `/Recru
 
 ## Database
 
-New paired migration/verification scripts: **055–070**. Includes requisitions/postings/invitations/feedback/decisions/status history/encrypted outbox, reference values, navigation/permission defaults, the standalone Recruitment Tools access boundary, interviewer audit/soft-delete compatibility, business numbering, and password-setup compatibility (existing reset table lacked audit columns and its binary hash did not match the EF mapping).
+New paired migration/verification scripts: **055–076**. Includes requisitions/postings/invitations/feedback/decisions/status history/encrypted outbox, reference values, navigation/permission defaults, the standalone Recruitment Tools access boundary, interviewer audit/soft-delete compatibility, business numbering, password-setup compatibility, the fixed Super Admin requisition approval stage, retirement of redundant Recruitment navigation pages, and Phase 1 requisition-to-vacancy allocation support.
 
 The user authorized applying verified scripts to the shared HRMS database. Each set was rehearsed in a transaction and rolled back before application. Scripts are repeatable, do not hard-delete recruitment records, and do not overwrite existing role grants. The combined `MANAGER_SUPERVISOR` default is handled by 067. Administrator-deleted modules are not resurrected.
 
@@ -55,11 +55,11 @@ Uploads accept PDF/DOC/DOCX/JPG/PNG up to 5 MB each, five documents per applicat
 
 System Parameter Setup exposes:
 
-- `RECRUITMENT_REQUISITION_APPROVAL_LEVELS`: 1–2, default 1.
+- Hiring requisitions always use two ordered approvals: a requester-selected first approver followed by an automatically assigned Super Admin for the current company.
 - `RECRUITMENT_INVITATION_DAYS`: 1–30, default 7.
 - `RECRUITMENT_DECISION_DAYS`: 1–30, default 3 weekdays (weekends skipped; no public-holiday integration).
 
-These follow company override/global-default behavior. **Recruitment Management** contains only the five hiring stages. **Recruitment Tools** is a separate sidebar, Module Setup and Access Right Setup page containing requisitions, job postings and candidate invitations. System / Delivery status is available there only to System Developer and Super Admin accounts. Hiring decisions are embedded in candidate/interview details and onboarding tasks are embedded in each onboarding case. **Hiring Requests** and **My Interviews** remain separate permission boundaries. A platform account without an employee link cannot act as a requester/interviewer.
+These follow company override/global-default behavior. **Recruitment Management** starts with Requisitions followed by the five hiring stages. **Recruitment Tools** is a separate sidebar, Module Setup and Access Right Setup page containing job postings and candidate invitations. System / Delivery status is available there only to System Developer and Super Admin accounts. Hiring decisions are embedded in candidate/interview details and onboarding tasks are embedded in each onboarding case. The older Internal Job Vacancies, Department Vacancies, Candidates, Interviews, Hiring Requests and My Interviews menu records are archived and their grants revoked, so the sidebar, Module Setup and Access Right Setup expose only the two consolidated Recruitment pages.
 
 ## Repeatable verification
 
@@ -68,7 +68,7 @@ Final verification on 6 October 2026:
 - Build succeeded with zero warnings and zero errors.
 - All 45 rollback-only recruitment checks passed; no test employee/application records or emails were retained/sent.
 - HTTP rendering checks passed for both assigned companies, including Module Setup and Access Right Setup; anonymous invitation cache/antiforgery checks passed.
-- Scripts 055–070 were rehearsed, applied and verified successfully against the existing HRMS database.
+- Scripts 055–076 were applied and verified successfully against the existing HRMS database.
 - Browser checks covered the hiring pipeline, vacancy details, requisition and invitation forms; the invitation form was also checked at a 390-pixel mobile width. No browser console errors were observed in the final test tab.
 
 These checks do not substitute for the external SMTP, scanner and public-link acceptance checks below.

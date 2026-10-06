@@ -13549,6 +13549,132 @@ body.modal-open {
   display: block;
 }
 
+.lifecycle-review {
+    display: block;
+    margin-bottom: 20px;
+    padding: 0;
+    overflow: hidden;
+}
+
+.lifecycle-inactive-note {
+    margin: 20px;
+}
+
+.lifecycle-inactive-note > div {
+    min-width: 0;
+    display: grid;
+    gap: 5px;
+}
+
+.lifecycle-review > summary {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    padding: 15px 17px;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+
+.lifecycle-review > summary::-webkit-details-marker {
+    display: none;
+}
+
+.lifecycle-review > summary:hover {
+    background: rgba(var(--dash-accent-rgb), .035);
+}
+
+.lifecycle-review > summary:focus-visible {
+    outline: 3px solid rgba(var(--dash-accent-rgb), .2);
+    outline-offset: -3px;
+    border-radius: 12px;
+}
+
+.lifecycle-review-icon {
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 850;
+    background: var(--dash-blue);
+    border-radius: 50%;
+}
+
+.lifecycle-review-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--dash-blue);
+    font-size: 11px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.lifecycle-review-toggle .when-closed {
+    display: none;
+}
+
+.lifecycle-review-toggle i {
+    width: 8px;
+    height: 8px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(225deg) translate(-1px, -1px);
+    transition: transform .18s ease;
+}
+
+.lifecycle-review:not([open]) .lifecycle-review-toggle .when-open {
+    display: none;
+}
+
+.lifecycle-review:not([open]) .lifecycle-review-toggle .when-closed {
+    display: inline;
+}
+
+.lifecycle-review:not([open]) .lifecycle-review-toggle i {
+    transform: rotate(45deg) translate(-1px, -1px);
+}
+
+.lifecycle-review-body {
+    min-width: 0;
+    display: grid;
+    gap: 10px;
+    padding: 0 17px 17px 53px;
+    border-top: 1px solid rgba(var(--dash-accent-rgb), .08);
+}
+
+.lifecycle-review-body ul {
+    display: grid;
+    gap: 5px;
+    margin: 14px 0 0;
+    padding-left: 18px;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.lifecycle-review-body p {
+    display: block;
+}
+
+@media (max-width: 640px) {
+    .lifecycle-review > summary {
+        grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    .lifecycle-review-toggle {
+        grid-column: 2;
+        justify-self: start;
+    }
+
+    .lifecycle-review-body {
+        padding-left: 17px;
+    }
+}
+
 .workflow-empty {
   min-height: 180px;
   display: flex;

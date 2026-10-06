@@ -17,6 +17,11 @@ public static class RecruitmentRules
         ("", "DRAFT") or ("DRAFT", "PENDING_APPROVAL") or ("PENDING_APPROVAL", "APPROVED")
         or ("PENDING_APPROVAL", "DRAFT") or ("APPROVED", "SENT") or ("APPROVED", "DRAFT")
         or ("SENT", "ACCEPTED") or ("SENT", "REJECTED") or ("SENT", "EXPIRED");
+    public static bool CanMoveVacancy(string from, string to) => from == to || (from, to) is
+        ("", "DRAFT") or ("", "OPEN") or ("DRAFT", "OPEN") or ("DRAFT", "CANCELLED")
+        or ("OPEN", "CLOSED") or ("OPEN", "CANCELLED");
+    public static string PostingStatus(string status,DateOnly? expiryDate,DateOnly today) =>
+        status=="ACTIVE"&&expiryDate<today?"EXPIRED":status;
     public static string Email(string? value) => (value ?? "").Trim().ToUpperInvariant();
     public static string Phone(string? value) => string.Concat((value ?? "").Where(char.IsDigit)).TrimStart('0');
     public static bool Overlaps(DateTimeOffset start, DateTimeOffset end, DateTimeOffset otherStart, DateTimeOffset otherEnd) =>
