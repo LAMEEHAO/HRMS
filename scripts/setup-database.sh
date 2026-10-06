@@ -131,6 +131,7 @@ run_sql_file Database/061_RecruitmentHardening.sql
 run_sql_file Database/063_RecruitmentWelcomeCompatibility.sql
 run_sql_file Database/065_RecruitmentPasswordTokenMapping.sql
 run_sql_file Database/067_RecruitmentManagerAccess.sql
+run_sql_file Database/069_RecruitmentToolsNavigation.sql
 run_sql_file Database/004_VerifyDatabase.sql
 run_sql_file Database/007_VerifyItSetup.sql
 run_sql_file Database/010_VerifySystemSetup.sql
@@ -163,6 +164,7 @@ run_sql_file Database/062_VerifyRecruitmentHardening.sql
 run_sql_file Database/064_VerifyRecruitmentWelcomeCompatibility.sql
 run_sql_file Database/066_VerifyRecruitmentPasswordTokenMapping.sql
 run_sql_file Database/068_VerifyRecruitmentManagerAccess.sql
+run_sql_file Database/070_VerifyRecruitmentToolsNavigation.sql
 
 port="${MSSQL_PORT:-1434}"
 echo

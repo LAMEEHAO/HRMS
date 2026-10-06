@@ -9,17 +9,17 @@ Branch: `Main_New_UI`. Uses the existing HRMS database and existing employee cre
 3. **Job postings**: record board, HTTPS advert URL, dates and notes. Expiry is derived when displayed. Remove posting changes its status, retaining history. Board publishing is manual.
 4. **Candidate invitations**: record name, email, optional phone and source. The candidate receives an expiring private link. Initial intake includes contact/address, education, employment, referees with consent, CV and declaration. Drafts are encrypted. Submission consumes the link once. Duplicate applications for the same vacancy are blocked; review the existing application instead of creating another.
 5. **Interviews**: assign company employees and a lead interviewer; paste an HTTPS meeting link. Calendar emails carry company-local display times, a stable event UID and incrementing sequence. Candidate clashes are blocked; interviewer clashes require acknowledgement.
-6. **My Interviews**: only assigned interviews and limited background/CVs; only the interviewer's own feedback. No identity, statutory or demographic details. HR can review all feedback and decide after all assigned interviewers submit. Decisions lock feedback. Next round and Proceed to offer open their corresponding forms.
+6. **My Interviews**: only assigned interviews and limited background/CVs; only the interviewer's own feedback. No identity, statutory or demographic details. HR reviews all feedback and records the decision directly inside the candidate or interview details. Decisions lock feedback. Next round and Proceed to offer open their corresponding forms.
 7. **Job offers**: Draft → Pending approval → Approved → Sent. The author cannot approve their own offer. Candidate acceptance/decline uses a single-use link; manual acceptance requires approval permission. Accepted offers are immutable. HR can resend a fresh offer/prehire link; old unused links are revoked.
 8. **Post-acceptance details**: the candidate supplies identity, date of birth, optional demographic/work-pass/statutory information and consent. Identity/statutory values are encrypted and identity is blind-indexed. Conversion requires the completed identity/contact/consent information.
 9. **Convert to employee**: choose branch, supervisor, employment type, probation and login/user group. Employee, account, assignment/salary history, copied background, onboarding case, seven required tasks, status history and welcome outbox entry commit together. No default password appears in email. Password setup tokens are issued at delivery so time spent queued does not consume their lifetime.
-10. **Onboarding**: HR updates assignee/due date and completes tasks. The mailbox task is assigned to an available company-authorized IT_ADMIN, IT_SUPPORT or SYSTEM_DEVELOPER user; if none exists it remains unassigned for HR to allocate. Mailbox provisioning is manual. Required tasks plus bank, emergency contact and dependants review must be completed before closing the case.
+10. **Onboarding**: HR updates assignee/due date and completes tasks directly inside each onboarding case. The mailbox task is assigned to an available company-authorized IT_ADMIN, IT_SUPPORT or SYSTEM_DEVELOPER user; if none exists it remains unassigned for HR to allocate. Mailbox provisioning is manual. Required tasks plus bank, emergency contact and dependants review must be completed before closing the case.
 
 One private Razor route handles APPLICATION, OFFER and PREHIRE purposes: `/Recruitment/Candidate?token=...`. Company scope comes only from the server-side invitation. No public company/application ID is trusted. Do not forward or log bearer links.
 
 ## Database
 
-New paired migration/verification scripts: **055–068**. Includes requisitions/postings/invitations/feedback/decisions/status history/encrypted outbox, reference values, new navigation/permission defaults, interviewer audit/soft-delete compatibility, business numbering, and password-setup compatibility (existing reset table lacked audit columns and its binary hash did not match the EF mapping).
+New paired migration/verification scripts: **055–070**. Includes requisitions/postings/invitations/feedback/decisions/status history/encrypted outbox, reference values, navigation/permission defaults, the standalone Recruitment Tools access boundary, interviewer audit/soft-delete compatibility, business numbering, and password-setup compatibility (existing reset table lacked audit columns and its binary hash did not match the EF mapping).
 
 The user authorized applying verified scripts to the shared HRMS database. Each set was rehearsed in a transaction and rolled back before application. Scripts are repeatable, do not hard-delete recruitment records, and do not overwrite existing role grants. The combined `MANAGER_SUPERVISOR` default is handled by 067. Administrator-deleted modules are not resurrected.
 
@@ -59,16 +59,16 @@ System Parameter Setup exposes:
 - `RECRUITMENT_INVITATION_DAYS`: 1–30, default 7.
 - `RECRUITMENT_DECISION_DAYS`: 1–30, default 3 weekdays (weekends skipped; no public-holiday integration).
 
-These follow company override/global-default behavior. Module Setup and Access Right Setup contain **Hiring Requests** and **My Interviews** as separate permission boundaries; existing recruitment tools remain tabs under the single **Recruitment Management** menu. A platform account without an employee link cannot act as a requester/interviewer.
+These follow company override/global-default behavior. **Recruitment Management** contains only the five hiring stages. **Recruitment Tools** is a separate sidebar, Module Setup and Access Right Setup page containing requisitions, job postings and candidate invitations. System / Delivery status is available there only to System Developer and Super Admin accounts. Hiring decisions are embedded in candidate/interview details and onboarding tasks are embedded in each onboarding case. **Hiring Requests** and **My Interviews** remain separate permission boundaries. A platform account without an employee link cannot act as a requester/interviewer.
 
 ## Repeatable verification
 
-Final verification on 5 October 2026:
+Final verification on 6 October 2026:
 
 - Build succeeded with zero warnings and zero errors.
-- All 43 rollback-only recruitment checks passed; no test employee/application records or emails were retained/sent.
+- All 45 rollback-only recruitment checks passed; no test employee/application records or emails were retained/sent.
 - HTTP rendering checks passed for both assigned companies, including Module Setup and Access Right Setup; anonymous invitation cache/antiforgery checks passed.
-- Scripts 055–068 were rehearsed, applied and verified successfully against the existing HRMS database.
+- Scripts 055–070 were rehearsed, applied and verified successfully against the existing HRMS database.
 - Browser checks covered the hiring pipeline, vacancy details, requisition and invitation forms; the invitation form was also checked at a 390-pixel mobile width. No browser console errors were observed in the final test tab.
 
 These checks do not substitute for the external SMTP, scanner and public-link acceptance checks below.

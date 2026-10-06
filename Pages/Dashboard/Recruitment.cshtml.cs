@@ -14,6 +14,7 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public ModuleAccess Access { get; private set; } = null!;
+    public ModuleAccess? ToolsAccess { get; private set; }
     public static readonly Dictionary<string,string> Sections = new() { ["job-vacancies"]="Job vacancies", ["candidates-applicants"]="Candidates / Applicants", ["interviews"]="Interviews", ["job-offers"]="Job offers", ["recruitment-records"]="Onboarding" };
     public Dictionary<string,string> AllowedSections { get; } = [];
     public string Title => Sections.GetValueOrDefault(Section,"Recruitment");
@@ -22,6 +23,7 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
     [BindProperty(SupportsGet=true)] public string? Search { get; set; }
     [BindProperty(SupportsGet=true)] public int PageNumber { get; set; } = 1;
     [BindProperty] public RecruitmentInput Input { get; set; } = new();
+    [BindProperty] public RecruitmentWorkflowInput DecisionInput { get; set; } = new();
     [TempData] public string? Message { get; set; }
     public int Count { get; private set; }
     public List<Row> Rows { get; private set; } = [];
@@ -36,12 +38,18 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
     public bool PreHireAllowed { get; private set; }
     public List<ApplicantDocument> Documents { get; private set; } = [];
     public List<RecruitmentStatusHistory> History { get; private set; } = [];
+    public List<InterviewFeedback> DecisionFeedback { get; private set; } = [];
+    public bool ShowDecisionPanel { get; private set; }
+    public bool CanRecordDecision { get; private set; }
+    public string? DecisionReadiness { get; private set; }
     public IReadOnlyList<GrantableUserGroup> UserGroups { get; private set; } = [];
     public List<ReferenceValue> References { get; private set; } = [];
     public IEnumerable<ReferenceValue> Ref(string type) => References.Where(r=>r.ReferenceType.TypeCode==type);
     public string[] Statuses => Section switch { "job-vacancies"=>["DRAFT","OPEN","CLOSED","CANCELLED"],"candidates-applicants"=>["INVITED","NEW","SCREENING","INTERVIEW","OFFER","REJECTED","WITHDRAWN"],"interviews"=>["SCHEDULED","COMPLETED","CANCELLED","RESCHEDULED"],"job-offers"=>Access.CanApprove?["DRAFT","PENDING_APPROVAL","APPROVED","SENT","ACCEPTED","REJECTED","EXPIRED"]:["DRAFT","PENDING_APPROVAL","SENT","REJECTED","EXPIRED"],_=>[] };
     public bool CanSave => Mode=="convert" ? CanConvert : (Section is "candidates-applicants" or "job-offers")&&!Access.CanViewSensitive ? false : Mode=="add" ? Access.CanCreate : Access.CanEdit;
     public bool CanConvert { get; private set; }
+    public bool CanUseRecruitmentTools => ToolsAccess is not null;
+    public bool IsAdministrator => User.IsInRole("SYSTEM_DEVELOPER") || User.IsInRole("SUPER_ADMIN");
     public bool Editable => CanSave && Mode is "add" or "edit" or "convert";
     private long _company;
     public sealed record Choice(long Id,string Label);
@@ -64,6 +72,7 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
         Definition=(await navigation.GetDefinitionAsync(User,ct))!;
         Access=(await navigation.GetModuleAccessAsync(User,RecruitmentModuleSlugs.Canonical,ct))!;
         if(Definition==null||Access==null) return false;
+        ToolsAccess=await navigation.GetModuleAccessAsync(User,RecruitmentModuleSlugs.Tools,ct);
         // These are company HR workflows; a SELF or TEAM grant cannot broaden to all applicants.
         var scope=await db.Modules.Where(m=>m.Id==Access.ModuleId).Select(m=>m.DataScope).SingleAsync(ct);
         if(scope is "SELF" or "TEAM" or "ASSIGNED")return false;
@@ -71,6 +80,30 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
         var employees=await navigation.GetModuleAccessAsync(User,"employee-list",ct);
         CanConvert=Section=="job-offers"&&Access.CanCreate&&Access.CanEdit&&Access.CanViewSensitive&&employees?.CanCreate==true&&employees.CanViewSensitive;
         return true;
+    }
+
+    public async Task<IActionResult> OnPostDecisionAsync(string roleDashboard,string returnSection,long decisionRecordId,CancellationToken ct)
+    {
+        Section=returnSection is "candidates-applicants" or "interviews"?returnSection:"candidates-applicants";
+        Mode="view";
+        if(!await AuthorizeAsync(ct)||!Access.CanApprove||!Access.CanViewSensitive)return Forbid();
+        ModelState.Remove("DecisionInput.Name");
+        try
+        {
+            await service.DecisionAsync(DecisionInput,ct);
+            Message="Hiring decision recorded.";
+            if(DecisionInput.Action is "OFFER" or "NEXT_ROUND")
+                return RedirectToPage(new{roleDashboard=Definition.Slug,section=DecisionInput.Action=="OFFER"?"job-offers":"interviews",mode="add",applicationId=DecisionInput.ApplicationId});
+            return RedirectToPage(new{roleDashboard=Definition.Slug,section="candidates-applicants",mode="view",id=DecisionInput.ApplicationId});
+        }
+        catch(Exception ex) when(ex is EmployeeRuleException or DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            ModelState.AddModelError("",ex is EmployeeRuleException?ex.Message:"This application changed. Refresh before recording the decision.");
+            await LoadAsync(ct);
+            if(!await LoadInputAsync(decisionRecordId,ct))return NotFound();
+            return Page();
+        }
     }
 
     public async Task<IActionResult> OnGetAsync(string roleDashboard,long? id,long? requisitionId,long? applicationId,CancellationToken ct)
@@ -240,6 +273,7 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
         {
             PreHireAllowed=await db.Set<JobOffer>().AnyAsync(o=>o.ApplicationId==id&&o.AcceptedAt!=null&&o.DeletedAt==null,ct);
             History=await db.Set<RecruitmentStatusHistory>().AsNoTracking().Where(h=>h.ApplicationId==id&&h.DeletedAt==null).OrderByDescending(h=>h.CreatedAt).ToListAsync(ct);
+            await LoadDecisionAsync(id,ct);
             if(!Access.CanViewSensitive){Mode=null;return true;}
             var personal=await db.Set<ApplicantPersonalDetail>().AsNoTracking().SingleAsync(p=>p.ApplicationId==id&&p.DeletedAt==null,ct);Copy(personal);
             Documents=await db.Set<ApplicantDocument>().AsNoTracking().Where(d=>d.ApplicationId==id&&d.DeletedAt==null).ToListAsync(ct);
@@ -266,8 +300,31 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
             Input.LeadInterviewerId=participants.FirstOrDefault(p=>p.IsLeadInterviewer)?.InterviewerEmployeeId;
             var zone=await companyTime.GetTimeZoneAsync(ct);
             Input.ScheduledStart=TimeZoneInfo.ConvertTime(interview.ScheduledStart,zone);Input.ScheduledEnd=TimeZoneInfo.ConvertTime(interview.ScheduledEnd,zone);
+            await LoadDecisionAsync(interview.ApplicationId,ct);
         }
         if(Section=="candidates-applicants")PreHireAllowed=await db.Set<JobOffer>().AnyAsync(o=>o.ApplicationId==id&&o.AcceptedAt!=null&&o.DeletedAt==null,ct);
         return true;
+    }
+
+    private async Task LoadDecisionAsync(long applicationId,CancellationToken ct)
+    {
+        if(!Access.CanApprove||!Access.CanViewSensitive)return;
+        var application=await Apps.SingleOrDefaultAsync(a=>a.Id==applicationId,ct);
+        if(application==null||References.FirstOrDefault(r=>r.Id==application.StatusId)?.ValueCode!="INTERVIEW")return;
+        ShowDecisionPanel=true;
+        DecisionInput.ApplicationId=application.Id;
+        DecisionInput.RowVersion=Convert.ToBase64String(application.RowVersion);
+        var interview=await db.Set<ApplicationInterview>().AsNoTracking()
+            .Where(i=>i.ApplicationId==application.Id&&i.DeletedAt==null)
+            .OrderByDescending(i=>i.RoundNo).FirstOrDefaultAsync(ct);
+        if(interview==null){DecisionReadiness="Schedule an interview before recording a hiring decision.";return;}
+        DecisionFeedback=await db.Set<InterviewFeedback>().AsNoTracking()
+            .Where(f=>f.InterviewId==interview.Id&&f.DeletedAt==null)
+            .OrderByDescending(f=>f.SubmittedAt).ToListAsync(ct);
+        var assigned=await db.Set<ApplicationInterviewer>().CountAsync(i=>i.InterviewId==interview.Id&&i.DeletedAt==null,ct);
+        var interviewStatus=References.FirstOrDefault(r=>r.Id==interview.StatusId)?.ValueCode;
+        if(interviewStatus!="COMPLETED")DecisionReadiness="Complete the latest interview before recording a hiring decision.";
+        else if(DecisionFeedback.Count<assigned)DecisionReadiness=$"Waiting for interviewer feedback ({DecisionFeedback.Count} of {assigned} submitted).";
+        else {CanRecordDecision=true;DecisionReadiness="All interview feedback is complete. Record the hiring decision below.";}
     }
 }

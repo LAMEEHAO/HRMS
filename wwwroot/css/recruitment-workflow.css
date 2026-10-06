@@ -7,3 +7,7 @@
 .recruitment-page .company-table td{overflow-wrap:anywhere;max-width:600px}
 .recruitment-page .company-form .recruitment-actions{margin-top:16px}
 @media(max-width:640px){.recruitment-page .company-form-actions .dashboard-button{flex:1 1 100%;text-align:center}.recruitment-page .company-card-header{gap:16px;flex-wrap:wrap}}
+.recruitment-page .recruitment-decision-feedback,.recruitment-page .recruitment-task-list{display:grid;gap:14px}
+.recruitment-page .recruitment-decision-feedback article,.recruitment-page .recruitment-task-card{display:grid;gap:10px;padding:16px;border:1px solid var(--dash-border,#e1e6f0);border-radius:14px;background:var(--dash-surface-soft,#f8f9fc)}
+.recruitment-page .recruitment-decision-feedback p,.recruitment-page .recruitment-task-card p{margin:4px 0 0}
+.recruitment-page .recruitment-task-card>form{padding:14px 0 0;border-top:1px solid var(--dash-border,#e1e6f0)}

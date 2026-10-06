@@ -20,14 +20,16 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
         var claims=new List<Claim>{new(ClaimTypes.NameIdentifier,id.ToString()),new(CompanyClaims.CompanyId,Company.ToString())};
         if(employee.HasValue)claims.Add(new("employee_id",employee.Value.ToString()));
         var principal=new ClaimsPrincipal(new ClaimsIdentity(claims,"permission-check"));
-        return (await navigation.GetModuleAccessAsync(principal,RecruitmentModuleSlugs.Canonical,ct))?.CanApprove==true
+        return (await navigation.GetModuleAccessAsync(principal,RecruitmentModuleSlugs.Tools,ct))?.CanApprove==true
+            ||(await navigation.GetModuleAccessAsync(principal,RecruitmentModuleSlugs.Canonical,ct))?.CanApprove==true
             ||(await navigation.GetModuleAccessAsync(principal,"hiring-requests",ct))?.CanApprove==true;
     }
     public async Task<ModuleAccess> AccessAsync(string module, CancellationToken ct)
     {
         var access = await navigation.GetModuleAccessAsync(http.HttpContext!.User, module, ct)
             ?? throw new EmployeeRuleException("You do not have access to this recruitment page.");
-        if (module == RecruitmentModuleSlugs.Canonical && access.DataScope is "SELF" or "TEAM" or "ASSIGNED")
+        if ((module is RecruitmentModuleSlugs.Canonical or RecruitmentModuleSlugs.Tools)
+            && (access.DataScope is "SELF" or "TEAM" or "ASSIGNED"))
             throw new EmployeeRuleException("This page requires company recruitment access.");
         return access;
     }
@@ -45,7 +47,9 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
     public async Task<HashSet<long>> DepartmentsAsync(CancellationToken ct, string module = RecruitmentModuleSlugs.Canonical)
     {
         var full = await navigation.GetModuleAccessAsync(http.HttpContext!.User, module, ct);
-        var recruitment = module == RecruitmentModuleSlugs.Canonical ? full : await navigation.GetModuleAccessAsync(http.HttpContext!.User, RecruitmentModuleSlugs.Canonical, ct);
+        var recruitment = module is RecruitmentModuleSlugs.Canonical or RecruitmentModuleSlugs.Tools
+            ? full
+            : await navigation.GetModuleAccessAsync(http.HttpContext!.User, RecruitmentModuleSlugs.Canonical, ct);
         var rows = await db.Departments.Where(d => d.CompanyId == Company && d.IsActive && d.DeletedAt == null)
             .Select(d => new { d.Id, d.ParentDepartmentId }).ToListAsync(ct);
         if (full?.DataScope == "COMPANY" || recruitment?.DataScope == "COMPANY") return rows.Select(d => d.Id).ToHashSet();

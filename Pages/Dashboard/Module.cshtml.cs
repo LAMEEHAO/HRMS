@@ -67,6 +67,13 @@ public sealed class ModuleModel(
                 section = recruitmentSection
             });
 
+        if (moduleSlug.Equals(RecruitmentModuleSlugs.Tools, StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Dashboard/RecruitmentWorkflow", new
+            {
+                roleDashboard,
+                section = "requisitions"
+            });
+
         if (navigation.IsDatabaseDriven)
         {
             Access = await navigation.GetModuleAccessAsync(User, moduleSlug, cancellationToken);

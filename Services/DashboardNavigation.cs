@@ -134,6 +134,7 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Exit Management & History", "employee-exit", "Full")),
                 Group("Recruitment", "briefcase",
                     Item("Recruitment Management", "recruitment-management", "Full"),
+                    Item("Recruitment Tools", "recruitment-tools", "Full"),
                     Item("Hiring Requests", "hiring-requests", "Department"),
                     Item("My Interviews", "my-interviews", "Assigned")),
                 Group("KPI & Appraisal", "target",
@@ -190,6 +191,7 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
                     Item("Exit Management & History", "employee-exit", "Full")),
                 Group("Recruitment", "briefcase",
                     Item("Recruitment Management", "recruitment-management", "Full"),
+                    Item("Recruitment Tools", "recruitment-tools", "Full"),
                     Item("Hiring Requests", "hiring-requests", "Department"),
                     Item("My Interviews", "my-interviews", "Assigned")),
                 Group("KPI & Appraisal", "target",
@@ -388,7 +390,13 @@ public static class RetiredModuleSlugs
 public static class RecruitmentModuleSlugs
 {
     public const string Canonical = "recruitment-management";
+    public const string Tools = "recruitment-tools";
     public const string DefaultSection = "job-vacancies";
+
+    private static readonly IReadOnlySet<string> ToolSections = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "requisitions", "job-postings", "invitations", "email-delivery"
+    };
 
     private static readonly IReadOnlySet<string> Sections = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -396,6 +404,7 @@ public static class RecruitmentModuleSlugs
     };
 
     public static bool IsSection(string? slug) => slug is not null && Sections.Contains(slug);
+    public static bool IsToolSection(string? section) => section is not null && ToolSections.Contains(section);
 
     public static bool TryResolveSection(string? slug, out string section)
     {

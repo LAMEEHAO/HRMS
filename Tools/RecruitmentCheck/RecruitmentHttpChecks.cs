@@ -32,13 +32,37 @@ internal static class RecruitmentHttpChecks
             using var client=new HttpClient(handler){BaseAddress=endpoint};
             foreach(var section in new[]{"job-vacancies","candidates-applicants","interviews","job-offers","recruitment-records"})
             {
-                await Page(client,$"/Dashboard/system-developer/recruitment/{section}");
+                var pipelineBody=await Page(client,$"/Dashboard/system-developer/recruitment/{section}");
+                if(section=="job-vacancies"&&(pipelineBody.Contains("Hiring decisions")||pipelineBody.Contains("Onboarding tasks")||pipelineBody.Contains("Email delivery")))throw new Exception("Supporting tools leaked into the five-stage recruitment navigation.");
                 if(section!="recruitment-records")await Page(client,$"/Dashboard/system-developer/recruitment/{section}?mode=add");
             }
-            foreach(var section in new[]{"requisitions","job-postings","invitations","decisions","onboarding-tasks","email-delivery"})
+            foreach(var section in new[]{"requisitions","job-postings","invitations","email-delivery"})
                 await Page(client,$"/Dashboard/system-developer/recruitment-workflow/{section}");
+            await Redirect(client,"/Dashboard/system-developer/module/recruitment-tools","recruitment-workflow/requisitions");
+            await Redirect(client,"/Dashboard/system-developer/recruitment-workflow/decisions","recruitment/candidates-applicants");
+            await Redirect(client,"/Dashboard/system-developer/recruitment-workflow/onboarding-tasks","recruitment/recruitment-records");
             foreach(var section in new[]{"module-setup","access-right-setup"})await Page(client,$"/Dashboard/system-developer/module/{section}");
             Console.WriteLine("PASS Recruitment pages render for assigned company "+company.Id);
+        }
+        var hr=await db.UserRoles.Include(r=>r.User).Include(r=>r.Role).FirstOrDefaultAsync(r=>r.Role.RoleCode=="HR_MANAGER"&&r.User.IsActive&&r.User.DeletedAt==null);
+        if(hr!=null)
+        {
+            var assigned=(await new CompanyContextService(db).GetAllowedAsync(hr.UserId)).FirstOrDefault();
+            if(assigned!=null)
+            {
+                var claims=new List<Claim>{new(ClaimTypes.NameIdentifier,hr.UserId.ToString()),new(ClaimTypes.Role,hr.Role.RoleCode),new(ClaimTypes.Email,hr.User.Email)};
+                claims.AddRange(CompanyClaims.Build(assigned,false));
+                var ticket=new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims,"Cookies")),new AuthenticationProperties{IssuedUtc=DateTimeOffset.UtcNow,ExpiresUtc=DateTimeOffset.UtcNow.AddMinutes(5)},"Cookies");
+                using var handler=new HttpClientHandler{AllowAutoRedirect=false,CookieContainer=new CookieContainer()};
+                handler.CookieContainer.Add(endpoint,new Cookie("HRMS.Auth",new TicketDataFormat(protection).Protect(ticket),"/"));
+                using var client=new HttpClient(handler){BaseAddress=endpoint};
+                using var response=await client.GetAsync("/Dashboard/hr-manager/recruitment-workflow/email-delivery");
+                var denied=response.StatusCode==HttpStatusCode.Forbidden
+                    || response.StatusCode is HttpStatusCode.Redirect or HttpStatusCode.Found
+                        && response.Headers.Location?.ToString().Contains("access-denied",StringComparison.OrdinalIgnoreCase)==true;
+                if(!denied)throw new Exception($"Email delivery status was not restricted to administrators ({(int)response.StatusCode}).");
+                Console.WriteLine("PASS Email delivery status is restricted to administrators");
+            }
         }
         using var anonymous=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){BaseAddress=endpoint};
         var page=await anonymous.GetAsync("/Recruitment/Candidate?token=invalid");
@@ -49,9 +73,16 @@ internal static class RecruitmentHttpChecks
         if(post.StatusCode!=HttpStatusCode.BadRequest)throw new Exception("Candidate antiforgery check failed.");
         Console.WriteLine("PASS Public invitation access, no-store and antiforgery validation");
     }
-    static async Task Page(HttpClient client,string path)
+    static async Task<string> Page(HttpClient client,string path)
     {
         using var response=await client.GetAsync(path);
         if(response.StatusCode!=HttpStatusCode.OK)throw new Exception($"Recruitment HTTP check failed: {(int)response.StatusCode} {path}");
+        return await response.Content.ReadAsStringAsync();
+    }
+    static async Task Redirect(HttpClient client,string path,string expected)
+    {
+        using var response=await client.GetAsync(path);
+        if(response.StatusCode!=HttpStatusCode.Redirect||response.Headers.Location?.ToString().Contains(expected,StringComparison.OrdinalIgnoreCase)!=true)
+            throw new Exception($"Recruitment redirect check failed: {(int)response.StatusCode} {path}");
     }
 }

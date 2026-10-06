@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 namespace HrmsLogin.Pages.Dashboard;
 [Authorize]
-public sealed class OnboardingModel(HrmsDbContext db,RecruitmentService service,INavigationPermissionService navigation):PageModel
+public sealed class OnboardingModel(HrmsDbContext db,RecruitmentService service,RecruitmentSecurity recruitmentSecurity,INavigationPermissionService navigation):PageModel
 {
     public RoleDashboardDefinition Definition {get;private set;}=null!;
     public OnboardingCase Case {get;private set;}=null!;
@@ -15,9 +15,12 @@ public sealed class OnboardingModel(HrmsDbContext db,RecruitmentService service,
     public List<EmployeeBankAccount> Banks {get;private set;}=[];
     public List<EmployeeEmergencyContact> Contacts {get;private set;}=[];
     public List<EmployeeDependent> Dependants {get;private set;}=[];
+    public List<OnboardingTask> Tasks {get;private set;}=[];
+    public List<RecruitmentModel.Choice> TaskUsers {get;private set;}=[];
     public List<ReferenceValue> References {get;private set;}=[];
     public bool CanEdit {get;private set;}
     [BindProperty] public OnboardingInput Input {get;set;}=new();
+    [BindProperty] public RecruitmentWorkflowInput TaskInput {get;set;}=new();
     [TempData] public string? Message {get;set;}
     private async Task<bool> LoadAsync(long id,CancellationToken ct)
     {
@@ -34,7 +37,13 @@ public sealed class OnboardingModel(HrmsDbContext db,RecruitmentService service,
         Banks=await db.EmployeeBankAccounts.AsNoTracking().Where(b=>b.EmployeeId==Employee.Id&&b.DeletedAt==null).ToListAsync(ct);
         Contacts=await db.EmployeeEmergencyContacts.AsNoTracking().Where(c=>c.EmployeeId==Employee.Id).ToListAsync(ct);
         Dependants=await db.EmployeeDependents.AsNoTracking().Where(d=>d.EmployeeId==Employee.Id&&d.DeletedAt==null).ToListAsync(ct);
-        References=await db.ReferenceValues.AsNoTracking().Include(r=>r.ReferenceType).Where(r=>(r.ReferenceType.TypeCode=="BANK"||r.ReferenceType.TypeCode=="RELATIONSHIP")&&(r.CompanyId==null||r.CompanyId==company)&&r.IsActive&&r.DeletedAt==null).ToListAsync(ct);
+        Tasks=await db.Set<OnboardingTask>().AsNoTracking().Where(t=>t.OnboardingCaseId==Case.Id&&t.DeletedAt==null).OrderBy(t=>t.CompletedAt!=null).ThenBy(t=>t.DueDate).ThenBy(t=>t.Id).ToListAsync(ct);
+        References=await db.ReferenceValues.AsNoTracking().Include(r=>r.ReferenceType).Where(r=>(r.ReferenceType.TypeCode=="BANK"||r.ReferenceType.TypeCode=="RELATIONSHIP"||r.ReferenceType.TypeCode=="ONBOARDING_TASK_STATUS")&&(r.CompanyId==null||r.CompanyId==company)&&r.IsActive&&r.DeletedAt==null).ToListAsync(ct);
+        if(CanEdit)
+        {
+            var users=await db.Users.AsNoTracking().Where(u=>u.IsActive&&u.DeletedAt==null).Select(u=>new RecruitmentModel.Choice(u.Id,u.Email)).ToListAsync(ct);
+            foreach(var user in users)if(await recruitmentSecurity.UserAssignedAsync(user.Id,ct))TaskUsers.Add(user);
+        }
         return true;
     }
     public async Task<IActionResult> OnGetAsync(long id,CancellationToken ct)
@@ -55,4 +64,22 @@ public sealed class OnboardingModel(HrmsDbContext db,RecruitmentService service,
         catch(Exception ex) when(ex is EmployeeRuleException or DbUpdateException)
         {db.ChangeTracker.Clear();ModelState.AddModelError("",ex is EmployeeRuleException?ex.Message:"This record changed. Refresh before saving again.");return Page();}
     }
+
+    public async Task<IActionResult> OnPostTaskAsync(long id,CancellationToken ct)
+    {
+        if(!await LoadAsync(id,ct)||!CanEdit||!TaskInput.Id.HasValue||!await db.Set<OnboardingTask>().AnyAsync(t=>t.Id==TaskInput.Id&&t.OnboardingCaseId==id&&t.DeletedAt==null,ct))return Forbid();
+        ModelState.Remove("TaskInput.Name");
+        try
+        {
+            await service.TaskAsync(TaskInput,ct);
+            Message=TaskInput.Action=="complete"?"Onboarding task completed.":"Onboarding task updated.";
+            return RedirectToPage(new{roleDashboard=Definition.Slug,id});
+        }
+        catch(Exception ex) when(ex is EmployeeRuleException or DbUpdateException)
+        {
+            db.ChangeTracker.Clear();ModelState.AddModelError("",ex is EmployeeRuleException?ex.Message:"This task changed. Refresh before trying again.");return Page();
+        }
+    }
+
+    public string TaskStatus(long? statusId)=>References.FirstOrDefault(r=>r.Id==statusId)?.ValueName??"Pending";
 }

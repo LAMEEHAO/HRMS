@@ -50,9 +50,9 @@ public sealed partial class RecruitmentService
         await messaging!.InviteAsync(Company,app,status=="SENT"?"OFFER":"PREHIRE",offer,ct);Stamp(offer,false);
         audit.Record("Recruitment offer",AuditAction.Update,offer.Id,"Candidate link reissued",new{companyId=Company,status});return true;
     },ct);
-    public Task<bool> RetryEmailAsync(RecruitmentWorkflowInput i, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
+    public Task<bool> RetryEmailAsync(RecruitmentWorkflowInput i, CancellationToken ct, string module = RecruitmentModuleSlugs.Canonical) => lifecycle.TransactionAsync(async () =>
     {
-        await security!.RequireAsync("edit", ct);
+        await security!.RequireAsync("edit", ct, module);
         var mail = await db.Set<RecruitmentEmail>().SingleOrDefaultAsync(x => x.Id == i.Id && x.CompanyId == Company && x.DeletedAt == null, ct)
             ?? throw new EmployeeRuleException("Message unavailable.");
         Version(mail, i.RowVersion);
@@ -63,7 +63,7 @@ public sealed partial class RecruitmentService
     public Task<long> RequisitionAsync(RecruitmentWorkflowInput i, CancellationToken ct, string module = RecruitmentModuleSlugs.Canonical) => lifecycle.TransactionAsync(async () =>
     {
         if (security == null) throw new EmployeeRuleException("Hiring request authorization is unavailable.");
-        if(module is not (RecruitmentModuleSlugs.Canonical or "hiring-requests"))throw new EmployeeRuleException("Invalid request scope.");
+        if(module is not (RecruitmentModuleSlugs.Canonical or RecruitmentModuleSlugs.Tools or "hiring-requests"))throw new EmployeeRuleException("Invalid request scope.");
         await security.RequireAsync(i.Action is "approve" or "reject" ? "approve" : i.Id.HasValue ? "edit" : "create", ct, module);
         var allowed = await security.DepartmentsAsync(ct, module);
         var r = i.Id.HasValue ? await db.Set<JobRequisition>().SingleOrDefaultAsync(x => x.Id == i.Id && x.CompanyId == Company && x.DeletedAt == null, ct)
@@ -117,9 +117,9 @@ public sealed partial class RecruitmentService
         return r.Id;
     }, ct);
 
-    public Task<long> PostingAsync(RecruitmentWorkflowInput i, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
+    public Task<long> PostingAsync(RecruitmentWorkflowInput i, CancellationToken ct, string module = RecruitmentModuleSlugs.Canonical) => lifecycle.TransactionAsync(async () =>
     {
-        await security!.RequireAsync(i.Id.HasValue ? "edit" : "create", ct);
+        await security!.RequireAsync(i.Id.HasValue ? "edit" : "create", ct, module);
         var v = await db.Set<JobVacancy>().SingleOrDefaultAsync(v => v.Id == i.VacancyId && v.CompanyId == Company && v.DeletedAt == null, ct)
             ?? throw new EmployeeRuleException("Vacancy unavailable.");
         if (!v.IsActive && !i.Id.HasValue) throw new EmployeeRuleException("Open the vacancy before posting it.");
@@ -133,9 +133,9 @@ public sealed partial class RecruitmentService
         audit.Record("Recruitment posting", AuditAction.Update, p.Id, "Posting updated", new { companyId = Company }); return p.Id;
     }, ct);
 
-    public Task<long> InviteCandidateAsync(RecruitmentWorkflowInput i, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
+    public Task<long> InviteCandidateAsync(RecruitmentWorkflowInput i, CancellationToken ct, string module = RecruitmentModuleSlugs.Canonical) => lifecycle.TransactionAsync(async () =>
     {
-        await security!.RequireAsync(i.Id.HasValue ? "edit" : "create", ct); await security.RequireAsync("sensitive", ct);
+        await security!.RequireAsync(i.Id.HasValue ? "edit" : "create", ct, module); await security.RequireAsync("sensitive", ct, module);
         JobApplication a;
         if (i.Id.HasValue)
         {

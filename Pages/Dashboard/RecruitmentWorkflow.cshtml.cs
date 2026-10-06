@@ -10,18 +10,24 @@ namespace HrmsLogin.Pages.Dashboard;
 public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentService service, RecruitmentSecurity security,
     INavigationPermissionService navigation, ICompanyTimeService clock, IConfiguration configuration) : PageModel
 {
-    public static readonly Dictionary<string,string> Sections = new() { ["hiring-requests"]="Hiring requests", ["requisitions"]="Requisitions", ["job-postings"]="Job postings", ["invitations"]="Candidate invitations", ["decisions"]="Hiring decisions", ["onboarding-tasks"]="Onboarding tasks", ["email-delivery"]="Email delivery", ["my-interviews"]="My interviews" };
+    public static readonly Dictionary<string,string> Sections = new() { ["hiring-requests"]="Hiring requests", ["requisitions"]="Requisitions", ["job-postings"]="Job postings", ["invitations"]="Candidate invitations", ["decisions"]="Hiring decisions", ["onboarding-tasks"]="Onboarding tasks", ["email-delivery"]="System / Delivery status", ["my-interviews"]="My interviews" };
+    public static readonly string[] ToolSections = ["requisitions", "job-postings", "invitations", "email-delivery"];
     [BindProperty(SupportsGet=true)] public string Section { get; set; } = "hiring-requests";
     [BindProperty] public RecruitmentWorkflowInput Input { get; set; } = new();
     [BindProperty(SupportsGet=true)] public int PageNumber { get; set; } = 1;
     [BindProperty(SupportsGet=true)] public long? ApplicationId { get; set; }
     public bool HasMore { get; private set; }
     private void FinishPage(){HasMore=Rows.Count>100;Rows=Rows.Take(100).ToList();}
-    public string Module => Section is "hiring-requests" or "my-interviews" ? Section : RecruitmentModuleSlugs.Canonical;
+    public string Module => Section is "hiring-requests" or "my-interviews"
+        ? Section
+        : RecruitmentModuleSlugs.IsToolSection(Section)
+            ? RecruitmentModuleSlugs.Tools
+            : RecruitmentModuleSlugs.Canonical;
     public string Title => Sections.GetValueOrDefault(Section,"Recruitment");
     public RoleDashboardDefinition Definition { get; set; } = null!;
     public ModuleAccess Access { get; set; } = null!;
     public bool EmailConfigured => !string.IsNullOrWhiteSpace(configuration["Recruitment:Smtp:Host"]) && !string.IsNullOrWhiteSpace(configuration["Recruitment:PublicBaseUrl"]);
+    public bool IsAdministrator => User.IsInRole("SYSTEM_DEVELOPER") || User.IsInRole("SUPER_ADMIN");
     public List<Item> Rows { get; set; } = [];
     public List<RecruitmentModel.Choice> Positions { get; set; } = [];
     public List<RecruitmentModel.Choice> Users { get; set; } = [];
@@ -43,10 +49,25 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
         if(!Sections.ContainsKey(Section))throw new EmployeeRuleException("Unknown recruitment page.");
         Access=await security.AccessAsync(Module,ct); Definition=(await navigation.GetDefinitionAsync(User,ct))!;
         if(Section is "invitations" or "decisions" && !Access.CanViewSensitive)throw new EmployeeRuleException("Sensitive recruitment access is required.");
+        if(Section=="email-delivery"&&!IsAdministrator)throw new EmployeeRuleException("Recruitment delivery status is restricted to administrators.");
     }
     public async Task<IActionResult> OnGetAsync(long? id,CancellationToken ct)
     {
-        try { await AuthorizeAsync(ct); await LoadAsync(ct); FinishPage(); Input.PostedDate=await clock.GetTodayAsync(ct); if(id.HasValue)await EditAsync(id.Value,ct); return Page(); }
+        try
+        {
+            await AuthorizeAsync(ct);
+            if(Section=="decisions")return RedirectToPage("/Dashboard/Recruitment",new{roleDashboard=Definition.Slug,section="candidates-applicants",mode=id.HasValue?"view":null,id});
+            if(Section=="onboarding-tasks")
+            {
+                if(id.HasValue)
+                {
+                    var caseId=await db.Set<OnboardingTask>().Where(t=>t.Id==id&&t.DeletedAt==null).Select(t=>(long?)t.OnboardingCaseId).SingleOrDefaultAsync(ct);
+                    if(caseId.HasValue)return RedirectToPage("/Dashboard/Onboarding",new{roleDashboard=Definition.Slug,id=caseId.Value});
+                }
+                return RedirectToPage("/Dashboard/Recruitment",new{roleDashboard=Definition.Slug,section="recruitment-records"});
+            }
+            await LoadAsync(ct); FinishPage(); Input.PostedDate=await clock.GetTodayAsync(ct); if(id.HasValue)await EditAsync(id.Value,ct); return Page();
+        }
         catch(EmployeeRuleException){return Forbid();}
     }
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
@@ -59,12 +80,12 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
             switch(Section)
             {
                 case "hiring-requests": case "requisitions": await service.RequisitionAsync(Input,ct,Module);break;
-                case "job-postings": await service.PostingAsync(Input,ct);break;
-                case "invitations": await service.InviteCandidateAsync(Input,ct);break;
+                case "job-postings": await service.PostingAsync(Input,ct,Module);break;
+                case "invitations": await service.InviteCandidateAsync(Input,ct,Module);break;
                 case "decisions": await service.DecisionAsync(Input,ct);break;
                 case "my-interviews": await service.FeedbackAsync(Input,ct);break;
                 case "onboarding-tasks": await service.TaskAsync(Input,ct);break;
-                case "email-delivery": await service.RetryEmailAsync(Input,ct);break;
+                case "email-delivery": await service.RetryEmailAsync(Input,ct,Module);break;
                 default:return BadRequest();
             }
             Message="Changes saved. Any emails are queued for delivery.";

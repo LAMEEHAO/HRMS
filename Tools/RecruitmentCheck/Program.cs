@@ -34,6 +34,9 @@ foreach(var type in new[]{typeof(JobRequisition),typeof(JobRequisitionApproval),
 }
 Check(true,"All recruitment mappings match deployed schema");
 var companyId=await db.Companies.Where(c=>c.IsActive&&c.DeletedAt==null).OrderBy(c=>c.Id).Select(c=>c.Id).FirstAsync(ct);
+var toolsModule=await db.Modules.AsNoTracking().SingleAsync(m=>m.ModuleCode=="RECRUITMENT_TOOLS",ct);
+Check(toolsModule.RouteSlug==RecruitmentModuleSlugs.Tools&&toolsModule.IsActive&&toolsModule.DeletedAt==null,"Recruitment Tools is an active standalone module");
+Check(await db.RoleModulePermissions.AnyAsync(p=>p.ModuleId==toolsModule.Id&&p.CanView,ct),"Recruitment Tools has database-backed access rights");
 var actor=await db.UserRoles.Where(r=>r.Role.RoleCode=="SYSTEM_DEVELOPER"&&r.User.IsActive&&r.User.DeletedAt==null).Select(r=>r.UserId).FirstAsync(ct);
 var roleId=await db.Roles.Where(r=>r.RoleCode=="SYSTEM_DEVELOPER").Select(r=>r.Id).SingleAsync(ct);
 var folder=Directory.CreateTempSubdirectory("recruitment-check-").FullName;
