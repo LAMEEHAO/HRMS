@@ -10,9 +10,7 @@ namespace HrmsLogin.Pages.Dashboard;
 public sealed class ModuleModel(
     IRoleDashboardCatalog catalog,
     INavigationPermissionService navigation) : PageModel
-    INavigationPermissionService navigation,
-    IRoleDashboardResolver dashboardResolver
-) : PageModel
+
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public DashboardModuleMatch Module { get; private set; } = null!;
