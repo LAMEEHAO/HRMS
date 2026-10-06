@@ -165,6 +165,10 @@ builder.Services.AddScoped<DatabaseOnboardingPasswordProvider>();
 builder.Services.AddScoped<IOnboardingPasswordProvider>(services => services.GetRequiredService<DatabaseOnboardingPasswordProvider>());
 builder.Services.AddScoped<IManageableOnboardingPasswordProvider>(services => services.GetRequiredService<DatabaseOnboardingPasswordProvider>());
 
+builder.Services.AddScoped<PayrollCalculationService>();
+builder.Services.AddScoped<WorkingCalendarService>();
+
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())

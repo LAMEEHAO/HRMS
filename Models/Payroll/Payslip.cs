@@ -22,6 +22,12 @@ public class Payslip
     public decimal? Overtime { get; set; }
 
     [Column(TypeName = "decimal(18,2)")]
+    public decimal? UnpaidLeaveDays { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal? UnpaidLeaveDeduction { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
     public decimal GrossPay { get; set; }
 
     [Column(TypeName = "decimal(18,2)")]

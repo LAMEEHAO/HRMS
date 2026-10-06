@@ -85,11 +85,11 @@
                     <div class="calendar-day">
 
                         <div class="day-number
-                            @(day == 11 ? "today" : "")">
+                            @(day == DateTime.Today.Day ? "today" : "")">
 
                             @day
 
-                            @if (day == 11)
+                            @if (day == DateTime.Today.Day)
                             {
                                 <span>•</span>
                             }
@@ -116,15 +116,20 @@
 
                                     "Emergency" =>
                                         "leave-emergency",
+                                    "Unpaid Leave" =>
+                                        "leave-unpaid",
+                                    
+                                    "Unpaid Leaves" =>
+                                        "leave-unpaid",
+                                    
+                                    "Unpaid" =>
+                                        "leave-unpaid",
 
                                     "Other Leave" =>
                                         "leave-other",
 
                                     "Other Leaves" =>
                                         "leave-other",
-
-                                    "Unpaid Leave" =>
-                                        "leave-unpaid",
 
                                     _ =>
                                         "leave-other"
@@ -175,15 +180,14 @@
             </div>
 
             <div class="legend-item">
-                <span class="legend-box legend-other"></span>
-                Other Leaves
-            </div>
-
-            <div class="legend-item">
                 <span class="legend-box legend-unpaid"></span>
                 Unpaid Leaves
             </div>
-
+            
+            <div class="legend-item">
+                <span class="legend-box legend-other"></span>
+                Other Leaves
+            </div>
         </div>
 
     </div>
