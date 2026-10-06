@@ -8,6 +8,7 @@ namespace HrmsLogin.Pages.Dashboard;
 
 [Authorize]
 public sealed class ModuleModel(
+    IRoleDashboardCatalog catalog,
     INavigationPermissionService navigation,
     IRoleDashboardResolver dashboardResolver
 ) : PageModel
