@@ -55,7 +55,7 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
     public IReadOnlyList<GrantableUserGroup> UserGroups { get; private set; } = [];
     public List<ReferenceValue> References { get; private set; } = [];
     public IEnumerable<ReferenceValue> Ref(string type) => References.Where(r=>r.ReferenceType.TypeCode==type);
-    public string[] Statuses => Section switch { "job-vacancies"=>Input.Status switch { "DRAFT"=>["DRAFT","OPEN","CANCELLED"],"OPEN"=>["OPEN","CLOSED","CANCELLED"],"CLOSED"=>["CLOSED"],"CANCELLED"=>["CANCELLED"],_=>["DRAFT"] },"candidates-applicants"=>["INVITED","NEW","SCREENING","INTERVIEW","OFFER","REJECTED","WITHDRAWN"],"interviews"=>["SCHEDULED","COMPLETED","CANCELLED","RESCHEDULED"],"job-offers"=>Access.CanApprove?["DRAFT","PENDING_APPROVAL","APPROVED","SENT","ACCEPTED","REJECTED","EXPIRED"]:["DRAFT","PENDING_APPROVAL","SENT","REJECTED","EXPIRED"],_=>[] };
+    public string[] Statuses => Section switch { "job-vacancies" when !Input.Id.HasValue=>["DRAFT","OPEN"], "job-vacancies"=>Input.Status switch { "DRAFT"=>["DRAFT","OPEN","CANCELLED"],"OPEN"=>["OPEN","CLOSED","CANCELLED"],"CLOSED"=>["CLOSED"],"CANCELLED"=>["CANCELLED"],_=>["DRAFT"] },"candidates-applicants"=>["INVITED","NEW","SCREENING","INTERVIEW","OFFER","REJECTED","WITHDRAWN"],"interviews"=>["SCHEDULED","COMPLETED","CANCELLED","RESCHEDULED"],"job-offers"=>Access.CanApprove?["DRAFT","PENDING_APPROVAL","APPROVED","SENT","ACCEPTED","REJECTED","EXPIRED"]:["DRAFT","PENDING_APPROVAL","SENT","REJECTED","EXPIRED"],_=>[] };
     public bool CanSave => Mode=="convert" ? CanConvert : (Section is "candidates-applicants" or "job-offers")&&!Access.CanViewSensitive ? false : Mode=="add" ? Access.CanCreate : Access.CanEdit;
     public bool CanConvert { get; private set; }
     public bool CanUseRecruitmentTools => ToolsAccess is not null;
@@ -176,7 +176,17 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
         if(Section=="job-offers"&&Mode!="convert"&&!Access.CanViewSensitive)return Forbid();
         try
         {
+            // DecisionInput is posted only by OnPostDecisionAsync. [ValidateNever] on the page
+            // property does not stop its [Required] Name from being validated here, which
+            // blocked every vacancy save with "The Name field is required."
+            // When no DecisionInput.* field is posted, model binding falls back to an empty
+            // prefix, so the error key can be plain "Name" as well as "DecisionInput.Name".
+            var decisionFields=typeof(RecruitmentWorkflowInput).GetProperties().Select(p=>p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach(var key in ModelState.Keys.Where(k=>k.StartsWith(nameof(DecisionInput)+".",StringComparison.Ordinal)||decisionFields.Contains(k)).ToList())ModelState.Remove(key);
             if(Mode=="convert")ModelState.Remove("Input.Status"); // Conversion uses the stored accepted offer, never a posted status.
+            // A vacancy's position always comes from its requisition (VacancyAsync overwrites it),
+            // so a blank Position select must not block the save with "The value '' is invalid."
+            if(Section=="job-vacancies"&&Input.RequisitionId.HasValue)ModelState.Remove("Input.PositionId");
             if(!ModelState.IsValid)throw new EmployeeRuleException("Review the highlighted fields.");
             if(Section=="interviews")
             {

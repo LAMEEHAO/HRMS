@@ -18,7 +18,7 @@ public static class RecruitmentRules
         or ("PENDING_APPROVAL", "DRAFT") or ("APPROVED", "SENT") or ("APPROVED", "DRAFT")
         or ("SENT", "ACCEPTED") or ("SENT", "REJECTED") or ("SENT", "EXPIRED");
     public static bool CanMoveVacancy(string from, string to) => from == to || (from, to) is
-        ("", "DRAFT") or ("DRAFT", "OPEN") or ("DRAFT", "CANCELLED")
+        ("", "DRAFT") or ("", "OPEN") or ("DRAFT", "OPEN") or ("DRAFT", "CANCELLED")
         or ("OPEN", "CLOSED") or ("OPEN", "CANCELLED");
     public static string PostingStatus(string status,DateOnly? expiryDate,DateOnly today) =>
         status=="ACTIVE"&&expiryDate<today?"EXPIRED":status;
