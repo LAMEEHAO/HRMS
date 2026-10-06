@@ -8,7 +8,6 @@ namespace HrmsLogin.Pages.Dashboard;
 
 [Authorize]
 public sealed class ModuleModel(
-    INavigationPermissionService navigation) : PageModel
     INavigationPermissionService navigation,
     IRoleDashboardResolver dashboardResolver
 ) : PageModel
@@ -77,26 +76,28 @@ public sealed class ModuleModel(
         // Recruitment stages are tabs on one page. Canonicalize legacy sidebar
         // links and bookmarks before looking up their retired module rows.
         if (RecruitmentModuleSlugs.TryResolveSection(moduleSlug, out var recruitmentSection))
-            return RedirectToPage("/Dashboard/Recruitment", new
-            {
-                roleDashboard,
-                section = recruitmentSection
-            });
+            return RedirectToPage(
+                "/Dashboard/Recruitment",
+                new { roleDashboard, section = recruitmentSection }
+            );
 
         if (moduleSlug.Equals(RecruitmentModuleSlugs.Tools, StringComparison.OrdinalIgnoreCase))
-            return RedirectToPage("/Dashboard/RecruitmentWorkflow", new
-            {
-                roleDashboard,
-                section = "requisitions"
-            });
+            return RedirectToPage(
+                "/Dashboard/RecruitmentWorkflow",
+                new { roleDashboard, section = "requisitions" }
+            );
 
         // Access comes from the user's groups in role_module_permissions only; no
         // role code is hardcoded here, so custom user groups work like built-in ones.
         Access = await navigation.GetModuleAccessAsync(User, moduleSlug, cancellationToken);
-        if (Access is null) return Forbid();
+        if (Access is null)
+            return Forbid();
 
         if (moduleSlug is "hiring-requests" or "my-interviews")
-            return RedirectToPage("/Dashboard/RecruitmentWorkflow", new { roleDashboard, section = moduleSlug });
+            return RedirectToPage(
+                "/Dashboard/RecruitmentWorkflow",
+                new { roleDashboard, section = moduleSlug }
+            );
 
         if (AssetService.Sections.ContainsKey(moduleSlug))
             return RedirectToPage("/Dashboard/Assets", new { roleDashboard, section = moduleSlug });
@@ -196,10 +197,11 @@ public sealed class ModuleModel(
                         ? RetiredModuleSlugs.EmploymentManagementSlug
                     : RetiredModuleSlugs.IsEmployeeExit(moduleSlug)
                         ? RetiredModuleSlugs.EmployeeExitSlug
-                        : moduleSlug
-            });
+                    : moduleSlug,
+                }
+            );
 
-//Leave
+        //Leave
         if (moduleSlug.Equals("my-leave", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Leave/MyLeave", new { roleDashboard, scope = "own" });
@@ -215,18 +217,12 @@ public sealed class ModuleModel(
             return RedirectToPage("/Leave/HolidayCalendar", new { roleDashboard, scope = "team" });
         }
 
-        if (
-            moduleSlug.Equals("leave-approval", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN")
-        )
+        if (moduleSlug.Equals("leave-approval", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Leave/LeaveApproval", new { roleDashboard, scope = "full" });
         }
 
-        if (
-            moduleSlug.Equals("leave-setup", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN")
-        )
+        if (moduleSlug.Equals("leave-setup", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Leave/LeaveSetup", new { roleDashboard, scope = "full" });
         }
@@ -270,10 +266,7 @@ public sealed class ModuleModel(
             return RedirectToPage("/Payroll/PayrollRecords", new { roleDashboard, scope = "Full" });
         }
 
-        if (
-            moduleSlug.Equals("allowance-deduction-admin", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(roleCode, "SYSTEM_DEVELOPER", "SUPER_ADMIN")
-        )
+        if (moduleSlug.Equals("allowance-deduction-admin", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage(
                 "/Payroll/AllowanceDeductionAdmin",
@@ -283,10 +276,7 @@ public sealed class ModuleModel(
 
         //If no page rendered
 
-        if (
-            moduleSlug.Equals("team-employee-list", StringComparison.OrdinalIgnoreCase)
-            && IsAllowed(roleCode, "MANAGER_SUPERVISOR")
-        )
+        if (moduleSlug.Equals("team-employee-list", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "team" });
         }
