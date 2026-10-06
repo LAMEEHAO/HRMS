@@ -25,11 +25,18 @@ public sealed partial class RecruitmentService
             ?? throw new EmployeeRuleException("This link is invalid, expired or already submitted. Please contact HR for help.");
         var app = await db.Set<JobApplication>().SingleOrDefaultAsync(a => a.Id == invitation.ApplicationId && a.DeletedAt == null, ct)
             ?? throw new EmployeeRuleException("This application is unavailable.");
-        if(!await db.Companies.AnyAsync(c=>c.Id==app.AppliedCompanyId&&c.IsActive&&c.DeletedAt==null,ct)
-            ||!await db.Set<JobVacancy>().AnyAsync(v=>v.Id==app.VacancyId&&v.CompanyId==app.AppliedCompanyId&&v.DeletedAt==null,ct))
+        var vacancy=await db.Set<JobVacancy>().SingleOrDefaultAsync(v=>v.Id==app.VacancyId&&v.CompanyId==app.AppliedCompanyId&&v.DeletedAt==null,ct);
+        if(!await db.Companies.AnyAsync(c=>c.Id==app.AppliedCompanyId&&c.IsActive&&c.DeletedAt==null,ct)||vacancy==null)
             throw new EmployeeRuleException("This invitation is no longer available. Please contact HR.");
         var stage = await CodeAsync(app.StatusId, ct);
         if (RecruitmentRules.IsClosed(stage) || (invitation.Purpose == "APPLICATION" && stage != "INVITED")) throw new EmployeeRuleException("This invitation is no longer available.");
+        if(invitation.Purpose=="APPLICATION")
+        {
+            var today=companyTime==null?DateOnly.FromDateTime(DateTime.UtcNow):await companyTime.GetTodayForCompanyAsync(app.AppliedCompanyId,ct);
+            var vacancyStatus=await db.ReferenceValues.Where(r=>r.Id==vacancy.StatusId).Select(r=>r.ValueCode).SingleAsync(ct);
+            if(!vacancy.IsActive||vacancyStatus!="OPEN"||vacancy.ClosingDate<today)
+                throw new EmployeeRuleException("This vacancy is closed and is no longer accepting applications. Please contact HR.");
+        }
         if (invitation.Purpose is "OFFER" or "PREHIRE")
         {
             var offer = await db.Set<JobOffer>().SingleOrDefaultAsync(o => o.Id == invitation.OfferId && o.ApplicationId == app.Id && o.DeletedAt == null, ct);

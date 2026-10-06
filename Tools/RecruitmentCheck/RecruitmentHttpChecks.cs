@@ -34,14 +34,26 @@ internal static class RecruitmentHttpChecks
             {
                 var pipelineBody=await Page(client,$"/Dashboard/system-developer/recruitment/{section}");
                 if(section=="job-vacancies"&&(pipelineBody.Contains("Hiring decisions")||pipelineBody.Contains("Onboarding tasks")||pipelineBody.Contains("Email delivery")))throw new Exception("Supporting tools leaked into the five-stage recruitment navigation.");
+                var tabStart=pipelineBody.IndexOf("<nav class=\"recruitment-tabs\"",StringComparison.Ordinal);
+                var tabs=tabStart>=0?pipelineBody[tabStart..]:"";
+                if(section=="job-vacancies"&&(!tabs.Contains("Requisitions")||tabs.IndexOf("Requisitions",StringComparison.Ordinal)>tabs.IndexOf("Job vacancies",StringComparison.Ordinal)))throw new Exception("Requisitions is not the first Recruitment Management tab.");
                 if(section!="recruitment-records")await Page(client,$"/Dashboard/system-developer/recruitment/{section}?mode=add");
             }
-            foreach(var section in new[]{"requisitions","job-postings","invitations","email-delivery"})
+            var requisitions=await Page(client,"/Dashboard/system-developer/recruitment-workflow/requisitions");
+            if(!requisitions.Contains("Final approver · Super Admin")||!requisitions.Contains("Job vacancies"))throw new Exception("Requisition approval or Recruitment Management navigation is incomplete.");
+            foreach(var section in new[]{"job-postings","invitations","email-delivery"})
                 await Page(client,$"/Dashboard/system-developer/recruitment-workflow/{section}");
-            await Redirect(client,"/Dashboard/system-developer/module/recruitment-tools","recruitment-workflow/requisitions");
+            await Redirect(client,"/Dashboard/system-developer/module/recruitment-tools","recruitment-workflow/job-postings");
+            await Redirect(client,"/Dashboard/system-developer/module/hiring-requests","recruitment-workflow/requisitions");
+            await Redirect(client,"/Dashboard/system-developer/module/my-interviews","recruitment/interviews");
             await Redirect(client,"/Dashboard/system-developer/recruitment-workflow/decisions","recruitment/candidates-applicants");
             await Redirect(client,"/Dashboard/system-developer/recruitment-workflow/onboarding-tasks","recruitment/recruitment-records");
-            foreach(var section in new[]{"module-setup","access-right-setup"})await Page(client,$"/Dashboard/system-developer/module/{section}");
+            foreach(var section in new[]{"module-setup","access-right-setup"})
+            {
+                var setupBody=await Page(client,$"/Dashboard/system-developer/module/{section}");
+                foreach(var removed in new[]{"Internal Job Vacancies","Department Vacancies","Hiring Requests","My Interviews"})
+                    if(setupBody.Contains(removed,StringComparison.OrdinalIgnoreCase))throw new Exception($"Retired Recruitment page still appears in {section}: {removed}");
+            }
             Console.WriteLine("PASS Recruitment pages render for assigned company "+company.Id);
         }
         var hr=await db.UserRoles.Include(r=>r.User).Include(r=>r.Role).FirstOrDefaultAsync(r=>r.Role.RoleCode=="HR_MANAGER"&&r.User.IsActive&&r.User.DeletedAt==null);
@@ -83,6 +95,6 @@ internal static class RecruitmentHttpChecks
     {
         using var response=await client.GetAsync(path);
         if(response.StatusCode!=HttpStatusCode.Redirect||response.Headers.Location?.ToString().Contains(expected,StringComparison.OrdinalIgnoreCase)!=true)
-            throw new Exception($"Recruitment redirect check failed: {(int)response.StatusCode} {path}");
+            throw new Exception($"Recruitment redirect check failed: {(int)response.StatusCode} {path} -> {response.Headers.Location}");
     }
 }

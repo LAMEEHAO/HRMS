@@ -28,6 +28,7 @@ public sealed class RecruitmentInput
     public int Openings { get; set; } = 1;
     public DateOnly OpeningDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow);
     public DateOnly? ClosingDate { get; set; }
+    public DateOnly? TargetStartDate { get; set; }
     public long? HiringManagerId { get; set; }
     public string Status { get; set; } = "";
     [StringLength(200)] public string? FullName { get; set; }

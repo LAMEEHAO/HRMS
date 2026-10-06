@@ -152,7 +152,7 @@ public static class RecruitmentModuleSlugs
 
     private static readonly IReadOnlySet<string> ToolSections = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "requisitions", "job-postings", "invitations", "email-delivery"
+        "job-postings", "invitations", "email-delivery"
     };
 
     private static readonly IReadOnlySet<string> Sections = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

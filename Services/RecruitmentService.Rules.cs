@@ -56,29 +56,41 @@ public sealed partial class RecruitmentService
             &&await db.Employees.AnyAsync(e=>e.CompanyId==Company&&e.DeletedAt==null&&db.EmployeePersonalProfiles.Any(p=>p.EmployeeId==e.Id&&p.DeletedAt==null&&p.NricOrPassportBlindIndex==index),ct))
             throw new EmployeeRuleException("This identity matches an employee. Review the possible rehire and acknowledge before saving.");
     }
-    private async Task ValidateVacancyAsync(JobVacancy v,Position p,RecruitmentInput i,CancellationToken ct)
+    private async Task ValidateVacancyAsync(JobVacancy v,Position p,RecruitmentInput i,string oldStatus,CancellationToken ct)
     {
         await OptionalReference(i.VacancyEmploymentTypeId,"EMPLOYMENT_TYPE",ct);
         if(i.VacancyBranchId.HasValue&&!await db.BranchSites.AnyAsync(b=>b.Id==i.VacancyBranchId&&b.CompanyId==Company&&b.IsActive&&b.DeletedAt==null,ct))
             throw new EmployeeRuleException("Select a branch in this company.");
         if(i.SalaryMinimum<0||i.SalaryMaximum<i.SalaryMinimum)throw new EmployeeRuleException("Review the vacancy salary range.");
         if(i.Id.HasValue&&v.RequisitionId!=i.RequisitionId)throw new EmployeeRuleException("An existing vacancy cannot change its hiring request.");
-        if(i.RequisitionId.HasValue)
+        if(!i.RequisitionId.HasValue)
+        {
+            if(!i.Id.HasValue)throw new EmployeeRuleException("Select an approved hiring requisition before creating a vacancy.");
+            if(i.Status=="OPEN")throw new EmployeeRuleException("This legacy vacancy is not linked to an approved requisition and cannot be opened.");
+        }
+        else
         {
             var r=await db.Set<JobRequisition>().SingleOrDefaultAsync(r=>r.Id==i.RequisitionId&&r.CompanyId==Company&&r.DeletedAt==null,ct)
                 ??throw new EmployeeRuleException("Hiring request is unavailable.");
             var requestStatus=await CodeAsync(r.StatusId,ct);
             if((requestStatus!="APPROVED"&&!(i.Id.HasValue&&requestStatus=="FULFILLED"))||r.PositionId!=p.Id)throw new EmployeeRuleException("Choose an approved request for this position.");
-            var allocated=await db.Set<JobVacancy>().Where(x=>x.RequisitionId==r.Id&&x.DeletedAt==null&&x.Id!=v.Id).SumAsync(x=>x.Openings,ct);
-            if(allocated+i.Openings>r.Headcount)throw new EmployeeRuleException("Vacancy openings exceed the approved request.");
+            var allocated=await db.Set<JobVacancy>().Where(x=>x.RequisitionId==r.Id&&x.DeletedAt==null&&x.Id!=v.Id
+                &&!db.ReferenceValues.Any(s=>s.Id==x.StatusId&&s.ValueCode=="CANCELLED")).SumAsync(x=>(int?)x.Openings,ct)??0;
+            var proposed=i.Status=="CANCELLED"?0:i.Openings;
+            if(allocated+proposed>r.Headcount)throw new EmployeeRuleException($"Only {Math.Max(0,r.Headcount-allocated)} approved opening(s) remain on this requisition.");
+            i.TargetStartDate=r.TargetStartDate;
         }
         var committed=await ReservedOpeningsAsync(v.Id,ct);
         if(i.Openings<committed)throw new EmployeeRuleException("Openings cannot be fewer than accepted offers and completed hires.");
-        if(i.Status is "CLOSED" or "CANCELLED"&&i.Id.HasValue&&!i.ConfirmVacancyClosure)
+        if(i.Status is "CLOSED" or "CANCELLED"&&i.Id.HasValue&&oldStatus!=i.Status)
         {
-            if(await db.Set<JobApplication>().AnyAsync(a=>a.VacancyId==v.Id&&a.DeletedAt==null&&a.ConvertedEmployeeId==null
+            if(!i.ConfirmVacancyClosure&&await db.Set<JobApplication>().AnyAsync(a=>a.VacancyId==v.Id&&a.DeletedAt==null&&a.ConvertedEmployeeId==null
                 &&db.ReferenceValues.Any(r=>r.Id==a.StatusId&&r.ValueCode!="REJECTED"&&r.ValueCode!="WITHDRAWN"),ct))
                 throw new EmployeeRuleException("This vacancy has applications in progress. Confirm closure; their records remain available for HR follow-up.");
+            var today=await TodayAsync(ct);
+            if(await db.Set<JobPosting>().AnyAsync(posting=>posting.VacancyId==v.Id&&posting.DeletedAt==null&&posting.Status=="ACTIVE"
+                &&(posting.ExpiryDate==null||posting.ExpiryDate>=today),ct))
+                throw new EmployeeRuleException("Remove or expire every active job posting before closing or cancelling this vacancy.");
         }
         if(i.Status=="OPEN"&&p.MaximumHeadcount.HasValue)
         {
@@ -96,6 +108,22 @@ public sealed partial class RecruitmentService
         }
         v.RequisitionId=i.RequisitionId;v.BranchId=i.VacancyBranchId;v.EmploymentTypeId=i.VacancyEmploymentTypeId;
         v.SalaryMinimum=i.SalaryMinimum;v.SalaryMaximum=i.SalaryMaximum;v.Requirements=i.Requirements;v.OverrideReason=i.OverrideReason;
+        v.TargetStartDate=i.TargetStartDate;
+    }
+
+    private async Task UpdateRequisitionAllocationAsync(long? requisitionId,CancellationToken ct)
+    {
+        if(!requisitionId.HasValue)return;
+        var request=await db.Set<JobRequisition>().SingleAsync(r=>r.Id==requisitionId&&r.CompanyId==Company&&r.DeletedAt==null,ct);
+        var allocated=await db.Set<JobVacancy>().Where(v=>v.RequisitionId==request.Id&&v.DeletedAt==null
+            &&!db.ReferenceValues.Any(s=>s.Id==v.StatusId&&s.ValueCode=="CANCELLED")).SumAsync(v=>(int?)v.Openings,ct)??0;
+        var current=await CodeAsync(request.StatusId,ct);
+        var target=allocated>=request.Headcount?"FULFILLED":"APPROVED";
+        if((current is "APPROVED" or "FULFILLED")&&current!=target)
+        {
+            request.StatusId=await RefAsync("REQUISITION_STATUS",target,ct);
+            Stamp(request,false);
+        }
     }
     private Task<int> ReservedOpeningsAsync(long vacancy,CancellationToken ct) => db.Set<JobApplication>().CountAsync(a=>a.VacancyId==vacancy&&a.DeletedAt==null
         &&(a.ConvertedEmployeeId!=null||db.Set<JobOffer>().Any(o=>o.ApplicationId==a.Id&&o.DeletedAt==null&&o.AcceptedAt!=null)),ct);

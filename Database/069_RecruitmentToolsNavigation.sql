@@ -47,7 +47,7 @@ BEGIN
     VALUES
     (
         'RECRUITMENT_TOOLS', N'Recruitment Tools', @group_id,
-        N'Manage hiring requisitions, job postings, candidate invitations and recruitment delivery status.',
+        N'Manage job postings, candidate invitations and recruitment delivery status.',
         2, 1, SYSDATETIMEOFFSET(), 'PAGE', 'recruitment-tools',
         1, 1, 0, 1, 0, 1, 1, 'COMPANY', 'COMPANY'
     );

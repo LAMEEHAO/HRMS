@@ -109,6 +109,12 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
 
     private async Task<long> VacancyAsync(RecruitmentInput i, CancellationToken ct)
     {
+        if(i.RequisitionId.HasValue)
+        {
+            var source=await db.Set<JobRequisition>().AsNoTracking().SingleOrDefaultAsync(r=>r.Id==i.RequisitionId&&r.CompanyId==Company&&r.DeletedAt==null,ct)
+                ??throw new EmployeeRuleException("Hiring request is unavailable in this company.");
+            i.PositionId=source.PositionId;i.TargetStartDate=source.TargetStartDate;i.HiringManagerId??=source.RequestedByEmployeeId;
+        }
         var p = await PositionAsync(i.PositionId, ct);
         if (string.IsNullOrWhiteSpace(i.Title) || i.Openings < 1 || i.Openings > 100000 || i.OpeningDate.Year < 1900 || i.ClosingDate < i.OpeningDate)
             throw new EmployeeRuleException("Enter a title, positive openings and valid vacancy dates.");
@@ -117,15 +123,21 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         if (i.Status is not ("DRAFT" or "OPEN" or "CLOSED" or "CANCELLED")) throw new EmployeeRuleException("Select a valid vacancy status.");
         var v = i.Id.HasValue ? await db.Set<JobVacancy>().SingleOrDefaultAsync(v => v.Id == i.Id && v.CompanyId == Company && v.DeletedAt == null, ct)
             ?? throw new EmployeeRuleException("Vacancy is unavailable.") : new JobVacancy { CompanyId = Company, VacancyCode = await lifecycle.NumberAsync("VACANCY_CODE","VAC",ct,p.PositionCode) };
+        var oldStatus=i.Id.HasValue?await CodeAsync(v.StatusId,ct):"";
+        if(!RecruitmentRules.CanMoveVacancy(oldStatus,i.Status))
+            throw new EmployeeRuleException($"A vacancy in {oldStatus.Replace('_',' ')} cannot move to {i.Status.Replace('_',' ')}.");
         if (i.Id.HasValue) Version(v,i.RowVersion); else db.Add(v);
         if (i.Id.HasValue && v.PositionId != p.Id && await db.Set<JobApplication>().AnyAsync(a => a.VacancyId == v.Id && a.DeletedAt == null, ct))
             throw new EmployeeRuleException("This vacancy has applications. Create a new vacancy to hire for another position.");
-        await ValidateVacancyAsync(v, p, i, ct);
+        await ValidateVacancyAsync(v, p, i, oldStatus, ct);
         v.PositionId=p.Id; v.Title=i.Title.Trim(); v.Description=i.Description; v.Openings=i.Openings; v.OpeningDate=i.OpeningDate; v.ClosingDate=i.ClosingDate;
-        v.HiringManagerId=i.HiringManagerId;
+        v.TargetStartDate=i.TargetStartDate;v.HiringManagerId=i.HiringManagerId;
         if (!i.Id.HasValue || !v.RecruiterUserId.HasValue) v.RecruiterUserId=lifecycle.Actor;
         v.StatusId=await lifecycle.ReferenceAsync("VACANCY_STATUS",i.Status,ct); v.IsActive=i.Status == "OPEN";
-        Stamp(v,!i.Id.HasValue); await db.SaveChangesAsync(ct); return v.Id;
+        Stamp(v,!i.Id.HasValue); await db.SaveChangesAsync(ct);
+        await UpdateRequisitionAllocationAsync(v.RequisitionId,ct);await db.SaveChangesAsync(ct);
+        if(oldStatus!=i.Status)audit.Record("Job vacancy",AuditAction.Update,v.Id,"Vacancy status changed.",new{companyId=Company,oldStatus,newStatus=i.Status});
+        return v.Id;
     }
 
     private async Task<long> ApplicantAsync(RecruitmentInput i, CancellationToken ct)
