@@ -40,7 +40,7 @@ internal static class RecruitmentHttpChecks
                 if(section!="recruitment-records")await Page(client,$"/Dashboard/system-developer/recruitment/{section}?mode=add");
             }
             var requisitions=await Page(client,"/Dashboard/system-developer/recruitment-workflow/requisitions");
-            if(!requisitions.Contains("Final approver · Super Admin")||!requisitions.Contains("Job vacancies"))throw new Exception("Requisition approval or Recruitment Management navigation is incomplete.");
+            if(!requisitions.Contains("Final approver · Super Admin")||!requisitions.Contains("Job vacancies")||!requisitions.Contains("+ New requisition"))throw new Exception("Requisition creation, approval or Recruitment Management navigation is incomplete.");
             foreach(var section in new[]{"job-postings","invitations","email-delivery"})
                 await Page(client,$"/Dashboard/system-developer/recruitment-workflow/{section}");
             await Redirect(client,"/Dashboard/system-developer/module/recruitment-tools","recruitment-workflow/job-postings");

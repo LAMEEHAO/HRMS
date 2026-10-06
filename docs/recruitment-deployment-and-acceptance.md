@@ -4,7 +4,7 @@ Branch: `Main_New_UI`. Uses the existing HRMS database and existing employee cre
 
 ## Workflow
 
-1. **Hiring Requests**: a linked employee requests a position in their department/subdepartments. Company-scoped grants allow all company departments. Save a draft, select distinct approvers and submit. The requester cannot approve their own request. One or two sequential levels are supported.
+1. **Hiring Requests**: any user with access to the Recruitment Management page can request a position in the selected company and maintain their own draft; approval actions still require approval rights. When that login is linked to an active employee in the company, the employee reference is retained; otherwise the requesting user is recorded through the permanent audit fields. Company-scoped grants allow all company departments. Save a draft, select distinct approvers and submit. The requester cannot approve their own request. Two ordered approval levels are used.
 2. **Recruitment Management → Requisitions**: assigned approvers approve/reject. Create vacancy pre-fills the approved position, requester and remaining headcount. Existing direct recruitment remains supported. A headcount excess requires an approver's recorded override reason.
 3. **Job postings**: record board, HTTPS advert URL, dates and notes. Expiry is derived when displayed. Remove posting changes its status, retaining history. Board publishing is manual.
 4. **Candidate invitations**: record name, email, optional phone and source. The candidate receives an expiring private link. Initial intake includes contact/address, education, employment, referees with consent, CV and declaration. Drafts are encrypted. Submission consumes the link once. Duplicate applications for the same vacancy are blocked; review the existing application instead of creating another.
@@ -19,7 +19,7 @@ One private Razor route handles APPLICATION, OFFER and PREHIRE purposes: `/Recru
 
 ## Database
 
-New paired migration/verification scripts: **055–076**. Includes requisitions/postings/invitations/feedback/decisions/status history/encrypted outbox, reference values, navigation/permission defaults, the standalone Recruitment Tools access boundary, interviewer audit/soft-delete compatibility, business numbering, password-setup compatibility, the fixed Super Admin requisition approval stage, retirement of redundant Recruitment navigation pages, and Phase 1 requisition-to-vacancy allocation support.
+New paired migration/verification scripts: **055–078**. Includes requisitions/postings/invitations/feedback/decisions/status history/encrypted outbox, reference values, navigation/permission defaults, the standalone Recruitment Tools access boundary, interviewer audit/soft-delete compatibility, business numbering, password-setup compatibility, the fixed Super Admin requisition approval stage, retirement of redundant Recruitment navigation pages, Phase 1 requisition-to-vacancy allocation support, and permission-based requisition creation across assigned companies.
 
 The user authorized applying verified scripts to the shared HRMS database. Each set was rehearsed in a transaction and rolled back before application. Scripts are repeatable, do not hard-delete recruitment records, and do not overwrite existing role grants. The combined `MANAGER_SUPERVISOR` default is handled by 067. Administrator-deleted modules are not resurrected.
 

@@ -85,7 +85,8 @@ try
     var position=await db.Positions.Where(p=>p.CompanyId==companyId&&p.IsActive&&p.DeletedAt==null&&p.DepartmentId==employee.DepartmentId).FirstAsync(ct);
     var today=await clock.GetTodayAsync(ct);
     Actor(reviewer.Id);
-    await Reject(async()=>await service.RequisitionAsync(new(){PositionId=position.Id,Headcount=1,TargetDate=today.AddDays(30),Notes="Unlinked requester test",ReasonId=await lifecycle.ReferenceAsync("REQUISITION_REASON","NEW_ROLE",ct),FirstApproverId=actor,Action="submit"},ct),"Unlinked account cannot submit a requisition");
+    var unlinkedRequest=await service.RequisitionAsync(new(){PositionId=position.Id,Headcount=1,TargetDate=today.AddDays(30),Notes="Unlinked requester test",ReasonId=await lifecycle.ReferenceAsync("REQUISITION_REASON","NEW_ROLE",ct),FirstApproverId=actor,Action="submit"},ct);
+    Check(await db.Set<JobRequisition>().AnyAsync(r=>r.Id==unlinkedRequest&&r.RequestedByEmployeeId==null&&r.CreatedBy==reviewer.Id,ct),"Company-authorized user can submit a requisition without a company employee link");
     Actor(actor);
     var request=new RecruitmentWorkflowInput{PositionId=position.Id,Headcount=3,TargetDate=today.AddDays(30),Notes="Rollback-only recruitment test",ReasonId=await lifecycle.ReferenceAsync("REQUISITION_REASON","NEW_ROLE",ct),FirstApproverId=reviewer.Id,Action="save"};
     var req=await service.RequisitionAsync(request,ct);
@@ -210,8 +211,10 @@ try
     var hodUser=await db.Users.SingleAsync(u=>u.Id==reviewer.Id,ct);hodUser.EmployeeId=employee.Id;
     var member=await db.UserRoles.SingleAsync(r=>r.UserId==reviewer.Id,ct);member.RoleId=hodRole.Id;
     var managementModule=await db.Modules.SingleAsync(m=>m.RouteSlug==RecruitmentModuleSlugs.Canonical&&m.DeletedAt==null,ct);
-    db.Add(new RoleModulePermission{CompanyId=companyId,RoleId=hodRole.Id,ModuleId=managementModule.Id,CanView=true,CanCreate=true,CanEdit=true});await db.SaveChangesAsync(ct);Actor(reviewer.Id);
-    Check((await security.AccessAsync(RecruitmentModuleSlugs.Canonical,ct)).CanCreate,"Ordinary recruiter receives its Recruitment Management grant");
+    db.Add(new RoleModulePermission{CompanyId=companyId,RoleId=hodRole.Id,ModuleId=managementModule.Id,CanView=true});await db.SaveChangesAsync(ct);Actor(reviewer.Id);
+    Check(!(await security.AccessAsync(RecruitmentModuleSlugs.Canonical,ct)).CanCreate,"View-only recruiter receives Recruitment Management page access without an action grant");
+    var accessOnlyRequest=await service.RequisitionAsync(new(){PositionId=position.Id,Headcount=1,TargetDate=today.AddDays(60),Notes="Page-access requisition test",ReasonId=request.ReasonId,Action="save"},ct);
+    Check(accessOnlyRequest>0,"Recruitment Management page access permits a new requisition");
     await Reject(async()=>await security.AccessAsync(RecruitmentModuleSlugs.Tools,ct),"Ordinary recruiter does not inherit Recruitment Tools from a stale privileged role claim");
     Check(await db.Modules.CountAsync(m=>new[]{"INTERNAL_JOB_VACANCIES","DEPARTMENT_VACANCIES","ASSIGNED_CANDIDATES","ASSIGNED_INTERVIEWS","HIRING_REQUESTS","MY_INTERVIEWS"}.Contains(m.ModuleCode)&&m.DeletedAt==null,ct)==0,"Redundant Recruitment navigation pages remain archived");
 }

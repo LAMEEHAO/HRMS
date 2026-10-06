@@ -43,7 +43,6 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
     public string SecondApproverEmail { get; private set; } = "No active Super Admin is assigned to this company";
     public bool CanEditRequisition { get; private set; } = true;
     public bool CanDecideRequisition { get; private set; }
-    public bool CanRequestHire { get; private set; }
     public string CurrentRequisitionStatus { get; private set; } = "DRAFT";
     public int ApprovedOpeningCount { get; private set; }
     public int AllocatedOpeningCount { get; private set; }
@@ -124,8 +123,7 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
         if((Section is "hiring-requests" or "requisitions"))
         {
             var departments=await security.DepartmentsAsync(ct,Module);
-            CanRequestHire=(await security.EmployeeIdAsync(ct)).HasValue;
-            CanEditRequisition=!Input.Id.HasValue&&CanRequestHire;
+            CanEditRequisition=!Input.Id.HasValue;
             var privileged=Access.CanApprove&&Access.CanViewSensitive;
             var rows=await db.Set<JobRequisition>().AsNoTracking().Where(r=>r.CompanyId==company&&r.DeletedAt==null
                 &&(privileged||r.FirstApproverId==security.Actor||r.SecondApproverId==security.Actor||r.CreatedBy==security.Actor))

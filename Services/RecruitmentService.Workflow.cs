@@ -65,12 +65,13 @@ public sealed partial class RecruitmentService
     {
         if (security == null) throw new EmployeeRuleException("Hiring request authorization is unavailable.");
         if(module is not (RecruitmentModuleSlugs.Canonical or RecruitmentModuleSlugs.Tools or "hiring-requests"))throw new EmployeeRuleException("Invalid request scope.");
-        await security.RequireAsync(i.Action is "approve" or "reject" ? "approve" : i.Id.HasValue ? "edit" : "create", ct, module);
+        if(i.Action is "approve" or "reject")await security.RequireAsync("approve",ct,module);
+        else await security.AccessAsync(module,ct); // Page access allows users to create and maintain only their own draft requisitions.
         var allowed = await security.DepartmentsAsync(ct, module);
         var r = i.Id.HasValue ? await db.Set<JobRequisition>().SingleOrDefaultAsync(x => x.Id == i.Id && x.CompanyId == Company && x.DeletedAt == null, ct)
             ?? throw new EmployeeRuleException("Hiring request unavailable.") : new JobRequisition { CompanyId = Company,
                 RequisitionNo = await lifecycle.NumberAsync("REQUISITION_NO", "REQ", ct),
-                RequestedByEmployeeId = await security.EmployeeIdAsync(ct) ?? throw new EmployeeRuleException("A linked employee account is required to request a hire.") };
+                RequestedByEmployeeId = await security.EmployeeIdAsync(ct) };
         if (i.Id.HasValue) Version(r, i.RowVersion);
         var old = i.Id.HasValue ? await CodeAsync(r.StatusId, ct) : "DRAFT";
         if (i.Action is "approve" or "reject")
