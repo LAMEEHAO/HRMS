@@ -37,6 +37,9 @@ public class LeaveModel : PageModel
     public List<LeaveSummary> LeaveSummaries { get; set; } = new();
 
     public List<LeaveType> LeaveTypes { get; set; } = new();
+    public List<LeaveSummary> UnpaidLeaveSummaries { get; set; } = new();
+
+    public List<LeaveSummary> OtherLeaveSummaries { get; set; } = new();
 
     // =====================================================
     // FORM BINDING PROPERTIES
@@ -186,14 +189,17 @@ public class LeaveModel : PageModel
 
         await LoadLeaveSummaryAsync(userId);
 
+        var selectedLeaveType = await _context.LeaveTypes.FirstOrDefaultAsync(x =>
+            x.IsActive && x.Name == LeaveType
+        );
+
         var currentLeaveSummary = LeaveSummaries.FirstOrDefault(s =>
             s.LeaveType.Trim().Equals(LeaveType.Trim(), StringComparison.OrdinalIgnoreCase)
         );
 
-        if (
-            currentLeaveSummary != null
-            && !LeaveType.Equals("Unpaid Leave", StringComparison.OrdinalIgnoreCase)
-        )
+        // Only paid leave needs a balance check.
+        // Unpaid leave does not require an available leave balance.
+        if (currentLeaveSummary != null && selectedLeaveType != null && selectedLeaveType.IsPaid)
         {
             if (days > currentLeaveSummary.Remaining)
             {
@@ -346,7 +352,6 @@ public class LeaveModel : PageModel
     // =====================================================
     // LOAD ACTUAL LEAVE BALANCES
     // =====================================================
-
     private async Task LoadLeaveSummaryAsync(long userId)
     {
         var user = await _context.Users.FirstOrDefaultAsync(x => x.Id == userId);
@@ -354,6 +359,8 @@ public class LeaveModel : PageModel
         if (user == null || user.EmployeeId == null)
         {
             LeaveSummaries = new List<LeaveSummary>();
+            UnpaidLeaveSummaries = new List<LeaveSummary>();
+            OtherLeaveSummaries = new List<LeaveSummary>();
             return;
         }
 
@@ -362,23 +369,34 @@ public class LeaveModel : PageModel
         if (employee == null)
         {
             LeaveSummaries = new List<LeaveSummary>();
+            UnpaidLeaveSummaries = new List<LeaveSummary>();
+            OtherLeaveSummaries = new List<LeaveSummary>();
             return;
         }
 
         int currentYear = DateTime.Today.Year;
 
-        // 1. Get all active leave types
+        // =========================================================
+        // 1. GET ALL ACTIVE LEAVE TYPES
+        // =========================================================
+
         var activeLeaveTypes = await _context
             .LeaveTypes.Where(x => x.IsActive)
             .OrderBy(x => x.Name)
             .ToListAsync();
 
-        // 2. Get existing balances for the current year
+        // =========================================================
+        // 2. GET EMPLOYEE BALANCES
+        // =========================================================
+
         var balances = await _context
             .LeaveBalances.Where(x => x.EmployeeID == employee.Id && x.Year == currentYear)
             .ToListAsync();
 
-        // 3. Map all active leave types to summary items (guarantees cards display even with 0 balance)
+        // =========================================================
+        // 3. CREATE SUMMARY FOR EACH LEAVE TYPE
+        // =========================================================
+
         LeaveSummaries = activeLeaveTypes
             .Select(type =>
             {
@@ -396,13 +414,43 @@ public class LeaveModel : PageModel
                 return new LeaveSummary
                 {
                     LeaveType = type.Name,
+
                     Entitlement = totalDays,
+
                     Remaining = remaining,
+
+                    IsPaid = type.IsPaid,
+
                     CssClass = GetLeaveCssClass(type.Name),
+
                     ProgressCss = GetProgressCssClass(type.Name),
                 };
             })
             .ToList();
+
+        // =========================================================
+        // 4. GROUP ALL UNPAID LEAVE TYPES
+        // =========================================================
+
+        UnpaidLeaveSummaries = LeaveSummaries.Where(x => !x.IsPaid).ToList();
+
+        // =========================================================
+        // 5. GROUP OTHER PAID LEAVE TYPES
+        // =========================================================
+
+        OtherLeaveSummaries = LeaveSummaries
+            .Where(x => x.IsPaid && !IsStandardLeaveType(x.LeaveType))
+            .ToList();
+    }
+
+    private static bool IsStandardLeaveType(string leaveType)
+    {
+        return leaveType.Equals("Annual Leave", StringComparison.OrdinalIgnoreCase)
+            || leaveType.Equals("Medical Leave", StringComparison.OrdinalIgnoreCase)
+            || leaveType.Equals("Medical", StringComparison.OrdinalIgnoreCase)
+            || leaveType.Equals("Medical (MC)", StringComparison.OrdinalIgnoreCase)
+            || leaveType.Equals("Emergency Leave", StringComparison.OrdinalIgnoreCase)
+            || leaveType.Equals("Emergency", StringComparison.OrdinalIgnoreCase);
     }
 
     // =====================================================
@@ -479,38 +527,28 @@ public class LeaveSummary
 
     public string LeaveType { get; set; } = "";
 
+    public bool IsPaid { get; set; }
+
     public string CssClass { get; set; } = "";
 
     public string ProgressCss { get; set; } = "";
 
     public string Icon { get; set; } = "";
 
-    // =====================================================
-    // CALCULATE REMAINING PERCENTAGE
-    // =====================================================
-
     public decimal Percentage
     {
         get
         {
             if (Entitlement <= 0)
-            {
                 return 0;
-            }
 
             var percentage = (Remaining / Entitlement) * 100;
 
-            // Prevent progress bar from going
-            // above 100%.
             if (percentage > 100)
-            {
                 percentage = 100;
-            }
 
             if (percentage < 0)
-            {
                 percentage = 0;
-            }
 
             return percentage;
         }
