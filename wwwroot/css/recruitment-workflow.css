@@ -70,6 +70,9 @@
 .recruitment-page .candidate-filter-grid .filter-actions{display:flex;align-items:center;gap:10px;grid-column:span 2}
 .recruitment-page .screening-panel{display:grid;gap:24px}
 .recruitment-page .screening-panel>form+form,.recruitment-page .screening-history{padding-top:24px;border-top:1px solid var(--dash-border,#e1e6f0)}
+.recruitment-page .screening-stage-message{display:grid;gap:8px;padding:20px 22px;border:1px solid #d7dfea;border-radius:16px;background:#f7f9fc;color:#566277}
+.recruitment-page .screening-stage-message strong{color:#182230;font-size:1.05rem}
+.recruitment-page .screening-stage-message p{margin:0;line-height:1.55}
 .recruitment-page .screening-scores{display:grid;grid-template-columns:repeat(3,minmax(150px,1fr));gap:14px}
 .recruitment-page .screening-scores label{display:grid;gap:7px}
 .recruitment-page .screening-scores label>span{font-size:.78rem;font-weight:800;color:var(--dash-muted,#677287)}
