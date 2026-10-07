@@ -57,6 +57,8 @@ public sealed class EmployeeListModel(
     public bool CanExport { get; private set; }
     public bool CanViewSensitive { get; private set; }
     public bool CanManageLoginAccounts { get; private set; }
+    /// <summary>HR (Employee List edit) and login administrators may resend a setup link.</summary>
+    public bool CanResendSetupLink => !IsTeamScope && (CanManageLoginAccounts || CanEdit);
     public IReadOnlyList<EmployeeEducation> Education { get; private set; } = [];
     public IReadOnlyList<EmployeeEmploymentHistory> PreviousEmployment { get; private set; } = [];
 
@@ -322,6 +324,28 @@ public sealed class EmployeeListModel(
         {
             await accountAdministration.SetEnabledAsync(id, enabled, User, cancellationToken);
             SuccessMessage = enabled ? "The login account is active and unlocked." : "The login account is disabled.";
+        }
+        catch (EmployeeRuleException exception)
+        {
+            ErrorMessage = exception.Message;
+        }
+        return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard = Definition.Slug, scope = "company", mode = "details", id });
+    }
+
+    public async Task<IActionResult> OnPostResendSetupLinkAsync(
+        string roleDashboard,
+        string? scope,
+        long id,
+        CancellationToken cancellationToken)
+    {
+        var accessResult = await ValidateAccessAsync(roleDashboard, scope, cancellationToken);
+        if (accessResult is not null) return accessResult;
+        if (!CanResendSetupLink) return Forbid();
+        try
+        {
+            var result = await accountAdministration.ResendSetupLinkAsync(id, cancellationToken);
+            if (result == SetupLinkResult.Sent) SuccessMessage = "A new password setup link (valid for 48 hours) was emailed to the login email.";
+            else ErrorMessage = "The setup email could not be sent. Check the email settings and try again.";
         }
         catch (EmployeeRuleException exception)
         {

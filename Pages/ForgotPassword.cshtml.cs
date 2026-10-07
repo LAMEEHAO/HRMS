@@ -1,33 +1,34 @@
 using System.ComponentModel.DataAnnotations;
-using HrmsLogin.Data;
-using HrmsLogin.Models;
+using System.Diagnostics;
+using HrmsLogin.Options;
+using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 
 namespace HrmsLogin.Pages;
 
+/// <summary>
+/// Asks for the login email only. If it belongs to an active account, a reset link is emailed
+/// to the login email stored on that account; the answer is the same in every other case.
+/// </summary>
 [AllowAnonymous]
+[EnableRateLimiting("password-reset")]
 public sealed class ForgotPasswordModel(
-    HrmsDbContext db,
-    IPasswordHasher<UserAccount> passwordHasher) : PageModel
+    PasswordLinkService links,
+    PasswordResetThrottle throttle,
+    IOptions<AuthenticationOptions> options,
+    ILogger<ForgotPasswordModel> logger) : PageModel
 {
-    [BindProperty, Required(ErrorMessage = "Email address is required."), EmailAddress(ErrorMessage = "Enter a valid email address.")]
+    public const string ResponseMessage = "If this account exists, a reset link has been sent to the email address on file.";
+
+    [BindProperty, Required(ErrorMessage = "Email address is required."), EmailAddress(ErrorMessage = "Enter a valid email address."), StringLength(320)]
     public string Email { get; set; } = string.Empty;
 
-    [BindProperty, Required(ErrorMessage = "New password is required."), DataType(DataType.Password)]
-    [RegularExpression(@"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{12,}$",
-        ErrorMessage = "Use at least 12 characters with uppercase, lowercase, number and symbol.")]
-    public string NewPassword { get; set; } = string.Empty;
-
-    [BindProperty, Required(ErrorMessage = "Confirm your new password."), DataType(DataType.Password)]
-    [Compare(nameof(NewPassword), ErrorMessage = "The passwords do not match.")]
-    public string ConfirmNewPassword { get; set; } = string.Empty;
-
-    public bool PasswordUpdated { get; private set; }
-    public string? ErrorMessage { get; private set; }
+    /// <summary>Set after a valid submission, and always to <see cref="ResponseMessage"/>.</summary>
+    public string? Message { get; private set; }
 
     public void OnGet() { }
 
@@ -38,32 +39,32 @@ public sealed class ForgotPasswordModel(
             return Page();
         }
 
-        var normalizedEmail = Email.Trim().ToUpperInvariant();
-        var user = await db.Users.SingleOrDefaultAsync(
-            x => x.Email.ToUpper() == normalizedEmail,
-            cancellationToken);
+        var started = Stopwatch.GetTimestamp();
+        var email = Email.Trim();
 
-        if (user is null || !user.IsActive || user.DeletedAt is not null)
+        // Unknown and throttled addresses take the same path as real ones from here on.
+        if (throttle.TryAcquire(email))
         {
-            ErrorMessage = "Unable to update the password for this account.";
-            return Page();
+            try
+            {
+                await links.SendResetLinkAsync(email, HttpContext.Connection.RemoteIpAddress?.ToString(), cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning("Forgot password request failed ({ExceptionType}).", ex.GetType().Name);
+            }
         }
 
-        var now = DateTimeOffset.UtcNow;
-        user.PasswordHash = passwordHasher.HashPassword(user, NewPassword);
-        user.PasswordChangedAt = now;
-        user.FailedLoginAttempts = 0;
-        user.LockedAt = null;
-        user.LockReasonId = null;
-        user.MustChangePassword = false;
-        user.UpdatedAt = now;
+        // Answer no faster than a fixed minimum, whatever the account state or mail speed.
+        var minimum = TimeSpan.FromMilliseconds(Math.Max(0, options.Value.ForgotPasswordMinimumResponseMilliseconds));
+        var remaining = minimum - Stopwatch.GetElapsedTime(started);
+        if (remaining > TimeSpan.Zero)
+        {
+            await Task.Delay(remaining, cancellationToken);
+        }
 
-        await db.SaveChangesAsync(cancellationToken);
-
-        PasswordUpdated = true;
+        Message = ResponseMessage;
         Email = string.Empty;
-        NewPassword = string.Empty;
-        ConfirmNewPassword = string.Empty;
         ModelState.Clear();
         return Page();
     }

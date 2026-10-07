@@ -23,7 +23,7 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
             DeduplicationKey = key, Payload = protection.CreateProtector("Recruitment.Email.v1").Protect(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(mail))),
             NextAttemptAt = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow });
     }
-    public async Task InviteAsync(long company, JobApplication app, string purpose, JobOffer? offer, CancellationToken ct)
+    public async Task<string> InviteAsync(long company, JobApplication app, string purpose, JobOffer? offer, CancellationToken ct)
     {
         var person = await db.Set<ApplicantPersonalDetail>().SingleAsync(x => x.ApplicationId == app.Id && x.DeletedAt == null, ct);
         if (string.IsNullOrWhiteSpace(person.PersonalEmail)) throw new EmployeeRuleException("Record the candidate's personal email first.");
@@ -48,9 +48,10 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         await QueueAsync(company, app.Id, purpose, "invite:" + Convert.ToHexString(invitation.TokenHash), new(person.PersonalEmail,
             purpose == "OFFER" ? "Your employment offer" : purpose == "PREHIRE" ? "Complete your pre-employment details" : "Complete your job application",
             $"Hello {person.FullName},\n\nPlease use your private link to {(purpose == "OFFER" ? "review and respond to your offer" : "complete your details")}:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message."), ct);
+        return token;
     }
-    public Task OfferAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => InviteAsync(company, a, "OFFER", o, ct);
-    public Task PreHireAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => InviteAsync(company, a, "PREHIRE", o, ct);
+    public async Task OfferAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => _ = await InviteAsync(company, a, "OFFER", o, ct);
+    public async Task PreHireAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => _ = await InviteAsync(company, a, "PREHIRE", o, ct);
     public async Task ApplicationReceivedAsync(long company,JobApplication app,CancellationToken ct)
     {
         var p=await db.Set<ApplicantPersonalDetail>().SingleAsync(p=>p.ApplicationId==app.Id&&p.DeletedAt==null,ct);
@@ -74,10 +75,12 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
     public async Task WelcomeAsync(long company, long application, long? userId, string? delivery, CancellationToken ct)
     {
         var user = await db.Users.SingleOrDefaultAsync(x => x.Id == userId && x.IsActive && x.DeletedAt == null, ct);
-        if (user == null || string.IsNullOrWhiteSpace(delivery)) throw new EmployeeRuleException("A login and personal delivery email are required for onboarding.");
-        // Issue the short-lived password token at delivery, not while mail may be queued for days.
+        if (user == null) throw new EmployeeRuleException("A login account is required for onboarding.");
+        // Password links go only to the account's own login email, read from the user record.
+        // The applicant's personal email (the delivery argument) is deliberately not used.
+        // Issue the password token at delivery, not while mail may be queued for days.
         var url = "{{RECRUITMENT_PUBLIC_URL}}/ResetPassword?email=" + Uri.EscapeDataString(user.Email) + "&token={{PASSWORD_SETUP_TOKEN}}";
-        await QueueAsync(company, application, "WELCOME", "welcome:" + application, new(delivery, "Welcome — set up your HRMS login",
+        await QueueAsync(company, application, "WELCOME", "welcome:" + application, new(user.Email, "Welcome — set up your HRMS login",
             $"Your HRMS login is {user.Email}. Set your password using this private link:\n{url}\n\nIf the link expires, use Forgot password on the sign-in page or contact HR.", PasswordSetupEmail:user.Email), ct);
     }
     public async Task InterviewAsync(long company, JobApplication a, ApplicationInterview interview, IReadOnlyCollection<long> employees, CancellationToken ct)
@@ -149,7 +152,7 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
                     mail=mail with {Body=mail.Body.Replace("{{RECRUITMENT_PUBLIC_URL}}",scope.ServiceProvider.GetRequiredService<RecruitmentSettings>().PublicUrl("").TrimEnd('/'))};
                 if(mail.PasswordSetupEmail is {} login)
                 {
-                    var token=await scope.ServiceProvider.GetRequiredService<IPasswordResetService>().CreateTokenAsync(login,null,ct);
+                    var token=await scope.ServiceProvider.GetRequiredService<IPasswordResetService>().CreateTokenAsync(login,null,ct,PasswordResetService.SetupLifetime);
                     if(token==null){row.Status="CANCELLED";row.UpdatedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync(ct);continue;}
                     mail=mail with {Body=mail.Body.Replace("{{PASSWORD_SETUP_TOKEN}}",Uri.EscapeDataString(token))};
                 }

@@ -52,6 +52,7 @@ public sealed class RecruitmentInput
     public long? SourceId { get; set; }
     public decimal? ExpectedSalary { get; set; }
     public int? NoticePeriodDays { get; set; }
+    [StringLength(2000)] public string? CoverNote { get; set; }
     [StringLength(100)] public string? EpfNo { get; set; }
     [StringLength(100)] public string? SocsoNo { get; set; }
     [StringLength(100)] public string? EisNo { get; set; }
@@ -81,6 +82,24 @@ public sealed class RecruitmentInput
     [StringLength(1024)] public string? DuplicateAcknowledgementToken { get; set; }
     [EmailAddress, StringLength(320)] public string? LoginEmail { get; set; }
     public long? UserGroupId { get; set; }
+}
+
+public sealed class ScreeningActionInput
+{
+    public long ApplicationId { get; set; }
+    public string? RowVersion { get; set; }
+    [StringLength(30)] public string Action { get; set; } = "";
+    [StringLength(2000)] public string? Reason { get; set; }
+    public bool SendCandidateEmail { get; set; }
+    [Range(1,5)] public int OverallRating { get; set; } = 3;
+    [Range(1,5)] public int QualificationMatch { get; set; } = 3;
+    [Range(1,5)] public int ExperienceMatch { get; set; } = 3;
+    [Range(1,5)] public int SalaryCompatibility { get; set; } = 3;
+    [Range(1,5)] public int AvailabilityAssessment { get; set; } = 3;
+    [StringLength(2000)] public string? Strengths { get; set; }
+    [StringLength(2000)] public string? Concerns { get; set; }
+    [StringLength(2000)] public string? InternalComments { get; set; }
+    [StringLength(100)] public string? Recommendation { get; set; }
 }
 public sealed class EducationInput
 {

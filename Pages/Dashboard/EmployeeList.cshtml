@@ -238,7 +238,7 @@
                                 <div><dt>Login status</dt><dd>@(!login.IsActive ? "Disabled" : login.LockedAt.HasValue ? "Locked" : "Active")</dd></div>
                                 <div><dt>Primary user group</dt><dd>@(login.PrimaryGroup ?? "No current group")</dd></div>
                                 <div><dt>Must change password</dt><dd>@(login.MustChangePassword ? "Yes, at next sign-in" : "No")</dd></div>
-                                <div><dt>Password changed</dt><dd>@(login.PasswordChangedAt is { } changed ? Model.RuntimeParameters.FormatDateTime(changed) : "Never (Global default)")</dd></div>
+                                <div><dt>Password changed</dt><dd>@(login.PasswordChangedAt is { } changed ? Model.RuntimeParameters.FormatDateTime(changed) : "Not set yet")</dd></div>
                                 <div class="span-two"><dt>Last sign-in</dt><dd>@(login.LastLoginAt is { } last ? Model.RuntimeParameters.FormatDateTime(last) : "Never")</dd></div>
                             </dl>
                             @if (Model.CanManageLoginAccounts)
@@ -253,6 +253,15 @@
                                     <form method="post" asp-page-handler="SetLoginState" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-id="@employee.Id" asp-route-enabled="@(!login.IsActive)">
                                         <button class="dashboard-button @(login.IsActive ? "company-cancel-button" : "company-primary-button")" type="submit">@(login.IsActive ? "Disable account" : "Enable account")</button>
                                     </form>
+                                </div>
+                            }
+                            @if (Model.CanResendSetupLink && login.IsActive && login.PasswordChangedAt is null)
+                            {
+                                <div class="employee-login-actions">
+                                    <form method="post" asp-page-handler="ResendSetupLink" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-id="@employee.Id">
+                                        <button class="dashboard-button company-primary-button" type="submit">Resend setup link</button>
+                                    </form>
+                                    <small>Emails a new 48-hour link to @login.Email. This account has not set a password yet.</small>
                                 </div>
                             }
                         }

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
@@ -23,12 +24,14 @@ public sealed class DuplicateIdentityException(string acknowledgementToken)
 /// Creates a complete employee record (employment, personal, contact, statutory, bank,
 /// emergency contacts, dependants, education and previous employment) and, optionally,
 /// the employee's login account with exactly one user group, in one transaction.
-/// Nothing is saved if any part fails (duplicate login email, a group the actor may not
-/// give, a missing or weak onboarding default password, ...).
+/// Nothing is saved if any part fails (invalid or duplicate login email, a group the actor
+/// may not give, ...). The new account gets a random, unknown password: the employee sets a
+/// real one through the setup link that <see cref="PasswordLinkService"/> emails to the login
+/// email after this transaction has committed (never from inside it).
 /// </summary>
 public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLifecycleService lifecycle,
     IHrmsAuditWriter audit, PersonalDataProtector protector, ISystemParameterService parameters,
-    IPasswordHasher<UserAccount> passwordHasher, IOnboardingPasswordProvider onboardingPassword, UserGroupGrantService userGroups)
+    IPasswordHasher<UserAccount> passwordHasher, UserGroupGrantService userGroups)
 {
     public const string DuplicateIdentityMessage = "This identity matches an existing employee, possibly a rehire. Confirm the duplicate-identity warning to continue.";
     public const string DuplicateLoginEmailMessage = "This login email is already used by another account. Nothing was saved.";
@@ -49,7 +52,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
     {
         var today = await lifecycle.TodayAsync(ct);
         var plan = ValidateStatic(input, options, today);
-        var login = await ValidateLoginAsync(input.LoginAccount, ct);
+        var login = ValidateLogin(input.LoginAccount);
         var employment = input.Employment;
         var personal = input.Personal;
 
@@ -63,14 +66,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             if (login is not null)
             {
                 group = await userGroups.RequireGrantableAsync(login.UserGroupId, ct);
-                // UX_users_email is not filtered: soft-deleted accounts keep their email, so
-                // every row counts (no DeletedAt filter). dbo.users.email uses the
-                // case-insensitive SQL_Latin1_General_CP1_CI_AS collation, so a plain equality
-                // on the lower-cased value already ignores case and can seek on UX_users_email.
-                // That keeps the serializable range lock to one key instead of a full scan
-                // (a LOWER(email) predicate locked the whole index and blocked sign-ins).
-                if (await db.Users.AnyAsync(u => u.Email == login.Email, ct))
-                    throw new EmployeeRuleException(DuplicateLoginEmailMessage);
+                await EnsureLoginEmailFreeAsync(login.Email, ct);
             }
 
             var status = await lifecycle.ValidateReferenceAsync(employment.StatusId, "EMPLOYMENT_STATUS", ct);
@@ -240,25 +236,14 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
     }
 
     /// <summary>
-    /// The employee's login: lower-case email, the onboarding default password (hashed;
-    /// the plain value is never logged, stored, rendered or audited), must_change_password,
-    /// active, and one primary user_roles row valid from today. No user_company_access row
-    /// is written: the employee link alone gives the home company (CompanyContextService).
+    /// The employee's login: lower-case email, a hash of a random 32-byte value nobody knows
+    /// (so no password, shared or otherwise, can sign in until the setup link is used),
+    /// must_change_password, active, and one primary user_roles row valid from today. No
+    /// user_company_access row is written: the employee link alone gives the home company
+    /// (CompanyContextService).
     /// </summary>
-    private async Task<UserAccount> CreateLoginAsync(Employee employee, LoginPlan login, GrantableUserGroup group, CancellationToken ct)
+    internal async Task<UserAccount> CreateLoginAsync(Employee employee, LoginPlan login, GrantableUserGroup group, CancellationToken ct)
     {
-        // Re-read at write time so a setting removed meanwhile still blocks the save.
-        // The database provider supplies a portable one-way hash; configuration-based
-        // providers used by tests retain the legacy readable-value fallback.
-        var sharedPasswordHash = onboardingPassword is IOnboardingPasswordHashProvider hashProvider
-            ? await hashProvider.GetPasswordHashAsync(ct)
-            : null;
-        string? legacyPassword = null;
-        if (string.IsNullOrWhiteSpace(sharedPasswordHash))
-        {
-            legacyPassword = await onboardingPassword.GetDefaultPasswordAsync(ct)
-                ?? throw new EmployeeRuleException(OnboardingPasswordProvider.NotConfiguredMessage);
-        }
         if (await db.Users.AnyAsync(u => u.EmployeeId == employee.Id, ct)) throw new EmployeeRuleException(EmployeeAlreadyLinkedMessage);
 
         var account = new UserAccount
@@ -267,7 +252,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             FailedLoginAttempts = 0, MustChangePassword = true, IsActive = true, PasswordChangedAt = null,
             CreatedAt = Now, UpdatedAt = Now, CreatedBy = lifecycle.Actor
         };
-        account.PasswordHash = sharedPasswordHash ?? passwordHasher.HashPassword(account, legacyPassword!);
+        account.PasswordHash = passwordHasher.HashPassword(account, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
         db.Users.Add(account);
         db.UserRoles.Add(new UserRole { User = account, RoleId = group.Id, IsPrimary = true, ValidFrom = await lifecycle.TodayAsync(ct), ValidUntil = null });
         try
@@ -311,22 +296,41 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
         return null;
     }
 
-    private sealed record LoginPlan(string Email, long? UserGroupId);
+    internal sealed record LoginPlan(string Email, long? UserGroupId);
+
+    public const string InvalidLoginEmailMessage = "Enter a valid login email (at most 320 characters).";
 
     /// <summary>
-    /// Login rules that need no database: format, length and the onboarding default
-    /// password. Null when no login is requested. Messages never contain submitted values.
+    /// Login rules that need no database: a present, well-formed email (it must include a dotted
+    /// domain, because the setup link is mailed to it) and a user group. Null when no login is
+    /// requested; Add Employee always requests one. Messages never contain submitted values.
     /// </summary>
-    private async Task<LoginPlan?> ValidateLoginAsync(NewEmployeeLoginAccount? request, CancellationToken ct)
+    internal static LoginPlan? ValidateLogin(NewEmployeeLoginAccount? request)
     {
         if (request is not { CreateLogin: true }) return null;
         var email = Clean(request.LoginEmail);
         if (email == null) throw new EmployeeRuleException("Enter the login email for the new account.");
-        if (email.Length > MaxEmailLength || !EmailRule.IsValid(email)) throw new EmployeeRuleException("Enter a valid login email (at most 320 characters).");
+        var atSign = email.LastIndexOf('@');
+        if (email.Length > MaxEmailLength || !EmailRule.IsValid(email) || atSign < 1 || !email[(atSign + 1)..].Contains('.')
+            || email.Any(char.IsWhiteSpace))
+            throw new EmployeeRuleException(InvalidLoginEmailMessage);
         if (request.UserGroupId is not > 0) throw new EmployeeRuleException(UserGroupGrantService.SelectGroupMessage);
-        if (!await onboardingPassword.IsConfiguredAsync(ct)) throw new EmployeeRuleException(OnboardingPasswordProvider.NotConfiguredMessage);
         request.LoginEmail = email.ToLowerInvariant();
         return new LoginPlan(request.LoginEmail, request.UserGroupId);
+    }
+
+    /// <summary>
+    /// UX_users_email is not filtered: soft-deleted accounts keep their email, so every row
+    /// counts (no DeletedAt filter). dbo.users.email uses the case-insensitive
+    /// SQL_Latin1_General_CP1_CI_AS collation, so a plain equality on the lower-cased value
+    /// already ignores case and can seek on UX_users_email. That keeps the serializable range
+    /// lock to one key instead of a full scan (a LOWER(email) predicate locked the whole index
+    /// and blocked sign-ins).
+    /// </summary>
+    internal async Task EnsureLoginEmailFreeAsync(string email, CancellationToken ct)
+    {
+        if (await db.Users.AnyAsync(u => u.Email == email, ct))
+            throw new EmployeeRuleException(DuplicateLoginEmailMessage);
     }
 
     /// <summary>

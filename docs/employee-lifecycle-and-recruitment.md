@@ -127,16 +127,9 @@ Any failure saves nothing: a duplicate email, a group the user may not give, or 
 
 The input shape (`EmployeeCreationInput.LoginAccount`: `CreateLogin`, `LoginEmail`, `UserGroupId`) can be reused by accepted-offer conversion later. `ConvertAsync` is unchanged.
 
-### Default password configuration
+### New account passwords
 
-Set or replace **Default New User Password** from **System Parameter Setup → Global defaults**. Only System Developer and Super Admin may manage it.
-
-- It must meet the password rule (`Services/PasswordPolicy.cs`: at least 12 characters with uppercase, lowercase, number and symbol).
-- It is stored as a one-way ASP.NET Identity password hash in the existing sensitive `dbo.system_settings` row. The hash is shared by every HRMS instance connected to the same database, while the readable password is never stored, returned to the browser, logged or included in audit payloads.
-- It is Global-only and is used for new users in every company. Company overrides are not created.
-- While it is missing or weak, Add Employee shows a warning and blocks the whole save: "Login accounts cannot be created: the onboarding default password is not configured or does not meet the password rule. Ask an administrator."
-- Existing `Onboarding:DefaultPassword` configuration and decryptable legacy laptop-specific values are migrated into the shared hashed Global setting once for backward compatibility. An older value encrypted on another laptop must be replaced once because its original readable value cannot be recovered safely.
-
+New employee logins no longer receive a default password. Each account starts with a random, unknown password and the employee sets their own through an emailed setup link (48 hours, sent to the login email after the employee is saved; HR can resend it from Employee List). See the README section "New employee passwords". The **Default New User Password** parameter in System Parameter Setup is no longer used by Add Employee or recruitment conversion and remains only until it is removed.
 ### Who may give which group (`Services/UserGroupGrantService.cs`)
 
 - **Candidates:** active, non-deleted `dbo.roles`. The system-account groups (`Navigation:SystemAccountRoleCodes`, by default SYSTEM_DEVELOPER and SUPER_ADMIN) are excluded for everyone, system accounts included. An employee login must not become a system account. A posted SD/SA id is rejected on the server.

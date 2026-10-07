@@ -178,7 +178,7 @@ static class PartB
             var actorHttp = new HttpContextAccessor { HttpContext = new DefaultHttpContext { User = principal } };
             var actorLifecycle = new EmployeeLifecycleService(db, new HrmsAuditWriter(db, actorHttp), actorHttp, new CurrentCompanyContext(actorHttp), parameters);
             var groups = new UserGroupGrantService(db, navigation, actorHttp);
-            return (new EmployeeCreationService(db, actorLifecycle, new HrmsAuditWriter(db, actorHttp), protection, parameters, hasher, passwordProvider ?? onboarding, groups), groups);
+            return (new EmployeeCreationService(db, actorLifecycle, new HrmsAuditWriter(db, actorHttp), protection, parameters, hasher, groups), groups);
         }
         var plain = For(Principal(actorUser.Id, actorRole.RoleCode));
         Assert(!await navigation.IsSystemAccountAsync(Principal(actorUser.Id, actorRole.RoleCode), ct), "grant test actor is an ordinary (non-system) account");

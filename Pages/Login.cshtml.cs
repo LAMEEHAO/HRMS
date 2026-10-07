@@ -99,7 +99,9 @@ public sealed class LoginModel(
             new(ClaimTypes.Name, result.User.Email),
             new(ClaimTypes.Email, result.User.Email),
             new(ClaimTypes.Role, result.RoleCode),
-            new("role_name", result.RoleName)
+            new("role_name", result.RoleName),
+            // Lets a later password reset end this session (see SessionStamp).
+            SessionStamp.ClaimFor(result.User.PasswordChangedAt)
         };
 
         if (result.User.EmployeeId.HasValue)

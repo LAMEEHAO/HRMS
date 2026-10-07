@@ -13,7 +13,8 @@ namespace HrmsLogin.Pages.Dashboard;
 /// Add Employee: one scrolling form that creates the complete employee record and,
 /// the employee's mandatory login account with one user group,
 /// in a single transaction. Submitted identity, statutory, bank and dependant numbers
-/// are never logged; the onboarding default password is never shown.
+/// are never logged. Once that transaction has committed, a password setup link is emailed
+/// to the new account's login email; a delivery failure never undoes the employee.
 /// </summary>
 [Authorize]
 // Razor Pages ignore filter attributes on handler methods; this validates every
@@ -26,7 +27,7 @@ public sealed class AddEmployeeModel(
     EmployeeCreationService creation,
     ISystemParameterService systemParameters,
     UserGroupGrantService userGroups,
-    IOnboardingPasswordProvider onboardingPassword,
+    PasswordLinkService passwordLinks,
     FormSubmissionTokenService submissionTokens,
     ICompanyTimeService companyTime) : PageModel
 {
@@ -54,8 +55,6 @@ public sealed class AddEmployeeModel(
     public bool CanOpenEmployeeList { get; private set; }
     /// <summary>User groups the signed-in user may give (server-filtered; re-checked on POST).</summary>
     public IReadOnlyList<GrantableUserGroup> UserGroups { get; private set; } = [];
-    /// <summary>False when the hashed global default password is missing or unavailable.</summary>
-    public bool DefaultPasswordConfigured { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(string roleDashboard, CancellationToken ct)
     {
@@ -95,10 +94,19 @@ public sealed class AddEmployeeModel(
         {
             if (!ModelState.IsValid) throw new EmployeeRuleException("Review the highlighted fields.");
             var result = await creation.CreateAsync(Input, ct);
+            // The employee and login are committed. Only now is the setup link created and emailed
+            // (never inside the transaction). SendSetupLinkAsync does not throw on delivery failure.
+            var setup = result.UserId is { } newUserId
+                ? await passwordLinks.SendSetupLinkAsync(newUserId, ct)
+                : SetupLinkResult.NotEligible;
             SuccessMessage = result.LoginEmail is { } loginEmail
-                ? $"{result.FullName} was added as {result.EmployeeNo}. A login was created for {loginEmail} in group {result.UserGroupName}; they must change the password at first sign-in."
+                ? $"{result.FullName} was added as {result.EmployeeNo}. A login was created for {loginEmail} in group {result.UserGroupName}."
+                    + (setup == SetupLinkResult.Sent ? " A password setup link (valid for 48 hours) was emailed to that address." : string.Empty)
                 : $"{result.FullName} was added as {result.EmployeeNo}. No login account was created.";
-            var warnings = new[] { result.Warning, result.LoginWarning }.Where(w => !string.IsNullOrWhiteSpace(w)).ToArray();
+            var setupWarning = result.UserId.HasValue && setup != SetupLinkResult.Sent
+                ? "The setup email could not be sent, so the employee cannot sign in yet. Open the employee's Login account card and choose Resend setup link once email delivery works."
+                : null;
+            var warnings = new[] { result.Warning, result.LoginWarning, setupWarning }.Where(w => !string.IsNullOrWhiteSpace(w)).ToArray();
             WarningMessage = warnings.Length == 0 ? null : string.Join(" ", warnings);
             if (await CanOpenEmployeeListAsync(ct))
                 return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard = Definition.Slug, scope = "company", mode = "details", id = result.EmployeeId });
@@ -183,7 +191,6 @@ public sealed class AddEmployeeModel(
         Input.LoginAccount ??= new() { CreateLogin = true };
         Input.LoginAccount.CreateLogin = true;
         UserGroups = await userGroups.GetGrantableAsync(ct);
-        DefaultPasswordConfigured = await onboardingPassword.IsConfiguredAsync(ct);
         CanOpenEmployeeList = await CanOpenEmployeeListAsync(ct);
         CurrencyCode = (await systemParameters.GetRuntimeValuesAsync(ct)).DefaultCurrency;
         References = await db.ReferenceValues.AsNoTracking().Include(r => r.ReferenceType)

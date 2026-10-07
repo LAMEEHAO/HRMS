@@ -28,8 +28,9 @@ public sealed class EmployeeCreationInput
     [StringLength(1024)] public string? DuplicateAcknowledgementToken { get; set; }
     /// <summary>
     /// Optional login account. Null (or <see cref="NewEmployeeLoginAccount.CreateLogin"/> false)
-    /// creates the employee without a login. The password is never part of the input: the
-    /// account gets the configured Global default and must change it at first sign-in.
+    /// creates the employee without a login (Add Employee always requests one). The password
+    /// is never part of the input: the account gets a random unknown password and the employee
+    /// sets a real one through the emailed setup link.
     /// </summary>
     public NewEmployeeLoginAccount? LoginAccount { get; set; }
 }
@@ -129,8 +130,8 @@ public sealed class NewEmployeePreviousEmployment
 }
 
 /// <summary>
-/// The "Login account" card. The email is typed by HR (nothing is generated, nothing is
-/// sent); exactly one user group is chosen. Validation lives in EmployeeCreationService and
+/// The "Login account" card. The email is typed by HR (nothing is generated); the setup link
+/// is emailed to it after the employee is saved. Exactly one user group is chosen. Validation lives in EmployeeCreationService and
 /// runs only when <see cref="CreateLogin"/> is ticked, so an unticked card never blocks a save.
 /// </summary>
 public sealed class NewEmployeeLoginAccount

@@ -3,10 +3,12 @@ using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace HrmsLogin.Pages;
 
 [AllowAnonymous]
+[EnableRateLimiting("password-reset")]
 public sealed class ResetPasswordModel(IPasswordResetService passwordResetService) : PageModel
 {
     [BindProperty(SupportsGet = true), Required, EmailAddress]
@@ -16,8 +18,7 @@ public sealed class ResetPasswordModel(IPasswordResetService passwordResetServic
     public string Token { get; set; } = string.Empty;
 
     [BindProperty, Required(ErrorMessage = "New password is required."), DataType(DataType.Password)]
-    [RegularExpression(@"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{12,}$",
-        ErrorMessage = "Use at least 12 characters with uppercase, lowercase, number and symbol.")]
+    [RegularExpression(PasswordPolicy.Pattern, ErrorMessage = PasswordPolicy.Message)]
     public string NewPassword { get; set; } = string.Empty;
 
     [BindProperty, Required(ErrorMessage = "Confirm your new password."), DataType(DataType.Password)]

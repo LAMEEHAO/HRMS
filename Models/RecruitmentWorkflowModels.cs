@@ -24,7 +24,7 @@ public sealed class JobRequisition
     public string RequisitionNo { get; set; } = "";
     public long DepartmentId { get; set; }
     public long PositionId { get; set; }
-    public long RequestedByEmployeeId { get; set; }
+    public long? RequestedByEmployeeId { get; set; }
     public int Headcount { get; set; }
     public long ReasonId { get; set; }
     public string Justification { get; set; } = "";

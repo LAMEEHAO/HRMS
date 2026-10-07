@@ -9,8 +9,36 @@ public sealed class AccountAdministrationService(
     INavigationPermissionService navigation,
     ICurrentCompanyContext company,
     ICompanyTimeService companyTime,
-    IHrmsAuditWriter audit)
+    IHrmsAuditWriter audit,
+    PasswordLinkService? passwordLinks = null)
 {
+    /// <summary>
+    /// Emails a fresh 48-hour setup link to the login email stored on the account of an employee
+    /// in the current company, for an account that has never set a password. The caller decides
+    /// who may use this (the link only ever goes to the account's own mailbox). The link and the
+    /// address are not audited; the audit entry records that a link was sent and the outcome.
+    /// </summary>
+    public async Task<SetupLinkResult> ResendSetupLinkAsync(long employeeId, CancellationToken cancellationToken)
+    {
+        var companyId = company.RequireCompanyId();
+        var account = await (from user in db.Users
+            join employee in db.Employees on user.EmployeeId equals employee.Id
+            where employee.Id == employeeId && employee.CompanyId == companyId
+                && employee.DeletedAt == null && user.DeletedAt == null
+            select new { user.Id, user.IsActive, user.PasswordChangedAt }).FirstOrDefaultAsync(cancellationToken)
+            ?? throw new EmployeeRuleException("This employee does not have a login account.");
+        if (!account.IsActive) throw new EmployeeRuleException("Enable this account before sending a setup link.");
+        if (account.PasswordChangedAt is not null)
+            throw new EmployeeRuleException("This account has already set a password. The user can reset it with Forgot password on the sign-in page.");
+
+        var result = await (passwordLinks ?? throw new InvalidOperationException("Password link delivery is not available."))
+            .SendSetupLinkAsync(account.Id, cancellationToken);
+        audit.Record("UserAccount", AuditAction.Update, account.Id, "Password setup link re-sent.",
+            new { employeeId, companyId, outcome = result.ToString() });
+        await db.SaveChangesAsync(cancellationToken);
+        return result;
+    }
+
     public async Task<bool> CanManageAsync(ClaimsPrincipal principal, CancellationToken cancellationToken)
     {
         if (!long.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId)) return false;

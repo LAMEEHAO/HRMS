@@ -118,6 +118,7 @@ The database sources are:
 - `Database/047_SharedDataProtectionKeys.sql` / `048_VerifySharedDataProtectionKeys.sql` — stores the application key ring in HRMS so encrypted global settings work on every app instance.
 - `Database/049_SharedFormSubmissionTokens.sql` / `050_VerifySharedFormSubmissionTokens.sql` — provides atomic, cross-instance one-time Add Employee submission protection.
 - `Database/053_ConsolidateRecruitmentMenu.sql` / `054_VerifyConsolidateRecruitmentMenu.sql` — merges the five recruitment links and permissions into one Recruitment Management page while retaining the workflow tabs.
+- `Database/079_RecruitmentApplicationScreening.sql` / `080_VerifyRecruitmentApplicationScreening.sql` — adds the protected public application and structured screening lifecycle, including Shortlisted and On Hold stages.
 
 ## System Administration and company context
 
@@ -178,25 +179,26 @@ The command reuses existing roles and gives each account exactly one primary rol
 - `/Dashboard` is protected with `[Authorize]` and anonymous requests are redirected to `/Login`.
 - Accounts with `must_change_password = 1` can only reach `/ChangePassword`, `/Logout` and static files until they choose their own password.
 
-## Onboarding default password (new employee logins)
+## New employee passwords
 
-Add Employee creates the employee and matching login account in one transaction. The account gets the **Global default new-user password** and must change it at first sign-in. System Developer or Super Admin sets/replaces it in **System Parameter Setup → Global defaults**. It must contain at least 12 characters with uppercase, lowercase, number and symbol.
+Add Employee creates the employee and matching login account in one transaction. The account starts with a **random password nobody knows** (a hash of 32 random bytes) and `must_change_password = 1`, so no shared or default password can sign in. **After** that transaction commits, a setup link valid for **48 hours** is emailed to the account's **login email**, read from `dbo.users`. The employee opens it, chooses a password (12+ characters with uppercase, lowercase, number and symbol) and can then sign in. A failed send never undoes the employee; Add Employee then warns HR.
 
-The password is protected with ASP.NET Core Data Protection before it enters the existing `dbo.system_settings` table. The UI only reports Configured / Not configured and never returns the readable value; audit data records that the setting was replaced, never its value or hash. Existing `Onboarding:DefaultPassword` user-secret/environment configuration is accepted only as a one-time migration source for older installations. If no valid Global value exists, Add Employee refuses to save, so an employee cannot be created without the requested login account.
+- The login email must be present, well formed (with a dotted domain) and not used by any other account, including soft-deleted ones.
+- **Resend setup link** on the Login account card of Employee List (for HR with Employee List edit rights, and login administrators) sends a fresh 48-hour link to the same login email. It only appears for active accounts that have never set a password (`password_changed_at` is empty).
+- Recruitment conversion creates its account the same way; its queued welcome email now also goes to the login email, with a 48-hour link.
+- The old **Default New User Password** setting (System Parameter Setup ? Global defaults, `security.default_new_user_password`, `Onboarding:DefaultPassword`) is no longer used to create accounts. It is still present and can be removed in a later change. **Accounts created before this change and never updated still carry that shared password**; send them a setup link or have them use Forgot password.
+- Email delivery uses the existing `Recruitment:Smtp:*` keys and `Recruitment:PublicBaseUrl`. Tokens, links and passwords are never logged.
 
 ## Forgot Password
 
-`/ForgotPassword` currently provides the requested direct password-update form. It:
+`/ForgotPassword` asks for the login email only and always answers "If this account exists, a reset link has been sent to the email address on file."
 
-1. Validates the email format.
-2. Checks the existing `dbo.users` row is active and not soft-deleted.
-3. Requires matching New Password and Confirm New Password fields.
-4. Enforces at least 12 characters with uppercase, lowercase, number and symbol.
-5. Hashes the new password with `PasswordHasher<UserAccount>` before saving it to `password_hash`.
-6. Updates `password_changed_at`, clears failed attempts and lock state, and sets `must_change_password` to false.
+1. If the email belongs to an active, non-deleted account, a single-use token (60 minutes) is created and the link is emailed to the login email stored on that account. The typed address is only used to find the account.
+2. Unknown, inactive and throttled addresses get the identical answer. Every answer takes at least `Authentication:ForgotPasswordMinimumResponseMilliseconds` (default 1500) so response time does not reveal whether an account exists.
+3. Limits: 10 submissions per client IP per 15 minutes (ASP.NET Core rate limiter policy `password-reset`, also applied to `/ResetPassword`) and 3 requests per email per 15 minutes (`PasswordResetThrottle`). Behind a reverse proxy, list its IP in `ForwardedHeaders:KnownProxies` so the real client IP is used; by default only a loopback proxy is trusted.
+4. `/ForgotPassword` and `/ResetPassword` send `Referrer-Policy: no-referrer`.
 
-The earlier token/email services remain isolated for a future verified-email flow, but the current Forgot Password UI does not use them or require `dbo.password_reset_tokens`. For a production internet-facing deployment, replace this direct update flow with the verified token/email flow before release.
-
+`/ResetPassword` consumes the token with one conditional database update, so parallel requests cannot both succeed. A reset never lifts a lock (`locked_at`), and it ends the account's other sessions: the sign-in cookie carries the account's `password_changed_at` and is rejected once that value changes.
 ## Login interactions
 
 - The left panel contains exactly three slides and advances every five seconds. Clicking a dot changes slides and restarts the timer.

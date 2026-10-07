@@ -18,7 +18,7 @@ public sealed partial class RecruitmentService
         var previous=await CodeAsync(a.StatusId,ct);
         if(previous==status)return;
         if(!RecruitmentRules.CanMoveApplication(previous,status,reopen))throw new EmployeeRuleException($"An application in {previous} cannot move to {status}.");
-        if(status is "REJECTED" or "WITHDRAWN" || reopen)
+        if(status is "ON_HOLD" or "REJECTED" or "WITHDRAWN" || reopen)
             if(string.IsNullOrWhiteSpace(reason))throw new EmployeeRuleException("Enter a reason for this decision.");
         if(reopen)
         {
@@ -29,6 +29,7 @@ public sealed partial class RecruitmentService
         }
         a.StatusId=await RefAsync("APPLICATION_STATUS",status,ct);
         a.RejectionReason=status is "REJECTED" or "WITHDRAWN"?reason:null;
+        if(status=="SHORTLISTED"&&a.ShortlistedAt==null)a.ShortlistedAt=Now;
         Stamp(a,false);AddHistory(a.Id,null,previous,status,reason);
         if(status is "REJECTED" or "WITHDRAWN")
         {

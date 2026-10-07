@@ -38,9 +38,10 @@ internal static class RecruitmentHttpChecks
                 var tabs=tabStart>=0?pipelineBody[tabStart..]:"";
                 if(section=="job-vacancies"&&(!tabs.Contains("Requisitions")||tabs.IndexOf("Requisitions",StringComparison.Ordinal)>tabs.IndexOf("Job vacancies",StringComparison.Ordinal)))throw new Exception("Requisitions is not the first Recruitment Management tab.");
                 if(section!="recruitment-records")await Page(client,$"/Dashboard/system-developer/recruitment/{section}?mode=add");
+                if(section=="candidates-applicants"&&(!pipelineBody.Contains("candidate-status-summary")||!pipelineBody.Contains("All vacancies")||!pipelineBody.Contains("Applied from")))throw new Exception("Candidate screening workspace filters or status summary did not render.");
             }
             var requisitions=await Page(client,"/Dashboard/system-developer/recruitment-workflow/requisitions");
-            if(!requisitions.Contains("Final approver · Super Admin")||!requisitions.Contains("Job vacancies"))throw new Exception("Requisition approval or Recruitment Management navigation is incomplete.");
+            if(!requisitions.Contains("Final approver · Super Admin")||!requisitions.Contains("Job vacancies")||!requisitions.Contains("+ New requisition"))throw new Exception("Requisition creation, approval or Recruitment Management navigation is incomplete.");
             foreach(var section in new[]{"job-postings","invitations","email-delivery"})
                 await Page(client,$"/Dashboard/system-developer/recruitment-workflow/{section}");
             await Redirect(client,"/Dashboard/system-developer/module/recruitment-tools","recruitment-workflow/job-postings");
@@ -83,7 +84,13 @@ internal static class RecruitmentHttpChecks
         if(!body.Contains("invalid or expired")||body.Contains("IdentityNumber"))throw new Exception("Invalid candidate link disclosed a form.");
         var post=await anonymous.PostAsync("/Recruitment/Candidate?token=invalid",new FormUrlEncodedContent(new Dictionary<string,string>{{"operation","submit"}}));
         if(post.StatusCode!=HttpStatusCode.BadRequest)throw new Exception("Candidate antiforgery check failed.");
-        Console.WriteLine("PASS Public invitation access, no-store and antiforgery validation");
+        var apply=await anonymous.GetAsync("/Recruitment/Apply?token=invalid");
+        if(apply.StatusCode!=HttpStatusCode.OK||!apply.Headers.CacheControl!.NoStore)throw new Exception("Anonymous vacancy application error page/cache policy failed.");
+        var applyBody=await apply.Content.ReadAsStringAsync();
+        if(!applyBody.Contains("closed or no longer accepting")||applyBody.Contains("Continue application"))throw new Exception("Invalid public vacancy link disclosed an application form.");
+        var applyPost=await anonymous.PostAsync("/Recruitment/Apply?token=invalid",new FormUrlEncodedContent([]));
+        if(applyPost.StatusCode!=HttpStatusCode.BadRequest)throw new Exception("Public vacancy application antiforgery check failed.");
+        Console.WriteLine("PASS Public application/invitation access, no-store and antiforgery validation");
     }
     static async Task<string> Page(HttpClient client,string path)
     {
