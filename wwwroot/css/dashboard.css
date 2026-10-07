@@ -12285,18 +12285,20 @@ body.modal-open {
 
 .employee-popup {
   width: min(950px, 95vw);
-  max-height: 92vh;
+  max-height: 75vh;
   background: white;
   border-radius: 22px;
-  overflow: hidden;
+  overflow: scroll;
   box-shadow: 0 25px 70px rgba(0, 0, 0, 0.25);
 }
 
 .employee-popup-header {
   display: flex;
+  height: min-content;
   justify-content: space-between;
   align-items: flex-start;
-  padding: 25px 30px;
+  align-items: center;
+  padding: 20px 30px;
   border-bottom: 1px solid #e5e7eb;
 }
 

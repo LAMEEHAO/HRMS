@@ -21,48 +21,48 @@
 <div class="summary-grid">
     <!-- PENDING APPROVAL -->
     <div class="leave-card">
-        <div class="summary-icon icon-orange"> <svg width="27" height="27" viewBox="0 0 24 24" fill="none"
+        <div class="summary-icon icon-orange">
+            <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="9"></circle>
+                <polyline points="12 7 12 12 15 14"></polyline>
+            </svg>
+        </div>
+        <div class="summary-value"> @Model.Summary.PendingApproval </div>
+        <div class="summary-title"> Pending Approval </div>
+    </div>
+
+    <!-- APPROVED (MONTH) -->
+    <div class="leave-card">
+        <div class="summary-icon icon-green">
+            <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+        </div>
+        <div class="summary-value"> @Model.Summary.ApprovedCurrMonth </div>
+        <div class="summary-title"> Approved (@DateTime.Today.ToString("MMMM")) </div>
+    </div>
+
+    <!-- ON LEAVE TODAY -->
+    <div class="leave-card">
+        <div class="summary-icon icon-purple"> <svg width="27" height="27" viewBox="0 0 24 24" fill="none"
                                                     stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="9"></circle>
-            <polyline points="12 7 12 12 15 14"></polyline>
-        </svg>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M3 21v-2a6 6 0 0 1 12 0v2"></path>
+            <path d="M16 3.5a4 4 0 0 1 0 7"></path>
+            <path d="M18 21v-2a6 6 0 0 0-4-5.65"></path>
+        </svg> </div>
+        <div class="summary-value"> @Model.Summary.OnLeaveToday </div>
+        <div class="summary-title"> On Leave Today </div>
+    </div> <!-- AVERAGE APPROVAL TIME -->
+    <div class="leave-card">
+        <div class="summary-icon icon-blue"> <svg width="27" height="27" viewBox="0 0 24 24" fill="none"
+                                                  stroke="currentColor" stroke-width="2">
+            <polyline points="3 17 9 11 13 15 21 7"></polyline>
+            <polyline points="14 7 21 7 21 14"></polyline>
+        </svg> </div>
+        <div class="summary-value"> @Model.Summary.AverageApprovalTime.ToString("0.0") d </div>
+        <div class="summary-title"> Avg Approval Time </div>
     </div>
-    <div class="summary-value"> @Model.Summary.PendingApproval </div>
-    <div class="summary-title"> Pending Approval </div>
-</div>
-
-<!-- APPROVED (MONTH) -->
-<div class="leave-card">
-    <div class="summary-icon icon-green">
-        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="20 6 9 17 4 12"></polyline>
-        </svg>
-    </div>
-    <div class="summary-value"> @Model.Summary.ApprovedCurrMonth </div>
-    <div class="summary-title"> Approved (@DateTime.Today.ToString("MMMM")) </div>
-</div>
-
-<!-- ON LEAVE TODAY -->
-<div class="leave-card">
-    <div class="summary-icon icon-purple"> <svg width="27" height="27" viewBox="0 0 24 24" fill="none"
-                                                stroke="currentColor" stroke-width="2">
-        <circle cx="9" cy="7" r="4"></circle>
-        <path d="M3 21v-2a6 6 0 0 1 12 0v2"></path>
-        <path d="M16 3.5a4 4 0 0 1 0 7"></path>
-        <path d="M18 21v-2a6 6 0 0 0-4-5.65"></path>
-    </svg> </div>
-    <div class="summary-value"> @Model.Summary.OnLeaveToday </div>
-    <div class="summary-title"> On Leave Today </div>
-</div> <!-- AVERAGE APPROVAL TIME -->
-<div class="leave-card">
-    <div class="summary-icon icon-blue"> <svg width="27" height="27" viewBox="0 0 24 24" fill="none"
-                                              stroke="currentColor" stroke-width="2">
-        <polyline points="3 17 9 11 13 15 21 7"></polyline>
-        <polyline points="14 7 21 7 21 14"></polyline>
-    </svg> </div>
-    <div class="summary-value"> @Model.Summary.AverageApprovalTime.ToString("0.0") d </div>
-    <div class="summary-title"> Avg Approval Time </div>
-</div>
 </div>
 
 
@@ -313,47 +313,27 @@
 
                         @foreach (var leave in leaves)
                         {
-                            string leaveClass =
-                                leave.LeaveType switch
-                                {
-                                    "Annual Leave" =>
-                                        "leave-annual",
+                            var leaveTypeConfig = Model.LeaveTypes
+                                .FirstOrDefault(x =>
+                                    string.Equals(
+                                        x.Name?.Trim(),
+                                        leave.LeaveType?.Trim(),
+                                        StringComparison.OrdinalIgnoreCase));
 
-                                    "Medical Leave" =>
-                                        "leave-medical",
+                            var leaveColor = leaveTypeConfig?.ColorCode;
 
-                                    "Medical" =>
-                                        "leave-medical",
+                            if (string.IsNullOrWhiteSpace(leaveColor))
+                            {
+                                leaveColor = "#64748B";
+                            }
 
-                                    "Emergency Leave" =>
-                                        "leave-emergency",
-
-                                    "Emergency" =>
-                                        "leave-emergency",
-
-                                    "Other Leave" =>
-                                        "leave-other",
-
-                                    "Other Leaves" =>
-                                        "leave-other",
-
-                                    "Unpaid Leave" =>
-                                        "leave-unpaid",
-                                    "Unpaid Leaves" =>
-                                        "leave-unpaid",
-                                    "Unpaid" =>
-                                        "leave-unpaid",
-
-                                    _ =>
-                                        "leave-other"
-                                };
-                            <div class="leave-entry @leaveClass">
+                            <div class="leave-entry" style="background-color: @leaveColor;
+                                border-left-color: @leaveColor;">
 
                                 @leave.EmployeeName · @leave.ShortCode
 
                             </div>
                         }
-
                     </div>
                 }
 
@@ -377,33 +357,35 @@
 
         <div class="calendar-legend">
 
-            <div class="legend-item">
-                <span class="legend-box legend-annual"></span>
-                Annual Leave
-            </div>
+            @foreach (var leaveType in Model.LeaveTypes
+                .Where(x => x.IsStandardLeave)
+                .OrderBy(x => x.Name))
+            {
+                var color = string.IsNullOrWhiteSpace(leaveType.ColorCode)
+                    ? "#64748B"
+                    : leaveType.ColorCode;
+
+                <div class="legend-item">
+                    <span class="legend-box" style="background-color: @color;">
+                    </span>
+
+                    @leaveType.Name
+                </div>
+            }
 
             <div class="legend-item">
-                <span class="legend-box legend-medical"></span>
-                Medical
-            </div>
-
-            <div class="legend-item">
-                <span class="legend-box legend-emergency"></span>
-                Emergency
-            </div>
-
-            <div class="legend-item">
-                <span class="legend-box legend-other"></span>
+                <span class="legend-box" style="background-color: #64748B;">
+                </span>
                 Other Leaves
             </div>
 
             <div class="legend-item">
-                <span class="legend-box legend-unpaid"></span>
+                <span class="legend-box" style="background-color: #64748B;">
+                </span>
                 Unpaid Leaves
             </div>
 
         </div>
-
     </div>
 
 </div>

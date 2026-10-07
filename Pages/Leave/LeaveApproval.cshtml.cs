@@ -16,7 +16,8 @@ public class LeaveApprovalsModel : PageModel
     public LeaveApprovalsModel(
         HrmsDbContext context,
         ILeaveBalanceService leaveBalances,
-        WorkingCalendarService workingCalendar)
+        WorkingCalendarService workingCalendar
+    )
     {
         _context = context;
         _leaveBalances = leaveBalances;
@@ -31,6 +32,8 @@ public class LeaveApprovalsModel : PageModel
 
     // Map storing calculated "Balance After" for each LeaveApplication ID
     public Dictionary<int, decimal?> BalanceAfterMap { get; set; } = new();
+
+    public List<LeaveType> LeaveTypes { get; set; } = new();
 
     // =========================================================
     // PAGE DATA
@@ -60,7 +63,7 @@ public class LeaveApprovalsModel : PageModel
             .LeaveApplications.Where(x => x.Status == "Pending")
             .OrderByDescending(x => x.SubmittedAt)
             .ToListAsync();
-
+        LeaveTypes = await _context.LeaveTypes.Where(x => x.IsActive).ToListAsync();
         // -----------------------------------------------------
         // CALCULATE BALANCE AFTER FOR EACH APPLICATION
         // -----------------------------------------------------
@@ -328,7 +331,10 @@ public class LeaveApprovalsModel : PageModel
 
         var balance = FindMatchingBalance(balances, application);
 
-        var isUnpaidLeave = application.LeaveType.Equals("Unpaid Leave", StringComparison.OrdinalIgnoreCase);
+        var isUnpaidLeave = application.LeaveType.Equals(
+            "Unpaid Leave",
+            StringComparison.OrdinalIgnoreCase
+        );
 
         // Unpaid leave does not consume a paid leave entitlement.
         // Paid leave still requires a balance record.
@@ -345,16 +351,15 @@ public class LeaveApprovalsModel : PageModel
         // CURRENT REMAINING BALANCE
         // -----------------------------------------------------
 
-        decimal currentRemaining = balance == null
-            ? decimal.MaxValue
-            : balance.TotalDays - (balance.UsedDays ?? 0);
+        decimal currentRemaining =
+            balance == null ? decimal.MaxValue : balance.TotalDays - (balance.UsedDays ?? 0);
 
         // -----------------------------------------------------
         // REQUESTED DAYS
         // -----------------------------------------------------
 
-        var applicantEmployeeId = await _context.Users
-            .Where(u => u.Id.ToString() == application.UserId)
+        var applicantEmployeeId = await _context
+            .Users.Where(u => u.Id.ToString() == application.UserId)
             .Select(u => u.EmployeeId)
             .FirstOrDefaultAsync();
 
@@ -364,12 +369,14 @@ public class LeaveApprovalsModel : PageModel
             return RedirectToPage();
         }
 
-        var applicantEmployee = await _context.Employees
-            .FirstOrDefaultAsync(e => e.Id == applicantEmployeeId.Value);
+        var applicantEmployee = await _context.Employees.FirstOrDefaultAsync(e =>
+            e.Id == applicantEmployeeId.Value
+        );
 
         if (applicantEmployee == null)
         {
-            TempData["Error"] = "Unable to determine the employee's company for this leave application.";
+            TempData["Error"] =
+                "Unable to determine the employee's company for this leave application.";
             return RedirectToPage();
         }
 
@@ -381,7 +388,8 @@ public class LeaveApprovalsModel : PageModel
                 application.FromDate,
                 application.ToDate,
                 application.Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase),
-                HttpContext.RequestAborted);
+                HttpContext.RequestAborted
+            );
         }
         catch (InvalidOperationException ex)
         {
@@ -391,7 +399,8 @@ public class LeaveApprovalsModel : PageModel
 
         if (requestedDays <= 0)
         {
-            TempData["Error"] = "This leave contains no company working days because weekends and public holidays are excluded.";
+            TempData["Error"] =
+                "This leave contains no company working days because weekends and public holidays are excluded.";
             return RedirectToPage();
         }
 
