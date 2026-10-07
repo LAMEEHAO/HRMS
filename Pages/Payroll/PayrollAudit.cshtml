@@ -1,5 +1,6 @@
 @page
 @model HrmsLogin.Pages.Payroll.PayrollAuditModel
+
 @{
     Layout = "_DashboardLayout";
 
@@ -8,121 +9,319 @@
 }
 
 <div class="container-fluid px-4 py-3">
+
+    <!-- =========================================================
+         PAGE HEADER
+         ========================================================= -->
+
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
-            <h2 class="h3 font-weight-bold text-gray-800 mb-0">Payroll Audit Log</h2>
-            <p class="text-muted small mb-0">View all modification histories, field changes, and user activities.</p>
+            <h2 class="h3 font-weight-bold text-gray-800 mb-0">
+                Payroll Audit Log
+            </h2>
+
+            <p class="text-muted small mb-0">
+                View payroll setup modification history, field changes,
+                and user activities.
+            </p>
         </div>
     </div>
 
-    <!-- Filter Panel -->
+
+    <!-- =========================================================
+         FILTER PANEL
+         ========================================================= -->
+
     <div class="card shadow-sm mb-4">
+
         <div class="card-body">
+
             <form method="get" class="row g-3 align-items-end">
+
+                <!-- Field Name -->
+
                 <div class="col-md-3">
-                    <label asp-for="FieldName" class="form-label font-weight-bold">Field Name</label>
-                    <select asp-for="FieldName" asp-items="Model.FieldNameOptions" class="form-select">
-                        <option value="">-- All Fields --</option>
+
+                    <label asp-for="FieldName"
+                           class="form-label font-weight-bold">
+                        Field Name
+                    </label>
+
+                    <select asp-for="FieldName"
+                            asp-items="Model.FieldNameOptions"
+                            class="form-select">
+
+                        <option value="">
+                            -- All Fields --
+                        </option>
+
                     </select>
+
                 </div>
+
+
+                <!-- Search -->
 
                 <div class="col-md-3">
-                    <label asp-for="SearchTerm" class="form-label font-weight-bold">Search User / Employee</label>
-                    <input asp-for="SearchTerm" class="form-control" placeholder="Name or Modifier..." />
+
+                    <label asp-for="SearchTerm"
+                           class="form-label font-weight-bold">
+                        Search
+                    </label>
+
+                    <input asp-for="SearchTerm"
+                           class="form-control"
+                           placeholder="User, section, or field..." />
+
                 </div>
 
-                <div class="col-md-2">
-                    <label asp-for="FromDate" class="form-label font-weight-bold">From Date</label>
-                    <input asp-for="FromDate" class="form-control" type="date" />
-                </div>
+
+                <!-- From Date -->
 
                 <div class="col-md-2">
-                    <label asp-for="ToDate" class="form-label font-weight-bold">To Date</label>
-                    <input asp-for="ToDate" class="form-control" type="date" />
+
+                    <label asp-for="FromDate"
+                           class="form-label font-weight-bold">
+                        From Date
+                    </label>
+
+                    <input asp-for="FromDate"
+                           class="form-control"
+                           type="date" />
+
                 </div>
+
+
+                <!-- To Date -->
+
+                <div class="col-md-2">
+
+                    <label asp-for="ToDate"
+                           class="form-label font-weight-bold">
+                        To Date
+                    </label>
+
+                    <input asp-for="ToDate"
+                           class="form-control"
+                           type="date" />
+
+                </div>
+
+
+                <!-- Buttons -->
 
                 <div class="col-md-2 d-flex gap-2">
-                    <button type="submit" class="btn btn-primary w-100">
-                        <i class="bi bi-filter"></i> Filter
+
+                    <button type="submit"
+                            class="btn btn-primary w-100">
+
+                        <i class="bi bi-filter"></i>
+                        Filter
+
                     </button>
-                    <a asp-page="./Index" class="btn btn-outline-secondary w-100">Reset</a>
+
+                    <a asp-page="./PayrollAudit"
+                       class="btn btn-outline-secondary w-100">
+
+                        Reset
+
+                    </a>
+
                 </div>
+
             </form>
+
         </div>
+
     </div>
 
-    <!-- Audit Log Table -->
+
+    <!-- =========================================================
+         AUDIT HISTORY
+         ========================================================= -->
+
     <div class="card shadow-sm">
+
         <div class="card-header bg-white py-3">
+
             <h6 class="m-0 font-weight-bold text-primary">
-                Audit History (@Model.AuditLogs.Count records)
+
+                Audit History
+                (@Model.AuditLogs.Count records)
+
             </h6>
+
         </div>
+
+
         <div class="card-body p-0">
+
             <div class="table-responsive">
+
                 <table class="table table-hover align-middle mb-0">
+
                     <thead class="table-light">
+
                         <tr>
+
                             <th>Modified At</th>
+
                             <th>Modified By</th>
-                            <th>Employee Name</th>
+
+                            <th>Section</th>
+
                             <th>Field Name</th>
-                            <th class="text-end">Old Value</th>
-                            <th class="text-end">New Value</th>
-                            <th class="text-end">Variance</th>
+
+                            <th class="text-end">
+                                Old Value
+                            </th>
+
+                            <th class="text-end">
+                                New Value
+                            </th>
+
+                            <th>
+                                Action
+                            </th>
+
                         </tr>
+
                     </thead>
+
+
                     <tbody>
+
                         @if (Model.AuditLogs.Any())
                         {
                             @foreach (var log in Model.AuditLogs)
                             {
-                                var diff = log.NewValue - log.OldValue;
                                 <tr>
-                                    <td>@log.ModifiedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+
+                                    <!-- Modified At -->
+
                                     <td>
+                                        @log.ModifiedAt.ToLocalTime()
+                                            .ToString("yyyy-MM-dd HH:mm:ss")
+                                    </td>
+
+
+                                    <!-- Modified By -->
+
+                                    <td>
+
                                         <span class="badge bg-light text-dark border">
+
                                             @log.ModifiedBy
+
                                         </span>
+
                                     </td>
-                                    <td>@log.EmployeeName</td>
+
+
+                                    <!-- Section -->
+
                                     <td>
-                                        <span class="fw-semibold">@log.FieldName</span>
-                                    </td>
-                                    <td class="text-end text-muted">
-                                        @log.OldValue.ToString("N2")
-                                    </td>
-                                    <td class="text-end fw-bold">
-                                        @log.NewValue.ToString("N2")
-                                    </td>
-                                    <td class="text-end">
-                                        @if (diff > 0)
+
+                                        @if (!string.IsNullOrWhiteSpace(log.Section))
                                         {
-                                            <span class="text-success fw-bold">+@diff.ToString("N2")</span>
-                                        }
-                                        else if (diff < 0)
-                                        {
-                                            <span class="text-danger fw-bold">@diff.ToString("N2")</span>
+                                            <span class="badge bg-primary">
+                                                @log.Section.ToUpperInvariant()
+                                            </span>
                                         }
                                         else
                                         {
-                                            <span class="text-muted">0.00</span>
+                                            <span class="text-muted">
+                                                -
+                                            </span>
                                         }
+
                                     </td>
+
+
+                                    <!-- Field Name -->
+
+                                    <td>
+
+                                        <span class="fw-semibold">
+
+                                            @log.FieldName
+
+                                        </span>
+
+                                    </td>
+
+
+                                    <!-- Old Value -->
+
+                                    <td class="text-end text-muted">
+
+                                        @log.OldValue
+
+                                    </td>
+
+
+                                    <!-- New Value -->
+
+                                    <td class="text-end fw-bold">
+
+                                        @log.NewValue
+
+                                    </td>
+
+
+                                    <!-- Action -->
+
+                                    <td>
+
+                                        @if (log.Action == "Create")
+                                        {
+                                            <span class="badge bg-success">
+                                                Create
+                                            </span>
+                                        }
+                                        else if (log.Action == "Delete")
+                                        {
+                                            <span class="badge bg-danger">
+                                                Delete
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-warning text-dark">
+                                                Update
+                                            </span>
+                                        }
+
+                                    </td>
+
                                 </tr>
                             }
                         }
                         else
                         {
                             <tr>
-                                <td colspan="7" class="text-center py-4 text-muted">
-                                    No payroll audit logs found matching your criteria.
+
+                                <td colspan="7"
+                                    class="text-center py-4 text-muted">
+
+                                    <i class="bi bi-clock-history fs-4 d-block mb-2"></i>
+
+                                    No payroll audit logs found
+                                    matching your criteria.
+
                                 </td>
+
                             </tr>
                         }
+
                     </tbody>
+
                 </table>
+
             </div>
+
         </div>
+
     </div>
+
 </div>
