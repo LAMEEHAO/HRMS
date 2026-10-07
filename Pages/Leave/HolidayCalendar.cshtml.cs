@@ -1,8 +1,8 @@
+using HrmsLogin.Data;
+using HrmsLogin.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
-using HrmsLogin.Data;
-using HrmsLogin.Models;
 
 namespace HrmsLogin.Pages.HolidayCalendar;
 
@@ -16,6 +16,11 @@ public class HolidayCalendarModel : PageModel
     }
 
     public List<PublicHoliday> Holidays { get; set; } = new();
+    public List<Company> Companies { get; set; } = new();
+
+    public long SelectedCompanyId { get; set; }
+
+    public List<CompanyWorkingDay> WorkingDays { get; set; } = new();
 
     [BindProperty]
     public HolidayInputModel Input { get; set; } = new();
@@ -24,19 +29,13 @@ public class HolidayCalendarModel : PageModel
 
     public int SelectedMonth { get; set; }
 
-    public string MonthYear =>
-        new DateTime(
-            SelectedYear,
-            SelectedMonth,
-            1
-        ).ToString("MMMM yyyy");
+    public string MonthYear => new DateTime(SelectedYear, SelectedMonth, 1).ToString("MMMM yyyy");
 
     [TempData]
     public string? StatusMessage { get; set; }
 
     [TempData]
     public bool IsSuccess { get; set; } = true;
-
 
     // =========================================================
     // HOLIDAY INPUT
@@ -55,163 +54,120 @@ public class HolidayCalendarModel : PageModel
         public bool IsRecurringYearly { get; set; } = false;
     }
 
-
     // =========================================================
     // GET
     // =========================================================
 
-    public async Task OnGetAsync(
-        int? year,
-        int? month)
+    public async Task OnGetAsync(int? year, int? month, long? companyId)
     {
         SelectedYear = year ?? DateTime.Today.Year;
-
         SelectedMonth = month ?? DateTime.Today.Month;
 
-        // Safety check
         if (SelectedMonth < 1 || SelectedMonth > 12)
         {
             SelectedMonth = DateTime.Today.Month;
         }
 
-        Holidays = await _context.PublicHolidays
-            .OrderBy(h => h.Date)
-            .ToListAsync();
-    }
+        // Load companies
+        Companies = await _context.Companies.OrderBy(c => c.CompanyName).ToListAsync();
 
+        if (!Companies.Any())
+        {
+            return;
+        }
+
+        // Select company
+        SelectedCompanyId = companyId ?? Companies.First().Id;
+
+        await LoadCompanyCalendar();
+    }
 
     // =========================================================
     // ADD HOLIDAY
     // =========================================================
 
-    public async Task<IActionResult> OnPostAddAsync()
+    public async Task<IActionResult> OnPostAddAsync(long companyId)
     {
         SelectedYear = Input.Date.Year;
-
         SelectedMonth = Input.Date.Month;
 
-        if (!ModelState.IsValid)
+        var company = await _context.Companies.FirstOrDefaultAsync(c => c.Id == companyId);
+
+        if (company == null)
         {
-            StatusMessage = "Invalid holiday input data.";
-
-            IsSuccess = false;
-
-            await LoadHolidays();
-
-            return Page();
-        }
-
-
-        var defaultCompany =
-            await _context.Companies.FirstOrDefaultAsync();
-
-        if (defaultCompany == null)
-        {
-            StatusMessage =
-                "No company configured in system.";
-
-            IsSuccess = false;
-
-            return RedirectToPage(
-                new
-                {
-                    year = SelectedYear,
-                    month = SelectedMonth
-                });
-        }
-
-
-        var holiday = new PublicHoliday
-        {
-            CompanyId = defaultCompany.Id,
-
-            Name = Input.Name,
-
-            Date = Input.Date,
-
-            ApplicableState =
-                Input.ApplicableState,
-
-            IsPaid = Input.IsPaid,
-
-            IsRecurringYearly =
-                Input.IsRecurringYearly
-        };
-
-
-        _context.PublicHolidays.Add(holiday);
-
-        await _context.SaveChangesAsync();
-
-
-        StatusMessage =
-            $"Holiday '{holiday.Name}' added successfully!";
-
-        IsSuccess = true;
-
-
-        return RedirectToPage(
-            new
-            {
-                year = holiday.Date.Year,
-                month = holiday.Date.Month
-            });
-    }
-
-
-    // =========================================================
-    // EDIT HOLIDAY
-    // =========================================================
-
-    public async Task<IActionResult> OnPostEditAsync(Guid id)
-    {
-        var holiday =
-            await _context.PublicHolidays
-                .FirstOrDefaultAsync(h => h.Id == id);
-
-        if (holiday == null)
-        {
-            StatusMessage = "Holiday not found.";
-
+            StatusMessage = "Company not found.";
             IsSuccess = false;
 
             return RedirectToPage();
         }
 
+        var holiday = new PublicHoliday
+        {
+            CompanyId = companyId,
+            Name = Input.Name,
+            Date = Input.Date,
+            ApplicableState = Input.ApplicableState,
+            IsPaid = Input.IsPaid,
+            IsRecurringYearly = Input.IsRecurringYearly,
+        };
 
-        // Update existing holiday
-
-        holiday.Name = Input.Name;
-
-        holiday.Date = Input.Date;
-
-        holiday.ApplicableState =
-            Input.ApplicableState;
-
-        holiday.IsPaid =
-            Input.IsPaid;
-
-        holiday.IsRecurringYearly =
-            Input.IsRecurringYearly;
-
+        _context.PublicHolidays.Add(holiday);
 
         await _context.SaveChangesAsync();
 
-
-        StatusMessage =
-            $"Holiday '{holiday.Name}' updated successfully!";
+        StatusMessage = $"Holiday '{holiday.Name}' added successfully!";
 
         IsSuccess = true;
-
 
         return RedirectToPage(
             new
             {
+                companyId,
                 year = holiday.Date.Year,
-                month = holiday.Date.Month
-            });
+                month = holiday.Date.Month,
+            }
+        );
     }
 
+    // =========================================================
+    // EDIT HOLIDAY
+    // =========================================================
+
+    public async Task<IActionResult> OnPostEditAsync(Guid id, long companyId)
+    {
+        var holiday = await _context.PublicHolidays.FirstOrDefaultAsync(h =>
+            h.Id == id && h.CompanyId == companyId
+        );
+
+        if (holiday == null)
+        {
+            StatusMessage = "Holiday not found.";
+            IsSuccess = false;
+
+            return RedirectToPage(new { companyId });
+        }
+
+        holiday.Name = Input.Name;
+        holiday.Date = Input.Date;
+        holiday.ApplicableState = Input.ApplicableState;
+        holiday.IsPaid = Input.IsPaid;
+        holiday.IsRecurringYearly = Input.IsRecurringYearly;
+
+        await _context.SaveChangesAsync();
+
+        StatusMessage = $"Holiday '{holiday.Name}' updated successfully!";
+
+        IsSuccess = true;
+
+        return RedirectToPage(
+            new
+            {
+                companyId,
+                year = holiday.Date.Year,
+                month = holiday.Date.Month,
+            }
+        );
+    }
 
     // =========================================================
     // DELETE HOLIDAY
@@ -219,12 +175,14 @@ public class HolidayCalendarModel : PageModel
 
     public async Task<IActionResult> OnPostDeleteAsync(
         Guid id,
+        long companyId,
         int? year,
-        int? month)
+        int? month
+    )
     {
-        var holiday =
-            await _context.PublicHolidays
-                .FindAsync(id);
+        var holiday = await _context.PublicHolidays.FirstOrDefaultAsync(h =>
+            h.Id == id && h.CompanyId == companyId
+        );
 
         if (holiday != null)
         {
@@ -232,38 +190,121 @@ public class HolidayCalendarModel : PageModel
 
             await _context.SaveChangesAsync();
 
-            StatusMessage =
-                "Holiday deleted successfully.";
-
+            StatusMessage = "Holiday deleted successfully.";
             IsSuccess = true;
         }
         else
         {
-            StatusMessage =
-                "Holiday not found.";
-
+            StatusMessage = "Holiday not found.";
             IsSuccess = false;
         }
-
 
         return RedirectToPage(
             new
             {
+                companyId,
                 year = year ?? DateTime.Today.Year,
-
-                month = month ?? DateTime.Today.Month
-            });
+                month = month ?? DateTime.Today.Month,
+            }
+        );
     }
-
 
     // =========================================================
     // LOAD HOLIDAYS
     // =========================================================
 
-    private async Task LoadHolidays()
+    private async Task LoadCompanyCalendar()
     {
-        Holidays = await _context.PublicHolidays
+        Holidays = await _context
+            .PublicHolidays.Where(h => h.CompanyId == SelectedCompanyId)
             .OrderBy(h => h.Date)
             .ToListAsync();
+
+        WorkingDays = await _context
+            .CompanyWorkingDays.Where(w => w.CompanyId == SelectedCompanyId)
+            .ToListAsync();
+
+        foreach (DayOfWeek day in Enum.GetValues<DayOfWeek>())
+        {
+            if (!WorkingDays.Any(w => w.DayOfWeek == day))
+            {
+                var defaultWorkingDay = new CompanyWorkingDay
+                {
+                    CompanyId = SelectedCompanyId,
+
+                    DayOfWeek = day,
+
+                    IsWorkingDay = day != DayOfWeek.Saturday && day != DayOfWeek.Sunday,
+
+                    WorkingHours = day != DayOfWeek.Saturday && day != DayOfWeek.Sunday ? 8m : 0m,
+                };
+
+                _context.CompanyWorkingDays.Add(defaultWorkingDay);
+
+                WorkingDays.Add(defaultWorkingDay);
+            }
+        }
+
+        await _context.SaveChangesAsync();
+
+        WorkingDays = WorkingDays.OrderBy(w => ((int)w.DayOfWeek + 6) % 7).ToList();
+    }
+
+    public async Task<IActionResult> OnPostSaveWorkingDaysAsync(
+        long companyId,
+        int year,
+        int month,
+        List<long> WorkingDayIds
+    )
+    {
+        var workingDays = await _context
+            .CompanyWorkingDays.Where(w => w.CompanyId == companyId)
+            .ToListAsync();
+
+        foreach (var workingDay in workingDays)
+        {
+            workingDay.IsWorkingDay = WorkingDayIds.Contains(workingDay.Id);
+
+            var hoursKey = $"WorkingHours_{workingDay.Id}";
+
+            if (Request.Form.TryGetValue(hoursKey, out var hoursValue))
+            {
+                if (decimal.TryParse(hoursValue, out var hours))
+                {
+                    if (hours < 0)
+                    {
+                        hours = 0;
+                    }
+
+                    if (hours > 24)
+                    {
+                        hours = 24;
+                    }
+
+                    workingDay.WorkingHours = hours;
+                }
+            }
+
+            // Non-working days should normally have 0 hours
+            if (!workingDay.IsWorkingDay)
+            {
+                workingDay.WorkingHours = 0m;
+            }
+        }
+
+        await _context.SaveChangesAsync();
+
+        StatusMessage = "Company working days updated successfully.";
+
+        IsSuccess = true;
+
+        return RedirectToPage(
+            new
+            {
+                companyId,
+                year,
+                month,
+            }
+        );
     }
 }
