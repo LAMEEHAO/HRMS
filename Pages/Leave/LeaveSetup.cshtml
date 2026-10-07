@@ -80,8 +80,13 @@
                         }
                     </td>
                     <td class="text-end">
-                        <button type="button" class="approval-btn btn-edit"
-                                onclick="openPopup(@leave.LeaveTypeID, '@leave.Name', '@leave.Description', @leave.DefaultDays, @(leave.IsPaid.ToString().ToLower()), @(leave.CarryForwardAllowed.ToString().ToLower()), @leave.MaxCarryForwardDays, @(leave.IsActive.ToString().ToLower()))">
+                        <button type="button" class="approval-btn btn-edit edit-leave-btn" data-id="@leave.LeaveTypeID"
+                                data-name="@leave.Name" data-description="@leave.Description" data-days="@leave.DefaultDays"
+                                data-is-paid="@leave.IsPaid.ToString().ToLower()"
+                                data-carry-forward="@leave.CarryForwardAllowed.ToString().ToLower()"
+                                data-max-carry-forward="@leave.MaxCarryForwardDays"
+                                data-is-active="@leave.IsActive.ToString().ToLower()"
+                                data-is-standard="@leave.IsStandardLeave.ToString().ToLower()" data-color="@leave.ColorCode">
                             Edit
                         </button>
                         <form method="post" asp-page-handler="Delete" class="d-inline"
@@ -139,9 +144,44 @@
                            required />
                 </div>
 
+                #set as paid leave toggle
                 <div class="form-check form-switch mb-3">
                     <input asp-for="Input.IsPaid" class="form-check-input" type="checkbox" id="Input_IsPaid" checked>
                     <label class="form-check-label" for="Input_IsPaid">Paid Leave</label>
+                </div>
+
+                #set as standard leave toggle
+                <div class="form-check form-switch mb-3">
+                    <input asp-for="Input.IsStandardLeave" class="form-check-input" type="checkbox"
+                           id="Input_IsStandardLeave" onchange="toggleStandardLeave()">
+
+                    <label class="form-check-label" for="Input_IsStandardLeave">
+                        Standard Leave
+                    </label>
+
+                    <div class="form-text">
+                        Standard leaves are displayed as individual leave balance cards.
+                        Non-standard paid leaves are grouped under Other Leaves.
+                    </div>
+                </div>
+
+                #color selector for standard leaves
+                <div class="form-group mb-3" id="standardLeaveColorDiv" style="display:none;">
+
+                    <label asp-for="Input.ColorCode" class="form-label">
+                        Leave Color
+                    </label>
+
+                    <div class="d-flex align-items-center gap-2">
+                        <input asp-for="Input.ColorCode" id="Input_ColorCode" type="color"
+                               class="form-control form-control-color" value="#7C3AED" title="Choose leave color" />
+
+                        <span id="colorCodeText">#7C3AED</span>
+                    </div>
+
+                    <div class="form-text">
+                        This color will be used for the leave balance card.
+                    </div>
                 </div>
 
                 <div class="form-check form-switch mb-3">
@@ -176,39 +216,117 @@
     <partial name="_ValidationScriptsPartial" />
 
     <script>
-        function openPopup(id = 0, name = '', desc = '', days = 14, isPaid = true, isCarryForward = false, maxCf = 0, isActive = true) {
-            
-            // Set Titles
-            document.getElementById('popupTitle').innerText = id === 0 ? "Add Leave Type" : "Edit Leave Type";
-            document.getElementById('saveButton').innerText = id === 0 ? "Add Leave Type" : "Update Leave Type";
+        function openPopup(
+            id = 0,
+            name = '',
+            desc = '',
+            days = 14,
+            isPaid = true,
+            isCarryForward = false,
+            maxCf = 0,
+            isActive = true,
+            isStandardLeave = false,
+            colorCode = '#7C3AED'
+        ) {
+            document.getElementById('popupTitle').innerText =
+                id === 0 ? "Add Leave Type" : "Edit Leave Type";
 
-            // Populate Fields
+            document.getElementById('saveButton').innerText =
+                id === 0 ? "Add Leave Type" : "Update Leave Type";
+
             document.getElementById('Input_LeaveTypeID').value = id;
             document.getElementById('Input_Name').value = name;
             document.getElementById('Input_Description').value = desc;
             document.getElementById('Input_DefaultDays').value = days;
-            
+
             document.getElementById('Input_IsPaid').checked = isPaid;
             document.getElementById('Input_CarryForwardAllowed').checked = isCarryForward;
             document.getElementById('Input_MaxCarryForwardDays').value = maxCf;
             document.getElementById('Input_IsActive').checked = isActive;
 
-            // Trigger UI logic for carry forward
-            toggleCarryForward();
+            document.getElementById('Input_IsStandardLeave').checked = isStandardLeave;
 
-            // Show Popup
+            document.getElementById('Input_ColorCode').value =
+                colorCode || '#7C3AED';
+
+            document.getElementById('colorCodeText').innerText =
+                (colorCode || '#7C3AED').toUpperCase();
+
+            toggleCarryForward();
+            toggleStandardLeave();
+
             document.getElementById('leavePopup').style.display = 'flex';
         }
-
         function closePopup() {
             document.getElementById('leavePopup').style.display = 'none';
         }
+        function toggleStandardLeave() {
+            const isStandard =
+                document.getElementById('Input_IsStandardLeave').checked;
 
+            const colorDiv =
+                document.getElementById('standardLeaveColorDiv');
+
+            colorDiv.style.display = isStandard ? 'block' : 'none';
+
+            if (!isStandard) {
+                document.getElementById('Input_ColorCode').value = '';
+            }
+        }
         function toggleCarryForward() {
             var isChecked = document.getElementById('Input_CarryForwardAllowed').checked;
             document.getElementById('carryForwardDaysDiv').style.display = isChecked ? 'block' : 'none';
         }
 
+        document.querySelectorAll('.edit-leave-btn').forEach(function (button) {
+
+            button.addEventListener('click', function () {
+
+                const id = parseInt(this.dataset.id);
+
+                const name = this.dataset.name || '';
+                const description = this.dataset.description || '';
+
+                const days = parseInt(this.dataset.days) || 0;
+
+                const isPaid =
+                    this.dataset.isPaid === 'true';
+
+                const isCarryForward =
+                    this.dataset.carryForward === 'true';
+
+                const maxCarryForward =
+                    parseInt(this.dataset.maxCarryForward) || 0;
+
+                const isActive =
+                    this.dataset.isActive === 'true';
+
+                const isStandardLeave =
+                    this.dataset.isStandard === 'true';
+
+                const colorCode =
+                    this.dataset.color || '#7C3AED';
+
+                openPopup(
+                    id,
+                    name,
+                    description,
+                    days,
+                    isPaid,
+                    isCarryForward,
+                    maxCarryForward,
+                    isActive,
+                    isStandardLeave,
+                    colorCode
+                );
+            });
+        });
+
+        document.getElementById('Input_ColorCode')
+            .addEventListener('input', function () {
+                document.getElementById('colorCodeText').innerText =
+                    this.value.toUpperCase();
+            });
         // Close modal when clicking outside of it
         document.getElementById("leavePopup").addEventListener("click", function (event) {
             if (event.target === this) {

@@ -421,9 +421,9 @@ public class LeaveModel : PageModel
 
                     IsPaid = type.IsPaid,
 
-                    CssClass = GetLeaveCssClass(type.Name),
+                    IsStandardLeave = type.IsStandardLeave,
 
-                    ProgressCss = GetProgressCssClass(type.Name),
+                    ColorCode = type.ColorCode
                 };
             })
             .ToList();
@@ -438,19 +438,7 @@ public class LeaveModel : PageModel
         // 5. GROUP OTHER PAID LEAVE TYPES
         // =========================================================
 
-        OtherLeaveSummaries = LeaveSummaries
-            .Where(x => x.IsPaid && !IsStandardLeaveType(x.LeaveType))
-            .ToList();
-    }
-
-    private static bool IsStandardLeaveType(string leaveType)
-    {
-        return leaveType.Equals("Annual Leave", StringComparison.OrdinalIgnoreCase)
-            || leaveType.Equals("Medical Leave", StringComparison.OrdinalIgnoreCase)
-            || leaveType.Equals("Medical", StringComparison.OrdinalIgnoreCase)
-            || leaveType.Equals("Medical (MC)", StringComparison.OrdinalIgnoreCase)
-            || leaveType.Equals("Emergency Leave", StringComparison.OrdinalIgnoreCase)
-            || leaveType.Equals("Emergency", StringComparison.OrdinalIgnoreCase);
+        OtherLeaveSummaries = LeaveSummaries.Where(x => x.IsPaid && !x.IsStandardLeave).ToList();
     }
 
     // =====================================================
@@ -473,46 +461,6 @@ public class LeaveModel : PageModel
 
         return $"{parts[0][0]}{parts[^1][0]}".ToUpper();
     }
-
-    // =====================================================
-    // LEAVE CARD ICON CSS
-    // =====================================================
-
-    private string GetLeaveCssClass(string leaveType)
-    {
-        return leaveType.ToLower() switch
-        {
-            "annual leave" => "icon-purple",
-
-            "medical" or "medical leave" or "medical (mc)" => "icon-green",
-
-            "emergency" or "emergency leave" => "icon-orange",
-
-            "unpaid leave" => "icon-blue",
-
-            _ => "icon-blue",
-        };
-    }
-
-    // =====================================================
-    // LEAVE CARD PROGRESS CSS
-    // =====================================================
-
-    private string GetProgressCssClass(string leaveType)
-    {
-        return leaveType.ToLower() switch
-        {
-            "annual leave" => "progress-purple",
-
-            "medical" or "medical leave" or "medical (mc)" => "progress-green",
-
-            "emergency" or "emergency leave" => "progress-orange",
-
-            "unpaid leave" => "progress-blue",
-
-            _ => "progress-blue",
-        };
-    }
 }
 
 // =========================================================
@@ -528,6 +476,10 @@ public class LeaveSummary
     public string LeaveType { get; set; } = "";
 
     public bool IsPaid { get; set; }
+
+    public bool IsStandardLeave { get; set; }
+
+    public string? ColorCode { get; set; }
 
     public string CssClass { get; set; } = "";
 

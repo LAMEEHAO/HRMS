@@ -1,10 +1,10 @@
+using System.ComponentModel.DataAnnotations;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.TagHelpers;
 using Microsoft.EntityFrameworkCore;
-using HrmsLogin.Data;
-using HrmsLogin.Models;
-using System.ComponentModel.DataAnnotations;
 
 namespace HrmsLogin.Pages.Leave.LeaveSetup;
 
@@ -30,8 +30,8 @@ public class LeaveSetupModel : PageModel
 
     public async Task OnGetAsync()
     {
-        LeaveTypes = await _context.LeaveTypes
-            .OrderByDescending(x => x.IsActive)
+        LeaveTypes = await _context
+            .LeaveTypes.OrderByDescending(x => x.IsActive)
             .ThenBy(x => x.Name)
             .ToListAsync();
     }
@@ -41,13 +41,16 @@ public class LeaveSetupModel : PageModel
     {
         // 1. Check for duplicate name (case-insensitive)
         var trimmedName = Input.Name?.Trim() ?? string.Empty;
-        bool nameExists = await _context.LeaveTypes
-            .AnyAsync(x => x.LeaveTypeID != Input.LeaveTypeID && 
-                           x.Name.ToLower() == trimmedName.ToLower());
+        bool nameExists = await _context.LeaveTypes.AnyAsync(x =>
+            x.LeaveTypeID != Input.LeaveTypeID && x.Name.ToLower() == trimmedName.ToLower()
+        );
 
         if (nameExists)
         {
-            ModelState.AddModelError("Input.Name", $"A leave type named '{trimmedName}' already exists.");
+            ModelState.AddModelError(
+                "Input.Name",
+                $"A leave type named '{trimmedName}' already exists."
+            );
         }
 
         // 2. Validate ModelState
@@ -69,24 +72,37 @@ public class LeaveSetupModel : PageModel
                 IsPaid = Input.IsPaid,
                 CarryForwardAllowed = Input.CarryForwardAllowed,
                 MaxCarryForwardDays = Input.CarryForwardAllowed ? Input.MaxCarryForwardDays : 0,
-                IsActive = Input.IsActive
+                IsActive = Input.IsActive,
+
+                IsStandardLeave = Input.IsStandardLeave,
+                ColorCode = Input.IsStandardLeave ? Input.ColorCode : null,
             };
 
             _context.LeaveTypes.Add(newLeave);
+
             Message = "Leave type created successfully.";
         }
         else // UPDATE
         {
             var existing = await _context.LeaveTypes.FindAsync(Input.LeaveTypeID);
-            if (existing == null) return NotFound();
+
+            if (existing == null)
+                return NotFound();
 
             existing.Name = trimmedName;
             existing.Description = Input.Description;
             existing.DefaultDays = Input.DefaultDays;
             existing.IsPaid = Input.IsPaid;
             existing.CarryForwardAllowed = Input.CarryForwardAllowed;
-            existing.MaxCarryForwardDays = Input.CarryForwardAllowed ? Input.MaxCarryForwardDays : 0;
+
+            existing.MaxCarryForwardDays = Input.CarryForwardAllowed
+                ? Input.MaxCarryForwardDays
+                : 0;
+
             existing.IsActive = Input.IsActive;
+
+            existing.IsStandardLeave = Input.IsStandardLeave;
+            existing.ColorCode = Input.IsStandardLeave ? Input.ColorCode : null;
 
             Message = "Leave type updated successfully.";
         }
@@ -100,8 +116,7 @@ public class LeaveSetupModel : PageModel
     // HANDLES DELETE / DEACTIVATE
     public async Task<IActionResult> OnPostDeleteAsync(int id)
     {
-        var leaveType = await _context.LeaveTypes
-            .FirstOrDefaultAsync(x => x.LeaveTypeID == id);
+        var leaveType = await _context.LeaveTypes.FirstOrDefaultAsync(x => x.LeaveTypeID == id);
 
         if (leaveType == null)
         {
@@ -124,7 +139,7 @@ public class LeaveSetupModel : PageModel
 
     public class LeaveTypeInputModel
     {
-        public int LeaveTypeID { get; set; } // 0 means new
+        public int LeaveTypeID { get; set; }
 
         [Required(ErrorMessage = "Leave Name is required")]
         public string Name { get; set; } = string.Empty;
@@ -136,8 +151,16 @@ public class LeaveSetupModel : PageModel
         public int DefaultDays { get; set; }
 
         public bool IsPaid { get; set; } = true;
+
         public bool CarryForwardAllowed { get; set; }
+
         public int MaxCarryForwardDays { get; set; }
+
         public bool IsActive { get; set; } = true;
+
+        public bool IsStandardLeave { get; set; }
+
+        [MaxLength(7)]
+        public string? ColorCode { get; set; } = "#7C3AED";
     }
 }
