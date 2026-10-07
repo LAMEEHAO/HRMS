@@ -129,7 +129,11 @@
                             }
                             else
                             {
-                                @application.FromDate.ToString("dd MMM yyyy") <text>-</text> @application.ToDate.ToString("dd MMM yyyy")
+                                <span style="white-space: wrap">
+                                    @application.FromDate.ToString("dd MMM yyyy") 
+                                    -
+                                    @application.ToDate.ToString("dd MMM yyyy")
+                                </span>
                             }
                         </td>
 
@@ -209,12 +213,12 @@
                                         <!-- REJECT FORM -->
                                         <form method="post" asp-page-handler="Reject"
                                               class="d-inline-flex gap-1 align-items-center">
-                                            <input type="hidden" name="id" value="@application.Id" />
-                                            <input type="text" name="comment" placeholder="Reason"
-                                                   class="form-control form-control-sm" required />
                                             <button type="submit" class="approval-btn btn-reject">
                                                 <span>✕</span> Reject
                                             </button>
+                                            <input type="hidden" name="id" value="@application.Id" />
+                                            <input type="text" name="comment" placeholder="Reason"
+                                                   class="form-control form-control-sm" required />
                                         </form>
 
                                     </div>

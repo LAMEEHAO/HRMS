@@ -10468,7 +10468,7 @@ body.holiday-modal-open {
 .leave-popup {
   width: min(600px, calc(100vw - 2rem));
   max-height: calc(100vh - 2rem);
- height: 600px;
+  height: 600px;
   overflow-y: auto;
 
   background: #fff;
@@ -10743,25 +10743,8 @@ body.holiday-modal-open {
 
 .approval-table tr {
   display: table-row !important;
-}
-
-.approval-table th,
-.approval-table td {
-  padding: 16px 14px;
-  text-align: left;
-  vertical-align: middle;
-  display: table-cell !important;
-  box-sizing: border-box;
-  overflow-wrap: break-word;
-  word-break: break-word;
+  overflow: wrap;
   width: min-content;
-}
-
-.approval-staff-name,
-.approval-staff-role,
-.approval-reason {
-  white-space: normal !important;
-  overflow-wrap: break-word;
 }
 
 .approval-attachment {
@@ -10782,41 +10765,6 @@ body.holiday-modal-open {
 
 .attachment-link:hover {
   text-decoration: underline;
-}
-
-.approval-table th:nth-child(1),
-.approval-table td:nth-child(1) {
-  width: 19%;
-}
-
-.approval-table th:nth-child(2),
-.approval-table td:nth-child(2) {
-  width: 13%;
-}
-
-.approval-table th:nth-child(3),
-.approval-table td:nth-child(3) {
-  width: 18%;
-}
-
-.approval-table th:nth-child(4),
-.approval-table td:nth-child(4) {
-  width: 7%;
-}
-
-.approval-table th:nth-child(5),
-.approval-table td:nth-child(5) {
-  width: 12%;
-}
-
-.approval-table th:nth-child(6),
-.approval-table td:nth-child(6) {
-  width: 11%;
-}
-
-.approval-table th:nth-child(7),
-.approval-table td:nth-child(7) {
-  width: 20%;
 }
 
 .approval-staff-name,
@@ -11272,12 +11220,14 @@ body.holiday-modal-open {
 .approval-panel {
   display: block !important;
   width: 100%;
+  max-width: 100%;
   margin-bottom: 16px;
   background: white;
   border: 1px solid #e1e7f0;
   border-radius: 17px;
   box-shadow: 0 2px 4px rgba(20, 40, 70, 0.08);
   overflow: hidden;
+  box-sizing: border-box;
 }
 
 .approval-panel-header {
@@ -11304,20 +11254,34 @@ body.holiday-modal-open {
   font-size: 14px;
 }
 
+/* =========================================================
+   TABLE WRAPPER
+   ========================================================= */
+
 .approval-table-wrapper {
   display: block !important;
-  width: min-content;
-  overflow-x: wrap;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
   box-sizing: border-box;
 }
 
+/* =========================================================
+   TABLE
+   ========================================================= */
+
 .approval-table {
-  width: min-content;
+  width: 100%;
+  max-width: 100%;
   border-collapse: collapse;
   table-layout: auto;
   display: table !important;
-  min-width: 1100px;
+  box-sizing: border-box;
 }
+
+/* =========================================================
+   TABLE HEADER
+   ========================================================= */
 
 .approval-table thead {
   display: table-header-group !important;
@@ -11326,33 +11290,52 @@ body.holiday-modal-open {
 
 .approval-table th {
   font-weight: 700;
-  white-space: nowrap;
   height: 49px;
-  padding: 0 18px;
+  padding: 10px 12px;
   text-align: left;
   color: #8394ae;
   font-size: 13px;
   text-transform: uppercase;
+
+  /* Allow header text to wrap */
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
+
+/* =========================================================
+   TABLE CELLS
+   ========================================================= */
 
 .approval-table td {
   border-top: 1px solid #e5e7eb;
-  min-height: 76px;
-  padding: 14px 18px;
+  padding: 14px 12px;
   border-bottom: 1px solid #e3e8ef;
   color: #071936;
   font-size: 14px;
+  text-align: left;
+
+  /* Allow content to wrap */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+
+  vertical-align: middle;
 }
 
 .approval-table tbody tr:last-child td {
   border-bottom: none;
 }
 
+/* =========================================================
+   STAFF
+   ========================================================= */
+
 .approval-staff {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-width: 180px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .approval-avatar {
@@ -11370,33 +11353,44 @@ body.holiday-modal-open {
 }
 
 .approval-staff-name {
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-size: 15px;
   font-weight: 750;
   color: #071936;
 }
 
 .approval-staff-role {
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   margin-top: 4px;
   font-size: 13px;
   color: #8192ad;
 }
 
+/* =========================================================
+   LEAVE TYPE
+   ========================================================= */
+
 .approval-leave-type {
-  white-space: nowrap;
   display: inline-flex;
-  align-items: left;
+  align-items: center;
   gap: 7px;
-  padding: 7px 13px;
+  padding: 7px 10px;
   border-radius: 20px;
   font-size: 13px;
   font-weight: 700;
+
+  /* Allow the badge itself to shrink/wrap */
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .approval-type-dot {
   width: 7px;
   height: 7px;
+  flex-shrink: 0;
   border-radius: 50%;
 }
 
@@ -11427,26 +11421,46 @@ body.holiday-modal-open {
   background: #c56d00;
 }
 
+/* =========================================================
+   DATES / DAYS
+   ========================================================= */
+
 .approval-dates {
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .approval-days {
-  white-space: nowrap;
+  white-space: normal;
   text-align: center;
 }
 
+/* =========================================================
+   REASON
+   ========================================================= */
+
 .approval-reason {
-  overflow: wrap;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  text-overflow: unset;
+  overflow: visible;
   color: #607493 !important;
   width: min-content;
 }
 
+/* =========================================================
+   BALANCE
+   ========================================================= */
+
 .approval-balance {
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
+
+/* =========================================================
+   ACTION BUTTONS
+   ========================================================= */
 
 .approval-actions {
   display: flex;
@@ -11454,11 +11468,9 @@ body.holiday-modal-open {
   gap: 8px;
   align-items: center;
   justify-content: flex-start;
-  grid-template-columns: 1fr 1fr;
-  min-width: 220px;
-  white-space: nowrap;
+  min-width: 0;
+  box-sizing: border-box;
 }
-
 .approval-btn {
   display: inline-flex;
   align-items: center;
@@ -11471,7 +11483,7 @@ body.holiday-modal-open {
   border: 1px solid transparent;
   cursor: pointer;
   transition: all 0.2s ease;
-  width: 100%;
+  width: 80px;
   white-space: nowrap;
 }
 
