@@ -10005,6 +10005,9 @@ body.holiday-modal-open {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  color: white;
+  -webkit-text-stroke: 0.5px lightgrey;
+
 }
 
 .leaveClass {

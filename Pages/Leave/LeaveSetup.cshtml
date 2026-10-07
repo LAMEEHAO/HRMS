@@ -118,8 +118,7 @@
             <button type="button" class="btn close-btn" onclick="closePopup()"> x </button>
         </div>
 
-        <form method="post" asp-page-handler="Save">
-            
+        <form method="post" asp-page-handler="Save" id="leaveTypeForm">
             <!-- Hidden ID field. 0 = Create, >0 = Update -->
             <input type="hidden" asp-for="Input.LeaveTypeID" id="Input_LeaveTypeID" value="0" />
 
@@ -277,6 +276,64 @@
             var isChecked = document.getElementById('Input_CarryForwardAllowed').checked;
             document.getElementById('carryForwardDaysDiv').style.display = isChecked ? 'block' : 'none';
         }
+        function isColorUnavailable(color, currentLeaveId = 0) {
+            if (!color) {
+                return false;
+            }
+
+            const normalizedColor = color.toUpperCase();
+
+            // Reserved for grouped leave cards
+            const reservedColors = [
+                "#DC2626", // Unpaid Leave
+                "#2563EB"  // Other Leaves
+            ];
+
+            if (reservedColors.includes(normalizedColor)) {
+                return true;
+            }
+
+            // Check colors used by other standard leave types
+            const usedColors = [
+                                @foreach (var leave in Model.LeaveTypes.Where(x => x.IsStandardLeave && !string.IsNullOrWhiteSpace(x.ColorCode)))
+                {
+                    <text>
+                            {
+                                id: @leave.LeaveTypeID,
+                            color: "@leave.ColorCode.ToUpperInvariant()"
+                                                                                    },
+                    </text>
+                                }
+                            ];
+
+            return usedColors.some(x =>
+                x.id !== currentLeaveId &&
+                x.color === normalizedColor
+            );
+        }
+        function validateLeaveColor(currentLeaveId = 0) {
+
+            const colorInput = document.getElementById("Input_ColorCode");
+
+            if (!colorInput) {
+                return true;
+            }
+
+            const color = colorInput.value.toUpperCase();
+
+            if (isColorUnavailable(color, currentLeaveId)) {
+
+                alert(
+                    "This color cannot be used.\n\n" +
+                    "Please choose a different color. " +
+                    "The selected color is reserved or already being used by another leave type."
+                );
+
+                return false;
+            }
+
+            return true;
+        }
 
         document.querySelectorAll('.edit-leave-btn').forEach(function (button) {
 
@@ -333,5 +390,47 @@
                 closePopup();
             }
         });
+
+        document.addEventListener("DOMContentLoaded", function () {
+
+            const form = document.getElementById("leaveTypeForm");
+
+            if (!form) {
+                return;
+            }
+
+            form.addEventListener("submit", function (event) {
+
+                const leaveId =
+                    parseInt(
+                        document.getElementById("Input_LeaveTypeID")?.value || "0"
+                    );
+
+                const isStandard =
+                    document.getElementById("Input_IsStandardLeave")?.checked;
+
+                // Color restriction only applies to standard leaves
+                if (isStandard && !validateLeaveColor(leaveId)) {
+                    event.preventDefault();
+                    return;
+                }
+
+            });
+
+        });
+
+        const reservedLeaveColors = [
+            "#DC2626",
+            "#2563EB"
+        ];
+
+        const usedLeaveColors = [@foreach (var leave in Model.LeaveTypes.Where(x => x.IsStandardLeave && !string.IsNullOrWhiteSpace(x.ColorCode)))
+            {
+                <text>
+                        "@leave.ColorCode.ToUpperInvariant()",
+                </text>
+                                    }
+                                ];
+
     </script>
 }

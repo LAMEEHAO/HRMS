@@ -11,8 +11,10 @@ public class LeaveType
     [MaxLength(100)]
     public string Name { get; set; } = string.Empty;
 
+    [MaxLength(500)]
     public string? Description { get; set; }
 
+    [Required]
     public int DefaultDays { get; set; }
 
     public bool IsPaid { get; set; } = true;
@@ -23,10 +25,8 @@ public class LeaveType
 
     public bool IsActive { get; set; } = true;
 
-    // NEW
     public bool IsStandardLeave { get; set; } = false;
 
-    // NEW
     [MaxLength(7)]
     public string? ColorCode { get; set; }
 }

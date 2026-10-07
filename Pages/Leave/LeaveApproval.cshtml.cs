@@ -63,7 +63,10 @@ public class LeaveApprovalsModel : PageModel
             .LeaveApplications.Where(x => x.Status == "Pending")
             .OrderByDescending(x => x.SubmittedAt)
             .ToListAsync();
-        LeaveTypes = await _context.LeaveTypes.Where(x => x.IsActive).ToListAsync();
+        LeaveTypes = await _context
+            .LeaveTypes.Where(x => x.IsActive)
+            .OrderBy(x => x.Name)
+            .ToListAsync();
         // -----------------------------------------------------
         // CALCULATE BALANCE AFTER FOR EACH APPLICATION
         // -----------------------------------------------------

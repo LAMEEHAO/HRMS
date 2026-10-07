@@ -320,15 +320,44 @@
                                         leave.LeaveType?.Trim(),
                                         StringComparison.OrdinalIgnoreCase));
 
-                            var leaveColor = leaveTypeConfig?.ColorCode;
+                            string leaveColor;
 
-                            if (string.IsNullOrWhiteSpace(leaveColor))
+                            // -------------------------------------------------
+                            // STANDARD LEAVE
+                            // Use the color configured in Leave Setup.
+                            // -------------------------------------------------
+                            if (leaveTypeConfig?.IsStandardLeave == true)
                             {
-                                leaveColor = "#64748B";
+                                leaveColor = leaveTypeConfig.ColorCode;
+
+                                if (string.IsNullOrWhiteSpace(leaveColor))
+                                {
+                                    leaveColor = "#64748B";
+                                }
                             }
 
-                            <div class="leave-entry" style="background-color: @leaveColor;
-                                border-left-color: @leaveColor;">
+                            // -------------------------------------------------
+                            // UNPAID LEAVE
+                            // Hard-coded color.
+                            // -------------------------------------------------
+                            else if (leaveTypeConfig?.IsPaid == false)
+                            {
+                                leaveColor = "#DC2626";
+                            }
+
+                            // -------------------------------------------------
+                            // OTHER PAID LEAVE
+                            // Hard-coded color.
+                            // -------------------------------------------------
+                            else
+                            {
+                                leaveColor = "#2563EB";
+                            }
+
+                            <div class="leave-entry" style="
+                                background-color: @leaveColor;
+                                border-left-color: @leaveColor;
+                                ">
 
                                 @leave.EmployeeName · @leave.ShortCode
 
@@ -358,7 +387,7 @@
         <div class="calendar-legend">
 
             @foreach (var leaveType in Model.LeaveTypes
-                .Where(x => x.IsStandardLeave)
+                .Where(x => x.IsStandardLeave && x.IsActive)
                 .OrderBy(x => x.Name))
             {
                 var color = string.IsNullOrWhiteSpace(leaveType.ColorCode)
@@ -366,23 +395,35 @@
                     : leaveType.ColorCode;
 
                 <div class="legend-item">
+
                     <span class="legend-box" style="background-color: @color;">
                     </span>
 
                     @leaveType.Name
+
                 </div>
             }
 
-            <div class="legend-item">
-                <span class="legend-box" style="background-color: #64748B;">
-                </span>
-                Other Leaves
-            </div>
+            <!-- OTHER PAID LEAVES -->
 
             <div class="legend-item">
-                <span class="legend-box" style="background-color: #64748B;">
+
+                <span class="legend-box" style="background-color: #2563EB;">
                 </span>
+
+                Other Leaves
+
+            </div>
+
+            <!-- UNPAID LEAVES -->
+
+            <div class="legend-item">
+
+                <span class="legend-box" style="background-color: #DC2626;">
+                </span>
+
                 Unpaid Leaves
+
             </div>
 
         </div>

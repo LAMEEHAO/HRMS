@@ -11,6 +11,8 @@ namespace HrmsLogin.Pages.Leave.LeaveSetup;
 public class LeaveSetupModel : PageModel
 {
     private readonly HrmsDbContext _context;
+    private const string UnpaidLeaveColor = "#DC2626";
+    private const string OtherLeaveColor = "#2563EB";
 
     public LeaveSetupModel(HrmsDbContext context)
     {
@@ -53,12 +55,51 @@ public class LeaveSetupModel : PageModel
             );
         }
 
-        // 2. Validate ModelState
+        // COLOR VALIDATION
+        if (Input.IsStandardLeave)
+        {
+            var color = Input.ColorCode?.Trim().ToUpperInvariant();
+
+            if (string.IsNullOrWhiteSpace(color))
+            {
+                ModelState.AddModelError(
+                    "Input.ColorCode",
+                    "A color must be selected for a standard leave."
+                );
+            }
+            else if (color == "#DC2626" || color == "#2563EB")
+            {
+                ModelState.AddModelError(
+                    "Input.ColorCode",
+                    "This color is reserved for Unpaid Leave or Other Leaves."
+                );
+            }
+            else
+            {
+                var colorExists = await _context.LeaveTypes.AnyAsync(x =>
+                    x.LeaveTypeID != Input.LeaveTypeID
+                    && x.IsStandardLeave
+                    && x.ColorCode != null
+                    && x.ColorCode.ToUpper() == color
+                );
+
+                if (colorExists)
+                {
+                    ModelState.AddModelError(
+                        "Input.ColorCode",
+                        "This color is already being used by another standard leave type."
+                    );
+                }
+            }
+        }
+
         if (!ModelState.IsValid)
         {
             IsSuccess = false;
             Message = "Please check your inputs and try again.";
-            await OnGetAsync(); // Reload table data for the view
+
+            await OnGetAsync();
+
             return Page();
         }
 
