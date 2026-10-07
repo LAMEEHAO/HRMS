@@ -66,7 +66,7 @@ var navigation=new NavigationPermissionService(db,new RoleDashboardCatalog(),new
 var security=new RecruitmentSecurity(db,navigation,http,company,new CompanyContextService(db));
 var hash=new PasswordHasher<UserAccount>();
 var onboarding=new OnboardingPasswordProvider(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{[OnboardingPasswordProvider.ConfigurationKey]="Test-"+Guid.NewGuid()+"aA1!"}).Build());
-var creation=new EmployeeCreationService(db,lifecycle,audit,protection,parameters,hash,onboarding,new UserGroupGrantService(db,navigation,http));
+var creation=new EmployeeCreationService(db,lifecycle,audit,protection,parameters,hash,new UserGroupGrantService(db,navigation,http));
 var settings=new RecruitmentSettings(db,new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{["Recruitment:PublicBaseUrl"]="http://localhost:7248"}).Build());
 var messaging=new RecruitmentMessaging(db,dp,settings);
 var service=new RecruitmentService(db,lifecycle,audit,protection,creation,security,messaging,settings,clock);

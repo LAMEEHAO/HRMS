@@ -36,7 +36,7 @@ var onboarding=new OnboardingPasswordProvider(new ConfigurationBuilder().AddInMe
 var hasher=new Microsoft.AspNetCore.Identity.PasswordHasher<UserAccount>();
 var topNavigation=new NavigationPermissionService(db,new RoleDashboardCatalog(),new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()),new NavigationCacheSignal(),
     Microsoft.Extensions.Options.Options.Create(new HrmsLogin.Options.NavigationOptions{DatabaseDriven=true,CacheSeconds=0}),Microsoft.Extensions.Logging.Abstractions.NullLogger<NavigationPermissionService>.Instance);
-var creation=new EmployeeCreationService(db,lifecycle,new HrmsAuditWriter(db,http),protection,parameters,hasher,onboarding,new UserGroupGrantService(db,topNavigation,http));
+var creation=new EmployeeCreationService(db,lifecycle,new HrmsAuditWriter(db,http),protection,parameters,hasher,new UserGroupGrantService(db,topNavigation,http));
 var recruitment=new RecruitmentService(db,lifecycle,new HrmsAuditWriter(db,http),protection,creation);
 var ct=CancellationToken.None;
 void Assert(bool ok,string message){if(!ok)throw new Exception(message);Console.WriteLine("PASS "+message);}

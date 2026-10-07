@@ -75,10 +75,12 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
     public async Task WelcomeAsync(long company, long application, long? userId, string? delivery, CancellationToken ct)
     {
         var user = await db.Users.SingleOrDefaultAsync(x => x.Id == userId && x.IsActive && x.DeletedAt == null, ct);
-        if (user == null || string.IsNullOrWhiteSpace(delivery)) throw new EmployeeRuleException("A login and personal delivery email are required for onboarding.");
-        // Issue the short-lived password token at delivery, not while mail may be queued for days.
+        if (user == null) throw new EmployeeRuleException("A login account is required for onboarding.");
+        // Password links go only to the account's own login email, read from the user record.
+        // The applicant's personal email (the delivery argument) is deliberately not used.
+        // Issue the password token at delivery, not while mail may be queued for days.
         var url = "{{RECRUITMENT_PUBLIC_URL}}/ResetPassword?email=" + Uri.EscapeDataString(user.Email) + "&token={{PASSWORD_SETUP_TOKEN}}";
-        await QueueAsync(company, application, "WELCOME", "welcome:" + application, new(delivery, "Welcome — set up your HRMS login",
+        await QueueAsync(company, application, "WELCOME", "welcome:" + application, new(user.Email, "Welcome — set up your HRMS login",
             $"Your HRMS login is {user.Email}. Set your password using this private link:\n{url}\n\nIf the link expires, use Forgot password on the sign-in page or contact HR.", PasswordSetupEmail:user.Email), ct);
     }
     public async Task InterviewAsync(long company, JobApplication a, ApplicationInterview interview, IReadOnlyCollection<long> employees, CancellationToken ct)
@@ -150,7 +152,7 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
                     mail=mail with {Body=mail.Body.Replace("{{RECRUITMENT_PUBLIC_URL}}",scope.ServiceProvider.GetRequiredService<RecruitmentSettings>().PublicUrl("").TrimEnd('/'))};
                 if(mail.PasswordSetupEmail is {} login)
                 {
-                    var token=await scope.ServiceProvider.GetRequiredService<IPasswordResetService>().CreateTokenAsync(login,null,ct);
+                    var token=await scope.ServiceProvider.GetRequiredService<IPasswordResetService>().CreateTokenAsync(login,null,ct,PasswordResetService.SetupLifetime);
                     if(token==null){row.Status="CANCELLED";row.UpdatedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync(ct);continue;}
                     mail=mail with {Body=mail.Body.Replace("{{PASSWORD_SETUP_TOKEN}}",Uri.EscapeDataString(token))};
                 }

@@ -82,7 +82,22 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = true;
+        // A password reset or change ends the account's other sessions (see SessionStamp).
+        options.Events.OnValidatePrincipal = SessionStamp.ValidateAsync;
     });
+
+// Behind a reverse proxy the client IP comes from X-Forwarded-For. Only proxies listed in
+// ForwardedHeaders:KnownProxies (array of IP addresses) are trusted; with none configured
+// only a loopback proxy is, so a client can never pick its own IP (and dodge the per-IP
+// password-reset limit) by sending the header itself.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    foreach (var proxy in builder.Configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
+    {
+        if (System.Net.IPAddress.TryParse(proxy, out var address)) options.KnownProxies.Add(address);
+    }
+});
 
 builder.Services.AddAuthorization();
 builder.Services.AddRateLimiter(options =>
@@ -97,6 +112,13 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("recruitment-public", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
         { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // Forgot Password / Reset Password: submissions per client IP and page. Page views are not
+    // limited. The per-email limit lives in PasswordResetThrottle.
+    options.AddPolicy("password-reset", context => HttpMethods.IsPost(context.Request.Method)
+        ? RateLimitPartition.GetFixedWindowLimiter(
+            "password-reset:" + context.Request.Path.Value?.ToLowerInvariant() + ":" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(15), QueueLimit = 0 })
+        : RateLimitPartition.GetNoLimiter("password-reset-read"));
 });
 builder.Services.AddRazorPages(options =>
 {
@@ -118,6 +140,8 @@ builder.Services.AddScoped<ICompanyTimeService, CompanyTimeService>();
 builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 if (string.IsNullOrWhiteSpace(builder.Configuration["Recruitment:Smtp:Host"])) builder.Services.AddScoped<IHrmsEmailSender, NotConfiguredEmailSender>();
 else builder.Services.AddScoped<IHrmsEmailSender, SmtpHrmsEmailSender>();
+builder.Services.AddScoped<PasswordLinkService>();
+builder.Services.AddSingleton<PasswordResetThrottle>();
 builder.Services.AddScoped<ISystemThemeService, SystemThemeService>();
 builder.Services.AddScoped<ICompanySchemaService, CompanySchemaService>();
 builder.Services.AddScoped<IBranchSiteSchemaService, BranchSiteSchemaService>();
@@ -173,6 +197,10 @@ builder.Services.AddScoped<WorkingCalendarService>();
 
 var app = builder.Build();
 
+// First in the pipeline, so HTTPS redirection, rate limiting and logging all see the real
+// client IP and scheme instead of the reverse proxy's.
+app.UseForwardedHeaders();
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error");
@@ -180,9 +208,16 @@ if (!app.Environment.IsDevelopment())
     app.UseHttpsRedirection();
 }
 
-app.UseForwardedHeaders(new ForwardedHeadersOptions
+// The password links carry a secret token in the URL: never leak it to another site
+// through the Referer header.
+app.Use(async (context, next) =>
 {
-    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+    if (context.Request.Path.StartsWithSegments("/ForgotPassword", StringComparison.OrdinalIgnoreCase)
+        || context.Request.Path.StartsWithSegments("/ResetPassword", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    }
+    await next();
 });
 app.UseStaticFiles();
 app.UseRouting();
