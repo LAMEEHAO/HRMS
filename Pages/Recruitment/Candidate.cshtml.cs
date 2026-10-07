@@ -47,7 +47,6 @@ public sealed class CandidateModel(RecruitmentService service, IDataProtectionPr
             if (operation == "upload")
             {
                 if (Cv == null) throw new EmployeeRuleException("Choose your CV file first.");
-                var file = await storage.StoreAsync(Cv, ct);  if (Cv == null) throw new EmployeeRuleException("Choose your CV file first.");
                 var file = await storage.StoreAsync(Cv, ct);
                 try { await service.AddCandidateDocumentAsync(Token, file, ct); }
                 catch { storage.RemoveUncommitted(file.Key); throw; }
