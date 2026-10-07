@@ -78,6 +78,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         MapLifecycleEntity<OnboardingTask>(builder, "onboarding_tasks");
         MapLifecycleEntity<JobVacancy>(builder, "job_vacancies");
         MapLifecycleEntity<JobApplication>(builder, "job_applications");
+        MapLifecycleEntity<ApplicationScreeningAssessment>(builder, "application_screening_assessments");
         MapLifecycleEntity<JobOffer>(builder, "job_offers");
         MapLifecycleEntity<OnboardingCase>(builder, "onboarding_cases");
         MapLifecycleEntity<ApplicantPersonalDetail>(builder, "applicant_personal_details");

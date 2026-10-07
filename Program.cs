@@ -89,7 +89,7 @@ builder.Services.AddRateLimiter(options =>
 {
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
     {
-        if(!context.Request.Path.Equals("/Recruitment/Candidate",StringComparison.OrdinalIgnoreCase))return RateLimitPartition.GetNoLimiter("other");
+        if(!context.Request.Path.StartsWithSegments("/Recruitment",StringComparison.OrdinalIgnoreCase))return RateLimitPartition.GetNoLimiter("other");
         var token=context.Request.Query["token"].ToString();
         return RateLimitPartition.GetFixedWindowLimiter(Convert.ToHexString(RecruitmentMessaging.Hash(token)),_=>new FixedWindowRateLimiterOptions{PermitLimit=60,Window=TimeSpan.FromMinutes(1),QueueLimit=0});
     });
@@ -103,6 +103,8 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AllowAnonymousToPage("/Login");
     options.Conventions.AllowAnonymousToPage("/ForgotPassword");
     options.Conventions.AllowAnonymousToPage("/ResetPassword");
+    options.Conventions.AllowAnonymousToPage("/Recruitment/Apply");
+    options.Conventions.AllowAnonymousToPage("/Recruitment/Candidate");
     options.Conventions.AuthorizeFolder("/Dashboard");
 });
 

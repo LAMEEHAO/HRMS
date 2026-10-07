@@ -118,6 +118,7 @@ The database sources are:
 - `Database/047_SharedDataProtectionKeys.sql` / `048_VerifySharedDataProtectionKeys.sql` — stores the application key ring in HRMS so encrypted global settings work on every app instance.
 - `Database/049_SharedFormSubmissionTokens.sql` / `050_VerifySharedFormSubmissionTokens.sql` — provides atomic, cross-instance one-time Add Employee submission protection.
 - `Database/053_ConsolidateRecruitmentMenu.sql` / `054_VerifyConsolidateRecruitmentMenu.sql` — merges the five recruitment links and permissions into one Recruitment Management page while retaining the workflow tabs.
+- `Database/079_RecruitmentApplicationScreening.sql` / `080_VerifyRecruitmentApplicationScreening.sql` — adds the protected public application and structured screening lifecycle, including Shortlisted and On Hold stages.
 
 ## System Administration and company context
 

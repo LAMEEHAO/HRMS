@@ -150,9 +150,9 @@ public sealed partial class RecruitmentService
         else
         {
             if (string.IsNullOrWhiteSpace(i.Name) || !new EmailAddressAttribute().IsValid(i.Email)) throw new EmployeeRuleException("Enter the candidate's name and email.");
-            var vacancy = await db.Set<JobVacancy>().SingleOrDefaultAsync(x => x.Id == i.VacancyId && x.CompanyId == Company && x.DeletedAt == null && x.IsActive, ct)
+            var vacancy = await db.Set<JobVacancy>().SingleOrDefaultAsync(x => x.Id == i.VacancyId && x.CompanyId == Company && x.DeletedAt == null, ct)
                 ?? throw new EmployeeRuleException("Select an open vacancy.");
-            if (vacancy.ClosingDate < await TodayAsync(ct)) throw new EmployeeRuleException("This vacancy has closed.");
+            await EnsureVacancyAcceptingAsync(vacancy,ct);
             await OptionalReference(i.SourceId,"APPLICATION_SOURCE",ct);
             await ValidateDuplicatesAsync(new RecruitmentInput { VacancyId = vacancy.Id, PersonalEmail = i.Email, MobileNo=i.MobileNo }, ct);
             a = new JobApplication { AppliedCompanyId = Company, AppliedPositionId = vacancy.PositionId, VacancyId = vacancy.Id,

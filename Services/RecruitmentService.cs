@@ -154,7 +154,7 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
             throw new EmployeeRuleException("Review date of birth, salary and notice period.");
         if (string.Join(", ", new[]{i.Address,i.AddressCity,i.AddressPostcode,i.AddressState,i.AddressCountry}.Where(x=>!string.IsNullOrWhiteSpace(x))).Length > 500)
             throw new EmployeeRuleException("The complete address must be 500 characters or fewer.");
-        if (i.Status is not ("INVITED" or "NEW" or "SCREENING" or "INTERVIEW" or "OFFER" or "REJECTED" or "WITHDRAWN")) throw new EmployeeRuleException("Select a valid application status.");
+        if (i.Status is not ("INVITED" or "NEW" or "SCREENING" or "SHORTLISTED" or "ON_HOLD" or "INTERVIEW" or "OFFER" or "REJECTED" or "WITHDRAWN")) throw new EmployeeRuleException("Select a valid application status.");
         var vacancy = await db.Set<JobVacancy>().SingleOrDefaultAsync(v => v.Id == i.VacancyId && v.CompanyId == Company && v.DeletedAt == null,ct)
             ?? throw new EmployeeRuleException("Select a vacancy in this company.");
         if (!i.Id.HasValue && (!vacancy.IsActive || vacancy.ClosingDate < today)) throw new EmployeeRuleException("This vacancy is closed.");
@@ -174,7 +174,7 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
             await MoveApplicationAsync(a, i.Status, i.Reason, ct, i.Reopen);
         }
         if(!publicCompany.HasValue)a.SourceId=i.SourceId;
-        a.ExpectedSalary=i.ExpectedSalary;a.NoticePeriodDays=i.NoticePeriodDays;Stamp(a,!i.Id.HasValue);await db.SaveChangesAsync(ct);
+        a.ExpectedSalary=i.ExpectedSalary;a.NoticePeriodDays=i.NoticePeriodDays;a.CoverNote=i.CoverNote;Stamp(a,!i.Id.HasValue);await db.SaveChangesAsync(ct);
         if (!i.Id.HasValue) AddHistory(a.Id, null, "", "NEW", null);
         var p=await db.Set<ApplicantPersonalDetail>().SingleOrDefaultAsync(p=>p.ApplicationId==a.Id,ct);
         if(p==null){p=new(){ApplicationId=a.Id};db.Add(p);Stamp(p,true);} else Stamp(p,false);

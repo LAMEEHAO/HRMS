@@ -23,7 +23,7 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
             DeduplicationKey = key, Payload = protection.CreateProtector("Recruitment.Email.v1").Protect(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(mail))),
             NextAttemptAt = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow });
     }
-    public async Task InviteAsync(long company, JobApplication app, string purpose, JobOffer? offer, CancellationToken ct)
+    public async Task<string> InviteAsync(long company, JobApplication app, string purpose, JobOffer? offer, CancellationToken ct)
     {
         var person = await db.Set<ApplicantPersonalDetail>().SingleAsync(x => x.ApplicationId == app.Id && x.DeletedAt == null, ct);
         if (string.IsNullOrWhiteSpace(person.PersonalEmail)) throw new EmployeeRuleException("Record the candidate's personal email first.");
@@ -48,9 +48,10 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         await QueueAsync(company, app.Id, purpose, "invite:" + Convert.ToHexString(invitation.TokenHash), new(person.PersonalEmail,
             purpose == "OFFER" ? "Your employment offer" : purpose == "PREHIRE" ? "Complete your pre-employment details" : "Complete your job application",
             $"Hello {person.FullName},\n\nPlease use your private link to {(purpose == "OFFER" ? "review and respond to your offer" : "complete your details")}:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message."), ct);
+        return token;
     }
-    public Task OfferAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => InviteAsync(company, a, "OFFER", o, ct);
-    public Task PreHireAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => InviteAsync(company, a, "PREHIRE", o, ct);
+    public async Task OfferAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => _ = await InviteAsync(company, a, "OFFER", o, ct);
+    public async Task PreHireAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => _ = await InviteAsync(company, a, "PREHIRE", o, ct);
     public async Task ApplicationReceivedAsync(long company,JobApplication app,CancellationToken ct)
     {
         var p=await db.Set<ApplicantPersonalDetail>().SingleAsync(p=>p.ApplicationId==app.Id&&p.DeletedAt==null,ct);

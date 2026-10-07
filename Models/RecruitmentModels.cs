@@ -34,6 +34,8 @@ public sealed class JobVacancy
 public sealed class JobApplication
 {
     public string? RejectionReason { get; set; }
+    public string? CoverNote { get; set; }
+    public DateTimeOffset? ShortlistedAt { get; set; }
     public long Id { get; set; }
     public long VacancyId { get; set; }
     public long AppliedCompanyId { get; set; }
@@ -50,6 +52,30 @@ public sealed class JobApplication
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
     public long? CreatedBy { get; set; }
+    public long? UpdatedBy { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+    public DateTimeOffset? DeletedAt { get; set; }
+}
+
+/// <summary>Append-only HR screening assessment. Corrections are recorded as a new row.</summary>
+public sealed class ApplicationScreeningAssessment
+{
+    public long Id { get; set; }
+    public long ApplicationId { get; set; }
+    public int OverallRating { get; set; }
+    public int QualificationMatch { get; set; }
+    public int ExperienceMatch { get; set; }
+    public int SalaryCompatibility { get; set; }
+    public int AvailabilityAssessment { get; set; }
+    public string? Strengths { get; set; }
+    public string? Concerns { get; set; }
+    public string? InternalComments { get; set; }
+    public string? Recommendation { get; set; }
+    public long AssessedByUserId { get; set; }
+    public DateTimeOffset AssessedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public long? CreatedBy { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
     public long? UpdatedBy { get; set; }
     public byte[] RowVersion { get; set; } = [];
     public DateTimeOffset? DeletedAt { get; set; }
