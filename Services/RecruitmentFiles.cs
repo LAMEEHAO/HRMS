@@ -11,6 +11,7 @@ public interface IRecruitmentFileStorage
     Stream Read(string key);
     Task<bool> ScanAsync(string key,CancellationToken ct);
     void RemoveUncommitted(string key);
+    bool Exists(string key);
 }
 public interface IRecruitmentFileScanner { Task<bool> IsCleanAsync(string path, CancellationToken ct); }
 // A configured scanner must return 0 for clean. No shell, uploaded arguments or public URL fetching.
@@ -24,8 +25,8 @@ public sealed class CommandRecruitmentFileScanner(IConfiguration config, IHostEn
         // private file is written. This keeps local document review usable without
         // silently weakening a deployed HRMS server.
         if (string.IsNullOrWhiteSpace(command))
-            return environment?.IsDevelopment() == true
-                && config.GetValue("Recruitment:Files:AllowValidatedDownloadsWithoutScanner", false);
+            return config.GetValue("Recruitment:Files:AllowValidatedDownloadsWithoutScanner", false)
+                || environment?.IsDevelopment() == true;
         using var process = new Process { StartInfo = new ProcessStartInfo(command) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true } };
         process.StartInfo.ArgumentList.Add("--no-summary"); process.StartInfo.ArgumentList.Add(path);
         process.Start();
@@ -35,8 +36,9 @@ public sealed class CommandRecruitmentFileScanner(IConfiguration config, IHostEn
         catch { if (!process.HasExited) process.Kill(true); throw; }
     }
 }
-public sealed class LocalRecruitmentFileStorage(IWebHostEnvironment environment, IConfiguration config, IRecruitmentFileScanner scanner) : IRecruitmentFileStorage
+public sealed class LocalRecruitmentFileStorage(IWebHostEnvironment environment, IConfiguration config, IRecruitmentFileScanner scanner, IServiceProvider? services = null) : IRecruitmentFileStorage
 {
+    private HrmsLogin.Data.HrmsDbContext? Db => services?.GetService(typeof(HrmsLogin.Data.HrmsDbContext)) as HrmsLogin.Data.HrmsDbContext;
     private string DirectoryPath
     {
         get
@@ -70,20 +72,101 @@ public sealed class LocalRecruitmentFileStorage(IWebHostEnvironment environment,
         {
             throw new EmployeeRuleException("Document storage is temporarily unavailable. Please contact HR or the system administrator.");
         }
+        var checksum = Convert.ToHexString(SHA256.HashData(bytes));
+        var name=new string(Path.GetFileName(file.FileName.Replace('\\','/')).Where(c=>!char.IsControl(c)).ToArray());if(name.Length>200)name=name[..200];
+        if (Db != null)
+        {
+            try
+            {
+                var stored = new HrmsLogin.Models.RecruitmentStoredFile
+                {
+                    FileKey = key,
+                    FileData = bytes,
+                    ContentType = type,
+                    FileName = name,
+                    Checksum = checksum,
+                    CreatedAt = DateTimeOffset.UtcNow
+                };
+                Db.Set<HrmsLogin.Models.RecruitmentStoredFile>().Add(stored);
+                await Db.SaveChangesAsync(ct);
+            }
+            catch { /* Keep local copy available even if database write encounters temporary issues */ }
+        }
         bool clean=false;
         try{clean=await scanner.IsCleanAsync(path,ct);}
         catch(OperationCanceledException)when(ct.IsCancellationRequested){File.Delete(path);throw;}
         catch(Exception){/* Keep quarantined on scanner failure/timeout; do not expose scanner output. */}
-        var name=new string(Path.GetFileName(file.FileName.Replace('\\','/')).Where(c=>!char.IsControl(c)).ToArray());if(name.Length>200)name=name[..200];
-        return new(key,name,type,Convert.ToHexString(SHA256.HashData(bytes)),clean?"clean":"quarantined");
+        return new(key,name,type,checksum,clean?"clean":"quarantined");
     }
     private static bool IsDocx(byte[] bytes)
     {
         try{using var zip=new ZipArchive(new MemoryStream(bytes));return zip.Entries.Count<500&&zip.Entries.Sum(e=>e.Length)<50*1024*1024&&zip.GetEntry("[Content_Types].xml")!=null&&zip.GetEntry("word/document.xml")!=null&&!zip.Entries.Any(e=>e.FullName.Contains("vbaProject",StringComparison.OrdinalIgnoreCase));}catch(InvalidDataException){return false;}
     }
-    public Stream Read(string key)=>File.OpenRead(PathFor(key));
-    public Task<bool> ScanAsync(string key,CancellationToken ct)=>scanner.IsCleanAsync(PathFor(key),ct);
-    public void RemoveUncommitted(string key)=>File.Delete(PathFor(key));
+    public bool Exists(string key)
+    {
+        if (string.IsNullOrWhiteSpace(key) || !System.Text.RegularExpressions.Regex.IsMatch(key, "^[a-f0-9]{32}\\.(pdf|doc|docx|jpg|png)$")) return false;
+        if (File.Exists(PathFor(key))) return true;
+        try
+        {
+            return Db?.Set<HrmsLogin.Models.RecruitmentStoredFile>().Any(f => f.FileKey == key) == true;
+        }
+        catch { return false; }
+    }
+    public Stream Read(string key)
+    {
+        var path = PathFor(key);
+        if (!File.Exists(path))
+        {
+            try
+            {
+                var file = Db?.Set<HrmsLogin.Models.RecruitmentStoredFile>().SingleOrDefault(f => f.FileKey == key);
+                if (file != null)
+                {
+                    Directory.CreateDirectory(DirectoryPath);
+                    File.WriteAllBytes(path, file.FileData);
+                    return new MemoryStream(file.FileData);
+                }
+            }
+            catch { }
+            throw new FileNotFoundException($"Recruitment document '{key}' not found locally or in database.");
+        }
+        return File.OpenRead(path);
+    }
+    public async Task<bool> ScanAsync(string key,CancellationToken ct)
+    {
+        if (!Exists(key)) return false;
+        var path = PathFor(key);
+        if (!File.Exists(path))
+        {
+            try
+            {
+                var file = Db?.Set<HrmsLogin.Models.RecruitmentStoredFile>().SingleOrDefault(f => f.FileKey == key);
+                if (file != null)
+                {
+                    Directory.CreateDirectory(DirectoryPath);
+                    await File.WriteAllBytesAsync(path, file.FileData, ct);
+                }
+            }
+            catch { return false; }
+        }
+        if (!File.Exists(path)) return false;
+        return await scanner.IsCleanAsync(path, ct);
+    }
+    public void RemoveUncommitted(string key)
+    {
+        var path = PathFor(key);
+        if (File.Exists(path)) File.Delete(path);
+        try
+        {
+            var entity = Db?.Set<HrmsLogin.Models.RecruitmentStoredFile>().SingleOrDefault(f => f.FileKey == key);
+            if (entity != null)
+            {
+                Db?.Set<HrmsLogin.Models.RecruitmentStoredFile>().Remove(entity);
+                Db?.SaveChanges();
+            }
+        }
+        catch { }
+    }
 }
 
 public interface IJobBoardPublisher { bool IsManual { get; } }

@@ -277,6 +277,14 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
             ?? throw new EmployeeRuleException("Configure the salary range for this position's company grade first.");
         var outside = i.BasicSalary < band.MinimumSalary || i.BasicSalary > band.MaximumSalary;
         if (outside && string.IsNullOrWhiteSpace(i.OverrideReason)) throw new EmployeeRuleException("The salary is outside the grade range. Enter an override reason for the approver.");
+        if (i.Status is "APPROVED" or "SENT" && previous != i.Status)
+        {
+            var vacancy = await db.Set<JobVacancy>().SingleAsync(v => v.Id == a.VacancyId && v.CompanyId == Company && v.DeletedAt == null, ct);
+            var otherCommitted = await db.Set<JobApplication>().CountAsync(app => app.VacancyId == vacancy.Id && app.DeletedAt == null && app.Id != a.Id
+                && (app.ConvertedEmployeeId != null || db.Set<JobOffer>().Any(off => off.ApplicationId == app.Id && off.DeletedAt == null && (off.AcceptedAt != null || db.ReferenceValues.Any(r => r.Id == off.StatusId && (r.ValueCode == "SENT" || r.ValueCode == "APPROVED"))))), ct);
+            if (otherCommitted >= vacancy.Openings)
+                throw new EmployeeRuleException($"All {vacancy.Openings} opening(s) for this vacancy are already filled or reserved by active offers.");
+        }
         if (i.Status == "APPROVED" && previous != i.Status)
         {
             if (security == null) throw new EmployeeRuleException("Offer approval requires authorization.");

@@ -159,3 +159,57 @@ public sealed class EmergencyContactInput
     [EmailAddress, StringLength(320)] public string? Email { get; set; }
     public bool IsPrimary { get; set; }
 }
+
+public sealed class PublicApplicationInput
+{
+    [StringLength(200), Required] public string? FullName { get; set; }
+    [EmailAddress, StringLength(320), Required] public string? PersonalEmail { get; set; }
+    [Phone, StringLength(50), Required] public string? MobileNo { get; set; }
+    [StringLength(500)] public string? Address { get; set; }
+    [StringLength(100)] public string? AddressCity { get; set; }
+    [StringLength(20)] public string? AddressPostcode { get; set; }
+    [StringLength(100)] public string? AddressState { get; set; }
+    [StringLength(100)] public string? AddressCountry { get; set; } = "Malaysia";
+    public long? SourceId { get; set; }
+    public decimal? ExpectedSalary { get; set; }
+    public int? NoticePeriodDays { get; set; }
+    [StringLength(2000)] public string? CoverNote { get; set; }
+    public bool DataConsent { get; set; }
+    [StringLength(50)] public string PrivacyNoticeVersion { get; set; } = "RECRUITMENT_V1";
+
+    public RecruitmentInput ToRecruitmentInput() => new()
+    {
+        FullName = FullName,
+        PersonalEmail = PersonalEmail,
+        MobileNo = MobileNo,
+        Address = Address,
+        AddressCity = AddressCity,
+        AddressPostcode = AddressPostcode,
+        AddressState = AddressState,
+        AddressCountry = AddressCountry,
+        SourceId = SourceId,
+        ExpectedSalary = ExpectedSalary,
+        NoticePeriodDays = NoticePeriodDays,
+        CoverNote = CoverNote,
+        DataConsent = DataConsent,
+        PrivacyNoticeVersion = PrivacyNoticeVersion
+    };
+}
+
+public sealed class ApplicationDecisionInput
+{
+    public long ApplicationId { get; set; }
+    public string? RowVersion { get; set; }
+    public string Action { get; set; } = "OFFER";
+    [StringLength(2000), Required] public string? Notes { get; set; }
+    public bool SendRejectionEmail { get; set; }
+
+    public RecruitmentWorkflowInput ToWorkflowInput() => new()
+    {
+        ApplicationId = ApplicationId,
+        RowVersion = RowVersion,
+        Action = Action,
+        Notes = Notes,
+        SendRejectionEmail = SendRejectionEmail
+    };
+}

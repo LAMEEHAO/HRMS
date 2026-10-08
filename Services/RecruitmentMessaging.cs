@@ -129,10 +129,12 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         if (!string.IsNullOrWhiteSpace(person.PersonalEmail)) recipients.Add(person.PersonalEmail);
         var calendar = Calendar(interview, status == "CANCELLED");
         var zone=CompanyTimeService.Resolve(await db.Companies.Where(c=>c.Id==company).Select(c=>c.Timezone).SingleAsync(ct));
+        var offset = zone.GetUtcOffset(interview.ScheduledStart);
+        var offsetFormatted = $"UTC{(offset >= TimeSpan.Zero ? "+" : "-")}{offset:hh\\:mm}";
         foreach (var email in recipients.Distinct(StringComparer.OrdinalIgnoreCase))
             await QueueAsync(company, a.Id, "INTERVIEW", $"interview:{interview.Id}:{interview.CalendarSequence}:{Convert.ToHexString(Hash(email.ToUpperInvariant()))}",
                 new(email, status == "CANCELLED" ? "Interview cancelled" : "Interview appointment",
-                    $"Interview round {interview.RoundNo}.\nCompany timezone: {zone.Id}\nStart: {TimeZoneInfo.ConvertTime(interview.ScheduledStart,zone):dd MMM yyyy HH:mm}\nEnd: {TimeZoneInfo.ConvertTime(interview.ScheduledEnd,zone):dd MMM yyyy HH:mm}\nLocation: {interview.Location}\nMeeting: {interview.MeetingUrl}\n\nThe attached calendar displays the time in your calendar's timezone.", calendar), ct);
+                    $"Interview round {interview.RoundNo}.\nCompany timezone: {zone.Id} ({offsetFormatted})\nStart: {TimeZoneInfo.ConvertTime(interview.ScheduledStart,zone):dd MMM yyyy HH:mm} ({offsetFormatted})\nEnd: {TimeZoneInfo.ConvertTime(interview.ScheduledEnd,zone):dd MMM yyyy HH:mm} ({offsetFormatted})\nLocation: {interview.Location}\nMeeting: {interview.MeetingUrl}\n\nThe attached calendar (.ics) displays the time in your local timezone.", calendar), ct);
     }
     public static string Calendar(ApplicationInterview i, bool cancel)
     {
