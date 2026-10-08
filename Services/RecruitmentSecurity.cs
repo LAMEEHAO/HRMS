@@ -27,15 +27,24 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
     public async Task<Approver?> DefaultSuperAdminApproverAsync(CancellationToken ct,long? excludeUserId=null)
     {
         var today=DateOnly.FromDateTime(DateTime.UtcNow);
-        var candidates=await db.UserRoles.AsNoTracking()
+        return await db.UserRoles.AsNoTracking()
             .Where(r=>r.Role.RoleCode=="SUPER_ADMIN"&&r.Role.IsActive&&r.Role.DeletedAt==null
                 &&r.User.IsActive&&r.User.DeletedAt==null&&r.ValidFrom<=today
                 &&(r.ValidUntil==null||r.ValidUntil>=today)&&r.UserId!=excludeUserId)
             .OrderByDescending(r=>r.IsPrimary).ThenBy(r=>r.UserId)
-            .Select(r=>new Approver(r.UserId,r.User.Email)).Distinct().ToListAsync(ct);
-        foreach(var candidate in candidates)
-            if(await UserAssignedAsync(candidate.Id,ct))return candidate;
-        return null;
+            .Select(r=>new Approver(r.UserId,r.User.Email)).FirstOrDefaultAsync(ct);
+    }
+    public async Task EnsureFinalApproverCompanyAccessAsync(long userId,CancellationToken ct)
+    {
+        if(await UserAssignedAsync(userId,ct))return;
+        var isSuperAdmin=await db.UserRoles.AnyAsync(r=>r.UserId==userId&&r.Role.RoleCode=="SUPER_ADMIN"
+            &&r.Role.IsActive&&r.Role.DeletedAt==null&&r.User.IsActive&&r.User.DeletedAt==null,ct);
+        if(!isSuperAdmin)throw new EmployeeRuleException("The final approver must be an active Super Admin.");
+        var today=DateOnly.FromDateTime(DateTime.UtcNow);
+        var grant=await db.UserCompanyAccesses.SingleOrDefaultAsync(a=>a.UserId==userId&&a.CompanyId==Company,ct);
+        if(grant==null)db.UserCompanyAccesses.Add(new UserCompanyAccess{UserId=userId,CompanyId=Company,IsDefault=false,ValidFrom=today});
+        else {grant.ValidFrom=today;grant.ValidUntil=null;}
+        await db.SaveChangesAsync(ct);
     }
     public async Task<ModuleAccess> AccessAsync(string module, CancellationToken ct)
     {

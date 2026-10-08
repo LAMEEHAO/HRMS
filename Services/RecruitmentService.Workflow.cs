@@ -78,7 +78,23 @@ public sealed partial class RecruitmentService
         {
             if (old != "SUBMITTED") throw new EmployeeRuleException("Only submitted requests can be decided.");
             var prior = await db.Set<JobRequisitionApproval>().Where(x => x.RequisitionId == r.Id && x.DeletedAt == null).ToListAsync(ct);
-            var level = prior.Count + 1;
+            var firstDecision = prior.SingleOrDefault(x => x.LevelNo == 1);
+            var finalDecision = prior.SingleOrDefault(x => x.LevelNo == 2);
+            int level;
+            if (firstDecision == null)
+            {
+                if (Actor == r.SecondApproverId)
+                    throw new EmployeeRuleException("The first approver must approve this request before the final approver can decide it.");
+                level = 1;
+            }
+            else
+            {
+                if (firstDecision.Decision != "APPROVED")
+                    throw new EmployeeRuleException("The first approval was not approved, so final approval is unavailable.");
+                if (finalDecision != null)
+                    throw new EmployeeRuleException("The final approval has already been recorded.");
+                level = 2;
+            }
             if (Actor != (level == 1 ? r.FirstApproverId : r.SecondApproverId) || r.CreatedBy == Actor)
                 throw new EmployeeRuleException("Only the assigned approver can decide this level; self-approval is not allowed.");
             if (i.Action == "reject" && string.IsNullOrWhiteSpace(i.ApprovalComment)) throw new EmployeeRuleException("Enter a rejection reason.");
@@ -101,7 +117,7 @@ public sealed partial class RecruitmentService
             await ValidateRefAsync(i.ReasonId, "REQUISITION_REASON", ct);
             r.DepartmentId = p.DepartmentId; r.PositionId = p.Id; r.Headcount = i.Headcount; r.Justification = i.Notes; r.ReasonId = i.ReasonId; r.TargetStartDate = i.TargetDate;
             var superAdmin=await security.DefaultSuperAdminApproverAsync(ct,Actor)
-                ??throw new EmployeeRuleException("Assign an active Super Admin to this company before submitting a hiring requisition.");
+                ??throw new EmployeeRuleException("An active Super Admin account is required before submitting a hiring requisition.");
             r.ApprovalLevels=2;
             r.FirstApproverId=i.FirstApproverId;
             r.SecondApproverId=superAdmin.Id;
@@ -109,6 +125,7 @@ public sealed partial class RecruitmentService
             {
                 if (!r.FirstApproverId.HasValue || r.FirstApproverId == Actor || r.SecondApproverId == r.FirstApproverId)
                     throw new EmployeeRuleException("Select a first approver who is different from you and the assigned Super Admin.");
+                await security.EnsureFinalApproverCompanyAccessAsync(superAdmin.Id,ct);
                 foreach (var id in new[] { r.FirstApproverId, r.SecondApproverId }.Where(x => x.HasValue))
                     if (!await security.CanApproveRequestsAsync(id!.Value, ct))
                         throw new EmployeeRuleException("Approvers must be assigned to this company and have hiring approval permission.");
