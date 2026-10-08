@@ -11,6 +11,12 @@ using Microsoft.EntityFrameworkCore;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 
+// dotnet watch already observes appsettings and restarts the process. Disabling the
+// host's duplicate physical-file watchers avoids a long macOS startup scan of this
+// repository while preserving normal configuration reload behavior outside watch.
+if (string.Equals(Environment.GetEnvironmentVariable("DOTNET_WATCH"), "1", StringComparison.OrdinalIgnoreCase))
+    Environment.SetEnvironmentVariable("DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE", "false");
+
 var seedSystemDeveloper = args.Contains("--seed-system-developer", StringComparer.OrdinalIgnoreCase);
 var seedRoleDemoAccounts = args.Contains("--seed-role-demo-accounts", StringComparer.OrdinalIgnoreCase);
 
@@ -156,6 +162,7 @@ builder.Services.AddScoped<HrSetupWriteService>();
 builder.Services.AddScoped<RecruitmentService>();
 builder.Services.AddScoped<RecruitmentSecurity>();
 builder.Services.AddScoped<RecruitmentSettings>();
+builder.Services.AddSingleton<RecruitmentOutboxSignal>();
 builder.Services.AddScoped<RecruitmentMessaging>();
 builder.Services.AddScoped<IRecruitmentFileScanner, CommandRecruitmentFileScanner>();
 builder.Services.AddScoped<IRecruitmentFileStorage, LocalRecruitmentFileStorage>();

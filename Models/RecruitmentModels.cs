@@ -130,6 +130,7 @@ public sealed class ApplicantPersonalDetail
     public long Id { get; set; }
     public long ApplicationId { get; set; }
     public string FullName { get; set; } = "";
+    public string? PreferredName { get; set; }
     public byte[]? EncryptedNricOrPassport { get; set; }
     public byte[]? NricOrPassportBlindIndex { get; set; }
     public DateOnly? PassportExpiryDate { get; set; }
@@ -147,12 +148,69 @@ public sealed class ApplicantPersonalDetail
     public string? AddressPostcode { get; set; }
     public string? AddressState { get; set; }
     public string? AddressCountry { get; set; }
+    public string? PermanentAddress { get; set; }
     public string? PersonalEmail { get; set; }
     public string? MobileNo { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
     public long? CreatedBy { get; set; }
     public long? UpdatedBy { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+    public DateTimeOffset? DeletedAt { get; set; }
+}
+
+public sealed class ApplicantEmergencyContact
+{
+    public long Id { get; set; }
+    public long ApplicationId { get; set; }
+    public string ContactName { get; set; } = "";
+    public string Relationship { get; set; } = "";
+    public long? RelationshipId { get; set; }
+    public string ContactNo { get; set; } = "";
+    public string? Email { get; set; }
+    public bool IsPrimary { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
+    public long? CreatedBy { get; set; }
+    public long? UpdatedBy { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+    public DateTimeOffset? DeletedAt { get; set; }
+}
+
+public sealed class ApplicantFillUpForm
+{
+    public long Id { get; set; }
+    public long ApplicationId { get; set; }
+    public string Status { get; set; } = "FILLUP_INVITED";
+    public int ProgressPercent { get; set; }
+    public long? AssignedRecruiterUserId { get; set; }
+    public long? LatestInvitationId { get; set; }
+    public int CurrentSubmissionVersion { get; set; }
+    public string? CorrectionReason { get; set; }
+    public DateTimeOffset? InvitedAt { get; set; }
+    public DateTimeOffset? StartedAt { get; set; }
+    public DateTimeOffset? SubmittedAt { get; set; }
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public DateTimeOffset? ReadyAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
+    public long? CreatedBy { get; set; }
+    public long? UpdatedBy { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+    public DateTimeOffset? DeletedAt { get; set; }
+}
+
+/// <summary>Immutable, protected snapshot created for every candidate submission.</summary>
+public sealed class ApplicantFillUpSubmission
+{
+    public long Id { get; set; }
+    public long FillUpFormId { get; set; }
+    public long ApplicationId { get; set; }
+    public int VersionNo { get; set; }
+    public byte[] ProtectedPayload { get; set; } = [];
+    public DateTimeOffset SubmittedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public long? CreatedBy { get; set; }
     public byte[] RowVersion { get; set; } = [];
     public DateTimeOffset? DeletedAt { get; set; }
 }

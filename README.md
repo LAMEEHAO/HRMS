@@ -189,6 +189,16 @@ Add Employee creates the employee and matching login account in one transaction.
 - The old **Default New User Password** setting (System Parameter Setup ? Global defaults, `security.default_new_user_password`, `Onboarding:DefaultPassword`) is no longer used to create accounts. It is still present and can be removed in a later change. **Accounts created before this change and never updated still carry that shared password**; send them a setup link or have them use Forgot password.
 - Email delivery uses the existing `Recruitment:Smtp:*` keys and `Recruitment:PublicBaseUrl`. Tokens, links and passwords are never logged.
 
+To configure recruitment email locally on macOS, open the VS Code terminal at the repository root and run:
+
+```bash
+bash ./scripts/configure-recruitment-email.sh
+```
+
+The script prompts for the mailbox address, password, and the externally reachable HTTPS URL of the deployed HRMS. Password input is hidden, and the values are stored outside the repository using .NET user secrets. Do not use `localhost` for candidate links: on a recipient's laptop, `localhost` means that recipient's own computer. Candidates need only a web browser, but the HRMS server must be deployed and reachable at the configured HTTPS URL. Restart the application after changing these settings.
+
+Candidate documents are stored outside `wwwroot`, checked by file signature, size and content type, and served only through the authorized download endpoint. Production should configure `Recruitment:Files:ScannerPath` to a malware scanner such as `clamscan`. Development may use the explicit validation-only fallback in `appsettings.Development.json`; production remains fail-closed when no scanner is available.
+
 ## Forgot Password
 
 `/ForgotPassword` asks for the login email only and always answers "If this account exists, a reset link has been sent to the email address on file."

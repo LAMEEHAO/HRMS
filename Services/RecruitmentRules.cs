@@ -2,7 +2,7 @@ namespace HrmsLogin.Services;
 
 public static class RecruitmentRules
 {
-    public static readonly string[] ApplicationStages = ["INVITED", "NEW", "SCREENING", "SHORTLISTED", "ON_HOLD", "INTERVIEW", "OFFER", "HIRED"];
+    public static readonly string[] ApplicationStages = ["INVITED", "NEW", "SCREENING", "SHORTLISTED", "ON_HOLD", "READY_FOR_INTERVIEW", "INTERVIEW", "OFFER", "HIRED"];
     public static bool IsClosed(string status) => status is "REJECTED" or "WITHDRAWN" or "HIRED";
     public static bool CanMoveApplication(string from, string to, bool reopen = false)
     {
@@ -14,8 +14,8 @@ public static class RecruitmentRules
             or ("NEW", "SCREENING") or ("NEW", "SHORTLISTED") or ("NEW", "ON_HOLD")
             or ("SCREENING", "SHORTLISTED") or ("SCREENING", "ON_HOLD")
             or ("ON_HOLD", "SCREENING") or ("ON_HOLD", "SHORTLISTED")
-            or ("SHORTLISTED", "SCREENING") or ("SHORTLISTED", "ON_HOLD") or ("SHORTLISTED", "INTERVIEW")
-            or ("SCREENING", "INTERVIEW") or ("INTERVIEW", "OFFER") or ("OFFER", "HIRED");
+            or ("SHORTLISTED", "SCREENING") or ("SHORTLISTED", "ON_HOLD") or ("SHORTLISTED", "READY_FOR_INTERVIEW")
+            or ("READY_FOR_INTERVIEW", "INTERVIEW") or ("INTERVIEW", "OFFER") or ("OFFER", "HIRED");
     }
     public static bool CanMoveOffer(string from, string to) => from == to || (from, to) is
         ("", "DRAFT") or ("DRAFT", "PENDING_APPROVAL") or ("PENDING_APPROVAL", "APPROVED")

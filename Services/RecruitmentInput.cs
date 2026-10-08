@@ -32,6 +32,7 @@ public sealed class RecruitmentInput
     public long? HiringManagerId { get; set; }
     public string Status { get; set; } = "";
     [StringLength(200)] public string? FullName { get; set; }
+    [StringLength(200)] public string? PreferredName { get; set; }
     [StringLength(100)] public string? IdentityNumber { get; set; }
     public DateOnly? PassportExpiryDate { get; set; }
     [StringLength(100)] public string? WorkPassType { get; set; }
@@ -43,6 +44,7 @@ public sealed class RecruitmentInput
     public long? NationalityId { get; set; }
     public long? MaritalStatusId { get; set; }
     [StringLength(500)] public string? Address { get; set; }
+    [StringLength(500)] public string? PermanentAddress { get; set; }
     [StringLength(100)] public string? AddressCity { get; set; }
     [StringLength(20)] public string? AddressPostcode { get; set; }
     [StringLength(100)] public string? AddressState { get; set; }
@@ -52,6 +54,11 @@ public sealed class RecruitmentInput
     public long? SourceId { get; set; }
     public decimal? ExpectedSalary { get; set; }
     public int? NoticePeriodDays { get; set; }
+    public DateOnly? AvailabilityDate { get; set; }
+    [StringLength(4000)] public string? Skills { get; set; }
+    [StringLength(4000)] public string? Certifications { get; set; }
+    [StringLength(4000)] public string? Qualifications { get; set; }
+    [StringLength(2000)] public string? Languages { get; set; }
     [StringLength(2000)] public string? CoverNote { get; set; }
     [StringLength(100)] public string? EpfNo { get; set; }
     [StringLength(100)] public string? SocsoNo { get; set; }
@@ -59,10 +66,12 @@ public sealed class RecruitmentInput
     [StringLength(100)] public string? IncomeTaxNo { get; set; }
     public long? TaxResidencyId { get; set; }
     public bool DataConsent { get; set; }
+    public bool InformationDeclaration { get; set; }
     [StringLength(50)] public string? PrivacyNoticeVersion { get; set; }
     public List<EducationInput> Education { get; set; } = [];
     public List<EmploymentInput> Employment { get; set; } = [];
     public List<RefereeInput> References { get; set; } = [];
+    public List<EmergencyContactInput> EmergencyContacts { get; set; } = [];
     public int RoundNo { get; set; } = 1;
     public DateTimeOffset ScheduledStart { get; set; } = DateTimeOffset.Now.AddDays(1);
     public DateTimeOffset ScheduledEnd { get; set; } = DateTimeOffset.Now.AddDays(1).AddHours(1);
@@ -82,6 +91,14 @@ public sealed class RecruitmentInput
     [StringLength(1024)] public string? DuplicateAcknowledgementToken { get; set; }
     [EmailAddress, StringLength(320)] public string? LoginEmail { get; set; }
     public long? UserGroupId { get; set; }
+}
+
+public sealed class FillUpActionInput
+{
+    public long FormId { get; set; }
+    public string? RowVersion { get; set; }
+    [StringLength(30)] public string Action { get; set; } = "";
+    [StringLength(2000)] public string? Reason { get; set; }
 }
 
 public sealed class ScreeningActionInput
@@ -130,4 +147,15 @@ public sealed class RefereeInput
     [EmailAddress, StringLength(320)] public string? Email { get; set; }
     [StringLength(300)] public string? CompanyName { get; set; }
     public bool ConsentObtained { get; set; }
+}
+
+public sealed class EmergencyContactInput
+{
+    public long? Id { get; set; }
+    [StringLength(200)] public string? ContactName { get; set; }
+    [StringLength(100)] public string? Relationship { get; set; }
+    public long? RelationshipId { get; set; }
+    [Phone, StringLength(50)] public string? ContactNo { get; set; }
+    [EmailAddress, StringLength(320)] public string? Email { get; set; }
+    public bool IsPrimary { get; set; }
 }

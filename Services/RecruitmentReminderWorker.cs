@@ -8,6 +8,9 @@ public sealed class RecruitmentReminderWorker(IServiceScopeFactory scopes,ILogge
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
+        // Reminder maintenance can begin after the host starts accepting requests.
+        // The remote SQL connection must not sit on the critical startup path.
+        await Task.Yield();
         while(!ct.IsCancellationRequested)
         {
             try

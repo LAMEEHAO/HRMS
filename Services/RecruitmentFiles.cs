@@ -14,12 +14,18 @@ public interface IRecruitmentFileStorage
 }
 public interface IRecruitmentFileScanner { Task<bool> IsCleanAsync(string path, CancellationToken ct); }
 // A configured scanner must return 0 for clean. No shell, uploaded arguments or public URL fetching.
-public sealed class CommandRecruitmentFileScanner(IConfiguration config) : IRecruitmentFileScanner
+public sealed class CommandRecruitmentFileScanner(IConfiguration config, IHostEnvironment? environment = null) : IRecruitmentFileScanner
 {
     public async Task<bool> IsCleanAsync(string path, CancellationToken ct)
     {
         var command = config["Recruitment:Files:ScannerPath"];
-        if (string.IsNullOrWhiteSpace(command)) return false;
+        // Production remains fail-closed. For a developer workstation only, an explicit
+        // setting may rely on the signature/MIME/size/OOXML checks performed before the
+        // private file is written. This keeps local document review usable without
+        // silently weakening a deployed HRMS server.
+        if (string.IsNullOrWhiteSpace(command))
+            return environment?.IsDevelopment() == true
+                && config.GetValue("Recruitment:Files:AllowValidatedDownloadsWithoutScanner", false);
         using var process = new Process { StartInfo = new ProcessStartInfo(command) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true } };
         process.StartInfo.ArgumentList.Add("--no-summary"); process.StartInfo.ArgumentList.Add(path);
         process.Start();
@@ -54,8 +60,16 @@ public sealed class LocalRecruitmentFileStorage(IWebHostEnvironment environment,
         var type=extension switch {".pdf"=>"application/pdf",".doc"=>"application/msword",".docx"=>"application/vnd.openxmlformats-officedocument.wordprocessingml.document",".jpg"=>"image/jpeg",".png"=>"image/png",_=>""};
         var valid=extension switch {".pdf"=>bytes.AsSpan(0,5).SequenceEqual("%PDF-"u8),".doc"=>bytes.AsSpan(0,8).SequenceEqual(new byte[]{0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1}),".docx"=>IsDocx(bytes),".jpg"=>bytes[0]==0xff&&bytes[1]==0xd8&&bytes[2]==0xff,".png"=>bytes.AsSpan(0,8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}),_=>false};
         if(!valid||file.ContentType!=type)throw new EmployeeRuleException("File type, extension and contents must match. Use PDF, DOC, DOCX, JPG or PNG.");
-        Directory.CreateDirectory(DirectoryPath);var key=Guid.NewGuid().ToString("N")+extension;var path=PathFor(key);
-        await File.WriteAllBytesAsync(path,bytes,ct);
+        var key=Guid.NewGuid().ToString("N")+extension;var path=PathFor(key);
+        try
+        {
+            Directory.CreateDirectory(DirectoryPath);
+            await File.WriteAllBytesAsync(path,bytes,ct);
+        }
+        catch(Exception exception) when(exception is IOException or UnauthorizedAccessException)
+        {
+            throw new EmployeeRuleException("Document storage is temporarily unavailable. Please contact HR or the system administrator.");
+        }
         bool clean=false;
         try{clean=await scanner.IsCleanAsync(path,ct);}
         catch(OperationCanceledException)when(ct.IsCancellationRequested){File.Delete(path);throw;}
