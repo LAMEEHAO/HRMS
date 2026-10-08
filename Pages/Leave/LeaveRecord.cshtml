@@ -10,7 +10,7 @@
 
 <link rel="stylesheet" href="~/css/leave-record.css" />
 
-<div class="container-fluid py-4">
+<div class="payroll-history-page">
 
     <!-- =====================================================
          PAGE HEADER
@@ -227,7 +227,7 @@
                 <span class="history-year">
                     @if (Model.SelectedMonth == 0)
                     {
-                        @($"{Model.SelectedYear} applications")
+                        @($"Employee leave history for year {Model.SelectedYear} ")
                     }
                     else
                     {
