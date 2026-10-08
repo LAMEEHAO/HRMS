@@ -11,6 +11,9 @@ using HrmsLogin.Options;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.Extensions.Configuration;
 
 static class HttpChecks
 {
@@ -20,7 +23,11 @@ static class HttpChecks
         // A short-lived, local-only test principal: never print or persist its cookie.
         if(!Uri.TryCreate(url,UriKind.Absolute,out var endpoint)||!endpoint.IsLoopback)throw new ArgumentException("HTTP checks may only target localhost.");
         var users=await db.UserRoles.Include(r=>r.User).Include(r=>r.Role).Where(r=>(r.Role.RoleCode=="SUPER_ADMIN"||r.Role.RoleCode=="SYSTEM_DEVELOPER"||r.Role.RoleCode=="HR_MANAGER")&&r.User.IsActive&&r.User.DeletedAt==null&&r.IsPrimary).ToListAsync();
-        var provider=DataProtectionProvider.Create(new DirectoryInfo(Path.Combine(root,".data-protection")),b=>b.SetApplicationName(root.TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar));
+        var configuration=new ConfigurationBuilder().SetBasePath(root).AddJsonFile("appsettings.json").AddUserSecrets("hqhrms-local-development").AddEnvironmentVariables().Build();
+        var services=new ServiceCollection();
+        services.AddDataProtection().SetApplicationName("HQHRMS").AddKeyManagementOptions(o=>o.XmlRepository=new SqlDataProtectionKeyRepository(configuration.GetConnectionString("HRMS")!,Path.Combine(Path.GetTempPath(),"hrms-http-verifier-keys")));
+        using var serviceProvider=services.BuildServiceProvider();
+        var provider=serviceProvider.GetRequiredService<IDataProtectionProvider>();
         var protector=provider.CreateProtector("Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationMiddleware","Cookies","v2");
         using var cache=new MemoryCache(new MemoryCacheOptions());
         SystemGroupIds=(await db.Roles.Where(r=>r.RoleCode=="SUPER_ADMIN"||r.RoleCode=="SYSTEM_DEVELOPER").Select(r=>r.Id).ToListAsync()).ToHashSet();
@@ -31,7 +38,7 @@ static class HttpChecks
         var role=user.Role.RoleCode;var slug=role.ToLowerInvariant().Replace('_','-');
         foreach(var company in choices)
         {
-            var claims=new List<Claim>{new(ClaimTypes.NameIdentifier,user.UserId.ToString()),new(ClaimTypes.Role,role),new(ClaimTypes.Email,user.User.Email),new("role_name",user.Role.RoleName)};
+            var claims=new List<Claim>{new(ClaimTypes.NameIdentifier,user.UserId.ToString()),new(ClaimTypes.Role,role),new(ClaimTypes.Email,user.User.Email),new("role_name",user.Role.RoleName),SessionStamp.ClaimFor(user.User.PasswordChangedAt)};
             claims.AddRange(CompanyClaims.Build(company,choices.Count>1));
             if(user.User.EmployeeId is {} employeeId)claims.Add(new("employee_id",employeeId.ToString()));
             var ticket=new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims,"Cookies")),new AuthenticationProperties{IssuedUtc=DateTimeOffset.UtcNow,ExpiresUtc=DateTimeOffset.UtcNow.AddMinutes(5)},"Cookies");
@@ -96,7 +103,7 @@ static class HttpChecks
                 var path=route.Replace("/super-admin","/"+slug);
                 using var response=await client.GetAsync(path);
                 var module=path.Contains("employee-directory")?"employee-list":path.Contains("/recruitment/")?path.Split("/recruitment/")[1].Split('?')[0]:null;
-                var access=module!=null?await navigation.GetModuleAccessAsync(ticket.Principal,module):null;
+                var access=module!=null?await navigation.GetModuleAccessAsync(ticket.Principal,path.Contains("/recruitment/")?RecruitmentModuleSlugs.Canonical:module):null;
                 var requiresSensitive=module is "candidates-applicants" or "job-offers";
                 if(path.Contains("mode=add")&&(access?.CanCreate!=true||(requiresSensitive&&access?.CanViewSensitive!=true)))
                 {

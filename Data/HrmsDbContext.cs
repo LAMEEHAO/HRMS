@@ -97,6 +97,18 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         MapLifecycleEntity<EmployeeChangeHistory>(builder, "employee_change_history");
         MapLifecycleEntity<EmployeeExit>(builder, "employee_exits");
 
+        builder.Entity<RecruitmentStoredFile>(b =>
+        {
+            b.ToTable("recruitment_stored_files", "dbo");
+            b.HasKey(x => x.FileKey);
+            b.Property(x => x.FileKey).HasColumnName("file_key").HasMaxLength(100);
+            b.Property(x => x.FileData).HasColumnName("file_data").IsRequired();
+            b.Property(x => x.ContentType).HasColumnName("content_type").HasMaxLength(100);
+            b.Property(x => x.FileName).HasColumnName("file_name").HasMaxLength(255);
+            b.Property(x => x.Checksum).HasColumnName("checksum").HasMaxLength(64).IsUnicode(false);
+            b.Property(x => x.CreatedAt).HasColumnName("created_at");
+        });
+
         builder.HasSequence<long>("seq_users", "dbo");
         builder.HasSequence<long>("seq_employees", "dbo");
         builder.HasSequence<long>("seq_employee_personal_profiles", "dbo");

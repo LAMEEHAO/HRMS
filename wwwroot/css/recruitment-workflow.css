@@ -110,3 +110,14 @@
 @media(max-width:1000px){.recruitment-page .candidate-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.recruitment-page .screening-scores{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.recruitment-page .candidate-filter-grid{grid-template-columns:1fr}.recruitment-page .candidate-filter-grid .company-search-field,.recruitment-page .candidate-filter-grid .filter-actions{grid-column:auto}.recruitment-page .candidate-filter-grid .filter-actions>*{flex:1}.recruitment-page .screening-scores{grid-template-columns:1fr}}
 .recruitment-page .fillup-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:20px 0}.recruitment-page .fillup-meta p{margin:0;padding:16px;border:1px solid var(--dash-border,#e1e6f0);border-radius:16px;background:var(--dash-surface-soft,#f8f9fc)}.recruitment-page .fillup-section-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}.recruitment-page .fillup-section-grid>section,.recruitment-page .fillup-inner-section{margin:0;padding:22px;border:1px solid var(--dash-border,#e1e6f0);border-radius:18px;background:var(--dash-surface,#fff)}.recruitment-page .fillup-section-grid h3,.recruitment-page .fillup-inner-section h3{margin-top:0}.recruitment-page .fillup-section-grid dl{display:grid;grid-template-columns:minmax(120px,.65fr) 1.35fr;gap:10px 16px}.recruitment-page .fillup-section-grid dd{margin:0;overflow-wrap:anywhere}.recruitment-page .fillup-section-grid article+article{border-top:1px solid var(--dash-border,#e1e6f0);padding-top:14px;margin-top:14px}.recruitment-page .fillup-inner-section{margin-top:22px}.recruitment-page .fillup-actions{margin-top:22px;padding-top:22px;border-top:1px solid var(--dash-border,#e1e6f0)}.recruitment-page .preline{white-space:pre-line}@media(max-width:900px){.recruitment-page .fillup-meta,.recruitment-page .fillup-section-grid{grid-template-columns:1fr}.recruitment-page .fillup-section-grid dl{grid-template-columns:1fr}.recruitment-page .fillup-section-grid dt{font-weight:750}.recruitment-page .fillup-section-grid dd{margin-bottom:8px}}
+.recruitment-document-row {
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+.recruitment-document-row > div:first-child {
+    flex: 1 1 14rem;
+}
+.recruitment-document-row .dashboard-button {
+    min-width: 44px;
+    min-height: 44px;
+}

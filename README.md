@@ -199,6 +199,10 @@ The script prompts for the mailbox address, password, and the externally reachab
 
 Candidate documents are stored outside `wwwroot`, checked by file signature, size and content type, and served only through the authorized download endpoint. Production should configure `Recruitment:Files:ScannerPath` to a malware scanner such as `clamscan`. Development may use the explicit validation-only fallback in `appsettings.Development.json`; production remains fail-closed when no scanner is available.
 
+New candidate uploads are also persisted in the existing HRMS database (`dbo.recruitment_stored_files`) so another HRMS server sharing that database can restore them into its private local cache. Apply `Database/083_RecruitmentSharedDocumentStorage.sql` and verify with `Database/084_VerifyRecruitmentSharedDocumentStorage.sql` before using the merged application. To rehearse only this additive change: `dotnet run --project Tools/DatabaseSetup -- --shared-documents-only --rehearse`; omit `--rehearse` to apply it. Historical local-only documents remain supported but are not automatically migrated; retain the original private document directory when moving a server. Browser preview supports scanned PDF/JPG/PNG; other permitted documents are downloaded.
+
+`Recruitment:RequireFillUpBeforeInterview` defaults to `true`, preserving the employee fill-up and HR review stage before interview scheduling. Set it to `false` only if your recruitment policy permits scheduling directly from Shortlisted. Both the UI and server validation follow this setting; the fill-up form remains available in either workflow.
+
 ## Forgot Password
 
 `/ForgotPassword` asks for the login email only and always answers "If this account exists, a reset link has been sent to the email address on file."

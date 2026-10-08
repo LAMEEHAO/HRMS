@@ -6,6 +6,7 @@ namespace HrmsLogin.Services;
 
 public sealed class RecruitmentSettings(HrmsDbContext db, IConfiguration config)
 {
+    public bool RequireFillUpBeforeInterview => config.GetValue("Recruitment:RequireFillUpBeforeInterview", true);
     public async Task<int> NumberAsync(long company, string code, int fallback, int min, int max, CancellationToken ct)
     {
         var key = code.ToLowerInvariant();

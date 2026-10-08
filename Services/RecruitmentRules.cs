@@ -14,7 +14,7 @@ public static class RecruitmentRules
             or ("NEW", "SCREENING") or ("NEW", "SHORTLISTED") or ("NEW", "ON_HOLD")
             or ("SCREENING", "SHORTLISTED") or ("SCREENING", "ON_HOLD")
             or ("ON_HOLD", "SCREENING") or ("ON_HOLD", "SHORTLISTED")
-            or ("SHORTLISTED", "SCREENING") or ("SHORTLISTED", "ON_HOLD") or ("SHORTLISTED", "READY_FOR_INTERVIEW")
+            or ("SHORTLISTED", "SCREENING") or ("SHORTLISTED", "ON_HOLD") or ("SHORTLISTED", "READY_FOR_INTERVIEW") or ("SHORTLISTED", "INTERVIEW")
             or ("READY_FOR_INTERVIEW", "INTERVIEW") or ("INTERVIEW", "OFFER") or ("OFFER", "HIRED");
     }
     public static bool CanMoveOffer(string from, string to) => from == to || (from, to) is

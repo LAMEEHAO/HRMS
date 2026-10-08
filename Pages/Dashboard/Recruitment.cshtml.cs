@@ -13,11 +13,14 @@ namespace HrmsLogin.Pages.Dashboard;
 
 [Authorize]
 public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService service, INavigationPermissionService navigation,
-    UserGroupGrantService userGroups, ICompanyTimeService companyTime,IDataProtectionProvider protection) : PageModel
+    UserGroupGrantService userGroups, ICompanyTimeService companyTime,IDataProtectionProvider protection,
+    RecruitmentSettings? settings = null, IRecruitmentFileStorage? files = null) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public ModuleAccess Access { get; private set; } = null!;
     public ModuleAccess? ToolsAccess { get; private set; }
+    public string? EmailConfigurationIssue => settings?.EmailConfigurationIssue();
+    public bool EmailConfigured => EmailConfigurationIssue == null;
     public static readonly Dictionary<string,string> Sections = new() { ["job-vacancies"]="Job vacancies", ["candidates-applicants"]="Candidates / Applicants", ["employee-fill-up-forms"]="Employee Fill-Up Forms", ["interviews"]="Interviews", ["job-offers"]="Job offers", ["recruitment-records"]="Onboarding" };
     public Dictionary<string,string> AllowedSections { get; } = [];
     public string Title => Sections.GetValueOrDefault(Section,"Recruitment");
@@ -35,10 +38,8 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
     [BindProperty] public RecruitmentInput Input { get; set; } = new();
     [BindProperty,ValidateNever] public ScreeningActionInput ScreeningInput { get; set; }=new();
     [BindProperty,ValidateNever] public FillUpActionInput FillUpAction { get; set; }=new();
-    // This model is posted only by OnPostDecisionAsync. The shared workflow DTO
-    // also contains required invitation fields (such as candidate Name), which
-    // must not be validated when a vacancy or another main record is submitted.
-    [BindProperty, ValidateNever] public RecruitmentWorkflowInput DecisionInput { get; set; } = new();
+    [BindProperty, ValidateNever] public ApplicationDecisionInput DecisionInput { get; set; } = new();
+    public bool RequireFillUpBeforeInterview => settings?.RequireFillUpBeforeInterview ?? true;
     [TempData] public string? Message { get; set; }
     public int Count { get; private set; }
     public List<Row> Rows { get; private set; } = [];
@@ -90,6 +91,29 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
     public sealed record Choice(long Id,string Label);
     public sealed record VacancyRequisitionChoice(long Id,string Label,long PositionId,string PositionLabel,string DepartmentName,
         int Approved,int Allocated,int Remaining,DateOnly? TargetStartDate,long? HiringManagerId);
+    public sealed record DocumentDisplay(long Id, string FileName, string Kind, string ContentType, string ScanStatus, DateTimeOffset UploadedAt, bool IsClean, bool Exists);
+    public static DocumentDisplay GetDocumentDisplay(ApplicantDocument d, IRecruitmentFileStorage? storage = null)
+    {
+        var fileName = $"Document-{d.Id}";
+        var kind = "Document";
+        var contentType = "application/octet-stream";
+        var scan = "quarantined";
+        if (!string.IsNullOrWhiteSpace(d.Metadata))
+        {
+            try
+            {
+                using var json = JsonDocument.Parse(d.Metadata);
+                if (json.RootElement.TryGetProperty("fileName", out var fn)) fileName = fn.GetString() ?? fileName;
+                if (json.RootElement.TryGetProperty("kind", out var kd)) kind = kd.GetString() ?? kind;
+                if (json.RootElement.TryGetProperty("contentType", out var ct)) contentType = ct.GetString() ?? contentType;
+                if (json.RootElement.TryGetProperty("scan", out var sc)) scan = sc.GetString() ?? scan;
+            }
+            catch { }
+        }
+        var exists = storage?.Exists(d.FileObjectKey) ?? true;
+        return new DocumentDisplay(d.Id, fileName, kind, contentType, scan, d.UploadedAt, scan.Equals("clean", StringComparison.OrdinalIgnoreCase), exists);
+    }
+    public DocumentDisplay GetDocument(ApplicantDocument d) => GetDocumentDisplay(d, files);
     public sealed class Row
     {
         public long Id {get;set;}
@@ -142,10 +166,9 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
         Section=returnSection is "candidates-applicants" or "interviews"?returnSection:"candidates-applicants";
         Mode="view";
         if(!await AuthorizeAsync(ct)||!Access.CanApprove||!Access.CanViewSensitive)return Forbid();
-        ModelState.Remove("DecisionInput.Name");
         try
         {
-            await service.DecisionAsync(DecisionInput,ct);
+            await service.DecisionAsync(DecisionInput.ToWorkflowInput(),ct);
             Message="Hiring decision recorded.";
             if(DecisionInput.Action is "OFFER" or "NEXT_ROUND")
                 return RedirectToPage(new{roleDashboard=Definition.Slug,section=DecisionInput.Action=="OFFER"?"job-offers":"interviews",mode="add",applicationId=DecisionInput.ApplicationId});
@@ -275,12 +298,9 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
         if(Section=="job-offers"&&Mode!="convert"&&!Access.CanViewSensitive)return Forbid();
         try
         {
-            // DecisionInput is posted only by OnPostDecisionAsync. [ValidateNever] on the page
-            // property does not stop its [Required] Name from being validated here, which
-            // blocked every vacancy save with "The Name field is required."
-            // When no DecisionInput.* field is posted, model binding falls back to an empty
-            // prefix, so the error key can be plain "Name" as well as "DecisionInput.Name".
-            var decisionFields=typeof(RecruitmentWorkflowInput).GetProperties().Select(p=>p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            // An absent DecisionInput prefix falls back to plain property names during
+            // Razor binding. Its required Notes belongs only to the Decision handler.
+            var decisionFields=typeof(ApplicationDecisionInput).GetProperties().Select(p=>p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach(var key in ModelState.Keys.Where(k=>k.StartsWith(nameof(DecisionInput)+".",StringComparison.Ordinal)||decisionFields.Contains(k)).ToList())ModelState.Remove(key);
             if(Mode=="convert")ModelState.Remove("Input.Status"); // Conversion uses the stored accepted offer, never a posted status.
             // A vacancy's position always comes from its requisition (VacancyAsync overwrites it),
@@ -383,7 +403,7 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
         if(Mode==null)return;
         Positions=await db.Positions.AsNoTracking().Where(p=>p.CompanyId==_company&&p.IsActive&&p.DeletedAt==null).Select(p=>new Choice(p.Id,p.PositionTitle+" · "+p.Department.DepartmentName+" · "+p.JobGrade.GradeCode)).ToListAsync(ct);
         if(Vacancies.Count==0)Vacancies=await db.Set<JobVacancy>().AsNoTracking().Where(v=>v.CompanyId==_company&&v.DeletedAt==null).Select(v=>new Choice(v.Id,v.VacancyCode+" · "+v.Title)).ToListAsync(ct);
-        var allowedApplicationStages=Section=="interviews"?new[]{"READY_FOR_INTERVIEW","INTERVIEW"}:Section=="job-offers"?new[]{"INTERVIEW","OFFER"}:Array.Empty<string>();
+        var allowedApplicationStages=Section=="interviews"?(RequireFillUpBeforeInterview?new[]{"READY_FOR_INTERVIEW","INTERVIEW"}:new[]{"SHORTLISTED","READY_FOR_INTERVIEW","INTERVIEW"}):Section=="job-offers"?new[]{"INTERVIEW","OFFER"}:Array.Empty<string>();
         Applications=await(from a in Apps join p in db.Set<ApplicantPersonalDetail>() on a.Id equals p.ApplicationId
             where p.DeletedAt==null&&(allowedApplicationStages.Length==0||db.ReferenceValues.Any(status=>status.Id==a.StatusId&&allowedApplicationStages.Contains(status.ValueCode)))
             select new Choice(a.Id,a.ApplicationNo+" · "+p.FullName)).ToListAsync(ct);

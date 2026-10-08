@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Claims;
 using HrmsLogin.Data;
+using HrmsLogin.Models;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
@@ -8,10 +9,14 @@ using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.FileProviders;
+using System.Text.Json;
 
 internal static class RecruitmentHttpChecks
 {
-    public static async Task RunAsync(HrmsDbContext db,IConfiguration config,string baseUrl)
+    public static async Task RunAsync(HrmsDbContext db,IConfiguration config,string baseUrl,bool allModules=false)
     {
         var endpoint=new Uri(baseUrl);
         if(!endpoint.IsLoopback)throw new ArgumentException("HTTP checks are restricted to loopback.");
@@ -24,24 +29,74 @@ internal static class RecruitmentHttpChecks
         var protection=services.GetRequiredService<IDataProtectionProvider>().CreateProtector("Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationMiddleware","Cookies","v2");
         foreach(var company in companies)
         {
-            var claims=new List<Claim>{new(ClaimTypes.NameIdentifier,member.UserId.ToString()),new(ClaimTypes.Role,member.Role.RoleCode),new(ClaimTypes.Email,member.User.Email)};
+            var claims=new List<Claim>{new(ClaimTypes.NameIdentifier,member.UserId.ToString()),new(ClaimTypes.Role,member.Role.RoleCode),new(ClaimTypes.Email,member.User.Email),SessionStamp.ClaimFor(member.User.PasswordChangedAt)};
             claims.AddRange(CompanyClaims.Build(company,companies.Count>1));
             var ticket=new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims,"Cookies")),new AuthenticationProperties{IssuedUtc=DateTimeOffset.UtcNow,ExpiresUtc=DateTimeOffset.UtcNow.AddMinutes(5)},"Cookies");
             using var handler=new HttpClientHandler{AllowAutoRedirect=false,CookieContainer=new CookieContainer()};
             handler.CookieContainer.Add(endpoint,new Cookie("HRMS.Auth",new TicketDataFormat(protection).Protect(ticket),"/"));
             using var client=new HttpClient(handler){BaseAddress=endpoint};
-            foreach(var section in new[]{"job-vacancies","candidates-applicants","interviews","job-offers","recruitment-records"})
+            if(allModules)
+            {
+                var modules=await db.Modules.AsNoTracking().Where(m=>m.IsActive&&m.DeletedAt==null&&m.RouteSlug!=null).OrderBy(m=>m.Id).Select(m=>m.RouteSlug).ToListAsync();
+                var succeeded=0;var unavailable=0;
+                foreach(var module in modules)
+                {
+                    var path=$"/Dashboard/system-developer/module/{module}";
+                    for(var hop=0;hop<5;hop++)
+                    {
+                        using var response=await client.GetAsync(path);
+                        if(response.StatusCode is HttpStatusCode.Found or HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
+                        {
+                            var location=response.Headers.Location;
+                            if(location==null)throw new Exception("Redirect has no target: "+path);
+                            var next=location.IsAbsoluteUri?location:new Uri(endpoint,location);
+                            if(next.Authority!=endpoint.Authority)throw new Exception("Module redirects outside the local application: "+module);
+                            path=next.PathAndQuery;continue;
+                        }
+                        if(response.StatusCode==HttpStatusCode.OK){succeeded++;break;}
+                        if(response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+                        {unavailable++;Console.WriteLine($"NOTICE Scoped/unavailable module {module}, company {company.Id}: HTTP {(int)response.StatusCode}");break;}
+                        throw new Exception($"Module {module}, company {company.Id}: HTTP {(int)response.StatusCode}");
+                    }
+                }
+                Console.WriteLine($"PASS Module-route smoke check company {company.Id}: {succeeded} rendered, {unavailable} scoped/unavailable");
+                continue;
+            }
+            foreach(var section in new[]{"job-vacancies","candidates-applicants","employee-fill-up-forms","interviews","job-offers","recruitment-records"})
             {
                 var pipelineBody=await Page(client,$"/Dashboard/system-developer/recruitment/{section}");
                 if(section=="job-vacancies"&&(pipelineBody.Contains("Hiring decisions")||pipelineBody.Contains("Onboarding tasks")||pipelineBody.Contains("Email delivery")))throw new Exception("Supporting tools leaked into the five-stage recruitment navigation.");
                 var tabStart=pipelineBody.IndexOf("<nav class=\"recruitment-tabs\"",StringComparison.Ordinal);
                 var tabs=tabStart>=0?pipelineBody[tabStart..]:"";
                 if(section=="job-vacancies"&&(!tabs.Contains("Requisitions")||tabs.IndexOf("Requisitions",StringComparison.Ordinal)>tabs.IndexOf("Job vacancies",StringComparison.Ordinal)))throw new Exception("Requisitions is not the first Recruitment Management tab.");
-                if(section!="recruitment-records")await Page(client,$"/Dashboard/system-developer/recruitment/{section}?mode=add");
+                if(section is not ("recruitment-records" or "employee-fill-up-forms"))
+                {
+                    var formPath=$"/Dashboard/system-developer/recruitment/{section}?mode=add";
+                    var form=await Page(client,formPath);
+                    if(section=="job-vacancies")
+                    {
+                        var token=System.Text.RegularExpressions.Regex.Match(form,"name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+                        var position=await db.Positions.AsNoTracking().Where(p=>p.CompanyId==company.Id&&p.IsActive&&p.DeletedAt==null).Select(p=>(long?)p.Id).FirstOrDefaultAsync();
+                        if(position.HasValue)
+                        {
+                            using var response=await client.PostAsync(formPath,new FormUrlEncodedContent(new Dictionary<string,string>
+                            { ["__RequestVerificationToken"]=WebUtility.HtmlDecode(token),["Input.Title"]="Merge verification (unsaved)",["Input.Status"]="DRAFT",
+                              ["Input.Openings"]="1",["Input.PositionId"]=position.Value.ToString(),["Input.OpeningDate"]=DateTime.UtcNow.ToString("yyyy-MM-dd") }));
+                            var validationBody=await response.Content.ReadAsStringAsync();
+                            if(response.StatusCode!=HttpStatusCode.OK||!validationBody.Contains("Select an approved hiring requisition before creating a vacancy."))
+                            {
+                                var summary=System.Text.RegularExpressions.Regex.Match(validationBody,"<div[^>]*validation-summary[\\s\\S]*?</div>").Value;
+                                throw new Exception("Vacancy POST did not reach its requisition business rule: HTTP "+(int)response.StatusCode+" "+System.Text.RegularExpressions.Regex.Replace(summary,"<[^>]+>"," "));
+                            }
+                            Console.WriteLine("PASS Vacancy form binding reaches business validation without unrelated Name/Notes errors");
+                        }
+                    }
+                }
                 if(section=="candidates-applicants"&&(!pipelineBody.Contains("candidate-status-summary")||!pipelineBody.Contains("All vacancies")||!pipelineBody.Contains("Applied from")))throw new Exception("Candidate screening workspace filters or status summary did not render.");
             }
             var requisitions=await Page(client,"/Dashboard/system-developer/recruitment-workflow/requisitions");
-            if(!requisitions.Contains("Final approver · Super Admin")||!requisitions.Contains("Job vacancies")||!requisitions.Contains("+ New requisition"))throw new Exception("Requisition creation, approval or Recruitment Management navigation is incomplete.");
+            var newRequisition=await Page(client,"/Dashboard/system-developer/recruitment-workflow/requisitions?mode=add");
+            if(!newRequisition.Contains("Final approver · Super Admin")||!requisitions.Contains("Job vacancies")||!requisitions.Contains("+ New requisition"))throw new Exception("Requisition creation, approval or Recruitment Management navigation is incomplete.");
             foreach(var section in new[]{"job-postings","invitations","email-delivery"})
                 await Page(client,$"/Dashboard/system-developer/recruitment-workflow/{section}");
             await Redirect(client,"/Dashboard/system-developer/module/recruitment-tools","recruitment-workflow/job-postings");
@@ -55,6 +110,31 @@ internal static class RecruitmentHttpChecks
                 foreach(var removed in new[]{"Internal Job Vacancies","Department Vacancies","Hiring Requests","My Interviews"})
                     if(setupBody.Contains(removed,StringComparison.OrdinalIgnoreCase))throw new Exception($"Retired Recruitment page still appears in {section}: {removed}");
             }
+            // Exercise the real authorized binary endpoint without exposing document bytes.
+            var documents=await db.Set<ApplicantDocument>().AsNoTracking().Where(d=>d.DeletedAt==null
+                &&db.Set<JobApplication>().Any(a=>a.Id==d.ApplicationId&&a.AppliedCompanyId==company.Id&&a.DeletedAt==null)
+                &&db.Set<RecruitmentStoredFile>().Any(f=>f.FileKey==d.FileObjectKey)).Take(10).ToListAsync();
+            foreach(var document in documents)
+            {
+                using var download=await client.GetAsync($"/Dashboard/recruitment-document/{document.Id}");
+                if(download.StatusCode==HttpStatusCode.Conflict)
+                {
+                    Console.WriteLine("NOTICE Existing document "+document.Id+" fails its stored checksum; correctly blocked, not modified.");
+                    continue;
+                }
+                if(download.StatusCode!=HttpStatusCode.OK||download.Content.Headers.ContentDisposition?.DispositionType!="attachment")
+                    throw new Exception($"Authorized document download failed: HTTP {(int)download.StatusCode}.");
+                var bytes=await download.Content.ReadAsByteArrayAsync();
+                if(!string.Equals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),document.Checksum,StringComparison.OrdinalIgnoreCase))
+                    throw new Exception("Downloaded document checksum does not match its stored record.");
+                using var preview=await client.GetAsync($"/Dashboard/recruitment-document/{document.Id}?inline=true");
+                if(preview.StatusCode!=HttpStatusCode.OK)throw new Exception("Document preview request failed.");
+                var inline=download.Content.Headers.ContentType?.MediaType is "application/pdf" or "image/jpeg" or "image/png";
+                if(preview.Content.Headers.ContentDisposition?.DispositionType!=(inline?"inline":"attachment"))throw new Exception("Unsafe or missing document content disposition.");
+                Console.WriteLine("PASS Authorized document download, checksum and safe preview (company "+company.Id+")");
+            }
+            var application=await db.Set<JobApplication>().AsNoTracking().Where(a=>a.AppliedCompanyId==company.Id&&a.DeletedAt==null).Select(a=>(long?)a.Id).FirstOrDefaultAsync();
+            if(application.HasValue)await VerifyFreshDocuments(db,config,client,endpoint,application.Value,member.UserId);
             Console.WriteLine("PASS Recruitment pages render for assigned company "+company.Id);
         }
         var hr=await db.UserRoles.Include(r=>r.User).Include(r=>r.Role).FirstOrDefaultAsync(r=>r.Role.RoleCode=="HR_MANAGER"&&r.User.IsActive&&r.User.DeletedAt==null);
@@ -63,7 +143,7 @@ internal static class RecruitmentHttpChecks
             var assigned=(await new CompanyContextService(db).GetAllowedAsync(hr.UserId)).FirstOrDefault();
             if(assigned!=null)
             {
-                var claims=new List<Claim>{new(ClaimTypes.NameIdentifier,hr.UserId.ToString()),new(ClaimTypes.Role,hr.Role.RoleCode),new(ClaimTypes.Email,hr.User.Email)};
+                var claims=new List<Claim>{new(ClaimTypes.NameIdentifier,hr.UserId.ToString()),new(ClaimTypes.Role,hr.Role.RoleCode),new(ClaimTypes.Email,hr.User.Email),SessionStamp.ClaimFor(hr.User.PasswordChangedAt)};
                 claims.AddRange(CompanyClaims.Build(assigned,false));
                 var ticket=new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims,"Cookies")),new AuthenticationProperties{IssuedUtc=DateTimeOffset.UtcNow,ExpiresUtc=DateTimeOffset.UtcNow.AddMinutes(5)},"Cookies");
                 using var handler=new HttpClientHandler{AllowAutoRedirect=false,CookieContainer=new CookieContainer()};
@@ -91,6 +171,70 @@ internal static class RecruitmentHttpChecks
         var applyPost=await anonymous.PostAsync("/Recruitment/Apply?token=invalid",new FormUrlEncodedContent([]));
         if(applyPost.StatusCode!=HttpStatusCode.BadRequest)throw new Exception("Public vacancy application antiforgery check failed.");
         Console.WriteLine("PASS Public application/invitation access, no-store and antiforgery validation");
+    }
+    private static async Task VerifyFreshDocuments(HrmsDbContext db,IConfiguration config,HttpClient client,Uri endpoint,long application,long actor)
+    {
+        // Only these uniquely keyed temporary fixtures are removed; existing records are never changed.
+        var folder=Directory.CreateTempSubdirectory("hrms-http-document-test-").FullName;
+        var options=new DbContextOptionsBuilder<HrmsDbContext>().UseSqlServer(config.GetConnectionString("HRMS")).Options;
+        var localConfig=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{["Recruitment:Files:Path"]=folder}).Build();
+        var storage=new LocalRecruitmentFileStorage(new TestEnvironment { ContentRootPath=folder },localConfig,new FixtureScanner(),options);
+        var serverStorage=new LocalRecruitmentFileStorage(new TestEnvironment { ContentRootPath=Directory.GetCurrentDirectory() },config,new FixtureScanner(),options);
+        var docx=new MemoryStream();
+        using(var zip=new System.IO.Compression.ZipArchive(docx,System.IO.Compression.ZipArchiveMode.Create,true))
+        {
+            using(var writer=new StreamWriter(zip.CreateEntry("[Content_Types].xml").Open()))writer.Write("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>");
+            using(var writer=new StreamWriter(zip.CreateEntry("word/document.xml").Open()))writer.Write("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"/>");
+        }
+        try
+        {
+            foreach(var item in new[]{("verification.pdf","application/pdf","%PDF-1.4\nHRMS merge verification\n%%EOF"u8.ToArray()),
+                ("verification.docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document",docx.ToArray())})
+            {
+                var file=new FormFile(new MemoryStream(item.Item3),0,item.Item3.Length,"CV",item.Item1){Headers=new HeaderDictionary(),ContentType=item.Item2};
+                var stored=await storage.StoreAsync(file,CancellationToken.None);
+                var document=new ApplicantDocument{ApplicationId=application,FileObjectKey=stored.Key,Checksum=stored.Checksum,
+                    Metadata=JsonSerializer.Serialize(new{kind="SUPPORTING",fileName=stored.Name,contentType=stored.ContentType,scan=stored.Scan}),
+                    UploadedAt=DateTimeOffset.UtcNow,CreatedAt=DateTimeOffset.UtcNow,CreatedBy=actor};
+                try
+                {
+                    db.Add(document);await db.SaveChangesAsync();
+                    using var download=await client.GetAsync($"/Dashboard/recruitment-document/{document.Id}");
+                    var bytes=await download.Content.ReadAsByteArrayAsync();
+                    if(download.StatusCode!=HttpStatusCode.OK||!bytes.SequenceEqual(item.Item3)||download.Content.Headers.ContentDisposition?.DispositionType!="attachment")
+                        throw new Exception("Fresh shared document download failed: "+item.Item1+" HTTP "+(int)download.StatusCode);
+                    using var preview=await client.GetAsync($"/Dashboard/recruitment-document/{document.Id}?inline=true");
+                    if(preview.StatusCode!=HttpStatusCode.OK||preview.Content.Headers.ContentDisposition?.DispositionType!=(item.Item2=="application/pdf"?"inline":"attachment"))
+                        throw new Exception("Fresh document preview disposition failed.");
+                    using var anonymous=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){BaseAddress=endpoint};
+                    using var denied=await anonymous.GetAsync($"/Dashboard/recruitment-document/{document.Id}");
+                    if(denied.StatusCode!=HttpStatusCode.Found)throw new Exception("Anonymous document download was not denied.");
+                    Console.WriteLine("PASS Fresh "+item.Item1+": shared-cache recovery, authorized download, safe preview and anonymous denial");
+                }
+                finally
+                {
+                    if(document.Id>0)
+                    {
+                        await db.AuditLogs.Where(a=>a.EntityType=="Applicant document"&&a.EntityId==document.Id).ExecuteDeleteAsync();
+                        await db.Set<ApplicantDocument>().Where(d=>d.Id==document.Id&&d.FileObjectKey==stored.Key).ExecuteDeleteAsync();
+                        db.Entry(document).State=EntityState.Detached;
+                    }
+                    storage.RemoveUncommitted(stored.Key);serverStorage.RemoveUncommitted(stored.Key);
+                }
+            }
+        }
+        finally{Directory.Delete(folder,true);}
+    }
+    private sealed class FixtureScanner:IRecruitmentFileScanner
+    { public Task<bool> IsCleanAsync(string path,CancellationToken ct)=>Task.FromResult(true); }
+    private sealed class TestEnvironment:IWebHostEnvironment
+    {
+        public string EnvironmentName { get; set; }="Development";
+        public string ApplicationName { get; set; }="HRMS.MergeChecks";
+        public string ContentRootPath { get; set; }="";
+        public IFileProvider ContentRootFileProvider { get; set; }=new NullFileProvider();
+        public string WebRootPath { get; set; }="";
+        public IFileProvider WebRootFileProvider { get; set; }=new NullFileProvider();
     }
     static async Task<string> Page(HttpClient client,string path)
     {

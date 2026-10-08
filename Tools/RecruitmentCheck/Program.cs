@@ -21,6 +21,7 @@ var root=Path.GetFullPath(args.FirstOrDefault()??Directory.GetCurrentDirectory()
 var config=new ConfigurationBuilder().SetBasePath(root).AddJsonFile("appsettings.json").AddUserSecrets("hqhrms-local-development").AddEnvironmentVariables().Build();
 await using var db=new HrmsDbContext(new DbContextOptionsBuilder<HrmsDbContext>().UseSqlServer(config.GetConnectionString("HRMS")).Options);
 var ct=CancellationToken.None;
+if(args.Contains("--http-only")){await RecruitmentHttpChecks.RunAsync(db,config,args[1],args.Contains("--all-modules"));return;}
 var count=0;
 void Check(bool value,string text){if(!value)throw new Exception(text);count++;Console.WriteLine("PASS "+text);}
 async Task Reject(Func<Task> action,string text){try{await action();}catch(EmployeeRuleException){Check(true,text);return;}throw new Exception("Expected rejection: "+text);}
@@ -31,7 +32,7 @@ Check(RecruitmentRules.CanMoveVacancy("DRAFT","OPEN")&&!RecruitmentRules.CanMove
 Check(RecruitmentRules.PostingStatus("ACTIVE",new DateOnly(2026,10,1),new DateOnly(2026,10,2))=="EXPIRED","Expired postings display as expired without deletion");
 Check(RecruitmentRules.DecisionDue(new DateOnly(2026,10,2),3)==new DateOnly(2026,10,7),"Decision dates skip weekends");
 Check(Attribute.IsDefined(typeof(RecruitmentModel).GetProperty(nameof(RecruitmentModel.DecisionInput))!,typeof(ValidateNeverAttribute)),"Vacancy submissions ignore unrelated hiring-decision validation");
-foreach(var type in new[]{typeof(JobRequisition),typeof(JobRequisitionApproval),typeof(JobPosting),typeof(ApplicationInvitation),typeof(RecruitmentEmail),typeof(RecruitmentStatusHistory),typeof(ApplicationScreeningAssessment),typeof(ApplicantFillUpForm),typeof(ApplicantFillUpSubmission),typeof(ApplicantEmergencyContact),typeof(InterviewFeedback),typeof(ApplicationDecision),typeof(ApplicationInterviewer),typeof(ApplicantDocument),typeof(OnboardingTask),typeof(JobVacancy),typeof(JobApplication),typeof(JobOffer),typeof(ApplicationInterview)})
+foreach(var type in new[]{typeof(RecruitmentStoredFile),typeof(JobRequisition),typeof(JobRequisitionApproval),typeof(JobPosting),typeof(ApplicationInvitation),typeof(RecruitmentEmail),typeof(RecruitmentStatusHistory),typeof(ApplicationScreeningAssessment),typeof(ApplicantFillUpForm),typeof(ApplicantFillUpSubmission),typeof(ApplicantEmergencyContact),typeof(InterviewFeedback),typeof(ApplicationDecision),typeof(ApplicationInterviewer),typeof(ApplicantDocument),typeof(OnboardingTask),typeof(JobVacancy),typeof(JobApplication),typeof(JobOffer),typeof(ApplicationInterview)})
 {
     var model=db.Model.FindEntityType(type)!;
     var columns=string.Join(',',model.GetProperties().Select(p=>"["+p.GetColumnName()+"]"));
@@ -228,6 +229,13 @@ try
     submittedApp=await db.Set<JobApplication>().AsNoTracking().SingleAsync(a=>a.Id==app,ct);
     var blockedInterview=new RecruitmentInput{ApplicationId=app,RoundNo=1,Status="SCHEDULED",ScheduledStart=DateTimeOffset.UtcNow.AddDays(-1),ScheduledEnd=DateTimeOffset.UtcNow.AddDays(-1).AddHours(1),InterviewerIds=[employee.Id],LeadInterviewerId=employee.Id,MeetingUrl="https://zoom.us/j/test"};
     await Reject(async()=>await service.SaveAsync("interviews",blockedInterview,ct),"Interview scheduling is blocked before the employee fill-up form is ready");
+    await tx.CreateSavepointAsync("optional_direct_interview",ct);
+    var directSettings=new RecruitmentSettings(db,new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>
+    { ["Recruitment:RequireFillUpBeforeInterview"]="false" }).Build());
+    var directService=new RecruitmentService(db,lifecycle,audit,protection,creation,security,messaging,directSettings,clock);
+    var directInterview=await directService.SaveAsync("interviews",blockedInterview,ct);
+    Check(directInterview>0&&await db.Set<JobApplication>().AnyAsync(a=>a.Id==app&&db.ReferenceValues.Any(r=>r.Id==a.StatusId&&r.ValueCode=="INTERVIEW"),ct),"Optional direct interview workflow advances a shortlisted application when explicitly enabled");
+    await tx.RollbackToSavepointAsync("optional_direct_interview",ct);db.ChangeTracker.Clear();
     var fillUpId=await service.InviteFillUpAsync(app,Version(submittedApp.RowVersion),ct);
     var fillUpToken=await Token(app,"FILLUP");
     var invitedFillUp=await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleAsync(f=>f.Id==fillUpId,ct);
