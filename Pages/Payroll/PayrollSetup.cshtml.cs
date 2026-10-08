@@ -232,9 +232,6 @@ public class PayrollSetupModel : PageModel
 
             setup.WorkingHoursPerDay = Input.WorkingHoursPerDay;
 
-            await SaveWorkingScheduleAsync(
-                _companyContext.RequireCompanyId(),
-                cancellationToken: HttpContext.RequestAborted);
         }
         // =========================================================
         // EPF
@@ -352,33 +349,6 @@ public class PayrollSetupModel : PageModel
     // CONVERT SECTION TO TAB ID
     // =========================================================
 
-    private async Task SaveWorkingScheduleAsync(long companyId, CancellationToken cancellationToken)
-    {
-        await _workingCalendar.EnsureDefaultScheduleAsync(companyId, cancellationToken);
-
-        var schedule = await _context.CompanyWorkingDays
-            .Where(x => x.CompanyId == companyId)
-            .ToListAsync(cancellationToken);
-
-        var values = new Dictionary<DayOfWeek, bool>
-        {
-            [DayOfWeek.Monday] = Input.MondayWorking,
-            [DayOfWeek.Tuesday] = Input.TuesdayWorking,
-            [DayOfWeek.Wednesday] = Input.WednesdayWorking,
-            [DayOfWeek.Thursday] = Input.ThursdayWorking,
-            [DayOfWeek.Friday] = Input.FridayWorking,
-            [DayOfWeek.Saturday] = Input.SaturdayWorking,
-            [DayOfWeek.Sunday] = Input.SundayWorking,
-        };
-
-        foreach (var row in schedule)
-        {
-            if (values.TryGetValue(row.DayOfWeek, out var working))
-                row.IsWorkingDay = working;
-
-            row.WorkingHours = Input.WorkingHoursPerDay;
-        }
-    }
 
     private static Dictionary<string, object?> CapturePayrollSetupValues(PayrollSetup setup)
     {

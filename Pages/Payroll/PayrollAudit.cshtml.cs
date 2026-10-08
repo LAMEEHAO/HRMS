@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -14,10 +15,12 @@ namespace HrmsLogin.Pages.Payroll;
 public class PayrollAuditModel : PageModel
 {
     private readonly HrmsDbContext _context;
+    private readonly ICurrentCompanyContext _companyContext;
 
-    public PayrollAuditModel(HrmsDbContext context)
+    public PayrollAuditModel(HrmsDbContext context, ICurrentCompanyContext companyContext)
     {
         _context = context;
+        _companyContext = companyContext;
     }
 
     // =========================================================
@@ -52,13 +55,16 @@ public class PayrollAuditModel : PageModel
 
     public async Task OnGetAsync()
     {
+        var companyId = _companyContext.RequireCompanyId();
+
         // ---------------------------------------------------------
         // Load Payroll Setup audit records
+        // ONLY for the currently selected company
         // ---------------------------------------------------------
 
-        var logs = await _context.AuditLogs
-            .AsNoTracking()
-            .Where(x => x.EntityType == "PayrollSetup")
+        var logs = await _context
+            .AuditLogs.AsNoTracking()
+            .Where(x => x.EntityType == "PayrollSetup" && x.CompanyId == companyId)
             .OrderByDescending(x => x.CreatedAt)
             .ToListAsync();
 
@@ -79,10 +85,8 @@ public class PayrollAuditModel : PageModel
             {
                 metadata = JsonSerializer.Deserialize<PayrollAuditMetadata>(
                     log.MetadataJson,
-                    new JsonSerializerOptions
-                    {
-                        PropertyNameCaseInsensitive = true
-                    });
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true }
+                );
             }
             catch (JsonException)
             {
@@ -121,7 +125,7 @@ public class PayrollAuditModel : PageModel
 
                         IpAddress = log.IpAddress,
 
-                        RequestId = log.RequestId
+                        RequestId = log.RequestId,
                     }
                 );
             }
@@ -143,10 +147,7 @@ public class PayrollAuditModel : PageModel
             {
                 Value = f,
                 Text = f,
-                Selected = string.Equals(
-                    f,
-                    FieldName,
-                    StringComparison.OrdinalIgnoreCase)
+                Selected = string.Equals(f, FieldName, StringComparison.OrdinalIgnoreCase),
             })
             .ToList();
 
@@ -156,59 +157,73 @@ public class PayrollAuditModel : PageModel
 
         IEnumerable<PayrollAuditDisplay> filteredLogs = displayLogs;
 
+        // ---------------------------------------------------------
         // Field Name
+        // ---------------------------------------------------------
+
         if (!string.IsNullOrWhiteSpace(FieldName))
         {
             filteredLogs = filteredLogs.Where(x =>
-                string.Equals(
-                    x.FieldName,
-                    FieldName.Trim(),
-                    StringComparison.OrdinalIgnoreCase));
+                string.Equals(x.FieldName, FieldName.Trim(), StringComparison.OrdinalIgnoreCase)
+            );
         }
 
-        // Search Employee/User
+        // ---------------------------------------------------------
+        // Search
+        // ---------------------------------------------------------
+
         if (!string.IsNullOrWhiteSpace(SearchTerm))
         {
             var term = SearchTerm.Trim();
 
             filteredLogs = filteredLogs.Where(x =>
-                (!string.IsNullOrWhiteSpace(x.ModifiedBy) &&
-                 x.ModifiedBy.Contains(
-                     term,
-                     StringComparison.OrdinalIgnoreCase))
-                ||
-                (!string.IsNullOrWhiteSpace(x.Description) &&
-                 x.Description.Contains(
-                     term,
-                     StringComparison.OrdinalIgnoreCase))
-                ||
-                (!string.IsNullOrWhiteSpace(x.Section) &&
-                 x.Section.Contains(
-                     term,
-                     StringComparison.OrdinalIgnoreCase))
-                ||
-                (!string.IsNullOrWhiteSpace(x.FieldName) &&
-                 x.FieldName.Contains(
-                     term,
-                     StringComparison.OrdinalIgnoreCase)));
+                (
+                    !string.IsNullOrWhiteSpace(x.ModifiedBy)
+                    && x.ModifiedBy.Contains(term, StringComparison.OrdinalIgnoreCase)
+                )
+                || (
+                    !string.IsNullOrWhiteSpace(x.Description)
+                    && x.Description.Contains(term, StringComparison.OrdinalIgnoreCase)
+                )
+                || (
+                    !string.IsNullOrWhiteSpace(x.Section)
+                    && x.Section.Contains(term, StringComparison.OrdinalIgnoreCase)
+                )
+                || (
+                    !string.IsNullOrWhiteSpace(x.FieldName)
+                    && x.FieldName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                )
+                || (
+                    !string.IsNullOrWhiteSpace(x.OldValue)
+                    && x.OldValue.Contains(term, StringComparison.OrdinalIgnoreCase)
+                )
+                || (
+                    !string.IsNullOrWhiteSpace(x.NewValue)
+                    && x.NewValue.Contains(term, StringComparison.OrdinalIgnoreCase)
+                )
+            );
         }
 
+        // ---------------------------------------------------------
         // From Date
+        // ---------------------------------------------------------
+
         if (FromDate.HasValue)
         {
             var from = FromDate.Value.Date;
 
-            filteredLogs = filteredLogs.Where(x =>
-                x.ModifiedAt.Date >= from);
+            filteredLogs = filteredLogs.Where(x => x.ModifiedAt.Date >= from);
         }
 
+        // ---------------------------------------------------------
         // To Date
+        // ---------------------------------------------------------
+
         if (ToDate.HasValue)
         {
             var to = ToDate.Value.Date;
 
-            filteredLogs = filteredLogs.Where(x =>
-                x.ModifiedAt.Date <= to);
+            filteredLogs = filteredLogs.Where(x => x.ModifiedAt.Date <= to);
         }
 
         // ---------------------------------------------------------
@@ -233,19 +248,12 @@ public class PayrollAuditModel : PageModel
             158 => "Create",
             159 => "Update",
             160 => "Delete",
-            _ => "Unknown"
+            _ => "Unknown",
         };
     }
 
     private static string GetModifiedBy(AuditLog log)
     {
-        // -----------------------------------------------------
-        // If your AuditLog has a navigation property or username
-        // field, use it here.
-        //
-        // For now, UserId is used as the fallback.
-        // -----------------------------------------------------
-
         return log.UserId?.ToString() ?? "System";
     }
 
@@ -260,45 +268,24 @@ public class PayrollAuditModel : PageModel
         {
             JsonValueKind.Null => "-",
 
-            JsonValueKind.String =>
-                element.GetString() ?? "-",
+            JsonValueKind.String => element.GetString() ?? "-",
 
-            JsonValueKind.Number =>
-                element.ToString(),
+            JsonValueKind.True => "Yes",
 
-            JsonValueKind.True =>
-                "Yes",
+            JsonValueKind.False => "No",
 
-            JsonValueKind.False =>
-                "No",
+            JsonValueKind.Number => element.ToString(),
 
-            _ =>
-                element.ToString()
+            JsonValueKind.Array => element.ToString(),
+
+            JsonValueKind.Object => element.ToString(),
+
+            _ => element.ToString(),
         };
     }
 
     // =========================================================
-    // JSON MODELS
-    // =========================================================
-
-    public sealed class PayrollAuditMetadata
-    {
-        public string? Section { get; set; }
-
-        public List<PayrollAuditChange> Changes { get; set; } = new();
-    }
-
-    public sealed class PayrollAuditChange
-    {
-        public string Field { get; set; } = string.Empty;
-
-        public JsonElement? OldValue { get; set; }
-
-        public JsonElement? NewValue { get; set; }
-    }
-
-    // =========================================================
-    // DISPLAY MODEL
+    // DISPLAY MODELS
     // =========================================================
 
     public sealed class PayrollAuditDisplay
@@ -311,7 +298,7 @@ public class PayrollAuditModel : PageModel
 
         public DateTimeOffset ModifiedAt { get; set; }
 
-        public string ModifiedBy { get; set; } = string.Empty;
+        public string ModifiedBy { get; set; } = "System";
 
         public string Action { get; set; } = string.Empty;
 
@@ -330,5 +317,21 @@ public class PayrollAuditModel : PageModel
         public string? IpAddress { get; set; }
 
         public string? RequestId { get; set; }
+    }
+
+    public sealed class PayrollAuditMetadata
+    {
+        public string? Section { get; set; }
+
+        public List<AuditChangeDisplay>? Changes { get; set; }
+    }
+
+    public sealed class AuditChangeDisplay
+    {
+        public string Field { get; set; } = string.Empty;
+
+        public JsonElement? OldValue { get; set; }
+
+        public JsonElement? NewValue { get; set; }
     }
 }

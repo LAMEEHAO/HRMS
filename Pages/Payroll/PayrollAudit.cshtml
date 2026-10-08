@@ -8,124 +8,126 @@
     ViewData["CurrentModule"] = "payroll-audit";
 }
 
-<div class="container-fluid px-4 py-3">
 
-    <!-- =========================================================
+
+
+    <!-- =====================================================
          PAGE HEADER
-         ========================================================= -->
+         ===================================================== -->
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h2 class="h3 font-weight-bold text-gray-800 mb-0">
-                Payroll Audit Log
-            </h2>
+    <div class="payroll-page-header">
 
-            <p class="text-muted small mb-0">
-                View payroll setup modification history, field changes,
-                and user activities.
-            </p>
-        </div>
+        <h1 class="payroll-page-title">
+            Payroll Audit Log
+        </h1>
+
+        <p class="payroll-page-subtitle">
+            Review payroll configuration changes, field updates,
+            and administrative activities.
+        </p>
+
     </div>
 
 
-    <!-- =========================================================
-         FILTER PANEL
-         ========================================================= -->
+    <!-- =====================================================
+         FILTER CARD
+         ===================================================== -->
 
-    <div class="card shadow-sm mb-4">
+    <div class="settings-card">
 
-        <div class="card-body">
+        <div class="settings-card-header">
 
-            <form method="get" class="row g-3 align-items-end">
+            <div>
+                <h2 class="settings-card-title">
+                    Audit Filters
+                </h2>
 
-                <!-- Field Name -->
+                <p class="settings-card-description">
+                    Narrow the audit history by field, user,
+                    section, or date range.
+                </p>
+            </div>
 
-                <div class="col-md-3">
+        </div>
 
-                    <label asp-for="FieldName"
-                           class="form-label font-weight-bold">
-                        Field Name
-                    </label>
+        <div class="settings-card-body">
 
-                    <select asp-for="FieldName"
-                            asp-items="Model.FieldNameOptions"
-                            class="form-select">
+            <form method="get">
 
-                        <option value="">
-                            -- All Fields --
-                        </option>
+                <div class="filter-grid">
 
-                    </select>
+                    <div>
+                        <label asp-for="FieldName"
+                               class="form-label">
+                            Field Name
+                        </label>
 
-                </div>
+                        <select asp-for="FieldName"
+                                asp-items="Model.FieldNameOptions"
+                                class="form-select">
 
+                            <option value="">
+                                All Fields
+                            </option>
 
-                <!-- Search -->
-
-                <div class="col-md-3">
-
-                    <label asp-for="SearchTerm"
-                           class="form-label font-weight-bold">
-                        Search
-                    </label>
-
-                    <input asp-for="SearchTerm"
-                           class="form-control"
-                           placeholder="User, section, or field..." />
-
-                </div>
+                        </select>
+                    </div>
 
 
-                <!-- From Date -->
+                    <div>
+                        <label asp-for="SearchTerm"
+                               class="form-label">
+                            Search
+                        </label>
 
-                <div class="col-md-2">
-
-                    <label asp-for="FromDate"
-                           class="form-label font-weight-bold">
-                        From Date
-                    </label>
-
-                    <input asp-for="FromDate"
-                           class="form-control"
-                           type="date" />
-
-                </div>
+                        <input asp-for="SearchTerm"
+                               class="form-control"
+                               placeholder="User, section, or field..." />
+                    </div>
 
 
-                <!-- To Date -->
+                    <div>
+                        <label asp-for="FromDate"
+                               class="form-label">
+                            From Date
+                        </label>
 
-                <div class="col-md-2">
-
-                    <label asp-for="ToDate"
-                           class="form-label font-weight-bold">
-                        To Date
-                    </label>
-
-                    <input asp-for="ToDate"
-                           class="form-control"
-                           type="date" />
-
-                </div>
+                        <input asp-for="FromDate"
+                               class="form-control"
+                               type="date" />
+                    </div>
 
 
-                <!-- Buttons -->
+                    <div>
+                        <label asp-for="ToDate"
+                               class="form-label">
+                            To Date
+                        </label>
 
-                <div class="col-md-2 d-flex gap-2">
+                        <input asp-for="ToDate"
+                               class="form-control"
+                               type="date" />
+                    </div>
 
-                    <button type="submit"
-                            class="btn btn-primary w-100">
 
-                        <i class="bi bi-filter"></i>
-                        Filter
+                    <div class="filter-actions">
 
-                    </button>
+                        <button type="submit"
+                                class="btn-payroll-primary">
 
-                    <a asp-page="./PayrollAudit"
-                       class="btn btn-outline-secondary w-100">
+                            <i class="bi bi-funnel me-1"></i>
+                            Filter
 
-                        Reset
+                        </button>
 
-                    </a>
+                        <a asp-page="./PayrollAudit"
+                           class="btn-payroll-secondary">
+
+                            Reset
+
+                        </a>
+
+                    </div>
 
                 </div>
 
@@ -136,192 +138,167 @@
     </div>
 
 
-    <!-- =========================================================
-         AUDIT HISTORY
-         ========================================================= -->
+    <!-- =====================================================
+         AUDIT HISTORY CARD
+         ===================================================== -->
 
-    <div class="card shadow-sm">
+    <div class="settings-card">
 
-        <div class="card-header bg-white py-3">
+        <div class="settings-card-header">
 
-            <h6 class="m-0 font-weight-bold text-primary">
+            <div>
+                <h2 class="settings-card-title">
+                    Audit History
+                </h2>
 
-                Audit History
-                (@Model.AuditLogs.Count records)
+                <p class="settings-card-description">
+                    Payroll settings modification history.
+                </p>
+            </div>
 
-            </h6>
+            <span class="audit-count">
+                @Model.AuditLogs.Count records
+            </span>
 
         </div>
 
 
-        <div class="card-body p-0">
+        <div class="audit-table-wrapper">
 
-            <div class="table-responsive">
+            <table class="audit-table">
 
-                <table class="table table-hover align-middle mb-0">
+                <thead>
 
-                    <thead class="table-light">
+                    <tr>
+                        <th>Modified At</th>
+                        <th>Modified By</th>
+                        <th>Section</th>
+                        <th>Field Name</th>
+                        <th>Change</th>
+                        <th>Action</th>
+                    </tr>
 
-                        <tr>
+                </thead>
 
-                            <th>Modified At</th>
+                <tbody>
 
-                            <th>Modified By</th>
-
-                            <th>Section</th>
-
-                            <th>Field Name</th>
-
-                            <th class="text-end">
-                                Old Value
-                            </th>
-
-                            <th class="text-end">
-                                New Value
-                            </th>
-
-                            <th>
-                                Action
-                            </th>
-
-                        </tr>
-
-                    </thead>
-
-
-                    <tbody>
-
-                        @if (Model.AuditLogs.Any())
-                        {
-                            @foreach (var log in Model.AuditLogs)
-                            {
-                                <tr>
-
-                                    <!-- Modified At -->
-
-                                    <td>
-                                        @log.ModifiedAt.ToLocalTime()
-                                            .ToString("yyyy-MM-dd HH:mm:ss")
-                                    </td>
-
-
-                                    <!-- Modified By -->
-
-                                    <td>
-
-                                        <span class="badge bg-light text-dark border">
-
-                                            @log.ModifiedBy
-
-                                        </span>
-
-                                    </td>
-
-
-                                    <!-- Section -->
-
-                                    <td>
-
-                                        @if (!string.IsNullOrWhiteSpace(log.Section))
-                                        {
-                                            <span class="badge bg-primary">
-                                                @log.Section.ToUpperInvariant()
-                                            </span>
-                                        }
-                                        else
-                                        {
-                                            <span class="text-muted">
-                                                -
-                                            </span>
-                                        }
-
-                                    </td>
-
-
-                                    <!-- Field Name -->
-
-                                    <td>
-
-                                        <span class="fw-semibold">
-
-                                            @log.FieldName
-
-                                        </span>
-
-                                    </td>
-
-
-                                    <!-- Old Value -->
-
-                                    <td class="text-end text-muted">
-
-                                        @log.OldValue
-
-                                    </td>
-
-
-                                    <!-- New Value -->
-
-                                    <td class="text-end fw-bold">
-
-                                        @log.NewValue
-
-                                    </td>
-
-
-                                    <!-- Action -->
-
-                                    <td>
-
-                                        @if (log.Action == "Create")
-                                        {
-                                            <span class="badge bg-success">
-                                                Create
-                                            </span>
-                                        }
-                                        else if (log.Action == "Delete")
-                                        {
-                                            <span class="badge bg-danger">
-                                                Delete
-                                            </span>
-                                        }
-                                        else
-                                        {
-                                            <span class="badge bg-warning text-dark">
-                                                Update
-                                            </span>
-                                        }
-
-                                    </td>
-
-                                </tr>
-                            }
-                        }
-                        else
+                    @if (Model.AuditLogs.Any())
+                    {
+                        foreach (var log in Model.AuditLogs)
                         {
                             <tr>
 
-                                <td colspan="7"
-                                    class="text-center py-4 text-muted">
+                                <td class="audit-date">
+                                    @log.ModifiedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")
+                                </td>
 
-                                    <i class="bi bi-clock-history fs-4 d-block mb-2"></i>
 
-                                    No payroll audit logs found
-                                    matching your criteria.
+                                <td>
+                                    <span class="audit-user">
+                                        @log.ModifiedBy
+                                    </span>
+                                </td>
+
+
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(log.Section))
+                                    {
+                                        <span class="section-badge">
+                                            @log.Section.ToUpperInvariant()
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+
+
+                                <td>
+                                    <span class="field-name">
+                                        @log.FieldName
+                                    </span>
+                                </td>
+
+
+                                <td>
+                                    <div class="change-value">
+
+                                        <span class="old-value">
+                                            @(string.IsNullOrWhiteSpace(log.OldValue)
+                                                ? "—"
+                                                : log.OldValue)
+                                        </span>
+
+                                        <span class="change-arrow">
+                                            →
+                                        </span>
+
+                                        <span class="new-value">
+                                            @(string.IsNullOrWhiteSpace(log.NewValue)
+                                                ? "—"
+                                                : log.NewValue)
+                                        </span>
+
+                                    </div>
+                                </td>
+
+
+                                <td>
+
+                                    @if (log.Action == "Create")
+                                    {
+                                        <span class="action-badge action-create">
+                                            Create
+                                        </span>
+                                    }
+                                    else if (log.Action == "Delete")
+                                    {
+                                        <span class="action-badge action-delete">
+                                            Delete
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="action-badge action-update">
+                                            Update
+                                        </span>
+                                    }
 
                                 </td>
 
                             </tr>
                         }
+                    }
+                    else
+                    {
+                        <tr>
+                            <td colspan="6">
 
-                    </tbody>
+                                <div class="empty-state">
 
-                </table>
+                                    <i class="bi bi-clock-history"></i>
 
-            </div>
+                                    <div class="empty-state-title">
+                                        No payroll audit logs found
+                                    </div>
+
+                                    <div class="empty-state-text">
+                                        No changes match the selected
+                                        filters.
+                                    </div>
+
+                                </div>
+
+                            </td>
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
 
         </div>
 
     </div>
 
-</div>
