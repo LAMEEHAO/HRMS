@@ -8751,7 +8751,7 @@ summary {
   border: 1px solid var(--cal-border);
   border-radius: 10px;
   overflow: hidden;
-  margin-bottom:20px;
+  margin-bottom: 20px;
 }
 
 .holiday-list-row {
@@ -13843,10 +13843,6 @@ body.modal-open {
   color: var(--cal-text-muted);
 }
 
-
-
-
-
 /* Individual Row */
 
 .working-day-row {
@@ -13860,7 +13856,6 @@ body.modal-open {
   min-height: 48px;
 }
 
-
 /* Day Name */
 
 .working-day-name {
@@ -13871,7 +13866,6 @@ body.modal-open {
   font-size: 13px;
   font-weight: 600;
 }
-
 
 /* Working Day Checkbox */
 
@@ -13893,7 +13887,6 @@ body.modal-open {
   accent-color: var(--cal-primary);
   cursor: pointer;
 }
-
 
 /* Hours */
 
@@ -13931,14 +13924,12 @@ body.modal-open {
   box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.08);
 }
 
-
 /* Remove number spinner appearance where supported */
 
 .working-hours-input input[type="number"]::-webkit-inner-spin-button,
 .working-hours-input input[type="number"]::-webkit-outer-spin-button {
   opacity: 1;
 }
-
 
 /* Footer */
 
@@ -13948,7 +13939,6 @@ body.modal-open {
   align-items: center;
   margin-top: 16px;
 }
-
 
 /* Save Button */
 
@@ -13977,13 +13967,11 @@ body.modal-open {
   transform: translateY(1px);
 }
 
-
 /* ==========================================================================
    WORKING DAYS RESPONSIVE
    ========================================================================== */
 
 @media (max-width: 700px) {
-
   .working-days-card {
     padding: 16px;
   }
@@ -14009,5 +13997,4 @@ body.modal-open {
   .working-days-save {
     width: 100%;
   }
-
 }

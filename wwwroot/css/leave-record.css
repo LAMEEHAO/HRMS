@@ -747,7 +747,7 @@
        MOBILE
        ========================================================= */
 
-@@media (max-width: 992px) {
+@media (max-width: 992px) {
   .settings-grid {
     grid-template-columns: 1fr;
   }
@@ -769,7 +769,7 @@
   }
 }
 
-@@media (max-width: 768px) {
+@media (max-width: 768px) {
   .payroll-setup-wrapper {
     max-width: none;
   }
@@ -852,7 +852,7 @@
   font-weight: bolder;
 }
 
-  .settings-card-title {
+.settings-card-title {
   font-size: 16px;
   font-weight: 700;
   color: #1f2937;
@@ -1161,10 +1161,6 @@
   white-space: nowrap;
 }
 
-.working-days-list {
-
-}
-
 .working-day-row {
   display: grid;
   grid-template-columns: minmax(190px, 1fr) minmax(160px, 0.8fr) 180px;
@@ -1183,7 +1179,6 @@
   display: flex;
   align-items: center;
   gap: 12px;
-
 }
 
 .working-day-icon {
@@ -1469,7 +1464,6 @@
   align-items: center;
   gap: 4px;
   padding: 5px;
-  ;
 }
 
 .holiday-subnav-item {
@@ -1535,7 +1529,6 @@
     justify-content: flex-start;
   }
 }
-
 
 /* =========================================================
    WORKING DAY CALENDAR HIGHLIGHT
