@@ -677,7 +677,7 @@
 .working-day-label {
   display: block;
   margin-bottom: 8px;
-  font-size: 11px;
+  font-size: 100%;
   font-weight: 700;
   color: #374151;
 }
@@ -828,22 +828,31 @@
 .settings-card {
   background: #fff;
   border: 1px solid #e5e7eb;
-  border-radius: 12px;
+  border-radius: 16px;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
   margin-bottom: 22px;
   overflow: hidden;
+  padding: 20px;
 }
 
 .settings-card-header {
-  padding: 18px 22px;
   border-bottom: 1px solid #e5e7eb;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
 }
 
-.settings-card-title {
+.settings-card-header h3 {
+  font-weight: bolder;
+}
+
+.settings-card-header p {
+  color: grey;
+  font-weight: bolder;
+}
+
+  .settings-card-title {
   font-size: 16px;
   font-weight: 700;
   color: #1f2937;
@@ -1153,7 +1162,7 @@
 }
 
 .working-days-list {
-  padding: 8px 24px;
+
 }
 
 .working-day-row {
@@ -1163,6 +1172,7 @@
   gap: 24px;
   min-height: 76px;
   border-bottom: 1px solid #f0f1f4;
+  font-size: 100%;
 }
 
 .working-day-row:last-child {
@@ -1173,6 +1183,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
+
 }
 
 .working-day-icon {
@@ -1197,7 +1208,7 @@
   display: block;
   margin-top: 2px;
   color: #9ca3af;
-  font-size: 11px;
+  font-size: 11%;
 }
 
 .working-day-toggle {
@@ -1256,7 +1267,7 @@
 .working-hours-input label {
   margin: 0;
   color: #6b7280;
-  font-size: 11px;
+  font-size: 100%;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -1387,14 +1398,78 @@
 
 .holiday-subnav {
   display: flex;
-  align-items: center;
-  gap: 4px;
+  flex-direction: column;
+  gap: 0;
   margin-bottom: 20px;
-  padding: 5px;
+  padding: 0;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  overflow: hidden;
+}
+
+/* =========================================================
+   COMPANY SELECTOR - TOP ROW
+   ========================================================= */
+
+.holiday-subnav-company {
+  display: flex;
+  align-items: center;
+  padding: 14px 16px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.calendar-company-selector {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.calendar-company-selector label {
+  margin: 0;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.calendar-company-selector select {
+  min-width: 260px;
+  height: 38px;
+  padding: 0 36px 0 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 14px;
+  font-weight: 500;
+  outline: none;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.calendar-company-selector select:hover {
+  border-color: #a5b4fc;
+}
+
+.calendar-company-selector select:focus {
+  border-color: #4f46e5;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+}
+
+/* =========================================================
+   NAVIGATION - BOTTOM ROW
+   ========================================================= */
+
+.holiday-subnav-links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  ;
 }
 
 .holiday-subnav-item {
@@ -1402,18 +1477,13 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-
   min-height: 42px;
   padding: 0 18px;
-
   border-radius: 7px;
-
   color: #64748b;
   text-decoration: none;
-
   font-size: 14px;
   font-weight: 600;
-
   transition:
     background 0.15s ease,
     color 0.15s ease,
@@ -1434,6 +1504,38 @@
   background: #4f46e5;
   box-shadow: 0 2px 5px rgba(79, 70, 229, 0.22);
 }
+
+/* =========================================================
+   RESPONSIVE
+   ========================================================= */
+
+@media (max-width: 650px) {
+  .holiday-subnav-company {
+    padding: 12px;
+  }
+
+  .calendar-company-selector {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .calendar-company-selector select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .holiday-subnav-links {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .holiday-subnav-item {
+    justify-content: flex-start;
+  }
+}
+
 
 /* =========================================================
    WORKING DAY CALENDAR HIGHLIGHT

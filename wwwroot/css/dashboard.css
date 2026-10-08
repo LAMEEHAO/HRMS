@@ -8751,6 +8751,7 @@ summary {
   border: 1px solid var(--cal-border);
   border-radius: 10px;
   overflow: hidden;
+  margin-bottom:20px;
 }
 
 .holiday-list-row {
@@ -13843,17 +13844,7 @@ body.modal-open {
 }
 
 
-/* Working Days List */
 
-.working-days-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  background-color: var(--cal-border);
-  border: 1px solid var(--cal-border);
-  border-radius: 10px;
-  overflow: hidden;
-}
 
 
 /* Individual Row */

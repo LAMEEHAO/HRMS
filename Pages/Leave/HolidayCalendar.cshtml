@@ -53,48 +53,66 @@
 <!-- HOLIDAY CALENDAR SUB NAVIGATION -->
 <!-- ===================================================== -->
 <div class="holiday-subnav">
-    <a class="holiday-subnav-item @(Model.IsCalendarTab ? "active" : "")" asp-page="./HolidayCalendar"
-       asp-route-companyId="@Model.SelectedCompanyId" asp-route-year="@Model.SelectedYear"
-       asp-route-month="@Model.SelectedMonth" asp-route-tab="calendar">
-        <i class="bi bi-calendar3"></i>
-        <span>Calendar</span>
-    </a>
-    <a class="holiday-subnav-item @(Model.IsSettingsTab ? "active" : "")" asp-page="./HolidayCalendar"
-       asp-route-companyId="@Model.SelectedCompanyId" asp-route-year="@Model.SelectedYear"
-       asp-route-month="@Model.SelectedMonth" asp-route-tab="settings">
-        <i class="bi bi-sliders"></i>
-        <span>Holiday &amp; Workday Settings</span>
-    </a>
-</div>
 
-<!-- ===================================================== -->
-<!-- COMPANY SELECTOR -->
-<!-- ===================================================== -->
-<div class="calendar-company-selector">
+    <!-- ================================================= -->
+    <!-- COMPANY SELECTOR - TOP ROW -->
+    <!-- ================================================= -->
+    <div class="holiday-subnav-company">
 
-    <label for="companySelector">
-        Company
-    </label>
+        <div class="calendar-company-selector">
 
-    <select id="companySelector" onchange="changeCompany(this.value)">
+            <label for="companySelector">
+                Company
+            </label>
 
-        @foreach (var company in Model.Companies)
-        {
-            if (company.Id == Model.SelectedCompanyId)
-            {
-                <option value="@company.Id" selected>
-                    @company.CompanyName
-                </option>
-            }
-            else
-            {
-                <option value="@company.Id">
-                    @company.CompanyName
-                </option>
-            }
-        }
+            <select id="companySelector" onchange="changeCompany(this.value)">
 
-    </select>
+                @foreach (var company in Model.Companies)
+                {
+                    if (company.Id == Model.SelectedCompanyId)
+                    {
+                        <option value="@company.Id" selected>
+                            @company.CompanyName
+                        </option>
+                    }
+                    else
+                    {
+                        <option value="@company.Id">
+                            @company.CompanyName
+                        </option>
+                    }
+                }
+
+            </select>
+
+        </div>
+
+    </div>
+
+    <!-- ================================================= -->
+    <!-- NAVIGATION - BOTTOM ROW -->
+    <!-- ================================================= -->
+    <div class="holiday-subnav-links">
+
+        <a class="holiday-subnav-item @(Model.IsCalendarTab ? "active" : "")" asp-page="./HolidayCalendar"
+           asp-route-companyId="@Model.SelectedCompanyId" asp-route-year="@Model.SelectedYear"
+           asp-route-month="@Model.SelectedMonth" asp-route-tab="calendar">
+
+            <i class="bi bi-calendar3"></i>
+            <span>Calendar</span>
+
+        </a>
+
+        <a class="holiday-subnav-item @(Model.IsSettingsTab ? "active" : "")" asp-page="./HolidayCalendar"
+           asp-route-companyId="@Model.SelectedCompanyId" asp-route-year="@Model.SelectedYear"
+           asp-route-month="@Model.SelectedMonth" asp-route-tab="settings">
+
+            <i class="bi bi-sliders"></i>
+            <span>Holiday &amp; Workday Settings</span>
+
+        </a>
+
+    </div>
 
 </div>
 
@@ -444,13 +462,20 @@
     <!-- COMPANY WORKING DAYS -->
     <!-- ===================================================== -->
     <div class="settings-card">
-        <div class="settings-card-header">
-            <div>
-                <h3>Company Working Days</h3>
-                <p>Select which days are considered working days.</p>
-            </div>
-        </div>
+
         <form method="post" asp-page-handler="SaveWorkingDays">
+            <div class="settings-card-header">
+                <div>
+                    <h3>Company Working Days</h3>
+                    <p>Select which days are considered working days.</p>
+                </div>
+                <div class="settings-actions">
+                    <button type="submit" class="btn-primary submit-btn">
+                        <i class="bi bi-check-lg"></i>
+                        Save Working Days
+                    </button>
+                </div>
+            </div>
             <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
             <input type="hidden" name="year" value="@Model.SelectedYear" /> <input type="hidden" name="month"
                                                                                    value="@Model.SelectedMonth" />
@@ -476,10 +501,8 @@
                 </div>
             }
         </div>
-        <div class="settings-actions"> <button type="submit" class="btn-primary"> <i class="bi bi-check-lg"></i> Save
-            Working Days </button> </div>
-        </form>
-    </div>
+    </form>
+</div>
 }
 
 @if (Model.IsCalendarTab)
@@ -638,8 +661,8 @@
                         {
                             <div class="holiday-event
                                 @(holiday.IsPaid
-        ? "paid-holiday"
-        : "unpaid-holiday")">
+ ? "paid-holiday"
+ : "unpaid-holiday")">
 
                                 <div class="holiday-info">
 
