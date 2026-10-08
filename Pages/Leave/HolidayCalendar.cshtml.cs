@@ -15,31 +15,36 @@ public class HolidayCalendarModel : PageModel
         _context = context;
     }
 
+    // =========================================================
+    // DATA
+    // =========================================================
+
     public List<PublicHoliday> Holidays { get; set; } = new();
+
     public List<Company> Companies { get; set; } = new();
 
     public long SelectedCompanyId { get; set; }
 
     public List<CompanyWorkingDay> WorkingDays { get; set; } = new();
 
-    [BindProperty]
-    public HolidayInputModel Input { get; set; } = new();
+    // =========================================================
+    // TAB NAVIGATION
+    // =========================================================
 
-    public int SelectedYear { get; set; }
+    public string ActiveTab { get; private set; } = "calendar";
 
-    public int SelectedMonth { get; set; }
+    public bool IsCalendarTab =>
+        string.Equals(ActiveTab, "calendar", StringComparison.OrdinalIgnoreCase);
 
-    public string MonthYear => new DateTime(SelectedYear, SelectedMonth, 1).ToString("MMMM yyyy");
-
-    [TempData]
-    public string? StatusMessage { get; set; }
-
-    [TempData]
-    public bool IsSuccess { get; set; } = true;
+    public bool IsSettingsTab =>
+        string.Equals(ActiveTab, "settings", StringComparison.OrdinalIgnoreCase);
 
     // =========================================================
     // HOLIDAY INPUT
     // =========================================================
+
+    [BindProperty]
+    public HolidayInputModel Input { get; set; } = new();
 
     public class HolidayInputModel
     {
@@ -55,12 +60,37 @@ public class HolidayCalendarModel : PageModel
     }
 
     // =========================================================
+    // CALENDAR
+    // =========================================================
+
+    public int SelectedYear { get; set; }
+
+    public int SelectedMonth { get; set; }
+
+    public string MonthYear => new DateTime(SelectedYear, SelectedMonth, 1).ToString("MMMM yyyy");
+
+    // =========================================================
+    // STATUS
+    // =========================================================
+
+    [TempData]
+    public string? StatusMessage { get; set; }
+
+    [TempData]
+    public bool IsSuccess { get; set; } = true;
+
+    // =========================================================
     // GET
     // =========================================================
 
-    public async Task OnGetAsync(int? year, int? month, long? companyId)
+    public async Task OnGetAsync(int? year, int? month, long? companyId, string? tab)
     {
+        ActiveTab = string.Equals(tab, "settings", StringComparison.OrdinalIgnoreCase)
+            ? "settings"
+            : "calendar";
+
         SelectedYear = year ?? DateTime.Today.Year;
+
         SelectedMonth = month ?? DateTime.Today.Month;
 
         if (SelectedMonth < 1 || SelectedMonth > 12)
@@ -68,7 +98,6 @@ public class HolidayCalendarModel : PageModel
             SelectedMonth = DateTime.Today.Month;
         }
 
-        // Load companies
         Companies = await _context.Companies.OrderBy(c => c.CompanyName).ToListAsync();
 
         if (!Companies.Any())
@@ -76,7 +105,6 @@ public class HolidayCalendarModel : PageModel
             return;
         }
 
-        // Select company
         SelectedCompanyId = companyId ?? Companies.First().Id;
 
         await LoadCompanyCalendar();
@@ -86,7 +114,7 @@ public class HolidayCalendarModel : PageModel
     // ADD HOLIDAY
     // =========================================================
 
-    public async Task<IActionResult> OnPostAddAsync(long companyId)
+    public async Task<IActionResult> OnPostAddAsync(long companyId, int? year, int? month)
     {
         SelectedYear = Input.Date.Year;
         SelectedMonth = Input.Date.Month;
@@ -98,7 +126,7 @@ public class HolidayCalendarModel : PageModel
             StatusMessage = "Company not found.";
             IsSuccess = false;
 
-            return RedirectToPage();
+            return RedirectToPage(new { companyId, tab = "settings" });
         }
 
         var holiday = new PublicHoliday
@@ -125,6 +153,7 @@ public class HolidayCalendarModel : PageModel
                 companyId,
                 year = holiday.Date.Year,
                 month = holiday.Date.Month,
+                tab = "settings",
             }
         );
     }
@@ -144,7 +173,7 @@ public class HolidayCalendarModel : PageModel
             StatusMessage = "Holiday not found.";
             IsSuccess = false;
 
-            return RedirectToPage(new { companyId });
+            return RedirectToPage(new { companyId, tab = "settings" });
         }
 
         holiday.Name = Input.Name;
@@ -165,6 +194,7 @@ public class HolidayCalendarModel : PageModel
                 companyId,
                 year = holiday.Date.Year,
                 month = holiday.Date.Month,
+                tab = "settings",
             }
         );
     }
@@ -205,12 +235,13 @@ public class HolidayCalendarModel : PageModel
                 companyId,
                 year = year ?? DateTime.Today.Year,
                 month = month ?? DateTime.Today.Month,
+                tab = "settings",
             }
         );
     }
 
     // =========================================================
-    // LOAD HOLIDAYS
+    // LOAD COMPANY CALENDAR
     // =========================================================
 
     private async Task LoadCompanyCalendar()
@@ -224,42 +255,127 @@ public class HolidayCalendarModel : PageModel
             .CompanyWorkingDays.Where(w => w.CompanyId == SelectedCompanyId)
             .ToListAsync();
 
+        bool recordsAdded = false;
+
+        // -----------------------------------------------------
+        // Ensure all seven days exist
+        // -----------------------------------------------------
+
         foreach (DayOfWeek day in Enum.GetValues<DayOfWeek>())
         {
-            if (!WorkingDays.Any(w => w.DayOfWeek == day))
+            if (WorkingDays.Any(w => w.DayOfWeek == day))
             {
-                var defaultWorkingDay = new CompanyWorkingDay
-                {
-                    CompanyId = SelectedCompanyId,
-
-                    DayOfWeek = day,
-
-                    IsWorkingDay = day != DayOfWeek.Saturday && day != DayOfWeek.Sunday,
-
-                    WorkingHours = day != DayOfWeek.Saturday && day != DayOfWeek.Sunday ? 8m : 0m,
-                };
-
-                _context.CompanyWorkingDays.Add(defaultWorkingDay);
-
-                WorkingDays.Add(defaultWorkingDay);
+                continue;
             }
+
+            bool isWeekday = day != DayOfWeek.Saturday && day != DayOfWeek.Sunday;
+
+            var defaultWorkingDay = new CompanyWorkingDay
+            {
+                CompanyId = SelectedCompanyId,
+                DayOfWeek = day,
+                IsWorkingDay = isWeekday,
+                WorkingHours = isWeekday ? 8m : 0m,
+            };
+
+            _context.CompanyWorkingDays.Add(defaultWorkingDay);
+
+            WorkingDays.Add(defaultWorkingDay);
+
+            recordsAdded = true;
         }
 
-        await _context.SaveChangesAsync();
+        if (recordsAdded)
+        {
+            await _context.SaveChangesAsync();
+        }
 
+        // Monday → Sunday
         WorkingDays = WorkingDays.OrderBy(w => ((int)w.DayOfWeek + 6) % 7).ToList();
     }
+
+    // =========================================================
+    // SAVE COMPANY WORKING DAYS
+    // =========================================================
 
     public async Task<IActionResult> OnPostSaveWorkingDaysAsync(
         long companyId,
         int year,
         int month,
-        List<long> WorkingDayIds
+        List<long>? WorkingDayIds
     )
     {
+        WorkingDayIds ??= new List<long>();
+
+        // -----------------------------------------------------
+        // Validate company
+        // -----------------------------------------------------
+
+        var companyExists = await _context.Companies.AnyAsync(c => c.Id == companyId);
+
+        if (!companyExists)
+        {
+            StatusMessage = "Company not found.";
+            IsSuccess = false;
+
+            return RedirectToPage(
+                new
+                {
+                    companyId,
+                    year,
+                    month,
+                    tab = "settings",
+                }
+            );
+        }
+
+        // -----------------------------------------------------
+        // Load working-day records
+        // -----------------------------------------------------
+
         var workingDays = await _context
             .CompanyWorkingDays.Where(w => w.CompanyId == companyId)
             .ToListAsync();
+
+        bool recordsAdded = false;
+
+        // -----------------------------------------------------
+        // Ensure all seven days exist
+        // -----------------------------------------------------
+
+        foreach (DayOfWeek day in Enum.GetValues<DayOfWeek>())
+        {
+            if (workingDays.Any(w => w.DayOfWeek == day))
+            {
+                continue;
+            }
+
+            bool isWeekday = day != DayOfWeek.Saturday && day != DayOfWeek.Sunday;
+
+            var newWorkingDay = new CompanyWorkingDay
+            {
+                CompanyId = companyId,
+                DayOfWeek = day,
+                IsWorkingDay = isWeekday,
+                WorkingHours = isWeekday ? 8m : 0m,
+            };
+
+            _context.CompanyWorkingDays.Add(newWorkingDay);
+
+            workingDays.Add(newWorkingDay);
+
+            recordsAdded = true;
+        }
+
+        // Save new records first so generated IDs exist.
+        if (recordsAdded)
+        {
+            await _context.SaveChangesAsync();
+        }
+
+        // -----------------------------------------------------
+        // Apply submitted configuration
+        // -----------------------------------------------------
 
         foreach (var workingDay in workingDays)
         {
@@ -267,26 +383,17 @@ public class HolidayCalendarModel : PageModel
 
             var hoursKey = $"WorkingHours_{workingDay.Id}";
 
-            if (Request.Form.TryGetValue(hoursKey, out var hoursValue))
+            if (workingDay.IsWorkingDay)
             {
-                if (decimal.TryParse(hoursValue, out var hours))
+                if (Request.Form.TryGetValue(hoursKey, out var hoursValue))
                 {
-                    if (hours < 0)
+                    if (decimal.TryParse(hoursValue, out var hours))
                     {
-                        hours = 0;
+                        workingDay.WorkingHours = Math.Clamp(hours, 0m, 24m);
                     }
-
-                    if (hours > 24)
-                    {
-                        hours = 24;
-                    }
-
-                    workingDay.WorkingHours = hours;
                 }
             }
-
-            // Non-working days should normally have 0 hours
-            if (!workingDay.IsWorkingDay)
+            else
             {
                 workingDay.WorkingHours = 0m;
             }
@@ -304,6 +411,7 @@ public class HolidayCalendarModel : PageModel
                 companyId,
                 year,
                 month,
+                tab = "settings",
             }
         );
     }

@@ -808,7 +808,6 @@
   }
 }
 
-
 .payroll-page-header {
   margin-bottom: 24px;
 }
@@ -1089,8 +1088,6 @@
 }
 
 @media (max-width: 650px) {
-
-
   .filter-grid {
     grid-template-columns: 1fr;
   }
@@ -1105,286 +1102,400 @@
   }
 }
 
-
 /* =========================================================
    COMPANY WORKING DAYS
    ========================================================= */
 
 .working-days-card {
-    background: #ffffff;
-    border: 1px solid #e5e7eb;
-    border-radius: 14px;
-    margin-top: 24px;
-    overflow: hidden;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  margin-top: 24px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
 }
 
 .working-days-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-    padding: 22px 24px;
-    border-bottom: 1px solid #e5e7eb;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 22px 24px;
+  border-bottom: 1px solid #e5e7eb;
 }
 
 .working-days-header h2 {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 700;
-    color: #1f2937;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #1f2937;
 }
 
 .working-days-header p {
-    margin: 5px 0 0;
-    color: #6b7280;
-    font-size: 13px;
-    line-height: 1.5;
+  margin: 5px 0 0;
+  color: #6b7280;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .working-days-default {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 8px 12px;
-    border-radius: 8px;
-    background: #f5f3ff;
-    color: #4f46e5;
-    border: 1px solid #e0e7ff;
-    font-size: 12px;
-    font-weight: 600;
-    white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #f5f3ff;
+  color: #4f46e5;
+  border: 1px solid #e0e7ff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .working-days-list {
-    padding: 8px 24px;
+  padding: 8px 24px;
 }
 
 .working-day-row {
-    display: grid;
-    grid-template-columns: minmax(190px, 1fr) minmax(160px, 0.8fr) 180px;
-    align-items: center;
-    gap: 24px;
-    min-height: 76px;
-    border-bottom: 1px solid #f0f1f4;
+  display: grid;
+  grid-template-columns: minmax(190px, 1fr) minmax(160px, 0.8fr) 180px;
+  align-items: center;
+  gap: 24px;
+  min-height: 76px;
+  border-bottom: 1px solid #f0f1f4;
 }
 
 .working-day-row:last-child {
-    border-bottom: 0;
+  border-bottom: 0;
 }
 
 .working-day-name {
-    display: flex;
-    align-items: center;
-    gap: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .working-day-icon {
-    width: 36px;
-    height: 36px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 9px;
-    background: #f5f3ff;
-    color: #4f46e5;
-    flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: #f5f3ff;
+  color: #4f46e5;
+  flex-shrink: 0;
 }
 
 .working-day-name strong {
-    display: block;
-    color: #1f2937;
-    font-size: 14px;
+  display: block;
+  color: #1f2937;
+  font-size: 14px;
 }
 
 .working-day-subtitle {
-    display: block;
-    margin-top: 2px;
-    color: #9ca3af;
-    font-size: 11px;
+  display: block;
+  margin-top: 2px;
+  color: #9ca3af;
+  font-size: 11px;
 }
 
 .working-day-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 9px;
-    margin: 0;
-    cursor: pointer;
-    color: #374151;
-    font-size: 13px;
-    font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  cursor: pointer;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .working-day-toggle input {
-    position: absolute;
-    opacity: 0;
-    pointer-events: none;
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .working-day-toggle-box {
-    position: relative;
-    width: 38px;
-    height: 21px;
-    border-radius: 20px;
-    background: #d1d5db;
-    transition: background 0.15s ease;
+  position: relative;
+  width: 38px;
+  height: 21px;
+  border-radius: 20px;
+  background: #d1d5db;
+  transition: background 0.15s ease;
 }
 
 .working-day-toggle-box::after {
-    content: "";
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 15px;
-    height: 15px;
-    border-radius: 50%;
-    background: #ffffff;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-    transition: transform 0.15s ease;
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: transform 0.15s ease;
 }
 
 .working-day-toggle input:checked + .working-day-toggle-box {
-    background: #4f46e5;
+  background: #4f46e5;
 }
 
 .working-day-toggle input:checked + .working-day-toggle-box::after {
-    transform: translateX(17px);
+  transform: translateX(17px);
 }
 
 .working-hours-input {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
 
 .working-hours-input label {
-    margin: 0;
-    color: #6b7280;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
+  margin: 0;
+  color: #6b7280;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
 .working-hours-control {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .working-hours-control input {
-    width: 95px;
-    height: 36px;
-    padding: 7px 10px;
-    border: 1px solid #d1d5db;
-    border-radius: 7px;
-    background: #ffffff;
-    color: #1f2937;
-    font-size: 13px;
+  width: 95px;
+  height: 36px;
+  padding: 7px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #1f2937;
+  font-size: 13px;
 }
 
 .working-hours-control input:focus {
-    outline: none;
-    border-color: #4f46e5;
-    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.10);
+  outline: none;
+  border-color: #4f46e5;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
 }
 
 .working-hours-control span {
-    color: #6b7280;
-    font-size: 12px;
+  color: #6b7280;
+  font-size: 12px;
 }
 
 .working-days-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-    padding: 16px 24px;
-    border-top: 1px solid #e5e7eb;
-    background: #fafafa;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 16px 24px;
+  border-top: 1px solid #e5e7eb;
+  background: #fafafa;
 }
 
 .working-days-note {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    color: #6b7280;
-    font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #6b7280;
+  font-size: 12px;
 }
 
 .working-days-note i {
-    color: #4f46e5;
+  color: #4f46e5;
 }
 
 .working-days-save {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    min-height: 38px;
-    padding: 8px 16px;
-    border: 0;
-    border-radius: 8px;
-    background: #4f46e5;
-    color: #ffffff;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #4f46e5;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
 }
 
 .working-days-save:hover {
-    background: #4338ca;
+  background: #4338ca;
 }
 
 @media (max-width: 900px) {
+  .working-day-row {
+    grid-template-columns: 1fr 1fr;
+    padding: 14px 0;
+  }
 
-    .working-day-row {
-        grid-template-columns: 1fr 1fr;
-        padding: 14px 0;
-    }
+  .working-hours-input {
+    grid-column: 2;
+  }
 
-    .working-hours-input {
-        grid-column: 2;
-    }
+  .working-days-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 
-    .working-days-header {
-        align-items: flex-start;
-        flex-direction: column;
-    }
+  .working-days-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 
-    .working-days-footer {
-        align-items: flex-start;
-        flex-direction: column;
-    }
-
-    .working-days-save {
-        width: 100%;
-    }
+  .working-days-save {
+    width: 100%;
+  }
 }
 
 @media (max-width: 600px) {
+  .working-days-list {
+    padding: 8px 16px;
+  }
 
-    .working-days-list {
-        padding: 8px 16px;
-    }
+  .working-days-header {
+    padding: 18px 16px;
+  }
 
-    .working-days-header {
-        padding: 18px 16px;
-    }
+  .working-day-row {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 16px 0;
+  }
 
-    .working-day-row {
-        grid-template-columns: 1fr;
-        gap: 12px;
-        padding: 16px 0;
-    }
+  .working-hours-input {
+    grid-column: auto;
+  }
 
-    .working-hours-input {
-        grid-column: auto;
-    }
+  .working-days-footer {
+    padding: 16px;
+  }
+}
+/* =========================================================
+   HOLIDAY CALENDAR SUB NAVIGATION
+   ========================================================= */
 
-    .working-days-footer {
-        padding: 16px;
-    }
+.holiday-subnav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 20px;
+  padding: 5px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
 
+.holiday-subnav-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  min-height: 42px;
+  padding: 0 18px;
+
+  border-radius: 7px;
+
+  color: #64748b;
+  text-decoration: none;
+
+  font-size: 14px;
+  font-weight: 600;
+
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.holiday-subnav-item i {
+  font-size: 15px;
+}
+
+.holiday-subnav-item:hover {
+  color: #4338ca;
+  background: #f5f3ff;
+}
+
+.holiday-subnav-item.active {
+  color: #ffffff;
+  background: #4f46e5;
+  box-shadow: 0 2px 5px rgba(79, 70, 229, 0.22);
+}
+
+/* =========================================================
+   WORKING DAY CALENDAR HIGHLIGHT
+   ========================================================= */
+
+.calendar-day.working-day {
+  background: #f5f3ff;
+  border-color: #c7d2fe;
+  box-shadow: inset 0 3px 0 #4f46e5;
+}
+
+.calendar-day.working-day:hover {
+  background: #ede9fe;
+  border-color: #a5b4fc;
+}
+
+.calendar-day.working-day .day-number {
+  color: #4338ca;
+  font-weight: 700;
+}
+
+.working-day-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+
+  margin-top: 3px;
+  margin-bottom: 5px;
+
+  color: #4f46e5;
+
+  font-size: 10px;
+  font-weight: 600;
+
+  line-height: 1.2;
+}
+
+.working-day-indicator i {
+  font-size: 10px;
+}
+
+/* =========================================================
+   TODAY + WORKING DAY
+   ========================================================= */
+
+.calendar-day.today.working-day {
+  background: #eef2ff;
+  border-color: #818cf8;
+  box-shadow:
+    inset 0 3px 0 #4338ca,
+    0 0 0 1px rgba(79, 70, 229, 0.12);
+}
+
+.calendar-day.today.working-day .day-number {
+  color: #4338ca;
+}
+
+/* =========================================================
+   LEGEND
+   ========================================================= */
+
+.legend-colour.working-day {
+  background: #4f46e5;
+  border: 1px solid #4338ca;
 }

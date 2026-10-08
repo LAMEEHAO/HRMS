@@ -25,433 +25,336 @@
     var today = DateTime.Today;
 }
 
+<!-- ===================================================== -->
+<!-- PAGE HEADER -->
+<!-- ===================================================== -->
+<div class="holiday-header">
+    <div>
+        <h1>Public Holiday Calendar</h1>
+        <p>
+            Manage company working days and public holidays
+        </p>
+    </div>
+</div>
 
-<div class="holiday-page">
+<!-- ===================================================== -->
+<!-- STATUS MESSAGE -->
+<!-- ===================================================== -->
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="status-message @(Model.IsSuccess ? "success" : "error")">
 
-    <!-- ===================================================== -->
-    <!-- PAGE HEADER -->
-    <!-- ===================================================== -->
-
-    <div class="holiday-header">
-
-        <div>
-            <h1>Public Holiday Calendar</h1>
-
-            <p>
-                Manage company working days and public holidays
-            </p>
-        </div>
-
-        <button type="button"
-                class="holiday-add-button"
-                id="openHolidayButton">
-
-            + Add holiday
-
-        </button>
+        @Model.StatusMessage
 
     </div>
+}
 
+<!-- ===================================================== -->
+<!-- HOLIDAY CALENDAR SUB NAVIGATION -->
+<!-- ===================================================== -->
+<div class="holiday-subnav">
+    <a class="holiday-subnav-item @(Model.IsCalendarTab ? "active" : "")" asp-page="./HolidayCalendar"
+       asp-route-companyId="@Model.SelectedCompanyId" asp-route-year="@Model.SelectedYear"
+       asp-route-month="@Model.SelectedMonth" asp-route-tab="calendar">
+        <i class="bi bi-calendar3"></i>
+        <span>Calendar</span>
+    </a>
+    <a class="holiday-subnav-item @(Model.IsSettingsTab ? "active" : "")" asp-page="./HolidayCalendar"
+       asp-route-companyId="@Model.SelectedCompanyId" asp-route-year="@Model.SelectedYear"
+       asp-route-month="@Model.SelectedMonth" asp-route-tab="settings">
+        <i class="bi bi-sliders"></i>
+        <span>Holiday &amp; Workday Settings</span>
+    </a>
+</div>
 
-    <!-- ===================================================== -->
-    <!-- STATUS MESSAGE -->
-    <!-- ===================================================== -->
+<!-- ===================================================== -->
+<!-- COMPANY SELECTOR -->
+<!-- ===================================================== -->
+<div class="calendar-company-selector">
 
-    @if (!string.IsNullOrEmpty(Model.StatusMessage))
-    {
-        <div class="status-message @(Model.IsSuccess ? "success" : "error")">
+    <label for="companySelector">
+        Company
+    </label>
 
-            @Model.StatusMessage
+    <select id="companySelector" onchange="changeCompany(this.value)">
 
-        </div>
-    }
-
-
-    <!-- ===================================================== -->
-    <!-- COMPANY SELECTOR -->
-    <!-- ===================================================== -->
-
-    <div class="calendar-company-selector">
-
-        <label for="companySelector">
-            Company
-        </label>
-
-        <select id="companySelector"
-                onchange="changeCompany(this.value)">
-
-            @foreach (var company in Model.Companies)
+        @foreach (var company in Model.Companies)
+        {
+            if (company.Id == Model.SelectedCompanyId)
             {
-                if (company.Id == Model.SelectedCompanyId)
-                {
-                    <option value="@company.Id" selected>
-                        @company.CompanyName
-                    </option>
-                }
-                else
-                {
-                    <option value="@company.Id">
-                        @company.CompanyName
-                    </option>
-                }
+                <option value="@company.Id" selected>
+                    @company.CompanyName
+                </option>
             }
+            else
+            {
+                <option value="@company.Id">
+                    @company.CompanyName
+                </option>
+            }
+        }
 
-        </select>
+    </select>
 
+</div>
+
+<!-- ===================================================== -->
+<!-- ADD / EDIT HOLIDAY MODAL -->
+<!-- One modal is used for both operations -->
+<!-- ===================================================== -->
+<div id="holidayModal" class="holiday-modal" hidden>
+    <!-- Overlay -->
+    <div class="holiday-modal-overlay" id="holidayModalOverlay">
     </div>
-
-
-    <!-- ===================================================== -->
-    <!-- ADD / EDIT HOLIDAY MODAL -->
-    <!-- One modal is used for both operations -->
-    <!-- ===================================================== -->
-
-    <div id="holidayModal"
-         class="holiday-modal"
-         hidden>
-
-        <!-- Overlay -->
-
-        <div class="holiday-modal-overlay"
-             id="holidayModalOverlay">
+    <!-- Dialog -->
+    <div class="holiday-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="holidayModalTitle">
+        <!-- Modal Header -->
+        <div class="holiday-modal-header">
+            <h2 id="holidayModalTitle">
+                Add holiday
+            </h2>
+            <button type="button" class="holiday-modal-close" id="closeHolidayButton" aria-label="Close">
+                ×
+            </button>
         </div>
+        <!-- Modal Form -->
+        <form method="post" id="holidayForm">
+            <!-- Holiday ID -->
+            <input type="hidden" id="holidayId" name="id" value="" />
+            <!-- Selected Company -->
+            <input type="hidden" id="holidayCompanyId" name="companyId" value="@Model.SelectedCompanyId" />
 
 
-        <!-- Dialog -->
+            <!-- Calendar Month -->
 
-        <div class="holiday-modal-dialog"
-             role="dialog"
-             aria-modal="true"
-             aria-labelledby="holidayModalTitle">
+            <input type="hidden" name="month" value="@Model.SelectedMonth" />
 
 
-            <!-- Modal Header -->
+            <!-- Calendar Year -->
 
-            <div class="holiday-modal-header">
+            <input type="hidden" name="year" value="@Model.SelectedYear" />
 
-                <h2 id="holidayModalTitle">
-                    Add holiday
-                </h2>
 
-                <button type="button"
-                        class="holiday-modal-close"
-                        id="closeHolidayButton"
-                        aria-label="Close">
+            <!-- Modal Body -->
 
-                    ×
+            <div class="holiday-modal-body">
+
+
+                <!-- DATE -->
+
+                <div class="holiday-modal-field">
+
+                    <label asp-for="Input.Date">
+                        Date
+                    </label>
+
+                    <input asp-for="Input.Date" type="date" required />
+
+                </div>
+
+
+                <!-- NAME -->
+
+                <div class="holiday-modal-field">
+
+                    <label asp-for="Input.Name">
+                        Name
+                    </label>
+
+                    <input asp-for="Input.Name" type="text" placeholder="e.g. Hari Raya Aidilfitri" required />
+
+                </div>
+
+
+                <!-- APPLICABLE STATE -->
+
+                <div class="holiday-modal-field">
+
+                    <label asp-for="Input.ApplicableState">
+                        Applies to
+                    </label>
+
+                    <select asp-for="Input.ApplicableState">
+
+                        <option value="ALL">
+                            All sites (national)
+                        </option>
+
+                        <option value="Johor">
+                            Johor
+                        </option>
+
+                        <option value="Kedah">
+                            Kedah
+                        </option>
+
+                        <option value="Kelantan">
+                            Kelantan
+                        </option>
+
+                        <option value="Kuala Lumpur">
+                            Kuala Lumpur
+                        </option>
+
+                        <option value="Melaka">
+                            Melaka
+                        </option>
+
+                        <option value="Negeri Sembilan">
+                            Negeri Sembilan
+                        </option>
+
+                        <option value="Pahang">
+                            Pahang
+                        </option>
+
+                        <option value="Penang">
+                            Penang
+                        </option>
+
+                        <option value="Perak">
+                            Perak
+                        </option>
+
+                        <option value="Perlis">
+                            Perlis
+                        </option>
+
+                        <option value="Sabah">
+                            Sabah
+                        </option>
+
+                        <option value="Sarawak">
+                            Sarawak
+                        </option>
+
+                        <option value="Selangor">
+                            Selangor
+                        </option>
+
+                        <option value="Terengganu">
+                            Terengganu
+                        </option>
+
+                    </select>
+
+                </div>
+
+
+                <!-- OPTIONS -->
+
+                <div class="holiday-modal-options">
+
+                    <label>
+
+                        <input asp-for="Input.IsPaid" />
+
+                        Paid holiday
+
+                    </label>
+
+
+                    <label>
+
+                        <input asp-for="Input.IsRecurringYearly" />
+
+                        Repeat every year
+
+                    </label>
+
+                </div>
+
+            </div>
+
+
+            <!-- Modal Footer -->
+
+            <div class="holiday-modal-footer">
+
+                <button type="button" class="holiday-modal-cancel" id="cancelHolidayButton">
+
+                    Cancel
+
+                </button>
+
+
+                <button type="submit" class="holiday-modal-save" id="holidaySaveButton">
+
+                    Save
 
                 </button>
 
             </div>
 
-
-            <!-- Modal Form -->
-
-            <form method="post"
-                  id="holidayForm">
-
-
-                <!-- Holiday ID -->
-
-                <input type="hidden"
-                       id="holidayId"
-                       name="id"
-                       value="" />
-
-
-                <!-- Selected Company -->
-
-                <input type="hidden"
-                       id="holidayCompanyId"
-                       name="companyId"
-                       value="@Model.SelectedCompanyId" />
-
-
-                <!-- Calendar Month -->
-
-                <input type="hidden"
-                       name="month"
-                       value="@Model.SelectedMonth" />
-
-
-                <!-- Calendar Year -->
-
-                <input type="hidden"
-                       name="year"
-                       value="@Model.SelectedYear" />
-
-
-                <!-- Modal Body -->
-
-                <div class="holiday-modal-body">
-
-
-                    <!-- DATE -->
-
-                    <div class="holiday-modal-field">
-
-                        <label asp-for="Input.Date">
-                            Date
-                        </label>
-
-                        <input asp-for="Input.Date"
-                               type="date"
-                               required />
-
-                    </div>
-
-
-                    <!-- NAME -->
-
-                    <div class="holiday-modal-field">
-
-                        <label asp-for="Input.Name">
-                            Name
-                        </label>
-
-                        <input asp-for="Input.Name"
-                               type="text"
-                               placeholder="e.g. Hari Raya Aidilfitri"
-                               required />
-
-                    </div>
-
-
-                    <!-- APPLICABLE STATE -->
-
-                    <div class="holiday-modal-field">
-
-                        <label asp-for="Input.ApplicableState">
-                            Applies to
-                        </label>
-
-                        <select asp-for="Input.ApplicableState">
-
-                            <option value="ALL">
-                                All sites (national)
-                            </option>
-
-                            <option value="Johor">
-                                Johor
-                            </option>
-
-                            <option value="Kedah">
-                                Kedah
-                            </option>
-
-                            <option value="Kelantan">
-                                Kelantan
-                            </option>
-
-                            <option value="Kuala Lumpur">
-                                Kuala Lumpur
-                            </option>
-
-                            <option value="Melaka">
-                                Melaka
-                            </option>
-
-                            <option value="Negeri Sembilan">
-                                Negeri Sembilan
-                            </option>
-
-                            <option value="Pahang">
-                                Pahang
-                            </option>
-
-                            <option value="Penang">
-                                Penang
-                            </option>
-
-                            <option value="Perak">
-                                Perak
-                            </option>
-
-                            <option value="Perlis">
-                                Perlis
-                            </option>
-
-                            <option value="Sabah">
-                                Sabah
-                            </option>
-
-                            <option value="Sarawak">
-                                Sarawak
-                            </option>
-
-                            <option value="Selangor">
-                                Selangor
-                            </option>
-
-                            <option value="Terengganu">
-                                Terengganu
-                            </option>
-
-                        </select>
-
-                    </div>
-
-
-                    <!-- OPTIONS -->
-
-                    <div class="holiday-modal-options">
-
-                        <label>
-
-                            <input asp-for="Input.IsPaid" />
-
-                            Paid holiday
-
-                        </label>
-
-
-                        <label>
-
-                            <input asp-for="Input.IsRecurringYearly" />
-
-                            Repeat every year
-
-                        </label>
-
-                    </div>
-
-                </div>
-
-
-                <!-- Modal Footer -->
-
-                <div class="holiday-modal-footer">
-
-                    <button type="button"
-                            class="holiday-modal-cancel"
-                            id="cancelHolidayButton">
-
-                        Cancel
-
-                    </button>
-
-
-                    <button type="submit"
-                            class="holiday-modal-save"
-                            id="holidaySaveButton">
-
-                        Save
-
-                    </button>
-
-                </div>
-
-            </form>
-
-        </div>
-
+        </form>
     </div>
-
-
+</div>
+<!-- ===================================================== -->
+<!--SETTINGS SUBTAB-->
+<!-- ===================================================== -->
+@if (Model.IsSettingsTab)
+{
     <!-- ===================================================== -->
     <!-- PUBLIC HOLIDAY LIST -->
     <!-- ===================================================== -->
-
     <div class="holiday-list-card">
-
-
         <!-- List Header -->
-
         <div class="holiday-list-header">
-
             <div>
-
                 <h2>Public Holidays</h2>
-
                 <p>
                     Holidays currently configured for this company
                 </p>
-
             </div>
-
-
             <span class="holiday-count">
-
                 @Model.Holidays.Count holiday(s)
-
             </span>
-
         </div>
-
 
         @if (Model.Holidays.Any())
         {
-
             <div class="holiday-list-table">
-
-
                 <!-- TABLE HEADER -->
-
                 <div class="holiday-list-row holiday-list-heading">
-
                     <div>
                         Date
                     </div>
-
                     <div>
                         Holiday
                     </div>
-
                     <div>
                         Applies To
                     </div>
-
                     <div>
                         Type
                     </div>
-
                     <div>
                         Actions
                     </div>
-
                 </div>
 
-
                 <!-- HOLIDAY ROWS -->
-
                 @foreach (var holiday in Model.Holidays)
                 {
-
                     <div class="holiday-list-row">
-
-
                         <!-- DATE -->
-
                         <div class="holiday-list-date">
-
                             @holiday.Date.ToString("dd MMM yyyy")
-
                         </div>
-
-
                         <!-- NAME -->
-
                         <div class="holiday-list-name">
-
                             <strong>
                                 @holiday.Name
                             </strong>
-
-
                             @if (holiday.IsRecurringYearly)
                             {
                                 <span class="recurring-label">
                                     Every year
                                 </span>
                             }
-
                         </div>
-
-
                         <!-- STATE -->
-
                         <div class="holiday-list-state">
-
                             @if (holiday.ApplicableState == "ALL")
                             {
                                 <span>
@@ -464,14 +367,9 @@
                                     @holiday.ApplicableState
                                 </span>
                             }
-
                         </div>
-
-
                         <!-- TYPE -->
-
                         <div>
-
                             @if (holiday.IsPaid)
                             {
                                 <span class="holiday-type paid">
@@ -484,86 +382,43 @@
                                     Unpaid
                                 </span>
                             }
-
                         </div>
-
-
                         <!-- ACTIONS -->
-
                         <div class="holiday-actions">
-
-
                             <!-- EDIT -->
-
-                            <button type="button"
-                                    class="edit-holiday"
-                                    data-id="@holiday.Id"
-                                    data-name="@holiday.Name"
-                                    data-date="@holiday.Date.ToString("yyyy-MM-dd")"
-                                    data-state="@holiday.ApplicableState"
+                            <button type="button" class="edit-holiday" data-id="@holiday.Id" data-name="@holiday.Name"
+                                    data-date="@holiday.Date.ToString("yyyy-MM-dd")" data-state="@holiday.ApplicableState"
                                     data-paid="@holiday.IsPaid.ToString().ToLower()"
                                     data-recurring="@holiday.IsRecurringYearly.ToString().ToLower()">
-
                                 ✎
-
                                 <span>
                                     Edit
                                 </span>
-
                             </button>
-
-
                             <!-- DELETE -->
-
-                            <form method="post"
-                                  asp-page-handler="Delete"
-                                  onsubmit="return confirm('Delete this holiday?');">
-
-
-                                <input type="hidden"
-                                       name="id"
-                                       value="@holiday.Id" />
-
-
-                                <input type="hidden"
-                                       name="companyId"
-                                       value="@Model.SelectedCompanyId" />
-
-
-                                <input type="hidden"
-                                       name="year"
-                                       value="@Model.SelectedYear" />
-
-
-                                <input type="hidden"
-                                       name="month"
-                                       value="@Model.SelectedMonth" />
-
-
-                                <button type="submit"
-                                        class="delete-holiday"
-                                        title="Delete holiday">
-
+                            <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Delete this holiday?');">
+                                <input type="hidden" name="id" value="@holiday.Id" />
+                                <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
+                                <input type="hidden" name="year" value="@Model.SelectedYear" />
+                                <input type="hidden" name="month" value="@Model.SelectedMonth" />
+                                <button type="submit" class="delete-holiday" title="Delete holiday">
                                     ×
-
                                 </button>
-
                             </form>
-
                         </div>
 
                     </div>
-
                 }
-
             </div>
-
+            <!--ADD HOLIDAY BUTTON-->
+            <button type="button" class="holiday-add-button" id="openHolidayButton">
+                + Add holiday
+            </button>
         }
         else
         {
 
             <div class="no-holidays">
-
                 <div class="no-holidays-icon">
                     📅
                 </div>
@@ -576,162 +431,73 @@
                     Click "Add holiday" to create one.
                 </span>
 
+                <button type="button" class="holiday-add-button" id="openHolidayButton">
+                    + Add holiday
+                </button>
             </div>
 
         }
 
     </div>
 
-
     <!-- ===================================================== -->
     <!-- COMPANY WORKING DAYS -->
     <!-- ===================================================== -->
-
-    <div class="working-days-card">
-
-
-        <!-- Header -->
-
-        <div class="working-days-header">
-
+    <div class="settings-card">
+        <div class="settings-card-header">
             <div>
-
-                <h2>
-                    Company Working Days
-                </h2>
-
-                <p>
-                    Select the days employees normally work for this company.
-                </p>
-
+                <h3>Company Working Days</h3>
+                <p>Select which days are considered working days.</p>
             </div>
-
         </div>
-
-
-        <!-- Form -->
-
-        <form method="post"
-              asp-page-handler="SaveWorkingDays">
-
-
-            <!-- Company -->
-
-            <input type="hidden"
-                   name="companyId"
-                   value="@Model.SelectedCompanyId" />
-
-
-            <!-- Calendar -->
-
-            <input type="hidden"
-                   name="year"
-                   value="@Model.SelectedYear" />
-
-            <input type="hidden"
-                   name="month"
-                   value="@Model.SelectedMonth" />
-
-
-            <div class="working-days-list">
-
-                @foreach (var workingDay in Model.WorkingDays)
-                {
-
-                    <div class="working-day-row">
-
-
-                        <!-- DAY -->
-
-                        <div class="working-day-name">
-
-                            <strong>
-                                @workingDay.DayOfWeek
-                            </strong>
-
-                        </div>
-
-
-                        <!-- WORKING DAY -->
-
-                        <label class="working-day-checkbox">
-
-                            <input type="checkbox"
-                                   name="WorkingDayIds"
-                                   value="@workingDay.Id"
-                                   @(workingDay.IsWorkingDay
-                                       ? "checked"
-                                       : "") />
-
-                            Working day
-
-                        </label>
-
-
-                        <!-- HOURS -->
-
-                        <div class="working-hours-input">
-
-                            <label>
-                                Hours
-                            </label>
-
-                            <input type="number"
-                                   name="WorkingHours_@workingDay.Id"
-                                   value="@workingDay.WorkingHours"
-                                   min="0"
-                                   max="24"
-                                   step="0.5" />
-
-                        </div>
-
+        <form method="post" asp-page-handler="SaveWorkingDays">
+            <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
+            <input type="hidden" name="year" value="@Model.SelectedYear" /> <input type="hidden" name="month"
+                                                                                   value="@Model.SelectedMonth" />
+            <div class="working-days-list"> @foreach (var workingDay in Model.WorkingDays) { var rowId =
+                $"working-day-{workingDay.Id}"; var hoursId = $"WorkingHours_{workingDay.Id}";
+                <div class="working-day-row" id="@rowId">
+                    <div class="working-day-name">
+                        <span class="working-day-label"> @workingDay.DayOfWeek </span>
                     </div>
-
-                }
-
-            </div>
-
-
-            <!-- SAVE -->
-
-            <div class="working-days-footer">
-
-                <button type="submit"
-                        class="working-days-save">
-
-                    Save Working Days
-
-                </button>
-
-            </div>
-
+                    <div class="working-day-switch-area"> <label class="switch">
+                        <input type="checkbox" name="WorkingDayIds" value="@workingDay.Id" class="working-day-checkbox"
+                               data-hours-id="@hoursId" @(workingDay.IsWorkingDay ? "checked" : "") />
+                        <span class="slider"></span> </label>
+                        <span class="working-day-status"> @(workingDay.IsWorkingDay ? "Working day" : "Non-working day")
+                        </span>
+                    </div>
+                    <div class="working-hours-area">
+                        <label for="@hoursId">Hours</label>
+                        <input type="number" id="@hoursId" name="@hoursId" value="@workingDay.WorkingHours.ToString("0.##")"
+                               min="0" max="24" step="0.5" class="working-hours-input" @(workingDay.IsWorkingDay ? "" :
+                               "disabled") /> <span class="hours-label">hrs</span>
+                    </div>
+                </div>
+            }
+        </div>
+        <div class="settings-actions"> <button type="submit" class="btn-primary"> <i class="bi bi-check-lg"></i> Save
+            Working Days </button> </div>
         </form>
-
     </div>
+}
 
-
-    <!-- ===================================================== -->
-    <!-- CALENDAR -->
-    <!-- ===================================================== -->
-
+@if (Model.IsCalendarTab)
+{
     <div class="calendar-card">
 
         <!-- CALENDAR HEADER -->
-        <div class="calendar-top">
 
+        <div class="calendar-top">
 
             <!-- PREVIOUS -->
 
-            <a class="month-button"
-               asp-page="./HolidayCalendar"
-               asp-route-companyId="@Model.SelectedCompanyId"
-               asp-route-month="@previousMonth.Month"
-               asp-route-year="@previousMonth.Year">
+            <a class="month-button" asp-page="./HolidayCalendar" asp-route-companyId="@Model.SelectedCompanyId"
+               asp-route-month="@previousMonth.Month" asp-route-year="@previousMonth.Year" asp-route-tab="calendar">
 
                 ‹
 
             </a>
-
 
             <!-- TITLE -->
 
@@ -747,14 +513,10 @@
 
             </div>
 
-
             <!-- NEXT -->
 
-            <a class="month-button"
-               asp-page="./HolidayCalendar"
-               asp-route-companyId="@Model.SelectedCompanyId"
-               asp-route-month="@nextMonth.Month"
-               asp-route-year="@nextMonth.Year">
+            <a class="month-button" asp-page="./HolidayCalendar" asp-route-companyId="@Model.SelectedCompanyId"
+               asp-route-month="@nextMonth.Month" asp-route-year="@nextMonth.Year" asp-route-tab="calendar">
 
                 ›
 
@@ -763,27 +525,24 @@
         </div>
 
         <!-- CURRENT MONTH -->
+
         @if (Model.SelectedMonth != today.Month ||
              Model.SelectedYear != today.Year)
         {
-
             <div class="today-container">
 
-                <a class="today-button"
-                   asp-page="./HolidayCalendar"
-                   asp-route-companyId="@Model.SelectedCompanyId"
-                   asp-route-month="@today.Month"
-                   asp-route-year="@today.Year">
+                <a class="today-button" asp-page="./HolidayCalendar" asp-route-companyId="@Model.SelectedCompanyId"
+                   asp-route-month="@today.Month" asp-route-year="@today.Year" asp-route-tab="calendar">
 
                     Go to Current Month
 
                 </a>
 
             </div>
-
         }
 
         <!-- WEEKDAYS -->
+
         <div class="calendar-weekdays">
 
             <div>MON</div>
@@ -797,14 +556,15 @@
         </div>
 
         <!-- CALENDAR GRID -->
+
         <div class="calendar-grid">
 
             <!-- EMPTY CELLS BEFORE MONTH -->
+
             @for (int i = 0; i < startingDay; i++)
             {
                 <div class="calendar-day empty-day"></div>
             }
-
 
             <!-- DAYS -->
 
@@ -817,7 +577,6 @@
                         day
                     );
 
-
                 var dayHolidays = Model.Holidays
                     .Where(h =>
                         h.Date.Month == currentDate.Month &&
@@ -829,13 +588,19 @@
                     )
                     .ToList();
 
+                var workingDay = Model.WorkingDays
+                    .FirstOrDefault(w =>
+                        w.DayOfWeek == currentDate.DayOfWeek);
+
+                var isWorkingDay =
+                    workingDay?.IsWorkingDay ?? false;
 
                 var isToday =
                     currentDate.Date == today.Date;
 
-
-                <div class="calendar-day @(isToday ? "today" : "")">
-
+                <div class="calendar-day
+                    @(isToday ? "today" : "")
+                    @(isWorkingDay ? "working-day" : "non-working-day")">
 
                     <!-- DAY NUMBER -->
 
@@ -850,6 +615,20 @@
 
                     </div>
 
+                    <!-- WORKING DAY INDICATOR -->
+
+                    @if (isWorkingDay && workingDay != null)
+                    {
+                        <div class="working-day-indicator">
+
+                            <i class="bi bi-check2-circle"></i>
+
+                            <span>
+                                Working day
+                            </span>
+
+                        </div>
+                    }
 
                     <!-- HOLIDAYS -->
 
@@ -857,12 +636,10 @@
 
                         @foreach (var holiday in dayHolidays)
                         {
-
                             <div class="holiday-event
                                 @(holiday.IsPaid
-                                    ? "paid-holiday"
-                                    : "unpaid-holiday")">
-
+        ? "paid-holiday"
+        : "unpaid-holiday")">
 
                                 <div class="holiday-info">
 
@@ -876,37 +653,19 @@
 
                                 </div>
 
-
                                 <!-- DELETE -->
 
-                                <form method="post"
-                                      asp-page-handler="Delete"
-                                      onsubmit="return confirm('Delete this holiday?');">
+                                <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Delete this holiday?');">
 
+                                    <input type="hidden" name="id" value="@holiday.Id" />
 
-                                    <input type="hidden"
-                                           name="id"
-                                           value="@holiday.Id" />
+                                    <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
 
+                                    <input type="hidden" name="month" value="@Model.SelectedMonth" />
 
-                                    <input type="hidden"
-                                           name="companyId"
-                                           value="@Model.SelectedCompanyId" />
+                                    <input type="hidden" name="year" value="@Model.SelectedYear" />
 
-
-                                    <input type="hidden"
-                                           name="month"
-                                           value="@Model.SelectedMonth" />
-
-
-                                    <input type="hidden"
-                                           name="year"
-                                           value="@Model.SelectedYear" />
-
-
-                                    <button type="submit"
-                                            class="delete-holiday"
-                                            title="Delete holiday">
+                                    <button type="submit" class="delete-holiday" title="Delete holiday">
 
                                         ×
 
@@ -915,15 +674,12 @@
                                 </form>
 
                             </div>
-
                         }
 
                     </div>
 
                 </div>
-
             }
-
 
             <!-- EMPTY CELLS AFTER MONTH -->
 
@@ -935,7 +691,6 @@
                     (7 - (totalCells % 7)) % 7;
             }
 
-
             @for (int i = 0; i < remainingCells; i++)
             {
                 <div class="calendar-day empty-day"></div>
@@ -943,13 +698,11 @@
 
         </div>
 
-
         <!-- ================================================= -->
         <!-- LEGEND -->
         <!-- ================================================= -->
 
         <div class="calendar-legend">
-
 
             <div class="legend-item">
 
@@ -961,7 +714,6 @@
 
             </div>
 
-
             <div class="legend-item">
 
                 <span class="legend-colour unpaid"></span>
@@ -972,6 +724,15 @@
 
             </div>
 
+            <div class="legend-item">
+
+                <span class="legend-colour working"></span>
+
+                <span>
+                    Working Day
+                </span>
+
+            </div>
 
             <div class="legend-item">
 
@@ -986,12 +747,9 @@
         </div>
 
     </div>
-
-</div>
-
+}
 
 <script>
-
     document.addEventListener("DOMContentLoaded", function () {
 
         const modal =
@@ -1286,19 +1044,19 @@
         // =====================================================
 
         @if (!ViewData.ModelState.IsValid)
-        {
-            <text>
+            {
+                <text>
 
-                modal.hidden = false;
+                        modal.hidden = false;
 
-                document.body.classList.add(
-                    "holiday-modal-open"
-                );
+                        document.body.classList.add(
+                        "holiday-modal-open"
+                        );
 
-            </text>
+                </text>
         }
 
-    });
+        });
 
 
     // =========================================================
@@ -1307,15 +1065,19 @@
 
     function changeCompany(companyId) {
 
+        const activeTab =
+            '@Model.ActiveTab';
+
         const url =
             '@Url.Page("./HolidayCalendar")' +
             '?companyId=' +
             encodeURIComponent(companyId) +
             '&year=@Model.SelectedYear' +
-            '&month=@Model.SelectedMonth';
+            '&month=@Model.SelectedMonth' +
+            '&tab=' +
+            encodeURIComponent(activeTab);
 
         window.location.href = url;
-
     }
 
 </script>
