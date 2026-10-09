@@ -8664,15 +8664,16 @@ summary {
   gap: 8px;
   height: 40px;
   padding: 0 18px;
-  background-color: var(--cal-primary);
-  color: #ffffff;
-  border: none;
   border-radius: 10px;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
-  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+
+  border: none;
+  color: #fff;
+  background: linear-gradient(135deg, var(--dash-blue), var(--dash-blue-dark));
+  box-shadow: 0 10px 20px rgba(var(--dash-accent-rgb), 0.2);
 }
 
 .holiday-add-button:hover {
@@ -8751,6 +8752,7 @@ summary {
   border: 1px solid var(--cal-border);
   border-radius: 10px;
   overflow: hidden;
+  margin-bottom: 20px;
 }
 
 .holiday-list-row {
@@ -10005,6 +10007,8 @@ body.holiday-modal-open {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  color: white;
+  -webkit-text-stroke: 0.5px lightgrey;
 }
 
 .leaveClass {
@@ -10443,14 +10447,20 @@ body.holiday-modal-open {
   display: none;
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.35);
+
   align-items: center;
   justify-content: center;
+
+  background: rgba(15, 23, 42, 0.35);
   z-index: 9999;
-  border-radius: 10px;
-  border-color: #0f1535;
-  padding: 1.5rem;
-  box-sizing: inherit;
+
+  padding: 1rem;
+  box-sizing: border-box;
+
+  width: 100%;
+  height: 100%;
+
+  overflow-y: auto;
 }
 
 .leave-popup-overlay.show {
@@ -10458,14 +10468,19 @@ body.holiday-modal-open {
 }
 
 .leave-popup {
-  width: 20%;
-  height: 70%;
-  max-width: 1100px;
-  background: white;
-  border-radius: 22px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
-  overflow: scroll;
-  width: min(100%, 1100px);
+  width: auto;
+  max-height: calc(100vh - 2rem);
+  height: 600px;
+  overflow-y: auto;
+
+  position: fixed;
+  background: #fff;
+  border-radius: 10px;
+  padding: 1.5rem;
+
+  box-sizing: border-box;
+
+  margin: auto;
 }
 
 .popup-header {
@@ -10731,25 +10746,8 @@ body.holiday-modal-open {
 
 .approval-table tr {
   display: table-row !important;
-}
-
-.approval-table th,
-.approval-table td {
-  padding: 16px 14px;
-  text-align: left;
-  vertical-align: middle;
-  display: table-cell !important;
-  box-sizing: border-box;
-  overflow-wrap: break-word;
-  word-break: break-word;
+  overflow: wrap;
   width: min-content;
-}
-
-.approval-staff-name,
-.approval-staff-role,
-.approval-reason {
-  white-space: normal !important;
-  overflow-wrap: break-word;
 }
 
 .approval-attachment {
@@ -10770,41 +10768,6 @@ body.holiday-modal-open {
 
 .attachment-link:hover {
   text-decoration: underline;
-}
-
-.approval-table th:nth-child(1),
-.approval-table td:nth-child(1) {
-  width: 19%;
-}
-
-.approval-table th:nth-child(2),
-.approval-table td:nth-child(2) {
-  width: 13%;
-}
-
-.approval-table th:nth-child(3),
-.approval-table td:nth-child(3) {
-  width: 18%;
-}
-
-.approval-table th:nth-child(4),
-.approval-table td:nth-child(4) {
-  width: 7%;
-}
-
-.approval-table th:nth-child(5),
-.approval-table td:nth-child(5) {
-  width: 12%;
-}
-
-.approval-table th:nth-child(6),
-.approval-table td:nth-child(6) {
-  width: 11%;
-}
-
-.approval-table th:nth-child(7),
-.approval-table td:nth-child(7) {
-  width: 20%;
 }
 
 .approval-staff-name,
@@ -11260,12 +11223,14 @@ body.holiday-modal-open {
 .approval-panel {
   display: block !important;
   width: 100%;
+  max-width: 100%;
   margin-bottom: 16px;
   background: white;
   border: 1px solid #e1e7f0;
   border-radius: 17px;
   box-shadow: 0 2px 4px rgba(20, 40, 70, 0.08);
   overflow: hidden;
+  box-sizing: border-box;
 }
 
 .approval-panel-header {
@@ -11292,20 +11257,34 @@ body.holiday-modal-open {
   font-size: 14px;
 }
 
+/* =========================================================
+   TABLE WRAPPER
+   ========================================================= */
+
 .approval-table-wrapper {
   display: block !important;
-  width: min-content;
-  overflow-x: wrap;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
   box-sizing: border-box;
 }
 
+/* =========================================================
+   TABLE
+   ========================================================= */
+
 .approval-table {
-  width: min-content;
+  width: 100%;
+  max-width: 100%;
   border-collapse: collapse;
   table-layout: auto;
   display: table !important;
-  min-width: 1100px;
+  box-sizing: border-box;
 }
+
+/* =========================================================
+   TABLE HEADER
+   ========================================================= */
 
 .approval-table thead {
   display: table-header-group !important;
@@ -11314,33 +11293,52 @@ body.holiday-modal-open {
 
 .approval-table th {
   font-weight: 700;
-  white-space: nowrap;
   height: 49px;
-  padding: 0 18px;
+  padding: 10px 12px;
   text-align: left;
   color: #8394ae;
   font-size: 13px;
   text-transform: uppercase;
+
+  /* Allow header text to wrap */
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
+
+/* =========================================================
+   TABLE CELLS
+   ========================================================= */
 
 .approval-table td {
   border-top: 1px solid #e5e7eb;
-  min-height: 76px;
-  padding: 14px 18px;
+  padding: 14px 12px;
   border-bottom: 1px solid #e3e8ef;
   color: #071936;
   font-size: 14px;
+  text-align: left;
+
+  /* Allow content to wrap */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+
+  vertical-align: middle;
 }
 
 .approval-table tbody tr:last-child td {
   border-bottom: none;
 }
 
+/* =========================================================
+   STAFF
+   ========================================================= */
+
 .approval-staff {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-width: 180px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .approval-avatar {
@@ -11358,33 +11356,44 @@ body.holiday-modal-open {
 }
 
 .approval-staff-name {
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-size: 15px;
   font-weight: 750;
   color: #071936;
 }
 
 .approval-staff-role {
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   margin-top: 4px;
   font-size: 13px;
   color: #8192ad;
 }
 
+/* =========================================================
+   LEAVE TYPE
+   ========================================================= */
+
 .approval-leave-type {
-  white-space: nowrap;
   display: inline-flex;
-  align-items: left;
+  align-items: center;
   gap: 7px;
-  padding: 7px 13px;
+  padding: 7px 10px;
   border-radius: 20px;
   font-size: 13px;
   font-weight: 700;
+
+  /* Allow the badge itself to shrink/wrap */
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .approval-type-dot {
   width: 7px;
   height: 7px;
+  flex-shrink: 0;
   border-radius: 50%;
 }
 
@@ -11415,26 +11424,46 @@ body.holiday-modal-open {
   background: #c56d00;
 }
 
+/* =========================================================
+   DATES / DAYS
+   ========================================================= */
+
 .approval-dates {
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .approval-days {
-  white-space: nowrap;
+  white-space: normal;
   text-align: center;
 }
 
+/* =========================================================
+   REASON
+   ========================================================= */
+
 .approval-reason {
-  overflow: wrap;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  text-overflow: unset;
+  overflow: visible;
   color: #607493 !important;
   width: min-content;
 }
 
+/* =========================================================
+   BALANCE
+   ========================================================= */
+
 .approval-balance {
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
+
+/* =========================================================
+   ACTION BUTTONS
+   ========================================================= */
 
 .approval-actions {
   display: flex;
@@ -11442,11 +11471,9 @@ body.holiday-modal-open {
   gap: 8px;
   align-items: center;
   justify-content: flex-start;
-  grid-template-columns: 1fr 1fr;
-  min-width: 220px;
-  white-space: nowrap;
+  min-width: 0;
+  box-sizing: border-box;
 }
-
 .approval-btn {
   display: inline-flex;
   align-items: center;
@@ -11459,7 +11486,7 @@ body.holiday-modal-open {
   border: 1px solid transparent;
   cursor: pointer;
   transition: all 0.2s ease;
-  width: 100%;
+  width: 80px;
   white-space: nowrap;
 }
 
@@ -11714,12 +11741,29 @@ body.holiday-modal-open {
 }
 
 .payslip-modal {
+  --popup-left: var(--sidebar-width);
   position: fixed;
-  inset: 0;
-  z-index: 9999;
+  top: var(--topbar-height, 80px);
+  right: 0;
+  bottom: 0;
+  left: var(--popup-left);
+  z-index: 15;
   display: none;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
+  padding: clamp(12px, 2.5vw, 28px);
+  background: rgba(15, 23, 42, 0.5);
+  transition: left 0.28s cubic-bezier(0.2, 0.75, 0.2, 1);
+}
+.dashboard-shell.sidebar-collapsed .payslip-modal {
+  --popup-left: var(--sidebar-collapsed-width);
+}
+@media (max-width: 920px) {
+  .payslip-modal,
+  .dashboard-shell.sidebar-collapsed .payslip-modal {
+    --popup-left: 0px;
+  }
 }
 
 .payslip-modal.show {
@@ -11735,31 +11779,40 @@ body.holiday-modal-open {
 .payslip-modal-box {
   position: relative;
   z-index: 2;
-  width: min(1100px, calc(100vw - 30px));
-  max-height: calc(100vh - 30px);
+
+  /* Adjust to the active viewport */
+  width: min(1100px, 100%);
+  height: auto;
+  max-height: 100%;
+  min-height: 0;
+
   display: flex;
   flex-direction: column;
+
   background: #ffffff;
   border-radius: 20px;
   overflow: hidden;
   box-shadow: 0 25px 70px rgba(15, 23, 42, 0.3);
+  box-sizing: border-box;
 }
 
 .payslip-modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 25px 28px;
+  flex-shrink: 0;
+  padding: clamp(14px, 2vw, 25px) clamp(16px, 2.5vw, 28px);
   border-bottom: 1px solid #e2e8f0;
 }
 
 .payslip-modal-title {
-  font-size: 21px;
+  font-size: clamp(17px, 1.5vw, 21px);
   font-weight: 700;
   color: #17213b;
 }
 
 .payslip-modal-close {
+  flex-shrink: 0;
   border: 0;
   background: none;
   color: #64748b;
@@ -11771,8 +11824,68 @@ body.holiday-modal-open {
 }
 
 .payslip-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
-  padding: 28px;
+  overscroll-behavior: contain;
+  padding: clamp(16px, 2.5vw, 28px);
+  box-sizing: border-box;
+}
+
+/* Smaller desktop windows and tablets */
+@media (max-width: 768px) {
+  .payslip-modal {
+    padding: 10px;
+  }
+
+  .payslip-modal-box {
+    width: 100%;
+    border-radius: 14px;
+  }
+
+  .payslip-modal-header {
+    padding: 16px;
+  }
+
+  .payslip-modal-body {
+    padding: 16px;
+  }
+}
+
+/* Mobile phones */
+@media (max-width: 480px) {
+  .payslip-modal {
+    padding: 6px;
+  }
+
+  .payslip-modal-box {
+    border-radius: 12px;
+  }
+
+  .payslip-modal-header {
+    padding: 12px;
+  }
+
+  .payslip-modal-body {
+    padding: 12px;
+  }
+
+  .payslip-modal-title {
+    font-size: 17px;
+  }
+}
+
+/* Short browser windows */
+@media (max-height: 600px) {
+  .payslip-modal-header {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .payslip-modal-body {
+    padding-top: 14px;
+    padding-bottom: 14px;
+  }
 }
 
 .payslip-company {
@@ -12285,18 +12398,20 @@ body.modal-open {
 
 .employee-popup {
   width: min(950px, 95vw);
-  max-height: 92vh;
+  max-height: 75vh;
   background: white;
   border-radius: 22px;
-  overflow: hidden;
+  overflow: scroll;
   box-shadow: 0 25px 70px rgba(0, 0, 0, 0.25);
 }
 
 .employee-popup-header {
   display: flex;
+  height: min-content;
   justify-content: space-between;
   align-items: flex-start;
-  padding: 25px 30px;
+  align-items: center;
+  padding: 20px 30px;
   border-bottom: 1px solid #e5e7eb;
 }
 
@@ -12469,23 +12584,23 @@ body.modal-open {
 }
 
 .payroll-message {
-  padding: 14px 18px;
-  border-radius: 10px;
-  margin-bottom: 18px;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid;
+  border-radius: 8px;
   font-size: 14px;
-  font-weight: 600;
 }
 
 .payroll-message-success {
-  background: #ecfdf5;
-  color: #047857;
-  border: 1px solid #a7f3d0;
+  color: #166534;
+  background: #f0fdf4;
+  border-color: #bbf7d0;
 }
 
 .payroll-message-error {
-  background: #fef2f2;
   color: #b91c1c;
-  border: 1px solid #fecaca;
+  background: #fef2f2;
+  border-color: #fecaca;
 }
 
 .profile-page {
@@ -13550,129 +13665,129 @@ body.modal-open {
 }
 
 .lifecycle-review {
-    display: block;
-    margin-bottom: 20px;
-    padding: 0;
-    overflow: hidden;
+  display: block;
+  margin-bottom: 20px;
+  padding: 0;
+  overflow: hidden;
 }
 
 .lifecycle-inactive-note {
-    margin: 20px;
+  margin: 20px;
 }
 
 .lifecycle-inactive-note > div {
-    min-width: 0;
-    display: grid;
-    gap: 5px;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
 }
 
 .lifecycle-review > summary {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 12px;
-    min-height: 56px;
-    padding: 15px 17px;
-    cursor: pointer;
-    list-style: none;
-    user-select: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 15px 17px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
 }
 
 .lifecycle-review > summary::-webkit-details-marker {
-    display: none;
+  display: none;
 }
 
 .lifecycle-review > summary:hover {
-    background: rgba(var(--dash-accent-rgb), .035);
+  background: rgba(var(--dash-accent-rgb), 0.035);
 }
 
 .lifecycle-review > summary:focus-visible {
-    outline: 3px solid rgba(var(--dash-accent-rgb), .2);
-    outline-offset: -3px;
-    border-radius: 12px;
+  outline: 3px solid rgba(var(--dash-accent-rgb), 0.2);
+  outline-offset: -3px;
+  border-radius: 12px;
 }
 
 .lifecycle-review-icon {
-    width: 24px;
-    height: 24px;
-    display: grid;
-    place-items: center;
-    color: #fff;
-    font-size: 11px;
-    font-weight: 850;
-    background: var(--dash-blue);
-    border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 850;
+  background: var(--dash-blue);
+  border-radius: 50%;
 }
 
 .lifecycle-review-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--dash-blue);
-    font-size: 11px;
-    font-weight: 800;
-    white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dash-blue);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
 }
 
 .lifecycle-review-toggle .when-closed {
-    display: none;
+  display: none;
 }
 
 .lifecycle-review-toggle i {
-    width: 8px;
-    height: 8px;
-    border-right: 2px solid currentColor;
-    border-bottom: 2px solid currentColor;
-    transform: rotate(225deg) translate(-1px, -1px);
-    transition: transform .18s ease;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(225deg) translate(-1px, -1px);
+  transition: transform 0.18s ease;
 }
 
 .lifecycle-review:not([open]) .lifecycle-review-toggle .when-open {
-    display: none;
+  display: none;
 }
 
 .lifecycle-review:not([open]) .lifecycle-review-toggle .when-closed {
-    display: inline;
+  display: inline;
 }
 
 .lifecycle-review:not([open]) .lifecycle-review-toggle i {
-    transform: rotate(45deg) translate(-1px, -1px);
+  transform: rotate(45deg) translate(-1px, -1px);
 }
 
 .lifecycle-review-body {
-    min-width: 0;
-    display: grid;
-    gap: 10px;
-    padding: 0 17px 17px 53px;
-    border-top: 1px solid rgba(var(--dash-accent-rgb), .08);
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  padding: 0 17px 17px 53px;
+  border-top: 1px solid rgba(var(--dash-accent-rgb), 0.08);
 }
 
 .lifecycle-review-body ul {
-    display: grid;
-    gap: 5px;
-    margin: 14px 0 0;
-    padding-left: 18px;
-    font-size: 12px;
-    line-height: 1.5;
+  display: grid;
+  gap: 5px;
+  margin: 14px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .lifecycle-review-body p {
-    display: block;
+  display: block;
 }
 
 @media (max-width: 640px) {
-    .lifecycle-review > summary {
-        grid-template-columns: auto minmax(0, 1fr);
-    }
+  .lifecycle-review > summary {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
 
-    .lifecycle-review-toggle {
-        grid-column: 2;
-        justify-self: start;
-    }
+  .lifecycle-review-toggle {
+    grid-column: 2;
+    justify-self: start;
+  }
 
-    .lifecycle-review-body {
-        padding-left: 17px;
-    }
+  .lifecycle-review-body {
+    padding-left: 17px;
+  }
 }
 
 .workflow-empty {
@@ -13778,5 +13893,196 @@ body.modal-open {
   .lifecycle-employee-card > .company-card-header {
     align-items: flex-start;
     flex-wrap: wrap;
+  }
+}
+
+/* ==========================================================================
+   COMPANY WORKING DAYS
+   ========================================================================== */
+
+.working-days-card {
+  background: var(--cal-bg-main);
+  border: 1px solid var(--cal-border);
+  border-radius: 16px;
+  padding: 20px 24px;
+  margin-bottom: 28px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+/* Header */
+
+.working-days-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.working-days-header h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--cal-text-main);
+}
+
+.working-days-header p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--cal-text-muted);
+}
+
+/* Individual Row */
+
+.working-day-row {
+  display: grid;
+  grid-template-columns: 140px 1fr 120px;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  background: var(--cal-bg-main);
+  font-size: 13px;
+  min-height: 48px;
+}
+
+/* Day Name */
+
+.working-day-name {
+  color: var(--cal-text-main);
+}
+
+.working-day-name strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Working Day Checkbox */
+
+.working-day-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  color: var(--cal-text-main);
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.working-day-checkbox input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--cal-primary);
+  cursor: pointer;
+}
+
+/* Hours */
+
+.working-hours-input {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.working-hours-input label {
+  font-size: 12px;
+  color: var(--cal-text-muted);
+  white-space: nowrap;
+}
+
+.working-hours-input input[type="number"] {
+  width: 70px;
+  height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--cal-border);
+  border-radius: 6px;
+  background: var(--cal-bg-main);
+  color: var(--cal-text-main);
+  font-size: 13px;
+  text-align: right;
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.working-hours-input input[type="number"]:focus {
+  border-color: var(--cal-primary);
+  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.08);
+}
+
+/* Remove number spinner appearance where supported */
+
+.working-hours-input input[type="number"]::-webkit-inner-spin-button,
+.working-hours-input input[type="number"]::-webkit-outer-spin-button {
+  opacity: 1;
+}
+
+/* Footer */
+
+.working-days-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  margin-top: 16px;
+}
+
+/* Save Button */
+
+.working-days-save {
+  border: 1px solid var(--cal-primary);
+  background: var(--cal-primary);
+  color: white;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.working-days-save:hover {
+  background: var(--cal-primary);
+  border-color: var(--cal-primary);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.08);
+}
+
+.working-days-save:active {
+  transform: translateY(1px);
+}
+
+/* ==========================================================================
+   WORKING DAYS RESPONSIVE
+   ========================================================================== */
+
+@media (max-width: 700px) {
+  .working-days-card {
+    padding: 16px;
+  }
+
+  .working-day-row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    padding: 14px 16px;
+  }
+
+  .working-day-checkbox {
+    width: 100%;
+  }
+
+  .working-hours-input {
+    justify-content: flex-start;
+  }
+
+  .working-days-footer {
+    justify-content: stretch;
+  }
+
+  .working-days-save {
+    width: 100%;
   }
 }

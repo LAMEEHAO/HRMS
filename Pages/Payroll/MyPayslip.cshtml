@@ -363,7 +363,7 @@
 
 
                         <div class="payslip-line">
-                            <span>EPF — Employee (11%)</span>
+                            <span>EPF — Employee (<span id="modalEpfRate">11%</span>)</span>
                             <strong id="modalEpf"></strong>
                         </div>
 
@@ -417,7 +417,7 @@
 
 
                         <div class="payslip-line">
-                            <span>EPF — Employer (13%)</span>
+                            <span>EPF — Employer (<span id="modalEmployerEpfRate">13%</span>)</span>
                             <strong id="modalEmployerEpf"></strong>
                         </div>
 
@@ -521,7 +521,13 @@
             document.getElementById("modalSubtitle").textContent =
                 `Payslip — ${payslip.month} ${payslip.year}`;
 
+            // EPF percentages from Payroll Setup
+            document.getElementById("modalEpfRate").textContent =
+                payslip.epfEmployeeRate;
 
+            document.getElementById("modalEmployerEpfRate").textContent =
+                payslip.epfEmployerRate;
+                
             // STATUS
 
             const status =

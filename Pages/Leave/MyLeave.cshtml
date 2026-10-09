@@ -1,4 +1,5 @@
 @page
+@using HrmsLogin.Pages.Leave.MyLeave
 @model HrmsLogin.Pages.Leave.MyLeave.LeaveModel
 
 @{
@@ -51,58 +52,168 @@
     </button>
 </div>
 
-<!--SUMMARY CARDS OF REMAINDER LEAVES-->
+<!-- SUMMARY CARDS OF REMAINING LEAVES -->
 <div class="summary-grid">
-    @if (Model.LeaveSummaries != null && Model.LeaveSummaries.Any())
+
+    @{
+        const string unpaidLeaveColor = "#DC2626";
+        const string otherLeaveColor = "#2563EB";
+
+        var standardLeaves = Model.LeaveSummaries
+            .Where(x => x.IsStandardLeave)
+            .ToList();
+
+        var unpaidLeaves = Model.UnpaidLeaveSummaries ?? new();
+
+        var otherPaidLeaves = Model.OtherLeaveSummaries ?? new();
+
+        var groupedCards = new List<(string Title, List<LeaveSummary> Leaves)>
     {
-        @foreach (var leave in Model.LeaveSummaries)
+        ("Unpaid Leave", unpaidLeaves),
+        ("Other Leaves", otherPaidLeaves)
+    };
+    }
+    @* Standard leave cards *@
+    @foreach (var leave in standardLeaves)
+    {
+        var percentage = leave.Entitlement > 0
+            ? (leave.Remaining / leave.Entitlement) * 100m
+            : 0m;
+
+        percentage = Math.Min(100m, Math.Max(0m, percentage));
+
+        <div class="leave-card">
+            <div class="card-icon" style="
+                color: @(leave.ColorCode ?? "#7C3AED");
+                background-color: @(leave.ColorCode ?? "#7C3AED")20;
+                ">
+                <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                </svg>
+            </div>
+
+            <div class="card-value">
+                @leave.Remaining
+                <span>/ @leave.Entitlement d</span>
+            </div>
+
+            <div class="card-title">
+                @leave.LeaveType remaining
+            </div>
+
+            <div class="progress-container">
+                <div class="progress-bar">
+                    <div class="progress-fill" style="
+                        width: @percentage.ToString("0.#")%;
+                        background-color: @(leave.ColorCode ?? "#7C3AED");
+                        ">
+                    </div>
+                </div>
+                <div class="progress-text">
+                    @percentage.ToString("0.#")%
+                </div>
+            </div>
+        </div>
+    }
+
+    @* Grouped cards: Unpaid Leave and Other Leaves *@
+    @foreach (var group in groupedCards)
+    {
+        if (group.Leaves.Any())
         {
-            <!-- Safely handle divide-by-zero for zero total entitlement -->
-            var percentage = leave.Entitlement > 0
-                ? (leave.Remaining / leave.Entitlement) * 100
+            var totalEntitlement = group.Leaves.Sum(x => x.Entitlement);
+            var totalRemaining = group.Leaves.Sum(x => x.Remaining);
+
+            var percentage = totalEntitlement > 0
+                ? (totalRemaining / totalEntitlement) * 100m
                 : 0m;
 
-            <!-- Clamp percentage between 0 and 100 -->
             percentage = Math.Min(100m, Math.Max(0m, percentage));
 
-            <!--Template for individual leave cards-->
+            var groupColor = group.Title == "Unpaid Leave"
+                ? unpaidLeaveColor
+                : otherLeaveColor;
+
             <div class="leave-card">
-                <!--icon-->
-                <div class="card-icon @leave.CssClass">
+
+                <div class="card-icon" style="
+                    color: @groupColor;
+                    background-color: @(groupColor)20;
+                    ">
+
                     <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+
                         <rect x="3" y="4" width="18" height="18" rx="2"></rect>
                         <line x1="16" y1="2" x2="16" y2="6"></line>
                         <line x1="8" y1="2" x2="8" y2="6"></line>
                         <line x1="3" y1="10" x2="21" y2="10"></line>
+
                     </svg>
+
                 </div>
-                <!--data-->
+
                 <div class="card-value">
-                    @leave.Remaining
-                    <span>/ @leave.Entitlement d</span>
+                    @totalRemaining
+                    <span>/ @totalEntitlement d</span>
                 </div>
-                <!--title-->
+
                 <div class="card-title">
-                    @leave.LeaveType remaining
+                    @group.Title
                 </div>
-                <!--progress bar-->
+
                 <div class="progress-container">
+
                     <div class="progress-bar">
-                        <div class="progress-fill @leave.ProgressCss" style="width: @percentage.ToString("0.#")%;">
+
+                        <div class="progress-fill" style="
+                            width: @percentage.ToString("0.#")%;
+                            background-color: @groupColor;
+                            ">
                         </div>
+
                     </div>
-                    <div class="progress-text"> @percentage.ToString("0.#")% </div>
+
+                    <div class="progress-text">
+                        @percentage.ToString("0.#")%
+                    </div>
+
                 </div>
+
+                <div class="grouped-leave-details">
+
+                    @foreach (var item in group.Leaves)
+                    {
+                        <div class="grouped-leave-row">
+
+                            <span>@item.LeaveType</span>
+
+                            <span>
+                                @item.Remaining / @item.Entitlement days
+                            </span>
+
+                        </div>
+                    }
+
+                </div>
+
             </div>
         }
     }
-    else
+    
+    @if (!standardLeaves.Any()
+        && !unpaidLeaves.Any()
+        && !otherPaidLeaves.Any())
     {
         <div class="no-summary-message">
             <p>No leave balances available for the current year.</p>
         </div>
     }
+
 </div>
+
 <!-- =========================
     LEAVE HISTORY
     ========================= -->
@@ -110,7 +221,7 @@
     <div class="approval-panel-header">
         <h2>Leave History</h2>
         <span class="history-year">
-            @DateTime.Today.Year applications
+            Leaves applied in @DateTime.Today.Year
         </span>
     </div>
 
@@ -467,6 +578,6 @@
                             openLeavePopup();
                     </text>
             }
-                });
+                                                    });
     </script>
 }

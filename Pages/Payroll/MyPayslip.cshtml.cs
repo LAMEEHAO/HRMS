@@ -695,6 +695,12 @@ public class PayslipModel : PageModel
 
         decimal ytdPcb = ytdPayslips.Sum(x => x.Payslip.PCB_Deduction ?? 0m);
 
+        //---------------------------------------------------------
+        // EPF PERCENTAGE
+        //---------------------------------------------------------
+
+        var payrollSetup = await _context.PayrollSetup.AsNoTracking().FirstOrDefaultAsync();
+
         // ---------------------------------------------------------
         // RETURN DETAILS
         // ---------------------------------------------------------
@@ -750,6 +756,14 @@ public class PayslipModel : PageModel
             YtdPcb = ytdPcb,
 
             Status = payroll.Status ?? "",
+
+            EpfEmployeeRate = $"{(payrollSetup?.EpfEmployeeRate ?? 0.11m) * 100m:0.##}%",
+
+            EpfEmployerRate =
+                $"{GetEmployerEpfRate
+                (payrollSetup, 
+                payslip.BasicSalary + (payslip.Allowances ?? 0m) + (payslip.Overtime ?? 0m)) 
+                * 100m:0.##}%",
         };
     }
 
@@ -829,5 +843,21 @@ public class PayslipModel : PageModel
         public decimal YtdPcb { get; set; }
 
         public string Status { get; set; } = "";
+        public string EpfEmployeeRate { get; set; } = "11%";
+
+        public string EpfEmployerRate { get; set; } = "13%";
     }
+
+private static decimal GetEmployerEpfRate(
+    PayrollSetup? setup,
+    decimal epfWage)
+{
+    if (setup == null)
+        return 0.13m;
+
+    return epfWage <= setup.EpfEmployerRateThreshold
+        ? setup.EpfEmployerRateBelowThreshold
+        : setup.EpfEmployerRateAboveThreshold;
+}
+
 }

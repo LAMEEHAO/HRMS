@@ -7,8 +7,7 @@
     ViewData["CurrentModule"] = "my-payroll";
 }
 
-<div class="container-fluid">
-
+<div class="container-fluid my-payroll-page">
     <div class="page-header">
         <h1>My Payroll</h1>
         <p>Review and confirm your payroll information.</p>
@@ -28,8 +27,7 @@
     }
     else
     {
-        <div class="card">
-
+        <div class="card payroll-card">
             <div class="card-header">
                 <h3>
                     Payroll for @Model.CurrentBatch.PayPeriod
@@ -103,7 +101,7 @@
                             <small>
                                 Confirmed on
                                 @Model.MyRecord.EmployeeConfirmedAt.Value
-                                    .ToString("dd/MM/yyyy HH:mm")
+                                .ToString("dd/MM/yyyy HH:mm")
                             </small>
                         }
                     </div>
@@ -116,16 +114,12 @@
                         from automatic refresh.
                     </div>
 
-                    <form method="post"
-                          asp-page-handler="Confirm"
+                    <form method="post" asp-page-handler="Confirm"
                           onsubmit="return confirm('Are you sure you want to confirm your payroll information?');">
 
-                        <input type="hidden"
-                               name="recordId"
-                               value="@Model.MyRecord.Id" />
+                        <input type="hidden" name="recordId" value="@Model.MyRecord.Id" />
 
-                        <button type="submit"
-                                class="btn btn-primary">
+                        <button type="submit" class="btn btn-primary">
                             Confirm My Payroll Information
                         </button>
 

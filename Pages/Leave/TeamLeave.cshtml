@@ -99,48 +99,56 @@
 
                         @foreach (var leave in leaves)
                         {
-                            string leaveClass =
-                                leave.LeaveType switch
+                            var leaveTypeConfig = Model.LeaveTypes
+                                .FirstOrDefault(x =>
+                                    string.Equals(
+                                        x.Name?.Trim(),
+                                        leave.LeaveType?.Trim(),
+                                        StringComparison.OrdinalIgnoreCase));
+
+                            string leaveColor;
+
+                            // -------------------------------------------------
+                            // STANDARD LEAVE
+                            // Use the color configured in Leave Setup.
+                            // -------------------------------------------------
+                            if (leaveTypeConfig?.IsStandardLeave == true)
+                            {
+                                leaveColor = leaveTypeConfig.ColorCode;
+
+                                if (string.IsNullOrWhiteSpace(leaveColor))
                                 {
-                                    "Annual Leave" =>
-                                        "leave-annual",
+                                    leaveColor = "#64748B";
+                                }
+                            }
 
-                                    "Medical Leave" =>
-                                        "leave-medical",
+                            // -------------------------------------------------
+                            // UNPAID LEAVE
+                            // Hard-coded color.
+                            // -------------------------------------------------
+                            else if (leaveTypeConfig?.IsPaid == false)
+                            {
+                                leaveColor = "#DC2626";
+                            }
 
-                                    "Medical" =>
-                                        "leave-medical",
+                            // -------------------------------------------------
+                            // OTHER PAID LEAVE
+                            // Hard-coded color.
+                            // -------------------------------------------------
+                            else
+                            {
+                                leaveColor = "#2563EB";
+                            }
 
-                                    "Emergency Leave" =>
-                                        "leave-emergency",
-
-                                    "Emergency" =>
-                                        "leave-emergency",
-                                    "Unpaid Leave" =>
-                                        "leave-unpaid",
-                                    
-                                    "Unpaid Leaves" =>
-                                        "leave-unpaid",
-                                    
-                                    "Unpaid" =>
-                                        "leave-unpaid",
-
-                                    "Other Leave" =>
-                                        "leave-other",
-
-                                    "Other Leaves" =>
-                                        "leave-other",
-
-                                    _ =>
-                                        "leave-other"
-                                };
-                            <div class="leave-entry @leaveClass">
+                            <div class="leave-entry" style="
+                                background-color: @leaveColor;
+                                border-left-color: @leaveColor;
+                                ">
 
                                 @leave.EmployeeName · @leave.ShortCode
 
                             </div>
                         }
-
                     </div>
                 }
 
@@ -164,32 +172,47 @@
 
         <div class="calendar-legend">
 
-            <div class="legend-item">
-                <span class="legend-box legend-annual"></span>
-                Annual Leave
-            </div>
+            @foreach (var leaveType in Model.LeaveTypes
+                .Where(x => x.IsStandardLeave && x.IsActive)
+                .OrderBy(x => x.Name))
+            {
+                var color = string.IsNullOrWhiteSpace(leaveType.ColorCode)
+                    ? "#64748B"
+                    : leaveType.ColorCode;
+
+                <div class="legend-item">
+
+                    <span class="legend-box" style="background-color: @color;">
+                    </span>
+
+                    @leaveType.Name
+
+                </div>
+            }
+
+            <!-- OTHER PAID LEAVES -->
 
             <div class="legend-item">
-                <span class="legend-box legend-medical"></span>
-                Medical
-            </div>
 
-            <div class="legend-item">
-                <span class="legend-box legend-emergency"></span>
-                Emergency
-            </div>
+                <span class="legend-box" style="background-color: #2563EB;">
+                </span>
 
-            <div class="legend-item">
-                <span class="legend-box legend-unpaid"></span>
-                Unpaid Leaves
-            </div>
-            
-            <div class="legend-item">
-                <span class="legend-box legend-other"></span>
                 Other Leaves
-            </div>
-        </div>
 
+            </div>
+
+            <!-- UNPAID LEAVES -->
+
+            <div class="legend-item">
+
+                <span class="legend-box" style="background-color: #DC2626;">
+                </span>
+
+                Unpaid Leaves
+
+            </div>
+
+        </div>
     </div>
 
 </div>
