@@ -202,3 +202,13 @@ public sealed class OnboardingTask
     public byte[] RowVersion { get; set; } = [];
     public DateTimeOffset? DeletedAt { get; set; }
 }
+
+public sealed class RecruitmentStoredFile
+{
+    public string FileKey { get; set; } = "";
+    public byte[] FileData { get; set; } = [];
+    public string ContentType { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public string Checksum { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+}

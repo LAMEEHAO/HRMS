@@ -131,7 +131,9 @@ public sealed partial class RecruitmentService
     private async Task ValidateInterviewAsync(JobApplication a,RecruitmentInput i,CancellationToken ct)
     {
         var stage=await CodeAsync(a.StatusId,ct);
-        if(RecruitmentRules.IsClosed(stage)||stage is "INVITED" or "OFFER")throw new EmployeeRuleException("Interviews require an application at New, Screening or Interview stage.");
+        var directInterview = stage == "SHORTLISTED" && settings?.RequireFillUpBeforeInterview == false;
+        if(!directInterview && stage is not ("READY_FOR_INTERVIEW" or "INTERVIEW"))
+            throw new EmployeeRuleException("The applicant must complete the employee fill-up form and be marked Ready for Interview before an interview can be scheduled.");
         if(i.Status=="COMPLETED"&&!i.OutcomeId.HasValue)throw new EmployeeRuleException("Record an outcome before completing the interview.");
         RecruitmentRules.Https(i.MeetingUrl);
         if(i.InterviewerIds.Count==0||i.InterviewerIds.Count>20||i.InterviewerIds.Distinct().Count()!=i.InterviewerIds.Count

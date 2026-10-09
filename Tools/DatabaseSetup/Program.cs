@@ -14,6 +14,7 @@ var projectDirectory = ReadArgument(args, "--project-dir") ?? Directory.GetCurre
 projectDirectory = Path.GetFullPath(projectDirectory);
 var verifyOnly = args.Contains("--verify-only", StringComparer.OrdinalIgnoreCase);
 var recruitmentOnly = args.Contains("--recruitment-only", StringComparer.OrdinalIgnoreCase);
+var sharedDocumentsOnly = args.Contains("--shared-documents-only", StringComparer.OrdinalIgnoreCase);
 var rehearsal = args.Contains("--rehearse", StringComparer.OrdinalIgnoreCase);
 
 var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__HRMS")
@@ -75,7 +76,7 @@ var setupScripts = new[]
     "Database/049_SharedFormSubmissionTokens.sql",
     "Database/051_AssetManagement.sql",
     "Database/053_ConsolidateRecruitmentMenu.sql",
-    "Database/055_RecruitmentWorkflow.sql", "Database/057_RecruitmentReferences.sql", "Database/059_RecruitmentNavigation.sql", "Database/061_RecruitmentHardening.sql", "Database/063_RecruitmentWelcomeCompatibility.sql", "Database/065_RecruitmentPasswordTokenMapping.sql", "Database/067_RecruitmentManagerAccess.sql", "Database/069_RecruitmentToolsNavigation.sql", "Database/071_RequisitionApprovalFlow.sql", "Database/073_RemoveRedundantRecruitmentPages.sql", "Database/075_RequisitionVacancyPhaseOne.sql", "Database/077_CrossCompanyRequisitionRequesters.sql", "Database/079_RecruitmentApplicationScreening.sql"
+    "Database/055_RecruitmentWorkflow.sql", "Database/057_RecruitmentReferences.sql", "Database/059_RecruitmentNavigation.sql", "Database/061_RecruitmentHardening.sql", "Database/063_RecruitmentWelcomeCompatibility.sql", "Database/065_RecruitmentPasswordTokenMapping.sql", "Database/067_RecruitmentManagerAccess.sql", "Database/069_RecruitmentToolsNavigation.sql", "Database/071_RequisitionApprovalFlow.sql", "Database/073_RemoveRedundantRecruitmentPages.sql", "Database/075_RequisitionVacancyPhaseOne.sql", "Database/077_CrossCompanyRequisitionRequesters.sql", "Database/079_RecruitmentApplicationScreening.sql", "Database/081_RecruitmentEmployeeFillUp.sql"
 };
 
 var verificationScripts = new[]
@@ -102,12 +103,15 @@ var verificationScripts = new[]
     "Database/050_VerifySharedFormSubmissionTokens.sql",
     "Database/052_VerifyAssetManagement.sql",
     "Database/054_VerifyConsolidateRecruitmentMenu.sql",
-    "Database/056_VerifyRecruitmentWorkflow.sql", "Database/058_VerifyRecruitmentReferences.sql", "Database/060_VerifyRecruitmentNavigation.sql", "Database/062_VerifyRecruitmentHardening.sql", "Database/064_VerifyRecruitmentWelcomeCompatibility.sql", "Database/066_VerifyRecruitmentPasswordTokenMapping.sql", "Database/068_VerifyRecruitmentManagerAccess.sql", "Database/070_VerifyRecruitmentToolsNavigation.sql", "Database/072_VerifyRequisitionApprovalFlow.sql", "Database/074_VerifyRemoveRedundantRecruitmentPages.sql", "Database/076_VerifyRequisitionVacancyPhaseOne.sql", "Database/078_VerifyCrossCompanyRequisitionRequesters.sql", "Database/080_VerifyRecruitmentApplicationScreening.sql"
+    "Database/056_VerifyRecruitmentWorkflow.sql", "Database/058_VerifyRecruitmentReferences.sql", "Database/060_VerifyRecruitmentNavigation.sql", "Database/062_VerifyRecruitmentHardening.sql", "Database/064_VerifyRecruitmentWelcomeCompatibility.sql", "Database/066_VerifyRecruitmentPasswordTokenMapping.sql", "Database/068_VerifyRecruitmentManagerAccess.sql", "Database/070_VerifyRecruitmentToolsNavigation.sql", "Database/072_VerifyRequisitionApprovalFlow.sql", "Database/074_VerifyRemoveRedundantRecruitmentPages.sql", "Database/076_VerifyRequisitionVacancyPhaseOne.sql", "Database/078_VerifyCrossCompanyRequisitionRequesters.sql", "Database/080_VerifyRecruitmentApplicationScreening.sql", "Database/082_VerifyRecruitmentEmployeeFillUp.sql"
 };
 
+setupScripts = setupScripts.Append("Database/083_RecruitmentSharedDocumentStorage.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/084_VerifyRecruitmentSharedDocumentStorage.sql").ToArray();
 var scripts = verifyOnly ? verificationScripts : setupScripts.Concat(verificationScripts);
 if (recruitmentOnly) scripts = scripts.Where(path => int.TryParse(Path.GetFileName(path)[..3], out var number) && number >= 55);
-if (rehearsal && !recruitmentOnly) throw new InvalidOperationException("Rehearsal is limited to --recruitment-only.");
+if (sharedDocumentsOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("083_") || Path.GetFileName(path).StartsWith("084_"));
+if (rehearsal && !recruitmentOnly && !sharedDocumentsOnly) throw new InvalidOperationException("Rehearsal is limited to --recruitment-only or --shared-documents-only.");
 await using var rehearsalTransaction = rehearsal ? (SqlTransaction)await connection.BeginTransactionAsync() : null;
 foreach (var relativePath in scripts)
 {
@@ -132,6 +136,12 @@ foreach (var relativePath in scripts)
     }
     catch (SqlException exception)
     {
+        if (sharedDocumentsOnly)
+        {
+            await using var diagnostic = new SqlCommand("SELECT c.name, TYPE_NAME(c.user_type_id), c.max_length, c.is_nullable FROM sys.columns c WHERE c.object_id=OBJECT_ID(N'dbo.recruitment_stored_files') ORDER BY c.column_id", connection, rehearsalTransaction);
+            await using var reader = await diagnostic.ExecuteReaderAsync();
+            while (await reader.ReadAsync()) Console.WriteLine($"Storage column: {reader.GetString(0)} {reader.GetString(1)} length={reader.GetInt16(2)} nullable={reader.GetBoolean(3)}");
+        }
         throw new InvalidOperationException(
             $"{relativePath} failed with SQL Server error {exception.Number}: {exception.Message}",
             exception);
@@ -140,7 +150,7 @@ foreach (var relativePath in scripts)
 
 if (rehearsalTransaction is not null) { await rehearsalTransaction.RollbackAsync(); Console.WriteLine("Recruitment rehearsal verified and rolled back; no schema changes retained."); }
 
-if (!verifyOnly && !recruitmentOnly)
+if (!verifyOnly && !recruitmentOnly && !sharedDocumentsOnly)
 {
     var services = new ServiceCollection();
     services.AddLogging();
@@ -160,7 +170,7 @@ if (!verifyOnly && !recruitmentOnly)
         configuration,
         securityServices.GetRequiredService<IKeyManager>(),
         NullLogger<DataProtectionKeyRotationInitializer>.Instance);
-    await rotation.StartAsync(CancellationToken.None);
+    await rotation.InitializeAsync(CancellationToken.None);
 
     var identityKeys = new IdentityBlindIndexKeyProvider(builder.ConnectionString, protectionProvider, projectDirectory).GetKey();
     System.Security.Cryptography.CryptographicOperations.ZeroMemory(identityKeys);

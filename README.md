@@ -189,6 +189,20 @@ Add Employee creates the employee and matching login account in one transaction.
 - The old **Default New User Password** setting (System Parameter Setup ? Global defaults, `security.default_new_user_password`, `Onboarding:DefaultPassword`) is no longer used to create accounts. It is still present and can be removed in a later change. **Accounts created before this change and never updated still carry that shared password**; send them a setup link or have them use Forgot password.
 - Email delivery uses the existing `Recruitment:Smtp:*` keys and `Recruitment:PublicBaseUrl`. Tokens, links and passwords are never logged.
 
+To configure recruitment email locally on macOS, open the VS Code terminal at the repository root and run:
+
+```bash
+bash ./scripts/configure-recruitment-email.sh
+```
+
+The script prompts for the mailbox address, password, and the externally reachable HTTPS URL of the deployed HRMS. Password input is hidden, and the values are stored outside the repository using .NET user secrets. Do not use `localhost` for candidate links: on a recipient's laptop, `localhost` means that recipient's own computer. Candidates need only a web browser, but the HRMS server must be deployed and reachable at the configured HTTPS URL. Restart the application after changing these settings.
+
+Candidate documents are stored outside `wwwroot`, checked by file signature, size and content type, and served only through the authorized download endpoint. Production should configure `Recruitment:Files:ScannerPath` to a malware scanner such as `clamscan`. Development may use the explicit validation-only fallback in `appsettings.Development.json`; production remains fail-closed when no scanner is available.
+
+New candidate uploads are also persisted in the existing HRMS database (`dbo.recruitment_stored_files`) so another HRMS server sharing that database can restore them into its private local cache. Apply `Database/083_RecruitmentSharedDocumentStorage.sql` and verify with `Database/084_VerifyRecruitmentSharedDocumentStorage.sql` before using the merged application. To rehearse only this additive change: `dotnet run --project Tools/DatabaseSetup -- --shared-documents-only --rehearse`; omit `--rehearse` to apply it. Historical local-only documents remain supported but are not automatically migrated; retain the original private document directory when moving a server. Browser preview supports scanned PDF/JPG/PNG; other permitted documents are downloaded.
+
+`Recruitment:RequireFillUpBeforeInterview` defaults to `true`, preserving the employee fill-up and HR review stage before interview scheduling. Set it to `false` only if your recruitment policy permits scheduling directly from Shortlisted. Both the UI and server validation follow this setting; the fill-up form remains available in either workflow.
+
 ## Forgot Password
 
 `/ForgotPassword` asks for the login email only and always answers "If this account exists, a reset link has been sent to the email address on file."

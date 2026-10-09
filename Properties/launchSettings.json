@@ -8,7 +8,8 @@
       "launchUrl": "Login",
       "applicationUrl": "http://localhost:7248",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE": "false"
       }
     }
   }

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.AspNetCore.DataProtection;
@@ -11,9 +12,39 @@ namespace HrmsLogin.Services;
 
 public sealed record RecruitmentMail(string To, string Subject, string Body, string? Calendar = null, string? PasswordSetupEmail = null);
 
+// Coalesces outbox wake-ups so a newly queued message is picked up promptly without
+// continuously polling the database. A periodic fallback in the worker still handles
+// process restarts and notifications that arrive before their transaction commits.
+public sealed class RecruitmentOutboxSignal
+{
+    private readonly Channel<byte> pending = Channel.CreateBounded<byte>(new BoundedChannelOptions(1)
+    {
+        FullMode = BoundedChannelFullMode.DropWrite,
+        SingleReader = true,
+        SingleWriter = false
+    });
+
+    public void Notify() => pending.Writer.TryWrite(0);
+
+    public async Task<bool> WaitAsync(TimeSpan fallback, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(fallback);
+        try
+        {
+            await pending.Reader.ReadAsync(timeout.Token);
+            return true;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+}
+
 // Token-bearing messages are encrypted at rest. Neither tokens nor message bodies enter logs/audits.
 public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvider protection,
-    RecruitmentSettings settings)
+    RecruitmentSettings settings, RecruitmentOutboxSignal? outboxSignal = null)
 {
     public static byte[] Hash(string token) => SHA256.HashData(Encoding.UTF8.GetBytes(token));
     public async Task QueueAsync(long company, long? application, string template, string key, RecruitmentMail mail, CancellationToken ct)
@@ -22,9 +53,13 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         db.Add(new RecruitmentEmail { CompanyId = company, ApplicationId = application, TemplateCode = template,
             DeduplicationKey = key, Payload = protection.CreateProtector("Recruitment.Email.v1").Protect(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(mail))),
             NextAttemptAt = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow });
+        outboxSignal?.Notify();
     }
     public async Task<string> InviteAsync(long company, JobApplication app, string purpose, JobOffer? offer, CancellationToken ct)
     {
+        // Validate before revoking an existing invitation. A localhost URL works only on
+        // the HRMS host and must never be emailed to a candidate by mistake.
+        _ = settings.PublicUrl(string.Empty);
         var person = await db.Set<ApplicantPersonalDetail>().SingleAsync(x => x.ApplicationId == app.Id && x.DeletedAt == null, ct);
         if (string.IsNullOrWhiteSpace(person.PersonalEmail)) throw new EmployeeRuleException("Record the candidate's personal email first.");
         var now = DateTimeOffset.UtcNow;
@@ -46,8 +81,10 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         }
         db.Add(invitation);
         await QueueAsync(company, app.Id, purpose, "invite:" + Convert.ToHexString(invitation.TokenHash), new(person.PersonalEmail,
-            purpose == "OFFER" ? "Your employment offer" : purpose == "PREHIRE" ? "Complete your pre-employment details" : "Complete your job application",
-            $"Hello {person.FullName},\n\nPlease use your private link to {(purpose == "OFFER" ? "review and respond to your offer" : "complete your details")}:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message."), ct);
+            purpose == "OFFER" ? "Your employment offer" : purpose == "PREHIRE" ? "Complete your pre-employment details"
+                : purpose == "FILLUP" ? "Complete your employee fill-up form" : "Complete your job application",
+            $"Hello {person.FullName},\n\nPlease use your private link to {(purpose == "OFFER" ? "review and respond to your offer"
+                : purpose == "FILLUP" ? "complete or correct your employee fill-up form" : "complete your details")}:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message."), ct);
         return token;
     }
     public async Task OfferAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => _ = await InviteAsync(company, a, "OFFER", o, ct);
@@ -92,10 +129,12 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         if (!string.IsNullOrWhiteSpace(person.PersonalEmail)) recipients.Add(person.PersonalEmail);
         var calendar = Calendar(interview, status == "CANCELLED");
         var zone=CompanyTimeService.Resolve(await db.Companies.Where(c=>c.Id==company).Select(c=>c.Timezone).SingleAsync(ct));
+        var offset = zone.GetUtcOffset(interview.ScheduledStart);
+        var offsetFormatted = $"UTC{(offset >= TimeSpan.Zero ? "+" : "-")}{offset:hh\\:mm}";
         foreach (var email in recipients.Distinct(StringComparer.OrdinalIgnoreCase))
             await QueueAsync(company, a.Id, "INTERVIEW", $"interview:{interview.Id}:{interview.CalendarSequence}:{Convert.ToHexString(Hash(email.ToUpperInvariant()))}",
                 new(email, status == "CANCELLED" ? "Interview cancelled" : "Interview appointment",
-                    $"Interview round {interview.RoundNo}.\nCompany timezone: {zone.Id}\nStart: {TimeZoneInfo.ConvertTime(interview.ScheduledStart,zone):dd MMM yyyy HH:mm}\nEnd: {TimeZoneInfo.ConvertTime(interview.ScheduledEnd,zone):dd MMM yyyy HH:mm}\nLocation: {interview.Location}\nMeeting: {interview.MeetingUrl}\n\nThe attached calendar displays the time in your calendar's timezone.", calendar), ct);
+                    $"Interview round {interview.RoundNo}.\nCompany timezone: {zone.Id} ({offsetFormatted})\nStart: {TimeZoneInfo.ConvertTime(interview.ScheduledStart,zone):dd MMM yyyy HH:mm} ({offsetFormatted})\nEnd: {TimeZoneInfo.ConvertTime(interview.ScheduledEnd,zone):dd MMM yyyy HH:mm} ({offsetFormatted})\nLocation: {interview.Location}\nMeeting: {interview.MeetingUrl}\n\nThe attached calendar (.ics) displays the time in your local timezone.", calendar), ct);
     }
     public static string Calendar(ApplicationInterview i, bool cancel)
     {
@@ -107,17 +146,26 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
     }
 }
 
-public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfiguration config, ILogger<RecruitmentOutboxWorker> log) : BackgroundService
+public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfiguration config,
+    RecruitmentOutboxSignal signal, ILogger<RecruitmentOutboxWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // Do not let the first remote database/SMTP attempt delay the web host from
+        // opening its local port during development or after a watch restart.
+        await Task.Yield();
         if (string.IsNullOrWhiteSpace(config["Recruitment:Smtp:Host"])) { log.LogWarning("Recruitment SMTP is not configured. Messages remain queued."); return; }
         while (!stoppingToken.IsCancellationRequested)
         {
             try { await DeliverAsync(stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception) { log.LogWarning("Recruitment outbox is temporarily unavailable; it will retry."); }
-            await Task.Delay(TimeSpan.FromSeconds(20), stoppingToken);
+
+            // Wake immediately for newly queued mail. A small commit allowance avoids
+            // racing the transaction that created the outbox row; the short fallback
+            // guarantees eventual pickup even if that race still occurs.
+            var notified = await signal.WaitAsync(TimeSpan.FromSeconds(3), stoppingToken);
+            if (notified) await Task.Delay(TimeSpan.FromMilliseconds(300), stoppingToken);
         }
     }
     private async Task DeliverAsync(CancellationToken ct)
@@ -162,13 +210,33 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                row.Status = row.Attempts >= 5 ? "FAILED" : "PENDING";
-                row.LastError = "Delivery failed. Check SMTP configuration and recipient address.";
-                row.NextAttemptAt = DateTimeOffset.UtcNow.AddMinutes(Math.Pow(2, row.Attempts));
+                row.Status = ex is EmployeeRuleException || row.Attempts >= 5 ? "FAILED" : "PENDING";
+                row.LastError = SafeDeliveryError(ex);
+                if(row.Status=="PENDING")row.NextAttemptAt = DateTimeOffset.UtcNow.Add(RetryDelay(row.Attempts));
                 log.LogWarning("Recruitment message {Id} delivery failed on attempt {Attempt}.", id, row.Attempts);
             }
             row.UpdatedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(ct);
         }
+    }
+
+    private static TimeSpan RetryDelay(int attempt) =>
+        TimeSpan.FromSeconds(Math.Min(60, 5 * Math.Pow(2, Math.Max(0, attempt - 1))));
+
+    private static string SafeDeliveryError(Exception exception)
+    {
+        if (exception is EmployeeRuleException rule) return rule.Message;
+        var root = exception.GetBaseException();
+        if (exception.Message.Contains("421", StringComparison.OrdinalIgnoreCase)
+            || exception.Message.Contains("server is busy", StringComparison.OrdinalIgnoreCase))
+            return "The SMTP server is temporarily busy (421). HRMS will retry automatically.";
+        if (root is System.Security.Authentication.AuthenticationException
+            || exception.GetType().Name.Contains("SslHandshake", StringComparison.OrdinalIgnoreCase))
+            return "The SMTP TLS certificate could not be verified. Ask the administrator to review the mail-server certificate.";
+        if (root is System.Net.Sockets.SocketException or TimeoutException)
+            return "The SMTP server could not be reached. HRMS will retry automatically.";
+        if (exception.Message.Contains("authentication", StringComparison.OrdinalIgnoreCase))
+            return "The SMTP server rejected the configured mailbox credentials.";
+        return "Delivery failed. Check SMTP configuration, mail-server availability and the recipient address.";
     }
 }

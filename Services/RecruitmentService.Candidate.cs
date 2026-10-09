@@ -7,14 +7,15 @@ using Microsoft.EntityFrameworkCore;
 namespace HrmsLogin.Services;
 
 public sealed record CandidateInvitationView(string Purpose, string Name, string Vacancy, string Company, RecruitmentInput Input,
-    decimal? Salary, DateOnly? StartDate, DateOnly? OfferExpiry, string? EmploymentType, int DocumentCount);
+    decimal? Salary, DateOnly? StartDate, DateOnly? OfferExpiry, string? EmploymentType, int DocumentCount,
+    string? WorkflowStatus = null, string? CorrectionReason = null, DateTimeOffset? LinkExpiresAt = null, int SubmissionVersion = 0);
 
 public sealed partial class RecruitmentService
 {
     public async Task<List<ReferenceValue>> CandidateReferencesAsync(string token,CancellationToken ct)
     {
         var (_,a)=await InvitationAsync(token,ct);
-        return await db.ReferenceValues.AsNoTracking().Include(r=>r.ReferenceType).Where(r=>r.DeletedAt==null&&r.IsActive&&(r.CompanyId==null||r.CompanyId==a.AppliedCompanyId)&&new[]{"EDUCATION_LEVEL","GENDER","RACE","RELIGION","NATIONALITY","MARITAL_STATUS","TAX_RESIDENCY"}.Contains(r.ReferenceType.TypeCode)).OrderBy(r=>r.SortOrder).ToListAsync(ct);
+        return await db.ReferenceValues.AsNoTracking().Include(r=>r.ReferenceType).Where(r=>r.DeletedAt==null&&r.IsActive&&(r.CompanyId==null||r.CompanyId==a.AppliedCompanyId)&&new[]{"EDUCATION_LEVEL","GENDER","RACE","RELIGION","NATIONALITY","MARITAL_STATUS","TAX_RESIDENCY","RELATIONSHIP"}.Contains(r.ReferenceType.TypeCode)).OrderBy(r=>r.SortOrder).ToListAsync(ct);
     }
     private async Task<(ApplicationInvitation Invitation, JobApplication Application)> InvitationAsync(string token, CancellationToken ct)
     {
@@ -42,6 +43,13 @@ public sealed partial class RecruitmentService
             var offer = await db.Set<JobOffer>().SingleOrDefaultAsync(o => o.Id == invitation.OfferId && o.ApplicationId == app.Id && o.DeletedAt == null, ct);
             if (offer == null || await CodeAsync(offer.StatusId, ct) != (invitation.Purpose == "OFFER" ? "SENT" : "ACCEPTED")) throw new EmployeeRuleException("This invitation is no longer available.");
         }
+        if (invitation.Purpose == "FILLUP")
+        {
+            if (stage != "SHORTLISTED") throw new EmployeeRuleException("This employee fill-up invitation is no longer available.");
+            var form = await db.Set<ApplicantFillUpForm>().SingleOrDefaultAsync(f => f.ApplicationId == app.Id && f.DeletedAt == null, ct);
+            if (form == null || !FillUpOpenStatuses.Contains(form.Status) || form.LatestInvitationId != invitation.Id)
+                throw new EmployeeRuleException("This employee fill-up invitation is no longer available. Please contact HR for a fresh link.");
+        }
         return (invitation, app);
     }
     public async Task<CandidateInvitationView> CandidateViewAsync(string token, IDataProtectionProvider dataProtection, CancellationToken ct)
@@ -50,13 +58,16 @@ public sealed partial class RecruitmentService
         var p = await db.Set<ApplicantPersonalDetail>().AsNoTracking().SingleAsync(p => p.ApplicationId == app.Id && p.DeletedAt == null, ct);
         var v = await db.Set<JobVacancy>().AsNoTracking().SingleAsync(v => v.Id == app.VacancyId && v.CompanyId == app.AppliedCompanyId && v.DeletedAt == null, ct);
         var companyName = await db.Companies.Where(c => c.Id == app.AppliedCompanyId && c.DeletedAt == null).Select(c => c.CompanyName).SingleAsync(ct);
-        var input = new RecruitmentInput { FullName = p.FullName, PersonalEmail = p.PersonalEmail, MobileNo = p.MobileNo, Status = "NEW", PrivacyNoticeVersion = "RECRUITMENT_V1" };
+        var input = inv.Purpose == "FILLUP" ? await BuildFillUpInputAsync(app, ct)
+            : new RecruitmentInput { FullName = p.FullName, PersonalEmail = p.PersonalEmail, MobileNo = p.MobileNo, Status = "NEW", PrivacyNoticeVersion = "RECRUITMENT_V1" };
         if (inv.DraftCiphertext != null) input = JsonSerializer.Deserialize<RecruitmentInput>(dataProtection.CreateProtector("Recruitment.CandidateDraft.v1").Unprotect(inv.DraftCiphertext)) ?? input;
         input.RowVersion=Convert.ToBase64String(inv.RowVersion);
         var offer = inv.OfferId.HasValue ? await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == inv.OfferId && o.ApplicationId == app.Id, ct) : null;
         var employment = await db.ReferenceValues.Where(r => r.Id == v.EmploymentTypeId).Select(r => r.ValueName).SingleOrDefaultAsync(ct);
         var documentCount=await db.Set<ApplicantDocument>().CountAsync(d=>d.ApplicationId==app.Id&&d.DeletedAt==null,ct);
-        return new(inv.Purpose, p.FullName, v.Title, companyName, input, offer?.BasicSalary, offer?.ProposedStartDate, offer?.ExpiryDate, employment,documentCount);
+        var fillUp = inv.Purpose == "FILLUP" ? await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleAsync(f => f.ApplicationId == app.Id && f.DeletedAt == null, ct) : null;
+        return new(inv.Purpose, p.FullName, v.Title, companyName, input, offer?.BasicSalary, offer?.ProposedStartDate, offer?.ExpiryDate,
+            employment, documentCount, fillUp?.Status, fillUp?.CorrectionReason, inv.ExpiresAt, fillUp?.CurrentSubmissionVersion ?? 0);
     }
     public Task<bool> SubmitCandidateAsync(string token, RecruitmentInput i, string operation, IDataProtectionProvider dataProtection, string? ip, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
@@ -67,10 +78,22 @@ public sealed partial class RecruitmentService
         {
             if (operation == "draft" && inv.Purpose != "OFFER")
             {
-                if (inv.Purpose == "APPLICATION") ClearPreHire(i);
+                if (inv.Purpose is "APPLICATION" or "FILLUP") ClearPreHire(i);
                 var json = JsonSerializer.SerializeToUtf8Bytes(i);
                 if (json.Length > 100000) throw new EmployeeRuleException("The draft is too large. Please shorten the text.");
                 inv.DraftCiphertext = dataProtection.CreateProtector("Recruitment.CandidateDraft.v1").Protect(json); inv.UpdatedAt = Now;
+                if (inv.Purpose == "FILLUP")
+                {
+                    if (i.EmergencyContacts.Count > 10 || i.Education.Count > 30 || i.Employment.Count > 30 || i.References.Count > 20)
+                        throw new EmployeeRuleException("The repeating-section limit has been reached.");
+                    var form = await db.Set<ApplicantFillUpForm>().SingleAsync(f => f.ApplicationId == a.Id && f.DeletedAt == null, ct);
+                    var hasDocument = await db.Set<ApplicantDocument>().AnyAsync(d => d.ApplicationId == a.Id && d.DeletedAt == null && d.Metadata != null && d.Metadata.Contains("CV"), ct);
+                    form.Status = "FILLUP_IN_PROGRESS";
+                    form.StartedAt ??= Now;
+                    form.ProgressPercent = FillUpProgress(i, hasDocument);
+                    Stamp(form, false);
+                    AddHistory(a.Id, null, "FILLUP_INVITED", "FILLUP_IN_PROGRESS", "Candidate saved the employee fill-up draft.");
+                }
                 audit.Record("Recruitment draft",AuditAction.Update,a.Id,"Candidate draft saved",new{companyId=Company,purpose=inv.Purpose});return true;
             }
             if (inv.Purpose == "APPLICATION")
@@ -113,8 +136,24 @@ public sealed partial class RecruitmentService
                 if (!string.IsNullOrWhiteSpace(i.IncomeTaxNo)) s.EncryptedIncomeTaxNo = protector.Encrypt(i.IncomeTaxNo);
                 s.TaxResidencyId=i.TaxResidencyId;Stamp(s, create); AddHistory(a.Id, inv.OfferId, "ACCEPTED", "ACCEPTED", "Candidate submitted pre-employment details.");
             }
+            else if (inv.Purpose == "FILLUP")
+            {
+                if (operation != "submit") throw new EmployeeRuleException("Choose a valid action.");
+                var submittedDraft = JsonSerializer.SerializeToUtf8Bytes(i);
+                if (submittedDraft.Length > 250000) throw new EmployeeRuleException("The submitted form is too large. Please shorten the text.");
+                inv.DraftCiphertext = dataProtection.CreateProtector("Recruitment.CandidateDraft.v1").Protect(submittedDraft);
+                var form = await db.Set<ApplicantFillUpForm>().SingleAsync(f => f.ApplicationId == a.Id && f.DeletedAt == null, ct);
+                var prior = form.Status;
+                await SaveFillUpDataAsync(a, form, i, dataProtection, ip, ct);
+                AddHistory(a.Id, null, prior, "FILLUP_SUBMITTED", $"Candidate submitted employee fill-up version {form.CurrentSubmissionVersion}.");
+                if (messaging != null)
+                    await messaging.RecruiterNoticeAsync(Company, a, "FILLUP_SUBMITTED", $"fillup-submitted:{form.Id}:{form.CurrentSubmissionVersion}",
+                        $"Employee fill-up form version {form.CurrentSubmissionVersion} was submitted for {a.ApplicationNo}. Review it in Recruitment Management.", ct);
+            }
             else throw new EmployeeRuleException("Invitation purpose is unavailable.");
-            inv.ConsumedAt = Now; inv.DraftCiphertext = null; inv.UpdatedAt = Now;
+            inv.ConsumedAt = Now;
+            if(inv.Purpose != "FILLUP")inv.DraftCiphertext = null;
+            inv.UpdatedAt = Now;
             return true;
         }
         finally { publicCompany = null; }
@@ -122,15 +161,22 @@ public sealed partial class RecruitmentService
     private static void ClearPreHire(RecruitmentInput i)
     { i.IdentityNumber = i.EpfNo = i.SocsoNo = i.EisNo = i.IncomeTaxNo = i.WorkPassType = null; i.DateOfBirth = i.PassportExpiryDate = i.WorkPassExpiryDate = null; i.TaxResidencyId = i.GenderId = i.RaceId = i.ReligionId = i.NationalityId = i.MaritalStatusId = null; }
 
-    public Task<bool> AddCandidateDocumentAsync(string token, StoredRecruitmentFile file, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
+    public Task<bool> AddCandidateDocumentAsync(string token, StoredRecruitmentFile file, string? documentKind, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
         var (inv, app) = await InvitationAsync(token, ct);
-        if (inv.Purpose != "APPLICATION") throw new EmployeeRuleException("CV uploads are only available during application.");
-        if (await db.Set<ApplicantDocument>().CountAsync(d => d.ApplicationId == app.Id && d.DeletedAt == null, ct) >= 5) throw new EmployeeRuleException("At most five documents are allowed. Contact HR for replacements.");
-        var kind=file.ContentType.StartsWith("image/")?"SUPPORTING":"CV";
-        db.Add(new ApplicantDocument { ApplicationId = app.Id, FileObjectKey = file.Key, Checksum = file.Checksum,
-            Metadata = JsonSerializer.Serialize(new { kind, fileName=file.Name, contentType=file.ContentType, scan=file.Scan }), UploadedAt = Now, CreatedAt = Now });
-        audit.Record("Applicant document",AuditAction.Create,app.Id,"Candidate uploaded a document",new{companyId=app.AppliedCompanyId,kind,scan=file.Scan});
-        return true;
+        publicCompany=app.AppliedCompanyId;
+        try
+        {
+            if (inv.Purpose is not ("APPLICATION" or "FILLUP")) throw new EmployeeRuleException("Document uploads are unavailable for this invitation.");
+            var limit = inv.Purpose == "FILLUP" ? 10 : 5;
+            if (await db.Set<ApplicantDocument>().CountAsync(d => d.ApplicationId == app.Id && d.DeletedAt == null, ct) >= limit) throw new EmployeeRuleException($"At most {limit} documents are allowed. Contact HR for replacements.");
+            var kind=(documentKind??"").Trim().ToUpperInvariant();
+            if(kind is not ("CV" or "SUPPORTING"))throw new EmployeeRuleException("Choose whether this file is the current CV or a supporting document.");
+            db.Add(new ApplicantDocument { ApplicationId = app.Id, FileObjectKey = file.Key, Checksum = file.Checksum,
+                Metadata = JsonSerializer.Serialize(new { kind, fileName=file.Name, contentType=file.ContentType, scan=file.Scan }), UploadedAt = Now, CreatedAt = Now });
+            audit.Record("Applicant document",AuditAction.Create,app.Id,"Candidate uploaded a document",new{companyId=app.AppliedCompanyId,kind,scan=file.Scan});
+            return true;
+        }
+        finally { publicCompany=null; }
     }, ct);
 }

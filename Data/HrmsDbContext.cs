@@ -79,6 +79,9 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         MapLifecycleEntity<JobVacancy>(builder, "job_vacancies");
         MapLifecycleEntity<JobApplication>(builder, "job_applications");
         MapLifecycleEntity<ApplicationScreeningAssessment>(builder, "application_screening_assessments");
+        MapLifecycleEntity<ApplicantFillUpForm>(builder, "applicant_fill_up_forms");
+        MapLifecycleEntity<ApplicantFillUpSubmission>(builder, "applicant_fill_up_submissions");
+        MapLifecycleEntity<ApplicantEmergencyContact>(builder, "applicant_emergency_contacts");
         MapLifecycleEntity<JobOffer>(builder, "job_offers");
         MapLifecycleEntity<OnboardingCase>(builder, "onboarding_cases");
         MapLifecycleEntity<ApplicantPersonalDetail>(builder, "applicant_personal_details");
@@ -93,6 +96,18 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
         MapLifecycleEntity<EmployeeSalaryHistory>(builder, "employee_salary_history");
         MapLifecycleEntity<EmployeeChangeHistory>(builder, "employee_change_history");
         MapLifecycleEntity<EmployeeExit>(builder, "employee_exits");
+
+        builder.Entity<RecruitmentStoredFile>(b =>
+        {
+            b.ToTable("recruitment_stored_files", "dbo");
+            b.HasKey(x => x.FileKey);
+            b.Property(x => x.FileKey).HasColumnName("file_key").HasMaxLength(100);
+            b.Property(x => x.FileData).HasColumnName("file_data").IsRequired();
+            b.Property(x => x.ContentType).HasColumnName("content_type").HasMaxLength(100);
+            b.Property(x => x.FileName).HasColumnName("file_name").HasMaxLength(255);
+            b.Property(x => x.Checksum).HasColumnName("checksum").HasMaxLength(64).IsUnicode(false);
+            b.Property(x => x.CreatedAt).HasColumnName("created_at");
+        });
 
         builder.HasSequence<long>("seq_users", "dbo");
         builder.HasSequence<long>("seq_employees", "dbo");

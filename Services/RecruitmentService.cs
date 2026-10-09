@@ -277,6 +277,14 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
             ?? throw new EmployeeRuleException("Configure the salary range for this position's company grade first.");
         var outside = i.BasicSalary < band.MinimumSalary || i.BasicSalary > band.MaximumSalary;
         if (outside && string.IsNullOrWhiteSpace(i.OverrideReason)) throw new EmployeeRuleException("The salary is outside the grade range. Enter an override reason for the approver.");
+        if (i.Status is "APPROVED" or "SENT" && previous != i.Status)
+        {
+            var vacancy = await db.Set<JobVacancy>().SingleAsync(v => v.Id == a.VacancyId && v.CompanyId == Company && v.DeletedAt == null, ct);
+            var otherCommitted = await db.Set<JobApplication>().CountAsync(app => app.VacancyId == vacancy.Id && app.DeletedAt == null && app.Id != a.Id
+                && (app.ConvertedEmployeeId != null || db.Set<JobOffer>().Any(off => off.ApplicationId == app.Id && off.DeletedAt == null && (off.AcceptedAt != null || db.ReferenceValues.Any(r => r.Id == off.StatusId && (r.ValueCode == "SENT" || r.ValueCode == "APPROVED"))))), ct);
+            if (otherCommitted >= vacancy.Openings)
+                throw new EmployeeRuleException($"All {vacancy.Openings} opening(s) for this vacancy are already filled or reserved by active offers.");
+        }
         if (i.Status == "APPROVED" && previous != i.Status)
         {
             if (security == null) throw new EmployeeRuleException("Offer approval requires authorization.");
@@ -327,12 +335,13 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         var statusId=await lifecycle.ReferenceAsync("EMPLOYMENT_STATUS",i.ProbationMonths==0?"CONFIRMED":"PROBATION",ct);
         var education=await db.Set<ApplicantEducation>().AsNoTracking().Where(value=>value.ApplicationId==application.Id&&value.DeletedAt==null).ToListAsync(ct);
         var employment=await db.Set<ApplicantEmploymentHistory>().AsNoTracking().Where(value=>value.ApplicationId==application.Id&&value.DeletedAt==null).ToListAsync(ct);
+        var emergency=await db.Set<ApplicantEmergencyContact>().AsNoTracking().Where(value=>value.ApplicationId==application.Id&&value.DeletedAt==null).OrderByDescending(value=>value.IsPrimary).ToListAsync(ct);
         var address=string.Join(", ",new[]{personal.Address,personal.AddressCity,personal.AddressPostcode,personal.AddressState,personal.AddressCountry}.Where(value=>!string.IsNullOrWhiteSpace(value)));
         var creationInput=new EmployeeCreationInput
         {
             Employment=new NewEmployeeEmployment
             {
-                FullName=personal.FullName,BranchId=i.BranchId,PositionId=offer.PositionId,SuperiorId=i.SuperiorId,
+                FullName=personal.FullName,PreferredName=personal.PreferredName,BranchId=i.BranchId,PositionId=offer.PositionId,SuperiorId=i.SuperiorId,
                 EmploymentTypeId=i.EmploymentTypeId,DateOfJoining=offer.ProposedStartDate,StatusId=statusId,BasicSalary=offer.BasicSalary,
                 ProbationEndDate=i.ProbationMonths==0?null:offer.ProposedStartDate.Value.AddMonths(i.ProbationMonths),
                 ConfirmationDate=i.ProbationMonths==0?offer.ProposedStartDate:null
@@ -343,7 +352,9 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
                 DateOfBirth=personal.DateOfBirth,GenderId=personal.GenderId,RaceId=personal.RaceId,ReligionId=personal.ReligionId,
                 NationalityId=personal.NationalityId,MaritalStatusId=personal.MaritalStatusId
             },
-            Contact=new NewEmployeeContact{PersonalEmail=personal.PersonalEmail,MobileNumber=personal.MobileNo,CurrentAddress=address,PermanentAddress=address,PermanentSameAsCurrent=true},
+            Contact=new NewEmployeeContact{PersonalEmail=personal.PersonalEmail,MobileNumber=personal.MobileNo,CurrentAddress=address,PermanentAddress=personal.PermanentAddress??address,PermanentSameAsCurrent=string.IsNullOrWhiteSpace(personal.PermanentAddress)||personal.PermanentAddress==address},
+            EmergencyContacts=emergency.Select(value=>new NewEmployeeEmergencyContact{ContactName=value.ContactName,RelationshipId=value.RelationshipId,ContactNumber=value.ContactNo,Email=value.Email}).ToList(),
+            PrimaryEmergencyContact=emergency.FindIndex(value=>value.IsPrimary) is var primary && primary>=0?primary:0,
             Education=education.Select(value=>new NewEmployeeEducation{SourceApplicantEducationId=value.Id,EducationLevelId=value.EducationLevelId,Institution=value.Institution,FieldOfStudy=value.FieldOfStudy,GradeOrCgpa=value.GradeOrCgpa,StartYear=value.StartYear,EndYear=value.EndYear}).ToList(),
             EmploymentHistory=employment.Select(value=>new NewEmployeePreviousEmployment{SourceApplicantEmploymentHistoryId=value.Id,CompanyName=value.CompanyName,Position=value.Position,StartDate=value.StartDate,EndDate=value.EndDate,LastSalary=value.LastSalary,ReasonForLeaving=value.ReasonForLeaving}).ToList(),
             AcknowledgeDuplicate=i.AcknowledgeDuplicate,DuplicateAcknowledgementToken=i.DuplicateAcknowledgementToken,

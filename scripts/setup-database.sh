@@ -136,6 +136,9 @@ run_sql_file Database/071_RequisitionApprovalFlow.sql
 run_sql_file Database/073_RemoveRedundantRecruitmentPages.sql
 run_sql_file Database/075_RequisitionVacancyPhaseOne.sql
 run_sql_file Database/077_CrossCompanyRequisitionRequesters.sql
+run_sql_file Database/079_RecruitmentApplicationScreening.sql
+run_sql_file Database/081_RecruitmentEmployeeFillUp.sql
+run_sql_file Database/083_RecruitmentSharedDocumentStorage.sql
 run_sql_file Database/004_VerifyDatabase.sql
 run_sql_file Database/007_VerifyItSetup.sql
 run_sql_file Database/010_VerifySystemSetup.sql
@@ -173,6 +176,9 @@ run_sql_file Database/072_VerifyRequisitionApprovalFlow.sql
 run_sql_file Database/074_VerifyRemoveRedundantRecruitmentPages.sql
 run_sql_file Database/076_VerifyRequisitionVacancyPhaseOne.sql
 run_sql_file Database/078_VerifyCrossCompanyRequisitionRequesters.sql
+run_sql_file Database/080_VerifyRecruitmentApplicationScreening.sql
+run_sql_file Database/082_VerifyRecruitmentEmployeeFillUp.sql
+run_sql_file Database/084_VerifyRecruitmentSharedDocumentStorage.sql
 
 port="${MSSQL_PORT:-1434}"
 echo

@@ -8,11 +8,12 @@ using Microsoft.EntityFrameworkCore;
 namespace HrmsLogin.Pages.Dashboard;
 
 public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentService service, RecruitmentSecurity security,
-    INavigationPermissionService navigation, ICompanyTimeService clock, IConfiguration configuration) : PageModel
+    INavigationPermissionService navigation, ICompanyTimeService clock, RecruitmentSettings settings) : PageModel
 {
     public static readonly Dictionary<string,string> Sections = new() { ["hiring-requests"]="Hiring requests", ["requisitions"]="Requisitions", ["job-postings"]="Job postings", ["invitations"]="Candidate invitations", ["decisions"]="Hiring decisions", ["onboarding-tasks"]="Onboarding tasks", ["email-delivery"]="System / Delivery status", ["my-interviews"]="My interviews" };
     public static readonly string[] ToolSections = ["job-postings", "invitations", "email-delivery"];
     [BindProperty(SupportsGet=true)] public string Section { get; set; } = "hiring-requests";
+    [BindProperty(SupportsGet=true)] public string? Mode { get; set; }
     [BindProperty] public RecruitmentWorkflowInput Input { get; set; } = new();
     [BindProperty(SupportsGet=true)] public int PageNumber { get; set; } = 1;
     [BindProperty(SupportsGet=true)] public long? ApplicationId { get; set; }
@@ -26,7 +27,8 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
     public string Title => Sections.GetValueOrDefault(Section,"Recruitment");
     public RoleDashboardDefinition Definition { get; set; } = null!;
     public ModuleAccess Access { get; set; } = null!;
-    public bool EmailConfigured => !string.IsNullOrWhiteSpace(configuration["Recruitment:Smtp:Host"]) && !string.IsNullOrWhiteSpace(configuration["Recruitment:PublicBaseUrl"]);
+    public string? EmailConfigurationIssue => settings.EmailConfigurationIssue();
+    public bool EmailConfigured => EmailConfigurationIssue == null;
     public bool IsAdministrator => User.IsInRole("SYSTEM_DEVELOPER") || User.IsInRole("SUPER_ADMIN");
     public List<Item> Rows { get; set; } = [];
     public List<RecruitmentModel.Choice> Positions { get; set; } = [];
@@ -44,6 +46,40 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
     public bool CanEditRequisition { get; private set; } = true;
     public bool CanDecideRequisition { get; private set; }
     public string CurrentRequisitionStatus { get; private set; } = "DRAFT";
+    public int ApprovedRequisitionApprovals { get; private set; }
+    public bool ShowRequisitionEditor => Section=="requisitions"&&(Input.Id.HasValue||string.Equals(Mode,"add",StringComparison.OrdinalIgnoreCase));
+    public bool HasRequisitionProgress => Section=="requisitions"&&(Input.Id.HasValue||string.Equals(Mode,"add",StringComparison.OrdinalIgnoreCase));
+    public bool RequisitionProgressStopped => CurrentRequisitionStatus is "REJECTED" or "CANCELLED";
+    public int RequisitionCompletedStep => !HasRequisitionProgress?-1:CurrentRequisitionStatus switch
+    {
+        "DRAFT" => 0,
+        "SUBMITTED" => Math.Min(2,1+ApprovedRequisitionApprovals),
+        "APPROVED" or "FULFILLED" => 4,
+        "REJECTED" => Math.Min(2,1+ApprovedRequisitionApprovals),
+        _ => -1
+    };
+    public int RequisitionActiveStep => !HasRequisitionProgress?-1:CurrentRequisitionStatus switch
+    {
+        "DRAFT" => 0,
+        "SUBMITTED" => Math.Min(3,2+ApprovedRequisitionApprovals),
+        "APPROVED" or "FULFILLED" => 4,
+        "REJECTED" => Math.Min(3,2+ApprovedRequisitionApprovals),
+        "CANCELLED" => 0,
+        _ => -1
+    };
+    public string RequisitionProgressText => !HasRequisitionProgress
+        ? "Select Review on a requisition to see its live approval progress."
+        : CurrentRequisitionStatus switch
+        {
+            "DRAFT" => "Draft · complete the request details and submit it for approval.",
+            "SUBMITTED" when ApprovedRequisitionApprovals==0 => "Submitted · waiting for the assigned first approver.",
+            "SUBMITTED" => "First approval complete · waiting for final Super Admin approval.",
+            "APPROVED" => "Approved · this requisition is ready to be used for a job vacancy.",
+            "FULFILLED" => "Approved · all requested headcount has been allocated to job vacancies.",
+            "REJECTED" => "Approval stopped · this requisition was rejected.",
+            "CANCELLED" => "Workflow stopped · this draft requisition was cancelled.",
+            _ => CurrentRequisitionStatus.Replace('_',' ')
+        };
     public int ApprovedOpeningCount { get; private set; }
     public int AllocatedOpeningCount { get; private set; }
     private TimeZoneInfo CompanyZone { get; set; } = TimeZoneInfo.Utc;
@@ -86,9 +122,10 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
         {
             if(Section!="invitations")ModelState.Remove("Input.Name");
             if(!ModelState.IsValid)throw new EmployeeRuleException("Review the highlighted fields.");
+            long? savedRequisitionId=null;
             switch(Section)
             {
-                case "hiring-requests": case "requisitions": await service.RequisitionAsync(Input,ct,Module);break;
+                case "hiring-requests": case "requisitions": savedRequisitionId=await service.RequisitionAsync(Input,ct,Module);break;
                 case "job-postings": await service.PostingAsync(Input,ct,Module);break;
                 case "invitations": await service.InviteCandidateAsync(Input,ct,Module);break;
                 case "decisions": await service.DecisionAsync(Input,ct);break;
@@ -99,10 +136,11 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
             }
             Message="Changes saved. Any emails are queued for delivery.";
             if(Section=="decisions"&&Input.Action is "OFFER" or "NEXT_ROUND")return RedirectToPage("/Dashboard/Recruitment",new{roleDashboard=Definition.Slug,section=Input.Action=="OFFER"?"job-offers":"interviews",mode="add",applicationId=Input.ApplicationId});
+            if(Section=="requisitions"&&savedRequisitionId.HasValue)return RedirectToPage(new{roleDashboard=Definition.Slug,Section,id=savedRequisitionId.Value});
             return RedirectToPage(new{roleDashboard=Definition.Slug,Section});
         }
         catch(Exception e)when(e is EmployeeRuleException or DbUpdateException)
-        {db.ChangeTracker.Clear();ModelState.AddModelError("",e is EmployeeRuleException?e.Message:"This record changed. Refresh before trying again.");await LoadAsync(ct);FinishPage();if(Input.Id.HasValue&&Section=="requisitions")await EditAsync(Input.Id.Value,ct);return Page();}
+        {db.ChangeTracker.Clear();ModelState.AddModelError("",e is EmployeeRuleException?e.Message:"This record changed. Refresh before trying again.");if(Section=="requisitions"&&!Input.Id.HasValue)Mode="add";await LoadAsync(ct);FinishPage();if(Input.Id.HasValue&&Section=="requisitions")await EditAsync(Input.Id.Value,ct);return Page();}
     }
     private async Task LoadAsync(CancellationToken ct)
     {
@@ -124,9 +162,7 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
         {
             var departments=await security.DepartmentsAsync(ct,Module);
             CanEditRequisition=!Input.Id.HasValue;
-            var privileged=Access.CanApprove&&Access.CanViewSensitive;
-            var rows=await db.Set<JobRequisition>().AsNoTracking().Where(r=>r.CompanyId==company&&r.DeletedAt==null
-                &&(privileged||r.FirstApproverId==security.Actor||r.SecondApproverId==security.Actor||r.CreatedBy==security.Actor))
+            var rows=await VisibleRequisitions(db.Set<JobRequisition>().AsNoTracking().Where(r=>r.CompanyId==company&&r.DeletedAt==null))
                 .OrderByDescending(r=>r.Id).Skip((PageNumber-1)*100).Take(101).ToListAsync(ct);
             var requestIds=rows.Select(r=>r.Id).ToArray();
             var approvalCounts=await db.Set<JobRequisitionApproval>().AsNoTracking().Where(a=>requestIds.Contains(a.RequisitionId)&&a.DeletedAt==null&&a.Decision=="APPROVED")
@@ -178,9 +214,8 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
         var row=Rows.SingleOrDefault(r=>r.Id==id);
         if(row==null&&Section=="requisitions")
         {
-            var privileged=Access.CanApprove&&Access.CanViewSensitive;
-            var request=await db.Set<JobRequisition>().AsNoTracking().SingleOrDefaultAsync(r=>r.Id==id&&r.CompanyId==security.Company&&r.DeletedAt==null
-                &&(privileged||r.CreatedBy==security.Actor||r.FirstApproverId==security.Actor||r.SecondApproverId==security.Actor),ct)
+            var request=await VisibleRequisitions(db.Set<JobRequisition>().AsNoTracking()
+                .Where(r=>r.Id==id&&r.CompanyId==security.Company&&r.DeletedAt==null)).SingleOrDefaultAsync(ct)
                 ??throw new EmployeeRuleException("Record unavailable in this page.");
             row=new Item(request.Id,request.RequisitionNo,$"{request.Headcount} opening(s) · {request.Justification}",Label(request.StatusId),Convert.ToBase64String(request.RowVersion));
         }
@@ -191,14 +226,18 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
             var r=await db.Set<JobRequisition>().AsNoTracking().SingleAsync(r=>r.Id==id&&r.CompanyId==security.Company,ct);
             Input.PositionId=r.PositionId;Input.Headcount=r.Headcount;Input.ReasonId=r.ReasonId;Input.Notes=r.Justification;Input.TargetDate=r.TargetStartDate;Input.FirstApproverId=r.FirstApproverId;Input.SecondApproverId=r.SecondApproverId;
             Approvals=await db.Set<JobRequisitionApproval>().AsNoTracking().Where(x=>x.RequisitionId==id&&x.DeletedAt==null).OrderBy(x=>x.LevelNo).ToListAsync(ct);
+            ApprovedRequisitionApprovals=Approvals.Count(x=>x.Decision=="APPROVED");
             var approverIds=Approvals.Select(a=>a.ApproverUserId).Distinct().ToArray();
             ApprovalActors=await db.Users.AsNoTracking().Where(u=>approverIds.Contains(u.Id)).ToDictionaryAsync(u=>u.Id,u=>u.Email,ct);
             SecondApproverEmail=await db.Users.Where(u=>u.Id==r.SecondApproverId&&u.IsActive&&u.DeletedAt==null).Select(u=>u.Email).SingleOrDefaultAsync(ct)??"Assigned Super Admin is unavailable";
             var status=await db.ReferenceValues.Where(s=>s.Id==r.StatusId).Select(s=>s.ValueCode).SingleAsync(ct);
             CurrentRequisitionStatus=status;
             CanEditRequisition=r.CreatedBy==security.Actor&&status=="DRAFT";
-            var pendingApprover=Approvals.Count==0?r.FirstApproverId:r.SecondApproverId;
-            CanDecideRequisition=status=="SUBMITTED"&&pendingApprover==security.Actor&&r.CreatedBy!=security.Actor&&Access.CanApprove;
+            var firstDecision=Approvals.SingleOrDefault(a=>a.LevelNo==1);
+            var finalDecision=Approvals.SingleOrDefault(a=>a.LevelNo==2);
+            var isFirstTurn=firstDecision==null&&r.FirstApproverId==security.Actor;
+            var isFinalTurn=firstDecision?.Decision=="APPROVED"&&finalDecision==null&&r.SecondApproverId==security.Actor;
+            CanDecideRequisition=status=="SUBMITTED"&&(isFirstTurn||isFinalTurn)&&r.CreatedBy!=security.Actor&&Access.CanApprove;
             ApprovedOpeningCount=r.Headcount;
             AllocatedOpeningCount=await db.Set<JobVacancy>().Where(v=>v.RequisitionId==r.Id&&v.DeletedAt==null
                 &&!db.ReferenceValues.Any(s=>s.Id==v.StatusId&&s.ValueCode=="CANCELLED")).SumAsync(v=>(int?)v.Openings,ct)??0;
@@ -224,5 +263,14 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
         }
         if(Section=="onboarding-tasks")
         {var t=await db.Set<OnboardingTask>().AsNoTracking().SingleAsync(t=>t.Id==id,ct);Input.AssignedUserId=t.AssignedToUserId;Input.TargetDate=t.DueDate.HasValue?DateOnly.FromDateTime(t.DueDate.Value):null;TaskDescription=t.Description;}
+    }
+
+    private IQueryable<JobRequisition> VisibleRequisitions(IQueryable<JobRequisition> requests)
+    {
+        var actor=security.Actor;
+        return requests.Where(r=>
+            r.CreatedBy==actor
+            ||(r.FirstApproverId==actor&&!db.ReferenceValues.Any(s=>s.Id==r.StatusId&&(s.ValueCode=="DRAFT"||s.ValueCode=="CANCELLED")))
+            ||(r.SecondApproverId==actor&&db.Set<JobRequisitionApproval>().Any(a=>a.RequisitionId==r.Id&&a.LevelNo==1&&a.Decision=="APPROVED"&&a.DeletedAt==null)));
     }
 }

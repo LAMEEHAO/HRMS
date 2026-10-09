@@ -6,6 +6,7 @@ namespace HrmsLogin.Services;
 
 public sealed class RecruitmentSettings(HrmsDbContext db, IConfiguration config)
 {
+    public bool RequireFillUpBeforeInterview => config.GetValue("Recruitment:RequireFillUpBeforeInterview", true);
     public async Task<int> NumberAsync(long company, string code, int fallback, int min, int max, CancellationToken ct)
     {
         var key = code.ToLowerInvariant();
@@ -21,6 +22,17 @@ public sealed class RecruitmentSettings(HrmsDbContext db, IConfiguration config)
         var root = config["Recruitment:PublicBaseUrl"];
         if (!Uri.TryCreate(root, UriKind.Absolute, out var uri) || uri.UserInfo.Length>0 || uri.Query.Length>0 || uri.Fragment.Length>0 || (uri.Scheme != "https" && !(uri.IsLoopback && uri.Scheme == "http")))
             throw new EmployeeRuleException("Candidate emails are not ready. Ask your administrator to configure the public recruitment website address.");
+        if (uri.IsLoopback && !config.GetValue("Recruitment:AllowLoopbackEmailLinks", false))
+            throw new EmployeeRuleException("Candidate emails are not ready because the recruitment website address points to localhost. Configure Recruitment:PublicBaseUrl with the externally reachable HTTPS address of this HRMS server.");
         return root!.TrimEnd('/') + path;
+    }
+
+    public string? EmailConfigurationIssue()
+    {
+        if (string.IsNullOrWhiteSpace(config["Recruitment:Smtp:Host"]))
+            return "SMTP email delivery is not configured. Messages cannot leave the HRMS outbox.";
+        try { _ = PublicUrl(string.Empty); }
+        catch (EmployeeRuleException exception) { return exception.Message; }
+        return null;
     }
 }
