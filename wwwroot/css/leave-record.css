@@ -1600,8 +1600,6 @@
   border: 1px solid #4338ca;
 }
 
-
-
 /* =========================================================
    PAYROLL HISTORY & RECORDS
    ========================================================= */
@@ -2199,827 +2197,799 @@
   }
 }
 
-
 /* =========================================================
    PAYROLL HISTORY PAGE
    ========================================================= */
 
 .payroll-history-page {
-    width: 100%;
-    max-width: 1600px;
-    margin: 0 auto;
-    padding: 26px 30px 40px;
-    box-sizing: border-box;
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 26px 30px 40px;
+  box-sizing: border-box;
 }
-
 
 /* =========================================================
    PAGE HEADER
    ========================================================= */
 
 .payroll-history-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-    margin-bottom: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 22px;
 }
 
 .payroll-history-header-content {
-    min-width: 0;
+  min-width: 0;
 }
 
 .payroll-history-title {
-    margin: 0 0 5px;
-    color: #1e293b;
-    font-size: 24px;
-    font-weight: 700;
-    line-height: 1.3;
+  margin: 0 0 5px;
+  color: #1e293b;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
 }
 
 .payroll-history-description {
-    margin: 0;
-    color: #64748b;
-    font-size: 13px;
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
 }
 
 .payroll-history-back {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    min-height: 38px;
-    padding: 0 14px;
-    border: 1px solid #cbd5e1;
-    border-radius: 7px;
-    background: #ffffff;
-    color: #475569;
-    font-size: 13px;
-    font-weight: 600;
-    text-decoration: none;
-    white-space: nowrap;
-    transition:
-        background 0.15s ease,
-        border-color 0.15s ease,
-        color 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .payroll-history-back:hover {
-    background: #f5f3ff;
-    border-color: #a5b4fc;
-    color: #4338ca;
-    text-decoration: none;
+  background: #f5f3ff;
+  border-color: #a5b4fc;
+  color: #4338ca;
+  text-decoration: none;
 }
-
 
 /* =========================================================
    MAIN LAYOUT
    ========================================================= */
 
 .payroll-history-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
-    align-items: start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
 }
 
 .payroll-history-layout.has-selection {
-    grid-template-columns:
-        minmax(350px, 0.85fr)
-        minmax(600px, 1.5fr);
+  grid-template-columns:
+    minmax(350px, 0.85fr)
+    minmax(600px, 1.5fr);
 }
-
 
 /* =========================================================
    CARD
    ========================================================= */
 
 .payroll-history-card {
-    overflow: hidden;
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 10px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
 }
 
 .payroll-history-card-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    min-height: 62px;
-    padding: 12px 18px;
-    border-bottom: 1px solid #e2e8f0;
-    background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 62px;
+  padding: 12px 18px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #ffffff;
 }
 
 .payroll-history-card-title {
-    margin: 0 0 3px;
-    color: #334155;
-    font-size: 14px;
-    font-weight: 700;
+  margin: 0 0 3px;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .payroll-history-card-subtitle {
-    color: #94a3b8;
-    font-size: 11px;
+  color: #94a3b8;
+  font-size: 11px;
 }
 
 .payroll-run-count {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 27px;
-    height: 25px;
-    padding: 0 8px;
-    border-radius: 999px;
-    background: #eef2ff;
-    color: #4338ca;
-    font-size: 11px;
-    font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 27px;
+  height: 25px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #4338ca;
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .payroll-history-card-body {
-    width: 100%;
+  width: 100%;
 }
 
 .payroll-history-card-body.no-padding {
-    padding: 0;
+  padding: 0;
 }
-
 
 /* =========================================================
    PAYROLL RUN LIST
    ========================================================= */
 
 .payroll-run-list {
-    display: flex;
-    flex-direction: column;
+  display: flex;
+  flex-direction: column;
 }
 
 .payroll-run-item {
-    display: block;
-    padding: 16px 18px;
-    border-bottom: 1px solid #eef2f7;
-    border-left: 4px solid transparent;
-    background: #ffffff;
-    color: inherit;
-    text-decoration: none;
-    transition:
-        background 0.15s ease,
-        border-color 0.15s ease;
+  display: block;
+  padding: 16px 18px;
+  border-bottom: 1px solid #eef2f7;
+  border-left: 4px solid transparent;
+  background: #ffffff;
+  color: inherit;
+  text-decoration: none;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .payroll-run-item:last-child {
-    border-bottom: 0;
+  border-bottom: 0;
 }
 
 .payroll-run-item:hover {
-    background: #f8fafc;
-    text-decoration: none;
+  background: #f8fafc;
+  text-decoration: none;
 }
 
 .payroll-run-item.selected {
-    background: #f5f3ff;
-    border-left-color: #4f46e5;
+  background: #f5f3ff;
+  border-left-color: #4f46e5;
 }
 
 .payroll-run-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 11px;
 }
 
 .payroll-run-title {
-    min-width: 0;
-    color: #1e293b;
-    font-size: 13px;
-    font-weight: 700;
+  min-width: 0;
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .payroll-run-item.selected .payroll-run-title {
-    color: #4338ca;
+  color: #4338ca;
 }
 
 .payroll-run-meta {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    color: #64748b;
-    font-size: 11px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  color: #64748b;
+  font-size: 11px;
 }
 
 .payroll-run-meta-item {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
 }
 
 .payroll-run-meta-item:last-child {
-    justify-content: flex-end;
+  justify-content: flex-end;
 }
 
 .payroll-run-meta-item i {
-    color: #94a3b8;
-    flex-shrink: 0;
+  color: #94a3b8;
+  flex-shrink: 0;
 }
 
 .payroll-run-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    margin-top: 12px;
-    padding-top: 11px;
-    border-top: 1px solid #eef2f7;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid #eef2f7;
 }
 
 .payroll-run-net {
-    color: #1e293b;
-    font-size: 13px;
-    font-weight: 700;
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 700;
 }
-
 
 /* =========================================================
    BADGES
    ========================================================= */
 
 .payroll-status-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 23px;
-    padding: 0 9px;
-    border-radius: 999px;
-    background: #ecfdf5;
-    color: #047857;
-    font-size: 10px;
-    font-weight: 700;
-    white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 23px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #047857;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .payroll-edit-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    min-height: 23px;
-    padding: 0 8px;
-    border-radius: 6px;
-    background: #fef3c7;
-    color: #92400e;
-    font-size: 10px;
-    font-weight: 700;
-    white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 23px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
 }
-
 
 /* =========================================================
    EMPTY STATE
    ========================================================= */
 
 .payroll-history-empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-height: 260px;
-    padding: 30px;
-    text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 260px;
+  padding: 30px;
+  text-align: center;
 }
 
 .payroll-history-empty-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 54px;
-    height: 54px;
-    margin-bottom: 12px;
-    border-radius: 50%;
-    background: #f1f5f9;
-    color: #94a3b8;
-    font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  margin-bottom: 12px;
+  border-radius: 50%;
+  background: #f1f5f9;
+  color: #94a3b8;
+  font-size: 20px;
 }
 
 .payroll-history-empty-title {
-    margin-bottom: 4px;
-    color: #475569;
-    font-size: 13px;
-    font-weight: 700;
+  margin-bottom: 4px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .payroll-history-empty p {
-    margin: 0;
-    color: #94a3b8;
-    font-size: 12px;
+  margin: 0;
+  color: #94a3b8;
+  font-size: 12px;
 }
-
 
 /* =========================================================
    DETAIL HEADER
    ========================================================= */
 
 .payroll-detail-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 15px;
-    min-height: 66px;
-    padding: 12px 18px;
-    background: #4f46e5;
-    color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  min-height: 66px;
+  padding: 12px 18px;
+  background: #4f46e5;
+  color: #ffffff;
 }
 
 .payroll-detail-header-label {
-    display: block;
-    margin-bottom: 3px;
-    color: rgba(255, 255, 255, 0.72);
-    font-size: 10px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+  display: block;
+  margin-bottom: 3px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .payroll-detail-title {
-    margin: 0;
-    color: #ffffff;
-    font-size: 15px;
-    font-weight: 700;
+  margin: 0;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
 }
 
 .payroll-detail-close {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 6px;
-    color: rgba(255, 255, 255, 0.8);
-    text-decoration: none;
-    transition: background 0.15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.8);
+  text-decoration: none;
+  transition: background 0.15s ease;
 }
 
 .payroll-detail-close:hover {
-    background: rgba(255, 255, 255, 0.12);
-    color: #ffffff;
-    text-decoration: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  text-decoration: none;
 }
-
 
 /* =========================================================
    DETAIL BODY
    ========================================================= */
 
 .payroll-detail-body {
-    padding: 20px;
+  padding: 20px;
 }
-
 
 /* =========================================================
    SECTION HEADERS
    ========================================================= */
 
 .payroll-section-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
 }
 
 .payroll-section-header h3 {
-    margin: 0 0 3px;
-    color: #334155;
-    font-size: 13px;
-    font-weight: 700;
+  margin: 0 0 3px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .payroll-section-header p {
-    margin: 0;
-    color: #94a3b8;
-    font-size: 11px;
+  margin: 0;
+  color: #94a3b8;
+  font-size: 11px;
 }
-
 
 /* =========================================================
    METADATA
    ========================================================= */
 
 .payroll-metadata-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 14px 24px;
-    margin-bottom: 24px;
-    padding: 15px;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    background: #f8fafc;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 24px;
+  margin-bottom: 24px;
+  padding: 15px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
 }
 
 .payroll-metadata-item {
-    min-width: 0;
+  min-width: 0;
 }
 
 .payroll-metadata-label {
-    display: block;
-    margin-bottom: 4px;
-    color: #94a3b8;
-    font-size: 10px;
-    font-weight: 600;
+  display: block;
+  margin-bottom: 4px;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 600;
 }
 
 .payroll-metadata-value {
-    display: block;
-    color: #334155;
-    font-size: 12px;
-    font-weight: 600;
-    overflow-wrap: anywhere;
+  display: block;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
-
 
 /* =========================================================
    FINANCIAL SUMMARY
    ========================================================= */
 
 .payroll-financial-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-    margin-bottom: 24px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 24px;
 }
 
 .payroll-financial-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 15px;
-    min-height: 54px;
-    padding: 10px 13px;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  min-height: 54px;
+  padding: 10px 13px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
 }
 
 .payroll-financial-item.highlight {
-    background: #f5f3ff;
-    border-color: #c7d2fe;
+  background: #f5f3ff;
+  border-color: #c7d2fe;
 }
 
 .payroll-financial-label {
-    color: #64748b;
-    font-size: 11px;
-    font-weight: 600;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .payroll-financial-label small {
-    color: #94a3b8;
-    font-size: 9px;
+  color: #94a3b8;
+  font-size: 9px;
 }
 
 .payroll-financial-value {
-    color: #334155;
-    font-size: 12px;
-    font-weight: 700;
-    white-space: nowrap;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .payroll-financial-value.deduction {
-    color: #dc2626;
+  color: #dc2626;
 }
 
 .payroll-financial-value.success {
-    color: #047857;
+  color: #047857;
 }
-
 
 /* =========================================================
    AUDIT SECTION
    ========================================================= */
 
 .payroll-audit-section {
-    margin-bottom: 24px;
-    padding: 15px;
-    border: 1px solid #fde68a;
-    border-left: 4px solid #f59e0b;
-    border-radius: 8px;
-    background: #fffbeb;
+  margin-bottom: 24px;
+  padding: 15px;
+  border: 1px solid #fde68a;
+  border-left: 4px solid #f59e0b;
+  border-radius: 8px;
+  background: #fffbeb;
 }
 
 .payroll-audit-header {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    margin-bottom: 13px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 13px;
 }
 
 .payroll-audit-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 30px;
-    height: 30px;
-    flex: 0 0 30px;
-    border-radius: 6px;
-    background: #fef3c7;
-    color: #b45309;
-    font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 6px;
+  background: #fef3c7;
+  color: #b45309;
+  font-size: 12px;
 }
 
 .payroll-audit-header h3 {
-    margin: 1px 0 3px;
-    color: #78350f;
-    font-size: 12px;
-    font-weight: 700;
+  margin: 1px 0 3px;
+  color: #78350f;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .payroll-audit-header p {
-    margin: 0;
-    color: #92400e;
-    font-size: 10px;
+  margin: 0;
+  color: #92400e;
+  font-size: 10px;
 }
-
 
 /* =========================================================
    TABLES
    ========================================================= */
 
 .payroll-table-wrapper {
-    width: 100%;
-    overflow-x: auto;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    background: #ffffff;
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
 }
 
 .payroll-table {
-    width: 100%;
-    margin: 0;
-    border-collapse: collapse;
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
 }
 
 .payroll-table thead {
-    background: #f8fafc;
+  background: #f8fafc;
 }
 
 .payroll-table th {
-    padding: 10px 11px;
-    border-bottom: 1px solid #e2e8f0;
-    color: #64748b;
-    font-size: 10px;
-    font-weight: 700;
-    text-align: left;
-    white-space: nowrap;
+  padding: 10px 11px;
+  border-bottom: 1px solid #e2e8f0;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
 }
 
 .payroll-table td {
-    padding: 10px 11px;
-    border-bottom: 1px solid #eef2f7;
-    color: #475569;
-    font-size: 11px;
-    white-space: nowrap;
+  padding: 10px 11px;
+  border-bottom: 1px solid #eef2f7;
+  color: #475569;
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .payroll-table tbody tr:last-child td {
-    border-bottom: 0;
+  border-bottom: 0;
 }
 
 .payroll-table tbody tr:hover {
-    background: #f8fafc;
+  background: #f8fafc;
 }
-
 
 /* =========================================================
    AUDIT TABLE
    ========================================================= */
 
 .payroll-audit-table {
-    min-width: 700px;
+  min-width: 700px;
 }
 
 .payroll-audit-table .muted-value {
-    color: #94a3b8;
+  color: #94a3b8;
 }
 
 .payroll-audit-table .strong-value {
-    color: #334155;
-    font-weight: 700;
+  color: #334155;
+  font-weight: 700;
 }
-
 
 /* =========================================================
    EMPLOYEE BREAKDOWN
    ========================================================= */
 
 .breakdown-header {
-    margin-bottom: 12px;
+  margin-bottom: 12px;
 }
 
 .payroll-breakdown-count {
-    padding: 5px 9px;
-    border-radius: 999px;
-    background: #f1f5f9;
-    color: #64748b;
-    font-size: 10px;
-    font-weight: 600;
-    white-space: nowrap;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .payroll-breakdown-wrapper {
-    max-height: 350px;
-    overflow-y: auto;
+  max-height: 350px;
+  overflow-y: auto;
 }
 
 .payroll-breakdown-table {
-    min-width: 600px;
+  min-width: 600px;
 }
 
 .payroll-breakdown-table thead {
-    position: sticky;
-    top: 0;
-    z-index: 2;
+  position: sticky;
+  top: 0;
+  z-index: 2;
 }
 
 .payroll-breakdown-table .employee-name {
-    color: #334155;
-    font-weight: 600;
+  color: #334155;
+  font-weight: 600;
 }
 
 .payroll-breakdown-table .amount {
-    text-align: right;
+  text-align: right;
 }
 
 .payroll-breakdown-table .deduction {
-    color: #dc2626;
+  color: #dc2626;
 }
 
 .payroll-breakdown-table .net-pay {
-    color: #047857;
-    font-weight: 700;
+  color: #047857;
+  font-weight: 700;
 }
-
 
 /* =========================================================
    ACTIONS
    ========================================================= */
 
 .payroll-history-actions {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 18px;
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
 }
 
 .payroll-download-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    min-height: 36px;
-    padding: 0 13px;
-    border: 1px solid #cbd5e1;
-    border-radius: 7px;
-    background: #ffffff;
-    color: #475569;
-    font-size: 12px;
-    font-weight: 600;
-    text-decoration: none;
-    transition:
-        background 0.15s ease,
-        border-color 0.15s ease,
-        color 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .payroll-download-button:hover {
-    background: #f5f3ff;
-    border-color: #a5b4fc;
-    color: #4338ca;
-    text-decoration: none;
+  background: #f5f3ff;
+  border-color: #a5b4fc;
+  color: #4338ca;
+  text-decoration: none;
 }
-
 
 /* =========================================================
    SCROLLBAR
    ========================================================= */
 
 .payroll-breakdown-wrapper::-webkit-scrollbar {
-    width: 7px;
-    height: 7px;
+  width: 7px;
+  height: 7px;
 }
 
 .payroll-breakdown-wrapper::-webkit-scrollbar-track {
-    background: #f8fafc;
+  background: #f8fafc;
 }
 
 .payroll-breakdown-wrapper::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
-    border-radius: 10px;
+  background: #cbd5e1;
+  border-radius: 10px;
 }
 
 .payroll-breakdown-wrapper::-webkit-scrollbar-thumb:hover {
-    background: #94a3b8;
+  background: #94a3b8;
 }
-
 
 /* =========================================================
    RESPONSIVE
    ========================================================= */
 
 @media (max-width: 1200px) {
-
-    .payroll-history-layout.has-selection {
-        grid-template-columns: minmax(300px, 0.8fr) minmax(500px, 1.2fr);
-    }
-
+  .payroll-history-layout.has-selection {
+    grid-template-columns: minmax(300px, 0.8fr) minmax(500px, 1.2fr);
+  }
 }
 
 @media (max-width: 1000px) {
+  .payroll-history-layout.has-selection {
+    grid-template-columns: 1fr;
+  }
 
-    .payroll-history-layout.has-selection {
-        grid-template-columns: 1fr;
-    }
-
-    .payroll-history-list-column,
-    .payroll-history-detail-column {
-        width: 100%;
-    }
-
+  .payroll-history-list-column,
+  .payroll-history-detail-column {
+    width: 100%;
+  }
 }
 
 @media (max-width: 700px) {
+  .payroll-history-page {
+    padding: 20px 16px 30px;
+  }
 
-    .payroll-history-page {
-        padding: 20px 16px 30px;
-    }
+  .payroll-history-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 
-    .payroll-history-header {
-        flex-direction: column;
-        align-items: flex-start;
-    }
+  .payroll-history-back {
+    width: auto;
+  }
 
-    .payroll-history-back {
-        width: auto;
-    }
+  .payroll-metadata-grid {
+    grid-template-columns: 1fr;
+  }
 
-    .payroll-metadata-grid {
-        grid-template-columns: 1fr;
-    }
+  .payroll-financial-grid {
+    grid-template-columns: 1fr;
+  }
 
-    .payroll-financial-grid {
-        grid-template-columns: 1fr;
-    }
+  .payroll-run-meta {
+    grid-template-columns: 1fr;
+  }
 
-    .payroll-run-meta {
-        grid-template-columns: 1fr;
-    }
+  .payroll-run-meta-item:last-child {
+    justify-content: flex-start;
+  }
 
-    .payroll-run-meta-item:last-child {
-        justify-content: flex-start;
-    }
+  .payroll-run-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 
-    .payroll-run-footer {
-        align-items: flex-start;
-        flex-direction: column;
-    }
-
-    .payroll-detail-body {
-        padding: 15px;
-    }
-
+  .payroll-detail-body {
+    padding: 15px;
+  }
 }
 
 @media (max-width: 450px) {
+  .payroll-history-title {
+    font-size: 21px;
+  }
 
-    .payroll-history-title {
-        font-size: 21px;
-    }
+  .payroll-history-description {
+    line-height: 1.5;
+  }
 
-    .payroll-history-description {
-        line-height: 1.5;
-    }
+  .payroll-history-card-header {
+    padding: 12px 14px;
+  }
 
-    .payroll-history-card-header {
-        padding: 12px 14px;
-    }
-
-    .payroll-run-item {
-        padding: 14px;
-    }
-
+  .payroll-run-item {
+    padding: 14px;
+  }
 }
-
 
 /* =========================================================
    OVERTIME APPROVAL PAGE
    ========================================================= */
 
 .page-container {
-    width: 100%;
-    max-width: 1600px;
-    margin: 0 auto;
-    padding: 26px 30px 40px;
-    box-sizing: border-box;
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 26px 30px 40px;
+  box-sizing: border-box;
 }
 
 /* =========================================================
@@ -3027,25 +2997,25 @@
    ========================================================= */
 
 .page-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-    margin-bottom: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 22px;
 }
 
 .page-header h1 {
-    margin: 0 0 5px;
-    color: #1e293b;
-    font-size: 24px;
-    font-weight: 700;
-    line-height: 1.3;
+  margin: 0 0 5px;
+  color: #1e293b;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
 }
 
 .page-header p {
-    margin: 0;
-    color: #64748b;
-    font-size: 13px;
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
 }
 
 /* =========================================================
@@ -3053,28 +3023,28 @@
    ========================================================= */
 
 .alert {
-    display: flex;
-    align-items: center;
-    min-height: 42px;
-    margin-bottom: 16px;
-    padding: 10px 14px;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    font-size: 12px;
-    font-weight: 600;
-    box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  box-sizing: border-box;
 }
 
 .alert-success {
-    border-color: #a7f3d0;
-    background: #ecfdf5;
-    color: #047857;
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #047857;
 }
 
 .alert-danger {
-    border-color: #fecaca;
-    background: #fef2f2;
-    color: #b91c1c;
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
 }
 
 /* =========================================================
@@ -3082,11 +3052,11 @@
    ========================================================= */
 
 .card {
-    overflow: hidden;
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 10px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
 }
 
 /* =========================================================
@@ -3094,20 +3064,20 @@
    ========================================================= */
 
 .card-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 62px;
-    padding: 12px 18px;
-    border-bottom: 1px solid #e2e8f0;
-    background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 62px;
+  padding: 12px 18px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #ffffff;
 }
 
 .card-header h2 {
-    margin: 0;
-    color: #334155;
-    font-size: 14px;
-    font-weight: 700;
+  margin: 0;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 700;
 }
 
 /* =========================================================
@@ -3115,8 +3085,8 @@
    ========================================================= */
 
 .table-responsive {
-    width: 100%;
-    overflow-x: auto;
+  width: 100%;
+  overflow-x: auto;
 }
 
 /* =========================================================
@@ -3124,46 +3094,46 @@
    ========================================================= */
 
 .table {
-    width: 100%;
-    margin: 0;
-    border-collapse: collapse;
-    background: #ffffff;
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  background: #ffffff;
 }
 
 .table thead {
-    background: #f8fafc;
+  background: #f8fafc;
 }
 
 .table thead th {
-    padding: 11px 12px;
-    border-bottom: 1px solid #e2e8f0;
-    color: #64748b;
-    font-size: 10px;
-    font-weight: 700;
-    text-align: left;
-    white-space: nowrap;
-    text-transform: uppercase;
-    letter-spacing: 0.02em;
+  padding: 11px 12px;
+  border-bottom: 1px solid #e2e8f0;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 
 .table tbody td {
-    padding: 12px;
-    border-bottom: 1px solid #eef2f7;
-    color: #475569;
-    font-size: 12px;
-    vertical-align: middle;
+  padding: 12px;
+  border-bottom: 1px solid #eef2f7;
+  color: #475569;
+  font-size: 12px;
+  vertical-align: middle;
 }
 
 .table tbody tr:last-child td {
-    border-bottom: 0;
+  border-bottom: 0;
 }
 
 .table tbody tr {
-    transition: background 0.15s ease;
+  transition: background 0.15s ease;
 }
 
 .table tbody tr:hover {
-    background: #f8fafc;
+  background: #f8fafc;
 }
 
 /* =========================================================
@@ -3171,9 +3141,9 @@
    ========================================================= */
 
 .table tbody td:first-child {
-    color: #334155;
-    font-weight: 600;
-    white-space: nowrap;
+  color: #334155;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 /* =========================================================
@@ -3181,8 +3151,8 @@
    ========================================================= */
 
 .table tbody td strong {
-    color: #1e293b;
-    font-weight: 700;
+  color: #1e293b;
+  font-weight: 700;
 }
 
 /* =========================================================
@@ -3190,11 +3160,11 @@
    ========================================================= */
 
 .table tbody td:nth-child(8) {
-    min-width: 160px;
-    max-width: 260px;
-    white-space: normal;
-    line-height: 1.45;
-    color: #64748b;
+  min-width: 160px;
+  max-width: 260px;
+  white-space: normal;
+  line-height: 1.45;
+  color: #64748b;
 }
 
 /* =========================================================
@@ -3202,37 +3172,37 @@
    ========================================================= */
 
 .status-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 24px;
-    padding: 0 9px;
-    border-radius: 999px;
-    background: #f1f5f9;
-    color: #64748b;
-    font-size: 10px;
-    font-weight: 700;
-    white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .status-pending {
-    background: #fef3c7;
-    color: #92400e;
+  background: #fef3c7;
+  color: #92400e;
 }
 
 .status-approved {
-    background: #ecfdf5;
-    color: #047857;
+  background: #ecfdf5;
+  color: #047857;
 }
 
 .status-rejected {
-    background: #fef2f2;
-    color: #b91c1c;
+  background: #fef2f2;
+  color: #b91c1c;
 }
 
 .status-cancelled {
-    background: #f1f5f9;
-    color: #64748b;
+  background: #f1f5f9;
+  color: #64748b;
 }
 
 /* =========================================================
@@ -3240,70 +3210,70 @@
    ========================================================= */
 
 .action-buttons {
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 6px;
-    min-width: 150px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 150px;
 }
 
 .action-buttons form {
-    margin: 0;
+  margin: 0;
 }
 
 .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 32px;
-    padding: 0 11px;
-    border: 1px solid transparent;
-    border-radius: 6px;
-    font-size: 11px;
-    font-weight: 600;
-    line-height: 1;
-    cursor: pointer;
-    transition:
-        background 0.15s ease,
-        border-color 0.15s ease,
-        color 0.15s ease,
-        transform 0.1s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.1s ease;
 }
 
 .btn:hover {
-    transform: translateY(-1px);
+  transform: translateY(-1px);
 }
 
 .btn:active {
-    transform: translateY(0);
+  transform: translateY(0);
 }
 
 /* Approve */
 
 .btn-success {
-    border-color: #059669;
-    background: #059669;
-    color: #ffffff;
+  border-color: #059669;
+  background: #059669;
+  color: #ffffff;
 }
 
 .btn-success:hover {
-    border-color: #047857;
-    background: #047857;
-    color: #ffffff;
+  border-color: #047857;
+  background: #047857;
+  color: #ffffff;
 }
 
 /* Reject */
 
 .btn-danger {
-    border-color: #dc2626;
-    background: #dc2626;
-    color: #ffffff;
+  border-color: #dc2626;
+  background: #dc2626;
+  color: #ffffff;
 }
 
 .btn-danger:hover {
-    border-color: #b91c1c;
-    background: #b91c1c;
-    color: #ffffff;
+  border-color: #b91c1c;
+  background: #b91c1c;
+  color: #ffffff;
 }
 
 /* =========================================================
@@ -3311,10 +3281,10 @@
    ========================================================= */
 
 .no-action {
-    color: #94a3b8;
-    font-size: 11px;
-    font-style: italic;
-    white-space: nowrap;
+  color: #94a3b8;
+  font-size: 11px;
+  font-style: italic;
+  white-space: nowrap;
 }
 
 /* =========================================================
@@ -3322,10 +3292,10 @@
    ========================================================= */
 
 .table tbody td.text-center {
-    padding: 45px 20px;
-    color: #94a3b8;
-    font-size: 12px;
-    text-align: center;
+  padding: 45px 20px;
+  color: #94a3b8;
+  font-size: 12px;
+  text-align: center;
 }
 
 /* =========================================================
@@ -3333,21 +3303,21 @@
    ========================================================= */
 
 .table-responsive::-webkit-scrollbar {
-    width: 7px;
-    height: 7px;
+  width: 7px;
+  height: 7px;
 }
 
 .table-responsive::-webkit-scrollbar-track {
-    background: #f8fafc;
+  background: #f8fafc;
 }
 
 .table-responsive::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
-    border-radius: 10px;
+  background: #cbd5e1;
+  border-radius: 10px;
 }
 
 .table-responsive::-webkit-scrollbar-thumb:hover {
-    background: #94a3b8;
+  background: #94a3b8;
 }
 
 /* =========================================================
@@ -3355,74 +3325,67 @@
    ========================================================= */
 
 @media (max-width: 1100px) {
+  .page-container {
+    padding: 24px 22px 35px;
+  }
 
-    .page-container {
-        padding: 24px 22px 35px;
-    }
-
-    .table {
-        min-width: 1100px;
-    }
-
+  .table {
+    min-width: 1100px;
+  }
 }
 
 @media (max-width: 700px) {
+  .page-container {
+    padding: 20px 16px 30px;
+  }
 
-    .page-container {
-        padding: 20px 16px 30px;
-    }
+  .page-header {
+    margin-bottom: 18px;
+  }
 
-    .page-header {
-        margin-bottom: 18px;
-    }
+  .page-header h1 {
+    font-size: 21px;
+  }
 
-    .page-header h1 {
-        font-size: 21px;
-    }
+  .page-header p {
+    font-size: 12px;
+    line-height: 1.5;
+  }
 
-    .page-header p {
-        font-size: 12px;
-        line-height: 1.5;
-    }
+  .card-header {
+    padding: 12px 14px;
+  }
 
-    .card-header {
-        padding: 12px 14px;
-    }
+  .table {
+    min-width: 1100px;
+  }
 
-    .table {
-        min-width: 1100px;
-    }
+  .action-buttons {
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 90px;
+  }
 
-    .action-buttons {
-        flex-direction: column;
-        align-items: stretch;
-        min-width: 90px;
-    }
+  .action-buttons form {
+    width: 100%;
+  }
 
-    .action-buttons form {
-        width: 100%;
-    }
-
-    .action-buttons .btn {
-        width: 100%;
-    }
-
+  .action-buttons .btn {
+    width: 100%;
+  }
 }
 
 @media (max-width: 450px) {
+  .page-container {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
 
-    .page-container {
-        padding-left: 12px;
-        padding-right: 12px;
-    }
+  .page-header h1 {
+    font-size: 20px;
+  }
 
-    .page-header h1 {
-        font-size: 20px;
-    }
-
-    .card {
-        border-radius: 8px;
-    }
-
+  .card {
+    border-radius: 8px;
+  }
 }
-

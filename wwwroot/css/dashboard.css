@@ -8669,7 +8669,7 @@ summary {
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
-  
+
   border: none;
   color: #fff;
   background: linear-gradient(135deg, var(--dash-blue), var(--dash-blue-dark));
