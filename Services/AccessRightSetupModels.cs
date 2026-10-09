@@ -78,6 +78,7 @@ public sealed class AccessRightRow
     public string? RouteSlug { get; init; }
     public int Depth { get; init; }
     public bool IsModuleActive { get; init; }
+    public bool IsDisabledByParent { get; init; }
 
     public bool SupportsCreate { get; init; }
     public bool SupportsEdit { get; init; }

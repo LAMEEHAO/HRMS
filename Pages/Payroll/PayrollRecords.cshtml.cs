@@ -6,14 +6,13 @@ using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Payroll
 {
-    [Authorize]
+    [Authorize(Roles = "HR_MANAGER,SUPER_ADMIN")]
     public class HistoryModel : PageModel
     {
         private readonly HrmsDbContext _context;
@@ -25,7 +24,11 @@ namespace HrmsLogin.Pages.Payroll
             _environment = environment;
         }
 
-        public bool CanDeleteTestRuns => true;
+        // Never expose this new destructive convenience action against HRMS/live data.
+        // The existing SqlServerFixture creates disposable databases with this prefix.
+        public bool CanDeleteTestRuns => _environment.IsDevelopment()
+            && _context.Database.GetDbConnection().Database.StartsWith("HRMS_Tests_", StringComparison.OrdinalIgnoreCase)
+            && (User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN"));
 
         // List of completed runs
         public List<PayrollRun> CompletedRuns { get; set; } = new();
@@ -79,57 +82,61 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task<IActionResult> OnPostDeleteTestRunAsync(int id)
         {
-            await using var transaction = await _context.Database.BeginTransactionAsync();
-
-            try
+            if (!CanDeleteTestRuns) return Forbid();
+            return await _context.Database.CreateExecutionStrategy().ExecuteAsync<IActionResult>(async () =>
             {
-                var run = await _context.PayrollRuns.FirstOrDefaultAsync(x => x.PayrollRunID == id);
+                _context.ChangeTracker.Clear();
+                await using var transaction = await _context.Database.BeginTransactionAsync();
 
-                if (run == null)
+                try
                 {
-                    TempData["Error"] = "Payroll run was not found.";
+                    var run = await _context.PayrollRuns.FirstOrDefaultAsync(x => x.PayrollRunID == id);
+
+                    if (run == null)
+                    {
+                        TempData["Error"] = "Payroll run was not found.";
+                        return RedirectToPage();
+                    }
+
+                    // Remove payslips belonging to this payroll run.
+                    var payslips = await _context
+                        .Payslips.Where(x => x.PayrollRunID == id)
+                        .ToListAsync();
+
+                    _context.Payslips.RemoveRange(payslips);
+
+                    // Remove validation audit records for this run.
+                    var auditLogs = await _context
+                        .PayrollAuditLogs.Where(x => x.PayrollRunId == id)
+                        .ToListAsync();
+
+                    _context.PayrollAuditLogs.RemoveRange(auditLogs);
+
+                    // Remove employee payroll calculation records.
+                    var payrollItems = await _context
+                        .PayrollItems.Where(x => x.PayrollRunId == id)
+                        .ToListAsync();
+
+                    _context.PayrollItems.RemoveRange(payrollItems);
+
+                    // Finally, remove the payroll run itself.
+                    _context.PayrollRuns.Remove(run);
+
+                    await _context.SaveChangesAsync();
+                    await transaction.CommitAsync();
+
+                    TempData["Success"] = $"Test payroll run {run.PayPeriod} (ID {id}) was deleted.";
+
                     return RedirectToPage();
                 }
+                catch (DbUpdateException)
+                {
+                    await transaction.RollbackAsync();
 
-                // Remove payslips belonging to this payroll run.
-                var payslips = await _context
-                    .Payslips.Where(x => x.PayrollRunID == id)
-                    .ToListAsync();
-
-                _context.Payslips.RemoveRange(payslips);
-
-                // Remove validation audit records for this run.
-                var auditLogs = await _context
-                    .PayrollAuditLogs.Where(x => x.PayrollRunId == id)
-                    .ToListAsync();
-
-                _context.PayrollAuditLogs.RemoveRange(auditLogs);
-
-                // Remove employee payroll calculation records.
-                var payrollItems = await _context
-                    .PayrollItems.Where(x => x.PayrollRunId == id)
-                    .ToListAsync();
-
-                _context.PayrollItems.RemoveRange(payrollItems);
-
-                // Finally, remove the payroll run itself.
-                _context.PayrollRuns.Remove(run);
-
-                await _context.SaveChangesAsync();
-                await transaction.CommitAsync();
-
-                TempData["Success"] = $"Test payroll run {run.PayPeriod} (ID {id}) was deleted.";
-
-                return RedirectToPage();
-            }
-            catch (DbUpdateException)
-            {
-                await transaction.RollbackAsync();
-
-                TempData["Error"] =
-                    "The payroll run could not be deleted because another "
-                    + "table still references it. Check the database foreign keys "
-                    + "before deleting additional related records.";
+                    TempData["Error"] =
+                        "The payroll run could not be deleted because another "
+                        + "table still references it. Check the database foreign keys "
+                        + "before deleting additional related records.";
 
                 return RedirectToPage(new { selectedRunId = id });
             }
@@ -141,6 +148,7 @@ namespace HrmsLogin.Pages.Payroll
 
                 return RedirectToPage(new { selectedRunId = id });
             }
+            });
         }
     }
 }

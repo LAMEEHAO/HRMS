@@ -16,7 +16,7 @@ public static class ModuleSetupConstants
     public const int MaxDepth = 4;
 
     public static readonly string[] IconKeys =
-        ["settings", "people", "briefcase", "target", "calendar", "wallet", "learning"];
+        ["settings", "people", "briefcase", "assets", "target", "calendar", "wallet", "learning"];
 }
 
 /// <summary>A single node in the module tree, with computed display state.</summary>
@@ -36,6 +36,9 @@ public sealed class ModuleTreeNode
     public bool IsSensitive { get; init; }
     public bool IsSystem { get; init; }
     public int Depth { get; init; }
+    public DateTimeOffset? DeletedAt { get; init; }
+    public bool IsArchived => DeletedAt.HasValue;
+    public bool IsFilterContext { get; set; }
 
     /// <summary>True when this node or any ancestor is inactive (computed, not stored).</summary>
     public bool EffectivelyHidden { get; set; }
@@ -73,6 +76,13 @@ public sealed class ModuleDetail
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? UpdatedAt { get; init; }
     public string RowVersion { get; init; } = string.Empty;
+    public DateTimeOffset? DeletedAt { get; init; }
+    public bool IsArchived => DeletedAt.HasValue;
+    public string? ParentName { get; init; }
+    public bool ParentUnavailable { get; init; }
+    public string? ProtectionReason { get; init; }
+    public IReadOnlyList<string> AffectedModules { get; init; } = [];
+    public int RestorableDescendantCount { get; init; }
 }
 
 /// <summary>Candidate parent for the parent dropdown.</summary>

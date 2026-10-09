@@ -78,7 +78,37 @@
 
             if (noMatches) noMatches.hidden = anyVisible;
         });
+        // A persisted search must be applied after navigation as well as typing.
+        if (filterInput.value) filterInput.dispatchEvent(new Event("input"));
     }
+
+    var statusSelect = root.querySelector("[data-ms-status]");
+    if (statusSelect) statusSelect.addEventListener("change", function () {
+        statusSelect.form.requestSubmit();
+    });
+
+    root.querySelectorAll("[data-ms-archive-form], [data-ms-restore-form]").forEach(function (lifecycleForm) {
+        function refreshDestination() {
+            var select = lifecycleForm.querySelector("select");
+            if (!select) return;
+            var moving = lifecycleForm.querySelector("input[name='moveChildren']:checked");
+            var replacing = lifecycleForm.querySelector("input[name='replaceParent']");
+            select.disabled = replacing ? !replacing.checked : !(moving && moving.value === "true");
+        }
+        lifecycleForm.addEventListener("change", refreshDestination);
+        refreshDestination();
+    });
+
+    // Keep the search when selecting a module without a full filter submission.
+    root.addEventListener("click", function (event) {
+        var link = event.target.closest(".ms-tree-link");
+        if (link && filterInput) {
+            var url = new URL(link.href, window.location.href);
+            if (filterInput.value.trim()) url.searchParams.set("q", filterInput.value.trim());
+            else url.searchParams.delete("q");
+            link.href = url.href;
+        }
+    });
 
     // ---- Keyboard: arrow keys move between rows, Enter selects -------------
     root.addEventListener("keydown", function (event) {

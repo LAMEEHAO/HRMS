@@ -19,6 +19,40 @@
     var themeState = await ThemeService.GetThemeStateAsync(Context.RequestAborted);
     var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(Context.RequestAborted);
     var systemName = runtimeParameters.SystemName;
+    // Link only to a profile section this user may open. Some groups have only
+    // contact or statutory access, so defaulting every shortcut to employment can fail.
+    string? profileSection = null;
+    if (definition is not null)
+    {
+        var profileSections = new[] {
+            (Key: "employment", Slug: "my-employment-information"),
+            (Key: "personal", Slug: "my-personal-information"),
+            (Key: "contact", Slug: "my-contact-information"),
+            (Key: "emergency", Slug: "my-emergency-contacts"),
+            (Key: "bank", Slug: "my-bank-information"),
+            (Key: "statutory", Slug: "my-statutory-information"),
+            (Key: "dependants", Slug: "my-dependants"),
+            (Key: "documents", Slug: "my-documents")
+        };
+        if (Navigation.IsDatabaseDriven)
+        {
+            if (await Navigation.GetModuleAccessAsync(User, "my-profile", Context.RequestAborted) is not null)
+                profileSection = "employment";
+            else
+                foreach (var section in profileSections)
+                    if (await Navigation.GetModuleAccessAsync(User, section.Slug, Context.RequestAborted) is not null)
+                    { profileSection = section.Key; break; }
+        }
+        else
+        {
+            var profileSlugs = definition.Groups.SelectMany(group => group.Items)
+                .Where(item => !item.IsSection).Select(item => item.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            profileSection = profileSlugs.Contains("my-profile") ? "employment"
+                : profileSections.Where(section => profileSlugs.Contains(section.Slug)).Select(section => section.Key).FirstOrDefault();
+        }
+    }
+    var profile = new HrmsLogin.Models.DashboardProfileView(initials, roleName, email, definition?.ScopeLabel,
+        profileSection is not null ? definition?.Slug : null, profileSection);
     var currentTheme = themeState.Theme;
     var isSystemDeveloper = string.Equals(roleCode, "SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase);
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
@@ -30,7 +64,7 @@
         StringComparison.OrdinalIgnoreCase);
 }
 <!DOCTYPE html>
-<html lang="en" data-theme="@currentTheme" data-system-name="@systemName" data-employee-id-prefix="@runtimeParameters.EmployeeIdPrefix"
+<html lang="en" data-theme="@currentTheme" data-employee-id-prefix="@runtimeParameters.EmployeeIdPrefix"
       data-default-company-id="@runtimeParameters.DefaultCompanyId" data-default-country="@runtimeParameters.DefaultCountry"
       data-default-currency="@runtimeParameters.DefaultCurrency" data-date-format="@runtimeParameters.DateFormat"
       data-default-page-size="@runtimeParameters.DefaultPageSize" data-session-timeout-minutes="@runtimeParameters.SessionTimeoutMinutes"
@@ -48,14 +82,28 @@
     <div class="dashboard-shell" data-dashboard-shell>
         <aside class="dashboard-sidebar" data-dashboard-sidebar aria-label="HRMS navigation">
             <div class="sidebar-head">
-                <a class="dashboard-brand" asp-page="/Dashboard/Index" aria-label="@systemName dashboard">
-                    <span class="dashboard-brand-mark" aria-hidden="true">H</span>
-                    <span class="brand-copy">@systemName</span>
-                </a>
+                <div class="sidebar-profile">
+                    <details class="profile-menu sidebar-profile-menu">
+                        <summary aria-label="Open profile menu" title="@roleName · @email">
+                            <span class="profile-avatar">@initials</span>
+                            <span class="profile-copy"><strong>@roleName</strong><span>@email</span></span>
+                            <span class="sidebar-profile-chevron" aria-hidden="true">⌄</span>
+                        </summary>
+                        @await Html.PartialAsync("_DashboardProfileDropdown", profile)
+                    </details>
+                    <button type="button" class="sidebar-collapse" data-sidebar-collapse aria-label="Collapse navigation"
+                            title="Collapse navigation" aria-expanded="true" aria-controls="hrms-sidebar-navigation">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="3" y="4" width="18" height="16" rx="3" />
+                            <path class="sidebar-toggle-collapse" d="M8 4v16" />
+                            <path class="sidebar-toggle-expand" d="M8 8v8" />
+                        </svg>
+                    </button>
+                </div>
                 <button class="sidebar-close" type="button" data-sidebar-close aria-label="Close navigation">×</button>
             </div>
 
-            <nav class="sidebar-navigation" data-sidebar-navigation>
+            <nav id="hrms-sidebar-navigation" class="sidebar-navigation" data-sidebar-navigation>
                 @if (definition is not null)
                 {
                     <a class="sidebar-dashboard-link @(string.IsNullOrWhiteSpace(currentModule) ? "active" : "")"
@@ -110,11 +158,6 @@
                 }
             </nav>
 
-            <div class="sidebar-profile">
-                <span class="profile-avatar">@initials</span>
-                <div class="profile-copy"><strong>@roleName</strong><span>@email</span></div>
-                <button type="button" class="sidebar-collapse" data-sidebar-collapse aria-label="Collapse navigation" aria-expanded="true">‹</button>
-            </div>
         </aside>
 
         <button class="sidebar-backdrop" type="button" data-sidebar-backdrop aria-label="Close navigation"></button>
@@ -220,15 +263,6 @@
                     <button class="topbar-icon-button" type="button" aria-label="Help">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1.2.9-1.2 1.7M12 17h.01"/></svg>
                     </button>
-                    <details class="profile-menu">
-                        <summary aria-label="Open profile menu"><span class="profile-avatar small">@initials</span><span class="topbar-profile-copy"><strong>@roleName</strong><small>@email</small></span><span>⌄</span></summary>
-                        <div class="profile-dropdown">
-                            <div><span class="profile-avatar">@initials</span><p><strong>@roleName</strong><small>@email</small></p></div>
-                            <a asp-page="/Dashboard/Index">My dashboard <span>↗</span></a>
-                            <span class="profile-role-row">Access scope <b>@definition?.ScopeLabel</b></span>
-                            <form method="post" asp-page="/Logout"><button type="submit">Sign out <span>↗</span></button></form>
-                        </div>
-                    </details>
                 </div>
             </header>
 

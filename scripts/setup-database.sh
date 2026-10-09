@@ -139,6 +139,8 @@ run_sql_file Database/077_CrossCompanyRequisitionRequesters.sql
 run_sql_file Database/079_RecruitmentApplicationScreening.sql
 run_sql_file Database/081_RecruitmentEmployeeFillUp.sql
 run_sql_file Database/083_RecruitmentSharedDocumentStorage.sql
+run_sql_file Database/085_RetireSystemNameParameter.sql
+run_sql_file Database/087_DistinctAssetManagementIcon.sql
 run_sql_file Database/004_VerifyDatabase.sql
 run_sql_file Database/007_VerifyItSetup.sql
 run_sql_file Database/010_VerifySystemSetup.sql
@@ -179,6 +181,8 @@ run_sql_file Database/078_VerifyCrossCompanyRequisitionRequesters.sql
 run_sql_file Database/080_VerifyRecruitmentApplicationScreening.sql
 run_sql_file Database/082_VerifyRecruitmentEmployeeFillUp.sql
 run_sql_file Database/084_VerifyRecruitmentSharedDocumentStorage.sql
+run_sql_file Database/086_VerifyRetireSystemNameParameter.sql
+run_sql_file Database/088_VerifyDistinctAssetManagementIcon.sql
 
 port="${MSSQL_PORT:-1434}"
 echo

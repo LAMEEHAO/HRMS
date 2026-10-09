@@ -89,6 +89,16 @@
         </nav>
 
         <section class="content-card my-profile-section-card">
+            @if (Model.CanViewSensitiveCurrent && Model.HasProtectedSection)
+            {
+                <div class="employee-profile-actions">
+                    <form method="post" asp-page-handler="RevealSensitive" asp-route-roleDashboard="@roleDashboard" asp-route-section="@Model.Section" data-sensitive-reveal-form hidden="@Model.SensitiveRevealed">
+                        <input type="hidden" name="section" value="@Model.Section" />
+                        <button class="dashboard-button company-cancel-button" type="submit">Show sensitive details</button>
+                    </form>
+                    <button class="dashboard-button company-cancel-button" type="button" data-sensitive-hide hidden="@(!Model.SensitiveRevealed)">Hide sensitive details</button>
+                </div>
+            }
             @if (Model.Section == "employment")
             {
                 <header class="my-profile-section-header">
@@ -123,7 +133,7 @@
                     <div><dt>Marital status</dt><dd>@Model.ReferenceName(Model.PersonalProfile?.MaritalStatusId)</dd></div>
                     <div><dt>Race</dt><dd>@Model.ReferenceName(Model.PersonalProfile?.RaceId)</dd></div>
                     <div><dt>Religion</dt><dd>@Model.ReferenceName(Model.PersonalProfile?.ReligionId)</dd></div>
-                    <div><dt>Identity document</dt><dd>@(Model.PersonalProfile?.EncryptedNricOrPassport?.Length > 0 ? "Protected record on file" : "Not provided") <small>Never displayed in plain text</small></dd></div>
+                    <div><dt>Identity document</dt><dd><span data-sensitive-mask="@(Model.PersonalProfile?.EncryptedNricOrPassport?.Length > 0 ? "•••• Protected record on file" : "Not provided")">@Model.ProtectedValue(Model.PersonalProfile?.EncryptedNricOrPassport)</span> <small>Encrypted at rest; authorized reveal only</small></dd></div>
                     <div><dt>Disability / OKU</dt><dd>@(Model.PersonalProfile?.DisabilityStatus == true ? Model.PersonalProfile.OkuRegistrationNumber ?? "Declared" : "No")</dd></div>
                 </dl>
                 @if (Model.CanEditCurrent)
@@ -256,7 +266,7 @@
                 {
                     <dl class="my-profile-detail-grid">
                         <div><dt>Bank</dt><dd>@Model.ReferenceName(Model.BankAccount.BankNameId)</dd></div>
-                        <div><dt>Account number</dt><dd>•••• @(Model.BankAccount.AccountNumberLast4 ?? "••••") <small>Encrypted at rest</small></dd></div>
+                        <div><dt>Account number</dt><dd><span data-sensitive-mask="•••• @(Model.BankAccount.AccountNumberLast4 ?? "••••")">@(Model.SensitiveRevealed ? Model.ProtectedValue(Model.BankAccount.EncryptedAccountNumber) : "•••• " + (Model.BankAccount.AccountNumberLast4 ?? "••••"))</span> <small>Encrypted at rest</small></dd></div>
                         <div><dt>Account holder</dt><dd>@Model.BankAccount.AccountHolderName</dd></div>
                         <div><dt>Primary account</dt><dd>@(Model.BankAccount.IsPrimary ? "Yes" : "No")</dd></div>
                         <div><dt>Valid from</dt><dd>@(Model.BankAccount.ValidFrom is { } from ? Model.RuntimeParameters.FormatDate(from.ToDateTime(TimeOnly.MinValue)) : "Not specified")</dd></div>
@@ -289,10 +299,10 @@
                     <span class="my-profile-readonly">🔒 Read only</span>
                 </header>
                 <dl class="my-profile-detail-grid">
-                    <div><dt>EPF number</dt><dd>@(Model.StatutoryProfile?.EncryptedEpfNumber?.Length > 0 ? "Protected record on file" : "Not provided")</dd></div>
-                    <div><dt>SOCSO number</dt><dd>@(Model.StatutoryProfile?.EncryptedSocsoNumber?.Length > 0 ? "Protected record on file" : "Not provided")</dd></div>
-                    <div><dt>EIS number</dt><dd>@(Model.StatutoryProfile?.EncryptedEisNumber?.Length > 0 ? "Protected record on file" : "Not provided")</dd></div>
-                    <div><dt>Income tax number</dt><dd>@(Model.StatutoryProfile?.EncryptedIncomeTaxNumber?.Length > 0 ? "Protected record on file" : "Not provided")</dd></div>
+                    <div><dt>EPF number</dt><dd><span data-sensitive-mask="@(Model.StatutoryProfile?.EncryptedEpfNumber?.Length > 0 ? "•••• Protected record on file" : "Not provided")">@Model.ProtectedValue(Model.StatutoryProfile?.EncryptedEpfNumber)</span></dd></div>
+                    <div><dt>SOCSO number</dt><dd><span data-sensitive-mask="@(Model.StatutoryProfile?.EncryptedSocsoNumber?.Length > 0 ? "•••• Protected record on file" : "Not provided")">@Model.ProtectedValue(Model.StatutoryProfile?.EncryptedSocsoNumber)</span></dd></div>
+                    <div><dt>EIS number</dt><dd><span data-sensitive-mask="@(Model.StatutoryProfile?.EncryptedEisNumber?.Length > 0 ? "•••• Protected record on file" : "Not provided")">@Model.ProtectedValue(Model.StatutoryProfile?.EncryptedEisNumber)</span></dd></div>
+                    <div><dt>Income tax number</dt><dd><span data-sensitive-mask="@(Model.StatutoryProfile?.EncryptedIncomeTaxNumber?.Length > 0 ? "•••• Protected record on file" : "Not provided")">@Model.ProtectedValue(Model.StatutoryProfile?.EncryptedIncomeTaxNumber)</span></dd></div>
                     <div><dt>Tax residency</dt><dd>@Model.ReferenceName(Model.StatutoryProfile?.TaxResidencyId)</dd></div>
                     <div><dt>Last reviewed</dt><dd>@(Model.StatutoryProfile?.UpdatedAt is { } updated ? Model.RuntimeParameters.FormatDateTime(updated) : "Not recorded")</dd></div>
                 </dl>
@@ -311,6 +321,7 @@
                     @foreach (var dependant in Model.Dependants)
                     {
                         <article class="my-profile-record">
+                            <small>IC / passport: <span data-sensitive-mask="@(dependant.EncryptedIcOrPassport?.Length > 0 ? "•••• Protected record on file" : "Not provided")">@Model.ProtectedValue(dependant.EncryptedIcOrPassport)</span></small>
                             <div><span class="my-profile-record-icon">DP</span><p><strong>@dependant.FullName</strong><small>@Model.ReferenceName(dependant.RelationshipId) · @(dependant.DateOfBirth is { } birth ? Model.RuntimeParameters.FormatDate(birth.ToDateTime(TimeOnly.MinValue)) : "Date not provided")</small></p></div>
                             @if (dependant.IsNominee) { <span class="my-profile-primary">Nominee @(dependant.NominationPercentage?.ToString("0.##"))%</span> }
                             @if (Model.CanEditCurrent)
@@ -428,3 +439,7 @@
         </section>
     }
 </div>
+
+@section Scripts {
+    <script src="~/js/sensitive-details.js" asp-append-version="true"></script>
+}

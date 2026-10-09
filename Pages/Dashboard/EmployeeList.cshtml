@@ -11,7 +11,6 @@
     // only the edit form keeps the side panel.
     var editorOpen = Model.SelectedMode is "edit";
     var detailsOpen = Model.SelectedMode == "details" && Model.SelectedEmployee is not null;
-    const string Protected = "Protected record on file";
 }
 
 <div class="dashboard-enter company-page setup-page employee-management-page employee-directory-page">
@@ -169,6 +168,14 @@
                 }
             </nav>
             <footer class="employee-profile-actions">
+                @if (Model.ShowSensitiveCards)
+                {
+                    <form method="post" asp-page-handler="RevealSensitive" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-mode="details" asp-route-id="@employee.Id" data-sensitive-reveal-form hidden="@Model.SensitiveRevealed">
+                        <input type="hidden" name="id" value="@employee.Id" />
+                        <button class="dashboard-button company-cancel-button" type="submit">Show sensitive details</button>
+                    </form>
+                    <button class="dashboard-button company-cancel-button" type="button" data-sensitive-hide hidden="@(!Model.SensitiveRevealed)">Hide sensitive details</button>
+                }
                 <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope">Close</a>
                 @if (Model.CanChangeAssignment && employee.IsActive) { <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="assignment" asp-route-id="@employee.Id">Change assignment</a> }
                 @if (Model.CanEdit) { <a class="dashboard-button company-primary-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-mode="edit" asp-route-id="@employee.Id">Edit employee</a> }
@@ -278,7 +285,7 @@
                             <dl class="my-profile-detail-grid two-column">
                                 @if (Model.ShowSensitiveCards)
                                 {
-                                    <div class="span-two"><dt>NRIC / passport no.</dt><dd>@(personal.EncryptedNricOrPassport?.Length > 0 ? "•••• " + Protected : "Not provided") <small>Encrypted; never displayed in plain text</small></dd></div>
+                                    <div class="span-two"><dt>NRIC / passport no.</dt><dd><span data-sensitive-mask="@(personal.EncryptedNricOrPassport?.Length > 0 ? "•••• Protected record on file" : "Not provided")">@Model.ProtectedValue(personal.EncryptedNricOrPassport)</span> <small>Encrypted at rest; authorized reveal only</small></dd></div>
                                 }
                                 <div><dt>Date of birth</dt><dd>@Model.DateOrDefault(personal.DateOfBirth)</dd></div>
                                 <div><dt>Gender</dt><dd>@Model.ReferenceName(personal.GenderId)</dd></div>
@@ -330,24 +337,24 @@
                     @if (Model.ShowSensitiveCards)
                     {
                         <article class="content-card employee-profile-card" id="employee-bank">
-                            <header class="company-card-header"><div><span>Sensitive</span><h2>Bank</h2></div><span class="my-profile-protected">Encrypted</span></header>
+                            <header class="company-card-header"><div><span>Sensitive</span><h2>Bank</h2></div><span class="my-profile-protected">Encrypted at rest</span></header>
                             <div class="my-profile-record-list">
                                 @if (Model.BankAccounts.Count == 0) { <div class="my-profile-empty"><strong>No bank account on file</strong></div> }
                                 @foreach (var b in Model.BankAccounts)
                                 {
-                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">BK</span><p><strong>@Model.ReferenceName(b.BankNameId) · ••••@(b.AccountNumberLast4 ?? "••••")</strong><small>@b.AccountHolderName · @Model.DateOrDefault(b.ValidFrom, "No start date") – @Model.DateOrDefault(b.ValidUntil, "No expiry")</small></p></div>@if (b.IsPrimary) { <span class="my-profile-primary">Primary</span> }</article>
+                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">BK</span><p><strong>@Model.ReferenceName(b.BankNameId) · <span data-sensitive-mask="••••@(b.AccountNumberLast4 ?? "••••")">@(Model.SensitiveRevealed ? Model.ProtectedValue(b.EncryptedAccountNumber) : "••••" + (b.AccountNumberLast4 ?? "••••"))</span></strong><small>@b.AccountHolderName · @Model.DateOrDefault(b.ValidFrom, "No start date") – @Model.DateOrDefault(b.ValidUntil, "No expiry")</small></p></div>@if (b.IsPrimary) { <span class="my-profile-primary">Primary</span> }</article>
                                 }
                             </div>
                         </article>
 
                         <article class="content-card employee-profile-card" id="employee-statutory">
-                            <header class="company-card-header"><div><span>Sensitive</span><h2>Statutory</h2></div><span class="my-profile-protected">Encrypted</span></header>
+                            <header class="company-card-header"><div><span>Sensitive</span><h2>Statutory</h2></div><span class="my-profile-protected">Encrypted at rest</span></header>
                             @{ var statutory = Model.StatutoryProfile; }
                             <dl class="my-profile-detail-grid two-column">
-                                <div><dt>EPF number</dt><dd>@(statutory?.EncryptedEpfNumber?.Length > 0 ? "•••• " + Protected : "Not provided")</dd></div>
-                                <div><dt>SOCSO number</dt><dd>@(statutory?.EncryptedSocsoNumber?.Length > 0 ? "•••• " + Protected : "Not provided")</dd></div>
-                                <div><dt>EIS number</dt><dd>@(statutory?.EncryptedEisNumber?.Length > 0 ? "•••• " + Protected : "Not provided")</dd></div>
-                                <div><dt>Income tax number</dt><dd>@(statutory?.EncryptedIncomeTaxNumber?.Length > 0 ? "•••• " + Protected : "Not provided")</dd></div>
+                                <div><dt>EPF number</dt><dd><span data-sensitive-mask="@(statutory?.EncryptedEpfNumber?.Length > 0 ? "•••• Protected record on file" : "Not provided")">@Model.ProtectedValue(statutory?.EncryptedEpfNumber)</span></dd></div>
+                                <div><dt>SOCSO number</dt><dd><span data-sensitive-mask="@(statutory?.EncryptedSocsoNumber?.Length > 0 ? "•••• Protected record on file" : "Not provided")">@Model.ProtectedValue(statutory?.EncryptedSocsoNumber)</span></dd></div>
+                                <div><dt>EIS number</dt><dd><span data-sensitive-mask="@(statutory?.EncryptedEisNumber?.Length > 0 ? "•••• Protected record on file" : "Not provided")">@Model.ProtectedValue(statutory?.EncryptedEisNumber)</span></dd></div>
+                                <div><dt>Income tax number</dt><dd><span data-sensitive-mask="@(statutory?.EncryptedIncomeTaxNumber?.Length > 0 ? "•••• Protected record on file" : "Not provided")">@Model.ProtectedValue(statutory?.EncryptedIncomeTaxNumber)</span></dd></div>
                                 <div class="span-two"><dt>Tax residency</dt><dd>@Model.ReferenceName(statutory?.TaxResidencyId)</dd></div>
                             </dl>
                         </article>
@@ -359,7 +366,7 @@
                             @if (Model.Dependants.Count == 0) { <div class="my-profile-empty"><strong>No dependants recorded</strong></div> }
                             @foreach (var d in Model.Dependants)
                             {
-                                <article class="my-profile-record"><div><span class="my-profile-record-icon">DP</span><p><strong>@d.FullName</strong><small>@Model.ReferenceName(d.RelationshipId) · Born @Model.DateOrDefault(d.DateOfBirth, "date not provided")@if (Model.ShowSensitiveCards){@(" · IC / passport: " + (d.EncryptedIcOrPassport?.Length > 0 ? "•••• protected" : "not provided"))}</small></p></div>@if (d.IsNominee) { <span class="my-profile-primary">Nominee @(d.NominationPercentage?.ToString("0.##"))%</span> }</article>
+                                <article class="my-profile-record"><div><span class="my-profile-record-icon">DP</span><p><strong>@d.FullName</strong><small>@Model.ReferenceName(d.RelationshipId) · Born @Model.DateOrDefault(d.DateOfBirth, "date not provided")@if (Model.ShowSensitiveCards){<text> · IC / passport: </text><span data-sensitive-mask="@(d.EncryptedIcOrPassport?.Length > 0 ? "•••• protected" : "Not provided")">@Model.ProtectedValue(d.EncryptedIcOrPassport)</span>}</small></p></div>@if (d.IsNominee) { <span class="my-profile-primary">Nominee @(d.NominationPercentage?.ToString("0.##"))%</span> }</article>
                             }
                         </div>
                     </article>
@@ -528,4 +535,5 @@
 
 @section Scripts {
     <script src="~/js/employee-list.js" asp-append-version="true"></script>
+    <script src="~/js/sensitive-details.js" asp-append-version="true"></script>
 }

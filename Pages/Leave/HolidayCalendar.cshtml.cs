@@ -1,18 +1,23 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.HolidayCalendar;
 
+[Authorize]
 public class HolidayCalendarModel : PageModel
 {
     private readonly HrmsDbContext _context;
+    private readonly ICurrentCompanyContext _companyContext;
 
-    public HolidayCalendarModel(HrmsDbContext context)
+    public HolidayCalendarModel(HrmsDbContext context, ICurrentCompanyContext companyContext)
     {
         _context = context;
+        _companyContext = companyContext;
     }
 
     // =========================================================
@@ -98,14 +103,15 @@ public class HolidayCalendarModel : PageModel
             SelectedMonth = DateTime.Today.Month;
         }
 
-        Companies = await _context.Companies.OrderBy(c => c.CompanyName).ToListAsync();
+        var activeCompanyId = _companyContext.RequireCompanyId();
+        Companies = await _context.Companies.Where(c => c.Id == activeCompanyId && c.IsActive && c.DeletedAt == null).OrderBy(c => c.CompanyName).ToListAsync();
 
         if (!Companies.Any())
         {
             return;
         }
 
-        SelectedCompanyId = companyId ?? Companies.First().Id;
+        SelectedCompanyId = activeCompanyId;
 
         await LoadCompanyCalendar();
     }
@@ -116,6 +122,7 @@ public class HolidayCalendarModel : PageModel
 
     public async Task<IActionResult> OnPostAddAsync(long companyId, int? year, int? month)
     {
+        if (companyId != _companyContext.RequireCompanyId()) return Forbid();
         SelectedYear = Input.Date.Year;
         SelectedMonth = Input.Date.Month;
 
@@ -164,6 +171,7 @@ public class HolidayCalendarModel : PageModel
 
     public async Task<IActionResult> OnPostEditAsync(Guid id, long companyId)
     {
+        if (companyId != _companyContext.RequireCompanyId()) return Forbid();
         var holiday = await _context.PublicHolidays.FirstOrDefaultAsync(h =>
             h.Id == id && h.CompanyId == companyId
         );
@@ -210,6 +218,7 @@ public class HolidayCalendarModel : PageModel
         int? month
     )
     {
+        if (companyId != _companyContext.RequireCompanyId()) return Forbid();
         var holiday = await _context.PublicHolidays.FirstOrDefaultAsync(h =>
             h.Id == id && h.CompanyId == companyId
         );
@@ -255,8 +264,6 @@ public class HolidayCalendarModel : PageModel
             .CompanyWorkingDays.Where(w => w.CompanyId == SelectedCompanyId)
             .ToListAsync();
 
-        bool recordsAdded = false;
-
         // -----------------------------------------------------
         // Ensure all seven days exist
         // -----------------------------------------------------
@@ -272,22 +279,15 @@ public class HolidayCalendarModel : PageModel
 
             var defaultWorkingDay = new CompanyWorkingDay
             {
+                // Stable form keys for unsaved defaults; never inserted with this ID.
+                Id = -((long)day + 1),
                 CompanyId = SelectedCompanyId,
                 DayOfWeek = day,
                 IsWorkingDay = isWeekday,
                 WorkingHours = isWeekday ? 8m : 0m,
             };
 
-            _context.CompanyWorkingDays.Add(defaultWorkingDay);
-
             WorkingDays.Add(defaultWorkingDay);
-
-            recordsAdded = true;
-        }
-
-        if (recordsAdded)
-        {
-            await _context.SaveChangesAsync();
         }
 
         // Monday → Sunday
@@ -305,18 +305,115 @@ public class HolidayCalendarModel : PageModel
         List<long>? WorkingDayIds
     )
     {
+        if (companyId != _companyContext.RequireCompanyId()) return Forbid();
         WorkingDayIds ??= new List<long>();
 
-        // -----------------------------------------------------
-        // Validate company
-        // -----------------------------------------------------
-
-        var companyExists = await _context.Companies.AnyAsync(c => c.Id == companyId);
-
-        if (!companyExists)
+        return await _context.Database.CreateExecutionStrategy().ExecuteAsync<IActionResult>(async () =>
         {
-            StatusMessage = "Company not found.";
-            IsSuccess = false;
+            _context.ChangeTracker.Clear();
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+
+            // -----------------------------------------------------
+            // Validate company
+            // -----------------------------------------------------
+
+            var companyExists = await _context.Companies.AnyAsync(c => c.Id == companyId);
+
+            if (!companyExists)
+            {
+                StatusMessage = "Company not found.";
+                IsSuccess = false;
+
+                return RedirectToPage(
+                    new
+                    {
+                        companyId,
+                        year,
+                        month,
+                        tab = "settings",
+                    }
+                );
+            }
+
+            // -----------------------------------------------------
+            // Load working-day records
+            // -----------------------------------------------------
+
+            var workingDays = await _context
+                .CompanyWorkingDays.Where(w => w.CompanyId == companyId)
+                .ToListAsync();
+
+            bool recordsAdded = false;
+
+            // -----------------------------------------------------
+            // Ensure all seven days exist
+            // -----------------------------------------------------
+
+            foreach (DayOfWeek day in Enum.GetValues<DayOfWeek>())
+            {
+                if (workingDays.Any(w => w.DayOfWeek == day))
+                {
+                    continue;
+                }
+
+                bool isWeekday = day != DayOfWeek.Saturday && day != DayOfWeek.Sunday;
+
+                var newWorkingDay = new CompanyWorkingDay
+                {
+                    CompanyId = companyId,
+                    DayOfWeek = day,
+                    IsWorkingDay = isWeekday,
+                    WorkingHours = isWeekday ? 8m : 0m,
+                };
+
+                _context.CompanyWorkingDays.Add(newWorkingDay);
+
+                workingDays.Add(newWorkingDay);
+
+                recordsAdded = true;
+            }
+
+            var submittedIds = workingDays.ToDictionary(w => w.DayOfWeek,
+                w => w.Id > 0 ? w.Id : -((long)w.DayOfWeek + 1));
+
+            // Save new records first so generated IDs exist, retaining original form keys.
+            if (recordsAdded)
+            {
+                await _context.SaveChangesAsync();
+            }
+
+            // -----------------------------------------------------
+            // Apply submitted configuration
+            // -----------------------------------------------------
+
+            foreach (var workingDay in workingDays)
+            {
+                workingDay.IsWorkingDay = WorkingDayIds.Contains(submittedIds[workingDay.DayOfWeek]);
+
+                var hoursKey = $"WorkingHours_{submittedIds[workingDay.DayOfWeek]}";
+
+                if (workingDay.IsWorkingDay)
+                {
+                    if (Request.Form.TryGetValue(hoursKey, out var hoursValue))
+                    {
+                        if (decimal.TryParse(hoursValue, out var hours))
+                        {
+                            workingDay.WorkingHours = Math.Clamp(hours, 0m, 24m);
+                        }
+                    }
+                }
+                else
+                {
+                    workingDay.WorkingHours = 0m;
+                }
+            }
+
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            StatusMessage = "Company working days updated successfully.";
+
+            IsSuccess = true;
 
             return RedirectToPage(
                 new
@@ -327,92 +424,6 @@ public class HolidayCalendarModel : PageModel
                     tab = "settings",
                 }
             );
-        }
-
-        // -----------------------------------------------------
-        // Load working-day records
-        // -----------------------------------------------------
-
-        var workingDays = await _context
-            .CompanyWorkingDays.Where(w => w.CompanyId == companyId)
-            .ToListAsync();
-
-        bool recordsAdded = false;
-
-        // -----------------------------------------------------
-        // Ensure all seven days exist
-        // -----------------------------------------------------
-
-        foreach (DayOfWeek day in Enum.GetValues<DayOfWeek>())
-        {
-            if (workingDays.Any(w => w.DayOfWeek == day))
-            {
-                continue;
-            }
-
-            bool isWeekday = day != DayOfWeek.Saturday && day != DayOfWeek.Sunday;
-
-            var newWorkingDay = new CompanyWorkingDay
-            {
-                CompanyId = companyId,
-                DayOfWeek = day,
-                IsWorkingDay = isWeekday,
-                WorkingHours = isWeekday ? 8m : 0m,
-            };
-
-            _context.CompanyWorkingDays.Add(newWorkingDay);
-
-            workingDays.Add(newWorkingDay);
-
-            recordsAdded = true;
-        }
-
-        // Save new records first so generated IDs exist.
-        if (recordsAdded)
-        {
-            await _context.SaveChangesAsync();
-        }
-
-        // -----------------------------------------------------
-        // Apply submitted configuration
-        // -----------------------------------------------------
-
-        foreach (var workingDay in workingDays)
-        {
-            workingDay.IsWorkingDay = WorkingDayIds.Contains(workingDay.Id);
-
-            var hoursKey = $"WorkingHours_{workingDay.Id}";
-
-            if (workingDay.IsWorkingDay)
-            {
-                if (Request.Form.TryGetValue(hoursKey, out var hoursValue))
-                {
-                    if (decimal.TryParse(hoursValue, out var hours))
-                    {
-                        workingDay.WorkingHours = Math.Clamp(hours, 0m, 24m);
-                    }
-                }
-            }
-            else
-            {
-                workingDay.WorkingHours = 0m;
-            }
-        }
-
-        await _context.SaveChangesAsync();
-
-        StatusMessage = "Company working days updated successfully.";
-
-        IsSuccess = true;
-
-        return RedirectToPage(
-            new
-            {
-                companyId,
-                year,
-                month,
-                tab = "settings",
-            }
-        );
+        });
     }
 }

@@ -413,6 +413,14 @@ public sealed class NavigationPermissionService(
             // so keep them out of both the sidebar and direct module lookup.
             modules.RemoveAll(module => module.DataScope is "SELF" or "TEAM");
         }
+        // An otherwise active child cannot bypass a disabled or archived ancestor.
+        // Repeated pruning removes the entire branch, including effective access
+        // by module id used by backend grants and direct page checks.
+        while (true)
+        {
+            var availableIds = modules.Select(m => m.Id).ToHashSet();
+            if (modules.RemoveAll(m => m.ParentModuleId is { } parentId && !availableIds.Contains(parentId)) == 0) break;
+        }
         var systemModuleIds = modules.Where(module => module.WorkspaceScope == "SYSTEM").Select(module => module.Id).ToArray();
         var companyModuleIds = modules.Where(module => module.WorkspaceScope == "COMPANY").Select(module => module.Id).ToArray();
 

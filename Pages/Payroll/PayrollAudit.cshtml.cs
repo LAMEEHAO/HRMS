@@ -132,6 +132,24 @@ public class PayrollAuditModel : PageModel
         }
 
         // ---------------------------------------------------------
+        // Keep the pre-merge payroll calculation audit alongside the new setup
+        // audit. Employee ownership supplies its company boundary.
+        var calculationLogs = await (
+            from entry in _context.PayrollAuditLogs.AsNoTracking()
+            join employee in _context.Employees.AsNoTracking() on (long)entry.EmployeeId equals employee.Id
+            where employee.CompanyId == companyId && employee.DeletedAt == null
+            select entry).ToListAsync();
+        displayLogs.AddRange(calculationLogs.Select(entry => new PayrollAuditDisplay
+        {
+            Id = entry.Id, CompanyId = companyId,
+            ModifiedAt = new DateTimeOffset(entry.ModifiedAt), ModifiedBy = entry.ModifiedBy,
+            Action = "Update", EntityType = "PayrollRun", Section = "Payroll calculation",
+            FieldName = entry.FieldName,
+            OldValue = entry.OldValue.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            NewValue = entry.NewValue.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Description = $"{entry.EmployeeName} · Payroll run {entry.PayrollRunId}"
+        }));
+
         // Populate Field Name dropdown
         // ---------------------------------------------------------
 

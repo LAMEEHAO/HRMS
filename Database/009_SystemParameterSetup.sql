@@ -33,7 +33,6 @@ DECLARE @safe_parameter TABLE
 );
 
 INSERT INTO @safe_parameter(setting_key, value_json, description) VALUES
-('parameter.system_name', N'{"name":"System Name","category":"General","value":"HQ HRMS","dataType":"Text","editable":true}', N'Name displayed for the HRMS platform.'),
 ('parameter.employee_id_prefix', N'{"name":"Employee ID Prefix","category":"Employee","value":"EMP","dataType":"Prefix","editable":true}', N'Prefix used when employee numbers are generated.'),
 ('parameter.default_country', N'{"name":"Default Country","category":"General","value":"Malaysia","dataType":"Country","editable":true}', N'Country preselected for new organisation and employee records.'),
 ('parameter.default_currency', N'{"name":"Default Currency","category":"Payroll","value":"MYR","dataType":"Currency","editable":true}', N'ISO currency code used for monetary values.'),

@@ -14,7 +14,8 @@ public enum ModuleAuditAction
 {
     Create,
     Update,
-    Delete
+    Archive,
+    Restore
 }
 
 /// <summary>
@@ -30,7 +31,6 @@ public sealed class ModuleAuditWriter(IHrmsAuditWriter inner) : IModuleAuditWrit
     private static AuditAction Map(ModuleAuditAction action) => action switch
     {
         ModuleAuditAction.Create => AuditAction.Create,
-        ModuleAuditAction.Delete => AuditAction.Delete,
         _ => AuditAction.Update
     };
 }

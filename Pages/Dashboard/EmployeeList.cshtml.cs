@@ -19,8 +19,34 @@ public sealed class EmployeeListModel(
     IHrmsAuditWriter audit,
     EmployeeLifecycleService lifecycle,
     AddEmployeeAccessService addEmployeeAccess,
-    AccountAdministrationService accountAdministration) : PageModel
+    AccountAdministrationService accountAdministration,
+    PersonalDataProtector personalDataProtector) : PageModel
 {
+    public bool SensitiveRevealed { get; private set; }
+    public string ProtectedValue(byte[]? ciphertext) => ciphertext is not { Length: > 0 }
+        ? "Not provided"
+        : SensitiveRevealed && ShowSensitiveCards
+            ? personalDataProtector.DecryptForAuthorizedView(ciphertext)
+            : "•••• Protected record on file";
+
+    public async Task<IActionResult> OnPostRevealSensitiveAsync(
+        string roleDashboard, string? scope, long id, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store, private";
+        Response.Headers.Pragma = "no-cache";
+        var denied = await ValidateAccessAsync(roleDashboard, scope, cancellationToken);
+        if (denied is not null) return denied;
+        if (!ShowSensitiveCards) return Forbid();
+        if (await FindRowAsync(id, cancellationToken) is null) return NotFound();
+        var result = await OnGetAsync(roleDashboard, scope, "details", id, cancellationToken);
+        if (result is not PageResult || SelectedEmployee is null) return result;
+        audit.Record("EmployeeSensitiveView", AuditAction.Update, id,
+            "Authorized user revealed protected employee details.",
+            new { EmployeeId = id, CompanyId = _companyId, Event = "SensitiveReveal" });
+        await db.SaveChangesAsync(cancellationToken);
+        SensitiveRevealed = true;
+        return Page();
+    }
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private long _companyId;
     private DateOnly _today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -64,8 +90,7 @@ public sealed class EmployeeListModel(
 
     // ---- Full profile shown in details mode (replaces the retired Employee Profile pages) ----
     // Everything is read for the selected employee in the session company only. Sensitive
-    // numbers are never decrypted here: identity, statutory and dependant IC numbers show as
-    // "Protected record on file" and bank accounts as •••• plus the stored last four digits.
+    // numbers remain masked until an authorized, audited POST explicitly reveals them.
     /// <summary>Profile cards (personal, contact, emergency, dependants, documents) need company scope.</summary>
     public bool ShowProfileCards => !IsTeamScope;
     /// <summary>Identity, bank, statutory, dependant IC and salary need View sensitive on Employee List, outside team scope.</summary>
@@ -173,6 +198,7 @@ public sealed class EmployeeListModel(
         long? id,
         CancellationToken cancellationToken)
     {
+        Response.Headers.CacheControl = "no-store, private";
         // Adding employees moved to the Add Employee page, which resolves the role
         // slug and checks access itself.
         if (string.Equals(mode?.Trim(), "add", StringComparison.OrdinalIgnoreCase))
@@ -499,6 +525,7 @@ public sealed class EmployeeListModel(
 
     private async Task<IActionResult?> ValidateAccessAsync(string roleDashboard, string? scope, CancellationToken cancellationToken)
     {
+        Response.Headers.CacheControl = "no-store, private";
         var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
         Definition = (await navigation.GetDefinitionAsync(User, cancellationToken)) ?? catalog.FindByRoleCode(roleCode)!;
         if (Definition is null) return Forbid();
@@ -516,7 +543,8 @@ public sealed class EmployeeListModel(
             CanCreate = access.CanCreate && !IsTeamScope;
             CanEdit = access.CanEdit && !IsTeamScope;
             CanExport = access.CanExport;
-            CanViewSensitive = access.CanViewSensitive;
+            CanViewSensitive = access.CanViewSensitive && !IsTeamScope
+                && access.DataScope is ModuleSetupConstants.DataScopeCompany or ModuleSetupConstants.DataScopeOrganization;
         }
         else
         {
@@ -686,7 +714,7 @@ public sealed class EmployeeListModel(
     /// through <see cref="ScopedEmployees"/>, so it belongs to the session company (and to
     /// the manager's team in team scope). Team scope gets employment and assignment
     /// history only, exactly as before; sensitive sections also need View sensitive.
-    /// Encrypted values are never decrypted and nothing here is logged.
+    /// Loading keeps ciphertext unchanged; reveal authorization is performed separately.
     /// </summary>
     private async Task LoadProfileAsync(EmployeeDirectoryRow employee, CancellationToken cancellationToken)
     {

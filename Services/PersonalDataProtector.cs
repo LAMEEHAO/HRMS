@@ -34,6 +34,22 @@ public sealed class PersonalDataProtector
         IWebHostEnvironment environment) => new(provider, environment);
     public byte[]? Encrypt(string? value) => string.IsNullOrWhiteSpace(value) ? null : _protector.Protect(Encoding.UTF8.GetBytes(value.Trim()));
 
+    /// <summary>Call only after sensitive-view and record authorization. Never log the result.</summary>
+    public string DecryptForAuthorizedView(byte[]? ciphertext)
+    {
+        if (ciphertext is not { Length: > 0 }) return "Not provided";
+        try
+        {
+            var plain = _protector.Unprotect(ciphertext);
+            try { return Encoding.UTF8.GetString(plain); }
+            finally { CryptographicOperations.ZeroMemory(plain); }
+        }
+        catch (CryptographicException)
+        {
+            return "Protected value unavailable — encryption key or record needs review";
+        }
+    }
+
     /// <summary>How long a duplicate-identity acknowledgement token stays valid.</summary>
     public static readonly TimeSpan DuplicateAcknowledgementLifetime = TimeSpan.FromHours(2);
 
