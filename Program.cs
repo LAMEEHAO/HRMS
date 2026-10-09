@@ -87,7 +87,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Cookie.SameSite = SameSiteMode.Lax;
         options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
-        options.SlidingExpiration = true;
+        options.SlidingExpiration = false;
         // A password reset or change ends the account's other sessions (see SessionStamp).
         options.Events.OnValidatePrincipal = SessionStamp.ValidateAsync;
     });

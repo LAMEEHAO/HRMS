@@ -816,6 +816,28 @@
         setupDashboardSectionActions(pageContent);
     });
 
+    // Automatic idle session expiration watcher
+    const sessionTimeoutMinutesAttr = document.documentElement.dataset.sessionTimeoutMinutes;
+    const sessionTimeoutMinutes = parseInt(sessionTimeoutMinutesAttr, 10);
+    if (!isNaN(sessionTimeoutMinutes) && sessionTimeoutMinutes > 0) {
+        let lastActivity = Date.now();
+        const idleLimitMs = sessionTimeoutMinutes * 60 * 1000;
+
+        const updateActivity = () => {
+            lastActivity = Date.now();
+        };
+
+        ["mousemove", "mousedown", "keydown", "scroll", "touchstart"].forEach((evt) => {
+            window.addEventListener(evt, updateActivity, { passive: true });
+        });
+
+        window.setInterval(() => {
+            if (Date.now() - lastActivity >= idleLimitMs) {
+                window.location.href = "/Login?reason=timeout";
+            }
+        }, 10000);
+    }
+
     rememberCurrentScroll();
     window.requestAnimationFrame(() => shell.classList.add("smooth-navigation-ready"));
 })();

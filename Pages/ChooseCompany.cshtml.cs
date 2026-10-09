@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Services;
@@ -67,8 +68,11 @@ public sealed class ChooseCompanyModel(
 
         var runtimeParameters = await systemParameters.GetRuntimeValuesAsync(cancellationToken);
         var now = DateTimeOffset.UtcNow;
+        authentication.Properties.AllowRefresh = true;
         authentication.Properties.IssuedUtc = now;
         authentication.Properties.ExpiresUtc = now.AddMinutes(runtimeParameters.SessionTimeoutMinutes);
+        authentication.Properties.Items[SessionStamp.SessionTimeoutItemKey] =
+            runtimeParameters.SessionTimeoutMinutes.ToString(CultureInfo.InvariantCulture);
 
         await HttpContext.SignInAsync(
             CookieAuthenticationDefaults.AuthenticationScheme,

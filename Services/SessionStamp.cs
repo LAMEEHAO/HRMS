@@ -17,6 +17,7 @@ namespace HrmsLogin.Services;
 public static class SessionStamp
 {
     public const string ClaimType = "pwd_stamp";
+    public const string SessionTimeoutItemKey = "session_timeout_minutes";
 
     public static string ValueFor(DateTimeOffset? passwordChangedAt) =>
         (passwordChangedAt?.UtcTicks ?? 0).ToString(CultureInfo.InvariantCulture);
@@ -45,6 +46,66 @@ public static class SessionStamp
         if (current is null || !string.Equals(current, issued, StringComparison.Ordinal))
         {
             await RejectAsync(context);
+            return;
+        }
+
+        var currentUtc = DateTimeOffset.UtcNow;
+        var companyId = principal.GetCompanyId();
+
+        var timeoutSettingJson = await db.SystemSettings.AsNoTracking()
+            .Where(s => s.SettingKey == "parameter.session_timeout" && s.DeletedAt == null && s.IsActive
+                && (s.CompanyId == companyId || s.CompanyId == null))
+            .OrderByDescending(s => s.CompanyId)
+            .Select(s => s.ValueJson)
+            .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+
+        int timeoutMinutes = 480;
+        if (!string.IsNullOrWhiteSpace(timeoutSettingJson))
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(timeoutSettingJson);
+                if (doc.RootElement.TryGetProperty("value", out var valProp)
+                    && int.TryParse(valProp.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedDbTimeout)
+                    && parsedDbTimeout >= 5)
+                {
+                    timeoutMinutes = parsedDbTimeout;
+                }
+            }
+            catch (System.Text.Json.JsonException) { }
+        }
+        else if (context.Properties.Items.TryGetValue(SessionTimeoutItemKey, out var timeoutStr)
+            && int.TryParse(timeoutStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedTimeout)
+            && parsedTimeout >= 5)
+        {
+            timeoutMinutes = parsedTimeout;
+        }
+        else if (context.Properties.ExpiresUtc.HasValue && context.Properties.IssuedUtc.HasValue
+                 && context.Properties.ExpiresUtc.Value > context.Properties.IssuedUtc.Value)
+        {
+            timeoutMinutes = (int)Math.Max(5, Math.Round((context.Properties.ExpiresUtc.Value - context.Properties.IssuedUtc.Value).TotalMinutes));
+        }
+
+        var issuedUtc = context.Properties.IssuedUtc ?? currentUtc;
+        var lifetime = TimeSpan.FromMinutes(timeoutMinutes);
+
+        if (currentUtc - issuedUtc >= lifetime
+            || (context.Properties.ExpiresUtc.HasValue && context.Properties.ExpiresUtc.Value <= currentUtc))
+        {
+            await RejectAsync(context);
+            return;
+        }
+
+        if (context.Properties.AllowRefresh != false)
+        {
+            var elapsed = currentUtc - issuedUtc;
+            if (elapsed >= lifetime / 2)
+            {
+                context.Properties.IssuedUtc = currentUtc;
+                context.Properties.ExpiresUtc = currentUtc.Add(lifetime);
+                context.Properties.Items[SessionTimeoutItemKey] = timeoutMinutes.ToString(CultureInfo.InvariantCulture);
+                context.ShouldRenew = true;
+            }
         }
     }
 

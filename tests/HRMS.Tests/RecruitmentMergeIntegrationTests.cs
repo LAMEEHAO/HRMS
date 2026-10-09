@@ -50,8 +50,12 @@ public sealed class RecruitmentMergeIntegrationTests(SqlServerFixture fixture) :
             stored=await first.StoreAsync(input,CancellationToken.None);
             Assert.True(second.Exists(stored.Key));
             Assert.True(await second.ScanAsync(stored.Key,CancellationToken.None));
-            using var read=second.Read(stored.Key); using var buffer=new MemoryStream(); await read.CopyToAsync(buffer);
-            Assert.Equal(bytes,buffer.ToArray());
+            using (var read = second.Read(stored.Key))
+            using (var buffer = new MemoryStream())
+            {
+                await read.CopyToAsync(buffer);
+                Assert.Equal(bytes, buffer.ToArray());
+            }
             second.RemoveUncommitted(stored.Key);
             Assert.False(second.Exists(stored.Key));
         }

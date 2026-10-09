@@ -1,9 +1,13 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
@@ -50,7 +54,7 @@ public sealed class SystemParameterSetupModel(
     [BindProperty(SupportsGet = true)] public string? Status { get; set; }
     [BindProperty(SupportsGet = true)] public string ParameterScope { get; set; } = "company";
     [BindProperty] public ParameterInput Input { get; set; } = new();
-    [BindProperty] public DefaultPasswordParameterInput DefaultPasswordInput { get; set; } = new();
+    [BindProperty, ValidateNever] public DefaultPasswordParameterInput DefaultPasswordInput { get; set; } = new();
 
     [TempData] public string? SuccessMessage { get; set; }
     [TempData] public string? ErrorMessage { get; set; }
@@ -138,6 +142,9 @@ public sealed class SystemParameterSetupModel(
         ResolveParameterScope();
         await parameters.EnsureReadyForScopeAsync(ParameterCompanyId, cancellationToken);
 
+        ModelState.Clear();
+        TryValidateModel(Input, nameof(Input));
+
         var setting = await parameters.FindSafeSettingForScopeAsync(Input.Id, ParameterCompanyId, cancellationToken);
         if (setting is null) return NotFound();
         var parameter = (await parameters.GetSafeParametersForScopeAsync(ParameterCompanyId, cancellationToken))
@@ -187,6 +194,20 @@ public sealed class SystemParameterSetupModel(
             db.ChangeTracker.Clear();
             await LoadFailedEditorAsync(setting.Id, cancellationToken);
             return Page();
+        }
+
+        if (parameter.Code == "SESSION_TIMEOUT" && int.TryParse(normalized, NumberStyles.Integer, CultureInfo.InvariantCulture, out var newTimeoutMinutes))
+        {
+            var auth = await HttpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            if (auth.Succeeded && auth.Principal is not null)
+            {
+                var now = DateTimeOffset.UtcNow;
+                auth.Properties.AllowRefresh = true;
+                auth.Properties.IssuedUtc = now;
+                auth.Properties.ExpiresUtc = now.AddMinutes(newTimeoutMinutes);
+                auth.Properties.Items[SessionStamp.SessionTimeoutItemKey] = newTimeoutMinutes.ToString(CultureInfo.InvariantCulture);
+                await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, auth.Principal, auth.Properties);
+            }
         }
 
         SuccessMessage = $"{parameter.Name} was updated successfully.";
