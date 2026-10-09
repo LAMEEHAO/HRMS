@@ -1,3 +1,45 @@
+
+/*template for future use*/
+/*popup template*/
+.popup {
+  --popup-left: var(--sidebar-width);
+  position: fixed;
+  top: var(--topbar-height, 80px);
+  right: 0;
+  bottom: 0;
+  left: var(--popup-left);
+  z-index: 15;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: clamp(12px, 2.5vw, 28px);
+  background: rgba(15, 23, 42, 0.5);
+  transition: left 0.28s cubic-bezier(0.2, 0.75, 0.2, 1);
+}
+.dashboard-shell.sidebar-collapsed .popup {
+  --popup-left: var(--sidebar-collapsed-width);
+}
+@media (max-width: 920px) {
+  .popup,
+  .dashboard-shell.sidebar-collapsed .popup {
+    --popup-left: 0px;
+  }
+}
+
+.popup.show {
+  display: flex;
+}
+
+.popup-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.65);
+}
+
+/*currently in use*/
+
+
 .leave-record-filter-card {
   background: var(--cal-bg-main, #ffffff);
   border: 1px solid var(--cal-border, #e1e7f0);
@@ -3417,4 +3459,217 @@
   .card {
     border-radius: 8px;
   }
+}
+
+/* ================================
+   MY PAYROLL PAGE
+   ================================ */
+
+.my-payroll-page {
+    width: 100%;
+    max-width: 1550px;
+    margin: 0 auto;
+    padding: 24px 28px 36px;
+    color: #1e293b;
+}
+
+/* Page Header */
+.my-payroll-page .page-header {
+    margin-bottom: 26px;
+}
+
+.my-payroll-page .page-header h1 {
+    margin: 0 0 8px;
+    color: #0f1535;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+}
+
+.my-payroll-page .page-header p {
+    margin: 0;
+    color: #64748b;
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+/* Payroll Card */
+.my-payroll-page .payroll-card {
+    overflow: hidden;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
+}
+
+/* Card Header */
+.my-payroll-page .payroll-card .card-header {
+    padding: 22px 26px;
+    background: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.my-payroll-page .payroll-card .card-header h3 {
+    margin: 0;
+    color: #0f1535;
+    font-size: 19px;
+    font-weight: 700;
+}
+
+/* Card Body */
+.my-payroll-page .payroll-card .card-body {
+    padding: 28px 26px;
+}
+
+/* Information Rows */
+.my-payroll-page .row {
+    row-gap: 20px;
+}
+
+.my-payroll-page .row > div {
+    min-width: 0;
+}
+
+.my-payroll-page .card-body .row strong {
+    display: block;
+    margin-bottom: 8px;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+.my-payroll-page .card-body .row p {
+    margin: 0;
+    color: #1e293b;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+/* Separate Sections */
+.my-payroll-page hr {
+    margin: 26px 0;
+    border: 0;
+    border-top: 1px solid #e2e8f0;
+    opacity: 1;
+}
+
+/* Net Salary Emphasis */
+.my-payroll-page .row > div:last-child p strong {
+    color: #4338ca;
+    font-size: 19px;
+    font-weight: 800;
+}
+
+/* Alerts */
+.my-payroll-page .alert {
+    padding: 15px 18px;
+    margin-bottom: 20px;
+    border-radius: 9px;
+    font-size: 14px;
+    line-height: 1.7;
+}
+
+.my-payroll-page .alert-info {
+    color: #3730a3;
+    background: #eef2ff;
+    border: 1px solid #c7d2fe;
+}
+
+.my-payroll-page .alert-success {
+    color: #166534;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+}
+
+.my-payroll-page .alert-warning {
+    color: #92400e;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+}
+
+.my-payroll-page .alert small {
+    display: inline-block;
+    margin-top: 6px;
+    font-size: 12px;
+}
+
+/* Confirm Button */
+.my-payroll-page .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 11px 20px;
+    color: #ffffff;
+    background: #4f46e5;
+    border: 1px solid #4f46e5;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    transition: background 0.2s ease,
+                border-color 0.2s ease,
+                box-shadow 0.2s ease,
+                transform 0.2s ease;
+}
+
+.my-payroll-page .btn-primary:hover {
+    color: #ffffff;
+    background: #4338ca;
+    border-color: #4338ca;
+    box-shadow: 0 4px 10px rgba(79, 70, 229, 0.18);
+    transform: translateY(-1px);
+}
+
+.my-payroll-page .btn-primary:focus-visible {
+    outline: 3px solid rgba(79, 70, 229, 0.25);
+    outline-offset: 3px;
+}
+
+/* Responsive Layout */
+@media (max-width: 768px) {
+    .my-payroll-page {
+        padding: 18px 14px 28px;
+    }
+
+    .my-payroll-page .page-header h1 {
+        font-size: 24px;
+    }
+
+    .my-payroll-page .payroll-card .card-header {
+        padding: 18px;
+    }
+
+    .my-payroll-page .payroll-card .card-body {
+        padding: 20px 18px;
+    }
+
+    .my-payroll-page .row {
+        row-gap: 18px;
+    }
+
+    .my-payroll-page hr {
+        margin: 22px 0;
+    }
+
+    .my-payroll-page .btn-primary {
+        width: 100%;
+    }
+}
+
+@media (max-width: 480px) {
+    .my-payroll-page .page-header h1 {
+        font-size: 22px;
+    }
+
+    .my-payroll-page .payroll-card .card-header h3 {
+        font-size: 17px;
+    }
+
+    .my-payroll-page .payroll-card .card-body {
+        padding: 18px 15px;
+    }
 }

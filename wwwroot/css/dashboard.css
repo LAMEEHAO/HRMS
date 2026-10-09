@@ -11740,12 +11740,29 @@ body.holiday-modal-open {
 }
 
 .payslip-modal {
+  --popup-left: var(--sidebar-width);
   position: fixed;
-  inset: 0;
-  z-index: 9999;
+  top: var(--topbar-height, 80px);
+  right: 0;
+  bottom: 0;
+  left: var(--popup-left);
+  z-index: 15;
   display: none;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
+  padding: clamp(12px, 2.5vw, 28px);
+  background: rgba(15, 23, 42, 0.5);
+  transition: left 0.28s cubic-bezier(0.2, 0.75, 0.2, 1);
+}
+.dashboard-shell.sidebar-collapsed .payslip-modal {
+  --popup-left: var(--sidebar-collapsed-width);
+}
+@media (max-width: 920px) {
+  .payslip-modal,
+  .dashboard-shell.sidebar-collapsed .payslip-modal {
+    --popup-left: 0px;
+  }
 }
 
 .payslip-modal.show {
@@ -11761,31 +11778,40 @@ body.holiday-modal-open {
 .payslip-modal-box {
   position: relative;
   z-index: 2;
-  width: min(1100px, calc(100vw - 30px));
-  max-height: calc(100vh - 30px);
+
+  /* Adjust to the active viewport */
+  width: min(1100px, 100%);
+  height: auto;
+  max-height: 100%;
+  min-height: 0;
+
   display: flex;
   flex-direction: column;
+
   background: #ffffff;
   border-radius: 20px;
   overflow: hidden;
   box-shadow: 0 25px 70px rgba(15, 23, 42, 0.3);
+  box-sizing: border-box;
 }
 
 .payslip-modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 25px 28px;
+  flex-shrink: 0;
+  padding: clamp(14px, 2vw, 25px) clamp(16px, 2.5vw, 28px);
   border-bottom: 1px solid #e2e8f0;
 }
 
 .payslip-modal-title {
-  font-size: 21px;
+  font-size: clamp(17px, 1.5vw, 21px);
   font-weight: 700;
   color: #17213b;
 }
 
 .payslip-modal-close {
+  flex-shrink: 0;
   border: 0;
   background: none;
   color: #64748b;
@@ -11797,8 +11823,68 @@ body.holiday-modal-open {
 }
 
 .payslip-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
-  padding: 28px;
+  overscroll-behavior: contain;
+  padding: clamp(16px, 2.5vw, 28px);
+  box-sizing: border-box;
+}
+
+/* Smaller desktop windows and tablets */
+@media (max-width: 768px) {
+  .payslip-modal {
+    padding: 10px;
+  }
+
+  .payslip-modal-box {
+    width: 100%;
+    border-radius: 14px;
+  }
+
+  .payslip-modal-header {
+    padding: 16px;
+  }
+
+  .payslip-modal-body {
+    padding: 16px;
+  }
+}
+
+/* Mobile phones */
+@media (max-width: 480px) {
+  .payslip-modal {
+    padding: 6px;
+  }
+
+  .payslip-modal-box {
+    border-radius: 12px;
+  }
+
+  .payslip-modal-header {
+    padding: 12px;
+  }
+
+  .payslip-modal-body {
+    padding: 12px;
+  }
+
+  .payslip-modal-title {
+    font-size: 17px;
+  }
+}
+
+/* Short browser windows */
+@media (max-height: 600px) {
+  .payslip-modal-header {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .payslip-modal-body {
+    padding-top: 14px;
+    padding-bottom: 14px;
+  }
 }
 
 .payslip-company {
