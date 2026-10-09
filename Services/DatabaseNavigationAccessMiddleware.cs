@@ -24,7 +24,9 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
             ["/Dashboard/AccessRightSetup"] = "access-right-setup",
             ["/Dashboard/UserAccessGroupSetup"] = "user-access-group-setup",
             ["/Dashboard/SystemParameterSetup"] = "system-parameter-setup",
-            ["/Dashboard/CompanyAccessSetup"] = "company-access-setup"
+            ["/Dashboard/CompanyAccessSetup"] = "company-access-setup",
+            ["/Leave/HolidayCalendar"] = "holiday-calendar",
+            ["/Payroll/PayrollRecords"] = "payroll-records"
         };
 
     public async Task InvokeAsync(
@@ -73,6 +75,20 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
             {
                 await context.ForbidAsync();
                 return;
+            }
+
+            if (string.Equals(protectedPage, "/Leave/HolidayCalendar", StringComparison.OrdinalIgnoreCase)
+                && HttpMethods.IsPost(context.Request.Method))
+            {
+                var handler = context.Request.RouteValues["handler"]?.ToString() ?? context.Request.Query["handler"].ToString();
+                var allowed = handler.ToLowerInvariant() switch
+                {
+                    "add" => access.CanCreate,
+                    "delete" => access.CanDelete,
+                    "edit" or "saveworkingdays" => access.CanEdit,
+                    _ => false
+                };
+                if (!allowed) { await context.ForbidAsync(); return; }
             }
         }
 

@@ -590,12 +590,14 @@
 
 
                         <div class="payroll-history-actions">
-                            <a asp-page-handler="DownloadBankFile" asp-route-batchId="@Model.SelectedRun.PayrollRunID"
+                            <a asp-page="/Payroll/PayrollRun" asp-page-handler="DownloadBankFile" asp-route-batchId="@Model.SelectedRun.PayrollRunID"
                                class="payroll-download-button">
                                 <i class="fas fa-download"></i>
                                 <span>Download Bank File</span>
                             </a>
 
+                            @if (Model.CanDeleteTestRuns)
+                            {
                             <form method="post" asp-page-handler="DeleteTestRun"
                                   asp-route-id="@Model.SelectedRun.PayrollRunID"
                                   onsubmit="return confirm('Are you sure you want to delete this payroll run and its associated payslips, payroll items, and audit logs? This action cannot be undone.');">
@@ -605,6 +607,7 @@
                                     <span>Delete Test Run</span>
                                 </button>
                             </form>
+                            }
                         </div>
 
                     </div>

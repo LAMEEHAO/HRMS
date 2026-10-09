@@ -21,6 +21,8 @@ var root=Path.GetFullPath(args.FirstOrDefault()??Directory.GetCurrentDirectory()
 var config=new ConfigurationBuilder().SetBasePath(root).AddJsonFile("appsettings.json").AddUserSecrets("hqhrms-local-development").AddEnvironmentVariables().Build();
 await using var db=new HrmsDbContext(new DbContextOptionsBuilder<HrmsDbContext>().UseSqlServer(config.GetConnectionString("HRMS")).Options);
 var ct=CancellationToken.None;
+if(args.Contains("--merge-schema-only")){await MergeSchemaChecks.RunAsync(db);return;}
+if(args.Contains("--merge-pages-only")){await MergePageChecks.RunAsync(db,config,args[1]);return;}
 if(args.Contains("--http-only")){await RecruitmentHttpChecks.RunAsync(db,config,args[1],args.Contains("--all-modules"));return;}
 var count=0;
 void Check(bool value,string text){if(!value)throw new Exception(text);count++;Console.WriteLine("PASS "+text);}
