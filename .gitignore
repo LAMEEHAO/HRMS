@@ -16,3 +16,4 @@ Thumbs.db
 .data-protection/
 wwwroot/uploads/
 App_Data/
+Tools/NotificationAssets/node_modules/

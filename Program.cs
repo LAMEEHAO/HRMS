@@ -106,6 +106,18 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 
 builder.Services.AddAuthorization();
+builder.Services.AddSignalR();
+builder.Services.Configure<NotificationOptions>(options =>
+{
+    builder.Configuration.GetSection("Notifications").Bind(options);
+    if (string.IsNullOrWhiteSpace(options.PublicBaseUrl)) options.PublicBaseUrl = builder.Configuration["Recruitment:PublicBaseUrl"] ?? "";
+});
+builder.Services.AddScoped<NotificationAccess>();
+builder.Services.AddScoped<NotificationRouter>();
+builder.Services.AddScoped<NotificationInbox>();
+builder.Services.AddScoped<NotificationProcessor>();
+builder.Services.AddHostedService<NotificationWorker>();
+builder.Services.AddHostedService<NotificationEmailWorker>();
 builder.Services.AddRateLimiter(options =>
 {
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
@@ -128,6 +140,7 @@ builder.Services.AddRateLimiter(options =>
 });
 builder.Services.AddRazorPages(options =>
 {
+    options.Conventions.AddPageRoute("/Dashboard/Notifications", "/Dashboard/notifications");
     options.Conventions.AllowAnonymousToPage("/Login");
     options.Conventions.AllowAnonymousToPage("/ForgotPassword");
     options.Conventions.AllowAnonymousToPage("/ResetPassword");
@@ -239,5 +252,6 @@ app.UseMiddleware<CompanyContextGuardMiddleware>();
 app.UseMiddleware<DatabaseNavigationAccessMiddleware>();
 app.UseAuthorization();
 app.MapRazorPages();
+app.MapHub<NotificationHub>("/notifications/hub", options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();

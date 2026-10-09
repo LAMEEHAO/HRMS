@@ -17,7 +17,10 @@ var recruitmentOnly = args.Contains("--recruitment-only", StringComparer.Ordinal
 var sharedDocumentsOnly = args.Contains("--shared-documents-only", StringComparer.OrdinalIgnoreCase);
 var systemNameRetirementOnly = args.Contains("--system-name-retirement-only", StringComparer.OrdinalIgnoreCase);
 var assetIconOnly = args.Contains("--asset-icon-only", StringComparer.OrdinalIgnoreCase);
+var notificationsOnly = args.Contains("--notifications-only", StringComparer.OrdinalIgnoreCase);
 var rehearsal = args.Contains("--rehearse", StringComparer.OrdinalIgnoreCase);
+if (notificationsOnly && (recruitmentOnly || sharedDocumentsOnly || systemNameRetirementOnly || assetIconOnly))
+    throw new InvalidOperationException("--notifications-only must not be combined with another scoped setup option.");
 
 var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__HRMS")
     ?? ReadUserSecret(UserSecretsId, "ConnectionStrings:HRMS")
@@ -114,14 +117,17 @@ setupScripts = setupScripts.Append("Database/085_RetireSystemNameParameter.sql")
 verificationScripts = verificationScripts.Append("Database/086_VerifyRetireSystemNameParameter.sql").ToArray();
 setupScripts = setupScripts.Append("Database/087_DistinctAssetManagementIcon.sql").ToArray();
 verificationScripts = verificationScripts.Append("Database/088_VerifyDistinctAssetManagementIcon.sql").ToArray();
+setupScripts = setupScripts.Append("Database/089_Notifications.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/090_VerifyNotifications.sql").ToArray();
 var scripts = verifyOnly ? verificationScripts : setupScripts.Concat(verificationScripts);
-if (recruitmentOnly) scripts = scripts.Where(path => int.TryParse(Path.GetFileName(path)[..3], out var number) && number >= 55 && number is not (85 or 86 or 87 or 88));
+if (recruitmentOnly) scripts = scripts.Where(path => int.TryParse(Path.GetFileName(path)[..3], out var number) && number >= 55 && number is not (85 or 86 or 87 or 88 or 89 or 90));
 if (sharedDocumentsOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("083_") || Path.GetFileName(path).StartsWith("084_"));
 if (systemNameRetirementOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("085_") || Path.GetFileName(path).StartsWith("086_"));
 if (assetIconOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("087_") || Path.GetFileName(path).StartsWith("088_"));
-if (rehearsal && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly)
+if (notificationsOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("089_") || Path.GetFileName(path).StartsWith("090_"));
+if (rehearsal && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly && !notificationsOnly)
     throw new InvalidOperationException("Rehearsal requires a scoped setup option.");
-await using var rehearsalTransaction = rehearsal || systemNameRetirementOnly || assetIconOnly ? (SqlTransaction)await connection.BeginTransactionAsync() : null;
+await using var rehearsalTransaction = rehearsal || systemNameRetirementOnly || assetIconOnly || notificationsOnly ? (SqlTransaction)await connection.BeginTransactionAsync() : null;
 var protectedSettings = systemNameRetirementOnly
     ? await CaptureRetirementProtectedRowsAsync(connection, rehearsalTransaction!) : null;
 foreach (var relativePath in scripts)
@@ -176,7 +182,7 @@ if (rehearsalTransaction is not null)
     else await rehearsalTransaction.CommitAsync();
 }
 
-if (!verifyOnly && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly)
+if (!verifyOnly && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly && !notificationsOnly)
 {
     var services = new ServiceCollection();
     services.AddLogging();

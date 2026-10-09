@@ -44,8 +44,9 @@ public sealed class SqlServerFixture : IAsyncLifetime
 
     // Same options as the app (Program.cs): the retrying execution strategy is what rejects a bare
     // BeginTransaction, so tests must use it or they would not catch that mistake.
-    public HrmsDbContext NewContext() => new(new DbContextOptionsBuilder<HrmsDbContext>()
-        .UseSqlServer(ConnectionString, sql => sql.EnableRetryOnFailure(3)).Options);
+    public HrmsDbContext NewContext(bool notifications = false) => new(new DbContextOptionsBuilder<HrmsDbContext>()
+        .UseSqlServer(ConnectionString, sql => sql.EnableRetryOnFailure(3)).Options,
+        notifications ? Microsoft.Extensions.Options.Options.Create(new HrmsLogin.Options.NotificationOptions()) : null);
 
     public async Task InitializeAsync()
     {

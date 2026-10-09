@@ -4,6 +4,7 @@
 @inject INavigationPermissionService Navigation
 @inject ISystemThemeService ThemeService
 @inject ISystemParameterService SystemParameters
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 @{
     var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
     var definition = await Navigation.GetDefinitionAsync(User, Context.RequestAborted)
@@ -256,10 +257,19 @@
                             </div>
                         </details>
                     }
-                    <button class="topbar-icon-button" type="button" aria-label="Notifications">
+                    <div class="notification-bell" data-notification-root data-notification-url="/Dashboard/@(definition?.Slug)/notifications" data-company="@User.GetCompanyId()" data-token="@Antiforgery.GetAndStoreTokens(Context).RequestToken">
+                    <button class="topbar-icon-button" type="button" aria-label="Notifications" aria-expanded="false" aria-controls="notification-dropdown" data-notification-toggle>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg>
-                        <span class="notification-dot">3</span>
+                        <span class="notification-dot" data-notification-count hidden></span>
                     </button>
+                    <section class="notification-dropdown" id="notification-dropdown" aria-label="Notification inbox" hidden>
+                        <header><strong>Notifications</strong><button type="button" data-notification-read-all>Mark all read</button></header>
+                        <div class="notification-tabs"><button type="button" data-notification-tab="unread" aria-pressed="true">Unread</button><button type="button" data-notification-tab="all" aria-pressed="false">All</button></div>
+                        <p class="notification-status" data-notification-status role="status"></p>
+                        <div data-notification-list></div>
+                        <footer><a href="/Dashboard/@(definition?.Slug)/notifications">View notification centre</a></footer>
+                    </section>
+                    </div>
                     <button class="topbar-icon-button" type="button" aria-label="Help">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1.2.9-1.2 1.7M12 17h.01"/></svg>
                     </button>
@@ -272,6 +282,9 @@
         </main>
     </div>
     <script src="~/js/dashboard.js" asp-append-version="true"></script>
+    <link rel="stylesheet" href="~/css/notifications.css" asp-append-version="true"/>
+    <script src="~/vendor/signalr/signalr.min.js" asp-append-version="true"></script>
+    <script src="~/js/notifications.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

@@ -10,7 +10,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
 
-public sealed record RecruitmentMail(string To, string Subject, string Body, string? Calendar = null, string? PasswordSetupEmail = null);
+public sealed record RecruitmentMail(string To, string Subject, string Body, string? Calendar = null, string? PasswordSetupEmail = null,
+    long? NotificationUserId = null, string? NotificationEntityType = null, long? NotificationEntityId = null,
+    string? NotificationState = null, bool NotificationAction = false);
 
 // Coalesces outbox wake-ups so a newly queued message is picked up promptly without
 // continuously polling the database. A periodic fallback in the worker still handles
@@ -50,6 +52,8 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
     public async Task QueueAsync(long company, long? application, string template, string key, RecruitmentMail mail, CancellationToken ct)
     {
         if (await db.Set<RecruitmentEmail>().AnyAsync(x => x.DeduplicationKey == key, ct)) return;
+        if (mail.NotificationUserId.HasValue && await db.NotificationPreferences.AnyAsync(p => p.UserId == mail.NotificationUserId
+            && p.CompanyId == company && p.Category == "recruitment" && (!p.EmailEnabled || (template == "DECISION_OVERDUE_REMINDER" && !p.RemindersEnabled)), ct)) return;
         db.Add(new RecruitmentEmail { CompanyId = company, ApplicationId = application, TemplateCode = template,
             DeduplicationKey = key, Payload = protection.CreateProtector("Recruitment.Email.v1").Protect(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(mail))),
             NextAttemptAt = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow });
@@ -100,14 +104,18 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
     {
         var userId=await db.Set<JobVacancy>().Where(v=>v.Id==app.VacancyId&&v.CompanyId==company).Select(v=>v.RecruiterUserId).SingleAsync(ct);
         var email=await db.Users.Where(u=>u.Id==userId&&u.IsActive&&u.DeletedAt==null).Select(u=>u.Email).SingleOrDefaultAsync(ct);
-        if(email!=null)await QueueAsync(company,app.Id,template,key,new(email,"Recruitment update · "+app.ApplicationNo,body),ct);
+        if(email!=null)await QueueAsync(company,app.Id,template,key,new(email,"Recruitment update · "+app.ApplicationNo,body,
+            NotificationUserId:userId,NotificationEntityType:nameof(JobApplication),NotificationEntityId:app.Id,
+            NotificationState:template=="DECISION_OVERDUE_REMINDER"?key:""),ct);
     }
     public async Task RequisitionNoticeAsync(long company,JobRequisition request,string action,CancellationToken ct)
     {
         long? target=action=="submit"?request.FirstApproverId:action=="next-level"?request.SecondApproverId:request.CreatedBy;
         var email=await db.Users.Where(u=>u.Id==target&&u.IsActive&&u.DeletedAt==null).Select(u=>u.Email).SingleOrDefaultAsync(ct);
         if(email!=null)await QueueAsync(company,null,action=="submit"?"REQUISITION_SUBMITTED":"REQUISITION_DECIDED",$"request:{request.Id}:{action}:{request.StatusId}",
-            new(email,"Hiring request · "+request.RequisitionNo,$"Hiring request {request.RequisitionNo} has an update ({action}). Sign in to HRMS to review it."),ct);
+            new(email,"Hiring request · "+request.RequisitionNo,$"Hiring request {request.RequisitionNo} has an update ({action}). Sign in to HRMS to review it.",
+                NotificationUserId:target,NotificationEntityType:nameof(JobRequisition),NotificationEntityId:request.Id,
+                NotificationState:action=="submit"?"FIRST":action=="next-level"?"FINAL":"UPDATE",NotificationAction:action is "submit" or "next-level"),ct);
     }
     public async Task WelcomeAsync(long company, long application, long? userId, string? delivery, CancellationToken ct)
     {
@@ -125,16 +133,22 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         var person = await db.Set<ApplicantPersonalDetail>().SingleAsync(x => x.ApplicationId == a.Id && x.DeletedAt == null, ct);
         var status = await db.ReferenceValues.Where(r => r.Id == interview.StatusId).Select(r => r.ValueCode).SingleAsync(ct);
         if (status is not ("SCHEDULED" or "RESCHEDULED" or "CANCELLED")) return;
-        var recipients = await db.Users.Where(u => u.EmployeeId != null && employees.Contains(u.EmployeeId.Value) && u.IsActive && u.DeletedAt == null).Select(u => u.Email).ToListAsync(ct);
+        var internalRecipients = await db.Users.Where(u => u.EmployeeId != null && employees.Contains(u.EmployeeId.Value) && u.IsActive && u.DeletedAt == null).Select(u => new {u.Id,u.Email}).ToListAsync(ct);
+        var recipients = internalRecipients.Select(u=>u.Email).ToList();
         if (!string.IsNullOrWhiteSpace(person.PersonalEmail)) recipients.Add(person.PersonalEmail);
         var calendar = Calendar(interview, status == "CANCELLED");
         var zone=CompanyTimeService.Resolve(await db.Companies.Where(c=>c.Id==company).Select(c=>c.Timezone).SingleAsync(ct));
         var offset = zone.GetUtcOffset(interview.ScheduledStart);
         var offsetFormatted = $"UTC{(offset >= TimeSpan.Zero ? "+" : "-")}{offset:hh\\:mm}";
         foreach (var email in recipients.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            // Candidate messages stay mandatory and retain their calendar/private links.
+            var internalUser = string.Equals(email,person.PersonalEmail,StringComparison.OrdinalIgnoreCase)?(long?)null:internalRecipients.FirstOrDefault(u=>u.Email==email)?.Id;
             await QueueAsync(company, a.Id, "INTERVIEW", $"interview:{interview.Id}:{interview.CalendarSequence}:{Convert.ToHexString(Hash(email.ToUpperInvariant()))}",
                 new(email, status == "CANCELLED" ? "Interview cancelled" : "Interview appointment",
-                    $"Interview round {interview.RoundNo}.\nCompany timezone: {zone.Id} ({offsetFormatted})\nStart: {TimeZoneInfo.ConvertTime(interview.ScheduledStart,zone):dd MMM yyyy HH:mm} ({offsetFormatted})\nEnd: {TimeZoneInfo.ConvertTime(interview.ScheduledEnd,zone):dd MMM yyyy HH:mm} ({offsetFormatted})\nLocation: {interview.Location}\nMeeting: {interview.MeetingUrl}\n\nThe attached calendar (.ics) displays the time in your local timezone.", calendar), ct);
+                    $"Interview round {interview.RoundNo}.\nCompany timezone: {zone.Id} ({offsetFormatted})\nStart: {TimeZoneInfo.ConvertTime(interview.ScheduledStart,zone):dd MMM yyyy HH:mm} ({offsetFormatted})\nEnd: {TimeZoneInfo.ConvertTime(interview.ScheduledEnd,zone):dd MMM yyyy HH:mm} ({offsetFormatted})\nLocation: {interview.Location}\nMeeting: {interview.MeetingUrl}\n\nThe attached calendar (.ics) displays the time in your local timezone.", calendar,
+                    NotificationUserId:internalUser,NotificationEntityType:nameof(ApplicationInterview),NotificationEntityId:interview.Id), ct);
+        }
     }
     public static string Calendar(ApplicationInterview i, bool cancel)
     {
@@ -196,6 +210,27 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
                 }
                 var protector = scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>().CreateProtector("Recruitment.Email.v1");
                 var mail = JsonSerializer.Deserialize<RecruitmentMail>(protector.Unprotect(row.Payload))!;
+                if(mail.NotificationUserId is long internalUser && mail.NotificationEntityId is long entityId)
+                {
+                    var notificationAccess=scope.ServiceProvider.GetRequiredService<NotificationAccess>();
+                    var notification=new NotificationRecipient{UserId=internalUser,CompanyId=row.CompanyId,ModuleSlug=RecruitmentModuleSlugs.Canonical,
+                        EntityType=mail.NotificationEntityType??"",EntityId=entityId,State=mail.NotificationState??"",RequiresAction=mail.NotificationAction};
+                    if(await db.NotificationPreferences.AnyAsync(p=>p.UserId==internalUser&&p.CompanyId==row.CompanyId&&p.Category=="recruitment"
+                        &&(!p.EmailEnabled||(row.TemplateCode=="DECISION_OVERDUE_REMINDER"&&!p.RemindersEnabled)),ct)
+                        || !await notificationAccess.CanViewAsync(notification,ct)
+                        || (notification.RequiresAction&&!await notificationAccess.IsOpenAsync(notification,ct)))
+                    {row.Status="CANCELLED";row.LastError=null;row.UpdatedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync(ct);continue;}
+                    if(row.TemplateCode=="DECISION_OVERDUE_REMINDER")
+                    {
+                        var parts=(mail.NotificationState??row.DeduplicationKey).Split(':');
+                        var clock=scope.ServiceProvider.GetRequiredService<ICompanyTimeService>();
+                        var today=await clock.GetTodayForCompanyAsync(row.CompanyId,ct);
+                        if(parts.Length<2||!long.TryParse(parts[1],out var interviewId)||!await db.Set<ApplicationInterview>().AnyAsync(i=>i.Id==interviewId
+                            &&i.ApplicationId==row.ApplicationId&&i.DeletedAt==null&&i.FeedbackLockedAt==null&&i.DecisionDueDate<today
+                            &&!db.ReferenceValues.Any(r=>r.Id==i.StatusId&&r.ValueCode=="CANCELLED"),ct))
+                        {row.Status="CANCELLED";row.LastError=null;row.UpdatedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync(ct);continue;}
+                    }
+                }
                 if(mail.Body.Contains("{{RECRUITMENT_PUBLIC_URL}}"))
                     mail=mail with {Body=mail.Body.Replace("{{RECRUITMENT_PUBLIC_URL}}",scope.ServiceProvider.GetRequiredService<RecruitmentSettings>().PublicUrl("").TrimEnd('/'))};
                 if(mail.PasswordSetupEmail is {} login)

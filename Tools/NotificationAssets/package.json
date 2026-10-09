@@ -1,0 +1,7 @@
+{
+  "name": "hrms-notification-assets",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": { "@microsoft/signalr": "10.0.11" },
+  "scripts": { "vendor": "mkdir -p ../../wwwroot/vendor/signalr && cp node_modules/@microsoft/signalr/dist/browser/signalr.min.js ../../wwwroot/vendor/signalr/ && cp node_modules/@microsoft/signalr/dist/browser/signalr.min.js.map ../../wwwroot/vendor/signalr/ && cp node_modules/@microsoft/signalr/src/third-party-notices.txt ../../wwwroot/vendor/signalr/" }
+}

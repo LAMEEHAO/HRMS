@@ -1,10 +1,12 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Options;
+using Microsoft.Extensions.Options;
 
 namespace HrmsLogin.Services;
 
-public sealed class RecruitmentReminderWorker(IServiceScopeFactory scopes,ILogger<RecruitmentReminderWorker> log):BackgroundService
+public sealed class RecruitmentReminderWorker(IServiceScopeFactory scopes,ILogger<RecruitmentReminderWorker> log,IOptions<NotificationOptions>? notificationOptions=null):BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -27,6 +29,10 @@ public sealed class RecruitmentReminderWorker(IServiceScopeFactory scopes,ILogge
                     await db.Database.CreateExecutionStrategy().ExecuteAsync(async()=>
                     {
                         await using var transaction=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
+                        var prefix=$"overdue:{row.i.Id}:";
+                        if(await db.Set<RecruitmentEmail>().CountAsync(m=>m.DeduplicationKey.StartsWith(prefix)&&m.DeletedAt==null&&m.Status!="CANCELLED",ct)
+                            >=Math.Clamp(notificationOptions?.Value.MaxReminders??3,0,5))
+                        {await transaction.CommitAsync(ct);return;}
                         await messaging.RecruiterNoticeAsync(row.a.AppliedCompanyId,row.a,"DECISION_OVERDUE_REMINDER",$"overdue:{row.i.Id}:{today:yyyyMMdd}",
                             $"A hiring decision for application {row.a.ApplicationNo}, interview round {row.i.RoundNo}, is overdue. Review feedback and record the next step in HRMS.",ct);
                         await db.SaveChangesAsync(ct);await transaction.CommitAsync(ct);
