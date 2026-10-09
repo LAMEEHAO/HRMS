@@ -9,10 +9,9 @@
 }
 
 <div class="payroll-history-page">
-
     <!-- =========================================================
-         PAGE HEADER
-         ========================================================= -->
+            PAGE HEADER
+            ========================================================= -->
 
     <div class="payroll-history-header">
 
@@ -29,8 +28,7 @@
 
         </div>
 
-        <a asp-page="/Payroll/PayrollRun"
-           class="payroll-history-back">
+        <a asp-page="/Payroll/PayrollRun" class="payroll-history-back">
 
             <i class="fas fa-arrow-left"></i>
 
@@ -41,16 +39,30 @@
     </div>
 
 
+    @if (TempData["Success"] != null)
+    {
+        <div class="payroll-message payroll-message-success" role="status">
+            @TempData["Success"]
+        </div>
+    }
+
+    @if (TempData["Error"] != null)
+    {
+        <div class="payroll-message payroll-message-error" role="alert">
+            @TempData["Error"]
+        </div>
+    }
+
     <!-- =========================================================
-         MAIN CONTENT
-         ========================================================= -->
+            MAIN CONTENT
+            ========================================================= -->
 
     <div class="payroll-history-layout @(Model.SelectedRun != null ? "has-selection" : "")">
 
 
         <!-- =====================================================
-             LEFT PANEL
-             ===================================================== -->
+                LEFT PANEL
+                ===================================================== -->
 
         <div class="payroll-history-list-column">
 
@@ -73,7 +85,6 @@
                     </span>
 
                 </div>
-
 
                 <div class="payroll-history-card-body no-padding">
 
@@ -105,8 +116,7 @@
                                     Model.SelectedRun?.PayrollRunID ==
                                     run.PayrollRunID;
 
-                                <a asp-page="/Payroll/History"
-                                   asp-route-selectedRunId="@run.PayrollRunID"
+                                <a asp-page="/Payroll/History" asp-route-selectedRunId="@run.PayrollRunID"
                                    class="payroll-run-item @(isSelected ? "selected" : "")">
 
                                     <!-- Run title -->
@@ -193,8 +203,8 @@
 
 
         <!-- =====================================================
-             RIGHT PANEL
-             ===================================================== -->
+                RIGHT PANEL
+                ===================================================== -->
 
         @if (Model.SelectedRun != null)
         {
@@ -204,8 +214,8 @@
 
 
                     <!-- =================================================
-                         DETAIL HEADER
-                         ================================================= -->
+                            DETAIL HEADER
+                            ================================================= -->
 
                     <div class="payroll-detail-header">
 
@@ -221,9 +231,7 @@
 
                         </div>
 
-                        <a asp-page="/Payroll/History"
-                           class="payroll-detail-close"
-                           title="Close">
+                        <a asp-page="/Payroll/History" class="payroll-detail-close" title="Close">
 
                             <i class="fas fa-times"></i>
 
@@ -236,8 +244,8 @@
 
 
                         <!-- =============================================
-                             AUDIT / METADATA
-                             ============================================= -->
+                                AUDIT / METADATA
+                                ============================================= -->
 
                         <div class="payroll-section-header">
 
@@ -306,8 +314,8 @@
 
 
                         <!-- =============================================
-                             FINANCIAL SUMMARY
-                             ============================================= -->
+                                FINANCIAL SUMMARY
+                                ============================================= -->
 
                         <div class="payroll-section-header">
 
@@ -344,9 +352,9 @@
 
                                 <span class="payroll-financial-value">
                                     RM @(
-                                        Model.SelectedRun.TotalEpfEmployee +
-                                        Model.SelectedRun.TotalEpfEmployer
-                                    ).ToString("N2")
+                                    Model.SelectedRun.TotalEpfEmployee +
+                                    Model.SelectedRun.TotalEpfEmployer
+                                                                                                                                                                        ).ToString("N2")
                                 </span>
 
                             </div>
@@ -374,9 +382,9 @@
 
                                 <span class="payroll-financial-value">
                                     RM @(
-                                        Model.SelectedRun.TotalSocsoEmployee +
-                                        Model.SelectedRun.TotalSocsoEmployer
-                                    ).ToString("N2")
+                                    Model.SelectedRun.TotalSocsoEmployee +
+                                    Model.SelectedRun.TotalSocsoEmployer
+                                                                                                                                                                        ).ToString("N2")
                                 </span>
 
                             </div>
@@ -411,8 +419,8 @@
 
 
                         <!-- =============================================
-                             VALIDATION AUDIT
-                             ============================================= -->
+                                VALIDATION AUDIT
+                                ============================================= -->
 
                         @if (Model.AuditLogs.Any())
                         {
@@ -500,8 +508,8 @@
 
 
                         <!-- =============================================
-                             EMPLOYEE BREAKDOWN
-                             ============================================= -->
+                                EMPLOYEE BREAKDOWN
+                                ============================================= -->
 
                         <div class="payroll-section-header breakdown-header">
 
@@ -577,23 +585,26 @@
 
 
                         <!-- =============================================
-                             EXPORT ACTIONS
-                             ============================================= -->
+                                EXPORT ACTIONS
+                                ============================================= -->
+
 
                         <div class="payroll-history-actions">
-
-                            <a asp-page-handler="DownloadBankFile"
-                               asp-route-batchId="@Model.SelectedRun.PayrollRunID"
+                            <a asp-page-handler="DownloadBankFile" asp-route-batchId="@Model.SelectedRun.PayrollRunID"
                                class="payroll-download-button">
-
                                 <i class="fas fa-download"></i>
-
-                                <span>
-                                    Download Bank File
-                                </span>
-
+                                <span>Download Bank File</span>
                             </a>
 
+                            <form method="post" asp-page-handler="DeleteTestRun"
+                                  asp-route-id="@Model.SelectedRun.PayrollRunID"
+                                  onsubmit="return confirm('Are you sure you want to delete this payroll run and its associated payslips, payroll items, and audit logs? This action cannot be undone.');">
+
+                                <button type="submit" class="payroll-delete-test-button">
+                                    <i class="fas fa-trash-alt"></i>
+                                    <span>Delete Test Run</span>
+                                </button>
+                            </form>
                         </div>
 
                     </div>
@@ -608,3 +619,17 @@
 </div>
 
 
+
+@if (TempData["Success"] != null)
+{
+    <div class="payroll-message payroll-message-success" role="status">
+        @TempData["Success"]
+    </div>
+}
+
+@if (TempData["Error"] != null)
+{
+    <div class="payroll-message payroll-message-error" role="alert">
+        @TempData["Error"]
+    </div>
+}

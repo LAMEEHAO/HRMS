@@ -2096,10 +2096,39 @@
 
 .payroll-history-actions {
   display: flex;
-  justify-content: flex-end;
-  margin-top: 18px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
+.payroll-delete-test-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid #dc2626;
+  border-radius: 8px;
+  background: #fff;
+  color: #dc2626;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.payroll-delete-test-button:hover {
+  background: #dc2626;
+  color: #fff;
+}
+
+.payroll-delete-test-button:focus-visible {
+  outline: 3px solid #fca5a5;
+  outline-offset: 2px;
+}
 .payroll-download-button {
   display: inline-flex;
   align-items: center;
