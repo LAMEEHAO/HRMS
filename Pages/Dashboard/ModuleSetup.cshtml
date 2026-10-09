@@ -11,7 +11,7 @@
     var canStructure = Model.CanEditStructure;
     var canCreate = Model.CanCreate;
     var canEdit = Model.CanEdit;
-    var canDelete = Model.CanDelete;
+    var canArchive = Model.CanArchive;
     var selected = Model.Selected;
     var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted);
 }
@@ -35,7 +35,7 @@
                     <span class="ms-tree-toggle ms-tree-toggle-empty" aria-hidden="true"></span>
                 }
                 <a class="ms-tree-link" asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@slug"
-                   asp-route-selectedId="@node.Id">
+                   asp-route-selectedId="@node.Id" asp-route-status="@Model.Status" asp-route-q="@Model.Q">
                     @if (node.Depth == 0 && !string.IsNullOrWhiteSpace(node.IconKey))
                     {
                         <span class="ms-tree-icon">@await Html.PartialAsync("_DashboardIcon", node.IconKey)</span>
@@ -44,20 +44,25 @@
                     <span class="ms-badge ms-badge-type @(isGroup ? "group" : "page")">@(isGroup ? "Group" : "Page")</span>
                     @if (node.IsSystem)
                     {
-                        <span class="ms-badge ms-badge-system" title="Seeded, protected module">System</span>
+                        <span class="ms-badge ms-badge-system" title="Seeded system module">System</span>
                     }
                     <span class="ms-badge ms-badge-system" title="Workspace availability">@node.WorkspaceScope.Replace('_', ' ')</span>
                     @if (node.IsSensitive)
                     {
                         <span class="ms-badge ms-badge-sensitive" title="Shows sensitive data">Sensitive</span>
                     }
-                    @if (!node.IsActive)
+                    @if (node.IsArchived)
                     {
-                        <span class="ms-badge ms-badge-inactive">Inactive</span>
+                        <span class="ms-badge ms-badge-archived">Archived</span>
                     }
-                    @if (node.EffectivelyHidden)
+                    else if (!node.IsActive)
                     {
-                        <small class="ms-tree-hint">hidden because parent is inactive</small>
+                        <span class="ms-badge ms-badge-inactive">Disabled</span>
+                    }
+                    @if (node.IsFilterContext) { <small class="ms-tree-hint">parent context</small> }
+                    @if (node.EffectivelyHidden && !node.IsArchived)
+                    {
+                        <small class="ms-tree-hint">unavailable through parent</small>
                     }
                 </a>
             </div>
@@ -76,7 +81,7 @@
 
 <div class="dashboard-enter setup-page it-setup-page">
     <nav class="breadcrumb" aria-label="Breadcrumb">
-        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q">Dashboard</a>
         <span>›</span><span>System Setup</span><span>›</span><span>IT Setup</span><span>›</span><strong>Module Setup</strong>
     </nav>
 
@@ -86,7 +91,7 @@
             <h1>Module Setup</h1>
             <p>Define the module tree that drives the live sidebar, page visibility and access matrix.</p>
         </div>
-        <span class="access-badge">@(canCreate || canEdit || canDelete ? "Manage" : "View only")</span>
+        <span class="access-badge">@(canCreate || canEdit || canArchive ? "Manage" : "View only")</span>
     </header>
 
     @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
@@ -108,7 +113,7 @@
             <span class="setup-guidance-action" aria-hidden="true"></span>
         </summary>
         <div class="setup-guidance-body">
-            <p>Module names, order, activation, sensitivity and supported actions are shared by the live sidebar and Access Right Setup. Deleting a module archives it and every page below it, then revokes the related access rights from every user group.</p>
+            <p>Module names, order, activation, sensitivity and supported actions are shared by the live sidebar and Access Right Setup. Deactivate temporarily blocks a branch. Archive retires unwanted items and keeps their saved permissions. Restore brings items back as disabled for review before activation.</p>
         </div>
     </details>
 
@@ -119,28 +124,37 @@
                 <div><span>Module tree</span><h2>Modules</h2></div>
             </header>
 
-            <div class="ms-tree-toolbar">
+            <form method="get" class="ms-tree-toolbar ms-catalog-filters">
                 <label class="company-search-field ms-search">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
                     <span class="sr-only">Search modules</span>
-                    <input type="search" placeholder="Search by name or code" data-ms-filter autocomplete="off" />
+                    <input type="search" name="q" value="@Model.Q" placeholder="Search by name, code or route" data-ms-filter autocomplete="off" />
                 </label>
+                <label class="ms-status-filter"><span>Status</span>
+                    <select name="status" data-ms-status>
+                        <option value="active" selected="@(Model.Status == "active")">Active</option>
+                        <option value="disabled" selected="@(Model.Status == "disabled")">Disabled</option>
+                        <option value="archived" selected="@(Model.Status == "archived")">Archived</option>
+                        <option value="all" selected="@(Model.Status == "all")">All</option>
+                    </select>
+                </label>
+                <button type="submit" class="ms-mini-button">Apply</button>
                 <div class="ms-toolbar-actions">
                     <button type="button" class="ms-mini-button" data-ms-expand-all>Expand all</button>
                     <button type="button" class="ms-mini-button" data-ms-collapse-all>Collapse all</button>
                 </div>
-            </div>
+            </form>
 
             @if (canCreate)
             {
                 <div class="ms-add-bar">
-                    <a class="ms-mini-button primary" asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard"
+                    <a class="ms-mini-button primary" asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q"
                        asp-route-mode="add"
-                       asp-route-selectedId="@(selected?.ModuleType == ModuleSetupConstants.TypeGroup ? selected?.Id : null)">
+                       asp-route-selectedId="@(selected?.ModuleType == ModuleSetupConstants.TypeGroup && !selected.IsArchived ? selected?.Id : null)">
                         <span aria-hidden="true">＋</span> Add module
                     </a>
                     <span class="ms-add-hint">
-                        @if (selected?.ModuleType == ModuleSetupConstants.TypeGroup)
+                        @if (selected?.ModuleType == ModuleSetupConstants.TypeGroup && !selected.IsArchived)
                         {
                             <text>Adds under <strong>@selected.ModuleName</strong>. Choose Group or Page in the form.</text>
                         }
@@ -155,7 +169,7 @@
             <div class="ms-tree-scroll" data-smooth-scroll-key="module-tree">
                 @if (Model.Tree.Count == 0)
                 {
-                    <div class="company-empty"><span>⌕</span><strong>No modules yet</strong><small>Add a group to begin.</small></div>
+                    <div class="company-empty"><span>⌕</span><strong>No modules in this view</strong><small>Choose another status or add a module.</small></div>
                 }
                 else
                 {
@@ -181,12 +195,12 @@
                         <span>@(isAdd ? "New module" : Model.Input.ModuleCode)</span>
                         <h2>@(isAdd ? "Add module" : "Edit module")</h2>
                     </div>
-                    <a asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard"
+                    <a asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q"
                        asp-route-selectedId="@Model.Input.Id" aria-label="Close form">×</a>
                 </header>
 
                 <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Save"
-                      asp-route-roleDashboard="@roleDashboard" class="company-form" data-ms-form>
+                      asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" class="company-form" data-ms-form>
                     <div asp-validation-summary="All" class="company-validation-summary"></div>
                     <input asp-for="Input.Id" type="hidden" />
                     <input asp-for="Input.RowVersion" type="hidden" />
@@ -351,12 +365,12 @@
                     <label class="company-status-toggle">
                         <input asp-for="Input.IsActive" type="checkbox" />
                         <span><i></i></span>
-                        <p><strong>Active</strong><small>Inactive modules remain stored but are hidden from live navigation.</small></p>
+                        <p><strong>Active</strong><small>Disabled modules and their descendants are unavailable in navigation and direct links. Saved permissions are retained.</small></p>
                     </label>
 
                     <footer>
                         <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/ModuleSetup"
-                           asp-route-roleDashboard="@roleDashboard" asp-route-selectedId="@Model.Input.Id">Cancel</a>
+                           asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-selectedId="@Model.Input.Id">Cancel</a>
                         <button class="dashboard-button company-primary-button" type="submit">@(isAdd ? "Add module" : "Save changes")</button>
                     </footer>
                 </form>
@@ -368,14 +382,14 @@
             <aside class="content-card company-editor ms-editor" aria-label="Module details">
                 <header>
                     <div><span>@selected.ModuleCode</span><h2>@selected.ModuleName</h2></div>
-                    <a asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard" aria-label="Close details">×</a>
+                    <a asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" aria-label="Close details">×</a>
                 </header>
 
                 <div class="ms-detail-badges">
                     <span class="ms-badge ms-badge-type @(isGroup ? "group" : "page")">@(isGroup ? "Group" : "Page")</span>
                     @if (selected.IsSystem) { <span class="ms-badge ms-badge-system">System</span> }
                     @if (selected.IsSensitive) { <span class="ms-badge ms-badge-sensitive">Sensitive</span> }
-                    <span class="ms-badge @(selected.IsActive ? "ms-badge-active" : "ms-badge-inactive")">@(selected.IsActive ? "Active" : "Inactive")</span>
+                    <span class="ms-badge @(selected.IsArchived ? "ms-badge-archived" : selected.IsActive ? "ms-badge-active" : "ms-badge-inactive")">@(selected.IsArchived ? "Archived" : selected.IsActive ? "Active" : "Disabled")</span>
                 </div>
 
                 <dl class="company-details-list">
@@ -388,6 +402,8 @@
                         <div><dt>Route slug</dt><dd>@(selected.RouteSlug ?? "—")</dd></div>
                     }
                     <div><dt>Sort order</dt><dd>@selected.SortOrder</dd></div>
+                    <div><dt>Parent</dt><dd>@(selected.ParentName ?? (selected.ParentModuleId.HasValue ? "Unavailable parent" : "Top level"))</dd></div>
+                    @if (selected.DeletedAt is { } archivedAt) { <div><dt>Archived</dt><dd>@runtimeParameters.FormatDateTime(archivedAt)</dd></div> }
                     @if (!isGroup)
                     {
                         <div><dt>Supported actions</dt>
@@ -408,27 +424,27 @@
                 </dl>
 
                 <div class="ms-detail-actions">
-                    @if (canEdit)
+                    @if (canEdit && !selected.IsArchived)
                     {
                         <a class="dashboard-button company-primary-button" asp-page="/Dashboard/ModuleSetup"
-                           asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-selectedId="@selected.Id">Edit</a>
+                           asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-mode="edit" asp-route-selectedId="@selected.Id">Edit</a>
 
-                        <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="ToggleActive" asp-route-roleDashboard="@roleDashboard">
+                        <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="ToggleActive" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q">
                             <input type="hidden" name="id" value="@selected.Id" />
                             <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
                             <input type="hidden" name="activate" value="@((!selected.IsActive).ToString().ToLowerInvariant())" />
                             <button type="submit" class="dashboard-button company-cancel-button"
-                                    data-ms-confirm="@($"{(selected.IsActive ? "Deactivate" : "Activate")} \"{selected.ModuleName}\"?{(selected.IsActive && selected.HasChildren ? " Every child module and page below it will also be deactivated." : " This updates live navigation immediately.")}")">
+                                    disabled="@(selected.IsActive && selected.ProtectionReason is not null)" data-ms-confirm="@($"{(selected.IsActive ? "Deactivate" : "Activate")} \"{selected.ModuleName}\"?{(selected.IsActive && selected.HasChildren ? " Every page below it will be unavailable until this group is activated. Individual child states and permissions are preserved." : " This updates live navigation immediately.")}")">
                                 @(selected.IsActive ? "Deactivate" : "Activate")
                             </button>
                         </form>
 
-                        <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Move" asp-route-roleDashboard="@roleDashboard">
+                        <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Move" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q">
                             <input type="hidden" name="id" value="@selected.Id" />
                             <input type="hidden" name="direction" value="up" />
                             <button type="submit" class="dashboard-button company-cancel-button" aria-label="Move up">↑ Up</button>
                         </form>
-                        <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Move" asp-route-roleDashboard="@roleDashboard">
+                        <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Move" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q">
                             <input type="hidden" name="id" value="@selected.Id" />
                             <input type="hidden" name="direction" value="down" />
                             <button type="submit" class="dashboard-button company-cancel-button" aria-label="Move down">↓ Down</button>
@@ -436,7 +452,7 @@
 
                         @if (canStructure)
                         {
-                            <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="MoveToParent" asp-route-roleDashboard="@roleDashboard" class="ms-move-parent">
+                            <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="MoveToParent" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" class="ms-move-parent">
                                 <input type="hidden" name="id" value="@selected.Id" />
                                 <select name="newParentId">
                                     <option value="">— Top level —</option>
@@ -451,40 +467,80 @@
 
                     }
 
-                    @if (canDelete)
-                    {
-                        <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Delete" asp-route-roleDashboard="@roleDashboard">
-                            <input type="hidden" name="id" value="@selected.Id" />
-                            <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
-                            <button type="submit" class="dashboard-button ms-delete-button"
-                                    data-ms-confirm="Delete &quot;@selected.ModuleName&quot; from the HRMS? This archives the module and every nested item by setting their deletion time, then revokes all related user-group access. Database records will be retained.">
-                                Delete
-                            </button>
-                        </form>
-                    }
                 </div>
 
-                @if (canDelete)
+                @if (!selected.IsArchived && selected.ProtectionReason is not null)
                 {
-                    <p class="ms-delete-hint">
-                        @if (selected.DescendantCount > 0)
+                    <p class="ms-lifecycle-note">@selected.ProtectionReason</p>
+                }
+                else if (canArchive && !selected.IsArchived)
+                {
+                    <details class="ms-lifecycle-panel">
+                        <summary>Archive this @(isGroup ? "group" : "page")</summary>
+                        <p>@selected.DescendantCount child item(s) and @selected.ReferencingPermissionCount saved permission row(s) are associated with this branch. Permissions will be retained.</p>
+                        @if (selected.AffectedModules.Count > 0)
                         {
-                            <text>This will archive @selected.DescendantCount child item@(selected.DescendantCount == 1 ? "" : "s") below it</text>
-                            @if (selected.ReferencingPermissionCount > 0)
+                            <ul class="ms-affected-list">
+                                @foreach (var name in selected.AffectedModules) { <li>@name</li> }
+                            </ul>
+                        }
+                        <form method="post" asp-page-handler="Archive" asp-route-roleDashboard="@roleDashboard"
+                              asp-route-status="@Model.Status" asp-route-q="@Model.Q" class="ms-lifecycle-form" data-ms-archive-form>
+                            <input type="hidden" name="id" value="@selected.Id" />
+                            <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
+                            @if (selected.HasChildren)
                             {
-                                <text> and revoke @selected.ReferencingPermissionCount access-right row@(selected.ReferencingPermissionCount == 1 ? "" : "s")</text>
+                                <label class="ms-check"><input type="radio" name="moveChildren" value="false" checked /> Archive this group and its descendants</label>
+                                @if (canStructure)
+                                {
+                                    <label class="ms-check"><input type="radio" name="moveChildren" value="true" /> Move children first, then archive only this group</label>
+                                    <label class="ms-lifecycle-field">
+                                        <span>Destination for children (when moving)</span>
+                                        <select name="destinationParentId">
+                                            <option value="">Top level</option>
+                                            @foreach (var parent in Model.ParentOptions) { <option value="@parent.Id">@parent.Label</option> }
+                                        </select>
+                                    </label>
+                                }
                             }
-                            <text>. The database records will be retained with a deletion timestamp.</text>
-                        }
-                        else if (selected.ReferencingPermissionCount > 0)
+                            <button type="submit" class="dashboard-button ms-archive-button"
+                                    data-ms-confirm="Archive &quot;@selected.ModuleName&quot; using the selected option? Affected items will be unavailable, and saved permissions will remain for restoration.">Archive</button>
+                        </form>
+                    </details>
+                }
+                else if (selected.IsArchived)
+                {
+                    <div class="ms-lifecycle-panel">
+                        <h3>Restore archived item</h3>
+                        <p>Restore brings this item back as disabled. Review its parent and saved permissions in Access Right Setup before activating it.</p>
+                        @if (selected.ParentUnavailable) { <p class="ms-lifecycle-note">The original parent is unavailable. Choose a valid parent, or restore the original parent first.</p> }
+                        @if (canArchive)
                         {
-                            <text>This will archive the module and revoke @selected.ReferencingPermissionCount access-right row@(selected.ReferencingPermissionCount == 1 ? "" : "s") from all user groups. The database records will be retained.</text>
+                            <form method="post" asp-page-handler="Restore" asp-route-roleDashboard="@roleDashboard"
+                                  asp-route-status="@Model.Status" asp-route-q="@Model.Q" class="ms-lifecycle-form" data-ms-restore-form>
+                                <input type="hidden" name="id" value="@selected.Id" />
+                                <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
+                                @if (selected.RestorableDescendantCount > 0)
+                                {
+                                    <label class="ms-check"><input type="checkbox" name="restoreDescendants" value="true" /> Also restore @selected.RestorableDescendantCount descendants archived with this group</label>
+                                }
+                                @if (canStructure)
+                                {
+                                    <label class="ms-check"><input type="checkbox" name="replaceParent" value="true" checked="@selected.ParentUnavailable" /> Choose a new parent</label>
+                                    <label class="ms-lifecycle-field">
+                                        <span>New parent (when selected)</span>
+                                        <select name="newParentId">
+                                            <option value="">Top level</option>
+                                            @foreach (var parent in Model.ParentOptions) { <option value="@parent.Id">@parent.Label</option> }
+                                        </select>
+                                    </label>
+                                }
+                                <button type="submit" class="dashboard-button company-primary-button"
+                                        disabled="@(selected.ParentUnavailable && !canStructure)"
+                                        data-ms-confirm="Restore &quot;@selected.ModuleName&quot; as disabled? Separately archived descendants will remain archived.">Restore as disabled</button>
+                            </form>
                         }
-                        else
-                        {
-                            <text>This module will be removed from the HRMS but retained in the database with a deletion timestamp.</text>
-                        }
-                    </p>
+                    </div>
                 }
             </aside>
         }

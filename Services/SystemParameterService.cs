@@ -35,7 +35,6 @@ public sealed record SystemParameterView(
     string ScopeLabel);
 
 public sealed record SystemParameterRuntimeValues(
-    string SystemName,
     string EmployeeIdPrefix,
     long? DefaultCompanyId,
     string DefaultCountry,
@@ -45,8 +44,11 @@ public sealed record SystemParameterRuntimeValues(
     int SessionTimeoutMinutes,
     int DefaultLeaveYear)
 {
+    // Fixed product branding for login pages and exports, not an editable parameter.
+    public string SystemName => "HQ HRMS";
+
     public static SystemParameterRuntimeValues Defaults { get; } = new(
-        "HQ HRMS", "EMP", null, "Malaysia", "MYR", "dd MMM yyyy", 20, 480, DateTime.UtcNow.Year);
+        "EMP", null, "Malaysia", "MYR", "dd MMM yyyy", 20, 480, DateTime.UtcNow.Year);
 
     public string FormatDate(DateOnly value) => value.ToString(DateFormat, CultureInfo.InvariantCulture);
     public string FormatDate(DateTime value) => value.ToString(DateFormat, CultureInfo.InvariantCulture);
@@ -86,7 +88,6 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
 
     private static readonly SystemParameterDefinition[] Definitions =
     [
-        new("SYSTEM_NAME", "System Name", "General", "Text", "HQ HRMS", "Name displayed for the HRMS platform."),
         new("EMPLOYEE_ID_PREFIX", "Employee ID Prefix", "Employee", "Prefix", "EMP", "Employee numbers use the company code as prefix. Set a company override here to use a different prefix for that company."),
         new("DEFAULT_COMPANY", "Default Company", "General", "Company", "", "Company selected by default in organisation-wide forms."),
         new("DEFAULT_COUNTRY", "Default Country", "General", "Country", "Malaysia", "Country preselected for new organisation and employee records."),
@@ -232,7 +233,6 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
         var leaveYearValue = Read(active, "DEFAULT_LEAVE_YEAR", defaults.DefaultLeaveYear.ToString(CultureInfo.InvariantCulture));
 
         _runtimeValues = new SystemParameterRuntimeValues(
-            Read(active, "SYSTEM_NAME", defaults.SystemName),
             Read(active, "EMPLOYEE_ID_PREFIX", defaults.EmployeeIdPrefix).ToUpperInvariant(),
             long.TryParse(companyValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var companyId) ? companyId : null,
             Read(active, "DEFAULT_COUNTRY", defaults.DefaultCountry),

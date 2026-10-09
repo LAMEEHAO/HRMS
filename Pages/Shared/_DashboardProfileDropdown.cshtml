@@ -1,0 +1,11 @@
+@model HrmsLogin.Models.DashboardProfileView
+<div class="profile-dropdown">
+    <div><span class="profile-avatar">@Model.Initials</span><p><strong>@Model.RoleName</strong><small>@Model.Email</small></p></div>
+    <a asp-page="/Dashboard/Index">My dashboard <span>↗</span></a>
+    @if (Model.ProfileDashboardSlug is not null)
+    {
+        <a asp-page="/Dashboard/MyProfile" asp-route-roleDashboard="@Model.ProfileDashboardSlug" asp-route-section="@Model.ProfileSection">My Profile <span>↗</span></a>
+    }
+    <span class="profile-role-row">Access scope <b>@Model.ScopeLabel</b></span>
+    <form method="post" asp-page="/Logout"><button type="submit">Sign out <span>↗</span></button></form>
+</div>

@@ -154,7 +154,6 @@ IF COL_LENGTH(N'dbo.job_grades', N'description') IS NULL
 
 DECLARE @required_parameters TABLE (setting_key varchar(150) NOT NULL PRIMARY KEY);
 INSERT INTO @required_parameters(setting_key) VALUES
-    ('parameter.system_name'),
     ('parameter.employee_id_prefix'),
     ('parameter.default_company'),
     ('parameter.default_country'),

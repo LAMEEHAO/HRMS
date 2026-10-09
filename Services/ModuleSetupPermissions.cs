@@ -32,8 +32,8 @@ public static class ModuleSetupPermissions
         Level(roleCode) is not ModuleSetupAccessLevel.None;
 
     /// <summary>Create, move between parents, and edit structural fields
-    /// (code, slug, type, parent, sensitive flag, supported actions). Deletion is
-    /// intentionally granted to every role that can open Module Setup.</summary>
+    /// (code, slug, type, parent, sensitive flag, supported actions).
+    /// Archive/restore require management access, not view-only access.</summary>
     public static bool CanEditStructure(string? roleCode) =>
         Level(roleCode) is ModuleSetupAccessLevel.Full;
 }

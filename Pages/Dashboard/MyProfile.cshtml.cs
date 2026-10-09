@@ -24,8 +24,31 @@ public sealed class MyProfileModel(
     ISystemParameterService systemParameters,
     IWebHostEnvironment environment,
     ICurrentCompanyContext companyContext,
-    ICompanyTimeService companyTime) : PageModel
+    ICompanyTimeService companyTime,
+    PersonalDataProtector personalDataProtector) : PageModel
 {
+    public bool CanViewSensitiveCurrent { get; private set; }
+    public bool SensitiveRevealed { get; private set; }
+    public bool HasProtectedSection => Section is "personal" or "bank" or "statutory" or "dependants";
+    public string ProtectedValue(byte[]? ciphertext) => ciphertext is not { Length: > 0 }
+        ? "Not provided"
+        : SensitiveRevealed && CanViewSensitiveCurrent
+            ? personalDataProtector.DecryptForAuthorizedView(ciphertext)
+            : "•••• Protected record on file";
+
+    public async Task<IActionResult> OnPostRevealSensitiveAsync(
+        string roleDashboard, string? section, CancellationToken cancellationToken)
+    {
+        var result = await PrepareAsync(roleDashboard, section, cancellationToken);
+        if (result is not null) return result;
+        if (!CanViewSensitiveCurrent || !HasProtectedSection || Employee is null) return Forbid();
+        audit.Record("EmployeeSensitiveView", AuditAction.Update, Employee.Id,
+            "Authorized user revealed protected details on their own profile.",
+            new { EmployeeId = Employee.Id, CompanyId = Employee.CompanyId, Section, Event = "SensitiveReveal" });
+        await db.SaveChangesAsync(cancellationToken);
+        SensitiveRevealed = true;
+        return Page();
+    }
     private const long MaximumDocumentBytes = 10 * 1024 * 1024;
     private static readonly HashSet<string> AllowedDocumentExtensions =
         new(StringComparer.OrdinalIgnoreCase) { ".pdf", ".png", ".jpg", ".jpeg" };
@@ -636,6 +659,8 @@ public sealed class MyProfileModel(
         CancellationToken cancellationToken,
         bool loadInputs = true)
     {
+        Response.Headers.CacheControl = "private, no-store";
+        Response.Headers.Pragma = "no-cache";
         var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
         Definition = (await navigation.GetDefinitionAsync(User, cancellationToken))!;
         if (Definition is null) return Forbid();
@@ -672,6 +697,7 @@ public sealed class MyProfileModel(
         if (!tabs.Any(tab => tab.Key == Section && tab.Allowed)) return Forbid();
 
         var actionAccess = selectedAccess ?? umbrella;
+        CanViewSensitiveCurrent = actionAccess?.CanViewSensitive == true;
         var sectionSupportsEdit = Section is "personal" or "contact" or "emergency" or "bank" or "dependants" or "documents";
         CanEditCurrent = sectionSupportsEdit && (navigation.IsDatabaseDriven ? actionAccess?.CanEdit == true : true);
         CanCreateCurrent = Section is "emergency" or "dependants" or "documents"

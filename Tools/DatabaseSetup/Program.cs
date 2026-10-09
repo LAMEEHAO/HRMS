@@ -15,6 +15,8 @@ projectDirectory = Path.GetFullPath(projectDirectory);
 var verifyOnly = args.Contains("--verify-only", StringComparer.OrdinalIgnoreCase);
 var recruitmentOnly = args.Contains("--recruitment-only", StringComparer.OrdinalIgnoreCase);
 var sharedDocumentsOnly = args.Contains("--shared-documents-only", StringComparer.OrdinalIgnoreCase);
+var systemNameRetirementOnly = args.Contains("--system-name-retirement-only", StringComparer.OrdinalIgnoreCase);
+var assetIconOnly = args.Contains("--asset-icon-only", StringComparer.OrdinalIgnoreCase);
 var rehearsal = args.Contains("--rehearse", StringComparer.OrdinalIgnoreCase);
 
 var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__HRMS")
@@ -108,11 +110,20 @@ var verificationScripts = new[]
 
 setupScripts = setupScripts.Append("Database/083_RecruitmentSharedDocumentStorage.sql").ToArray();
 verificationScripts = verificationScripts.Append("Database/084_VerifyRecruitmentSharedDocumentStorage.sql").ToArray();
+setupScripts = setupScripts.Append("Database/085_RetireSystemNameParameter.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/086_VerifyRetireSystemNameParameter.sql").ToArray();
+setupScripts = setupScripts.Append("Database/087_DistinctAssetManagementIcon.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/088_VerifyDistinctAssetManagementIcon.sql").ToArray();
 var scripts = verifyOnly ? verificationScripts : setupScripts.Concat(verificationScripts);
-if (recruitmentOnly) scripts = scripts.Where(path => int.TryParse(Path.GetFileName(path)[..3], out var number) && number >= 55);
+if (recruitmentOnly) scripts = scripts.Where(path => int.TryParse(Path.GetFileName(path)[..3], out var number) && number >= 55 && number is not (85 or 86 or 87 or 88));
 if (sharedDocumentsOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("083_") || Path.GetFileName(path).StartsWith("084_"));
-if (rehearsal && !recruitmentOnly && !sharedDocumentsOnly) throw new InvalidOperationException("Rehearsal is limited to --recruitment-only or --shared-documents-only.");
-await using var rehearsalTransaction = rehearsal ? (SqlTransaction)await connection.BeginTransactionAsync() : null;
+if (systemNameRetirementOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("085_") || Path.GetFileName(path).StartsWith("086_"));
+if (assetIconOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("087_") || Path.GetFileName(path).StartsWith("088_"));
+if (rehearsal && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly)
+    throw new InvalidOperationException("Rehearsal requires a scoped setup option.");
+await using var rehearsalTransaction = rehearsal || systemNameRetirementOnly || assetIconOnly ? (SqlTransaction)await connection.BeginTransactionAsync() : null;
+var protectedSettings = systemNameRetirementOnly
+    ? await CaptureRetirementProtectedRowsAsync(connection, rehearsalTransaction!) : null;
 foreach (var relativePath in scripts)
 {
     var fullPath = Path.Combine(projectDirectory, relativePath);
@@ -148,9 +159,24 @@ foreach (var relativePath in scripts)
     }
 }
 
-if (rehearsalTransaction is not null) { await rehearsalTransaction.RollbackAsync(); Console.WriteLine("Recruitment rehearsal verified and rolled back; no schema changes retained."); }
+if (protectedSettings is not null)
+{
+    var after = await CaptureRetirementProtectedRowsAsync(connection, rehearsalTransaction!);
+    if (!protectedSettings.SequenceEqual(after))
+        throw new InvalidOperationException("Retirement changed company data, other settings, or historical branding values; rolling back.");
+    Console.WriteLine("Verified company records, unrelated parameters, and historical System Name values are unchanged.");
+}
+if (rehearsalTransaction is not null)
+{
+    if (rehearsal)
+    {
+        await rehearsalTransaction.RollbackAsync();
+        Console.WriteLine("Scoped rehearsal verified and rolled back; no database changes retained.");
+    }
+    else await rehearsalTransaction.CommitAsync();
+}
 
-if (!verifyOnly && !recruitmentOnly && !sharedDocumentsOnly)
+if (!verifyOnly && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly)
 {
     var services = new ServiceCollection();
     services.AddLogging();
@@ -205,6 +231,27 @@ static string? ReadArgument(string[] arguments, string name)
     }
 
     return null;
+}
+
+static async Task<string[]> CaptureRetirementProtectedRowsAsync(SqlConnection connection, SqlTransaction transaction)
+{
+    // Compare internally, never log parameter values (some settings contain sensitive data).
+    var queries = new[]
+    {
+        "SELECT * FROM dbo.companies ORDER BY id FOR JSON PATH, INCLUDE_NULL_VALUES",
+        "SELECT * FROM dbo.system_settings WHERE setting_key <> 'parameter.system_name' ORDER BY id FOR JSON PATH, INCLUDE_NULL_VALUES",
+        "SELECT id, company_id, setting_key, value_json, description, is_sensitive, is_override, created_at, created_by, updated_by FROM dbo.system_settings WHERE setting_key = 'parameter.system_name' ORDER BY id FOR JSON PATH, INCLUDE_NULL_VALUES"
+    };
+    var snapshots = new List<string>();
+    foreach (var query in queries)
+    {
+        await using var command = new SqlCommand(query, connection, transaction);
+        await using var reader = await command.ExecuteReaderAsync();
+        var snapshot = new System.Text.StringBuilder();
+        while (await reader.ReadAsync()) snapshot.Append(reader.GetString(0));
+        snapshots.Add(snapshot.ToString());
+    }
+    return snapshots.ToArray();
 }
 
 static string? ReadUserSecret(string userSecretsId, string key)

@@ -23,7 +23,7 @@ public sealed class ModuleSetupModel(
     public bool CanEditStructure { get; private set; }
     public bool CanCreate { get; private set; }
     public bool CanEdit { get; private set; }
-    public bool CanDelete { get; private set; }
+    public bool CanArchive { get; private set; }
     public ModuleSetupAccessLevel AccessLevel { get; private set; }
 
     /// <summary>add / edit / details / empty</summary>
@@ -34,6 +34,12 @@ public sealed class ModuleSetupModel(
 
     [BindProperty(SupportsGet = true)]
     public string? Mode { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public string? Status { get; set; } = "active";
+
+    [BindProperty(SupportsGet = true)]
+    public string? Q { get; set; }
 
     [BindProperty]
     public ModuleFormInput Input { get; set; } = new();
@@ -95,7 +101,7 @@ public sealed class ModuleSetupModel(
         {
             SuccessMessage = result.Message;
             return RedirectToPage("/Dashboard/ModuleSetup",
-                new { roleDashboard, selectedId = result.ModuleId });
+                new { roleDashboard, selectedId = result.ModuleId, status = Status, q = Q });
         }
 
         FieldErrors = result.FieldErrors;
@@ -135,7 +141,7 @@ public sealed class ModuleSetupModel(
 
         var result = await moduleService.MoveAsync(id, dir, GetUserId(), cancellationToken);
         SetFlash(result);
-        return RedirectToPage("/Dashboard/ModuleSetup", new { roleDashboard, selectedId = id });
+        return RedirectToPage("/Dashboard/ModuleSetup", new { roleDashboard, selectedId = id, status = Status, q = Q });
     }
 
     public async Task<IActionResult> OnPostMoveToParentAsync(
@@ -148,7 +154,7 @@ public sealed class ModuleSetupModel(
 
         var result = await moduleService.MoveToParentAsync(id, newParentId, GetUserId(), CanEditStructure, cancellationToken);
         SetFlash(result);
-        return RedirectToPage("/Dashboard/ModuleSetup", new { roleDashboard, selectedId = id });
+        return RedirectToPage("/Dashboard/ModuleSetup", new { roleDashboard, selectedId = id, status = Status, q = Q });
     }
 
     public async Task<IActionResult> OnPostToggleActiveAsync(
@@ -160,28 +166,35 @@ public sealed class ModuleSetupModel(
 
         var result = await moduleService.SetActiveAsync(id, activate, rowVersion, GetUserId(), cancellationToken);
         SetFlash(result);
-        return RedirectToPage("/Dashboard/ModuleSetup", new { roleDashboard, selectedId = id });
+        return RedirectToPage("/Dashboard/ModuleSetup", new { roleDashboard, selectedId = id, status = Status, q = Q });
     }
 
-    public async Task<IActionResult> OnPostDeleteAsync(
-        string roleDashboard, long id, string? rowVersion, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnPostArchiveAsync(
+        string roleDashboard, long id, string? rowVersion, bool moveChildren,
+        long? destinationParentId, CancellationToken cancellationToken)
     {
         var gate = await ResolveAccessAsync(roleDashboard, cancellationToken);
         if (gate is not null) return gate;
-
-        if (!CanDelete) return Forbid();
-
-        var result = await moduleService.DeleteAsync(id, rowVersion, GetUserId(), CanDelete, cancellationToken);
+        if (!CanArchive) return Forbid();
+        var result = await moduleService.ArchiveAsync(id, rowVersion, GetUserId(), CanArchive,
+            moveChildren, destinationParentId, CanEditStructure, cancellationToken);
         SetFlash(result);
-        if (!result.Succeeded)
-            return RedirectToPage("/Dashboard/ModuleSetup", new { roleDashboard, selectedId = id });
+        return RedirectToPage("/Dashboard/ModuleSetup",
+            new { roleDashboard, selectedId = id, status = result.Succeeded ? "archived" : Status, q = Q });
+    }
 
-        // Deleting Module Setup itself is allowed. In that case do not redirect the
-        // user back to a route they just removed from their own navigation.
-        var canStillOpen = await navigation.GetModuleAccessAsync(User, "module-setup", cancellationToken);
-        return canStillOpen is null
-            ? RedirectToPage("/Dashboard/Role", new { roleDashboard })
-            : RedirectToPage("/Dashboard/ModuleSetup", new { roleDashboard });
+    public async Task<IActionResult> OnPostRestoreAsync(
+        string roleDashboard, long id, string? rowVersion, bool restoreDescendants,
+        bool replaceParent, long? newParentId, CancellationToken cancellationToken)
+    {
+        var gate = await ResolveAccessAsync(roleDashboard, cancellationToken);
+        if (gate is not null) return gate;
+        if (!CanArchive) return Forbid();
+        var result = await moduleService.RestoreAsync(id, rowVersion, GetUserId(), CanArchive,
+            restoreDescendants, replaceParent, newParentId, CanEditStructure, cancellationToken);
+        SetFlash(result);
+        return RedirectToPage("/Dashboard/ModuleSetup",
+            new { roleDashboard, selectedId = id, status = result.Succeeded ? "disabled" : Status, q = Q });
     }
 
     // --------------------------------------------------------------- helpers
@@ -205,11 +218,9 @@ public sealed class ModuleSetupModel(
 
             CanCreate = access.CanCreate;
             CanEdit = access.CanEdit;
-            // Opening Module Setup is the administrative capability. Anyone with a
-            // view grant can remove a module from the live HRMS, including system modules.
-            CanDelete = true;
+            CanArchive = access.CanEdit;
             CanEditStructure = CanEdit;
-            AccessLevel = CanCreate || CanEdit || CanDelete
+            AccessLevel = CanCreate || CanEdit || CanArchive
                 ? ModuleSetupAccessLevel.Full
                 : ModuleSetupAccessLevel.Manage;
             return null;
@@ -220,14 +231,16 @@ public sealed class ModuleSetupModel(
 
         CanCreate = ModuleSetupPermissions.CanEditStructure(roleCode);
         CanEdit = ModuleSetupPermissions.CanManage(roleCode);
-        CanDelete = ModuleSetupPermissions.CanOpen(roleCode);
+        CanArchive = ModuleSetupPermissions.CanManage(roleCode);
         CanEditStructure = ModuleSetupPermissions.CanEditStructure(roleCode);
         return null;
     }
 
     private async Task LoadAsync(CancellationToken cancellationToken, bool keepInput = false)
     {
-        Tree = await moduleService.GetTreeAsync(cancellationToken);
+        Status = (Status ?? "active").Trim().ToLowerInvariant();
+        if (Status is not ("active" or "disabled" or "archived" or "all")) Status = "active";
+        Tree = FilterTree(await moduleService.GetTreeAsync(cancellationToken));
 
         SelectedMode = (Mode ?? string.Empty).Trim().ToLowerInvariant();
 
@@ -260,7 +273,7 @@ public sealed class ModuleSetupModel(
                 return;
             }
 
-            if (SelectedMode == "edit")
+            if (SelectedMode == "edit" && !Selected.IsArchived)
             {
                 if (!CanEdit)
                 {
@@ -282,6 +295,27 @@ public sealed class ModuleSetupModel(
         }
 
         SelectedMode = string.Empty;
+    }
+
+    private IReadOnlyList<ModuleTreeNode> FilterTree(IReadOnlyList<ModuleTreeNode> nodes)
+    {
+        var result = new List<ModuleTreeNode>();
+        foreach (var node in nodes)
+        {
+            var children = FilterTree(node.Children);
+            var matches = Status switch
+            {
+                "archived" => node.IsArchived,
+                "disabled" => !node.IsArchived && (!node.IsActive || node.EffectivelyHidden),
+                "all" => true,
+                _ => !node.IsArchived && node.IsActive && !node.EffectivelyHidden
+            };
+            node.IsFilterContext = !matches;
+            node.Children.Clear();
+            node.Children.AddRange(children);
+            if (matches || children.Count > 0) result.Add(node);
+        }
+        return result;
     }
 
     private void SetFlash(ModuleOperationResult result)

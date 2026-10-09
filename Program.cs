@@ -177,6 +177,8 @@ builder.Services.AddScoped<AddEmployeeAccessService>();
 builder.Services.AddScoped<FormSubmissionTokenService>();
 builder.Services.AddSingleton<IdentityBlindIndexKeyProvider>();
 builder.Services.AddScoped<PersonalDataProtector>();
+builder.Services.AddScoped<DevelopmentProtectedDataRepair>();
+builder.Services.AddHostedService<DevelopmentProtectedDataInitializer>();
 builder.Services.AddHostedService<DataProtectionKeyRotationInitializer>();
 builder.Services.AddScoped<IModuleAuditWriter, ModuleAuditWriter>();
 builder.Services.AddScoped<IModuleSetupService, ModuleSetupService>();

@@ -60,7 +60,7 @@ BEGIN
  DECLARE @group bigint;
  IF NOT EXISTS(SELECT 1 FROM dbo.modules WHERE module_code='ASSET_MANAGEMENT')
  INSERT dbo.modules(module_code,module_name,parent_module_id,sort_order,is_active,created_at,module_type,icon_key,supports_create,supports_edit,supports_delete,supports_approve,supports_export,is_sensitive,is_system,workspace_scope,data_scope)
- SELECT 'ASSET_MANAGEMENT','Asset Management',NULL,COALESCE(MAX(sort_order),0)+1,1,SYSDATETIMEOFFSET(),'GROUP','briefcase',0,0,0,0,0,0,1,'COMPANY','COMPANY' FROM dbo.modules WHERE parent_module_id IS NULL;
+ SELECT 'ASSET_MANAGEMENT','Asset Management',NULL,COALESCE(MAX(sort_order),0)+1,1,SYSDATETIMEOFFSET(),'GROUP','assets',0,0,0,0,0,0,1,'COMPANY','COMPANY' FROM dbo.modules WHERE parent_module_id IS NULL;
  SELECT @group=id FROM dbo.modules WHERE module_code='ASSET_MANAGEMENT' AND deleted_at IS NULL;
  IF @group IS NULL THROW 55201,'Asset Management module is deleted. Resolve its metadata before installation.',1;
  DECLARE @pages TABLE(code varchar(60),name nvarchar(100),slug varchar(100),sort int,scope varchar(20),can_create bit,can_edit bit,can_delete bit);

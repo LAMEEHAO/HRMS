@@ -23,6 +23,8 @@ await using var db=new HrmsDbContext(new DbContextOptionsBuilder<HrmsDbContext>(
 var ct=CancellationToken.None;
 if(args.Contains("--merge-schema-only")){await MergeSchemaChecks.RunAsync(db);return;}
 if(args.Contains("--merge-pages-only")){await MergePageChecks.RunAsync(db,config,args[1]);return;}
+if(args.Contains("--sidebar-only")){await SidebarHttpChecks.RunAsync(db,config,args[1]);return;}
+if(args.Contains("--seed-protection-report")){await SeedProtectionChecks.ReportAsync(db,config,root);return;}
 if(args.Contains("--http-only")){await RecruitmentHttpChecks.RunAsync(db,config,args[1],args.Contains("--all-modules"));return;}
 var count=0;
 void Check(bool value,string text){if(!value)throw new Exception(text);count++;Console.WriteLine("PASS "+text);}

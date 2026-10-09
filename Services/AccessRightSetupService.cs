@@ -135,7 +135,7 @@ public sealed class AccessRightSetupService(
 
         var rows = new List<AccessRightRow>();
 
-        void Walk(long parentKey, int depth)
+        void Walk(long parentKey, int depth, bool ancestorDisabled = false)
         {
             if (!childrenByParent.TryGetValue(parentKey, out var children)) return;
             foreach (var m in children)
@@ -164,7 +164,8 @@ public sealed class AccessRightSetupService(
                     DataScope = m.DataScope,
                     RouteSlug = m.RouteSlug,
                     Depth = depth,
-                    IsModuleActive = m.IsActive,
+                    IsModuleActive = m.IsActive && !ancestorDisabled,
+                    IsDisabledByParent = ancestorDisabled,
                     SupportsCreate = m.SupportsCreate,
                     SupportsEdit = m.SupportsEdit,
                     SupportsDelete = m.SupportsDelete,
@@ -174,7 +175,7 @@ public sealed class AccessRightSetupService(
                     Flags = flags
                 });
 
-                Walk(m.Id, depth + 1);
+                Walk(m.Id, depth + 1, ancestorDisabled || !m.IsActive);
             }
         }
 

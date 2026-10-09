@@ -45,7 +45,7 @@
             <span class="setup-guidance-action" aria-hidden="true"></span>
         </summary>
         <div class="setup-guidance-body">
-            <p>This matrix uses the same user-facing pages and order as Module Setup. Deleting a module also removes its user-group access rows. Unsupported actions are disabled, and selecting any action automatically grants <strong>View</strong>. Saved permissions apply to the live sidebar and protected HR and IT pages.</p>
+            <p>This matrix follows Module Setup's hierarchy and order. Archived items are excluded while their saved permissions are retained. Disabled items show their saved grants for review, but cannot be accessed until activated. Unsupported actions are disabled, and selecting an action also grants <strong>View</strong>.</p>
         </div>
     </details>
 
@@ -90,6 +90,7 @@
         else
         {
             <section class="content-card ar-matrix-card" aria-label="Access rights">
+                <div class="company-support-note"><span>i</span><p><strong>Sensitive access</strong>Allows authorized users to reveal protected values on this page, within their company and record scope. Data remains encrypted at rest. This applies to every member of the selected group; permissions from multiple groups are combined. Sensitive does not grant Edit, Export or document-download access.</p></div>
                 <header class="company-card-header">
                     <div>
                         <span>@matrix.GroupCode</span>
@@ -166,7 +167,7 @@
                                     <th>Delete</th>
                                     <th>Approve</th>
                                     <th>Export</th>
-                                    <th title="Bank, statutory, identity or salary data">Sensitive</th>
+                                    <th title="View and Sensitive are required to reveal protected information. Does not grant editing or export.">Sensitive</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -187,7 +188,7 @@
                                             }
                                             @if (!row.IsModuleActive)
                                             {
-                                                <span class="ms-badge ms-badge-inactive">Inactive</span>
+                                                <span class="ms-badge ms-badge-inactive" title="Saved permissions do not grant access while this branch is disabled">@(row.IsDisabledByParent ? "Disabled by parent" : "Disabled")</span>
                                             }
                                             @if (!string.IsNullOrWhiteSpace(row.RouteSlug))
                                             {

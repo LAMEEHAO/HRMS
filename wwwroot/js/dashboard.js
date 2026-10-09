@@ -9,8 +9,12 @@
     const storageKey = "hq-hrms-sidebar-collapsed";
 
     const setCollapsed = (collapsed) => {
+        shell.querySelector(".sidebar-profile-menu")?.removeAttribute("open");
         shell.classList.toggle("sidebar-collapsed", collapsed);
         collapseButton?.setAttribute("aria-expanded", (!collapsed).toString());
+        const label = collapsed ? "Expand navigation" : "Collapse navigation";
+        collapseButton?.setAttribute("aria-label", label);
+        collapseButton?.setAttribute("title", label);
         try { window.localStorage.setItem(storageKey, collapsed ? "true" : "false"); } catch { }
     };
 
@@ -53,6 +57,7 @@
     });
 
     const setMobileOpen = (open) => {
+        if (!open) shell.querySelector(".sidebar-profile-menu")?.removeAttribute("open");
         shell.classList.toggle("mobile-sidebar-open", open);
         document.body.style.overflow = open ? "hidden" : "";
     };
@@ -162,8 +167,7 @@
             }
 
             if (themeStatus) {
-                const systemName = document.documentElement.dataset.systemName || "HQ HRMS";
-                themeStatus.textContent = `Theme applied across ${systemName}.`;
+                themeStatus.textContent = "Theme applied across HRMS.";
             }
             window.setTimeout(() => themeMenu?.removeAttribute("open"), 700);
         } catch {
@@ -182,6 +186,9 @@
             search?.focus();
         }
         if (event.key === "Escape") {
+            document.querySelectorAll(".profile-menu[open], .theme-menu[open]").forEach((menu) => {
+                menu.removeAttribute("open");
+            });
             setMobileOpen(false);
             if (search && search.value) {
                 search.value = "";
