@@ -8,32 +8,65 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Recruitment;
 
-[AllowAnonymous,EnableRateLimiting("recruitment-public")]
-[ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
-public sealed class ApplyModel(RecruitmentService service,IDataProtectionProvider protection):PageModel
+[AllowAnonymous, EnableRateLimiting("recruitment-public")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public sealed class ApplyModel(RecruitmentService service, IDataProtectionProvider protection)
+    : PageModel
 {
-    [BindProperty(SupportsGet=true)] public string Token { get; set; }="";
-    [BindProperty] public PublicApplicationInput Input { get; set; }=new(){PrivacyNoticeVersion="RECRUITMENT_V1",AddressCountry="Malaysia"};
+    [BindProperty(SupportsGet = true)]
+    public string Token { get; set; } = "";
+
+    [BindProperty]
+    public PublicApplicationInput Input { get; set; } =
+        new() { PrivacyNoticeVersion = "RECRUITMENT_V1", AddressCountry = "Malaysia" };
     public PublicVacancyView? Vacancy { get; private set; }
-    private void Headers(){Response.Headers["Referrer-Policy"]="no-referrer";Response.Headers["X-Robots-Tag"]="noindex, nofollow";Response.Headers["X-Frame-Options"]="DENY";}
+
+    private void Headers()
+    {
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+        Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+        Response.Headers["X-Frame-Options"] = "DENY";
+    }
+
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
         Headers();
-        try{Vacancy=await service.PublicVacancyAsync(Token,protection,ct);}
-        catch(EmployeeRuleException e){ModelState.AddModelError("",e.Message);}
+        try
+        {
+            Vacancy = await service.PublicVacancyAsync(Token, protection, ct);
+        }
+        catch (EmployeeRuleException e)
+        {
+            ModelState.AddModelError("", e.Message);
+        }
         return Page();
     }
+
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
         Headers();
         try
         {
-            Vacancy=await service.PublicVacancyAsync(Token,protection,ct);
-            if(!ModelState.IsValid)throw new EmployeeRuleException("Review the highlighted fields.");
-            var privateToken=await service.StartPublicApplicationAsync(Token,Input.ToRecruitmentInput(),protection,ct);
-            return RedirectToPage("/Recruitment/Candidate",new{token=privateToken});
+            Vacancy = await service.PublicVacancyAsync(Token, protection, ct);
+            if (!ModelState.IsValid)
+                throw new EmployeeRuleException("Review the highlighted fields.");
+            var privateToken = await service.StartPublicApplicationAsync(
+                Token,
+                Input.ToRecruitmentInput(),
+                protection,
+                ct
+            );
+            return RedirectToPage("/Recruitment/Candidate", new { token = privateToken });
         }
-        catch(Exception e) when(e is EmployeeRuleException or DbUpdateException)
-        {ModelState.AddModelError("",e is EmployeeRuleException?e.Message:"Your application could not be started. Please try again.");return Page();}
+        catch (Exception e) when (e is EmployeeRuleException or DbUpdateException)
+        {
+            ModelState.AddModelError(
+                "",
+                e is EmployeeRuleException
+                    ? e.Message
+                    : "Your application could not be started. Please try again."
+            );
+            return Page();
+        }
     }
 }

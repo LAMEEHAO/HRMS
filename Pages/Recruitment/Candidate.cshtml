@@ -9,6 +9,7 @@
 }
 <!doctype html>
 <html lang="en">
+
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -16,61 +17,449 @@
     <title>Recruitment · HQHRMS</title>
     <link rel="stylesheet" href="~/css/recruitment-public.css" asp-append-version="true" />
 </head>
+
 <body>
-<main class="candidate-shell">
-    <header>
-        <p class="eyebrow">HQHRMS · RECRUITMENT</p>
-        <h1>@(purpose == "OFFER" ? "Your employment offer" : purpose == "PREHIRE" ? "Pre-employment details" : isFillUp ? "Employee fill-up form" : "Your application")</h1>
-        @if (Model.Invitation is { } heading)
-        {
-            <p>@heading.Company · @heading.Vacancy</p>
-            @if (isFillUp) { <p class="form-meta">Status: @heading.WorkflowStatus?.Replace('_', ' ') · Link expires @heading.LinkExpiresAt?.ToString("dd MMM yyyy HH:mm 'UTC'")</p> }
-        }
-    </header>
-    <div asp-validation-summary="All" class="validation"></div>
-    @if (Model.Message != null) { <div class="notice" role="status">@Model.Message</div> }
-    @if (!Model.Finished && Model.Invitation is { } invitation)
-    {
-        @if (isFillUp && !string.IsNullOrWhiteSpace(invitation.CorrectionReason))
-        { <div class="notice correction-notice" role="alert"><strong>Correction requested by HR</strong><p>@invitation.CorrectionReason</p></div> }
-        <form method="post" enctype="multipart/form-data">
-            <input type="hidden" asp-for="Token" /><input type="hidden" asp-for="Input.RowVersion" />
-            @if (isBackgroundForm)
-            {
-                <nav class="candidate-nav" aria-label="Form sections"><a href="#contact">Contact</a>@if (isFillUp) { <a href="#emergency">Emergency contacts</a> }<a href="#education">Education</a><a href="#employment">Employment</a>@if (isFillUp) { <a href="#skills">Skills</a> }<a href="#referees">References</a><a href="#documents">Documents</a><a href="#declaration">Declaration</a></nav>
-            }
-            @if (purpose == "OFFER")
-            {
-                <section><h2>Hello @invitation.Name</h2><dl><dt>Position</dt><dd>@invitation.Vacancy</dd><dt>Employment type</dt><dd>@invitation.EmploymentType</dd><dt>Monthly basic salary</dt><dd>RM @invitation.Salary?.ToString("N2")</dd><dt>Proposed start</dt><dd>@invitation.StartDate?.ToString("dd MMM yyyy")</dd><dt>Respond by</dt><dd>@invitation.OfferExpiry?.ToString("dd MMM yyyy")</dd></dl><p>Please contact HR for the full contract terms or any questions before responding.</p><label asp-for="Input.Reason">Reason (required if declining)</label><textarea asp-for="Input.Reason" rows="3"></textarea></section>
-            }
-            else if (purpose == "PREHIRE")
-            {
-                <section><h2>Identity and statutory information</h2><p>These details are collected only after you have accepted the offer. They are encrypted in HRMS.</p>
-                    <div class="fields"><div><label asp-for="Input.IdentityNumber">NRIC / passport number *</label><input asp-for="Input.IdentityNumber" autocomplete="off" /></div><div><label asp-for="Input.DateOfBirth">Date of birth *</label><input asp-for="Input.DateOfBirth" type="date" /></div><div><label asp-for="Input.PassportExpiryDate">Passport expiry</label><input asp-for="Input.PassportExpiryDate" type="date" /></div><div><label asp-for="Input.WorkPassType">Work pass type</label><input asp-for="Input.WorkPassType" /></div><div><label asp-for="Input.WorkPassExpiryDate">Work pass expiry</label><input asp-for="Input.WorkPassExpiryDate" type="date" /></div><div><label asp-for="Input.EpfNo">EPF number</label><input asp-for="Input.EpfNo" autocomplete="off" /></div><div><label asp-for="Input.SocsoNo">SOCSO number</label><input asp-for="Input.SocsoNo" autocomplete="off" /></div><div><label asp-for="Input.EisNo">EIS number</label><input asp-for="Input.EisNo" autocomplete="off" /></div><div><label asp-for="Input.IncomeTaxNo">Income tax number</label><input asp-for="Input.IncomeTaxNo" autocomplete="off" /></div>
-                    @foreach (var field in new[] { ("GenderId", "Gender", "GENDER", Model.Input.GenderId), ("RaceId", "Race", "RACE", Model.Input.RaceId), ("ReligionId", "Religion", "RELIGION", Model.Input.ReligionId), ("NationalityId", "Nationality", "NATIONALITY", Model.Input.NationalityId), ("MaritalStatusId", "Marital status", "MARITAL_STATUS", Model.Input.MaritalStatusId), ("TaxResidencyId", "Tax residency", "TAX_RESIDENCY", Model.Input.TaxResidencyId) }) { <div><label for="Input_@field.Item1">@field.Item2 (optional)</label><select id="Input_@field.Item1" name="Input.@field.Item1"><option value="">Choose…</option>@foreach (var r in Model.Ref(field.Item3)) { <option value="@r.Id" selected="@(r.Id == field.Item4)">@r.ValueName</option> }</select></div> }
+    <main class="candidate-shell">
+        <header>
+            <p class="eyebrow">HQHRMS · RECRUITMENT</p>
+            <h1>@(purpose == "OFFER" ? "Your employment offer" : purpose == "PREHIRE" ? "Pre-employment details" :
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                isFillUp ? "Employee fill-up form" : "Your application")</h1>
+                @if (Model.Invitation is { } heading)
+                {
+                    <p>@heading.Company · @heading.Vacancy</p>
+                    @if (isFillUp)
+                    {
+                        <p class="form-meta">Status: @heading.WorkflowStatus?.Replace('_', ' ') · Link expires
+                            @heading.LinkExpiresAt?.ToString("dd MMM yyyy HH:mm 'UTC'")</p>
+                        }
+                    }
+                </header>
+                <div asp-validation-summary="All" class="validation"></div>
+                @if (Model.Message != null)
+                {
+                    <div class="notice" role="status">@Model.Message</div>
+                }
+                @if (!Model.Finished && Model.Invitation is { } invitation)
+                {
+                    @if (isFillUp && !string.IsNullOrWhiteSpace(invitation.CorrectionReason))
+                    {
+                        <div class="notice correction-notice" role="alert"><strong>Correction requested by HR</strong>
+                            <p>@invitation.CorrectionReason</p>
+                        </div>
+                    }
+                    <form method="post" enctype="multipart/form-data">
+                        <input type="hidden" asp-for="Token" /><input type="hidden" asp-for="Input.RowVersion" />
+                        @if (isBackgroundForm)
+                        {
+                            <nav class="candidate-nav" aria-label="Form sections"><a href="#contact">Contact</a>@if (isFillUp) {
+                                <a href="#emergency">Emergency contacts</a>
+                            }
+                            <a href="#education">Education</a><a href="#employment">Employment</a>@if (isFillUp) {
+                            <a href="#skills">Skills</a>
+                        }
+                        <a href="#referees">References</a><a href="#documents">Documents</a><a
+                        href="#declaration">Declaration</a>
+                    </nav>
+                }
+                @if (purpose == "OFFER")
+                {
+                    <section>
+                        <h2>Hello @invitation.Name</h2>
+                        <dl>
+                            <dt>Position</dt>
+                            <dd>@invitation.Vacancy</dd>
+                            <dt>Employment type</dt>
+                            <dd>@invitation.EmploymentType</dd>
+                            <dt>Monthly basic salary</dt>
+                            <dd>RM @invitation.Salary?.ToString("N2")</dd>
+                            <dt>Proposed start</dt>
+                            <dd>@invitation.StartDate?.ToString("dd MMM yyyy")</dd>
+                            <dt>Respond by</dt>
+                            <dd>@invitation.OfferExpiry?.ToString("dd MMM yyyy")</dd>
+                        </dl>
+                        <p>Please contact HR for the full contract terms or any questions before responding.</p><label
+                        asp-for="Input.Reason">Reason (required if declining)</label><textarea asp-for="Input.Reason"
+                                                                                               rows="3"></textarea>
+                    </section>
+                }
+                else if (purpose == "PREHIRE")
+                {
+                    <section>
+                        <h2>Identity and statutory information</h2>
+                        <p>These details are collected only after you have accepted the offer. They are encrypted in HRMS.</p>
+                        <div class="fields">
+                            <div>
+                                <label asp-for="Input.IdentityNumber">NRIC / passport number *</label>
+                                <input asp-for="Input.IdentityNumber" autocomplete="off" />
+                            </div>
+                            <div>
+                                <label asp-for="Input.DateOfBirth">Date of birth *</label>
+                                <input asp-for="Input.DateOfBirth" type="date" />
+                            </div>
+                            <div>
+                                <label asp-for="Input.PassportExpiryDate">Passport expiry</label>
+                                <input asp-for="Input.PassportExpiryDate" type="date" />
+                            </div>
+                            <div><label asp-for="Input.WorkPassType">Work pass type</label>
+                                <input asp-for="Input.WorkPassType" />
+                            </div>
+                            <div><label asp-for="Input.WorkPassExpiryDate">Work pass expiry</label>
+                                <input asp-for="Input.WorkPassExpiryDate" type="date" />
+                            </div>
+                            <div><label asp-for="Input.EpfNo">EPF number</label>
+                                <input asp-for="Input.EpfNo" autocomplete="off" />
+                            </div>
+                            <div><label asp-for="Input.SocsoNo">SOCSO number</label>
+                                <input asp-for="Input.SocsoNo" autocomplete="off" />
+                            </div>
+                            <div>
+                                <label asp-for="Input.EisNo">EIS number</label>
+                                <input asp-for="Input.EisNo" autocomplete="off" />
+                            </div>
+                            <div>
+                                <label asp-for="Input.IncomeTaxNo">Income tax number</label>
+                                <input asp-for="Input.IncomeTaxNo" autocomplete="off" />
+                            </div>
+                            @foreach (var field in new[] {("GenderId", "Gender", "GENDER", Model.Input.GenderId),
+                    ("RaceId","Race", "RACE",
+                    Model.Input.RaceId), ("ReligionId", "Religion", "RELIGION",
+                    Model.Input.ReligionId),("NationalityId", "Nationality", "NATIONALITY",
+                    Model.Input.NationalityId),("MaritalStatusId","Marital status","MARITAL_STATUS",
+                    Model.Input.MaritalStatusId),("TaxResidencyId", "Tax residency", "TAX_RESIDENCY",
+                    Model.Input.TaxResidencyId) })
+                            {
+                                <div>
+                                    <label for="Input_@field.Item1">@field.Item2 (optional)</label>
+                                    <select id="Input_@field.Item1" name="Input.@field.Item1">
+                                        <option value="">Choose…</option>@foreach (var r in Model.Ref(field.Item3)) {
+                                        <option value="@r.Id" selected="@(r.Id == field.Item4)">@r.ValueName</option>
+                                    }
+                                </select>
+                            </div>
+                        }
                     </div>
                 </section>
             }
             else
             {
-                <section id="contact"><h2>@(isFillUp ? "Personal profile and contact" : "Contact information")</h2><p>@(isFillUp ? "Complete the information HR needs before arranging an interview. Identity, bank and statutory details are not collected here." : "Identity and statutory information will be requested only after offer acceptance.")</p>
-                    <div class="fields"><div><label asp-for="Input.FullName">Full name *</label><input asp-for="Input.FullName" autocomplete="name" /><span asp-validation-for="Input.FullName"></span></div>@if (isFillUp) { <div><label asp-for="Input.PreferredName">Preferred name (optional)</label><input asp-for="Input.PreferredName" /></div> }<div><label asp-for="Input.PersonalEmail">Personal email *</label><input asp-for="Input.PersonalEmail" type="email" autocomplete="email" /><span asp-validation-for="Input.PersonalEmail"></span></div><div><label asp-for="Input.MobileNo">Mobile number *</label><input asp-for="Input.MobileNo" autocomplete="tel" /><span asp-validation-for="Input.MobileNo"></span></div><div><label asp-for="Input.ExpectedSalary">Expected monthly salary (RM) (optional)</label><input asp-for="Input.ExpectedSalary" type="number" min="0" step="0.01" /></div><div><label asp-for="Input.NoticePeriodDays">Notice period in days (optional)</label><input asp-for="Input.NoticePeriodDays" type="number" min="0" /></div>@if (isFillUp) { <div><label asp-for="Input.AvailabilityDate">Availability date *</label><input asp-for="Input.AvailabilityDate" type="date" /><span asp-validation-for="Input.AvailabilityDate"></span></div> }<div class="span-two"><label asp-for="Input.Address">Current address @(isFillUp ? "*" : "(optional)")</label><textarea asp-for="Input.Address" rows="3" autocomplete="street-address"></textarea><span asp-validation-for="Input.Address"></span></div><div><label asp-for="Input.AddressCity">City</label><input asp-for="Input.AddressCity" /></div><div><label asp-for="Input.AddressPostcode">Postcode</label><input asp-for="Input.AddressPostcode" /></div><div><label asp-for="Input.AddressState">State</label><input asp-for="Input.AddressState" /></div><div><label asp-for="Input.AddressCountry">Country</label><input asp-for="Input.AddressCountry" /></div>@if (isFillUp) { <div class="span-two"><label asp-for="Input.PermanentAddress">Permanent address *</label><textarea asp-for="Input.PermanentAddress" rows="3"></textarea><span asp-validation-for="Input.PermanentAddress"></span></div> }</div>
-                    <label asp-for="Input.CoverNote">Additional information (optional)</label><textarea asp-for="Input.CoverNote" rows="4" maxlength="2000"></textarea>
+                <section id="contact">
+                    <h2>@(isFillUp ? "Personal profile and contact" : "Contact information")</h2>
+                    <p>@(isFillUp ? "Complete the information HR needs before arranging an interview. Identity, bank and statutory details are not collected here." : "Identity and statutory information will be requested only after offer acceptance.")</p>
+                    <div class="fields">
+                        <div>
+                            <label asp-for="Input.FullName">Full name *</label>
+                            <input asp-for="Input.FullName" autocomplete="name" /><span
+                            asp-validation-for="Input.FullName"></span>
+                        </div>@if (isFillUp)
+                        {
+                            <div><label asp-for="Input.PreferredName">Preferred name (optional)</label>
+                                <input asp-for="Input.PreferredName" />
+                            </div>
+                        }
+                        <div>
+                            <label asp-for="Input.PersonalEmail">
+                                Personal email *
+                            </label>
+                            <input asp-for="Input.PersonalEmail" type="email" autocomplete="email" />
+                            <span asp-validation-for="Input.PersonalEmail"></span>
+                        </div>
+                        <div>
+                            <label asp-for="Input.MobileNo">Mobile number *</label>
+                            <input asp-for="Input.MobileNo" autocomplete="tel" />
+                            <span asp-validation-for="Input.MobileNo">
+                            </span>
+                        </div>
+                        <div>
+                            <label asp-for="Input.ExpectedSalary">
+                                Expected monthly salary (RM) (optional)
+                            </label>
+                            <input asp-for="Input.ExpectedSalary" type="number" min="0" step="0.01" />
+                        </div>
+                        <div>
+                            <label asp-for="Input.NoticePeriodDays">
+                                Notice period in days (optional)
+                            </label>
+                            <input asp-for="Input.NoticePeriodDays" type="number" min="0" />
+                        </div>
+                        @if (isFillUp)
+                        {
+                            <div>
+                                <label asp-for="Input.AvailabilityDate">Availability date *</label>
+                                <input asp-for="Input.AvailabilityDate" type="date" />
+                                <span asp-validation-for="Input.AvailabilityDate"></span>
+                            </div>
+                        }
+                        <div class="span-two">
+                            <label asp-for="Input.Address">
+                                Current address @(isFillUp ? "*" : "(optional)")
+                            </label>
+                            <textarea asp-for="Input.Address" rows="3" autocomplete="street-address"></textarea>
+                            <span asp-validation-for="Input.Address"></span>
+                        </div>
+                        <div><label asp-for="Input.AddressCity">City</label>
+                            <input asp-for="Input.AddressCity" />
+                        </div>
+                        <div>
+                            <label asp-for="Input.AddressPostcode">Postcode</label>
+                            <input asp-for="Input.AddressPostcode" />
+                        </div>
+                        <div>
+                            <label asp-for="Input.AddressState">State</label>
+                            <input asp-for="Input.AddressState" />
+                        </div>
+                        <div>
+                            <label asp-for="Input.AddressCountry">Country</label>
+                            <input asp-for="Input.AddressCountry" />
+                        </div>@if (isFillUp) {
+                        <div class="span-two">
+                            <label asp-for="Input.PermanentAddress">Permanent
+                                address *</label>
+                                <textarea asp-for="Input.PermanentAddress" rows="3"></textarea>
+                                <span asp-validation-for="Input.PermanentAddress"></span>
+                            </div>
+                        }
+                    </div>
+                    <label asp-for="Input.CoverNote">Additional information (optional)</label>
+                    <textarea asp-for="Input.CoverNote" rows="4" maxlength="2000"></textarea>
                 </section>
                 @if (isFillUp)
                 {
-                    <section id="emergency"><h2>Emergency contacts</h2><p>Add at least one contact. Up to 10 contacts are allowed.</p><span asp-validation-for="Input.EmergencyContacts"></span>@for (var n = 0; n < Model.Input.EmergencyContacts.Count; n++) { <div class="fields background-row"><input type="hidden" asp-for="Input.EmergencyContacts[n].Id" /><div><label>Name *</label><input asp-for="Input.EmergencyContacts[n].ContactName" /></div><div><label>Relationship *</label><select asp-for="Input.EmergencyContacts[n].RelationshipId"><option value="">Choose…</option>@foreach(var relationship in Model.Ref("RELATIONSHIP")){<option value="@relationship.Id">@relationship.ValueName</option>}</select><span asp-validation-for="Input.EmergencyContacts[n].RelationshipId"></span></div><div><label>Phone *</label><input asp-for="Input.EmergencyContacts[n].ContactNo" /><span asp-validation-for="Input.EmergencyContacts[n].ContactNo"></span></div><div><label>Email (optional)</label><input asp-for="Input.EmergencyContacts[n].Email" type="email" /><span asp-validation-for="Input.EmergencyContacts[n].Email"></span></div><label class="consent"><input asp-for="Input.EmergencyContacts[n].IsPrimary" />Primary contact</label></div> }<button name="operation" value="emergency" formnovalidate>Add emergency contact</button></section>
-                }
-                <section id="education"><h2>Education</h2><p>Optional. Clear an institution name to remove that entry.</p>@for (var n = 0; n < Model.Input.Education.Count; n++) { <div class="fields background-row"><input type="hidden" asp-for="Input.Education[n].Id" /><div><label>Institution</label><input asp-for="Input.Education[n].Institution" /></div><div><label>Education level</label><select asp-for="Input.Education[n].EducationLevelId"><option value="">Choose…</option>@foreach (var r in Model.Ref("EDUCATION_LEVEL")) { <option value="@r.Id">@r.ValueName</option> }</select></div><div><label>Field of study</label><input asp-for="Input.Education[n].FieldOfStudy" /></div><div><label>Grade / CGPA</label><input asp-for="Input.Education[n].GradeOrCgpa" /></div><div><label>Start year</label><input asp-for="Input.Education[n].StartYear" type="number" /></div><div><label>End year</label><input asp-for="Input.Education[n].EndYear" type="number" /></div></div> }<button name="operation" value="education" formnovalidate>Add education</button></section>
-                <section id="employment"><h2>Previous employment</h2><p>Optional. Clear a company name to remove that entry.</p>@for (var n = 0; n < Model.Input.Employment.Count; n++) { <div class="fields background-row"><input type="hidden" asp-for="Input.Employment[n].Id" /><div><label>Company</label><input asp-for="Input.Employment[n].CompanyName" /></div><div><label>Position</label><input asp-for="Input.Employment[n].Position" /></div><div><label>Start date</label><input asp-for="Input.Employment[n].StartDate" type="date" /></div><div><label>End date</label><input asp-for="Input.Employment[n].EndDate" type="date" /></div><div><label>Last salary</label><input asp-for="Input.Employment[n].LastSalary" type="number" step="0.01" /></div><div><label>Reason for leaving</label><input asp-for="Input.Employment[n].ReasonForLeaving" /></div></div> }<button name="operation" value="employment" formnovalidate>Add employment</button></section>
-                @if (isFillUp) { <section id="skills"><h2>Skills and qualifications</h2><p>Optional. Use one item per line where helpful.</p><div class="fields"><div><label asp-for="Input.Skills">Skills</label><textarea asp-for="Input.Skills" rows="4"></textarea></div><div><label asp-for="Input.Certifications">Certifications</label><textarea asp-for="Input.Certifications" rows="4"></textarea></div><div><label asp-for="Input.Qualifications">Other qualifications</label><textarea asp-for="Input.Qualifications" rows="4"></textarea></div><div><label asp-for="Input.Languages">Languages</label><textarea asp-for="Input.Languages" rows="4"></textarea></div></div></section> }
-                <section id="referees"><h2>Professional references</h2><p>Optional. Obtain consent before providing another person’s contact details.</p>@for (var n = 0; n < Model.Input.References.Count; n++) { <div class="fields background-row"><input type="hidden" asp-for="Input.References[n].Id" /><div><label>Name</label><input asp-for="Input.References[n].RefereeName" /></div><div><label>Relationship</label><input asp-for="Input.References[n].Relationship" /></div><div><label>Phone</label><input asp-for="Input.References[n].ContactNo" /></div><div><label>Email</label><input asp-for="Input.References[n].Email" type="email" /></div><div><label>Company</label><input asp-for="Input.References[n].CompanyName" /></div><label class="consent"><input asp-for="Input.References[n].ConsentObtained" />Consent obtained</label></div> }<button name="operation" value="referee" formnovalidate>Add reference</button></section>
-                <section id="documents"><h2>CV and supporting documents</h2><p role="status">@invitation.DocumentCount of @(isFillUp ? 10 : 5) documents uploaded.</p><p>PDF, DOC, DOCX, JPG and PNG are accepted. Maximum 5 MB per file. Uploading another file as <strong>Current CV</strong> keeps the previous CV in document history. Do not upload identity, bank or statutory documents here.</p><div class="fields"><div><label asp-for="DocumentKind">Document type</label><select asp-for="DocumentKind"><option value="CV">Current CV</option><option value="SUPPORTING">Supporting recruitment document</option></select></div><div><label asp-for="Cv">Choose document</label><input asp-for="Cv" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" /></div></div><button name="operation" value="upload" type="submit" formnovalidate>Upload and save document</button></section>
-            }
-            <section id="declaration">@if (isFillUp) { <label class="consent"><input asp-for="Input.InformationDeclaration" /><span>I declare that the information provided is complete and accurate. *</span></label><span asp-validation-for="Input.InformationDeclaration"></span> }<label class="consent"><input asp-for="Input.DataConsent" /><span>@(purpose == "OFFER" ? "I have reviewed this offer and confirm my response." : "I consent to this company using the information for recruitment. Identity, bank and statutory information will only be requested after an accepted offer. *")</span></label><span asp-validation-for="Input.DataConsent"></span><input type="hidden" asp-for="Input.PrivacyNoticeVersion" value="@(isFillUp ? "RECRUITMENT_FILLUP_V1" : "RECRUITMENT_V1")" /><div class="actions">@if (purpose == "OFFER") { <button name="operation" value="decline">Decline offer</button><button name="operation" value="accept" class="primary">Accept offer</button> } else { <button name="operation" value="draft" formnovalidate>Save draft</button><button name="operation" value="submit" class="primary">@(isFillUp ? "Submit to HR" : "Submit application")</button> }</div></section>
-        </form>
-    }
-    <footer>This is a private invitation. Please do not share the link.</footer>
-</main>
-</body>
-</html>
+                    <section id="emergency">
+                        <h2>Emergency contacts</h2>
+                        <p>Add at least one contact. Up to 10 contacts are allowed.</p>
+                        <span asp-validation-for="Input.EmergencyContacts"></span>@for (var n = 0; n <
+                        Model.Input.EmergencyContacts.Count; n++) {
+                            <div class="fields background-row">
+                                <input type="hidden" asp-for="Input.EmergencyContacts[n].Id" />
+                                <div>
+                                    <label>Name *</label>
+                                    <input asp-for="Input.EmergencyContacts[n].ContactName" />
+                                </div>
+                                <div>
+                                    <label>Relationship *</label>
+                                    <select asp-for="Input.EmergencyContacts[n].RelationshipId">
+                                        <option value="">Choose…</option>
+                                        @foreach (var relationship in Model.Ref("RELATIONSHIP"))
+                                        {
+                                            <option value="@relationship.Id">@relationship.ValueName</option>
+                                        }
+                                    </select>
+                                    <span asp-validation-for="Input.EmergencyContacts[n].RelationshipId"></span>
+                                </div>
+                                <div>
+                                    <label>Phone *</label>
+                                    <input asp-for="Input.EmergencyContacts[n].ContactNo" />
+                                    <span asp-validation-for="Input.EmergencyContacts[n].ContactNo"></span>
+                                </div>
+                                <div>
+                                    <label>Email (optional)</label>
+                                    <input asp-for="Input.EmergencyContacts[n].Email" type="email" /><span
+                                    asp-validation-for="Input.EmergencyContacts[n].Email"></span>
+                                </div>
+                                <label class="consent">
+                                    <input asp-for="Input.EmergencyContacts[n].IsPrimary" />Primary
+                                    contact</label>
+                                </div>
+                            }
+                            <button name="operation" value="emergency" formnovalidate>Add emergency contact</button>
+                        </section>
+                    }
+                    <section id="education">
+                        <h2>Education</h2>
+                        <p>Optional. Clear an institution name to remove that entry.</p>@for (var n = 0; n <
+                        Model.Input.Education.Count; n++) {
+                            <div class="fields background-row">
+                                <input type="hidden" asp-for="Input.Education[n].Id" />
+                                <div>
+                                    <label>Institution</label>
+                                    <input asp-for="Input.Education[n].Institution" />
+                                </div>
+                                <div>
+                                    <label>Education level</label>
+                                    <select asp-for="Input.Education[n].EducationLevelId">
+                                        <option value="">Choose…</option>
+                                        @foreach (var r in Model.Ref("EDUCATION_LEVEL"))
+                                        {
+                                            <option value="@r.Id">@r.ValueName</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div>
+                                    <label>Field of study</label>
+                                    <input asp-for="Input.Education[n].FieldOfStudy" />
+                                </div>
+                                <div>
+                                    <label>Grade / CGPA</label>
+                                    <input asp-for="Input.Education[n].GradeOrCgpa" />
+                                </div>
+                                <div>
+                                    <label>Start year</label>
+                                    <input asp-for="Input.Education[n].StartYear" type="number" />
+                                </div>
+                                <div>
+                                    <label>End year</label>
+                                    <input asp-for="Input.Education[n].EndYear" type="number" />
+                                </div>
+                            </div>
+                        }
+                        <button name="operation" value="education" formnovalidate>Add education</button>
+                    </section>
+                    <section id="employment">
+                        <h2>Previous employment</h2>
+                        <p>Optional. Clear a company name to remove that entry.</p>
+                        @for (var n = 0; n <
+                        Model.Input.Employment.Count; n++)
+                        {
+                            <div class="fields background-row"><input type="hidden" asp-for="Input.Employment[n].Id" />
+                                <div>
+                                    <label>Company</label>
+                                    <input asp-for="Input.Employment[n].CompanyName" />
+                                </div>
+                                <div>
+                                    <label>Position</label>
+                                    <input asp-for="Input.Employment[n].Position" />
+                                </div>
+                                <div>
+                                    <label>Start date</label>
+                                    <input asp-for="Input.Employment[n].StartDate" type="date" />
+                                </div>
+                                <div>
+                                    <label>End date</label>
+                                    <input asp-for="Input.Employment[n].EndDate" type="date" />
+                                </div>
+                                <div>
+                                    <label>Last salary</label>
+                                    <input asp-for="Input.Employment[n].LastSalary" type="number" step="0.01" />
+                                </div>
+                                <div>
+                                    <label>Reason for leaving</label>
+                                    <input asp-for="Input.Employment[n].ReasonForLeaving" />
+                                </div>
+                            </div>
+                        }
+                        <button name="operation" value="employment" formnovalidate>Add employment</button>
+                    </section>
+                    @if (isFillUp)
+                    {
+                        <section id="skills">
+                            <h2>Skills and qualifications</h2>
+                            <p>Optional. Use one item per line where helpful.</p>
+                            <div class="fields">
+                                <div>
+                                    <label asp-for="Input.Skills">Skills</label>
+                                    <textarea asp-for="Input.Skills" rows="4"></textarea>
+                                </div>
+                                <div>
+                                    <label asp-for="Input.Certifications">Certifications</label><textarea
+                                    asp-for="Input.Certifications" rows="4"></textarea>
+                                </div>
+                                <div>
+                                    <label asp-for="Input.Qualifications">Other qualifications</label>
+                                    <textarea asp-for="Input.Qualifications" rows="4"></textarea>
+                                </div>
+                                <div>
+                                    <label asp-for="Input.Languages">Languages</label>
+                                    <textarea asp-for="Input.Languages" rows="4"></textarea>
+                                </div>
+                            </div>
+                        </section>
+                    }
+                    <section id="referees">
+                        <h2>Professional references</h2>
+                        <p>Optional. Obtain consent before providing another person’s contact details.</p>
+                        @for (var n = 0; n <
+                        Model.Input.References.Count; n++)
+                        {
+                            <div class="fields background-row">
+                                <input type="hidden" asp-for="Input.References[n].Id" />
+                                <div>
+                                    <label>Name</label>
+                                    <input asp-for="Input.References[n].RefereeName" />
+                                </div>
+                                <div>
+                                    <label>Relationship</label>
+                                    <input asp-for="Input.References[n].Relationship" />
+                                </div>
+                                <div>
+                                    <label>Phone</label>
+                                    <input asp-for="Input.References[n].ContactNo" />
+                                </div>
+                                <div>
+                                    <label>Email</label>
+                                    <input asp-for="Input.References[n].Email" type="email" />
+                                </div>
+                                <div>
+                                    <label>Company</label>
+                                    <input asp-for="Input.References[n].CompanyName" />
+                                </div>
+                                <label class="consent">
+                                    <input asp-for="Input.References[n].ConsentObtained" />Consent obtained</label>
+                                </div>
+                            }
+                            <button name="operation" value="referee" formnovalidate>Add reference</button>
+                        </section>
+                        <section id="documents">
+                            <h2>CV and supporting documents</h2>
+                            <p role="status">
+                                @invitation.DocumentCount of @(isFillUp ? 10 : 5) documents uploaded.
+                            </p>
+                            <p>
+                                PDF, DOC, DOCX, JPG and PNG are accepted. Maximum 5 MB per file. Uploading another file as
+                                <strong>Current CV</strong> keeps the previous CV in document history. Do not upload identity, bank
+                                or statutory documents here.
+                            </p>
+                            <div class="fields">
+                                <div>
+                                    <label asp-for="DocumentKind">Document type</label>
+                                    <select asp-for="DocumentKind">
+                                        <option value="CV">Current CV</option>
+                                        <option value="SUPPORTING">Supporting recruitment document</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label asp-for="Cv">Choose document</label>
+                                    <input asp-for="Cv" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" />
+                                </div>
+                            </div>
+                            <button name="operation" value="upload" type="submit" formnovalidate>Upload and save document</button>
+                        </section>
+                    }
+                    <section id="declaration">
+                        @if (isFillUp)
+                        {
+                            <label class="consent">
+                                <input asp-for="Input.InformationDeclaration" />
+                                <span>
+                                    I declare that the
+                                    information provided is
+                                    complete and accurate. *
+                                </span></label>
+                                <span asp-validation-for="Input.InformationDeclaration"></span>
+                            }
+                            <label class="consent">
+                                <input asp-for="Input.DataConsent" />
+                                <span>
+                                    @(purpose == "OFFER" ? "I have reviewed this offer and confirm my response." : "I consent to this company using the information for recruitment. Identity, bank and statutory information will only be requested after an accepted offer. *")</span>
+                                </label>
+                                <span asp-validation-for="Input.DataConsent"></span>
+                                <input type="hidden" asp-for="Input.PrivacyNoticeVersion"
+                                       value="@(isFillUp ? "RECRUITMENT_FILLUP_V1" : "RECRUITMENT_V1")" />
+                                <div class="actions">@if (purpose == "OFFER") {
+                                    <button name="operation" value="decline">Decline
+                                        offer</button><button name="operation" value="accept" class="primary">Accept offer</button>
+                                    }
+                    else
+                                    {
+
+                                        <button name="operation" value="draft" formnovalidate>Save draft</button><button name="operation"
+                                                                                                                         value="submit" class="primary">@(isFillUp ? "Submit to HR" : "Submit application")</button>
+                                    }
+                                </div>
+                            </section>
+                        </form>
+                    }
+                    <footer>This is a private invitation. Please do not share the link.</footer>
+                </main>
+            </body>
+
+        </html>
