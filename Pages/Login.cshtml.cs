@@ -30,8 +30,15 @@ public sealed class LoginModel(
     public bool SignInSucceeded { get; private set; }
     public string? RedirectUrl { get; private set; }
 
-    public IActionResult OnGet()
+    public async Task<IActionResult> OnGetAsync(string? reason)
     {
+        if (string.Equals(reason, "timeout", StringComparison.OrdinalIgnoreCase))
+        {
+            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            ErrorMessage = "Your session has expired due to inactivity. Please sign in again.";
+            return Page();
+        }
+
         if (User.Identity?.IsAuthenticated == true)
         {
             return RedirectToPage("/Dashboard/Index");
@@ -126,16 +133,20 @@ public sealed class LoginModel(
         HttpContext.User = principal;
         var runtimeParameters = await systemParameters.GetRuntimeValuesAsync(cancellationToken);
         var issuedUtc = DateTimeOffset.UtcNow;
+        var authProperties = new AuthenticationProperties
+        {
+            IsPersistent = false,
+            AllowRefresh = true,
+            IssuedUtc = issuedUtc,
+            ExpiresUtc = issuedUtc.AddMinutes(runtimeParameters.SessionTimeoutMinutes)
+        };
+        authProperties.Items[SessionStamp.SessionTimeoutItemKey] =
+            runtimeParameters.SessionTimeoutMinutes.ToString(CultureInfo.InvariantCulture);
+
         await HttpContext.SignInAsync(
             CookieAuthenticationDefaults.AuthenticationScheme,
             principal,
-            new AuthenticationProperties
-            {
-                IsPersistent = false,
-                AllowRefresh = true,
-                IssuedUtc = issuedUtc,
-                ExpiresUtc = issuedUtc.AddMinutes(runtimeParameters.SessionTimeoutMinutes)
-            });
+            authProperties);
 
         var dashboardTarget = dashboardResolver.Resolve(result.RoleCode);
         var target = !string.IsNullOrWhiteSpace(ReturnUrl)
