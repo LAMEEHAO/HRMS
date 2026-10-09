@@ -33,6 +33,16 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
     [BindProperty(SupportsGet=true)] public long? DepartmentFilter { get; set; }
     [BindProperty(SupportsGet=true)] public long? SourceFilter { get; set; }
     [BindProperty(SupportsGet=true)] public string? StatusFilter { get; set; }
+    private string? _vacancyTab;
+    [BindProperty(SupportsGet=true), ValidateNever]
+    public string? VacancyTab
+    {
+        get => string.IsNullOrWhiteSpace(_vacancyTab) ? "active" : _vacancyTab;
+        set => _vacancyTab = value;
+    }
+    public int OpenVacancyCount { get; private set; }
+    public int ClosedVacancyCount { get; private set; }
+    public int AllVacancyCount { get; private set; }
     [BindProperty(SupportsGet=true)] public DateOnly? AppliedFrom { get; set; }
     [BindProperty(SupportsGet=true)] public DateOnly? AppliedTo { get; set; }
     [BindProperty] public RecruitmentInput Input { get; set; } = new();
@@ -81,7 +91,7 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
     public IReadOnlyList<GrantableUserGroup> UserGroups { get; private set; } = [];
     public List<ReferenceValue> References { get; private set; } = [];
     public IEnumerable<ReferenceValue> Ref(string type) => References.Where(r=>r.ReferenceType.TypeCode==type);
-    public string[] Statuses => Section switch { "job-vacancies" when !Input.Id.HasValue=>["DRAFT","OPEN"], "job-vacancies"=>Input.Status switch { "DRAFT"=>["DRAFT","OPEN","CANCELLED"],"OPEN"=>["OPEN","CLOSED","CANCELLED"],"CLOSED"=>["CLOSED"],"CANCELLED"=>["CANCELLED"],_=>["DRAFT"] },"candidates-applicants"=>["INVITED","NEW","SCREENING","SHORTLISTED","ON_HOLD","READY_FOR_INTERVIEW","INTERVIEW","OFFER","REJECTED","WITHDRAWN"],"employee-fill-up-forms"=>["FILLUP_INVITED","FILLUP_IN_PROGRESS","FILLUP_SUBMITTED","FILLUP_CORRECTION_REQUIRED","READY_FOR_INTERVIEW"],"interviews"=>["SCHEDULED","COMPLETED","CANCELLED","RESCHEDULED"],"job-offers"=>Access.CanApprove?["DRAFT","PENDING_APPROVAL","APPROVED","SENT","ACCEPTED","REJECTED","EXPIRED"]:["DRAFT","PENDING_APPROVAL","SENT","REJECTED","EXPIRED"],_=>[] };
+    public string[] Statuses => Section switch { "job-vacancies" when !Input.Id.HasValue=>["DRAFT","OPEN"], "job-vacancies"=>Input.Status switch { "DRAFT"=>["DRAFT","OPEN","CANCELLED"],"OPEN"=>["OPEN","CLOSED","CANCELLED"],"CLOSED"=>["CLOSED"],"CANCELLED"=>["CANCELLED"],_=>["DRAFT"] },"candidates-applicants"=>["INVITED","NEW","SCREENING","SHORTLISTED","ON_HOLD","READY_FOR_INTERVIEW","INTERVIEW","OFFER","HIRED","REJECTED","WITHDRAWN"],"employee-fill-up-forms"=>["FILLUP_INVITED","FILLUP_IN_PROGRESS","FILLUP_SUBMITTED","FILLUP_CORRECTION_REQUIRED","READY_FOR_INTERVIEW"],"interviews"=>["SCHEDULED","COMPLETED","CANCELLED","RESCHEDULED"],"job-offers"=>Access.CanApprove?["DRAFT","PENDING_APPROVAL","APPROVED","SENT","ACCEPTED","REJECTED","EXPIRED"]:["DRAFT","PENDING_APPROVAL","SENT","REJECTED","EXPIRED"],_=>[] };
     public bool CanSave => Mode=="convert" ? CanConvert : (Section is "candidates-applicants" or "job-offers")&&!Access.CanViewSensitive ? false : Mode=="add" ? Access.CanCreate : Access.CanEdit;
     public bool CanConvert { get; private set; }
     public bool CanUseRecruitmentTools => ToolsAccess is not null;
@@ -141,6 +151,8 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
         public DateTimeOffset? SubmittedAt {get;set;}
         public DateTimeOffset? ReviewedAt {get;set;}
         public string? Recruiter {get;set;}
+        public int Openings {get;set;}
+        public string? RequisitionNo {get;set;}
     }
 
     private async Task<bool> AuthorizeAsync(CancellationToken ct)
@@ -249,6 +261,7 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
         if(Mode=="convert"&&!CanConvert)return Forbid();
         if(Mode=="add"&&!Access.CanCreate)return Forbid();
         if(Mode=="add"&&(Section is "candidates-applicants" or "job-offers")&&!Access.CanViewSensitive)return Forbid();
+        ModelState.Remove("VacancyTab");
         await LoadAsync(ct);
         if(id.HasValue){if(!await LoadInputAsync(id.Value,ct))return NotFound();}
         else if(Mode is "edit" or "view" or "convert")return BadRequest();
@@ -306,6 +319,7 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
             // A vacancy's position always comes from its requisition (VacancyAsync overwrites it),
             // so a blank Position select must not block the save with "The value '' is invalid."
             if(Section=="job-vacancies"&&Input.RequisitionId.HasValue)ModelState.Remove("Input.PositionId");
+            ModelState.Remove("VacancyTab");
             if(!ModelState.IsValid)throw new EmployeeRuleException("Review the highlighted fields.");
             if(Section=="interviews")
             {
@@ -346,7 +360,12 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
     private IQueryable<JobApplication> Apps => db.Set<JobApplication>().AsNoTracking().Where(a=>a.AppliedCompanyId==_company&&a.DeletedAt==null);
     private IQueryable<Row> Query() => Section switch
     {
-        "job-vacancies"=>from v in db.Set<JobVacancy>().AsNoTracking() join p in db.Positions on v.PositionId equals p.Id where v.CompanyId==_company&&v.DeletedAt==null select new Row{Id=v.Id,Code=v.VacancyCode,Name=v.Title,Detail=p.PositionTitle,StatusId=v.StatusId},
+        "job-vacancies"=>from v in db.Set<JobVacancy>().AsNoTracking()
+            join p in db.Positions on v.PositionId equals p.Id
+            join req in db.Set<JobRequisition>().AsNoTracking() on v.RequisitionId equals req.Id into reqs
+            from req in reqs.DefaultIfEmpty()
+            where v.CompanyId==_company&&v.DeletedAt==null
+            select new Row{Id=v.Id,Code=v.VacancyCode,Name=v.Title,Detail=p.PositionTitle,StatusId=v.StatusId,Openings=v.Openings,RequisitionNo=req!=null?req.RequisitionNo:null,BranchId=v.BranchId},
         "candidates-applicants"=>from a in Apps join p in db.Set<ApplicantPersonalDetail>() on a.Id equals p.ApplicationId join v in db.Set<JobVacancy>() on a.VacancyId equals v.Id join position in db.Positions on a.AppliedPositionId equals position.Id where p.DeletedAt==null&&v.DeletedAt==null select new Row{Id=a.Id,Code=a.ApplicationNo,Name=p.FullName,Email=p.PersonalEmail,Mobile=p.MobileNo,Detail=v.Title,VacancyTitle=v.Title,VacancyId=v.Id,BranchId=v.BranchId,DepartmentId=position.DepartmentId,SourceId=a.SourceId,ApplicationDate=a.ApplicationDate,SiteName=db.BranchSites.Where(b=>b.Id==v.BranchId).Select(b=>b.SiteName).FirstOrDefault(),SourceName=db.ReferenceValues.Where(r=>r.Id==a.SourceId).Select(r=>r.ValueName).FirstOrDefault(),StatusId=a.StatusId,Locked=a.ConvertedEmployeeId!=null,EmployeeId=a.ConvertedEmployeeId},
         "employee-fill-up-forms"=>from f in db.Set<ApplicantFillUpForm>().AsNoTracking() join a in Apps on f.ApplicationId equals a.Id join p in db.Set<ApplicantPersonalDetail>() on a.Id equals p.ApplicationId join v in db.Set<JobVacancy>() on a.VacancyId equals v.Id where f.DeletedAt==null&&p.DeletedAt==null&&v.DeletedAt==null select new Row{Id=f.Id,Code=a.ApplicationNo,Name=p.FullName,Email=p.PersonalEmail,Mobile=p.MobileNo,Detail=v.Title,VacancyTitle=v.Title,VacancyId=v.Id,ApplicationDate=a.ApplicationDate,WorkflowStatus=f.Status,ProgressPercent=f.ProgressPercent,SubmittedAt=f.SubmittedAt,ReviewedAt=f.ReviewedAt,InvitationExpiry=db.Set<ApplicationInvitation>().Where(i=>i.Id==f.LatestInvitationId&&i.DeletedAt==null).Select(i=>(DateTimeOffset?)i.ExpiresAt).FirstOrDefault(),Recruiter=db.Users.Where(u=>u.Id==f.AssignedRecruiterUserId&&u.DeletedAt==null).Select(u=>u.Email).FirstOrDefault(),Locked=f.Status=="READY_FOR_INTERVIEW"},
         "interviews"=>from i in db.Set<ApplicationInterview>().AsNoTracking() join a in Apps on i.ApplicationId equals a.Id join p in db.Set<ApplicantPersonalDetail>() on a.Id equals p.ApplicationId where i.DeletedAt==null&&p.DeletedAt==null select new Row{Id=i.Id,Code=a.ApplicationNo,Name=p.FullName,Detail="Interview round",StatusId=i.StatusId,Locked=a.ConvertedEmployeeId!=null,EmployeeId=a.ConvertedEmployeeId},
@@ -359,7 +378,34 @@ public sealed class RecruitmentModel(HrmsDbContext db, RecruitmentService servic
         CompanyToday=await companyTime.GetTodayAsync(ct);
         References=await db.ReferenceValues.AsNoTracking().Include(r=>r.ReferenceType).Where(r=>(r.CompanyId==null||r.CompanyId==_company)&&r.DeletedAt==null&&r.IsActive).OrderBy(r=>r.SortOrder).ToListAsync(ct);
         var query=Query();
-        if(!string.IsNullOrWhiteSpace(Search))query=query.Where(r=>r.Code.Contains(Search)||r.Name.Contains(Search)||(Access.CanViewSensitive&&r.Email!=null&&r.Email.Contains(Search))||(Access.CanViewSensitive&&r.Mobile!=null&&r.Mobile.Contains(Search))||(r.VacancyTitle!=null&&r.VacancyTitle.Contains(Search)));
+        if(!string.IsNullOrWhiteSpace(Search))query=query.Where(r=>r.Code.Contains(Search)||r.Name.Contains(Search)||(Access.CanViewSensitive&&r.Email!=null&&r.Email.Contains(Search))||(Access.CanViewSensitive&&r.Mobile!=null&&r.Mobile.Contains(Search))||(r.VacancyTitle!=null&&r.VacancyTitle.Contains(Search))||(r.RequisitionNo!=null&&r.RequisitionNo.Contains(Search)));
+        if(Section=="job-vacancies")
+        {
+            var vacancyBase=db.Set<JobVacancy>().AsNoTracking().Where(v=>v.CompanyId==_company&&v.DeletedAt==null);
+            var vacancyStatuses=References.Where(r=>r.ReferenceType.TypeCode=="VACANCY_STATUS").ToDictionary(r=>r.ValueCode,r=>r.Id);
+            var openId=vacancyStatuses.GetValueOrDefault("OPEN");
+            var draftId=vacancyStatuses.GetValueOrDefault("DRAFT");
+            var closedId=vacancyStatuses.GetValueOrDefault("CLOSED");
+            var cancelledId=vacancyStatuses.GetValueOrDefault("CANCELLED");
+
+            OpenVacancyCount=await vacancyBase.CountAsync(v=>v.StatusId==openId||v.StatusId==draftId,ct);
+            ClosedVacancyCount=await vacancyBase.CountAsync(v=>v.StatusId==closedId||v.StatusId==cancelledId,ct);
+            AllVacancyCount=await vacancyBase.CountAsync(ct);
+
+            if(string.Equals(VacancyTab,"active",StringComparison.OrdinalIgnoreCase))
+                query=query.Where(r=>r.StatusId==openId||r.StatusId==draftId);
+            else if(string.Equals(VacancyTab,"closed",StringComparison.OrdinalIgnoreCase))
+                query=query.Where(r=>r.StatusId==closedId||r.StatusId==cancelledId);
+
+            if(!string.IsNullOrWhiteSpace(StatusFilter))
+            {
+                var targetStatusId=vacancyStatuses.GetValueOrDefault(StatusFilter);
+                if(targetStatusId!=0)
+                    query=query.Where(r=>r.StatusId==targetStatusId);
+            }
+            if(BranchFilter.HasValue)query=query.Where(r=>r.BranchId==BranchFilter);
+            Branches=await db.BranchSites.AsNoTracking().Where(b=>b.CompanyId==_company&&b.IsActive&&b.DeletedAt==null).OrderBy(b=>b.SiteName).Select(b=>new Choice(b.Id,b.SiteName)).ToListAsync(ct);
+        }
         if(Section=="candidates-applicants")
         {
             if(VacancyFilter.HasValue)query=query.Where(r=>r.VacancyId==VacancyFilter);
