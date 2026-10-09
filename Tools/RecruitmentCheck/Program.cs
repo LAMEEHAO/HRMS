@@ -22,6 +22,8 @@ var config=new ConfigurationBuilder().SetBasePath(root).AddJsonFile("appsettings
 await using var db=new HrmsDbContext(new DbContextOptionsBuilder<HrmsDbContext>().UseSqlServer(config.GetConnectionString("HRMS")).Options);
 var ct=CancellationToken.None;
 if(args.Contains("--merge-schema-only")){await MergeSchemaChecks.RunAsync(db);return;}
+if(args.Contains("--notifications-only")){await NotificationHttpChecks.RunAsync(db,config,args[1]);return;}
+if(args.Contains("--notification-browser-preview")){await NotificationHttpChecks.BrowserPreviewAsync(db,config,args[1]);return;}
 if(args.Contains("--merge-pages-only")){await MergePageChecks.RunAsync(db,config,args[1]);return;}
 if(args.Contains("--sidebar-only")){await SidebarHttpChecks.RunAsync(db,config,args[1]);return;}
 if(args.Contains("--seed-protection-report")){await SeedProtectionChecks.ReportAsync(db,config,root);return;}

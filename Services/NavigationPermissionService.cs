@@ -337,7 +337,7 @@ public sealed class NavigationPermissionService(
         {
             var today = companyTime is null
                 ? DateOnly.FromDateTime(DateTime.UtcNow)
-                : await companyTime.GetTodayAsync(cancellationToken);
+                : await companyTime.GetTodayForCompanyAsync(user.GetCompanyId(), cancellationToken);
             var rows = await db.UserRoles
                 .AsNoTracking()
                 .Where(x => x.UserId == userId

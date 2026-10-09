@@ -5,8 +5,13 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace HrmsLogin.Data;
 
-public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbContext(options)
+public sealed partial class HrmsDbContext(DbContextOptions<HrmsDbContext> options,
+    Microsoft.Extensions.Options.IOptions<HrmsLogin.Options.NotificationOptions>? notificationOptions = null) : DbContext(options)
 {
+    public DbSet<NotificationEvent> NotificationEvents => Set<NotificationEvent>();
+    public DbSet<NotificationRecipient> NotificationRecipients => Set<NotificationRecipient>();
+    public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
+    public DbSet<NotificationDelivery> NotificationDeliveries => Set<NotificationDelivery>();
     //Login, Employee, Roles
     public DbSet<UserAccount> Users => Set<UserAccount>();
     public DbSet<Employee> Employees => Set<Employee>();
@@ -64,6 +69,7 @@ public sealed class HrmsDbContext(DbContextOptions<HrmsDbContext> options) : DbC
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.ConfigureAssets();
+        builder.ConfigureNotifications();
         MapLifecycleEntity<RecruitmentStatusHistory>(builder, "application_status_history");
         MapLifecycleEntity<JobRequisition>(builder, "job_requisitions");
         MapLifecycleEntity<JobRequisitionApproval>(builder, "job_requisition_approvals");

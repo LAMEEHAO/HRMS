@@ -1,0 +1,30 @@
+@page "/Dashboard/{roleDashboard}/notifications"
+@model HrmsLogin.Pages.Dashboard.NotificationsModel
+@using HrmsLogin.Services
+@{
+    Layout = "_DashboardLayout"; ViewData["Title"] = "Notifications"; ViewData["DashboardDefinition"] = Model.Definition;
+}
+<div class="company-page setup-page notification-centre" data-notification-centre>
+    <header class="page-heading company-page-heading"><div><span class="page-kicker">Your workspace</span><h1>Notifications</h1><p>Updates and assigned tasks for your current company.</p></div><button class="dashboard-button company-cancel-button" type="button" data-notification-read-all>Mark all read</button></header>
+    <form class="notification-filters" data-notification-filters>
+        <label>Module<select name="category"><option value="">All modules</option>@foreach(var category in NotificationInbox.Categories){<option value="@category">@category</option>}</select></label>
+        <label>Type<select name="kind"><option value="">All types</option><option value="TASK">Assigned task</option><option value="UPDATE">Update</option></select></label>
+        <label>Read status<select name="read"><option value="">All</option><option value="unread">Unread</option><option value="read">Read</option></select></label>
+        <label class="notification-check"><input type="checkbox" name="actions" value="true"/>Action required</label>
+        <button class="dashboard-button company-primary-button">Apply filters</button>
+    </form>
+    <p class="notification-status" data-notification-centre-status role="status"></p>
+    <section class="notification-list" data-notification-centre-list aria-label="Notifications"></section>
+    <nav class="notification-pagination" aria-label="Notification pages"><button type="button" class="dashboard-button company-cancel-button" data-notification-previous>Previous</button><span data-notification-pages></span><button type="button" class="dashboard-button company-cancel-button" data-notification-next>Next</button></nav>
+    <details class="notification-preferences"><summary>Notification preferences</summary><p>Preferences apply only to you in this company. Assigned tasks always remain in-app. Candidate invitation emails are not affected.</p>
+        @foreach(var category in NotificationInbox.Categories){var p=Model.Preferences.FirstOrDefault(x=>x.Category==category);
+            <form data-notification-preference><input type="hidden" name="category" value="@category"/><strong>@category</strong>
+                <label><input type="checkbox" name="inApp" value="true" checked="@(p?.InAppEnabled!=false)"/>Optional in-app updates</label>
+                <label><input type="checkbox" name="email" value="true" checked="@(p?.EmailEnabled!=false)"/>Email copies</label>
+                <label><input type="checkbox" name="reminders" value="true" checked="@(p?.RemindersEnabled!=false)"/>Due-date reminders</label>
+                <button type="submit" class="dashboard-button company-cancel-button">Save</button><span role="status"></span>
+            </form>
+        }
+    </details>
+    <details class="notification-preferences" data-notification-delivery><summary>Delivery status</summary><p data-notification-delivery-status>Expand to check email delivery.</p><button type="button" class="dashboard-button company-cancel-button" data-notification-retry>Retry failed deliveries</button></details>
+</div>
