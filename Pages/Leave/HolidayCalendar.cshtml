@@ -55,41 +55,6 @@
 <div class="holiday-subnav">
 
     <!-- ================================================= -->
-    <!-- COMPANY SELECTOR - TOP ROW -->
-    <!-- ================================================= -->
-    <div class="holiday-subnav-company">
-
-        <div class="calendar-company-selector">
-
-            <label for="companySelector">
-                Company
-            </label>
-
-            <select id="companySelector" onchange="changeCompany(this.value)">
-
-                @foreach (var company in Model.Companies)
-                {
-                    if (company.Id == Model.SelectedCompanyId)
-                    {
-                        <option value="@company.Id" selected>
-                            @company.CompanyName
-                        </option>
-                    }
-                    else
-                    {
-                        <option value="@company.Id">
-                            @company.CompanyName
-                        </option>
-                    }
-                }
-
-            </select>
-
-        </div>
-
-    </div>
-
-    <!-- ================================================= -->
     <!-- NAVIGATION - BOTTOM ROW -->
     <!-- ================================================= -->
     <div class="holiday-subnav-links">
