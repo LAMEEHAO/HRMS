@@ -114,19 +114,111 @@
                         from automatic refresh.
                     </div>
 
-                    <form method="post" asp-page-handler="Confirm"
-                          onsubmit="return confirm('Are you sure you want to confirm your payroll information?');">
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        <form method="post" asp-page-handler="Confirm"
+                              onsubmit="return confirm('Are you sure you want to confirm your payroll information?');">
 
-                        <input type="hidden" name="recordId" value="@Model.MyRecord.Id" />
+                            <input type="hidden" name="recordId" value="@Model.MyRecord.Id" />
 
-                        <button type="submit" class="btn btn-primary">
-                            Confirm My Payroll Information
+                            <button type="submit" class="btn btn-primary">
+                                Confirm My Payroll Information
+                            </button>
+                        </form>
+
+                        <button type="button" class="btn btn-outline-danger" id="togglePayrollErrorForm" aria-expanded="false"
+                                aria-controls="payrollErrorForm">
+                            Report a Payroll Error
                         </button>
+                    </div>
 
-                    </form>
+                    <div id="payrollErrorForm" class="card mb-3" style="display: none;">
+
+                        <div class="card-header">
+                            <h5 class="mb-0">Report a Payroll Error</h5>
+                        </div>
+
+                        <div class="card-body">
+                            <p>
+                                Describe the incorrect amount, missing payment,
+                                unexpected deduction, or other issue.
+                                Your report will be saved for administrator review.
+                            </p>
+
+                            <form method="post" asp-page-handler="ReportError"
+                                  onsubmit="return confirm('Submit this payroll error report to the administrator?');">
+
+                                <input type="hidden" name="recordId" value="@Model.MyRecord.Id" />
+
+                                <div class="mb-3">
+                                    <label for="errorDescription" class="form-label">
+                                        Where is the error?
+                                    </label>
+
+                                    <textarea id="errorDescription" name="description" class="form-control" rows="4"
+                                              maxlength="2000" required
+                                              placeholder="Example: My overtime amount is incorrect for this payroll period."></textarea>
+
+                                    <small class="text-muted">
+                                        Maximum 2000 characters.
+                                    </small>
+                                </div>
+
+                                <button type="submit" class="btn btn-danger">
+                                    Submit Error Report
+                                </button>
+
+                                <button type="button" class="btn btn-secondary" id="cancelPayrollErrorForm">
+                                    Cancel
+                                </button>
+                            </form>
+                        </div>
+                    </div>
                 }
 
+       
             </div>
         </div>
     }
 </div>
+
+<script>
+    (() => {
+        const toggleButton =
+            document.getElementById('togglePayrollErrorForm');
+
+        const cancelButton =
+            document.getElementById('cancelPayrollErrorForm');
+
+        const errorForm =
+            document.getElementById('payrollErrorForm');
+
+        if (!toggleButton || !errorForm) {
+            return;
+        }
+
+        function setFormVisible(visible) {
+            errorForm.style.display = visible ? 'block' : 'none';
+
+            toggleButton.setAttribute(
+                'aria-expanded',
+                String(visible));
+
+            toggleButton.textContent = visible
+                ? 'Close Error Report'
+                : 'Report a Payroll Error';
+        }
+
+        toggleButton.addEventListener('click', () => {
+            const isVisible =
+                errorForm.style.display !== 'none';
+
+            setFormVisible(!isVisible);
+        });
+
+        if (cancelButton) {
+            cancelButton.addEventListener('click', () => {
+                setFormVisible(false);
+            });
+        }
+    })();
+</script>

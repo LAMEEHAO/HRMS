@@ -1013,5 +1013,9 @@ namespace HrmsLogin.Pages.Payroll
         public decimal Allowances { get; set; }
 
         public decimal Deductions { get; set; }
+
+        public decimal EpfEmployee { get; set; }
+        public decimal SocsoEmployee { get; set; }
+        public decimal EisEmployee { get; set; }
     }
 }

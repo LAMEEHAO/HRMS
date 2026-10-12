@@ -286,6 +286,11 @@ public sealed class ModuleModel(
             return RedirectToPage("/Payroll/PayrollRecords", new { roleDashboard, scope = "Full" });
         }
 
+        if (moduleSlug.Equals("bonus", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/Bonuses", new { roleDashboard, scope = "Own" });
+        }
+
         if (moduleSlug.Equals("allowance-deduction-admin", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage(
