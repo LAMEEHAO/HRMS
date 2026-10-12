@@ -1,0 +1,9 @@
+@model HrmsLogin.Pages.Dashboard.InterviewsModel
+<input type="hidden" name="Id" value="@Model.Id"/>
+<input type="hidden" name="Mode" value="@Model.Mode"/>
+<input type="hidden" name="Mine" value="@Model.Mine.ToString().ToLowerInvariant()"/>
+<input type="hidden" name="Search" value="@Model.Search"/>
+<input type="hidden" name="Status" value="@Model.Status"/>
+<input type="hidden" name="VacancyId" value="@Model.VacancyId"/>
+<input type="hidden" name="ApplicationId" value="@Model.ApplicationId"/>
+<input type="hidden" name="PageNumber" value="@Model.PageNumber"/>

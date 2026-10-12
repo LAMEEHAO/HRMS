@@ -145,6 +145,7 @@ public sealed partial class RecruitmentService
     {
         var personal = await db.Set<ApplicantPersonalDetail>().AsNoTracking()
             .SingleAsync(p => p.ApplicationId == application.Id && p.DeletedAt == null, ct);
+        var declaration = await db.Set<ApplicantDeclaration>().AsNoTracking().SingleOrDefaultAsync(d => d.ApplicationId == application.Id && d.DeletedAt == null, ct);
         return new RecruitmentInput
         {
             FullName = personal.FullName,
@@ -160,6 +161,7 @@ public sealed partial class RecruitmentService
             ExpectedSalary = application.ExpectedSalary,
             NoticePeriodDays = application.NoticePeriodDays,
             CoverNote = application.CoverNote,
+            DataConsent = declaration?.DataConsent ?? false,
             PrivacyNoticeVersion = "RECRUITMENT_FILLUP_V1",
             Education = await db.Set<ApplicantEducation>().AsNoTracking().Where(e => e.ApplicationId == application.Id && e.DeletedAt == null)
                 .Select(e => new EducationInput { Id=e.Id, EducationLevelId=e.EducationLevelId, Institution=e.Institution,
@@ -178,6 +180,7 @@ public sealed partial class RecruitmentService
 
     private static int FillUpProgress(RecruitmentInput input, bool hasDocument)
     {
+        if (input.PreInterview != null) return PreInterviewQuestionnaire.Progress(input);
         var completed = new[]
         {
             !string.IsNullOrWhiteSpace(input.FullName),
@@ -197,6 +200,13 @@ public sealed partial class RecruitmentService
     private async Task SaveFillUpDataAsync(JobApplication application, ApplicantFillUpForm form, RecruitmentInput input,
         IDataProtectionProvider protection, string? ip, CancellationToken ct)
     {
+        if (input.PreInterview != null)
+        {
+            var errors = PreInterviewQuestionnaire.Errors(input, true);
+            if (errors.Count > 0) throw new RecruitmentFieldRuleException(errors.First().Key, errors.First().Value);
+            await SavePreInterviewSubmissionAsync(application, form, input, protection, ct);
+            return;
+        }
         ClearPreHire(input);
         if (input.EmergencyContacts.Count > 10 || input.Education.Count > 30 || input.Employment.Count > 30 || input.References.Count > 20)
             throw new EmployeeRuleException("Use at most 10 emergency contacts, 30 education and employment entries, and 20 references.");
@@ -294,5 +304,21 @@ public sealed partial class RecruitmentService
         form.ReviewedAt = null;
         form.ReadyAt = null;
         Stamp(form, false);
+    }
+
+    private Task SavePreInterviewSubmissionAsync(JobApplication application, ApplicantFillUpForm form, RecruitmentInput input,
+        IDataProtectionProvider protection, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var payload = JsonSerializer.SerializeToUtf8Bytes(input);
+        if (payload.Length > 250_000) throw new EmployeeRuleException("The submitted form is too large. Shorten long text entries.");
+        var nextVersion = form.CurrentSubmissionVersion + 1;
+        db.Add(new ApplicantFillUpSubmission { FillUpFormId = form.Id, ApplicationId = application.Id, VersionNo = nextVersion,
+            ProtectedPayload = protection.CreateProtector("Recruitment.FillUpSubmission.v1").Protect(payload), SubmittedAt = Now, CreatedAt = Now, CreatedBy = null });
+        form.CurrentSubmissionVersion = nextVersion; form.Status = "FILLUP_SUBMITTED"; form.ProgressPercent = 100;
+        form.SubmittedAt = Now; form.ReviewedAt = null; form.ReadyAt = null;
+        Stamp(form, false); Stamp(application, false);
+        // Do not rewrite personal details, salary, CV, history or the original consent.
+        return Task.CompletedTask;
     }
 }

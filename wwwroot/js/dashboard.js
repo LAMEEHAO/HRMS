@@ -167,14 +167,16 @@
             }
 
             if (themeStatus) {
-                themeStatus.textContent = "Theme applied across HRMS.";
+                themeStatus.textContent = window.hrmsToast ? "" : "Theme applied across HRMS.";
             }
+            window.hrmsToast?.show({ type: "success", message: "Theme applied across HRMS." });
             window.setTimeout(() => themeMenu?.removeAttribute("open"), 700);
         } catch {
             if (themeStatus) {
                 themeStatus.classList.add("is-error");
-                themeStatus.textContent = "Unable to save the theme. Please try again.";
+                themeStatus.textContent = window.hrmsToast ? "" : "Unable to save the theme. Please try again.";
             }
+            window.hrmsToast?.show({ type: "error", message: "Unable to save the theme. Please try again." });
         } finally {
             options.forEach((option) => { option.disabled = false; });
         }
@@ -221,12 +223,19 @@
     let navigationNotice = null;
 
     const clearNavigationNotice = () => {
-        navigationNotice?.remove();
+        navigationNotice?.dismiss?.();
+        navigationNotice?.remove?.();
         navigationNotice = null;
     };
 
     const showNavigationNotice = (message, retry) => {
         clearNavigationNotice();
+        if (window.hrmsToast) {
+            navigationNotice = window.hrmsToast.show({
+                type: "error", title: "Connection interrupted", message, action: retry
+            });
+            return;
+        }
         const notice = document.createElement("div");
         notice.className = "dashboard-navigation-notice";
         notice.setAttribute("role", "alert");
@@ -302,9 +311,9 @@
         });
     };
 
-    const restoreScrollState = (state) => {
+    const restoreScrollState = (state, immediate = false) => {
         const scroll = state || { x: 0, y: 0, elements: {} };
-        window.requestAnimationFrame(() => {
+        const restore = () => {
             Object.entries(scroll.elements || {}).forEach(([key, position]) => {
                 const element = [...document.querySelectorAll("[data-smooth-scroll-key]")]
                     .find((candidate) => candidate.dataset.smoothScrollKey === key);
@@ -314,11 +323,13 @@
                 }
             });
             if (dashboardMain) {
-                dashboardMain.scrollTo(scroll.x || 0, scroll.y || 0);
+                dashboardMain.scrollTo({ left: scroll.x || 0, top: scroll.y || 0, behavior: "instant" });
             } else {
-                window.scrollTo(scroll.x || 0, scroll.y || 0);
+                window.scrollTo({ left: scroll.x || 0, top: scroll.y || 0, behavior: "instant" });
             }
-        });
+        };
+        if (immediate) restore();
+        else window.requestAnimationFrame(restore);
     };
 
     const syncSidebarSelection = (url) => {
@@ -352,7 +363,7 @@
             if (type && type !== "text/javascript" && type !== "module") return false;
             if (!script.src) return script.textContent.trim().length > 0;
             const path = new URL(script.src, window.location.origin).pathname.toLocaleLowerCase();
-            return !path.endsWith("/js/dashboard.js");
+            return !path.endsWith("/js/dashboard.js") && !path.endsWith("/js/dashboard-toasts.js");
         })
         .map((script) => ({
             src: script.src,
@@ -461,6 +472,7 @@
 
                 pageContent.replaceChildren(...[...nextContent.childNodes]
                     .map((node) => document.importNode(node, true)));
+                window.hrmsToast?.process(pageContent);
                 document.title = nextDocument.title || document.title;
 
                 if (options.historyMode !== "pop") {
@@ -528,6 +540,10 @@
         if (!isDashboardUrl(requestedUrl)) return;
 
         const currentScroll = captureScrollState();
+        const preserveContext = form.matches("[data-requisition-form]") || form.matches("[data-interview-form]");
+        // Anchor the unchanged request fields, even when a new status row is inserted.
+        const anchorTop = preserveContext ? form.querySelector(".company-form-grid")?.getBoundingClientRect().top : null;
+        const focusedName = preserveContext ? document.activeElement?.getAttribute("name") : null;
         const sequence = ++navigationSequence;
         const data = new FormData(form);
         if (submitter?.name && !data.has(submitter.name)) {
@@ -535,11 +551,12 @@
         }
 
         navigationController?.abort();
-        navigationController = new AbortController();
+        const controller = new AbortController();
+        navigationController = controller;
         clearNavigationNotice();
         form.dataset.smoothSubmitting = "true";
         if (submitter) submitter.disabled = true;
-        dashboardMain?.classList.add("is-navigating");
+        if (!preserveContext) dashboardMain?.classList.add("is-navigating");
         pageContent.setAttribute("aria-busy", "true");
 
         try {
@@ -547,12 +564,13 @@
                 method: form.method || "POST",
                 body: data,
                 credentials: "same-origin",
-                signal: navigationController.signal,
+                signal: controller.signal,
                 headers: {
                     Accept: "text/html",
                     "X-Requested-With": "HRMS-Smooth-Navigation"
                 }
             });
+            if (sequence !== navigationSequence || controller.signal.aborted) return;
             if (!response.ok) throw new Error(`Save failed with ${response.status}`);
 
             const responseUrl = new URL(response.url, window.location.origin);
@@ -561,16 +579,23 @@
                 return;
             }
 
-            const nextDocument = new DOMParser().parseFromString(await response.text(), "text/html");
+            const responseHtml = await response.text();
+            if (sequence !== navigationSequence || controller.signal.aborted) return;
+            const nextDocument = new DOMParser().parseFromString(responseHtml, "text/html");
             const nextContent = nextDocument.querySelector(".dashboard-page-content");
             if (!nextContent) throw new Error("The save response is not a dashboard page");
             const scripts = collectPageScripts(nextDocument);
             nextContent.querySelectorAll("script").forEach((script) => script.remove());
 
-            const destinationScroll = response.redirected
+            const currentEditorPage = preserveContext ? pageContent.querySelector(".recruitment-page") : null;
+            const nextEditorPage = nextContent.querySelector(".recruitment-page");
+            const stayInEditor = preserveContext && responseUrl.pathname === requestedUrl.pathname
+                && !!(nextContent.querySelector("[data-requisition-form]") || nextContent.querySelector("[data-interview-form]")) && !!currentEditorPage && !!nextEditorPage;
+            const destinationScroll = response.redirected && !stayInEditor
                 ? { x: 0, y: 0, elements: {} }
-                : currentScroll;
+                : { ...currentScroll };
             const applyUpdate = () => {
+                if (sequence !== navigationSequence || controller.signal.aborted) return;
                 if (response.redirected) {
                     window.history.replaceState(
                         { ...(window.history.state || {}), hrmsDashboard: true, scroll: currentScroll },
@@ -578,9 +603,28 @@
                         window.location.href);
                 }
 
-                pageContent.replaceChildren(...[...nextContent.childNodes]
-                    .map((node) => document.importNode(node, true)));
+                if (stayInEditor) {
+                    // Keep the page wrapper and its loaded CSS in place. Replacing
+                    // stylesheet links can briefly unstyle the sticky tracker/form.
+                    currentEditorPage.replaceChildren(...[...nextEditorPage.childNodes]
+                        .map((node) => document.importNode(node, true)));
+                    window.__hrmsRequisitionProgress?.prepareConnections?.();
+                } else {
+                    pageContent.replaceChildren(...[...nextContent.childNodes]
+                        .map((node) => document.importNode(node, true)));
+                }
+                window.hrmsToast?.process(pageContent);
                 document.title = nextDocument.title || document.title;
+
+                if (stayInEditor) {
+                    const nextAnchor = pageContent.querySelector("[data-requisition-form] .company-form-grid");
+                    if (anchorTop != null && nextAnchor) {
+                        const actualScroll = captureScrollState();
+                        destinationScroll.y = Math.max(0, actualScroll.y + nextAnchor.getBoundingClientRect().top - anchorTop);
+                    }
+                    // Restore before paint, not after external page scripts have loaded.
+                    restoreScrollState(destinationScroll, true);
+                }
 
                 if (response.redirected && responseUrl.href !== window.location.href) {
                     window.history.pushState(
@@ -594,18 +638,32 @@
                 if (returnUrl) returnUrl.value = responseUrl.pathname + responseUrl.search;
             };
 
-            if (document.startViewTransition && !reduceMotion.matches) {
+            if (!stayInEditor && document.startViewTransition && !reduceMotion.matches) {
                 const transition = document.startViewTransition(applyUpdate);
+                transition.finished.catch(() => { });
                 await transition.updateCallbackDone;
             } else {
                 applyUpdate();
             }
 
+            if (sequence !== navigationSequence || controller.signal.aborted) return;
             await runPageScripts(scripts);
-            restoreScrollState(destinationScroll);
+            if (sequence !== navigationSequence || controller.signal.aborted) return;
+            restoreScrollState(destinationScroll, stayInEditor);
 
             const validationSummary = pageContent.querySelector(".company-validation-summary");
-            if (!response.redirected && validationSummary?.textContent.trim()) {
+            if (stayInEditor) {
+                const editor = pageContent.querySelector("#requisition-editor");
+                const nextFocus = focusedName ? [...pageContent.querySelectorAll("[name]")]
+                    .find(element => element.getAttribute("name") === focusedName && !element.disabled && element.type !== "hidden") : null;
+                if (nextFocus) nextFocus.focus({ preventScroll: true });
+                else if (editor) {
+                    editor.setAttribute("tabindex", "-1");
+                    editor.focus({ preventScroll: true });
+                    editor.addEventListener("blur", () => editor.removeAttribute("tabindex"), { once: true });
+                }
+            } else if (!response.redirected && validationSummary?.textContent.trim()
+                && !validationSummary.dataset.hrmsToastProcessed) {
                 validationSummary.setAttribute("tabindex", "-1");
                 validationSummary.focus({ preventScroll: true });
                 validationSummary.scrollIntoView({
@@ -618,9 +676,9 @@
 
             document.dispatchEvent(new CustomEvent("hrms:page-ready", { detail: { url: responseUrl.href } }));
         } catch (error) {
-            if (error?.name === "AbortError") return;
+            if (error?.name === "AbortError" || sequence !== navigationSequence) return;
             showNavigationNotice(
-                "The server did not confirm the save. Your form is still here; check the company list before submitting again.");
+                "The server did not confirm the save. Your form is still here; check the record status before submitting again.");
         } finally {
             if (form.isConnected) {
                 delete form.dataset.smoothSubmitting;
@@ -658,7 +716,7 @@
         if (!pageContent.contains(form) || form.dataset.smoothNavigation === "off") return;
 
         const method = form.method.toLocaleLowerCase();
-        if (method === "post" && form.hasAttribute("data-smooth-submit")) {
+        if (method === "post" && (form.hasAttribute("data-smooth-submit") || form.matches("[data-interview-form]"))) {
             event.preventDefault();
             submitDashboardForm(form, event.submitter);
             return;

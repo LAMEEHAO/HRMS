@@ -20,7 +20,11 @@ public sealed class RecruitmentReminderWorker(IServiceScopeFactory scopes,ILogge
                 using var scope=scopes.CreateScope();var db=scope.ServiceProvider.GetRequiredService<HrmsDbContext>();
                 var messaging=scope.ServiceProvider.GetRequiredService<RecruitmentMessaging>();var clock=scope.ServiceProvider.GetRequiredService<ICompanyTimeService>();
                 var rows=await (from i in db.Set<ApplicationInterview>().AsNoTracking() join a in db.Set<JobApplication>().AsNoTracking() on i.ApplicationId equals a.Id
-                    where i.DeletedAt==null&&a.DeletedAt==null&&i.FeedbackLockedAt==null&&i.DecisionDueDate!=null
+                    where i.DeletedAt==null&&i.ArchivedAt==null&&a.DeletedAt==null&&a.ArchivedAt==null&&i.FeedbackLockedAt==null&&i.DecisionDueDate!=null
+                    &&i.OnHoldAt==null&&i.EvaluationsReleasedAt!=null&&db.ReferenceValues.Any(r=>r.Id==i.StatusId&&r.ValueCode=="COMPLETED")
+                    &&db.Set<ApplicationInterviewer>().Any(p=>p.InterviewId==i.Id&&p.DeletedAt==null)
+                    &&!db.Set<ApplicationInterviewer>().Any(p=>p.InterviewId==i.Id&&p.DeletedAt==null&&p.WaivedAt==null
+                        &&!db.Set<InterviewFeedback>().Any(f=>f.InterviewId==i.Id&&f.InterviewerEmployeeId==p.InterviewerEmployeeId&&f.DeletedAt==null&&f.SubmittedAt!=null))
                     &&db.ReferenceValues.Any(r=>r.Id==a.StatusId&&r.ValueCode=="INTERVIEW") orderby i.DecisionDueDate,i.Id select new{i,a}).Take(1000).ToListAsync(ct);
                 foreach(var row in rows)
                 {

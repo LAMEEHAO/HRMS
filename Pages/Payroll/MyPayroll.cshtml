@@ -92,7 +92,7 @@
 
                 @if (Model.MyRecord.EmployeeConfirmed)
                 {
-                    <div class="alert alert-success">
+                    <div class="alert alert-success" data-toast-persistent>
                         You have confirmed your payroll information.
 
                         @if (Model.MyRecord.EmployeeConfirmedAt.HasValue)

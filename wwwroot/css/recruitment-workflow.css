@@ -209,6 +209,7 @@
   top: 92px;
   z-index: 12;
   display: block;
+  min-width: 0;
   max-width: 100%;
   padding: 7px 16px;
   border: 1px solid
@@ -231,6 +232,7 @@
   position: relative;
   display: flex;
   align-items: center;
+  width: 100%;
   min-width: max-content;
   margin: 0;
   padding: 0;
@@ -239,11 +241,16 @@
 .recruitment-page .recruitment-flow-step {
   display: flex;
   align-items: center;
-  animation: requisition-step-in 0.42s calc(var(--step-index) * 70ms)
-    cubic-bezier(0.2, 0.75, 0.2, 1) both;
+  flex: 1 0 auto;
+}
+.recruitment-page .recruitment-flow-step:last-of-type {
+  flex: 0 0 auto;
 }
 .recruitment-page .recruitment-flow-pill {
+  position: relative;
+  z-index: 2;
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 9px;
   min-height: 42px;
@@ -280,7 +287,7 @@
   position: relative;
   width: clamp(24px, 3vw, 48px);
   height: 3px;
-  flex: 0 0 auto;
+  flex: 1 0 clamp(24px, 3vw, 48px);
   margin-inline: 7px;
   border-radius: 999px;
   overflow: hidden;
@@ -297,8 +304,7 @@
   transform-origin: left;
 }
 .recruitment-page .recruitment-flow-line.is-complete::after {
-  animation: requisition-line-fill 0.5s calc((var(--step-index) + 1) * 80ms)
-    ease-out both;
+  transform: scaleX(1);
 }
 .recruitment-page .recruitment-flow-step.is-complete .recruitment-flow-pill {
   border-color: #a8dfc4;
@@ -369,13 +375,14 @@
 }
 .recruitment-page .recruitment-flow-runner {
   position: absolute;
-  top: 50%;
+  top: 0;
   left: 0;
-  z-index: 6;
+  /* Travel behind pills so the moving light never covers their labels or ticks. */
+  z-index: 1;
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: var(--runner-size, 27px);
+  height: var(--runner-size, 27px);
   border: 3px solid #fff;
   border-radius: 50%;
   background: linear-gradient(145deg, #26c77d, var(--flow-green-dark));
@@ -383,11 +390,23 @@
   box-shadow:
     -16px 0 24px rgba(24, 168, 102, 0.25),
     0 5px 16px rgba(8, 122, 72, 0.32);
-  transform: translate3d(var(--runner-start-x), -50%, 0) translateX(-50%)
+  transform: translate3d(var(--runner-start-x), var(--runner-start-y), 0) translate(-50%, -50%)
     scale(0.78);
   opacity: 0;
   pointer-events: none;
   will-change: transform, opacity;
+}
+/* A clipped green trail shares the runner's transform/easing, so the gaps fill
+   exactly as the circle travels past them without crossing any pill labels. */
+.recruitment-page .recruitment-flow.is-advancing .recruitment-flow-line.is-connecting::after {
+  right: auto;
+  width: var(--connection-span, 100%);
+  transform: translateX(var(--connection-start-x, -100%));
+  will-change: transform;
+}
+.recruitment-page .recruitment-flow.is-advancing .recruitment-flow-line.is-connecting.is-filling::after {
+  animation: requisition-connection-fill var(--connection-duration, 900ms)
+    cubic-bezier(0.22, 0.72, 0.19, 1) forwards;
 }
 .recruitment-page .recruitment-flow-runner::before {
   content: "";
@@ -441,12 +460,12 @@
 @keyframes requisition-runner-slide {
   0% {
     opacity: 0;
-    transform: translate3d(var(--runner-start-x), -50%, 0) translateX(-50%)
+    transform: translate3d(var(--runner-start-x), var(--runner-start-y), 0) translate(-50%, -50%)
       scale(0.72);
   }
   12% {
     opacity: 1;
-    transform: translate3d(var(--runner-start-x), -50%, 0) translateX(-50%)
+    transform: translate3d(var(--runner-start-x), var(--runner-start-y), 0) translate(-50%, -50%)
       scale(1);
   }
   82% {
@@ -454,8 +473,16 @@
   }
   100% {
     opacity: 0;
-    transform: translate3d(var(--runner-end-x), -50%, 0) translateX(-50%)
+    transform: translate3d(var(--runner-end-x), var(--runner-end-y), 0) translate(-50%, -50%)
       scale(0.9);
+  }
+}
+@keyframes requisition-connection-fill {
+  0%, 12% {
+    transform: translateX(var(--connection-start-x));
+  }
+  100% {
+    transform: translateX(var(--connection-end-x));
   }
 }
 @keyframes requisition-checkpoint-arrive {
@@ -566,6 +593,12 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .recruitment-page .recruitment-flow.is-advancing .recruitment-flow-line.is-connecting::after,
+  .recruitment-page .recruitment-flow.is-advancing .recruitment-flow-line.is-connecting.is-filling::after {
+    animation: none;
+    width: 100%;
+    transform: scaleX(1);
+  }
   .recruitment-page .recruitment-flow-step,
   .recruitment-page .recruitment-flow-line.is-complete::after,
   .recruitment-page

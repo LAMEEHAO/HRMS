@@ -145,6 +145,8 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AllowAnonymousToPage("/ForgotPassword");
     options.Conventions.AllowAnonymousToPage("/ResetPassword");
     options.Conventions.AllowAnonymousToPage("/Recruitment/Apply");
+    options.Conventions.AllowAnonymousToPage("/Recruitment/VerifyApplication");
+    options.Conventions.AllowAnonymousToPage("/Recruitment/ApplicationStatus");
     options.Conventions.AllowAnonymousToPage("/Recruitment/Candidate");
     options.Conventions.AuthorizeFolder("/Dashboard");
 });
@@ -173,6 +175,7 @@ builder.Services.AddScoped<IHrmsAuditWriter, HrmsAuditWriter>();
 builder.Services.AddScoped<EmployeeLifecycleService>();
 builder.Services.AddScoped<HrSetupWriteService>();
 builder.Services.AddScoped<RecruitmentService>();
+builder.Services.AddScoped<RecruitmentArchiveService>();
 builder.Services.AddScoped<RecruitmentSecurity>();
 builder.Services.AddScoped<RecruitmentSettings>();
 builder.Services.AddSingleton<RecruitmentOutboxSignal>();
@@ -182,8 +185,11 @@ builder.Services.AddScoped<IRecruitmentFileStorage, LocalRecruitmentFileStorage>
 builder.Services.AddScoped<IJobBoardPublisher, ManualJobBoardPublisher>();
 builder.Services.AddScoped<IMeetingProvider, ManualMeetingProvider>();
 builder.Services.AddScoped<IMailboxProvisioner, ManualMailboxProvisioner>();
-builder.Services.AddHostedService<RecruitmentOutboxWorker>();
-builder.Services.AddHostedService<RecruitmentReminderWorker>();
+if (builder.Configuration.GetValue("Recruitment:BackgroundProcessingEnabled", true))
+{
+    builder.Services.AddHostedService<RecruitmentOutboxWorker>();
+    builder.Services.AddHostedService<RecruitmentReminderWorker>();
+}
 builder.Services.AddScoped<AssetService>();
 builder.Services.AddScoped<EmployeeCreationService>();
 builder.Services.AddScoped<AddEmployeeAccessService>();

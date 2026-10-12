@@ -12,6 +12,7 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
     private long? publicCompany;
     private long Company => publicCompany ?? lifecycle.CompanyId;
     private long? Actor => publicCompany.HasValue ? null : lifecycle.Actor;
+    internal byte[] ProtectArchiveReason(string reason) => protector.Encrypt(reason)!;
     private Task<DateOnly> TodayAsync(CancellationToken ct) => companyTime?.GetTodayForCompanyAsync(Company, ct) ?? lifecycle.TodayAsync(ct);
     private async Task<long> RefAsync(string type, string code, CancellationToken ct) =>
         await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == type && r.ValueCode == code && r.IsActive && r.DeletedAt == null
@@ -71,8 +72,10 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         if (create) { entry.Property("CreatedAt").CurrentValue = Now; entry.Property("CreatedBy").CurrentValue = Actor; }
         if (entry.Metadata.FindProperty("UpdatedAt") != null) { entry.Property("UpdatedAt").CurrentValue = Now; entry.Property("UpdatedBy").CurrentValue = Actor; }
     }
-    public void Version<T>(T entity, string? encoded) where T : class
+    public void Version<T>(T entity, string? encoded, bool allowArchived = false) where T : class
     {
+        if (!allowArchived && entity is IRecruitmentArchivable { ArchivedAt: not null })
+            throw new EmployeeRuleException("This record is archived. Restore it before making changes.");
         byte[] version;
         try { version = Convert.FromBase64String(encoded ?? ""); }
         catch (FormatException) { throw new EmployeeRuleException("Refresh this record before saving."); }
@@ -81,7 +84,8 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         current.OriginalValue = version;
     }
     private async Task<JobApplication> ApplicationAsync(long id, CancellationToken ct) =>
-        await db.Set<JobApplication>().SingleOrDefaultAsync(a => a.Id == id && a.AppliedCompanyId == Company && a.DeletedAt == null, ct)
+        await db.Set<JobApplication>().SingleOrDefaultAsync(a => a.Id == id && a.AppliedCompanyId == Company && a.DeletedAt == null && a.ArchivedAt == null
+            && db.Set<JobVacancy>().Any(v => v.Id == a.VacancyId && v.CompanyId == Company && v.DeletedAt == null && v.ArchivedAt == null), ct)
         ?? throw new EmployeeRuleException("Application is unavailable in this company.");
     private async Task<Position> PositionAsync(long id, CancellationToken ct) =>
         await db.Positions.SingleOrDefaultAsync(p => p.Id == id && p.CompanyId == Company && p.IsActive && p.DeletedAt == null, ct)
@@ -157,10 +161,18 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         if (i.Status is not ("INVITED" or "NEW" or "SCREENING" or "SHORTLISTED" or "ON_HOLD" or "INTERVIEW" or "OFFER" or "REJECTED" or "WITHDRAWN")) throw new EmployeeRuleException("Select a valid application status.");
         var vacancy = await db.Set<JobVacancy>().SingleOrDefaultAsync(v => v.Id == i.VacancyId && v.CompanyId == Company && v.DeletedAt == null,ct)
             ?? throw new EmployeeRuleException("Select a vacancy in this company.");
+        if (vacancy.ArchivedAt != null) throw new EmployeeRuleException("Restore the vacancy before changing its applications.");
         if (!i.Id.HasValue && (!vacancy.IsActive || vacancy.ClosingDate < today)) throw new EmployeeRuleException("This vacancy is closed.");
+        var candidateIdentity = await CandidateIdentityAsync(i.PersonalEmail, false, ct);
         await ValidateDuplicatesAsync(i, ct);
         var a = i.Id.HasValue ? await ApplicationAsync(i.Id.Value,ct) : new JobApplication { AppliedCompanyId=Company,ApplicationNo=await lifecycle.NumberAsync("APPLICATION_NO","APP",ct),ApplicationDate=Now };
         if (a.ConvertedEmployeeId.HasValue) throw new EmployeeRuleException("This application has been converted. Maintain its employee profile instead.");
+        if (publicCompany.HasValue && i.Id.HasValue)
+        {
+            var ownedEmail = await db.Set<ApplicantPersonalDetail>().Where(p => p.ApplicationId == a.Id && p.DeletedAt == null).Select(p => p.PersonalEmail).SingleAsync(ct);
+            if (RecruitmentRules.Email(i.PersonalEmail) != RecruitmentRules.Email(ownedEmail)) throw new EmployeeRuleException("The verified email cannot be changed through this link. Contact HR.");
+        }
+        a.CandidateIdentityId = candidateIdentity.Id;
         if(i.Id.HasValue&&RecruitmentRules.IsClosed(await CodeAsync(a.StatusId,ct))&&!i.Reopen)throw new EmployeeRuleException("This application is closed. Reopen it to Screening with approval and a reason before editing.");
         if (i.Id.HasValue) { Version(a,i.RowVersion); if (a.VacancyId!=vacancy.Id) throw new EmployeeRuleException("An existing application's vacancy cannot be changed."); } else db.Add(a);
         await OptionalReference(i.SourceId,"APPLICATION_SOURCE",ct);
@@ -233,20 +245,53 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
 
     private async Task<long> InterviewAsync(RecruitmentInput i, CancellationToken ct)
     {
+        var access = await security!.InterviewAccessAsync(ct);
+        if (access.DataScope is not ("COMPANY" or "ORGANIZATION")) throw new EmployeeRuleException("Company recruitment access is required to schedule interviews.");
         var a=await ApplicationAsync(i.ApplicationId,ct);
         if(a.ConvertedEmployeeId.HasValue)throw new EmployeeRuleException("The application has already been converted.");
-        await ValidateInterviewAsync(a, i, ct);
-        if(i.RoundNo<1||i.ScheduledEnd<=i.ScheduledStart)throw new EmployeeRuleException("Enter a positive round and an end time after the start.");
-        if(i.Status is not ("SCHEDULED" or "COMPLETED" or "CANCELLED" or "RESCHEDULED"))throw new EmployeeRuleException("Select a valid interview status.");
-        await OptionalReference(i.InterviewTypeId,"INTERVIEW_TYPE",ct);await OptionalReference(i.OutcomeId,"INTERVIEW_OUTCOME",ct);
         var e=i.Id.HasValue?await db.Set<ApplicationInterview>().SingleOrDefaultAsync(x=>x.Id==i.Id&&x.ApplicationId==a.Id&&x.DeletedAt==null,ct)??throw new EmployeeRuleException("Interview is unavailable."):new ApplicationInterview{ApplicationId=a.Id};
-        if(i.Id.HasValue){Version(e,i.RowVersion);if(e.FeedbackLockedAt!=null)throw new EmployeeRuleException("This interview has a recorded decision and is locked. Create the next round instead.");}else db.Add(e);
+        if(i.Id.HasValue)
+        {
+            Version(e,i.RowVersion);
+            if(e.FeedbackLockedAt!=null||e.OnHoldAt!=null)throw new EmployeeRuleException("This round is locked or on hold. Use the decision workflow to continue.");
+            if(e.RoundNo!=i.RoundNo)throw new EmployeeRuleException("An existing interview cannot change its round number.");
+        }
+        else
+        {
+            var highest=await db.Set<ApplicationInterview>().Where(x=>x.ApplicationId==a.Id).MaxAsync(x=>(int?)x.RoundNo,ct)??0;
+            if(i.RoundNo<=highest)throw new EmployeeRuleException($"Use round {highest+1} or higher. Historical round numbers cannot be reused.");
+            if(await db.Set<ApplicationInterview>().AnyAsync(x=>x.ApplicationId==a.Id&&x.DeletedAt==null&&(x.OnHoldAt!=null||x.FeedbackLockedAt==null
+                &&!db.ReferenceValues.Any(r=>r.Id==x.StatusId&&(r.ValueCode=="CANCELLED"||r.ValueCode=="NO_SHOW"))),ct))
+                throw new EmployeeRuleException("Finish the current interview and request the next round before scheduling another.");
+            if(i.Status is not ("SCHEDULED" or "RESCHEDULED"))throw new EmployeeRuleException("Create an interview with Scheduled status.");
+            db.Add(e);
+        }
+        await ValidateInterviewAsync(a, i, ct);
+        if(i.RoundNo is <1 or >100||i.ScheduledEnd<=i.ScheduledStart)throw new EmployeeRuleException("Enter a round from 1–100 and an end time after the start.");
+        if(i.Status is not ("SCHEDULED" or "COMPLETED" or "CANCELLED" or "RESCHEDULED" or "NO_SHOW"))throw new EmployeeRuleException("Select a valid interview status.");
+        var oldStatus=i.Id.HasValue?await CodeAsync(e.StatusId,ct):"";
+        if(oldStatus is "CANCELLED" or "NO_SHOW" or "COMPLETED")throw new EmployeeRuleException("This historical interview is read-only. Use its review actions or schedule a new round.");
+        if(i.Status is "COMPLETED" or "NO_SHOW"&&e.ScheduledStart>Now)throw new EmployeeRuleException("An interview cannot complete or record a no-show before it starts.");
+        var rescheduled=i.Id.HasValue&&(e.ScheduledStart!=i.ScheduledStart||e.ScheduledEnd!=i.ScheduledEnd);
+        if(i.Id.HasValue&&(rescheduled||i.Status is "CANCELLED" or "NO_SHOW"))InterviewReason(i.Reason);
+        if(rescheduled&&await db.Set<InterviewFeedback>().AnyAsync(f=>f.InterviewId==e.Id&&f.DeletedAt==null,ct))throw new EmployeeRuleException("An interview with evaluations cannot be rescheduled. Preserve this round and arrange another.");
+        if(rescheduled&&i.Status=="SCHEDULED")i.Status="RESCHEDULED";
+        i.InterviewMode=string.IsNullOrWhiteSpace(i.InterviewMode)?(string.IsNullOrWhiteSpace(i.MeetingUrl)?"ONSITE":"VIRTUAL"):i.InterviewMode;
+        if(i.InterviewMode is not ("ONSITE" or "VIRTUAL"))throw new EmployeeRuleException("Choose virtual or on-site mode.");
+        if(i.InterviewMode=="VIRTUAL"&&string.IsNullOrWhiteSpace(i.MeetingUrl)||i.InterviewMode=="ONSITE"&&string.IsNullOrWhiteSpace(i.Location))throw new EmployeeRuleException("Enter an HTTPS meeting link for virtual interviews or a location for on-site interviews.");
+        if(i.SchedulingNotes?.Length>2000||i.Location?.Length>300||i.MeetingUrl?.Length>1000)throw new EmployeeRuleException("Review the length of the scheduling details.");
+        await OptionalReference(i.InterviewTypeId,"INTERVIEW_TYPE",ct);await OptionalReference(i.OutcomeId,"INTERVIEW_OUTCOME",ct);
+        await SnapshotInterviewCriteriaAsync(e,a,i,ct);
         e.RoundNo=i.RoundNo;e.ScheduledStart=i.ScheduledStart;e.ScheduledEnd=i.ScheduledEnd;e.InterviewTypeId=i.InterviewTypeId;e.StatusId=await lifecycle.ReferenceAsync("INTERVIEW_STATUS",i.Status,ct);e.OutcomeId=i.OutcomeId;e.Location=i.Location;e.MeetingUrl=i.MeetingUrl;Stamp(e,!i.Id.HasValue);
+        e.InterviewMode=i.InterviewMode;
+        if(await security.IsInterviewCoordinatorAsync(ct)&&await BlindInterviewAsync(a.Id,ct)==null)e.SchedulingNotes=i.SchedulingNotes;
+        else if(i.SchedulingNotes!=null)throw new EmployeeRuleException("Only an independent HR coordinator may change internal scheduling notes.");
         e.CalendarSequence++;
         if (i.Status == "COMPLETED" && !e.DecisionDueDate.HasValue)
             e.DecisionDueDate = RecruitmentRules.DecisionDue(await TodayAsync(ct), settings == null ? 3 : await settings.NumberAsync(Company,"RECRUITMENT_DECISION_DAYS",3,1,30,ct));
         Stamp(a,false);await db.SaveChangesAsync(ct);
         await SaveInterviewersAsync(e,i,ct);
+        InterviewEvent(e,!i.Id.HasValue?"SCHEDULED":i.Status=="NO_SHOW"?"NO_SHOW":i.Status=="CANCELLED"?"CANCELLED":rescheduled?"RESCHEDULED":"UPDATED",i.Reason??"Interview details updated.");
         if (i.Status is "SCHEDULED" or "RESCHEDULED") await MoveApplicationAsync(a,"INTERVIEW",null,ct);
         if (messaging != null) await messaging.InterviewAsync(Company,a,e,i.InterviewerIds,ct);
         return e.Id;

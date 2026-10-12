@@ -44,11 +44,12 @@ public sealed partial class RecruitmentService
         var phone=RecruitmentRules.Phone(i.MobileNo);
         var candidates=await (from a in db.Set<JobApplication>() join p in db.Set<ApplicantPersonalDetail>() on a.Id equals p.ApplicationId
             where a.AppliedCompanyId==Company&&a.Id!=i.Id&&a.DeletedAt==null&&p.DeletedAt==null
-            select new {a.VacancyId,p.PersonalEmail,p.MobileNo,p.NricOrPassportBlindIndex}).ToListAsync(ct);
+            join status in db.ReferenceValues on a.StatusId equals status.Id
+            select new {a.VacancyId,Status=status.ValueCode,p.PersonalEmail,p.MobileNo,p.NricOrPassportBlindIndex}).ToListAsync(ct);
         var matches=candidates.Where(p=>(email.Length>0&&RecruitmentRules.Email(p.PersonalEmail)==email)
             ||(phone.Length>0&&RecruitmentRules.Phone(p.MobileNo)==phone)
             ||(index!=null&&p.NricOrPassportBlindIndex!=null&&index.SequenceEqual(p.NricOrPassportBlindIndex))).ToList();
-        if(matches.Any(p=>p.VacancyId==i.VacancyId))throw new EmployeeRuleException(publicCompany.HasValue
+        if(matches.Any(p=>p.VacancyId==i.VacancyId&&((p.Status is not ("REJECTED" or "WITHDRAWN"))||settings?.AllowReapplication==false)))throw new EmployeeRuleException(publicCompany.HasValue
             ?"An application may already exist. Contact the recruitment team for help."
             :"This person already has an application for this vacancy. Open the existing record.");
         if(!publicCompany.HasValue && matches.Count>0&&!i.AcknowledgeRecruitmentDuplicate)
@@ -71,7 +72,7 @@ public sealed partial class RecruitmentService
         }
         else
         {
-            var r=await db.Set<JobRequisition>().SingleOrDefaultAsync(r=>r.Id==i.RequisitionId&&r.CompanyId==Company&&r.DeletedAt==null,ct)
+            var r=await db.Set<JobRequisition>().SingleOrDefaultAsync(r=>r.Id==i.RequisitionId&&r.CompanyId==Company&&r.DeletedAt==null&&r.ArchivedAt==null,ct)
                 ??throw new EmployeeRuleException("Hiring request is unavailable.");
             var requestStatus=await CodeAsync(r.StatusId,ct);
             if((requestStatus!="APPROVED"&&!(i.Id.HasValue&&requestStatus=="FULFILLED"))||r.PositionId!=p.Id)throw new EmployeeRuleException("Choose an approved request for this position.");
@@ -148,23 +149,37 @@ public sealed partial class RecruitmentService
             var busy=other.Where(x=>x.ScheduledStart<i.ScheduledEnd&&x.ScheduledEnd>i.ScheduledStart
                 &&db.ReferenceValues.Any(r=>r.Id==x.StatusId&&(r.ValueCode=="SCHEDULED"||r.ValueCode=="RESCHEDULED")));
             if(await busy.AnyAsync(x=>x.ApplicationId==a.Id,ct))throw new EmployeeRuleException("This applicant already has an overlapping interview.");
-            if(!i.AcknowledgeInterviewClash&&await busy.AnyAsync(x=>db.Set<ApplicationInterviewer>().Any(p=>p.InterviewId==x.Id&&i.InterviewerIds.Contains(p.InterviewerEmployeeId??0)),ct))
-                throw new EmployeeRuleException("An interviewer has another appointment at this time. Review the clash and acknowledge it to continue.");
+            if(await busy.AnyAsync(x=>db.Set<ApplicationInterviewer>().Any(p=>p.InterviewId==x.Id&&p.DeletedAt==null&&i.InterviewerIds.Contains(p.InterviewerEmployeeId??0)),ct))
+            {
+                if(!i.AcknowledgeInterviewClash)throw new EmployeeRuleException("An interviewer has another appointment at this time. Review the clash before continuing.");
+                InterviewReason(i.OverrideReason);await security!.RequireInterviewCoordinatorAsync(ct);
+                audit.Record("Recruitment interview",AuditAction.Update,i.Id??0,"Scheduling conflict override",new{companyId=Company,reason=i.OverrideReason});
+            }
         }
     }
     private async Task SaveInterviewersAsync(ApplicationInterview interview,RecruitmentInput i,CancellationToken ct)
     {
         var current=await db.Set<ApplicationInterviewer>().Where(x=>x.InterviewId==interview.Id).ToListAsync(ct);
+        var panelChanged=i.Id.HasValue&&(!current.Select(x=>x.InterviewerEmployeeId??0).ToHashSet().SetEquals(i.InterviewerIds)
+            ||current.SingleOrDefault(x=>x.IsLeadInterviewer)?.InterviewerEmployeeId!=i.LeadInterviewerId);
+        if(panelChanged)
+        {
+            await security!.RequireInterviewCoordinatorAsync(ct);InterviewReason(i.Reason);
+            interview.EvaluationsReleasedAt=null;interview.EvaluationsReleasedBy=null;
+            InterviewEvent(interview,"PANEL_CHANGED",i.Reason!);
+        }
         foreach(var row in current)
             if(!i.InterviewerIds.Contains(row.InterviewerEmployeeId??0))
             {
-                if(await db.Set<InterviewFeedback>().AnyAsync(f=>f.InterviewId==interview.Id&&f.InterviewerEmployeeId==row.InterviewerEmployeeId&&f.DeletedAt==null,ct))
-                    throw new EmployeeRuleException("An interviewer who submitted feedback cannot be removed.");
                 row.DeletedAt=Now;Stamp(row,false);
             }
             else {row.IsLeadInterviewer=row.InterviewerEmployeeId==i.LeadInterviewerId;Stamp(row,false);}
         foreach(var id in i.InterviewerIds.Except(current.Select(x=>x.InterviewerEmployeeId??0)))
-            db.Add(new ApplicationInterviewer{InterviewId=interview.Id,InterviewerEmployeeId=id,IsLeadInterviewer=id==i.LeadInterviewerId,CreatedAt=Now,CreatedBy=Actor});
+        {
+            var removed=await db.Set<ApplicationInterviewer>().IgnoreQueryFilters().Where(p=>p.InterviewId==interview.Id&&p.InterviewerEmployeeId==id&&p.DeletedAt!=null).OrderByDescending(p=>p.Id).FirstOrDefaultAsync(ct);
+            if(removed!=null){removed.DeletedAt=null;removed.WaivedAt=null;removed.WaivedBy=null;removed.WaiverReason=null;removed.IsLeadInterviewer=id==i.LeadInterviewerId;Stamp(removed,false);}
+            else db.Add(new ApplicationInterviewer{InterviewId=interview.Id,InterviewerEmployeeId=id,IsLeadInterviewer=id==i.LeadInterviewerId,CreatedAt=Now,CreatedBy=Actor});
+        }
     }
     private async Task DecideOfferAsync(JobApplication a,JobOffer o,string decision,string? reason,CancellationToken ct)
     {

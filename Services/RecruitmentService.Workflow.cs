@@ -144,7 +144,7 @@ public sealed partial class RecruitmentService
         await security!.RequireAsync(i.Id.HasValue ? "edit" : "create", ct, module);
         var v = await db.Set<JobVacancy>().SingleOrDefaultAsync(v => v.Id == i.VacancyId && v.CompanyId == Company && v.DeletedAt == null, ct)
             ?? throw new EmployeeRuleException("Vacancy unavailable.");
-        if (!v.IsActive || await CodeAsync(v.StatusId,ct)!="OPEN") throw new EmployeeRuleException("Only an open vacancy can be published.");
+        if (v.ArchivedAt!=null || !v.IsActive || await CodeAsync(v.StatusId,ct)!="OPEN") throw new EmployeeRuleException("Only an open vacancy can be published.");
         await ValidateRefAsync(i.PlatformId, "JOB_PLATFORM", ct); RecruitmentRules.Https(i.Url);
         if (string.IsNullOrWhiteSpace(i.Url)||i.PostedDate.Year < 1900 || !i.ExpiryDate.HasValue || i.ExpiryDate < i.PostedDate) throw new EmployeeRuleException("Enter an HTTPS posting URL and valid posting and expiry dates.");
         var p = i.Id.HasValue ? await db.Set<JobPosting>().SingleOrDefaultAsync(p => p.Id == i.Id && p.VacancyId == v.Id && p.DeletedAt == null, ct)
@@ -171,8 +171,10 @@ public sealed partial class RecruitmentService
                 ?? throw new EmployeeRuleException("Select an open vacancy.");
             await EnsureVacancyAcceptingAsync(vacancy,ct);
             await OptionalReference(i.SourceId,"APPLICATION_SOURCE",ct);
+            var identity=await CandidateIdentityAsync(i.Email!,false,ct);
             await ValidateDuplicatesAsync(new RecruitmentInput { VacancyId = vacancy.Id, PersonalEmail = i.Email, MobileNo=i.MobileNo }, ct);
             a = new JobApplication { AppliedCompanyId = Company, AppliedPositionId = vacancy.PositionId, VacancyId = vacancy.Id,
+                CandidateIdentityId=identity.Id,
                 ApplicationNo = await lifecycle.NumberAsync("APPLICATION_NO", "APP", ct), StatusId = await RefAsync("APPLICATION_STATUS", "INVITED", ct), ApplicationDate = Now, SourceId=i.SourceId };
             db.Add(a); Stamp(a, true); await db.SaveChangesAsync(ct);
             var p = new ApplicantPersonalDetail { ApplicationId = a.Id, FullName = i.Name.Trim(), PersonalEmail = i.Email!.Trim(), MobileNo=i.MobileNo }; db.Add(p); Stamp(p, true); await db.SaveChangesAsync(ct);
@@ -184,17 +186,19 @@ public sealed partial class RecruitmentService
 
     public Task<bool> FeedbackAsync(RecruitmentWorkflowInput i, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
-        await security!.RequireAsync("edit", ct, RecruitmentModuleSlugs.Canonical);
+        await security!.InterviewAccessAsync(ct);
         var employee = await security.EmployeeIdAsync(ct) ?? throw new EmployeeRuleException("A linked employee is required.");
         var interview = await db.Set<ApplicationInterview>().SingleOrDefaultAsync(x => x.Id == i.Id && x.DeletedAt == null
-            && db.Set<JobApplication>().Any(a => a.Id == x.ApplicationId && a.AppliedCompanyId == Company && a.DeletedAt == null)
-            && db.Set<ApplicationInterviewer>().Any(p => p.InterviewId == x.Id && p.InterviewerEmployeeId == employee), ct)
+            && db.Set<JobApplication>().Any(a => a.Id == x.ApplicationId && a.AppliedCompanyId == Company && a.DeletedAt == null && a.ArchivedAt == null)
+            && db.Set<ApplicationInterviewer>().Any(p => p.InterviewId == x.Id && p.DeletedAt == null && p.WaivedAt == null && p.InterviewerEmployeeId == employee), ct)
             ?? throw new EmployeeRuleException("This interview is not assigned to you.");
         Version(interview, i.RowVersion);
-        if (interview.FeedbackLockedAt != null || interview.ScheduledStart > Now || await CodeAsync(interview.StatusId, ct) == "CANCELLED") throw new EmployeeRuleException("Feedback is not open for this interview.");
+        if (interview.CriteriaJson != null) throw new EmployeeRuleException("Use the structured scorecard for this interview.");
+        if (interview.FeedbackLockedAt != null || interview.OnHoldAt != null || interview.ArchivedAt != null || interview.ScheduledStart > Now || await CodeAsync(interview.StatusId, ct) is "CANCELLED" or "NO_SHOW") throw new EmployeeRuleException("Feedback is not open for this interview.");
         if (i.Score is < 1 or > 5 || string.IsNullOrWhiteSpace(i.Notes)) throw new EmployeeRuleException("Enter an overall score and comments.");
         await ValidateRefAsync(i.RecommendationId, "INTERVIEW_RECOMMENDATION", ct);
         var f = await db.Set<InterviewFeedback>().SingleOrDefaultAsync(x => x.InterviewId == interview.Id && x.InterviewerEmployeeId == employee && x.DeletedAt == null, ct);
+        if(f?.SubmittedAt!=null)throw new EmployeeRuleException("Your submitted evaluation is locked. A coordinator must reopen it with a reason.");
         var created = f == null; f ??= new InterviewFeedback { InterviewId = interview.Id, InterviewerEmployeeId = employee };
         if (created) db.Add(f);
         f.OverallScore = i.Score; f.RecommendationId = i.RecommendationId; f.Strengths = i.Strengths; f.Concerns = i.Concerns; f.Comments = i.Notes; f.SubmittedAt = Now; Stamp(f, created); Stamp(interview, false);
@@ -203,22 +207,32 @@ public sealed partial class RecruitmentService
 
     public Task<bool> DecisionAsync(RecruitmentWorkflowInput i, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
-        await security!.RequireAsync("approve", ct);
-        await security.RequireAsync("sensitive",ct);
+        await security!.RequireInterviewCoordinatorAsync(ct);
         var a = await ApplicationAsync(i.ApplicationId, ct); Version(a, i.RowVersion);
         if (await CodeAsync(a.StatusId, ct) != "INTERVIEW") throw new EmployeeRuleException("Decisions require the Interview stage.");
         var interview = await db.Set<ApplicationInterview>().Where(x => x.ApplicationId == a.Id && x.DeletedAt == null).OrderByDescending(x => x.RoundNo).FirstOrDefaultAsync(ct)
             ?? throw new EmployeeRuleException("Schedule an interview first.");
-        if (await CodeAsync(interview.StatusId, ct) != "COMPLETED") throw new EmployeeRuleException("Complete the latest interview first.");
+        if(await BlindInterviewAsync(a.Id,ct)!=null)throw new EmployeeRuleException("Complete your independent evaluation before making a hiring decision.");
+        InterviewReason(i.Notes);
+        if(interview.OnHoldAt!=null)
+        {
+            if(i.Action!="RESUME")throw new EmployeeRuleException("Resume the interview decision before continuing.");
+            interview.OnHoldAt=null;Stamp(interview,false);Stamp(a,false);InterviewEvent(interview,"RESUMED",i.Notes!);AddHistory(a.Id,null,"INTERVIEW","INTERVIEW","RESUME: "+i.Notes);return true;
+        }
+        if(i.Action=="RESUME")throw new EmployeeRuleException("This interview is not on hold.");
+        if(interview.FeedbackLockedAt!=null)throw new EmployeeRuleException("This round already has a final decision.");
+        var interviewStatus=await CodeAsync(interview.StatusId,ct);
+        var exceptionRound=interviewStatus is "CANCELLED" or "NO_SHOW";
+        if(exceptionRound&&i.Action is not ("NEXT_ROUND" or "REJECT" or "HOLD"))throw new EmployeeRuleException("A cancelled or no-show round permits Next round, Hold or Reject with a reason; it cannot proceed directly to an offer.");
+        if(!exceptionRound&&interviewStatus!="COMPLETED")throw new EmployeeRuleException("Complete the latest interview first.");
         if(await db.Set<ApplicationDecision>().AnyAsync(d=>d.InterviewId==interview.Id&&d.DeletedAt==null&&db.ReferenceValues.Any(r=>r.Id==d.DecisionId&&r.ValueCode=="NEXT_ROUND"),ct))
             throw new EmployeeRuleException("The next round was already requested. Schedule and complete it before recording another decision.");
-        var assigned = await db.Set<ApplicationInterviewer>().Where(x => x.InterviewId == interview.Id).Select(x => x.InterviewerEmployeeId).ToListAsync(ct);
-        var feedback = await db.Set<InterviewFeedback>().CountAsync(x => x.InterviewId == interview.Id && x.DeletedAt == null, ct);
-        if (feedback < assigned.Count) throw new EmployeeRuleException("All assigned interviewers must submit feedback before a decision.");
+        if(!exceptionRound&&(!await AllInterviewEvaluationsResolvedAsync(interview.Id,ct)||interview.EvaluationsReleasedAt==null))throw new EmployeeRuleException("Resolve every required evaluation and release the round before deciding.");
         if (i.Action is not ("OFFER" or "REJECT" or "HOLD" or "NEXT_ROUND") || string.IsNullOrWhiteSpace(i.Notes)) throw new EmployeeRuleException("Select a decision and enter its reason.");
         var d = new ApplicationDecision { ApplicationId = a.Id, InterviewId = interview.Id, DecisionId = await RefAsync("HIRING_DECISION", i.Action, ct), Reason = i.Notes,
             DecidedByUserId = security.Actor, DecidedAt = Now }; db.Add(d); Stamp(d, true);
-        interview.FeedbackLockedAt = Now; Stamp(interview, false);
+        if(i.Action=="HOLD")interview.OnHoldAt=Now;else interview.FeedbackLockedAt=Now;
+        Stamp(interview, false);InterviewEvent(interview,i.Action,i.Notes!);
         if (i.Action is "OFFER" or "REJECT") await MoveApplicationAsync(a, i.Action == "OFFER" ? "OFFER" : "REJECTED", i.Notes, ct);
         else AddHistory(a.Id, null, "INTERVIEW", "INTERVIEW", i.Action + ": " + i.Notes);
         Stamp(a,false);
@@ -234,7 +248,7 @@ public sealed partial class RecruitmentService
     {
         await security!.RequireAsync("edit", ct);
         var t = await db.Set<OnboardingTask>().SingleOrDefaultAsync(t => t.Id == i.Id && t.DeletedAt == null
-            && db.Set<OnboardingCase>().Any(o => o.Id == t.OnboardingCaseId && o.DeletedAt == null && db.Employees.Any(e => e.Id == o.EmployeeId && e.CompanyId == Company && e.DeletedAt == null)), ct)
+            && db.Set<OnboardingCase>().Any(o => o.Id == t.OnboardingCaseId && o.DeletedAt == null && o.ArchivedAt == null && o.CompletedAt == null && db.Employees.Any(e => e.Id == o.EmployeeId && e.CompanyId == Company && e.DeletedAt == null)), ct)
             ?? throw new EmployeeRuleException("Onboarding task unavailable.");
         Version(t, i.RowVersion);
         if (i.AssignedUserId.HasValue && !await security.UserAssignedAsync(i.AssignedUserId.Value, ct)) throw new EmployeeRuleException("Choose a user assigned to this company.");

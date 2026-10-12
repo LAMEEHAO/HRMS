@@ -1,0 +1,24 @@
+@model Microsoft.AspNetCore.Mvc.ModelBinding.ModelStateDictionary
+@using HrmsLogin.Services
+@using Microsoft.AspNetCore.Mvc.Rendering
+@if (!Model.IsValid)
+{
+    <div class="validation validation-summary-errors" role="alert" data-recruitment-error-summary>
+        <strong>Please correct the following before submitting:</strong>
+        <ul>
+        @foreach (var entry in Model.Where(x => x.Value?.Errors.Count > 0))
+        {
+            @foreach (var error in entry.Value!.Errors)
+            {
+                var message = string.IsNullOrWhiteSpace(error.ErrorMessage) ? "Enter a valid value." : error.ErrorMessage;
+                @if (string.IsNullOrEmpty(entry.Key) || entry.Key is "Token" or "Input.RowVersion" or "Input.PrivacyNoticeVersion")
+                { <li>@message</li> }
+                else
+                {
+                    <li><a href="#@TagBuilder.CreateSanitizedId(entry.Key, "_")" data-validation-field="@entry.Key" data-validation-message="@message">@RecruitmentPublicValidation.LabelFor(entry.Key): @message</a></li>
+                }
+            }
+        }
+        </ul>
+    </div>
+}

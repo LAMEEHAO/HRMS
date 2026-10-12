@@ -294,7 +294,7 @@ public sealed class NotificationTests(SqlServerFixture fixture) : IClassFixture<
     }
 
     [Fact]
-    public async Task HiringDecisionTaskOnlyOpensAfterAllFeedbackAndHonorsSensitiveAndEditRights()
+    public async Task HiringDecisionTaskRequiresFinalFeedbackReleaseSensitiveAndApprovalRights()
     {
         await using var db = fixture.NewContext(true); var s = await Seed(db);
         db.ReferenceValues.AddRange(new ReferenceValue { Id = s.Company + 12, ReferenceTypeId = s.Company, ValueCode = "INTERVIEW", ValueName = "Interview", IsActive = true },
@@ -305,11 +305,19 @@ public sealed class NotificationTests(SqlServerFixture fixture) : IClassFixture<
         db.Add(new ApplicationInterviewer { InterviewId = interview.Id, InterviewerEmployeeId = s.Final, InterviewerUserId = s.Final }); await db.SaveChangesAsync();
         var nav = new TestNavigation(); var services = Services(db, nav); await services.Processor.ProcessAsync(default);
         Assert.False(await db.NotificationRecipients.AnyAsync(x => x.EntityId == app.Id && x.EntityType == nameof(JobApplication) && x.State == "decision:" + interview.Id));
-        db.Add(new InterviewFeedback { InterviewId = interview.Id, InterviewerEmployeeId = s.Final, SubmittedAt = DateTimeOffset.UtcNow }); await db.SaveChangesAsync(); await services.Processor.ProcessAsync(default);
+        var feedback=new InterviewFeedback { InterviewId = interview.Id, InterviewerEmployeeId = s.Final };
+        db.Add(feedback); await db.SaveChangesAsync(); await services.Processor.ProcessAsync(default);
+        Assert.False(await db.NotificationRecipients.AnyAsync(x=>x.EntityId==app.Id&&x.EntityType==nameof(JobApplication)&&x.State=="decision:"+interview.Id));
+        feedback=await db.Set<InterviewFeedback>().SingleAsync(f=>f.Id==feedback.Id);feedback.SubmittedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync();await services.Processor.ProcessAsync(default);
+        Assert.False(await db.NotificationRecipients.AnyAsync(x=>x.EntityId==app.Id&&x.EntityType==nameof(JobApplication)&&x.State=="decision:"+interview.Id));
+        interview=await db.Set<ApplicationInterview>().SingleAsync(x=>x.Id==interview.Id);interview.EvaluationsReleasedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync();await services.Processor.ProcessAsync(default);
         var task = await db.NotificationRecipients.SingleAsync(x => x.EntityId == app.Id && x.EntityType == nameof(JobApplication) && x.State == "decision:" + interview.Id);
         Assert.True(task.RequiresAction); Assert.NotNull(task.DueAt); Assert.True(await services.Access.IsOpenAsync(task, default));
+        await services.Processor.ProcessAsync(default);
+        Assert.Equal(1,await db.NotificationRecipients.CountAsync(x=>x.EntityId==app.Id&&x.EntityType==nameof(JobApplication)&&x.State=="decision:"+interview.Id));
         nav.Sensitive = false; services.Access.Reset(); Assert.False(await services.Access.CanViewAsync(task, default));
-        nav.Sensitive = true; nav.Edit = false; services.Access.Reset(); Assert.False(await services.Access.CanViewAsync(task, default));
+        nav.Sensitive = true; nav.Edit = false; services.Access.Reset(); Assert.True(await services.Access.CanViewAsync(task, default));
+        nav.Approve=false;services.Access.Reset();Assert.False(await services.Access.CanViewAsync(task,default));nav.Approve=true;
         nav.Edit = true; services.Access.Reset();
         interview = await db.Set<ApplicationInterview>().SingleAsync(x => x.Id == interview.Id); interview.FeedbackLockedAt = DateTimeOffset.UtcNow; await db.SaveChangesAsync(); await services.Processor.ProcessAsync(default);
         Assert.NotNull((await db.NotificationRecipients.AsNoTracking().SingleAsync(x => x.Id == task.Id)).ResolvedAt);
@@ -335,12 +343,13 @@ public sealed class NotificationTests(SqlServerFixture fixture) : IClassFixture<
         public bool Allowed { get; set; } = true;
         public bool Sensitive { get; set; } = true;
         public bool Edit { get; set; } = true;
+        public bool Approve { get; set; } = true;
         public bool IsDatabaseDriven => true;
         public IReadOnlyList<string> SystemRoleCodes => [];
         public bool IsSystemRoleCode(string? code) => false;
         public Task<bool> IsSystemAccountAsync(ClaimsPrincipal u, CancellationToken ct = default) => Task.FromResult(false);
         public Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal u, CancellationToken ct = default) => Task.FromResult(new RoleDashboardCatalog().FindByRoleCode("HR_MANAGER"));
-        public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal u, string? slug, CancellationToken ct = default) => Task.FromResult<ModuleAccess?>(Allowed ? new ModuleAccess(1, "TEST", "Test", slug!, "Test", true, Edit, false, true, false, Sensitive) : null);
+        public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal u, string? slug, CancellationToken ct = default) => Task.FromResult<ModuleAccess?>(Allowed ? new ModuleAccess(1, "TEST", "Test", slug!, "Test", true, Edit, false, Approve, false, Sensitive) : null);
         public Task<IReadOnlyDictionary<long, ModuleAccess>?> GetEffectiveAccessByModuleIdAsync(ClaimsPrincipal u, CancellationToken ct = default) => Task.FromResult<IReadOnlyDictionary<long, ModuleAccess>?>(null);
     }
     public sealed class FakeHub : IHubContext<NotificationHub>, IHubClients, IGroupManager, IClientProxy

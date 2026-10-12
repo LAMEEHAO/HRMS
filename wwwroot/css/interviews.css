@@ -1,0 +1,32 @@
+.interview-page { display:grid; gap:1.4rem; min-width:0; }
+.interview-page h1,.interview-page h2,.interview-page h3 { overflow-wrap:anywhere; }
+.interview-page .company-page-header,.interview-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:1rem; }
+.interview-heading { padding:1.5rem; }
+.interview-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1rem; }
+.interview-stats article { padding:1.2rem; display:grid; gap:.5rem; }
+.interview-stats strong { font-size:2rem; }
+.interview-muted,.interview-page small { color:var(--text-muted,#697386); }
+.interview-workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:1.4rem; align-items:start; }
+.interview-workspace>section { min-width:0; }
+.interview-page label { display:grid; gap:.45rem; margin-bottom:1rem; font-weight:600; }
+.interview-page input:not([type=checkbox]):not([type=hidden]),.interview-page select,.interview-page textarea { width:100%; min-width:0; max-width:100%; box-sizing:border-box; font:inherit; font-weight:400; color:inherit; background:var(--card-bg,#fff); border:1px solid var(--border-color,#dce1eb); border-radius:12px; padding:.75rem .9rem; }
+.interview-page textarea { resize:vertical; min-height:5rem; }
+.interview-page fieldset { border:0; margin:0; padding:0; min-width:0; }
+.interview-page fieldset:disabled { opacity:.86; }
+.interview-page .interview-check { display:flex; align-items:center; gap:.65rem; font-weight:400; }
+.interview-check input { width:1.1rem; height:1.1rem; accent-color:var(--accent-color,#9b603c); flex-shrink:0; }
+.interview-criterion,.interview-review { padding:1.2rem; border:1px solid var(--border-color,#e2e5ed); border-radius:16px; margin-bottom:1.2rem; }
+.interview-criterion h3 { margin-top:0; }.interview-criterion h3 small { display:block; font-size:.8rem; font-weight:400; margin-top:.3rem; }
+.interview-prompt { border-left:3px solid var(--accent-color,#a56743); padding-left:.8rem; }
+.interview-page details { margin:.9rem 0 1.1rem; }.interview-page summary { cursor:pointer; padding:.6rem 0; font-weight:600; min-height:2.5rem; }
+.interview-page details li { padding:.3rem 0; }.interview-page dd,.interview-evidence p,.interview-review p { white-space:pre-wrap; overflow-wrap:anywhere; }
+.interview-average { background:var(--surface-muted,#f7f5f2); border-radius:12px; padding:1rem; display:grid; gap:.4rem; }.interview-average output { font-size:1.6rem; font-weight:700; }
+.interview-panel { list-style:none; padding:0; display:grid; gap:.75rem; }.interview-panel li { display:flex; flex-wrap:wrap; gap:.5rem; justify-content:space-between; border-bottom:1px solid #e2e5ed; padding:.65rem 0; }
+.interview-manage,.interview-filters { display:flex; align-items:end; flex-wrap:wrap; gap:.8rem; }.interview-manage label,.interview-filters label { flex:1 1 12rem; margin:0; }
+.interview-document { padding:1rem 0; border-bottom:1px solid #e2e5ed; }.interview-document iframe { width:100%; height:32rem; border:1px solid #dce1eb; border-radius:10px; }.interview-document img { max-width:100%; height:auto; }
+.interview-state { padding:1rem 1.5rem; color:var(--text-muted,#697386); }
+.interview-page .input-validation-error,.interview-page [aria-invalid=true] { border:2px solid #c33131!important; background:#fff6f5!important; }
+.interview-page .field-validation-error,.interview-validation { color:#b62323; }.interview-validation.validation-summary-valid { display:none; }.interview-validation.validation-summary-errors { display:block!important; background:#fff1f0; border:1px solid #f0bdb8; border-radius:12px; padding:1rem; }
+.interview-page :focus-visible { outline:3px solid #ad774c; outline-offset:3px; }
+@media(max-width:1000px){.interview-workspace{grid-template-columns:1fr}.interview-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.interview-page .company-form-grid{grid-template-columns:1fr}.interview-page .span-two{grid-column:auto}}
+@media(max-width:560px){.interview-stats{gap:.65rem}.interview-stats article{padding:.9rem}.interview-page .company-form{padding:1rem}.interview-criterion{padding:.9rem}.interview-page .company-form-actions{flex-wrap:wrap}.interview-page .company-form-actions button{flex:1 1 100%}.interview-document iframe{height:25rem}}

@@ -74,28 +74,25 @@ public sealed partial class RecruitmentService
                 if(!input.DataConsent)throw new EmployeeRuleException("Confirm the recruitment privacy notice to continue.");
                 await OptionalReference(input.SourceId,"APPLICATION_SOURCE",ct);
                 input.VacancyId=vacancy.Id;input.Id=null;input.PrivacyNoticeVersion="RECRUITMENT_V1";ClearPreHire(input);
-                await ValidateDuplicatesAsync(input,ct);
-                var app=new JobApplication{VacancyId=vacancy.Id,AppliedCompanyId=payload.CompanyId,AppliedPositionId=vacancy.PositionId,
-                    ApplicationNo=await PublicApplicationNumberAsync(ct),ApplicationDate=Now,
-                    StatusId=await RefAsync("APPLICATION_STATUS","INVITED",ct),SourceId=input.SourceId,
-                    ExpectedSalary=input.ExpectedSalary,NoticePeriodDays=input.NoticePeriodDays,CoverNote=input.CoverNote,CreatedAt=Now};
-                db.Add(app);await db.SaveChangesAsync(ct);
-                db.Add(new ApplicantPersonalDetail{ApplicationId=app.Id,FullName=input.FullName.Trim(),PersonalEmail=input.PersonalEmail.Trim(),
-                    MobileNo=input.MobileNo.Trim(),Address=input.Address,AddressCity=input.AddressCity,AddressPostcode=input.AddressPostcode,
-                    AddressState=input.AddressState,AddressCountry=input.AddressCountry,CreatedAt=Now});
-                db.Add(new ApplicantDeclaration{ApplicationId=app.Id,DataConsent=input.DataConsent,PrivacyNoticeVersion=input.PrivacyNoticeVersion,CreatedAt=Now});
-                AddHistory(app.Id,null,"","INVITED","Candidate started a public application.");
-                await db.SaveChangesAsync(ct);
-                if(messaging==null)throw new EmployeeRuleException("Candidate messaging is unavailable. Contact the recruitment team.");
-                var privateToken=await messaging.InviteAsync(payload.CompanyId,app,"APPLICATION",null,ct);
-                await db.SaveChangesAsync(ct);
-                var invitation=await db.Set<ApplicationInvitation>().SingleAsync(i=>i.ApplicationId==app.Id&&i.Purpose=="APPLICATION"&&i.RevokedAt==null&&i.ConsumedAt==null,ct);
-                input.RowVersion=Convert.ToBase64String(invitation.RowVersion);
-                var draft=JsonSerializer.SerializeToUtf8Bytes(input);
-                if(draft.Length>100000)throw new EmployeeRuleException("The application draft is too large.");
-                invitation.DraftCiphertext=protection.CreateProtector("Recruitment.CandidateDraft.v1").Protect(draft);invitation.UpdatedAt=Now;
-                audit.Record("JobApplication",AuditAction.Create,app.Id,"Candidate started a public application.",new{companyId=payload.CompanyId,vacancyId=vacancy.Id});
-                return privateToken;
+                var normalized = RecruitmentRules.Email(input.PersonalEmail);
+                if (normalized.Length > 320) throw new EmployeeRuleException("Review your personal email.");
+                // Never query existing applicants or return their token from the public form.
+                // A uniform cooldown also applies to entirely new email addresses.
+                if (await db.Set<RecruitmentEmailVerification>().AnyAsync(r => r.CompanyId == payload.CompanyId && r.VacancyId == vacancy.Id
+                    && r.NormalizedEmail == normalized && r.CreatedAt > Now.AddMinutes(-2), ct)) return "";
+                var verificationToken = WebEncoders.Base64UrlEncode(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+                var draft = JsonSerializer.SerializeToUtf8Bytes(input);
+                if (draft.Length > 100000) throw new EmployeeRuleException("The application draft is too large.");
+                var request = new RecruitmentEmailVerification { CompanyId = payload.CompanyId, VacancyId = vacancy.Id,
+                    NormalizedEmail = normalized, TokenHash = RecruitmentMessaging.Hash(verificationToken), CreatedAt = Now, ExpiresAt = Now.AddMinutes(30),
+                    EncryptedRequest = protection.CreateProtector("Recruitment.EmailApplicationRequest.v1").Protect(draft) };
+                db.Add(request);
+                if (messaging == null) throw new EmployeeRuleException("Candidate messaging is unavailable. Contact the recruitment team.");
+                await messaging.QueueAsync(payload.CompanyId, null, "VERIFY_APPLICATION", "application-verify:" + Convert.ToHexString(request.TokenHash),
+                    new(input.PersonalEmail.Trim(), "Verify your recruitment application email",
+                        "Use this private link to verify your email and continue your application. If an active application already exists for this vacancy, you will continue that application instead of creating a duplicate.\n\n{{RECRUITMENT_PUBLIC_URL}}/Recruitment/VerifyApplication?token="
+                        + Uri.EscapeDataString(verificationToken) + "\n\nThis link expires in 30 minutes. Do not forward it. If you did not request this, ignore this email."), ct);
+                return ""; // Same response for every account; the bearer token goes only by email.
             }
             finally{publicCompany=null;}
         },ct);
@@ -117,7 +114,7 @@ public sealed partial class RecruitmentService
     {
         var today=await TodayAsync(ct);
         var status=await CodeAsync(vacancy.StatusId,ct);
-        if(!vacancy.IsActive||status!="OPEN"||vacancy.OpeningDate>today||vacancy.ClosingDate<today||await ReservedOpeningsAsync(vacancy.Id,ct)>=vacancy.Openings)
+        if(vacancy.ArchivedAt!=null||!vacancy.IsActive||status!="OPEN"||vacancy.OpeningDate>today||vacancy.ClosingDate<today||await ReservedOpeningsAsync(vacancy.Id,ct)>=vacancy.Openings)
             throw PublicVacancyUnavailable();
     }
     private async Task<string> PublicApplicationNumberAsync(CancellationToken ct)

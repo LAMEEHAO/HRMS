@@ -65,6 +65,11 @@ internal static class RecruitmentHttpChecks
             foreach(var section in new[]{"job-vacancies","candidates-applicants","employee-fill-up-forms","interviews","job-offers","recruitment-records"})
             {
                 var pipelineBody=await Page(client,$"/Dashboard/system-developer/recruitment/{section}");
+                foreach(var view in new[]{"active","history","archived","all"})
+                {
+                    var archivePage=await Page(client,$"/Dashboard/system-developer/recruitment/{section}?RecordView={view}&VacancyTab=all");
+                    if(!archivePage.Contains("Recruitment record visibility")||!archivePage.Contains("recruitment-archive.js"))throw new Exception("Archive/history controls are missing: "+section);
+                }
                 if(section=="job-vacancies"&&(pipelineBody.Contains("Hiring decisions")||pipelineBody.Contains("Onboarding tasks")||pipelineBody.Contains("Email delivery")))throw new Exception("Supporting tools leaked into the five-stage recruitment navigation.");
                 var tabStart=pipelineBody.IndexOf("<nav class=\"recruitment-tabs\"",StringComparison.Ordinal);
                 var tabs=tabStart>=0?pipelineBody[tabStart..]:"";
@@ -92,9 +97,11 @@ internal static class RecruitmentHttpChecks
                         }
                     }
                 }
-                if(section=="candidates-applicants"&&(!pipelineBody.Contains("candidate-status-summary")||!pipelineBody.Contains("All vacancies")||!pipelineBody.Contains("Applied from")))throw new Exception("Candidate screening workspace filters or status summary did not render.");
+                if(section=="candidates-applicants"&&(!pipelineBody.Contains("candidate-stats-grid")||!pipelineBody.Contains("All vacancies")||!pipelineBody.Contains("Applied from")))throw new Exception("Candidate screening workspace filters or status summary did not render.");
             }
             var requisitions=await Page(client,"/Dashboard/system-developer/recruitment-workflow/requisitions");
+            foreach(var view in new[]{"active","history","archived","all"})
+                await Page(client,$"/Dashboard/system-developer/recruitment-workflow/requisitions?RecordView={view}&Tab=all");
             var newRequisition=await Page(client,"/Dashboard/system-developer/recruitment-workflow/requisitions?mode=add");
             if(!newRequisition.Contains("Final approver · Super Admin")||!requisitions.Contains("Job vacancies")||!requisitions.Contains("+ New requisition"))throw new Exception("Requisition creation, approval or Recruitment Management navigation is incomplete.");
             foreach(var section in new[]{"job-postings","invitations","email-delivery"})
@@ -170,6 +177,15 @@ internal static class RecruitmentHttpChecks
         if(!applyBody.Contains("closed or no longer accepting")||applyBody.Contains("Continue application"))throw new Exception("Invalid public vacancy link disclosed an application form.");
         var applyPost=await anonymous.PostAsync("/Recruitment/Apply?token=invalid",new FormUrlEncodedContent([]));
         if(applyPost.StatusCode!=HttpStatusCode.BadRequest)throw new Exception("Public vacancy application antiforgery check failed.");
+        foreach(var route in new[]{"VerifyApplication","ApplicationStatus"})
+        {
+            using var invalid=await anonymous.GetAsync($"/Recruitment/{route}?token=invalid");
+            if(invalid.StatusCode!=HttpStatusCode.OK||invalid.Headers.CacheControl?.NoStore!=true)throw new Exception("Public email verification/status privacy headers failed.");
+            var invalidBody=await invalid.Content.ReadAsStringAsync();
+            if(!invalidBody.Contains("invalid, expired")||invalidBody.Contains("<form"))throw new Exception("Invalid token exposed private data or a continuation form.");
+            using var unsafePost=await anonymous.PostAsync($"/Recruitment/{route}?token=invalid",new FormUrlEncodedContent([]));
+            if(unsafePost.StatusCode!=HttpStatusCode.BadRequest)throw new Exception("Email verification/status antiforgery failed.");
+        }
         Console.WriteLine("PASS Public application/invitation access, no-store and antiforgery validation");
     }
     private static async Task VerifyFreshDocuments(HrmsDbContext db,IConfiguration config,HttpClient client,Uri endpoint,long application,long actor)

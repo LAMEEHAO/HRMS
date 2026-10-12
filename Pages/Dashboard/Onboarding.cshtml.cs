@@ -33,7 +33,7 @@ public sealed class OnboardingModel(HrmsDbContext db,RecruitmentService service,
         Case=(await db.Set<OnboardingCase>().AsNoTracking().SingleOrDefaultAsync(o=>o.Id==id&&o.DeletedAt==null&&db.Employees.Any(e=>e.Id==o.EmployeeId&&e.CompanyId==company&&e.DeletedAt==null),ct))!;
         if(Case==null)return false;
         Employee=await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==Case.EmployeeId,ct);
-        CanEdit=access.CanEdit&&Case.CompletedAt==null;
+        CanEdit=access.CanEdit&&Case.CompletedAt==null&&Case.ArchivedAt==null;
         Banks=await db.EmployeeBankAccounts.AsNoTracking().Where(b=>b.EmployeeId==Employee.Id&&b.DeletedAt==null).ToListAsync(ct);
         Contacts=await db.EmployeeEmergencyContacts.AsNoTracking().Where(c=>c.EmployeeId==Employee.Id).ToListAsync(ct);
         Dependants=await db.EmployeeDependents.AsNoTracking().Where(d=>d.EmployeeId==Employee.Id&&d.DeletedAt==null).ToListAsync(ct);

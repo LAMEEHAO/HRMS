@@ -1,0 +1,150 @@
+@page "/Dashboard/{roleDashboard}/interviews"
+@model HrmsLogin.Pages.Dashboard.InterviewsModel
+@using HrmsLogin.Services
+@using HrmsLogin.Pages.Dashboard
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = Model.Mine ? "My interviews" : "Interviews";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = RecruitmentModuleSlugs.Canonical;
+    var role = Model.Definition.Slug;
+}
+<link rel="stylesheet" href="~/css/interviews.css" asp-append-version="true"/>
+<div class="recruitment-page interview-page">
+<header class="company-page-header"><div><span class="eyebrow">Recruitment · @Model.Zone.Id</span><h1>@ViewData["Title"]</h1><p>Schedule conversations, record independent evaluations and review the next step.</p></div>
+<div class="recruitment-actions">
+<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-section="candidates-applicants">Recruitment Management</a>
+<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Mine="@(!Model.Mine)">@(Model.Mine ? "Interview overview" : "My interviews")</a>
+@if(Model.CanManageTemplates){<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/InterviewTemplates" asp-route-roleDashboard="@role">Scorecard templates</a>}
+@if(Model.Coordinator){<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-section="interviews" asp-route-RecordView="all">History / archive</a>}
+@if(Model.Scheduler && Model.Access.CanCreate){<a class="dashboard-button company-primary-button" asp-route-roleDashboard="@role" asp-route-Mode="add">Schedule interview</a>}
+</div></header>
+@if(Model.Message != null){<div class="company-alert success" role="status"><p>@Model.Message</p></div>}
+<div asp-validation-summary="All" class="company-validation-summary interview-validation" role="alert" tabindex="-1" data-toast-persistent></div>
+<div class="interview-stats" aria-label="Interview statistics for the current filters">
+<article class="content-card"><span>Total interviews</span><strong>@Model.Total</strong></article>
+<article class="content-card"><span>Upcoming interviews</span><strong>@Model.Upcoming</strong></article>
+<article class="content-card"><span>Pending final evaluations</span><strong>@Model.Pending</strong></article>
+<article class="content-card"><span>Ready for HR decision</span><strong>@Model.Ready</strong></article>
+</div><p class="interview-muted">Counts use the filters below and @(Model.Mine || !Model.Scheduler && !Model.Coordinator ? "your active assignments" : "your current company"). Archived interviews are available in Recruitment Management’s archive view. Pending evaluations count rounds that have started; a passed end time does not complete an interview.</p>
+@if(Model.Mode is "add" or "edit"){
+<section class="content-card"><header class="company-card-header"><h2>@(Model.Mode == "add" ? "Schedule interview" : "Update interview")</h2></header>
+<form method="post" asp-page-handler="Schedule" class="company-form" data-interview-form>
+@await Html.PartialAsync("_InterviewFormContext",Model)
+<input asp-for="Schedule.Id" type="hidden"/><input asp-for="Schedule.RowVersion" type="hidden"/>
+<div class="company-form-grid">
+<label class="span-two"><span>Candidate · vacancy</span><select asp-for="Schedule.ApplicationId" required data-next-round="@(Model.Mode=="add"?"true":"false")"><option value="">Select candidate…</option>@foreach(var a in Model.Applicants){<option value="@a.Id" data-round="@Model.NextRounds.GetValueOrDefault(a.Id,1)">@a.Label</option>}</select><span asp-validation-for="Schedule.ApplicationId"></span></label>
+<label><span>Round</span><input asp-for="Schedule.RoundNo" type="number" min="1" max="100" required readonly="@(Model.Mode == "edit")"/><small>Includes scheduled and cancelled rounds. A used round number cannot be reused.</small><span asp-validation-for="Schedule.RoundNo"></span></label>
+<label><span>Interview type</span><select asp-for="Schedule.InterviewTypeId"><option value="">Not specified</option>@foreach(var r in Model.Ref("INTERVIEW_TYPE")){<option value="@r.Id">@r.ValueName</option>}</select></label>
+<label><span>Start · @Model.Zone.Id</span><input asp-for="LocalStart" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" required/><span asp-validation-for="LocalStart"></span></label>
+<label><span>End · @Model.Zone.Id</span><input asp-for="LocalEnd" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" required/><span asp-validation-for="LocalEnd"></span></label>
+<label><span>Mode</span><select asp-for="Schedule.InterviewMode"><option value="ONSITE">On-site</option><option value="VIRTUAL">Virtual</option></select></label>
+<label><span>Physical location</span><input asp-for="Schedule.Location" maxlength="300"/></label>
+<label class="span-two"><span>Meeting link (HTTPS)</span><input asp-for="Schedule.MeetingUrl" type="url" maxlength="1000" placeholder="https://…"/><span asp-validation-for="Schedule.MeetingUrl"></span></label>
+<label><span>Panel members</span><select asp-for="Schedule.InterviewerIds" multiple size="6" required>@foreach(var e in Model.Employees){<option value="@e.Id">@e.Label</option>}</select><small>Select all required interviewers.</small></label>
+<label><span>Lead interviewer</span><select asp-for="Schedule.LeadInterviewerId" required><option value="">Select one panel member…</option>@foreach(var e in Model.Employees){<option value="@e.Id">@e.Label</option>}</select></label>
+<label class="span-two"><span>Scorecard template</span><select asp-for="Schedule.ScorecardTemplateId" disabled="@(Model.Interview?.CriteriaJson != null)"><option value="">Default role-based scorecard</option>@foreach(var t in Model.Templates){<option value="@t.Id">@t.Name @(t.RoundNo.HasValue ? $"· round {t.RoundNo}" : "")</option>}</select>@if(Model.Interview?.CriteriaJson != null){<input asp-for="Schedule.ScorecardTemplateId" type="hidden"/>}<small>The selected criteria are fixed for this round. Position, vacancy and round restrictions are checked on save.</small></label>
+<label><span>Status</span><select asp-for="Schedule.Status">@foreach(var s in (Model.Mode == "add" ? new[]{"SCHEDULED"} : new[]{"SCHEDULED","RESCHEDULED","COMPLETED","CANCELLED","NO_SHOW"})){<option value="@s">@s.Replace('_',' ')</option>}</select></label>
+<label><span>Outcome (required when completed)</span><select asp-for="Schedule.OutcomeId"><option value="">Not recorded</option>@foreach(var r in Model.Ref("INTERVIEW_OUTCOME")){<option value="@r.Id">@r.ValueName</option>}</select></label>
+@if(Model.Coordinator&&(!Model.Id.HasValue||Model.CanCoordinate)){<label class="span-two"><span>Scheduling notes · coordinators only</span><textarea asp-for="Schedule.SchedulingNotes" rows="3" maxlength="2000"></textarea></label>}
+<label class="span-two"><span>Reason for rescheduling, cancellation, no-show or panel change</span><textarea asp-for="Schedule.Reason" rows="2" maxlength="2000"></textarea></label>
+<label class="interview-check"><input asp-for="Schedule.AcknowledgeInterviewClash"/><span>Request a scheduling conflict override</span></label>
+<label><span>Conflict override reason · HR coordinator approval required</span><input asp-for="Schedule.OverrideReason" maxlength="2000"/></label>
+</div><div class="company-form-actions"><button class="dashboard-button company-primary-button">Save interview</button><a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Id="@Model.Id">Cancel</a></div>
+</form></section>
+}
+@if(Model.Interview is {} interview && Model.Mode != "edit"){
+<section class="content-card interview-heading"><div><span class="eyebrow">Round @interview.RoundNo · @Model.Code(interview.StatusId).Replace('_',' ')</span><h2>@Model.CandidateName</h2><p>@Model.VacancyTitle · @Model.Local(interview.ScheduledStart)–@TimeZoneInfo.ConvertTime(interview.ScheduledEnd,Model.Zone).ToString("HH:mm") · @Model.Zone.Id</p><p>@interview.Location</p></div>
+<div class="recruitment-actions">@if(Uri.TryCreate(interview.MeetingUrl,UriKind.Absolute,out var meetingUri)&&meetingUri.Scheme==Uri.UriSchemeHttps){<a href="@interview.MeetingUrl" target="_blank" rel="noopener noreferrer" data-smooth-navigation="off" class="dashboard-button company-primary-button">Join meeting</a>}
+@if(Model.Scheduler && Model.Access.CanEdit && interview.FeedbackLockedAt == null && interview.OnHoldAt == null && Model.Code(interview.StatusId) is "SCHEDULED" or "RESCHEDULED"){<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Id="@interview.Id" asp-route-Mode="edit">Update / reschedule</a>}
+<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Mine="@Model.Mine">Close</a></div></section>
+<div class="interview-workspace">
+<section class="content-card interview-dossier"><header class="company-card-header"><h2>Candidate dossier</h2></header><div class="company-form">
+@if(Model.ContactEmail != null){<p>@Model.ContactEmail · @Model.ContactPhone</p>}
+<h3>CV</h3>
+@foreach(var d in Model.Documents){var file=RecruitmentModel.GetDocumentDisplay(d);<article class="interview-document"><p>@file.FileName</p><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentDocument" asp-route-id="@d.Id" data-smooth-navigation="off">Download CV</a>
+@if(file.ContentType is "application/pdf" or "image/jpeg" or "image/png"){
+<details data-cv-preview data-cv-url="@Url.Page("/Dashboard/RecruitmentDocument",new{id=d.Id,Inline=true})"><summary>Preview CV</summary><p data-cv-status role="status">Open to load the protected document.</p><div data-cv-content></div></details>
+}else{<p class="interview-muted">Preview is unavailable for this file type. Use Download CV.</p>}</article>}
+@if(Model.Documents.Count==0){<p>No CV is on file.</p>}
+<details open><summary>Education</summary>@foreach(var e in Model.Education){<p><strong>@e.Institution</strong><br/>@e.FieldOfStudy · @e.StartYear–@e.EndYear</p>}@if(Model.Education.Count==0){<p>No education entries provided.</p>}</details>
+<details open><summary>Employment</summary>@foreach(var e in Model.Employment){<p><strong>@e.Position · @e.Company</strong><br/>@e.Start–@e.End</p>}@if(Model.Employment.Count==0){<p>No employment entries provided.</p>}</details>
+@if(Model.Questionnaire!=null){<details open><summary>Pre-interview questionnaire</summary>@await Html.PartialAsync("_PreInterviewReview",Model.Questionnaire)</details>}else{<p>No submitted pre-interview questionnaire is available.</p>}
+@if(Model.QuestionnaireIssue!=null){<p class="field-validation-error">@Model.QuestionnaireIssue</p>}
+<details><summary>Round schedule history</summary>@foreach(var round in Model.RoundHistory){<p>Round @round.RoundNo · @Model.Local(round.ScheduledStart) · @Model.Code(round.StatusId).Replace('_',' ')</p>}</details>
+</div></section>
+<section class="content-card interview-scorecard"><header class="company-card-header"><div><span>Independent evaluation</span><h2>Your scorecard</h2></div></header>
+@if(Model.OwnAssignment || Model.OwnFeedback != null){
+@if(Model.OwnFeedback?.SubmittedAt is {} submitted){<p class="interview-state">Submitted @Model.Local(submitted) · locked</p>}
+@if(Model.LegacyRound){
+<form method="post" asp-page-handler="Legacy" class="company-form" data-interview-form><input name="version" value="@InterviewsModel.Version(interview.RowVersion)" type="hidden"/>
+@await Html.PartialAsync("_InterviewFormContext",Model)
+<p>This historical round uses its original overall rating. Criterion scores were not collected.</p><fieldset disabled="@(!Model.CanScore)"><label>Overall rating<select name="score" required><option value="">Choose rating…</option>@for(var s=1;s<=5;s++){<option value="@s" selected="@(Model.OwnFeedback?.OverallScore==s)">@s / 5</option>}</select></label>
+<label>Recommendation<select name="recommendationId" required><option value="">Choose…</option>@foreach(var r in Model.Ref("INTERVIEW_RECOMMENDATION")){<option value="@r.Id" selected="@(Model.OwnFeedback?.RecommendationId==r.Id)">@InterviewScorecards.Recommendation(r.ValueCode)</option>}</select></label>
+<label>Evidence and comments<textarea name="comments" maxlength="2000" required>@Model.OwnFeedback?.Comments</textarea></label>@if(Model.CanScore){<button class="dashboard-button company-primary-button">Submit final evaluation</button>}</fieldset></form>
+}else{
+<form method="post" asp-page-handler="Scorecard" class="company-form" data-interview-form data-scorecard>
+@await Html.PartialAsync("_InterviewFormContext",Model)
+<input asp-for="Scorecard.InterviewId" type="hidden"/><input asp-for="Scorecard.InterviewVersion" type="hidden"/><input asp-for="Scorecard.RowVersion" type="hidden"/>
+<fieldset disabled="@(!Model.CanScore)">
+@for(var n=0;n<Model.Criteria.Count;n++){
+var c=Model.Criteria[n];
+<section class="interview-criterion" data-criterion data-weight="@c.Weight.ToString(System.Globalization.CultureInfo.InvariantCulture)"><h3>@c.Name <small>@(c.Required?"Required":"Optional") · weight @c.Weight</small></h3><p>@c.Description</p><p class="interview-prompt">@c.EvidencePrompt</p>
+<details><summary>Scoring guidance</summary><ol>@foreach(var anchor in c.Anchors){<li>@anchor</li>}</ol></details>
+<input asp-for="Scorecard.Ratings[n].Key" type="hidden"/>
+<label><span>Rating</span><select asp-for="Scorecard.Ratings[n].Score" data-rating><option value="">Not rated</option>@for(var rating=1;rating<=5;rating++){<option value="@rating">@rating / 5</option>}</select><span asp-validation-for="Scorecard.Ratings[n].Score"></span></label>
+@if(c.AllowNotAssessed){<label class="interview-check"><input asp-for="Scorecard.Ratings[n].NotAssessed" data-not-assessed/><span>Not assessed (explain below)</span></label>}
+<label><span>Evidence / explanation</span><textarea asp-for="Scorecard.Ratings[n].Evidence" rows="3" maxlength="2000"></textarea><span asp-validation-for="Scorecard.Ratings[n].Evidence"></span></label></section>
+}
+<p class="interview-average">Weighted average <output data-score-average>@(Model.OwnFeedback?.WeightedScore?.ToString("0.00")??"Not assessed")</output><small>Preview; verified on save. Permitted Not assessed criteria are excluded.</small></p>
+<label><span>Recommendation</span><select asp-for="Scorecard.RecommendationId"><option value="">Choose recommendation…</option>@foreach(var r in Model.Ref("INTERVIEW_RECOMMENDATION")){<option value="@r.Id">@InterviewScorecards.Recommendation(r.ValueCode)</option>}</select><span asp-validation-for="Scorecard.RecommendationId"></span></label>
+<label><span>Strengths</span><textarea asp-for="Scorecard.Strengths" rows="3" maxlength="2000"></textarea></label><label><span>Concerns</span><textarea asp-for="Scorecard.Concerns" rows="3" maxlength="2000"></textarea></label><label><span>General comments</span><textarea asp-for="Scorecard.Comments" rows="3" maxlength="2000"></textarea><span asp-validation-for="Scorecard.Comments"></span></label>
+@if(Model.CanScore){<div class="company-form-actions"><button name="Scorecard.Submit" value="false" class="dashboard-button company-cancel-button">Save draft</button><button name="Scorecard.Submit" value="true" class="dashboard-button company-primary-button">Submit final evaluation</button></div>}
+</fieldset></form>}
+@if(!Model.CanScore && Model.OwnFeedback?.SubmittedAt==null){<p class="interview-state">Evaluation opens at the scheduled start and closes when the round is cancelled, waived, on hold or decided.</p>}
+}else{<div class="company-form"><p>You are not assigned to evaluate this round. Submitted evaluations are available below when your permissions allow them.</p></div>}
+</section></div>
+<section class="content-card"><header class="company-card-header"><div><span>@(interview.EvaluationsReleasedAt.HasValue?"Released for panel discussion":"Independent evaluations")</span><h2>Panel progress</h2></div></header><div class="company-form">
+<ul class="interview-panel">@foreach(var p in Model.Panel){<li><strong>@p.Name @(p.Lead?"· Lead":"")</strong><span>@(p.Waived?"Waived":p.Submitted?"Submitted":"Pending final evaluation")</span></li>}</ul>
+@if(!Model.CanReview){<p>Other evaluations remain private until all required evaluations are submitted and an authorised coordinator releases this round. Complete your own evaluation before reviewing this candidate.</p>}
+@if(Model.CanCoordinate && interview.FeedbackLockedAt==null){
+<form method="post" asp-page-handler="Manage" class="interview-manage" data-interview-form><input name="version" value="@InterviewsModel.Version(interview.RowVersion)" type="hidden"/>
+@await Html.PartialAsync("_InterviewFormContext",Model)
+@if(Model.AllResolved && interview.EvaluationsReleasedAt==null){<button name="action" value="release" class="dashboard-button company-primary-button">Release submitted evaluations</button>}
+<label>Panel member<select name="employeeId"><option value="">Select…</option>@foreach(var p in Model.Panel){<option value="@p.EmployeeId">@p.Name</option>}</select></label><label>Reason for correction or waiver<input name="reason" maxlength="2000"/></label>
+<button name="action" value="reopen" class="dashboard-button company-cancel-button">Reopen evaluation</button><button name="action" value="waive" class="dashboard-button company-cancel-button">Waive requirement</button><button name="action" value="restore-evaluation" class="dashboard-button company-cancel-button">Restore requirement</button></form>}
+</div></section>
+@if(Model.CanReview){
+<section class="content-card"><header class="company-card-header"><div><span>Submitted evaluations only</span><h2>HR review</h2></div></header><div class="company-form">
+@if(Model.ActiveReviews.Any(f=>f.WeightedScore.HasValue)){<p class="interview-average">Panel mean <strong>@Model.ActiveReviews.Where(f=>f.WeightedScore.HasValue).Average(f=>f.WeightedScore!.Value).ToString("0.00") / 5</strong><small>Equal mean of assessed active-panel evaluations. Removed, waived, legacy and wholly unassessed scorecards are excluded. Ratings support a human decision.</small></p>}
+@foreach(var f in Model.Reviews){<article class="interview-review"><h3>@(Model.Panel.FirstOrDefault(p=>p.EmployeeId==f.InterviewerEmployeeId)?.Name??"Historical panel member") · @InterviewScorecards.Recommendation(Model.Code(f.RecommendationId))</h3><p>@(f.ScoresJson==null?$"Legacy overall rating: {f.OverallScore} / 5":f.WeightedScore.HasValue?$"Weighted score: {f.WeightedScore:0.00} / 5":"Not assessed") · @Model.Local(f.SubmittedAt!.Value)</p>
+@foreach(var r in InterviewScorecards.Read<InterviewRating>(f.ScoresJson)){<div class="interview-evidence"><strong>@(Model.Criteria.FirstOrDefault(c=>c.Key==r.Key)?.Name??r.Key) · @(r.Score.HasValue?$"{r.Score} / 5":r.NotAssessed?"Not assessed":"Not rated")</strong><p>@r.Evidence</p></div>}
+<dl><dt>Strengths</dt><dd>@f.Strengths</dd><dt>Concerns</dt><dd>@f.Concerns</dd><dt>Comments</dt><dd>@f.Comments</dd></dl></article>}
+@if(Model.Reviews.Count==0){<p>No submitted evaluations are available.</p>}
+@if(Model.OriginalSubmissions.Count>0){<details><summary>Preserved original submissions</summary>@foreach(var f in Model.OriginalSubmissions){<article class="interview-review"><h3>Revision @f.Revision · @Model.Local(f.SubmittedAt!.Value)</h3><p>@InterviewScorecards.Recommendation(Model.Code(f.RecommendationId)) · @(f.WeightedScore?.ToString("0.00")??f.OverallScore?.ToString()??"Not assessed")</p>@foreach(var r in InterviewScorecards.Read<InterviewRating>(f.ScoresJson)){<p><strong>@(Model.Criteria.FirstOrDefault(c=>c.Key==r.Key)?.Name??r.Key): @(r.Score?.ToString()??"Not assessed")</strong><br/>@r.Evidence</p>}<p>@f.Strengths</p><p>@f.Concerns</p><p>@f.Comments</p></article>}</details>}
+</div></section>}
+@if(Model.CanCoordinate){
+<section class="content-card"><header class="company-card-header"><h2>Hiring decision</h2></header><div class="company-form">
+@if(interview.FeedbackLockedAt!=null){<p>A final decision is recorded for this round.</p>}
+else if(interview.OnHoldAt!=null){<p>Decision on hold. Resume to continue with this round and its existing evaluations.</p>}
+else if(Model.Code(interview.StatusId) is "CANCELLED" or "NO_SHOW"){<p>Cancelled/no-show exception: a coordinator may request a new round, hold or reject with a reason. An offer requires a completed evaluated round.</p>}
+else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model.Code(interview.StatusId)=="COMPLETED"?"The round is ready for a decision.":"Complete the round, resolve required evaluations and release them before deciding.")</p>}
+@if(interview.FeedbackLockedAt==null){<form method="post" asp-page-handler="Decision" data-interview-form><input asp-for="Decision.ApplicationId" type="hidden"/><input asp-for="Decision.RowVersion" type="hidden"/>
+@await Html.PartialAsync("_InterviewFormContext",Model)
+<label><span>Decision reason</span><textarea asp-for="Decision.Notes" rows="3" minlength="5" maxlength="2000" required></textarea><span asp-validation-for="Decision.Notes"></span></label>
+<label class="interview-check"><input asp-for="Decision.SendRejectionEmail"/><span>Queue a standard candidate-safe email if rejecting. Internal reasons and evaluations are excluded.</span></label>
+<div class="company-form-actions">@if(interview.OnHoldAt!=null){<button name="Decision.Action" value="RESUME" class="dashboard-button company-primary-button">Resume</button>}else{
+<button name="Decision.Action" value="NEXT_ROUND" class="dashboard-button company-cancel-button">Next round</button><button name="Decision.Action" value="HOLD" class="dashboard-button company-cancel-button">Hold</button><button name="Decision.Action" value="REJECT" class="dashboard-button company-cancel-button">Reject</button>
+@if(Model.Code(interview.StatusId)=="COMPLETED"){<button name="Decision.Action" value="OFFER" class="dashboard-button company-primary-button">Proceed to offer</button>}}
+</div></form>}
+@if(Model.CanReview){<details><summary>Decision and correction history</summary>@foreach(var d in Model.Decisions){<p><strong>@Model.Label(d.DecisionId)</strong> · @Model.Local(d.DecidedAt)<br/>@d.Reason</p>}@foreach(var e in Model.Events){<p><strong>@e.Action.Replace('_',' ')</strong> · @Model.Local(e.CreatedAt)<br/>@e.Reason</p>}</details>}
+</div></section>}
+}
+<section class="content-card"><header class="company-card-header"><h2>Interview schedule</h2></header>
+<form method="get" class="company-form interview-filters"><input asp-for="Mine" type="hidden"/><label>Search<input asp-for="Search" placeholder="Candidate, vacancy or application"/></label><label>Vacancy<select asp-for="VacancyId"><option value="">All permitted vacancies</option>@foreach(var v in Model.Vacancies){<option value="@v.Id">@v.Label</option>}</select></label><label>Status<select asp-for="Status"><option value="">All statuses</option>@foreach(var r in Model.Ref("INTERVIEW_STATUS")){<option value="@r.ValueCode">@r.ValueName</option>}</select></label><button class="dashboard-button company-primary-button">Apply filters</button></form>
+<div class="company-table-wrap"><table class="company-table"><thead><tr><th>Candidate / vacancy</th><th>Round</th><th>Schedule · @Model.Zone.Id</th><th>Panel</th><th>Interview status</th><th>Final evaluations</th><th>Actions</th></tr></thead><tbody>
+@foreach(var row in Model.Rows){<tr><td><strong>@row.Candidate</strong><small>@row.Vacancy</small></td><td>@row.Round<small>@Model.Label(row.TypeId) · @(row.Mode=="VIRTUAL"?"Virtual":"On-site")</small></td><td>@Model.Local(row.Start)<small>Ends @Model.Local(row.End)</small></td><td>@row.Panel</td><td>@Model.Code(row.StatusId).Replace('_',' ')@if(row.Held){<small>Decision on hold</small>}</td><td>@row.Submitted / @row.Required<small>@(row.Released?"Released":"Private")</small></td><td><div class="recruitment-actions"><a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Id="@row.Id" asp-route-Mine="@Model.Mine">View / score</a>@if(Uri.TryCreate(row.Meeting,UriKind.Absolute,out var rowMeetingUri)&&rowMeetingUri.Scheme==Uri.UriSchemeHttps){<a href="@row.Meeting" target="_blank" rel="noopener noreferrer" data-smooth-navigation="off">Join meeting</a>}</div></td></tr>}
+@if(Model.Rows.Count==0){<tr><td colspan="7">No interviews match these filters.</td></tr>}</tbody></table></div>
+<div class="company-form recruitment-actions">@if(Model.PageNumber>1){<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-PageNumber="@(Model.PageNumber-1)" asp-route-Mine="@Model.Mine" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-VacancyId="@Model.VacancyId">Previous</a>}<span>Page @Model.PageNumber · @Model.Total interviews</span>@if(Model.PageNumber*25<Model.Total){<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-PageNumber="@(Model.PageNumber+1)" asp-route-Mine="@Model.Mine" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-VacancyId="@Model.VacancyId">Next</a>}</div></section>
+</div>
+@section Scripts{<script src="~/js/interviews.js" asp-append-version="true"></script>}

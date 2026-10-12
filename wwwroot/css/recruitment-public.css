@@ -213,6 +213,40 @@ select {
   font-size: 0.85rem;
   margin-top: 6px;
 }
+.candidate-shell input.input-validation-error,
+.candidate-shell select.input-validation-error,
+.candidate-shell textarea.input-validation-error,
+.candidate-shell input:user-invalid,
+.candidate-shell select:user-invalid,
+.candidate-shell textarea:user-invalid {
+  border-color: #c23d3d;
+  background: #fff6f5;
+  box-shadow: 0 0 0 2px rgb(194 61 61 / 12%);
+}
+.candidate-shell input[type="checkbox"].input-validation-error {
+  outline: 2px solid #c23d3d;
+  outline-offset: 3px;
+  accent-color: #c23d3d;
+}
+.consent:has(.input-validation-error) {
+  padding: 10px 12px;
+  border: 1px solid #efb8b5;
+  border-radius: 12px;
+  background: #fff6f5;
+}
+.candidate-shell .candidate-section-invalid { border-color: #efb8b5; }
+.candidate-nav .candidate-nav-invalid { color: #ad2525; background: #fff0ef; }
+.validation a { color: inherit; text-underline-offset: 3px; }
+.validation strong { display: block; }
+.validation li + li { margin-top: 7px; }
+.field-validation-valid { display: none; }
+.candidate-shell .input-validation-error:focus-visible,
+.candidate-shell :user-invalid:focus-visible { outline-color: #c23d3d; }
+.application-on-file { padding: 16px; border: 1px solid #e1e6f0; border-radius: 14px; background: #f8faff; }
+.application-on-file summary { cursor: pointer; color: #3543b6; font-weight: 650; }
+.questionnaire-intro p { margin-block: 12px; }
+#examples textarea, #role-skills textarea, #interview-planning textarea { margin-bottom: 12px; }
+#examples .field-validation-error, #role-skills .field-validation-error, #interview-planning .field-validation-error { margin-top: -6px; margin-bottom: 14px; }
 @media (prefers-reduced-motion: reduce) {
   :root {
     scroll-behavior: auto;

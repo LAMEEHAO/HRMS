@@ -64,6 +64,7 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         // Validate before revoking an existing invitation. A localhost URL works only on
         // the HRMS host and must never be emailed to a candidate by mistake.
         _ = settings.PublicUrl(string.Empty);
+        if (app.ArchivedAt != null) throw new EmployeeRuleException("Restore the application before sending an invitation.");
         var person = await db.Set<ApplicantPersonalDetail>().SingleAsync(x => x.ApplicationId == app.Id && x.DeletedAt == null, ct);
         if (string.IsNullOrWhiteSpace(person.PersonalEmail)) throw new EmployeeRuleException("Record the candidate's personal email first.");
         var now = DateTimeOffset.UtcNow;
@@ -86,9 +87,9 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         db.Add(invitation);
         await QueueAsync(company, app.Id, purpose, "invite:" + Convert.ToHexString(invitation.TokenHash), new(person.PersonalEmail,
             purpose == "OFFER" ? "Your employment offer" : purpose == "PREHIRE" ? "Complete your pre-employment details"
-                : purpose == "FILLUP" ? "Complete your employee fill-up form" : "Complete your job application",
+                : purpose == "FILLUP" ? "Complete your pre-interview questionnaire" : "Complete your job application",
             $"Hello {person.FullName},\n\nPlease use your private link to {(purpose == "OFFER" ? "review and respond to your offer"
-                : purpose == "FILLUP" ? "complete or correct your employee fill-up form" : "complete your details")}:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message."), ct);
+                : purpose == "FILLUP" ? "complete or correct your pre-interview questionnaire (your application details are already on file)" : "complete your details")}:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message."), ct);
         return token;
     }
     public async Task OfferAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => _ = await InviteAsync(company, a, "OFFER", o, ct);
@@ -201,6 +202,14 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
             var row = await db.Set<RecruitmentEmail>().SingleAsync(x => x.Id == id, ct);
             try
             {
+                if(row.DeduplicationKey.StartsWith("application-verify:"))
+                {
+                    var hash=Convert.FromHexString(row.DeduplicationKey[19..]);
+                    var deliveryNow=DateTimeOffset.UtcNow;
+                    if(!await db.Set<RecruitmentEmailVerification>().AnyAsync(v=>v.TokenHash==hash&&v.ConsumedAt==null&&v.RevokedAt==null&&v.ExpiresAt>deliveryNow
+                        &&db.Set<JobVacancy>().Any(job=>job.Id==v.VacancyId&&job.CompanyId==v.CompanyId&&job.DeletedAt==null&&job.ArchivedAt==null&&db.ReferenceValues.Any(s=>s.Id==job.StatusId&&s.ValueCode=="OPEN")),ct))
+                    {row.Status="CANCELLED";row.UpdatedAt=deliveryNow;await db.SaveChangesAsync(ct);continue;}
+                }
                 if(row.DeduplicationKey.StartsWith("invite:"))
                 {
                     var tokenHash=Convert.FromHexString(row.DeduplicationKey[7..]);

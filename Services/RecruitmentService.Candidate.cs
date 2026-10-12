@@ -8,7 +8,8 @@ namespace HrmsLogin.Services;
 
 public sealed record CandidateInvitationView(string Purpose, string Name, string Vacancy, string Company, RecruitmentInput Input,
     decimal? Salary, DateOnly? StartDate, DateOnly? OfferExpiry, string? EmploymentType, int DocumentCount,
-    string? WorkflowStatus = null, string? CorrectionReason = null, DateTimeOffset? LinkExpiresAt = null, int SubmissionVersion = 0);
+    string? WorkflowStatus = null, string? CorrectionReason = null, DateTimeOffset? LinkExpiresAt = null, int SubmissionVersion = 0,
+    RecruitmentInput? ApplicationInput = null);
 
 public sealed partial class RecruitmentService
 {
@@ -24,10 +25,12 @@ public sealed partial class RecruitmentService
         var now=DateTimeOffset.UtcNow;
         var invitation = await db.Set<ApplicationInvitation>().SingleOrDefaultAsync(x => x.TokenHash == hash && x.DeletedAt == null && x.ConsumedAt == null && x.RevokedAt == null && x.ExpiresAt > now, ct)
             ?? throw new EmployeeRuleException("This link is invalid, expired or already submitted. Please contact HR for help.");
-        var app = await db.Set<JobApplication>().SingleOrDefaultAsync(a => a.Id == invitation.ApplicationId && a.DeletedAt == null, ct)
+        if (invitation.Purpose is not ("APPLICATION" or "FILLUP" or "OFFER" or "PREHIRE"))
+            throw new EmployeeRuleException("This link does not permit access to candidate details or document changes.");
+        var app = await db.Set<JobApplication>().SingleOrDefaultAsync(a => a.Id == invitation.ApplicationId && a.DeletedAt == null && a.ArchivedAt == null, ct)
             ?? throw new EmployeeRuleException("This application is unavailable.");
         var vacancy=await db.Set<JobVacancy>().SingleOrDefaultAsync(v=>v.Id==app.VacancyId&&v.CompanyId==app.AppliedCompanyId&&v.DeletedAt==null,ct);
-        if(!await db.Companies.AnyAsync(c=>c.Id==app.AppliedCompanyId&&c.IsActive&&c.DeletedAt==null,ct)||vacancy==null)
+        if(!await db.Companies.AnyAsync(c=>c.Id==app.AppliedCompanyId&&c.IsActive&&c.DeletedAt==null,ct)||vacancy==null||vacancy.ArchivedAt!=null)
             throw new EmployeeRuleException("This invitation is no longer available. Please contact HR.");
         var stage = await CodeAsync(app.StatusId, ct);
         if (RecruitmentRules.IsClosed(stage) || (invitation.Purpose == "APPLICATION" && stage != "INVITED")) throw new EmployeeRuleException("This invitation is no longer available.");
@@ -41,13 +44,13 @@ public sealed partial class RecruitmentService
         if (invitation.Purpose is "OFFER" or "PREHIRE")
         {
             var offer = await db.Set<JobOffer>().SingleOrDefaultAsync(o => o.Id == invitation.OfferId && o.ApplicationId == app.Id && o.DeletedAt == null, ct);
-            if (offer == null || await CodeAsync(offer.StatusId, ct) != (invitation.Purpose == "OFFER" ? "SENT" : "ACCEPTED")) throw new EmployeeRuleException("This invitation is no longer available.");
+            if (offer == null || offer.ArchivedAt != null || await CodeAsync(offer.StatusId, ct) != (invitation.Purpose == "OFFER" ? "SENT" : "ACCEPTED")) throw new EmployeeRuleException("This invitation is no longer available.");
         }
         if (invitation.Purpose == "FILLUP")
         {
             if (stage != "SHORTLISTED") throw new EmployeeRuleException("This employee fill-up invitation is no longer available.");
             var form = await db.Set<ApplicantFillUpForm>().SingleOrDefaultAsync(f => f.ApplicationId == app.Id && f.DeletedAt == null, ct);
-            if (form == null || !FillUpOpenStatuses.Contains(form.Status) || form.LatestInvitationId != invitation.Id)
+            if (form == null || form.ArchivedAt != null || !FillUpOpenStatuses.Contains(form.Status) || form.LatestInvitationId != invitation.Id)
                 throw new EmployeeRuleException("This employee fill-up invitation is no longer available. Please contact HR for a fresh link.");
         }
         return (invitation, app);
@@ -60,14 +63,21 @@ public sealed partial class RecruitmentService
         var companyName = await db.Companies.Where(c => c.Id == app.AppliedCompanyId && c.DeletedAt == null).Select(c => c.CompanyName).SingleAsync(ct);
         var input = inv.Purpose == "FILLUP" ? await BuildFillUpInputAsync(app, ct)
             : new RecruitmentInput { FullName = p.FullName, PersonalEmail = p.PersonalEmail, MobileNo = p.MobileNo, Status = "NEW", PrivacyNoticeVersion = "RECRUITMENT_V1" };
-        if (inv.DraftCiphertext != null) input = JsonSerializer.Deserialize<RecruitmentInput>(dataProtection.CreateProtector("Recruitment.CandidateDraft.v1").Unprotect(inv.DraftCiphertext)) ?? input;
+        var applicationInput = inv.Purpose == "FILLUP" ? input : null;
+        if (inv.DraftCiphertext != null)
+        {
+            try { input = JsonSerializer.Deserialize<RecruitmentInput>(dataProtection.CreateProtector("Recruitment.CandidateDraft.v1").Unprotect(inv.DraftCiphertext)) ?? input; }
+            catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or JsonException)
+            { throw new EmployeeRuleException("The saved draft cannot be opened safely. Contact HR to review the record and encryption keys; your saved information has not been overwritten."); }
+        }
         input.RowVersion=Convert.ToBase64String(inv.RowVersion);
+        if (inv.Purpose == "FILLUP" && input.PreInterview == null) { input.PreInterview = new(); input.InformationDeclaration = false; }
         var offer = inv.OfferId.HasValue ? await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == inv.OfferId && o.ApplicationId == app.Id, ct) : null;
         var employment = await db.ReferenceValues.Where(r => r.Id == v.EmploymentTypeId).Select(r => r.ValueName).SingleOrDefaultAsync(ct);
         var documentCount=await db.Set<ApplicantDocument>().CountAsync(d=>d.ApplicationId==app.Id&&d.DeletedAt==null,ct);
         var fillUp = inv.Purpose == "FILLUP" ? await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleAsync(f => f.ApplicationId == app.Id && f.DeletedAt == null, ct) : null;
         return new(inv.Purpose, p.FullName, v.Title, companyName, input, offer?.BasicSalary, offer?.ProposedStartDate, offer?.ExpiryDate,
-            employment, documentCount, fillUp?.Status, fillUp?.CorrectionReason, inv.ExpiresAt, fillUp?.CurrentSubmissionVersion ?? 0);
+            employment, documentCount, fillUp?.Status, fillUp?.CorrectionReason, inv.ExpiresAt, fillUp?.CurrentSubmissionVersion ?? 0, applicationInput);
     }
     public Task<bool> SubmitCandidateAsync(string token, RecruitmentInput i, string operation, IDataProtectionProvider dataProtection, string? ip, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
@@ -76,6 +86,28 @@ public sealed partial class RecruitmentService
         publicCompany = a.AppliedCompanyId;
         try
         {
+            if (inv.Purpose == "FILLUP")
+            {
+                if (operation is not ("draft" or "submit")) throw new EmployeeRuleException("Use Save draft or Submit to HR for this questionnaire. Your application details are already on file.");
+                var existing = await CandidateViewAsync(token, dataProtection, ct);
+                var answers = i.PreInterview; var confirmed = i.InformationDeclaration;
+                // Reuse the server-owned input, preserving legacy drafts and all
+                // application data. Posted copies of name/history/email are ignored.
+                i = existing.Input;
+                i.PreInterview = answers ?? new();
+                i.InformationDeclaration = confirmed;
+                i.PersonalEmail = existing.ApplicationInput!.PersonalEmail;
+                i.DataConsent = existing.ApplicationInput.DataConsent;
+                i.PrivacyNoticeVersion = PreInterviewQuestionnaire.Version;
+                var errors = PreInterviewQuestionnaire.Errors(i, operation == "submit");
+                if (errors.Count > 0) throw new RecruitmentFieldRuleException(errors.First().Key, errors.First().Value);
+            }
+            if (inv.Purpose is "APPLICATION" or "FILLUP")
+            {
+                var verifiedEmail = await db.Set<ApplicantPersonalDetail>().Where(p => p.ApplicationId == a.Id && p.DeletedAt == null).Select(p => p.PersonalEmail).SingleAsync(ct);
+                if (RecruitmentRules.Email(i.PersonalEmail) != RecruitmentRules.Email(verifiedEmail))
+                    throw new EmployeeRuleException("The verified email cannot be changed through this link. Contact HR.");
+            }
             if (operation == "draft" && inv.Purpose != "OFFER")
             {
                 if (inv.Purpose is "APPLICATION" or "FILLUP") ClearPreHire(i);

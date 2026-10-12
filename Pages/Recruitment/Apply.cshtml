@@ -6,19 +6,21 @@
 <head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="referrer" content="no-referrer"/><title>Apply · HQHRMS</title><link rel="stylesheet" href="~/css/recruitment-public.css" asp-append-version="true"/></head>
 <body><main class="candidate-shell">
 <header><p class="eyebrow">HQHRMS · RECRUITMENT</p><h1>@(Model.Vacancy?.Title??"Job application")</h1>@if(Model.Vacancy is{} header){<p>@header.Company · @(header.Site??header.Department)</p>}</header>
-<div asp-validation-summary="All" class="validation"></div>
-@if(Model.Vacancy is{} vacancy){
+@await Html.PartialAsync("_RecruitmentPublicValidation", ViewData.ModelState)
+@if(Model.EmailRequested){<section role="status"><h2>Check your email</h2><p>If the address can be used for this vacancy, a private verification link will be sent. Follow it to start a new application or continue an existing one. Check your spam folder, or contact HR if it does not arrive.</p><p>No application details are shown until your email is verified.</p></section>}
+else if(Model.Vacancy is{} vacancy){
 <section><h2>Vacancy details</h2><dl><dt>Reference</dt><dd>@vacancy.VacancyCode</dd><dt>Status</dt><dd>Open</dd><dt>Position</dt><dd>@vacancy.Position</dd><dt>Department</dt><dd>@vacancy.Department</dd><dt>Site</dt><dd>@(vacancy.Site??"Not specified")</dd><dt>Employment type</dt><dd>@(vacancy.EmploymentType??"Not specified")</dd><dt>Openings</dt><dd>@vacancy.Openings</dd><dt>Applications</dt><dd>@vacancy.OpeningDate.ToString("dd MMM yyyy") – @(vacancy.ClosingDate?.ToString("dd MMM yyyy")??"Until filled")</dd></dl>@if(!string.IsNullOrWhiteSpace(vacancy.Description)){<h3>About the role</h3><p class="preline">@vacancy.Description</p>}@if(!string.IsNullOrWhiteSpace(vacancy.Requirements)){<h3>Requirements</h3><p class="preline">@vacancy.Requirements</p>}</section>
 <form method="post"><input type="hidden" asp-for="Token"/><input type="hidden" asp-for="Input.PrivacyNoticeVersion" value="RECRUITMENT_V1"/>
-<section><h2>Start your application</h2><p>Enter your contact information first. You can then add education, employment history, your CV and save a private draft.</p><div class="fields">
-<div><label asp-for="Input.FullName">Full name *</label><input asp-for="Input.FullName" autocomplete="name"/></div>
-<div><label asp-for="Input.PersonalEmail">Personal email *</label><input asp-for="Input.PersonalEmail" type="email" autocomplete="email"/></div>
-<div><label asp-for="Input.MobileNo">Mobile number *</label><input asp-for="Input.MobileNo" type="tel" autocomplete="tel"/></div>
-<div><label asp-for="Input.SourceId">How did you hear about this role?</label><select asp-for="Input.SourceId"><option value="">Choose…</option>@foreach(var source in vacancy.Sources){<option value="@source.Id">@source.ValueName</option>}</select></div>
-<div><label asp-for="Input.ExpectedSalary">Expected monthly salary (RM)</label><input asp-for="Input.ExpectedSalary" type="number" min="0" step="0.01"/></div>
-<div><label asp-for="Input.NoticePeriodDays">Notice period (days)</label><input asp-for="Input.NoticePeriodDays" type="number" min="0"/></div>
-</div><label asp-for="Input.CoverNote">Cover note</label><textarea asp-for="Input.CoverNote" rows="5" maxlength="2000"></textarea>
-<label class="consent"><input asp-for="Input.DataConsent"/><span>I consent to this company using my information for recruitment. Identity, statutory and bank details are not collected at this stage.</span></label>
-<div class="actions"><button class="primary" type="submit">Continue application</button></div></section></form>}
+<section><h2>Start your application</h2><p>Enter your contact information. We will email a verification link before you can continue, resume a draft, or view an existing application. A new application keeps its own CV and history.</p><div class="fields">
+<div><label asp-for="Input.FullName">Full name *</label><input asp-for="Input.FullName" autocomplete="name"/><span asp-validation-for="Input.FullName"></span></div>
+<div><label asp-for="Input.PersonalEmail">Personal email *</label><input asp-for="Input.PersonalEmail" type="email" autocomplete="email"/><span asp-validation-for="Input.PersonalEmail"></span></div>
+<div><label asp-for="Input.MobileNo">Mobile number *</label><input asp-for="Input.MobileNo" type="tel" autocomplete="tel"/><span asp-validation-for="Input.MobileNo"></span></div>
+<div><label asp-for="Input.SourceId">How did you hear about this role?</label><select asp-for="Input.SourceId"><option value="">Choose…</option>@foreach(var source in vacancy.Sources){<option value="@source.Id">@source.ValueName</option>}</select><span asp-validation-for="Input.SourceId"></span></div>
+<div><label asp-for="Input.ExpectedSalary">Expected monthly salary (RM)</label><input asp-for="Input.ExpectedSalary" type="number" min="0" step="0.01"/><span asp-validation-for="Input.ExpectedSalary"></span></div>
+<div><label asp-for="Input.NoticePeriodDays">Notice period (days)</label><input asp-for="Input.NoticePeriodDays" type="number" min="0"/><span asp-validation-for="Input.NoticePeriodDays"></span></div>
+</div><label asp-for="Input.CoverNote">Cover note</label><textarea asp-for="Input.CoverNote" rows="5" maxlength="2000"></textarea><span asp-validation-for="Input.CoverNote"></span>
+<label class="consent"><input asp-for="Input.DataConsent"/><span>I consent to this company using my information for recruitment. Identity, statutory and bank details are not collected at this stage.</span></label><span asp-validation-for="Input.DataConsent"></span>
+<div class="actions"><button class="primary" type="submit">Send verification link</button></div></section></form>}
 <footer>Your application is private. Do not share the continuation link sent to your email.</footer>
-</main></body></html>
+</main><script src="~/js/recruitment-public-validation.js" asp-append-version="true"></script>
+</body></html>

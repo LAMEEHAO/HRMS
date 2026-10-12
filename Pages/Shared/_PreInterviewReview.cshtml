@@ -1,0 +1,10 @@
+@model HrmsLogin.Services.PreInterviewInput
+<section class="fillup-inner-section"><h3>Pre-interview questionnaire answers</h3><p>Candidate-provided answers. HR assessments and internal notes remain separate.</p>
+    <dl>
+    @foreach (var property in typeof(HrmsLogin.Services.PreInterviewInput).GetProperties())
+    {
+        var label = property.GetCustomAttributes(typeof(System.ComponentModel.DataAnnotations.DisplayAttribute), false).OfType<System.ComponentModel.DataAnnotations.DisplayAttribute>().FirstOrDefault()?.GetName() ?? property.Name;
+        <dt>@label</dt><dd class="preline">@(property.GetValue(Model) as string ?? "Not provided")</dd>
+    }
+    </dl>
+</section>

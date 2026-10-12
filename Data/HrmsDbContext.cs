@@ -97,6 +97,11 @@ public sealed partial class HrmsDbContext(DbContextOptions<HrmsDbContext> option
         MapLifecycleEntity<ApplicantEmploymentHistory>(builder, "applicant_employment_history");
         MapLifecycleEntity<ApplicantReference>(builder, "applicant_references");
         MapLifecycleEntity<ApplicationInterview>(builder, "application_interviews");
+        MapLifecycleEntity<InterviewScorecardTemplate>(builder, "interview_scorecard_templates");
+        MapLifecycleEntity<InterviewFeedbackRevision>(builder, "interview_feedback_revisions");
+        MapLifecycleEntity<InterviewEvent>(builder, "interview_events");
+        builder.ConfigureInterviews();
+        builder.ConfigureRecruitmentArchive();
         MapLifecycleEntity<EmployeeEducation>(builder, "employee_education");
         MapLifecycleEntity<EmployeeEmploymentHistory>(builder, "employee_employment_history");
         MapLifecycleEntity<EmployeeSalaryHistory>(builder, "employee_salary_history");

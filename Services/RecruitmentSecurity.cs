@@ -48,12 +48,30 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
     }
     public async Task<ModuleAccess> AccessAsync(string module, CancellationToken ct)
     {
-        var access = await navigation.GetModuleAccessAsync(http.HttpContext!.User, module, ct)
+        var user = http.HttpContext?.User ?? throw new EmployeeRuleException("Sign in before continuing.");
+        var access = await navigation.GetModuleAccessAsync(user, module, ct)
             ?? throw new EmployeeRuleException("You do not have access to this recruitment page.");
         if ((module is RecruitmentModuleSlugs.Canonical or RecruitmentModuleSlugs.Tools)
             && (access.DataScope is "SELF" or "TEAM" or "ASSIGNED"))
             throw new EmployeeRuleException("This page requires company recruitment access.");
         return access;
+    }
+    // Page visibility plus an active assignment is sufficient for a personal scorecard.
+    // Broad recruitment write or sensitive privileges are deliberately not required.
+    public async Task<ModuleAccess> InterviewAccessAsync(CancellationToken ct)
+    {
+        var user = http.HttpContext?.User ?? throw new EmployeeRuleException("Sign in before continuing.");
+        return await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Canonical, ct)
+            ?? throw new EmployeeRuleException("You do not have access to interviews.");
+    }
+    public async Task<bool> IsInterviewCoordinatorAsync(CancellationToken ct)
+    {
+        var access = await InterviewAccessAsync(ct);
+        return access.CanApprove && access.CanViewSensitive && access.DataScope is "COMPANY" or "ORGANIZATION";
+    }
+    public async Task RequireInterviewCoordinatorAsync(CancellationToken ct)
+    {
+        if (!await IsInterviewCoordinatorAsync(ct)) throw new EmployeeRuleException("Recruitment approval and sensitive access in this company are required.");
     }
     public async Task RequireAsync(string action, CancellationToken ct, string module = RecruitmentModuleSlugs.Canonical)
     {

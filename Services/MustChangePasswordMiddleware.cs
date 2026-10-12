@@ -38,7 +38,7 @@ public sealed class MustChangePasswordMiddleware(RequestDelegate next, ILogger<M
     public async Task InvokeAsync(HttpContext context, HrmsDbContext db)
     {
         if (context.User.Identity?.IsAuthenticated != true
-            || context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.RazorPages.PageActionDescriptor>()?.ViewEnginePath is "/Recruitment/Candidate" or "/Recruitment/Apply")
+            || context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.RazorPages.PageActionDescriptor>()?.ViewEnginePath is "/Recruitment/Candidate" or "/Recruitment/Apply" or "/Recruitment/VerifyApplication" or "/Recruitment/ApplicationStatus")
         {
             await next(context);
             return;

@@ -8,8 +8,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Dashboard;
 
-public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentService service, RecruitmentSecurity security,
-    INavigationPermissionService navigation, ICompanyTimeService clock, RecruitmentSettings settings) : PageModel
+public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentService service, RecruitmentSecurity security,
+    INavigationPermissionService navigation, ICompanyTimeService clock, RecruitmentSettings settings, RecruitmentArchiveService? archive = null) : PageModel
 {
     public static readonly Dictionary<string,string> Sections = new() { ["hiring-requests"]="Hiring requests", ["requisitions"]="Requisitions", ["job-postings"]="Job postings", ["invitations"]="Candidate invitations", ["decisions"]="Hiring decisions", ["onboarding-tasks"]="Onboarding tasks", ["email-delivery"]="System / Delivery status", ["my-interviews"]="My interviews" };
     public static readonly string[] ToolSections = ["job-postings", "invitations", "email-delivery"];
@@ -110,6 +110,7 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
     }
     public async Task<IActionResult> OnGetAsync(long? id,CancellationToken ct)
     {
+        if(Section=="my-interviews")return RedirectToPage("/Dashboard/Interviews",new{roleDashboard=RouteData.Values["roleDashboard"],Id=id,Mine=true});
         try
         {
             await AuthorizeAsync(ct);
@@ -137,6 +138,7 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
             if(Section!="invitations")ModelState.Remove("Input.Name");
             ModelState.Remove(nameof(Tab));
             ModelState.Remove(nameof(Search));
+            ModelState.Remove(nameof(RecordView));
             if(!ModelState.IsValid)throw new EmployeeRuleException("Review the highlighted fields.");
             long? savedRequisitionId=null;
             switch(Section)
@@ -179,6 +181,11 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
             var departments=await security.DepartmentsAsync(ct,Module);
             CanEditRequisition=!Input.Id.HasValue;
             var baseQuery=VisibleRequisitions(db.Set<JobRequisition>().AsNoTracking().Where(r=>r.CompanyId==company&&r.DeletedAt==null),departments);
+            NormalizeArchiveView();
+            ArchiveActiveCount=await baseQuery.CountAsync(r=>r.ArchivedAt==null&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&(s.ValueCode=="DRAFT"||s.ValueCode=="SUBMITTED"||s.ValueCode=="APPROVED")),ct);
+            ArchiveHistoryCount=await baseQuery.CountAsync(r=>r.ArchivedAt==null&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&(s.ValueCode=="FULFILLED"||s.ValueCode=="REJECTED"||s.ValueCode=="CANCELLED")),ct);
+            ArchiveArchivedCount=await baseQuery.CountAsync(r=>r.ArchivedAt!=null,ct);ArchiveAllCount=await baseQuery.CountAsync(ct);
+            baseQuery=RecordView switch{"archived"=>baseQuery.Where(r=>r.ArchivedAt!=null),"history"=>baseQuery.Where(r=>r.ArchivedAt==null&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&(s.ValueCode=="FULFILLED"||s.ValueCode=="REJECTED"||s.ValueCode=="CANCELLED"))),"all"=>baseQuery,_=>baseQuery.Where(r=>r.ArchivedAt==null&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&(s.ValueCode=="DRAFT"||s.ValueCode=="SUBMITTED"||s.ValueCode=="APPROVED")))};
 
             var statusIds=References.Where(r=>r.ReferenceType.TypeCode=="REQUISITION_STATUS").ToDictionary(r=>r.ValueCode,r=>r.Id);
             var draftId=statusIds.GetValueOrDefault("DRAFT");
@@ -190,9 +197,9 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
             FulfilledRequisitionCount=await baseQuery.CountAsync(r=>r.StatusId==fulfilledId,ct);
             AllRequisitionCount=await baseQuery.CountAsync(ct);
 
-            if(string.Equals(Tab,"active",StringComparison.OrdinalIgnoreCase))
+            if(RecordView=="active"&&string.Equals(Tab,"active",StringComparison.OrdinalIgnoreCase))
                 baseQuery=baseQuery.Where(r=>r.StatusId==draftId||r.StatusId==submittedId||r.StatusId==approvedId);
-            else if(string.Equals(Tab,"fulfilled",StringComparison.OrdinalIgnoreCase))
+            else if(RecordView=="history"&&string.Equals(Tab,"fulfilled",StringComparison.OrdinalIgnoreCase))
                 baseQuery=baseQuery.Where(r=>r.StatusId==fulfilledId);
 
             if(!string.IsNullOrWhiteSpace(Search))
@@ -203,6 +210,8 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
 
             var rows=await baseQuery.OrderByDescending(r=>r.Id).Skip((PageNumber-1)*100).Take(101).ToListAsync(ct);
             var requestIds=rows.Select(r=>r.Id).ToArray();
+            foreach(var request in rows)RequestArchives[request.Id]=request.ArchivedAt;
+            if(Access.CanDelete&&archive!=null)foreach(var pair in await archive.EligibilityBatchAsync("requisitions",rows.Where(r=>r.ArchivedAt==null).Select(r=>r.Id).ToArray(),ct))RequestArchiveEligibility[pair.Key]=pair.Value;
             var approvalCounts=await db.Set<JobRequisitionApproval>().AsNoTracking().Where(a=>requestIds.Contains(a.RequisitionId)&&a.DeletedAt==null&&a.Decision=="APPROVED")
                 .GroupBy(a=>a.RequisitionId).Select(group=>new{Id=group.Key,Count=group.Count()}).ToDictionaryAsync(x=>x.Id,x=>x.Count,ct);
 
@@ -273,6 +282,7 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
         if((Section is "hiring-requests" or "requisitions"))
         {
             var r=await db.Set<JobRequisition>().AsNoTracking().SingleAsync(r=>r.Id==id&&r.CompanyId==security.Company,ct);
+            RequestArchives[r.Id]=r.ArchivedAt;
             Input.PositionId=r.PositionId;Input.Headcount=r.Headcount;Input.ReasonId=r.ReasonId;Input.Notes=r.Justification;Input.TargetDate=r.TargetStartDate;Input.FirstApproverId=r.FirstApproverId;Input.SecondApproverId=r.SecondApproverId;
             if(!Positions.Any(p=>p.Id==r.PositionId))
             {
@@ -291,12 +301,12 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
             SecondApproverEmail=await db.Users.Where(u=>u.Id==r.SecondApproverId&&u.IsActive&&u.DeletedAt==null).Select(u=>u.Email).SingleOrDefaultAsync(ct)??"Assigned Super Admin is unavailable";
             var status=await db.ReferenceValues.Where(s=>s.Id==r.StatusId).Select(s=>s.ValueCode).SingleAsync(ct);
             CurrentRequisitionStatus=status;
-            CanEditRequisition=r.CreatedBy==security.Actor&&status=="DRAFT";
+            CanEditRequisition=r.ArchivedAt==null&&r.CreatedBy==security.Actor&&status=="DRAFT";
             var firstDecision=Approvals.SingleOrDefault(a=>a.LevelNo==1);
             var finalDecision=Approvals.SingleOrDefault(a=>a.LevelNo==2);
             var isFirstTurn=firstDecision==null&&r.FirstApproverId==security.Actor;
             var isFinalTurn=firstDecision?.Decision=="APPROVED"&&finalDecision==null&&r.SecondApproverId==security.Actor;
-            CanDecideRequisition=status=="SUBMITTED"&&(isFirstTurn||isFinalTurn)&&r.CreatedBy!=security.Actor&&Access.CanApprove;
+            CanDecideRequisition=r.ArchivedAt==null&&status=="SUBMITTED"&&(isFirstTurn||isFinalTurn)&&r.CreatedBy!=security.Actor&&Access.CanApprove;
             ApprovedOpeningCount=r.Headcount;
             AllocatedOpeningCount=await db.Set<JobVacancy>().Where(v=>v.RequisitionId==r.Id&&v.DeletedAt==null
                 &&!db.ReferenceValues.Any(s=>s.Id==v.StatusId&&s.ValueCode=="CANCELLED")).SumAsync(v=>(int?)v.Openings,ct)??0;
@@ -313,12 +323,13 @@ public sealed class RecruitmentWorkflowModel(HrmsDbContext db, RecruitmentServic
             Education=await db.Set<ApplicantEducation>().AsNoTracking().Where(e=>e.ApplicationId==row.ApplicationId&&e.DeletedAt==null).ToListAsync(ct);
             Employment=await db.Set<ApplicantEmploymentHistory>().AsNoTracking().Where(e=>e.ApplicationId==row.ApplicationId&&e.DeletedAt==null).ToListAsync(ct);
             Documents=await db.Set<ApplicantDocument>().AsNoTracking().Where(d=>d.ApplicationId==row.ApplicationId&&d.DeletedAt==null&&d.Metadata!=null&&d.Metadata.Contains("CV")).ToListAsync(ct);
-            if(f!=null){Input.Score=f.OverallScore;Input.RecommendationId=f.RecommendationId;Input.Strengths=f.Strengths;Input.Concerns=f.Concerns;Input.Notes=f.Comments;}
+            if(f!=null){Input.Score=f.OverallScore??0;Input.RecommendationId=f.RecommendationId??0;Input.Strengths=f.Strengths;Input.Concerns=f.Concerns;Input.Notes=f.Comments;}
         }
         if(Section=="decisions")
         {
-            Feedback=await db.Set<InterviewFeedback>().AsNoTracking().Where(f=>f.DeletedAt==null&&db.Set<ApplicationInterview>().Any(i=>i.Id==f.InterviewId&&i.ApplicationId==id&&i.DeletedAt==null)).OrderByDescending(f=>f.SubmittedAt).ToListAsync(ct);
-            History=await db.Set<RecruitmentStatusHistory>().AsNoTracking().Where(h=>h.ApplicationId==id&&h.DeletedAt==null).OrderByDescending(h=>h.CreatedAt).ToListAsync(ct);
+            var latest=await db.Set<ApplicationInterview>().AsNoTracking().Where(i=>i.ApplicationId==id&&i.DeletedAt==null).OrderByDescending(i=>i.RoundNo).FirstOrDefaultAsync(ct);
+            Feedback=latest==null?[]:await service.VisibleInterviewFeedbackAsync(latest,ct);
+            if(await service.BlindInterviewAsync(id,ct)==null)History=await db.Set<RecruitmentStatusHistory>().AsNoTracking().Where(h=>h.ApplicationId==id&&h.DeletedAt==null).OrderByDescending(h=>h.CreatedAt).ToListAsync(ct);
         }
         if(Section=="onboarding-tasks")
         {var t=await db.Set<OnboardingTask>().AsNoTracking().SingleAsync(t=>t.Id==id,ct);Input.AssignedUserId=t.AssignedToUserId;Input.TargetDate=t.DueDate.HasValue?DateOnly.FromDateTime(t.DueDate.Value):null;TaskDescription=t.Description;}

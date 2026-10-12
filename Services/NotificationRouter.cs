@@ -37,7 +37,7 @@ public sealed class NotificationRouter(HrmsDbContext db, NotificationAccess acce
                 break;
             case nameof(InterviewFeedback):
                 var feedback = await db.Set<InterviewFeedback>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == e.EntityId && x.DeletedAt == null, ct);
-                if (feedback != null)
+                if (feedback?.SubmittedAt != null)
                 {
                     var interview = await db.Set<ApplicationInterview>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == feedback.InterviewId && x.DeletedAt == null, ct);
                     if (interview != null)
@@ -118,14 +118,14 @@ public sealed class NotificationRouter(HrmsDbContext db, NotificationAccess acce
         if (i == null || (e.EntityType == nameof(ApplicationInterview) && e.State != $"{i.StatusId}:{i.CalendarSequence}")) return;
         var company = await db.Set<JobApplication>().Where(x => x.Id == i.ApplicationId && x.DeletedAt == null).Select(x => (long?)x.AppliedCompanyId).SingleOrDefaultAsync(ct);
         if (!company.HasValue) return;
-        var cancelled = await Code(i.StatusId, ct) == "CANCELLED";
+        var cancelled = await Code(i.StatusId, ct) is "CANCELLED" or "NO_SHOW";
         var assignees = await db.Set<ApplicationInterviewer>().AsNoTracking().Where(x => x.InterviewId == id).ToListAsync(ct);
         foreach (var row in assignees)
         {
             var user = row.InterviewerUserId ?? await db.Users.Where(x => x.EmployeeId == row.InterviewerEmployeeId).Select(x => (long?)x.Id).FirstOrDefaultAsync(ct);
             if (user.HasValue) await Add(e, user.Value, company.Value, "recruitment", cancelled ? "Interview cancelled" : "Interview assignment updated",
                 cancelled ? "An assigned interview has been cancelled." : "Review the interview schedule and submit feedback when it opens.", "recruitment-management",
-                nameof(ApplicationInterview), id, "FEEDBACK:" + i.CalendarSequence, !cancelled && i.FeedbackLockedAt == null,
+                nameof(ApplicationInterview), id, "FEEDBACK:" + i.CalendarSequence, !cancelled && i.FeedbackLockedAt == null && row.WaivedAt == null,
                 i.DecisionDueDate.HasValue ? await Deadline(company.Value, i.DecisionDueDate.Value, ct) : null, true, ct);
         }
         await RecruiterAsync(e, i.ApplicationId, "Interview updated", "The interview schedule or status has changed.", "interviews:" + i.Id, false, ct);
@@ -134,14 +134,15 @@ public sealed class NotificationRouter(HrmsDbContext db, NotificationAccess acce
 
     private async Task DecisionTaskAsync(NotificationEvent e, ApplicationInterview interview, CancellationToken ct)
     {
-        if (interview.FeedbackLockedAt != null || await Code(interview.StatusId, ct) != "COMPLETED") return;
-        var assigned = await db.Set<ApplicationInterviewer>().CountAsync(x => x.InterviewId == interview.Id, ct);
-        var feedback = await db.Set<InterviewFeedback>().CountAsync(x => x.InterviewId == interview.Id && x.DeletedAt == null, ct);
-        if (assigned == 0 || feedback < assigned) return;
+        if (interview.FeedbackLockedAt != null || interview.OnHoldAt != null || await Code(interview.StatusId, ct) != "COMPLETED") return;
+        if (!await db.Set<ApplicationInterviewer>().AnyAsync(x => x.InterviewId == interview.Id && x.DeletedAt == null,ct)
+            || await db.Set<ApplicationInterviewer>().AnyAsync(x => x.InterviewId == interview.Id && x.DeletedAt == null && x.WaivedAt == null
+                && !db.Set<InterviewFeedback>().Any(f => f.InterviewId == interview.Id && f.InterviewerEmployeeId == x.InterviewerEmployeeId && f.DeletedAt == null && f.SubmittedAt != null),ct)) return;
         var company = await db.Set<JobApplication>().Where(x => x.Id == interview.ApplicationId && x.DeletedAt == null).Select(x => (long?)x.AppliedCompanyId).SingleOrDefaultAsync(ct);
         if (company == null) return;
-        await RecruiterAsync(e, interview.ApplicationId, "Hiring decision required", "Assigned feedback is complete. Review the application and record the next step.",
-            "decision:" + interview.Id, true, ct, due: interview.DecisionDueDate.HasValue ? await Deadline(company.Value, interview.DecisionDueDate.Value, ct) : null);
+        await RecruiterAsync(e, interview.ApplicationId, interview.EvaluationsReleasedAt==null?"Interview evaluations ready":"Hiring decision required",
+            interview.EvaluationsReleasedAt==null?"Required evaluations are resolved. Review and release the round.":"Assigned feedback is complete and released. Record the next step.",
+            interview.EvaluationsReleasedAt==null?"interviews:"+interview.Id:"decision:"+interview.Id, interview.EvaluationsReleasedAt!=null, ct, due: interview.DecisionDueDate.HasValue ? await Deadline(company.Value, interview.DecisionDueDate.Value, ct) : null);
     }
 
     private async Task OnboardingAsync(NotificationEvent e, long id, OnboardingTask? task, CancellationToken ct)

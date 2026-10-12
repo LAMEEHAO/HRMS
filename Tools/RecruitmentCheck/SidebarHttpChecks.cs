@@ -60,6 +60,12 @@ internal static class SidebarHttpChecks
                 var end = html.IndexOf("</aside>", start, StringComparison.Ordinal);
                 if (start < 0 || end < 0) throw new Exception("Dashboard sidebar did not render.");
                 var sidebar = html[start..end];
+                var profileSummary = Regex.Match(sidebar, "<details[^>]*class=\"profile-menu sidebar-profile-menu\"[^>]*>\\s*<summary([^>]*)>([\\s\\S]*?)</summary>");
+                if (!profileSummary.Success || profileSummary.Value.Contains(WebUtility.HtmlEncode(member.User.Email)))
+                    throw new Exception("Sidebar profile email must not appear in the closed header or its tooltip.");
+                var profileDropdown = Regex.Match(sidebar, "<div class=\"profile-dropdown\">[\\s\\S]*?</small>").Value;
+                if (!profileDropdown.Contains(WebUtility.HtmlEncode(member.User.Email)))
+                    throw new Exception("Profile email must remain in the click-to-open dropdown.");
                 if (sidebar.Contains("HQ HRMS") || sidebar.Contains("dashboard-brand")
                     || sidebar.IndexOf("sidebar-profile", StringComparison.Ordinal) > sidebar.IndexOf("<nav", StringComparison.Ordinal)
                     || !sidebar.Contains("sidebar-profile-menu") || !sidebar.Contains("sidebar-toggle-expand")
