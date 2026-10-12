@@ -84,45 +84,6 @@
         </div>
     </div>
 
-    <!-- =========================================================
-     GENERATE PAYSLIP
-     ========================================================= -->
-
-    <div class="payslip-generate-section">
-
-        <div class="payslip-generate-info">
-
-            <div class="payslip-generate-title">
-                Generate Payslip
-            </div>
-
-            <div class="payslip-generate-subtitle">
-                Generate your payslip from the latest approved payroll.
-            </div>
-
-        </div>
-
-        <form method="post" asp-page-handler="GeneratePayslip">
-
-            <button type="submit" class="btn btn-generate-primary">
-
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                     stroke-linecap="round" stroke-linejoin="round">
-
-                    <path d="M12 3v12" />
-                    <path d="m7 10 5 5 5-5" />
-                    <path d="M5 21h14" />
-
-                </svg>
-
-                Generate Payslip
-
-            </button>
-
-        </form>
-
-    </div>
-
     @if (TempData["Success"] != null)
     {
         <div class="payslip-alert payslip-alert-success">
