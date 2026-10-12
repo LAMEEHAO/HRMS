@@ -129,6 +129,20 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         await QueueAsync(company, application, "WELCOME", "welcome:" + application, new(user.Email, "Welcome — set up your HRMS login",
             $"Your HRMS login is {user.Email}. Set your password using this private link:\n{url}\n\nIf the link expires, use Forgot password on the sign-in page or contact HR.", PasswordSetupEmail:user.Email), ct);
     }
+    public async Task InterviewInvitationAsync(long company, JobApplication a, ApplicationInterview interview, string bookingUrl, CancellationToken ct)
+    {
+        var person = await db.Set<ApplicantPersonalDetail>().SingleAsync(x => x.ApplicationId == a.Id && x.DeletedAt == null, ct);
+        if (string.IsNullOrWhiteSpace(person.PersonalEmail)) return;
+        var vacancy = await db.Set<JobVacancy>().Where(v => v.Id == a.VacancyId).Select(v => v.Title).FirstOrDefaultAsync(ct) ?? "Position";
+        var interviewerName = interview.InterviewerEmployeeId.HasValue
+            ? await db.Employees.Where(e => e.Id == interview.InterviewerEmployeeId.Value).Select(e => e.FullName).FirstOrDefaultAsync(ct)
+            : "Hiring Team";
+        var subject = $"Invitation to select your interview slot · {vacancy} (Round {interview.RoundNo})";
+        var body = $"Dear {person.FullName},\n\nYou have been invited to schedule an interview for {vacancy} (Round {interview.RoundNo}) with {interviewerName ?? "the interviewer"}.\n\nPlease choose your preferred 30-minute interview slot using the following secure link:\n{bookingUrl}\n\nThis link will expire according to recruitment policy. Once selected, your interview slot will be locked automatically.\n\nBest regards,\nRecruitment Team";
+        await QueueAsync(company, a.Id, "INTERVIEW_INVITATION", $"interview-invite:{interview.Id}:{interview.CalendarSequence}:{Convert.ToHexString(Hash(person.PersonalEmail.ToUpperInvariant()))}",
+            new(person.PersonalEmail, subject, body,
+                NotificationEntityType: nameof(ApplicationInterview), NotificationEntityId: interview.Id), ct);
+    }
     public async Task InterviewAsync(long company, JobApplication a, ApplicationInterview interview, IReadOnlyCollection<long> employees, CancellationToken ct)
     {
         var person = await db.Set<ApplicantPersonalDetail>().SingleAsync(x => x.ApplicationId == a.Id && x.DeletedAt == null, ct);

@@ -27,6 +27,13 @@
 <article class="content-card"><span>Ready for HR decision</span><strong>@Model.Ready</strong></article>
 </div><p class="interview-muted">Counts cover @(Model.Mine || !Model.Scheduler && !Model.Coordinator ? "your active assignments" : "your current company"). Pending evaluations count rounds that have started.</p>
 }
+@if(!Model.Id.HasValue && Model.LinkedEmployeeId.HasValue && Model.Mode is not ("add" or "edit")){
+<div class="interviewer-quick-stats" aria-label="Interviewer quick statistics">
+<article class="content-card"><span>Upcoming Interviews (This Week)</span><strong>@Model.InterviewerStats.UpcomingCount</strong></article>
+<article class="content-card"><span>Open Available Slots</span><strong>@Model.InterviewerStats.OpenSlotsCount</strong></article>
+<article class="content-card"><span>Pending Feedback / Evaluations</span><strong>@Model.InterviewerStats.PendingEvaluationsCount</strong></article>
+</div>
+}
 @if(Model.Mode is "add" or "edit"){
 <section class="content-card"><header class="company-card-header"><h2>@(Model.Mode == "add" ? "Schedule interview" : "Update interview")</h2></header>
 <form method="post" asp-page-handler="Schedule" class="company-form" data-interview-form>
@@ -141,6 +148,153 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
 </div></section>}
 }
 @if(!Model.Id.HasValue&&Model.Mode is not ("add" or "edit")){
+@if(Model.LinkedEmployeeId.HasValue){
+<div class="availability-workspace">
+    <section class="content-card">
+        <header class="company-card-header">
+            <div>
+                <span class="eyebrow">Slot Builder</span>
+                <h2>Declare Interview Availability</h2>
+            </div>
+        </header>
+        <form method="post" asp-page-handler="SaveAvailability" class="company-form" id="availabilityBuilderForm">
+            <input type="hidden" name="Mine" value="@Model.Mine.ToString().ToLowerInvariant()"/>
+            <div class="company-form-grid">
+                <label>
+                    <span>Date</span>
+                    <input asp-for="AvailabilityInput.Date" type="date" required id="availDate" min="@DateTime.UtcNow.ToString("yyyy-MM-dd")"/>
+                    <span asp-validation-for="AvailabilityInput.Date"></span>
+                </label>
+                <label>
+                    <span>Recurring weekly</span>
+                    <label class="interview-check" style="margin-top:0.4rem;">
+                        <input asp-for="AvailabilityInput.IsRecurring" type="checkbox" id="availRecurring"/>
+                        <span>Repeat every week on this day</span>
+                    </label>
+                </label>
+                <label>
+                    <span>Start time (24h)</span>
+                    <input asp-for="AvailabilityInput.StartTime" type="time" step="1800" required id="availStartTime"/>
+                    <span asp-validation-for="AvailabilityInput.StartTime"></span>
+                </label>
+                <label>
+                    <span>End time (24h)</span>
+                    <input asp-for="AvailabilityInput.EndTime" type="time" step="1800" required id="availEndTime"/>
+                    <span asp-validation-for="AvailabilityInput.EndTime"></span>
+                </label>
+            </div>
+            <div class="slot-partition-preview" id="slotPartitionPreview" style="margin-bottom:1rem; padding:0.75rem 1rem; background:var(--surface-muted,#f7f5f2); border-radius:10px; font-size:0.9rem;">
+                <span style="font-weight:600;">Partitioned 30-min slots preview:</span>
+                <div id="slotPreviewPills" style="display:flex; flex-wrap:wrap; gap:0.4rem; margin-top:0.5rem;">
+                </div>
+            </div>
+            <div class="company-form-actions">
+                <button type="submit" class="dashboard-button company-primary-button">Save availability block</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="content-card">
+        <header class="company-card-header">
+            <div>
+                <span class="eyebrow">Active Windows</span>
+                <h2>Configured Availability Blocks</h2>
+            </div>
+        </header>
+        <div class="company-form">
+            @if(Model.Availabilities.Count == 0){
+                <p class="interview-muted">No availability blocks configured yet. Add your open interview hours using the slot builder.</p>
+            } else {
+                <div class="company-table-wrap">
+                    <table class="company-table">
+                        <thead>
+                            <tr>
+                                <th>Schedule</th>
+                                <th>Window</th>
+                                <th>Type</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach(var block in Model.Availabilities){
+                                <tr>
+                                    <td>
+                                        <strong>@(block.IsRecurring ? $"Every {System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetDayName((DayOfWeek)(block.DayOfWeek == 7 ? 0 : block.DayOfWeek ?? 1))}" : block.Date.ToString("ddd, dd MMM yyyy"))</strong>
+                                    </td>
+                                    <td>@block.StartTime.ToString("HH:mm") – @block.EndTime.ToString("HH:mm")</td>
+                                    <td>
+                                        <span class="badge @(block.IsRecurring ? "badge-info" : "badge-neutral")">@(block.IsRecurring ? "Weekly Recurring" : "Single Date")</span>
+                                    </td>
+                                    <td>
+                                        <form method="post" asp-page-handler="DeleteAvailability" onsubmit="return confirm('Remove this availability block? Unbooked candidate slots will be removed.');">
+                                            <input type="hidden" name="availabilityId" value="@block.Id"/>
+                                            <input type="hidden" name="Mine" value="@Model.Mine.ToString().ToLowerInvariant()"/>
+                                            <button type="submit" class="dashboard-button company-cancel-button" style="color:#b62323; padding:0.35rem 0.6rem; font-size:0.85rem;">Delete</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </section>
+</div>
+
+<section class="content-card timetable-card" style="margin-top:1.4rem;">
+    <header class="company-card-header">
+        <div>
+            <span class="eyebrow">Interactive Timetable · Next 14 Days</span>
+            <h2>My Interview Calendar & Available Slots</h2>
+        </div>
+        <div class="timetable-legend" style="display:flex; gap:0.8rem; font-size:0.85rem; align-items:center;">
+            <span style="display:inline-flex; align-items:center; gap:0.3rem;"><span style="width:12px; height:12px; border-radius:3px; background:#e6f4ea; border:1px solid #b7e1cd; display:inline-block;"></span> Available (Open)</span>
+            <span style="display:inline-flex; align-items:center; gap:0.3rem;"><span style="width:12px; height:12px; border-radius:3px; background:#e8f0fe; border:1px solid #c2e7ff; display:inline-block;"></span> Booked (Confirmed)</span>
+            <span style="display:inline-flex; align-items:center; gap:0.3rem;"><span style="width:12px; height:12px; border-radius:3px; background:#f1f3f4; border:1px solid #dadce0; display:inline-block;"></span> Past</span>
+        </div>
+    </header>
+    <div class="company-form">
+        @if(Model.TimetableSlots.Count == 0){
+            <p class="interview-muted">No upcoming slots or scheduled interviews found in the next 14 days. Define your availability above to open slots for candidates.</p>
+        } else {
+            <div class="timetable-grid" style="display:grid; gap:1.2rem;">
+                @foreach(var dayGroup in Model.TimetableSlots.GroupBy(s => s.Date).OrderBy(g => g.Key)){
+                    <div class="timetable-day-row" style="border:1px solid var(--border-color,#e2e5ed); border-radius:12px; padding:1rem;">
+                        <h4 style="margin:0 0 0.75rem 0; font-size:1rem; color:var(--text-color,#1e293b); display:flex; justify-content:space-between;">
+                            <span>@dayGroup.Key.ToString("dddd, dd MMMM yyyy")</span>
+                            <small class="interview-muted">@dayGroup.Count() slots (@dayGroup.Count(s => s.IsBooked) booked)</small>
+                        </h4>
+                        <div class="timetable-slots-flow" style="display:flex; flex-wrap:wrap; gap:0.6rem;">
+                            @foreach(var slot in dayGroup.OrderBy(s => s.StartTime)){
+                                if(slot.IsBooked){
+                                    <a asp-route-roleDashboard="@role" asp-route-Id="@slot.InterviewId" asp-route-Mine="true"
+                                       class="slot-pill booked" style="text-decoration:none; display:inline-flex; flex-direction:column; padding:0.5rem 0.8rem; border-radius:8px; background:#e8f0fe; border:1px solid #c2e7ff; color:#1a73e8; font-size:0.85rem; transition:transform 0.15s, box-shadow 0.15s;"
+                                       title="Click to view interview details and scorecard">
+                                        <strong>@slot.StartTime.ToString("HH:mm") – @slot.EndTime.ToString("HH:mm")</strong>
+                                        <span style="font-weight:600; color:#174ea6;">@slot.CandidateName (R@(slot.RoundNo))</span>
+                                        <small style="color:#5f6368; font-size:0.75rem;">@slot.VacancyTitle</small>
+                                    </a>
+                                } else if(slot.IsPast){
+                                    <div class="slot-pill past" style="display:inline-flex; flex-direction:column; padding:0.5rem 0.8rem; border-radius:8px; background:#f1f3f4; border:1px solid #dadce0; color:#5f6368; font-size:0.85rem;">
+                                        <strong>@slot.StartTime.ToString("HH:mm") – @slot.EndTime.ToString("HH:mm")</strong>
+                                        <span>Past Slot</span>
+                                    </div>
+                                } else {
+                                    <div class="slot-pill available" style="display:inline-flex; flex-direction:column; padding:0.5rem 0.8rem; border-radius:8px; background:#e6f4ea; border:1px solid #b7e1cd; color:#137333; font-size:0.85rem;">
+                                        <strong>@slot.StartTime.ToString("HH:mm") – @slot.EndTime.ToString("HH:mm")</strong>
+                                        <span style="font-weight:600; color:#0d652d;">Available · Open</span>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>
+}
 <section class="content-card"><header class="company-card-header"><h2>Interview schedule</h2></header>
 <form method="get" class="company-form interview-filters"><input asp-for="Mine" type="hidden"/><label>Search<input asp-for="Search" placeholder="Candidate, vacancy or application"/></label><label>Vacancy<select asp-for="VacancyId"><option value="">All permitted vacancies</option>@foreach(var v in Model.Vacancies){<option value="@v.Id">@v.Label</option>}</select></label><label>Status<select asp-for="Status"><option value="">All statuses</option>@foreach(var r in Model.Ref("INTERVIEW_STATUS")){<option value="@r.ValueCode">@r.ValueName</option>}</select></label><button class="dashboard-button company-primary-button">Apply filters</button></form>
 <div class="company-table-wrap"><table class="company-table"><thead><tr><th>Candidate / vacancy</th><th>Round</th><th>Schedule · @Model.Zone.Id</th><th>Panel</th><th>Interview status</th><th>Final evaluations</th><th>Actions</th></tr></thead><tbody>

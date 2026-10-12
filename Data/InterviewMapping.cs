@@ -31,5 +31,14 @@ public static class InterviewMapping
         b.Entity<InterviewEvent>().Property(x => x.Action).HasMaxLength(50);
         b.Entity<InterviewEvent>().Property(x => x.Reason).HasMaxLength(2000);
         b.Entity<InterviewEvent>().HasIndex(x => new { x.InterviewId, x.CreatedAt });
+        b.Entity<ApplicationInterview>().HasOne<Employee>().WithMany().HasForeignKey(x => x.InterviewerEmployeeId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<ApplicationInterview>().Property(x => x.CandidateIpAddress).HasMaxLength(64);
+        b.Entity<InterviewerAvailability>().HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<InterviewerAvailability>().HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<InterviewerAvailability>().HasOne<UserAccount>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<InterviewerAvailability>().HasOne<UserAccount>().WithMany().HasForeignKey(x => x.CreatedBy).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<InterviewerAvailability>().HasOne<UserAccount>().WithMany().HasForeignKey(x => x.UpdatedBy).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<InterviewerAvailability>().HasIndex(x => new { x.CompanyId, x.EmployeeId, x.Date }).HasFilter("[deleted_at] IS NULL");
     }
 }
+

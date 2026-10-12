@@ -130,8 +130,8 @@ verificationScripts = verificationScripts.Append("Database/092_VerifyRecruitment
 // Interview changes are deliberately opt-in; normal setup must not deploy them implicitly.
 if(interviewOnly)
 {
-    setupScripts=["Database/093_InterviewScorecards.sql"];
-    verificationScripts=["Database/094_VerifyInterviewScorecards.sql"];
+    setupScripts=["Database/093_InterviewScorecards.sql","Database/095_InterviewerAvailabilityAndSelfScheduling.sql"];
+    verificationScripts=["Database/094_VerifyInterviewScorecards.sql","Database/096_VerifyInterviewerAvailabilityAndSelfScheduling.sql"];
 }
 var scripts = verifyOnly ? verificationScripts : setupScripts.Concat(verificationScripts);
 if (recruitmentOnly) scripts = scripts.Where(path => int.TryParse(Path.GetFileName(path)[..3], out var number) && number >= 55 && number is not (85 or 86 or 87 or 88 or 89 or 90));

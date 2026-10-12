@@ -156,8 +156,9 @@
                                         {
                                             <a class="@(currentModule=="interview-schedules"?"active":"")"
                                                asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@definition.Slug"
-                                               data-nav-search="@group.Title Interview Schedules @item.AccessNote">
-                                                <span>Interview Schedules</span>
+                                               data-nav-search="@group.Title My Interviews Interview Schedules @item.AccessNote">
+                                                <span>My Interviews</span>
+                                                <span class="sr-only">Interview Schedules</span>
                                                 @if(!string.IsNullOrWhiteSpace(item.AccessNote)){<small>@item.AccessNote</small>}
                                             </a>
                                         }

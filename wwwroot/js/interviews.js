@@ -66,6 +66,55 @@
                 } catch (error) { status.textContent = error.message; status.setAttribute('role','alert'); }
             });
         });
+        const form = document.getElementById('availabilityBuilderForm');
+        if (form && !form.dataset.interviewBound) {
+            form.dataset.interviewBound = 'true';
+            const startTimeInput = document.getElementById('availStartTime');
+            const endTimeInput = document.getElementById('availEndTime');
+            const previewContainer = document.getElementById('slotPreviewPills');
+            
+            const updatePreview = () => {
+                if (!startTimeInput || !endTimeInput || !previewContainer) return;
+                const startVal = startTimeInput.value;
+                const endVal = endTimeInput.value;
+                previewContainer.innerHTML = '';
+                if (!startVal || !endVal) return;
+                
+                const [startH, startM] = startVal.split(':').map(Number);
+                const [endH, endM] = endVal.split(':').map(Number);
+                let startMinutes = startH * 60 + startM;
+                const endMinutes = endH * 60 + endM;
+                
+                if (endMinutes <= startMinutes) {
+                    previewContainer.innerHTML = '<span style="color:#b62323;">End time must be after start time</span>';
+                    return;
+                }
+                
+                let count = 0;
+                while (startMinutes + 30 <= endMinutes) {
+                    count++;
+                    const sH = String(Math.floor(startMinutes / 60)).padStart(2, '0');
+                    const sM = String(startMinutes % 60).padStart(2, '0');
+                    const nextMinutes = startMinutes + 30;
+                    const eH = String(Math.floor(nextMinutes / 60)).padStart(2, '0');
+                    const eM = String(nextMinutes % 60).padStart(2, '0');
+                    
+                    const pill = document.createElement('span');
+                    pill.className = 'slot-pill available';
+                    pill.style.cssText = 'padding:0.25rem 0.5rem; font-size:0.8rem; background:#e6f4ea; border:1px solid #b7e1cd; color:#137333; border-radius:6px;';
+                    pill.textContent = `${sH}:${sM} - ${eH}:${eM}`;
+                    previewContainer.appendChild(pill);
+                    startMinutes = nextMinutes;
+                }
+                if (count === 0) {
+                    previewContainer.innerHTML = '<span style="color:#b62323;">Window must be at least 30 minutes</span>';
+                }
+            };
+            
+            startTimeInput?.addEventListener('input', updatePreview);
+            endTimeInput?.addEventListener('input', updatePreview);
+            updatePreview();
+        }
         const summary = document.querySelector('.interview-validation.validation-summary-errors');
         if (summary) {
             document.querySelectorAll('.interview-page .input-validation-error').forEach(field => field.setAttribute('aria-invalid','true'));

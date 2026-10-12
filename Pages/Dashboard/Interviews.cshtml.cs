@@ -33,6 +33,11 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     [BindProperty(Name="Schedule"), ValidateNever] public RecruitmentInput Schedule { get; set; } = new();
     [BindProperty(Name="Scorecard"), ValidateNever] public InterviewScorecardInput Scorecard { get; set; } = new();
     [BindProperty(Name="Decision"), ValidateNever] public ApplicationDecisionInput Decision { get; set; } = new();
+    [BindProperty(Name="AvailabilityInput"), ValidateNever] public InterviewerAvailabilityInput AvailabilityInput { get; set; } = new();
+    public (int UpcomingCount, int OpenSlotsCount, int PendingEvaluationsCount) InterviewerStats { get; private set; }
+    public List<InterviewerSlotView> TimetableSlots { get; private set; } = [];
+    public List<InterviewerAvailability> Availabilities { get; private set; } = [];
+    public long? LinkedEmployeeId { get; private set; }
     [BindProperty] public DateTime? LocalStart { get; set; }
     [BindProperty] public DateTime? LocalEnd { get; set; }
     [TempData] public string? Message { get; set; }
@@ -168,6 +173,48 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
                 : RedirectToPage(new { roleDashboard = Definition.Slug, mode = "add", applicationId = Decision.ApplicationId });
         return result;
     }
+    public async Task<IActionResult> OnPostSaveAvailabilityAsync(CancellationToken ct)
+    {
+        try
+        {
+            await AuthorizeAsync(ct);
+            var employee = await security.EmployeeIdAsync(ct);
+            if (!employee.HasValue) throw new EmployeeRuleException("You must be an employee in this company to declare availability.");
+            if (AvailabilityInput.StartTime >= AvailabilityInput.EndTime)
+                throw new EmployeeRuleException("Start time must be before end time.");
+
+            await service.SaveInterviewerAvailabilityAsync(AvailabilityInput, ct);
+            Message = "Availability saved successfully.";
+            return RedirectToPage(new { roleDashboard = Definition.Slug, Mine = true });
+        }
+        catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            ModelState.AddModelError("", ex.Message);
+            try { await LoadAsync(ct, false); } catch (EmployeeRuleException) { return Forbid(); }
+            return Page();
+        }
+    }
+    public async Task<IActionResult> OnPostDeleteAvailabilityAsync(long availabilityId, CancellationToken ct)
+    {
+        try
+        {
+            await AuthorizeAsync(ct);
+            var employee = await security.EmployeeIdAsync(ct);
+            if (!employee.HasValue) throw new EmployeeRuleException("You must be an employee in this company to modify availability.");
+
+            await service.DeleteInterviewerAvailabilityAsync(availabilityId, ct);
+            Message = "Availability block removed.";
+            return RedirectToPage(new { roleDashboard = Definition.Slug, Mine = true });
+        }
+        catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            ModelState.AddModelError("", ex.Message);
+            try { await LoadAsync(ct, false); } catch (EmployeeRuleException) { return Forbid(); }
+            return Page();
+        }
+    }
     private async Task<IActionResult> SaveAsync(Func<Task> operation, string prefix, CancellationToken ct)
     {
         try { await AuthorizeAsync(ct); } catch (EmployeeRuleException) { return Forbid(); }
@@ -209,6 +256,21 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     private async Task LoadAsync(CancellationToken ct, bool populate)
     {
         var company = security.Company; var employee = await security.EmployeeIdAsync(ct);
+        LinkedEmployeeId = employee;
+        var now = DateTimeOffset.UtcNow;
+        if (employee.HasValue)
+        {
+            InterviewerStats = await service.GetInterviewerStatsAsync(employee.Value, ct);
+            var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Zone).Date);
+            Availabilities = await service.GetInterviewerAvailabilitiesAsync(employee.Value, today, today.AddDays(28), ct);
+            TimetableSlots = await service.GetInterviewerSlotsAsync(employee.Value, today, today.AddDays(14), ct);
+        }
+        if (populate && AvailabilityInput.Date == default)
+        {
+            AvailabilityInput.Date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Zone).Date.AddDays(1));
+            AvailabilityInput.StartTime = new TimeOnly(9, 0);
+            AvailabilityInput.EndTime = new TimeOnly(12, 0);
+        }
         References = await db.ReferenceValues.Include(r => r.ReferenceType).AsNoTracking().Where(r => r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == company)).OrderBy(r => r.SortOrder).ToListAsync(ct);
         PageNumber = Math.Clamp(PageNumber, 1, 100000);
         var query = from i in Visible(employee)
@@ -228,7 +290,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
                             && !db.Set<ApplicationInterviewer>().Any(p => p.InterviewId == i.Id && p.DeletedAt == null && p.WaivedAt == null
                                 && !db.Set<InterviewFeedback>().Any(f => f.InterviewId == i.Id && f.InterviewerEmployeeId == p.InterviewerEmployeeId && f.SubmittedAt != null && f.DeletedAt == null)),
                         Released = i.EvaluationsReleasedAt != null, Held = i.OnHoldAt != null, Locked = i.FeedbackLockedAt != null };
-        Total = await query.CountAsync(ct); var now = DateTimeOffset.UtcNow;
+        Total = await query.CountAsync(ct);
         var scheduled = Ref("INTERVIEW_STATUS").Where(r => r.ValueCode is "SCHEDULED" or "RESCHEDULED").Select(r => r.Id).ToArray();
         var completed = Ref("INTERVIEW_STATUS").Where(r => r.ValueCode == "COMPLETED").Select(r => r.Id).ToArray();
         Upcoming = await query.CountAsync(r => r.Start >= now && scheduled.Contains(r.StatusId ?? 0), ct);

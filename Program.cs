@@ -141,6 +141,7 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddRazorPages(options =>
 {
     options.Conventions.AddPageRoute("/Dashboard/Notifications", "/Dashboard/notifications");
+    options.Conventions.AddPageRoute("/Dashboard/MyInterviews", "/Dashboard/{roleDashboard}/my-interviews");
     options.Conventions.AllowAnonymousToPage("/Login");
     options.Conventions.AllowAnonymousToPage("/ForgotPassword");
     options.Conventions.AllowAnonymousToPage("/ResetPassword");
@@ -148,6 +149,7 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AllowAnonymousToPage("/Recruitment/VerifyApplication");
     options.Conventions.AllowAnonymousToPage("/Recruitment/ApplicationStatus");
     options.Conventions.AllowAnonymousToPage("/Recruitment/Candidate");
+    options.Conventions.AllowAnonymousToPage("/Recruitment/InterviewSchedule");
     options.Conventions.AuthorizeFolder("/Dashboard");
 });
 

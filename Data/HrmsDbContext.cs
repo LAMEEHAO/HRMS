@@ -65,6 +65,7 @@ public sealed partial class HrmsDbContext(DbContextOptions<HrmsDbContext> option
     public DbSet<EmployeeAllowance> EmployeeAllowance { get; set; }
     public DbSet<EmployeeDeduction> EmployeeDeduction { get; set; }
     public DbSet<EmployeeOvertimePay> EmployeeOvertimePay => Set<EmployeeOvertimePay>();
+    public DbSet<InterviewerAvailability> InterviewerAvailabilities => Set<InterviewerAvailability>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -100,6 +101,7 @@ public sealed partial class HrmsDbContext(DbContextOptions<HrmsDbContext> option
         MapLifecycleEntity<InterviewScorecardTemplate>(builder, "interview_scorecard_templates");
         MapLifecycleEntity<InterviewFeedbackRevision>(builder, "interview_feedback_revisions");
         MapLifecycleEntity<InterviewEvent>(builder, "interview_events");
+        MapLifecycleEntity<InterviewerAvailability>(builder, "interviewer_availabilities");
         builder.ConfigureInterviews();
         builder.ConfigureRecruitmentArchive();
         MapLifecycleEntity<EmployeeEducation>(builder, "employee_education");
@@ -146,6 +148,7 @@ public sealed partial class HrmsDbContext(DbContextOptions<HrmsDbContext> option
         builder.HasSequence<long>("seq_audit_logs", "dbo");
         builder.HasSequence<long>("seq_system_settings", "dbo");
         builder.HasSequence<long>("seq_user_company_access", "dbo");
+        builder.HasSequence<long>("seq_interviewer_availabilities", "dbo");
 
         builder.Entity<UserAccount>(entity =>
         {

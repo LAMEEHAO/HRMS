@@ -42,6 +42,9 @@ public sealed class InterviewMigrationTests
             var migration=await File.ReadAllTextAsync(Path.Combine(root.FullName,"Database","093_InterviewScorecards.sql"));
             await Execute(db,migration);await Execute(db,migration);
             await Execute(db,await File.ReadAllTextAsync(Path.Combine(root.FullName,"Database","094_VerifyInterviewScorecards.sql")));
+            var migration095=await File.ReadAllTextAsync(Path.Combine(root.FullName,"Database","095_InterviewerAvailabilityAndSelfScheduling.sql"));
+            await Execute(db,migration095);await Execute(db,migration095);
+            await Execute(db,await File.ReadAllTextAsync(Path.Combine(root.FullName,"Database","096_VerifyInterviewerAvailabilityAndSelfScheduling.sql")));
             await Execute(db,"""
                 IF NOT EXISTS(SELECT 1 FROM interview_feedback WHERE id=1 AND overall_score=4 AND submitted_at='2025-01-02T03:04:05+08:00' AND scores_json IS NULL AND weighted_score IS NULL) THROW 51020,'Legacy data changed',1;
                 IF (SELECT COUNT(*) FROM reference_values WHERE value_code='STRONG_NO_HIRE')<>1 THROW 51021,'Duplicate reference',1;

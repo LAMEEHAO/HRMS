@@ -196,4 +196,201 @@ public sealed partial class RecruitmentService
         }
         Stamp(interview, false); return true;
     }, ct);
+
+    public async Task<List<InterviewerAvailability>> GetInterviewerAvailabilitiesAsync(long employeeId, DateOnly fromDate, DateOnly toDate, CancellationToken ct)
+    {
+        return await db.Set<InterviewerAvailability>().AsNoTracking()
+            .Where(a => a.CompanyId == Company && a.EmployeeId == employeeId && a.DeletedAt == null
+                && (a.IsRecurring || (a.Date >= fromDate && a.Date <= toDate)))
+            .OrderBy(a => a.Date).ThenBy(a => a.StartTime).ToListAsync(ct);
+    }
+
+    public async Task<long> SaveInterviewerAvailabilityAsync(InterviewerAvailabilityInput input, CancellationToken ct)
+    {
+        var employee = await security!.EmployeeIdAsync(ct) ?? throw new EmployeeRuleException("You must be an employee in this company to declare interview availability.");
+        if (input.EndTime <= input.StartTime)
+            throw new EmployeeRuleException("End time must be after start time.");
+        if (!input.IsRecurring && input.Date < await TodayAsync(ct))
+            throw new EmployeeRuleException("Cannot set availability in the past.");
+        
+        var record = input.Id.HasValue
+            ? await db.Set<InterviewerAvailability>().SingleOrDefaultAsync(a => a.Id == input.Id && a.CompanyId == Company && a.EmployeeId == employee && a.DeletedAt == null, ct)
+                ?? throw new EmployeeRuleException("Availability slot is unavailable.")
+            : new InterviewerAvailability { CompanyId = Company, EmployeeId = employee, UserId = Actor };
+        
+        record.Date = input.Date;
+        record.StartTime = input.StartTime;
+        record.EndTime = input.EndTime;
+        record.IsRecurring = input.IsRecurring;
+        record.DayOfWeek = input.IsRecurring ? (input.DayOfWeek ?? (input.Date.DayOfWeek == System.DayOfWeek.Sunday ? 7 : (int)input.Date.DayOfWeek)) : null;
+        Stamp(record, !input.Id.HasValue);
+        if (!input.Id.HasValue) db.Add(record);
+        await db.SaveChangesAsync(ct);
+        return record.Id;
+    }
+
+    public async Task DeleteInterviewerAvailabilityAsync(long availabilityId, CancellationToken ct)
+    {
+        var employee = await security!.EmployeeIdAsync(ct) ?? throw new EmployeeRuleException("You must be an employee in this company.");
+        var record = await db.Set<InterviewerAvailability>().SingleOrDefaultAsync(a => a.Id == availabilityId && a.CompanyId == Company && a.EmployeeId == employee && a.DeletedAt == null, ct)
+            ?? throw new EmployeeRuleException("Availability block is unavailable.");
+        
+        var zone = await companyTime.GetTimeZoneAsync(ct);
+        var winStart = record.Date.ToDateTime(record.StartTime);
+        var winEnd = record.Date.ToDateTime(record.EndTime);
+        var startOffset = new DateTimeOffset(winStart, zone.GetUtcOffset(winStart)).ToUniversalTime();
+        var endOffset = new DateTimeOffset(winEnd, zone.GetUtcOffset(winEnd)).ToUniversalTime();
+
+        var hasBookedCandidate = await (from i in db.Set<ApplicationInterview>().AsNoTracking()
+                                        where i.DeletedAt == null
+                                        && (i.InterviewerEmployeeId == employee || db.Set<ApplicationInterviewer>().Any(p => p.InterviewId == i.Id && p.InterviewerEmployeeId == employee && p.DeletedAt == null))
+                                        && db.ReferenceValues.Any(r => r.Id == i.StatusId && (r.ValueCode == "SCHEDULED" || r.ValueCode == "RESCHEDULED"))
+                                        && (!record.IsRecurring && i.ScheduledStart < endOffset && i.ScheduledEnd > startOffset)
+                                        select i.Id).AnyAsync(ct);
+
+        if (hasBookedCandidate)
+            throw new EmployeeRuleException("Cannot delete availability that contains a booked interview. Cancel or reschedule the candidate interview first.");
+
+        record.DeletedAt = Now;
+        Stamp(record, false);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<List<InterviewerSlotView>> GetInterviewerSlotsAsync(long employeeId, DateOnly fromDate, DateOnly toDate, CancellationToken ct)
+    {
+        var zone = await companyTime.GetTimeZoneAsync(ct);
+        var nowUtc = DateTimeOffset.UtcNow;
+        var nowLocal = TimeZoneInfo.ConvertTime(nowUtc, zone);
+
+        var availabilities = await db.Set<InterviewerAvailability>().AsNoTracking()
+            .Where(a => a.CompanyId == Company && a.EmployeeId == employeeId && a.DeletedAt == null
+                && (a.IsRecurring || (a.Date >= fromDate && a.Date <= toDate)))
+            .ToListAsync(ct);
+
+        var interviews = await (from i in db.Set<ApplicationInterview>().AsNoTracking()
+                                join a in db.Set<JobApplication>().AsNoTracking() on i.ApplicationId equals a.Id
+                                join p in db.Set<ApplicantPersonalDetail>().AsNoTracking() on a.Id equals p.ApplicationId
+                                join v in db.Set<JobVacancy>().AsNoTracking() on a.VacancyId equals v.Id
+                                where i.DeletedAt == null && p.DeletedAt == null && v.DeletedAt == null
+                                && (i.InterviewerEmployeeId == employeeId || db.Set<ApplicationInterviewer>().Any(pm => pm.InterviewId == i.Id && pm.InterviewerEmployeeId == employeeId && pm.DeletedAt == null))
+                                && !db.ReferenceValues.Any(r => r.Id == i.StatusId && (r.ValueCode == "CANCELLED" || r.ValueCode == "NO_SHOW"))
+                                select new
+                                {
+                                    i.Id,
+                                    i.RoundNo,
+                                    i.ScheduledStart,
+                                    i.ScheduledEnd,
+                                    i.StatusId,
+                                    StatusCode = db.ReferenceValues.Where(r => r.Id == i.StatusId).Select(r => r.ValueCode).FirstOrDefault() ?? "",
+                                    CandidateName = p.FullName,
+                                    VacancyTitle = v.Title
+                                }).ToListAsync(ct);
+
+        var slots = new List<InterviewerSlotView>();
+
+        for (var day = fromDate; day <= toDate; day = day.AddDays(1))
+        {
+            var dayOfWeekIso = day.DayOfWeek == System.DayOfWeek.Sunday ? 7 : (int)day.DayOfWeek;
+            var dayWindows = availabilities.Where(a => (!a.IsRecurring && a.Date == day) || (a.IsRecurring && a.DayOfWeek == dayOfWeekIso)).ToList();
+
+            foreach (var win in dayWindows)
+            {
+                var cur = win.StartTime;
+                while (cur.AddMinutes(30) <= win.EndTime && cur < win.EndTime)
+                {
+                    var slotStart = cur;
+                    var slotEnd = cur.AddMinutes(30);
+                    cur = slotEnd;
+
+                    var localDt = day.ToDateTime(slotStart);
+                    var slotStartOffset = new DateTimeOffset(localDt, zone.GetUtcOffset(localDt)).ToUniversalTime();
+                    var slotEndOffset = slotStartOffset.AddMinutes(30);
+
+                    var matchedInterview = interviews.FirstOrDefault(i => i.ScheduledStart < slotEndOffset && i.ScheduledEnd > slotStartOffset);
+                    var isPast = slotEndOffset < nowUtc;
+                    var isBooked = matchedInterview != null;
+
+                    slots.Add(new InterviewerSlotView
+                    {
+                        AvailabilityId = win.Id,
+                        Date = day,
+                        StartTime = slotStart,
+                        EndTime = slotEnd,
+                        StartTimeOffset = TimeZoneInfo.ConvertTime(slotStartOffset, zone),
+                        EndTimeOffset = TimeZoneInfo.ConvertTime(slotEndOffset, zone),
+                        IsBooked = isBooked,
+                        IsPast = isPast,
+                        InterviewId = matchedInterview?.Id,
+                        CandidateName = matchedInterview?.CandidateName,
+                        VacancyTitle = matchedInterview?.VacancyTitle,
+                        RoundNo = matchedInterview?.RoundNo,
+                        StatusCode = matchedInterview?.StatusCode
+                    });
+                }
+            }
+        }
+
+        return slots.OrderBy(s => s.Date).ThenBy(s => s.StartTime).ToList();
+    }
+
+    public async Task<(int UpcomingCount, int OpenSlotsCount, int PendingEvaluationsCount)> GetInterviewerStatsAsync(long employeeId, CancellationToken ct)
+    {
+        var zone = await companyTime.GetTimeZoneAsync(ct);
+        var nowUtc = DateTimeOffset.UtcNow;
+        var weekEndUtc = nowUtc.AddDays(7);
+
+        var myInterviews = from i in db.Set<ApplicationInterview>().AsNoTracking()
+                           where i.DeletedAt == null
+                           && (i.InterviewerEmployeeId == employeeId || db.Set<ApplicationInterviewer>().Any(pm => pm.InterviewId == i.Id && pm.InterviewerEmployeeId == employeeId && pm.DeletedAt == null))
+                           select i;
+
+        var upcoming = await (from i in myInterviews
+                              where i.ScheduledStart >= nowUtc && i.ScheduledStart <= weekEndUtc
+                              && db.ReferenceValues.Any(r => r.Id == i.StatusId && (r.ValueCode == "SCHEDULED" || r.ValueCode == "RESCHEDULED"))
+                              select i.Id).CountAsync(ct);
+
+        var pendingEvaluations = await (from i in myInterviews
+                                        where i.ScheduledStart < nowUtc
+                                        && !db.ReferenceValues.Any(r => r.Id == i.StatusId && (r.ValueCode == "CANCELLED" || r.ValueCode == "NO_SHOW"))
+                                        && !db.Set<InterviewFeedback>().Any(f => f.InterviewId == i.Id && f.InterviewerEmployeeId == employeeId && f.SubmittedAt != null && f.DeletedAt == null)
+                                        select i.Id).CountAsync(ct);
+
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(nowUtc, zone).DateTime);
+        var slots = await GetInterviewerSlotsAsync(employeeId, today, today.AddDays(14), ct);
+        var openSlots = slots.Count(s => !s.IsBooked && !s.IsPast);
+
+        return (upcoming, openSlots, pendingEvaluations);
+    }
+
+    public async Task CancelInterviewAsync(long interviewId, string reason, CancellationToken ct)
+    {
+        var interview = await db.Set<ApplicationInterview>().SingleOrDefaultAsync(i => i.Id == interviewId && i.DeletedAt == null && i.ArchivedAt == null, ct)
+            ?? throw new EmployeeRuleException("Interview is unavailable.");
+        var app = await db.Set<JobApplication>().SingleOrDefaultAsync(a => a.Id == interview.ApplicationId && a.AppliedCompanyId == Company && a.DeletedAt == null, ct)
+            ?? throw new EmployeeRuleException("Application is unavailable.");
+        InterviewReason(reason);
+        interview.StatusId = await lifecycle.ReferenceAsync("INTERVIEW_STATUS", "CANCELLED", ct);
+        interview.CalendarSequence++;
+        Stamp(interview, false);
+        InterviewEvent(interview, "CANCELLED", reason);
+        await db.SaveChangesAsync(ct);
+        var interviewerIds = await db.Set<ApplicationInterviewer>().Where(p => p.InterviewId == interview.Id && p.DeletedAt == null && p.InterviewerEmployeeId.HasValue).Select(p => p.InterviewerEmployeeId!.Value).ToListAsync(ct);
+        if (messaging != null)
+        {
+            await messaging.InterviewAsync(Company, app, interview, interviewerIds, ct);
+        }
+    }
+
+    public async Task ResendInterviewBookingInvitationAsync(long interviewId, string bookingUrl, CancellationToken ct)
+    {
+        var interview = await db.Set<ApplicationInterview>().SingleOrDefaultAsync(i => i.Id == interviewId && i.DeletedAt == null && i.ArchivedAt == null, ct)
+            ?? throw new EmployeeRuleException("Interview is unavailable.");
+        var app = await db.Set<JobApplication>().SingleOrDefaultAsync(a => a.Id == interview.ApplicationId && a.AppliedCompanyId == Company && a.DeletedAt == null, ct)
+            ?? throw new EmployeeRuleException("Application is unavailable.");
+        if (messaging != null)
+        {
+            await messaging.InterviewInvitationAsync(Company, app, interview, bookingUrl, ct);
+        }
+    }
 }
+

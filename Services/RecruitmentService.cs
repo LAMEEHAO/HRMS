@@ -263,12 +263,12 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
             if(await db.Set<ApplicationInterview>().AnyAsync(x=>x.ApplicationId==a.Id&&x.DeletedAt==null&&(x.OnHoldAt!=null||x.FeedbackLockedAt==null
                 &&!db.ReferenceValues.Any(r=>r.Id==x.StatusId&&(r.ValueCode=="CANCELLED"||r.ValueCode=="NO_SHOW"))),ct))
                 throw new EmployeeRuleException("Finish the current interview and request the next round before scheduling another.");
-            if(i.Status is not ("SCHEDULED" or "RESCHEDULED"))throw new EmployeeRuleException("Create an interview with Scheduled status.");
+            if(i.Status is not ("SCHEDULED" or "RESCHEDULED" or "PENDING_SLOT_SELECTION"))throw new EmployeeRuleException("Create an interview with Scheduled or Pending Slot Selection status.");
             db.Add(e);
         }
         await ValidateInterviewAsync(a, i, ct);
-        if(i.RoundNo is <1 or >100||i.ScheduledEnd<=i.ScheduledStart)throw new EmployeeRuleException("Enter a round from 1–100 and an end time after the start.");
-        if(i.Status is not ("SCHEDULED" or "COMPLETED" or "CANCELLED" or "RESCHEDULED" or "NO_SHOW"))throw new EmployeeRuleException("Select a valid interview status.");
+        if(i.RoundNo is <1 or >100||(i.Status!="PENDING_SLOT_SELECTION"&&i.ScheduledEnd<=i.ScheduledStart))throw new EmployeeRuleException("Enter a round from 1–100 and an end time after the start.");
+        if(i.Status is not ("SCHEDULED" or "COMPLETED" or "CANCELLED" or "RESCHEDULED" or "NO_SHOW" or "PENDING_SLOT_SELECTION"))throw new EmployeeRuleException("Select a valid interview status.");
         var oldStatus=i.Id.HasValue?await CodeAsync(e.StatusId,ct):"";
         if(oldStatus is "CANCELLED" or "NO_SHOW" or "COMPLETED")throw new EmployeeRuleException("This historical interview is read-only. Use its review actions or schedule a new round.");
         if(i.Status is "COMPLETED" or "NO_SHOW"&&e.ScheduledStart>Now)throw new EmployeeRuleException("An interview cannot complete or record a no-show before it starts.");
@@ -278,10 +278,11 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         if(rescheduled&&i.Status=="SCHEDULED")i.Status="RESCHEDULED";
         i.InterviewMode=string.IsNullOrWhiteSpace(i.InterviewMode)?(string.IsNullOrWhiteSpace(i.MeetingUrl)?"ONSITE":"VIRTUAL"):i.InterviewMode;
         if(i.InterviewMode is not ("ONSITE" or "VIRTUAL"))throw new EmployeeRuleException("Choose virtual or on-site mode.");
-        if(i.InterviewMode=="VIRTUAL"&&string.IsNullOrWhiteSpace(i.MeetingUrl)||i.InterviewMode=="ONSITE"&&string.IsNullOrWhiteSpace(i.Location))throw new EmployeeRuleException("Enter an HTTPS meeting link for virtual interviews or a location for on-site interviews.");
+        if(i.Status!="PENDING_SLOT_SELECTION"&&(i.InterviewMode=="VIRTUAL"&&string.IsNullOrWhiteSpace(i.MeetingUrl)||i.InterviewMode=="ONSITE"&&string.IsNullOrWhiteSpace(i.Location)))throw new EmployeeRuleException("Enter an HTTPS meeting link for virtual interviews or a location for on-site interviews.");
         if(i.SchedulingNotes?.Length>2000||i.Location?.Length>300||i.MeetingUrl?.Length>1000)throw new EmployeeRuleException("Review the length of the scheduling details.");
         await OptionalReference(i.InterviewTypeId,"INTERVIEW_TYPE",ct);await OptionalReference(i.OutcomeId,"INTERVIEW_OUTCOME",ct);
         await SnapshotInterviewCriteriaAsync(e,a,i,ct);
+        e.InterviewerEmployeeId=i.LeadInterviewerId??i.InterviewerIds.FirstOrDefault();
         e.RoundNo=i.RoundNo;e.ScheduledStart=i.ScheduledStart;e.ScheduledEnd=i.ScheduledEnd;e.InterviewTypeId=i.InterviewTypeId;e.StatusId=await lifecycle.ReferenceAsync("INTERVIEW_STATUS",i.Status,ct);e.OutcomeId=i.OutcomeId;e.Location=i.Location;e.MeetingUrl=i.MeetingUrl;Stamp(e,!i.Id.HasValue);
         e.InterviewMode=i.InterviewMode;
         if(await security.IsInterviewCoordinatorAsync(ct)&&await BlindInterviewAsync(a.Id,ct)==null)e.SchedulingNotes=i.SchedulingNotes;
@@ -291,11 +292,12 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
             e.DecisionDueDate = RecruitmentRules.DecisionDue(await TodayAsync(ct), settings == null ? 3 : await settings.NumberAsync(Company,"RECRUITMENT_DECISION_DAYS",3,1,30,ct));
         Stamp(a,false);await db.SaveChangesAsync(ct);
         await SaveInterviewersAsync(e,i,ct);
-        InterviewEvent(e,!i.Id.HasValue?"SCHEDULED":i.Status=="NO_SHOW"?"NO_SHOW":i.Status=="CANCELLED"?"CANCELLED":rescheduled?"RESCHEDULED":"UPDATED",i.Reason??"Interview details updated.");
+        InterviewEvent(e,!i.Id.HasValue?(i.Status=="PENDING_SLOT_SELECTION"?"INVITED":"SCHEDULED"):i.Status=="NO_SHOW"?"NO_SHOW":i.Status=="CANCELLED"?"CANCELLED":rescheduled?"RESCHEDULED":"UPDATED",i.Reason??"Interview details updated.");
         if (i.Status is "SCHEDULED" or "RESCHEDULED") await MoveApplicationAsync(a,"INTERVIEW",null,ct);
-        if (messaging != null) await messaging.InterviewAsync(Company,a,e,i.InterviewerIds,ct);
+        if (messaging != null && i.Status is not "PENDING_SLOT_SELECTION") await messaging.InterviewAsync(Company,a,e,i.InterviewerIds,ct);
         return e.Id;
     }
+
 
     private async Task<long> OfferAsync(RecruitmentInput i, CancellationToken ct)
     {
