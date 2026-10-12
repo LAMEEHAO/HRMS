@@ -96,14 +96,11 @@ public sealed class RecruitmentArchiveAndReuseTests(SqlServerFixture fixture) : 
     private async Task<string> Request(HrmsDbContext db,RecruitmentService service,JobVacancy v,string email)
     {
         var token=await service.CreatePublicVacancyTokenAsync(v.Id,protection,default);
-        Assert.Empty(await service.StartPublicApplicationAsync(token,Intake(email),protection,default));
-        var normalized=RecruitmentRules.Email(email);
-        var request=await db.Set<RecruitmentEmailVerification>().AsNoTracking().Where(x=>x.CompanyId==v.CompanyId&&x.VacancyId==v.Id&&x.NormalizedEmail==normalized).OrderByDescending(x=>x.Id).FirstAsync();
-        var key="application-verify:"+Convert.ToHexString(request.TokenHash);
-        var emailRow=await db.Set<RecruitmentEmail>().AsNoTracking().SingleAsync(x=>x.DeduplicationKey==key);
-        var mail=JsonSerializer.Deserialize<RecruitmentMail>(protection.CreateProtector("Recruitment.Email.v1").Unprotect(emailRow.Payload))!;
-        Assert.Equal(email.Trim(),mail.To);Assert.Equal("VERIFY_APPLICATION",emailRow.TemplateCode);
-        return Regex.Match(mail.Body,@"token=([A-Za-z0-9_-]+)").Groups[1].Value;
+        var continuation=await service.StartPublicApplicationAsync(token,Intake(email),protection,default);
+        Assert.NotEmpty(continuation);
+        Assert.False(await db.Set<RecruitmentEmailVerification>().AnyAsync(x=>x.CompanyId==v.CompanyId));
+        Assert.False(await db.Set<RecruitmentEmail>().AnyAsync(x=>x.CompanyId==v.CompanyId&&x.TemplateCode=="VERIFY_APPLICATION"));
+        return continuation;
     }
 
     private async Task<string> QuestionnaireToken(HrmsDbContext db,long application)
@@ -254,138 +251,150 @@ public sealed class RecruitmentArchiveAndReuseTests(SqlServerFixture fixture) : 
     }
 
     [Fact]
-    public async Task PublicRequestDoesNotCreateOrExposeAnApplicationUntilMailboxProof()
+    public async Task PublicApplicationContinuesDirectlyWithoutVerificationOrOldProfileExposure()
     {
-        await using var db=fixture.NewContext();var s=await Seed(db);var v=Vacancy(s);db.Add(v);await db.SaveChangesAsync();var service=Services(db,s).Recruitment;
-        var token=await Request(db,service,v,"new"+s.Company+"@invalid.test");
-        Assert.False(await db.Set<JobApplication>().AnyAsync(x=>x.AppliedCompanyId==s.Company));
-        Assert.False(await db.Set<RecruitmentCandidateIdentity>().AnyAsync(x=>x.CompanyId==s.Company));
-        Assert.Equal(v.Title,await service.EmailVerificationViewAsync(token,default));
-        Assert.False(await db.Set<JobApplication>().AnyAsync(x=>x.AppliedCompanyId==s.Company)); // GET scanners do not consume.
-        var next=await service.VerifyApplicationEmailAsync(token,protection,default);Assert.False(next.StatusOnly);
+        await using var db=fixture.NewContext();var s=await Seed(db);var v=Vacancy(s);db.Add(v);await db.SaveChangesAsync();
+        var service=Services(db,s).Recruitment;var token=await Request(db,service,v,"new"+s.Company+"@invalid.test");
         var app=await db.Set<JobApplication>().SingleAsync(x=>x.AppliedCompanyId==s.Company);
-        Assert.NotNull(app.CandidateIdentityId);Assert.NotNull((await db.Set<RecruitmentCandidateIdentity>().SingleAsync(x=>x.Id==app.CandidateIdentityId)).EmailVerifiedAt);
-        Assert.Equal("Fresh candidate",(await service.CandidateViewAsync(next.Token,protection,default)).Input.FullName);
-        await Assert.ThrowsAsync<EmployeeRuleException>(()=>service.VerifyApplicationEmailAsync(token,protection,default));
-        Assert.Equal(1,await db.Set<JobApplication>().CountAsync(x=>x.AppliedCompanyId==s.Company));
+        Assert.NotNull(app.CandidateIdentityId);
+        Assert.Null((await db.Set<RecruitmentCandidateIdentity>().SingleAsync(x=>x.Id==app.CandidateIdentityId)).EmailVerifiedAt);
+        var view=await service.CandidateViewAsync(token,protection,default);
+        Assert.Equal("Fresh candidate",view.Input.FullName);Assert.Equal("APPLICATION",view.Purpose);
+        Assert.Equal(s.Status["INVITED"],app.StatusId);
+        Assert.Equal(1,await db.Set<ApplicationInvitation>().CountAsync(x=>x.ApplicationId==app.Id));
     }
 
     [Theory]
-    [InlineData("REJECTED")][InlineData("WITHDRAWN")]
-    public async Task ReapplicationCreatesSeparateProfileAndDocumentsInsteadOfOverwriting(string status)
+    [InlineData("INVITED",false)][InlineData("NEW",false)][InlineData("SCREENING",false)]
+    [InlineData("REJECTED",false)][InlineData("WITHDRAWN",true)][InlineData("HIRED",true)]
+    public async Task SameVacancyEmailIsBlockedForEveryStatusIncludingArchivedRecords(string status,bool archived)
     {
         await using var db=fixture.NewContext();var s=await Seed(db);var v=Vacancy(s);db.Add(v);await db.SaveChangesAsync();
-        var email="reuse"+s.Company+"@invalid.test";var old=await Application(db,s,v,email,status);
-        db.Add(new ApplicantDocument{ApplicationId=old.Id,FileObjectKey="legacy-private-file",Metadata="CV"});old.ArchivedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync();
-        var service=Services(db,s).Recruitment;var token=await Request(db,service,v,email.ToUpperInvariant());
+        var email="duplicate"+s.Company+"@invalid.test";var old=await Application(db,s,v,email,status);
+        if(archived){old.ArchivedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync();}
+        var service=Services(db,s).Recruitment;var publicToken=await service.CreatePublicVacancyTokenAsync(v.Id,protection,default);
+        var input=Intake("  "+email.ToUpperInvariant()+"  ");input.MobileNo="0198765432";
+        var error=await Assert.ThrowsAsync<RecruitmentFieldRuleException>(()=>service.StartPublicApplicationAsync(publicToken,input,protection,default));
+        Assert.Equal("Input.PersonalEmail",error.Field);Assert.Contains("already been used",error.Message);
         Assert.Equal(1,await db.Set<JobApplication>().CountAsync(x=>x.AppliedCompanyId==s.Company));
-        var next=await service.VerifyApplicationEmailAsync(token,protection,default);Assert.False(next.StatusOnly);
-        var newer=await db.Set<JobApplication>().SingleAsync(x=>x.AppliedCompanyId==s.Company&&x.Id!=old.Id);
         Assert.Equal("OLD PRIVATE ADDRESS",(await db.Set<ApplicantPersonalDetail>().SingleAsync(x=>x.ApplicationId==old.Id)).Address);
-        Assert.Null((await db.Set<ApplicantPersonalDetail>().SingleAsync(x=>x.ApplicationId==newer.Id)).Address);
-        Assert.False(await db.Set<ApplicantDocument>().AnyAsync(x=>x.ApplicationId==newer.Id));
-        Assert.Null((await db.Set<JobApplication>().SingleAsync(x=>x.Id==old.Id)).CandidateIdentityId);
+        Assert.False(await db.Set<ApplicationInvitation>().AnyAsync(x=>x.ApplicationId==old.Id));
     }
 
     [Fact]
-    public async Task ActiveDraftResumesItsSavedDataButSubmittedApplicationIsReadOnly()
+    public async Task HeadcountAllowsDifferentApplicantsNotDuplicateEmails()
+    {
+        await using var db=fixture.NewContext();var s=await Seed(db);var v=Vacancy(s);v.Openings=1;db.Add(v);await db.SaveChangesAsync();
+        var service=Services(db,s).Recruitment;var publicToken=await service.CreatePublicVacancyTokenAsync(v.Id,protection,default);
+        await service.StartPublicApplicationAsync(publicToken,Intake("first"+s.Company+"@invalid.test"),protection,default);
+        var second=Intake("second"+s.Company+"@invalid.test");second.MobileNo="0198765432";
+        await service.StartPublicApplicationAsync(publicToken,second,protection,default);
+        Assert.Equal(2,await db.Set<JobApplication>().CountAsync(x=>x.AppliedCompanyId==s.Company));
+        v=await db.Set<JobVacancy>().SingleAsync(x=>x.Id==v.Id);v.Openings=20;await db.SaveChangesAsync();
+        await Assert.ThrowsAsync<RecruitmentFieldRuleException>(()=>service.StartPublicApplicationAsync(publicToken,second,protection,default));
+        Assert.Equal(2,await db.Set<JobApplication>().CountAsync(x=>x.AppliedCompanyId==s.Company));
+    }
+
+    [Fact]
+    public async Task OriginalPrivateLinkResumesDraftButPublicDuplicateCannotRecoverIt()
     {
         await using var db=fixture.NewContext();var s=await Seed(db);var v=Vacancy(s);db.Add(v);await db.SaveChangesAsync();
-        var email="resume"+s.Company+"@invalid.test";var app=await Application(db,s,v,email);var saved=Intake(email);saved.CoverNote="Saved private draft";
-        var oldToken=new string('b',43);db.Add(new ApplicationInvitation{ApplicationId=app.Id,Purpose="APPLICATION",TokenHash=RecruitmentMessaging.Hash(oldToken),ExpiresAt=DateTimeOffset.UtcNow.AddDays(1),DraftCiphertext=protection.CreateProtector("Recruitment.CandidateDraft.v1").Protect(JsonSerializer.SerializeToUtf8Bytes(saved))});await db.SaveChangesAsync();
-        var service=Services(db,s).Recruitment;var request=await Request(db,service,v,email);var next=await service.VerifyApplicationEmailAsync(request,protection,default);
-        Assert.Equal("Saved private draft",(await service.CandidateViewAsync(next.Token,protection,default)).Input.CoverNote);
-        await Assert.ThrowsAsync<EmployeeRuleException>(()=>service.CandidateViewAsync(oldToken,protection,default));
-        db.ChangeTracker.Clear();app=await db.Set<JobApplication>().SingleAsync(x=>x.Id==app.Id);app.StatusId=s.Status["NEW"];
-        foreach(var r in await db.Set<RecruitmentEmailVerification>().Where(x=>x.CompanyId==s.Company).ToListAsync())r.CreatedAt=DateTimeOffset.UtcNow.AddMinutes(-3);await db.SaveChangesAsync();
-        request=await Request(db,service,v,email);next=await service.VerifyApplicationEmailAsync(request,protection,default);Assert.True(next.StatusOnly);
-        var status=await service.PublicApplicationStatusAsync(next.Token,default);Assert.Equal(app.ApplicationNo,status.ApplicationNo);
-        await Assert.ThrowsAsync<EmployeeRuleException>(()=>service.CandidateViewAsync(next.Token,protection,default));
-        Assert.Equal(1,await db.Set<JobApplication>().CountAsync(x=>x.AppliedCompanyId==s.Company));
+        var service=Services(db,s).Recruitment;var email="draft"+s.Company+"@invalid.test";
+        var token=await Request(db,service,v,email);var view=await service.CandidateViewAsync(token,protection,default);
+        view.Input.CoverNote="Saved private draft";await service.SubmitCandidateAsync(token,view.Input,"draft",protection,null,default);
+        Assert.Equal("Saved private draft",(await service.CandidateViewAsync(token,protection,default)).Input.CoverNote);
+        var publicToken=await service.CreatePublicVacancyTokenAsync(v.Id,protection,default);
+        await Assert.ThrowsAsync<RecruitmentFieldRuleException>(()=>service.StartPublicApplicationAsync(publicToken,Intake(email),protection,default));
+        view=await service.CandidateViewAsync(token,protection,default);view.Input.PersonalEmail="attacker@invalid.test";
+        await Assert.ThrowsAsync<EmployeeRuleException>(()=>service.SubmitCandidateAsync(token,view.Input,"draft",protection,null,default));
     }
 
     [Fact]
     public async Task DifferentVacanciesAndCompaniesReuseEmailWithoutSharingProfiles()
     {
-        await using var db=fixture.NewContext();var s=await Seed(db);var other=await Seed(db);var v=Vacancy(s);var second=Vacancy(s);var foreign=Vacancy(other);db.AddRange(v,second,foreign);await db.SaveChangesAsync();
+        await using var db=fixture.NewContext();var s=await Seed(db);var other=await Seed(db);var v=Vacancy(s);var second=Vacancy(s);var foreign=Vacancy(other);
+        db.AddRange(v,second,foreign);await db.SaveChangesAsync();
         var email="shared"+s.Company+"@invalid.test";var first=await Application(db,s,v,email,"SCREENING");
-        var service=Services(db,s).Recruitment;var token=await Request(db,service,second,email);await service.VerifyApplicationEmailAsync(token,protection,default);
-        // Request's signed vacancy decides the company, never the signed-in HR cookie.
-        token=await Request(db,Services(db,other).Recruitment,foreign,email);await service.VerifyApplicationEmailAsync(token,protection,default);
-        Assert.Equal(2,await db.Set<JobApplication>().CountAsync(x=>x.AppliedCompanyId==s.Company));Assert.Equal(1,await db.Set<JobApplication>().CountAsync(x=>x.AppliedCompanyId==other.Company));
+        var service=Services(db,s).Recruitment;var next=await Request(db,service,second,email);
+        Assert.Null((await service.CandidateViewAsync(next,protection,default)).Input.Address);
+        // The signed vacancy decides the company, never the signed-in HR cookie.
+        var foreignToken=await Services(db,other).Recruitment.CreatePublicVacancyTokenAsync(foreign.Id,protection,default);
+        next=await service.StartPublicApplicationAsync(foreignToken,Intake(email),protection,default);
+        Assert.NotEmpty(next);
+        Assert.Equal(other.Company,(await db.Set<JobApplication>().SingleAsync(x=>x.AppliedCompanyId==other.Company)).AppliedCompanyId);
+        Assert.Equal(2,await db.Set<JobApplication>().CountAsync(x=>x.AppliedCompanyId==s.Company));
         Assert.Equal(2,await db.Set<RecruitmentCandidateIdentity>().CountAsync(x=>x.NormalizedEmail==RecruitmentRules.Email(email)));
         Assert.Null((await db.Set<JobApplication>().SingleAsync(x=>x.Id==first.Id)).CandidateIdentityId);
-        Assert.True(await db.Users.AnyAsync(x=>x.Id==s.User&&x.IsActive));
+        Assert.Equal("OLD PRIVATE ADDRESS",(await db.Set<ApplicantPersonalDetail>().SingleAsync(x=>x.ApplicationId==first.Id)).Address);
     }
 
     [Theory]
-    [InlineData("expired")][InlineData("revoked")][InlineData("archived-vacancy")][InlineData("reapplication-disabled")]
-    public async Task ExpiredRevokedClosedAndPolicyBlockedRequestsCreateNothing(string mode)
+    [InlineData("CLOSED")][InlineData("CANCELLED")][InlineData("archived")][InlineData("future")][InlineData("expired")]
+    public async Task UnavailableVacancyCreatesNothing(string mode)
     {
         await using var db=fixture.NewContext();var s=await Seed(db);var v=Vacancy(s);db.Add(v);await db.SaveChangesAsync();
-        var email="blocked"+s.Company+"@invalid.test";
-        if(mode=="reapplication-disabled")await Application(db,s,v,email,"REJECTED");
-        var service=Services(db,s,reapply:mode!="reapplication-disabled").Recruitment;var token=await Request(db,service,v,email);
-        var request=await db.Set<RecruitmentEmailVerification>().SingleAsync(x=>x.CompanyId==s.Company);
-        if(mode=="expired")request.ExpiresAt=DateTimeOffset.UtcNow.AddMinutes(-1);
-        if(mode=="revoked")request.RevokedAt=DateTimeOffset.UtcNow;
-        if(mode=="archived-vacancy"){v=await db.Set<JobVacancy>().SingleAsync(x=>x.Id==v.Id);v.ArchivedAt=DateTimeOffset.UtcNow;}
-        await db.SaveChangesAsync();var count=await db.Set<JobApplication>().CountAsync(x=>x.AppliedCompanyId==s.Company);
-        await Assert.ThrowsAsync<EmployeeRuleException>(()=>service.VerifyApplicationEmailAsync(token,protection,default));
-        Assert.Equal(count,await db.Set<JobApplication>().CountAsync(x=>x.AppliedCompanyId==s.Company));
+        var service=Services(db,s).Recruitment;var token=await service.CreatePublicVacancyTokenAsync(v.Id,protection,default);
+        if(mode=="archived")v.ArchivedAt=DateTimeOffset.UtcNow;
+        else if(mode=="future")v.OpeningDate=DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
+        else if(mode=="expired")v.ClosingDate=DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1));
+        else v.StatusId=s.Status[mode];
+        await db.SaveChangesAsync();
+        await Assert.ThrowsAsync<EmployeeRuleException>(()=>service.StartPublicApplicationAsync(token,Intake("closed"+s.Company+"@invalid.test"),protection,default));
+        Assert.False(await db.Set<JobApplication>().AnyAsync(x=>x.AppliedCompanyId==s.Company));
     }
 
     [Fact]
-    public async Task AmbiguousLegacyApplicationsAreNotAutomaticallyMerged()
+    public async Task AmbiguousLegacyApplicationsAreNotExposedMergedOrOverwritten()
     {
-        await using var db=fixture.NewContext();var s=await Seed(db);var v=Vacancy(s);db.Add(v);await db.SaveChangesAsync();var email="duplicate"+s.Company+"@invalid.test";
-        await Application(db,s,v,email);await Application(db,s,v,email);var service=Services(db,s).Recruitment;var token=await Request(db,service,v,email);
-        await Assert.ThrowsAsync<EmployeeRuleException>(()=>service.VerifyApplicationEmailAsync(token,protection,default));
+        await using var db=fixture.NewContext();var s=await Seed(db);var v=Vacancy(s);db.Add(v);await db.SaveChangesAsync();var email="legacy"+s.Company+"@invalid.test";
+        await Application(db,s,v,email);await Application(db,s,v,email);
+        var service=Services(db,s).Recruitment;var token=await service.CreatePublicVacancyTokenAsync(v.Id,protection,default);
+        await Assert.ThrowsAsync<RecruitmentFieldRuleException>(()=>service.StartPublicApplicationAsync(token,Intake(email),protection,default));
         Assert.Equal(2,await db.Set<JobApplication>().CountAsync(x=>x.AppliedCompanyId==s.Company));
         Assert.False(await db.Set<JobApplication>().AnyAsync(x=>x.AppliedCompanyId==s.Company&&x.CandidateIdentityId!=null));
     }
 
     [Fact]
-    public async Task ConcurrentVerificationResumesOneApplicationAndCannotChangeOwnedEmail()
+    public async Task ConcurrentDirectApplicationsAllowOnlyOneForSameVacancyEmail()
     {
-        await using var db=fixture.NewContext();var s=await Seed(db);var v=Vacancy(s);db.Add(v);await db.SaveChangesAsync();var email="race"+s.Company+"@invalid.test";
-        var service=Services(db,s).Recruitment;var token=await Request(db,service,v,email);
-        var request=await db.Set<RecruitmentEmailVerification>().SingleAsync(x=>x.CompanyId==s.Company);request.CreatedAt=DateTimeOffset.UtcNow.AddMinutes(-3);await db.SaveChangesAsync();
-        var second=await Request(db,service,v,email);
-        await using var a=fixture.NewContext();await using var b=fixture.NewContext();
-        var results=await Task.WhenAll(Services(a,s).Recruitment.VerifyApplicationEmailAsync(token,protection,default),Services(b,s).Recruitment.VerifyApplicationEmailAsync(second,protection,default));
-        Assert.All(results,x=>Assert.False(x.StatusOnly));
+        await using var db=fixture.NewContext();var s=await Seed(db);var v=Vacancy(s);db.Add(v);await db.SaveChangesAsync();
+        var service=Services(db,s).Recruitment;var token=await service.CreatePublicVacancyTokenAsync(v.Id,protection,default);var email="race"+s.Company+"@invalid.test";
+        async Task<bool> Start()
+        {
+            await using var context=fixture.NewContext();
+            try{await Services(context,s).Recruitment.StartPublicApplicationAsync(token,Intake(email),protection,default);return true;}
+            catch(RecruitmentFieldRuleException){return false;}
+        }
+        var results=await Task.WhenAll(Start(),Start());
+        Assert.Single(results,x=>x);Assert.Single(results,x=>!x);
         Assert.Equal(1,await db.Set<JobApplication>().CountAsync(x=>x.AppliedCompanyId==s.Company));
-        var current=await db.Set<ApplicationInvitation>().AsNoTracking().SingleAsync(x=>x.RevokedAt==null&&db.Set<JobApplication>().Any(j=>j.Id==x.ApplicationId&&j.AppliedCompanyId==s.Company));
-        var currentToken=results.Single(x=>RecruitmentMessaging.Hash(x.Token).SequenceEqual(current.TokenHash)).Token;
-        var view=await service.CandidateViewAsync(currentToken,protection,default);view.Input.PersonalEmail="attacker@invalid.test";
-        await Assert.ThrowsAsync<EmployeeRuleException>(()=>service.SubmitCandidateAsync(currentToken,view.Input,"draft",protection,null,default));
+        Assert.Equal(1,await db.Set<ApplicationInvitation>().CountAsync(x=>db.Set<JobApplication>().Any(a=>a.Id==x.ApplicationId&&a.AppliedCompanyId==s.Company)));
     }
 
     [Fact]
-    public async Task VerifiedCandidateWithCvCanSubmitOnceAndEnterScreeningQueue()
+    public async Task DirectCandidateWithCvCanSubmitOnceAndEnterScreeningQueue()
     {
         await using var db=fixture.NewContext();var s=await Seed(db);var v=Vacancy(s);db.Add(v);await db.SaveChangesAsync();
         var service=Services(db,s).Recruitment;var token=await Request(db,service,v,"submit"+s.Company+"@invalid.test");
-        var next=await service.VerifyApplicationEmailAsync(token,protection,default);var view=await service.CandidateViewAsync(next.Token,protection,default);
-        var app=await db.Set<JobApplication>().SingleAsync(x=>x.AppliedCompanyId==s.Company);
+        var view=await service.CandidateViewAsync(token,protection,default);var app=await db.Set<JobApplication>().SingleAsync(x=>x.AppliedCompanyId==s.Company);
         db.Add(new ApplicantDocument{ApplicationId=app.Id,FileObjectKey="isolated-test-cv",Metadata="CV"});await db.SaveChangesAsync();
-        Assert.True(await service.SubmitCandidateAsync(next.Token,view.Input,"submit",protection,null,default));
+        Assert.True(await service.SubmitCandidateAsync(token,view.Input,"submit",protection,null,default));
         db.ChangeTracker.Clear();app=await db.Set<JobApplication>().SingleAsync(x=>x.Id==app.Id);Assert.Equal(s.Status["NEW"],app.StatusId);
-        Assert.True(await db.Set<RecruitmentStatusHistory>().AnyAsync(x=>x.ApplicationId==app.Id&&x.NewStatus=="NEW"));
         Assert.True(await db.Set<RecruitmentEmail>().AnyAsync(x=>x.ApplicationId==app.Id&&x.TemplateCode=="APPLICATION_RECEIVED"));
-        await Assert.ThrowsAsync<EmployeeRuleException>(()=>service.SubmitCandidateAsync(next.Token,view.Input,"submit",protection,null,default));
-        Assert.Equal(1,await db.Set<JobApplication>().CountAsync(x=>x.AppliedCompanyId==s.Company));
+        await Assert.ThrowsAsync<EmployeeRuleException>(()=>service.SubmitCandidateAsync(token,view.Input,"submit",protection,null,default));
     }
 
     [Fact]
-    public async Task CompletedHireRemainsReadOnlyAfterMailboxVerification()
+    public async Task ApplicationPreviewUsesSeparateProtectedTokenAndCannotStartApplication()
     {
-        await using var db=fixture.NewContext();var s=await Seed(db);var v=Vacancy(s);db.Add(v);await db.SaveChangesAsync();var email="hire"+s.Company+"@invalid.test";
-        var app=await Application(db,s,v,email,"HIRED");app.ConvertedEmployeeId=s.Company;app.ArchivedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync();
-        var service=Services(db,s).Recruitment;var token=await Request(db,service,v,email);var next=await service.VerifyApplicationEmailAsync(token,protection,default);
-        Assert.True(next.StatusOnly);Assert.Equal("HIRED",(await service.PublicApplicationStatusAsync(next.Token,default)).Status);
-        Assert.Equal(1,await db.Set<JobApplication>().CountAsync(x=>x.AppliedCompanyId==s.Company));Assert.True(await db.Employees.AnyAsync(x=>x.Id==s.Company&&x.IsActive));
+        await using var db=fixture.NewContext();var s=await Seed(db);var v=Vacancy(s);db.Add(v);await db.SaveChangesAsync();
+        var service=Services(db,s).Recruitment;
+        var preview=await service.CreatePublicVacancyPreviewTokenAsync(v.Id,protection,default);
+        var live=await service.CreatePublicVacancyTokenAsync(v.Id,protection,default);
+        Assert.NotEqual(live,preview);Assert.True((await service.PublicVacancyAsync(preview,protection,default)).IsPreview);
+        Assert.False((await service.PublicVacancyAsync(live,protection,default)).IsPreview);
+        await Assert.ThrowsAsync<EmployeeRuleException>(()=>service.StartPublicApplicationAsync(preview,Intake("preview"+s.Company+"@invalid.test"),protection,default));
+        Assert.False(await db.Set<JobApplication>().AnyAsync(x=>x.AppliedCompanyId==s.Company));
     }
 
     [Fact]

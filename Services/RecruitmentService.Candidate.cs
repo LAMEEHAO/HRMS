@@ -72,6 +72,10 @@ public sealed partial class RecruitmentService
         {
             companyId = preview.CompanyId;
         }
+        else if(dataProtection!=null&&ReadPublicApplicationPreviewToken(token,dataProtection) is{} applicationPreview)
+        {
+            companyId=applicationPreview.CompanyId;
+        }
         else
         {
             var (_, a) = await InvitationAsync(token, ct);
@@ -150,6 +154,17 @@ public sealed partial class RecruitmentService
         if (ReadFillUpPreviewToken(token, dataProtection) is { } preview)
             return await FillUpPreviewCandidateViewAsync(preview, dataProtection, ct);
 
+        if(ReadPublicApplicationPreviewToken(token,dataProtection) is{} applicationPreview)
+        {
+            // The second preview page only reads the vacancy and reference data.
+            // It never creates an application, invitation, identity, draft or upload.
+            var vacancy=await PublicVacancyAsync(token,dataProtection,ct);
+            var previewInput=new RecruitmentInput{Status="NEW",PrivacyNoticeVersion="RECRUITMENT_V1",
+                Education=[new()],Employment=[new()],References=[new()]};
+            return new("APPLICATION","",vacancy.Title,vacancy.Company,previewInput,null,null,null,vacancy.EmploymentType,0,
+                LinkExpiresAt:DateTimeOffset.FromUnixTimeSeconds(applicationPreview.ExpiresAtUnix),IsPreview:true);
+        }
+
         var (inv, app) = await InvitationAsync(token, ct);
         var p = await db.Set<ApplicantPersonalDetail>().AsNoTracking().SingleAsync(p => p.ApplicationId == app.Id && p.DeletedAt == null, ct);
         var v = await db.Set<JobVacancy>().AsNoTracking().SingleAsync(v => v.Id == app.VacancyId && v.CompanyId == app.AppliedCompanyId && v.DeletedAt == null, ct);
@@ -197,9 +212,9 @@ public sealed partial class RecruitmentService
             }
             if (inv.Purpose is "APPLICATION" or "FILLUP")
             {
-                var verifiedEmail = await db.Set<ApplicantPersonalDetail>().Where(p => p.ApplicationId == a.Id && p.DeletedAt == null).Select(p => p.PersonalEmail).SingleAsync(ct);
-                if (RecruitmentRules.Email(i.PersonalEmail) != RecruitmentRules.Email(verifiedEmail))
-                    throw new EmployeeRuleException("The verified email cannot be changed through this link. Contact HR.");
+                var applicationEmail = await db.Set<ApplicantPersonalDetail>().Where(p => p.ApplicationId == a.Id && p.DeletedAt == null).Select(p => p.PersonalEmail).SingleAsync(ct);
+                if (RecruitmentRules.Email(i.PersonalEmail) != RecruitmentRules.Email(applicationEmail))
+                    throw new EmployeeRuleException("The application email cannot be changed through this link. Contact HR.");
             }
             if (operation == "draft" && inv.Purpose != "OFFER")
             {

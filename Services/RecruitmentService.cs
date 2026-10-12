@@ -163,14 +163,14 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
             ?? throw new EmployeeRuleException("Select a vacancy in this company.");
         if (vacancy.ArchivedAt != null) throw new EmployeeRuleException("Restore the vacancy before changing its applications.");
         if (!i.Id.HasValue && (!vacancy.IsActive || vacancy.ClosingDate < today)) throw new EmployeeRuleException("This vacancy is closed.");
-        var candidateIdentity = await CandidateIdentityAsync(i.PersonalEmail, false, ct);
+        var candidateIdentity = await CandidateIdentityAsync(i.PersonalEmail, ct);
         await ValidateDuplicatesAsync(i, ct);
         var a = i.Id.HasValue ? await ApplicationAsync(i.Id.Value,ct) : new JobApplication { AppliedCompanyId=Company,ApplicationNo=await lifecycle.NumberAsync("APPLICATION_NO","APP",ct),ApplicationDate=Now };
         if (a.ConvertedEmployeeId.HasValue) throw new EmployeeRuleException("This application has been converted. Maintain its employee profile instead.");
         if (publicCompany.HasValue && i.Id.HasValue)
         {
             var ownedEmail = await db.Set<ApplicantPersonalDetail>().Where(p => p.ApplicationId == a.Id && p.DeletedAt == null).Select(p => p.PersonalEmail).SingleAsync(ct);
-            if (RecruitmentRules.Email(i.PersonalEmail) != RecruitmentRules.Email(ownedEmail)) throw new EmployeeRuleException("The verified email cannot be changed through this link. Contact HR.");
+            if (RecruitmentRules.Email(i.PersonalEmail) != RecruitmentRules.Email(ownedEmail)) throw new EmployeeRuleException("The application email cannot be changed through this link. Contact HR.");
         }
         a.CandidateIdentityId = candidateIdentity.Id;
         if(i.Id.HasValue&&RecruitmentRules.IsClosed(await CodeAsync(a.StatusId,ct))&&!i.Reopen)throw new EmployeeRuleException("This application is closed. Reopen it to Screening with approval and a reason before editing.");

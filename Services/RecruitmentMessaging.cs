@@ -202,14 +202,10 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
             var row = await db.Set<RecruitmentEmail>().SingleAsync(x => x.Id == id, ct);
             try
             {
-                if(row.DeduplicationKey.StartsWith("application-verify:"))
-                {
-                    var hash=Convert.FromHexString(row.DeduplicationKey[19..]);
-                    var deliveryNow=DateTimeOffset.UtcNow;
-                    if(!await db.Set<RecruitmentEmailVerification>().AnyAsync(v=>v.TokenHash==hash&&v.ConsumedAt==null&&v.RevokedAt==null&&v.ExpiresAt>deliveryNow
-                        &&db.Set<JobVacancy>().Any(job=>job.Id==v.VacancyId&&job.CompanyId==v.CompanyId&&job.DeletedAt==null&&job.ArchivedAt==null&&db.ReferenceValues.Any(s=>s.Id==job.StatusId&&s.ValueCode=="OPEN")),ct))
-                    {row.Status="CANCELLED";row.UpdatedAt=deliveryNow;await db.SaveChangesAsync(ct);continue;}
-                }
+                // Verification has been retired. Retain old outbox rows, but never
+                // deliver obsolete verification links after the workflow update.
+                if(row.TemplateCode=="VERIFY_APPLICATION"||row.DeduplicationKey.StartsWith("application-verify:"))
+                {row.Status="CANCELLED";row.UpdatedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync(ct);continue;}
                 if(row.DeduplicationKey.StartsWith("invite:"))
                 {
                     var tokenHash=Convert.FromHexString(row.DeduplicationKey[7..]);

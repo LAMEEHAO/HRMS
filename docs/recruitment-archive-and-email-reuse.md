@@ -1,4 +1,4 @@
-# Recruitment archive and verified email reuse
+# Recruitment archive and vacancy-scoped email reuse
 
 ## Using the workspace
 
@@ -14,22 +14,30 @@ Archive metadata stores the timestamp, acting user and reason. Archive/restore a
 
 ## Candidate email reuse
 
-1. A candidate opens an available vacancy, enters contact details and requests a verification link.
-2. The public response is the same for new and existing emails. No application token or historical personal details are returned by this request.
-3. The encrypted outbox queues a private, 30-minute mailbox-verification email. Email previews/GET requests do not create applications or consume verification links.
-4. Clicking **Verify email and continue** uses the one-time token to create a new application, resume the existing unsubmitted draft, or show a submitted application's read-only status.
+1. A candidate opens the shared vacancy link, enters contact details and selects **Continue application**.
+2. The server creates a new, private application draft and redirects directly to the existing application form. No email verification is required or sent.
+3. The candidate uploads a CV and submits using the existing validations. Successful submissions still enter the normal recruitment workflow and queue the existing acknowledgement email.
+4. Save draft and the original private link continue to work. Keep that link: entering the email on the public vacancy page cannot recover or expose an existing application.
 
-The same email can apply to different vacancies. Rejected/withdrawn applications can reapply to the same available vacancy when reapplication is enabled. Each new application has separate documents, personal details and history: old information is not copied into a new application. A completed hire is not reopened. Ambiguous legacy duplicates require recruitment-team review and are never automatically merged.
+The same email can apply to different vacancies. It cannot start a second application for the same vacancy, including when the original record is a draft, rejected, withdrawn, hired or archived. Email matching ignores casing and outer spaces. Extra headcount allows additional applicants, not repeat applications by the same email. The identity lock and serializable transaction protect simultaneous requests. Each new vacancy application has separate documents, personal details and history; legacy records are never merged or overwritten.
 
-Candidate identities are company-scoped email anchors, not login accounts or a global employee profile. Login email uniqueness is unchanged. Existing applications are not mass-backfilled or merged. The verified email cannot be changed through a candidate link. A status-only token cannot access candidate details, uploads or submission endpoints.
+Candidate identities are company-scoped email anchors, not login accounts or a global employee profile. Login email uniqueness is unchanged. New application identities are not marked email-verified. The application email cannot be changed through its private candidate link. Existing status-only links remain read-only. Old verification URLs are retired (HTTP 410), and obsolete queued verification emails are cancelled by the delivery worker. Historical verification records/tables are retained; no database migration or data removal is required for this update.
+
+## Read-only previews
+
+The vacancy's **Copy link** control copies the live candidate link. **Preview application page** opens a different, protected preview token. Preview tokens contain a server-protected read-only flag; changing URL parameters cannot make them writable. Application and questionnaire previews disable all fields and omit submit/save controls. Both page handlers and services reject attempted preview writes, including forged POSTs, uploads and drafts. Questionnaire preview links remain separate from real invitations.
+
+The candidate application preview has two pages. **Next page →** opens the full application form preview, and **← Back to first page** returns to the contact/vacancy preview. These are GET navigation links styled as buttons, outside disabled controls. Both pages use the same protected preview token. The second page shows blank education, employment and reference rows plus the document controls, but never loads an applicant's personal details or creates any records. Adding rows, saving, uploading and submitting remain unavailable.
+
+Two-page preview verification: 59 targeted tests and 31 UI logic checks passed. Actual Razor HTTP tests follow Next and Back, reject forged second-page draft/submit/upload requests, and verify unchanged application, invitation, identity, document and email counts. No schema changes or real emails are involved.
 
 Configuration:
 
-- `Recruitment:AllowReapplication`: defaults to `true`; set `false` to require HR review after rejection/withdrawal.
+- `Recruitment:AllowReapplication` no longer permits duplicate-email applications for the same vacancy. Existing phone/identity duplicate review rules are preserved.
 - Existing SMTP settings and the externally reachable HTTPS `Recruitment:PublicBaseUrl` remain necessary for real delivery. The outbox's delivery status remains the source of truth; queued is not a promise of inbox delivery.
 - `Recruitment:BackgroundProcessingEnabled`: defaults to `true`. Set `false` only for isolated verification to disable recruitment delivery/reminder workers. Do not disable it in normal operation.
 
-Verification requests use the application's shared Data Protection keys. Deploy the updated code and additive schema together. Do not delete those keys: encrypted drafts, email bodies and verification requests rely on them.
+Keep the application's shared Data Protection keys: existing public links, encrypted drafts and email bodies still rely on them. Restart/deploy HRMS to load the updated code.
 
 ## Database deployment and checks
 
@@ -57,3 +65,12 @@ Known verification limits: real email delivery and behavior on another device de
 - Whole-menu smoke checks: 43 module routes rendered per company; 39 routes per company returned existing scoped/unavailable responses for the test system account. These are access/context limitations, not proof that every user workflow was exercised.
 - Fresh PDF/DOCX fixtures passed authenticated download, integrity and safe preview checks; anonymous access was denied. Existing document IDs **65, 66, 67, 79, 86 and 87** failed stored checksum verification. They were left untouched and blocked. Recover/re-upload the original files through the normal authorized workflow rather than replacing their checksum or bypassing the integrity check.
 - No real emails were sent during verification. Production SMTP/inbox delivery and end-to-end visual interaction on other devices were not verified.
+
+### Direct application and preview update — 12 October 2026
+
+- Restored direct continuation without mailbox verification; the existing application form, CV requirement, consent checks, draft encryption and submission workflow remain in place.
+- Added strict same-vacancy email checks, including closed/archived records and simultaneous requests. Applying to another vacancy retains independent records and documents.
+- Separated the shareable live application URL from its protected read-only preview. Actual Razor HTTP tests verify disabled fields, absent submit/save buttons, rejected forged POSTs and unchanged database records for application/questionnaire previews.
+- Full disposable SQL-backed suite: 155 passed, zero failed or skipped. UI logic checks: 31 passed, zero failed.
+- Application and recruitment-check tool builds succeeded with zero compile errors. Existing unrelated source warnings remain; the tool also reported an unavailable NuGet vulnerability cache check.
+- No live recruitment records, database schema or login-email rules were changed, and no real emails were sent. Restart/deploy the application to load the update. These changes are maintained on `Main_New_UI`.

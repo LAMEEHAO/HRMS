@@ -15,7 +15,6 @@ public sealed class ApplyModel(RecruitmentService service,IDataProtectionProvide
     [BindProperty(SupportsGet=true)] public string Token { get; set; }="";
     [BindProperty] public PublicApplicationInput Input { get; set; }=new(){PrivacyNoticeVersion="RECRUITMENT_V1",AddressCountry="Malaysia"};
     public PublicVacancyView? Vacancy { get; private set; }
-    public bool EmailRequested { get; private set; }
     private void Headers(){Response.Headers["Referrer-Policy"]="no-referrer";Response.Headers["X-Robots-Tag"]="noindex, nofollow";Response.Headers["X-Frame-Options"]="DENY";}
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
@@ -30,13 +29,15 @@ public sealed class ApplyModel(RecruitmentService service,IDataProtectionProvide
         try
         {
             Vacancy=await service.PublicVacancyAsync(Token,protection,ct);
+            if(Vacancy.IsPreview){Response.StatusCode=StatusCodes.Status403Forbidden;Input=new();ModelState.Clear();throw new EmployeeRuleException("Applications cannot be started or submitted in preview mode.");}
             RecruitmentPublicValidation.ValidateStart(Input,ModelState);
             RecruitmentPublicValidation.NormalizeBindingErrors(ModelState);
             if(!ModelState.IsValid)return Page();
-            await service.StartPublicApplicationAsync(Token,Input.ToRecruitmentInput(),protection,ct);
-            EmailRequested = true; ModelState.Clear(); Input = new(); return Page();
+            var continuation=await service.StartPublicApplicationAsync(Token,Input.ToRecruitmentInput(),protection,ct);
+            return RedirectToPage("/Recruitment/Candidate",new{token=continuation});
         }
         catch(Exception e) when(e is EmployeeRuleException or DbUpdateException)
-        {RecruitmentPublicValidation.AddRuleError(ModelState,e is EmployeeRuleException?e.Message:"Your application could not be started. Please try again.");return Page();}
+        {if(e is RecruitmentFieldRuleException field)ModelState.AddModelError(field.Field,field.Message);
+         else RecruitmentPublicValidation.AddRuleError(ModelState,e is EmployeeRuleException?e.Message:"Your application could not be started. Please try again.");return Page();}
     }
 }

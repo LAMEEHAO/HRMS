@@ -123,7 +123,7 @@ public static class RecruitmentPublicValidation
             "Choose a document no larger than 5 MB." or "File type, extension and contents must match. Use PDF, DOC, DOCX, JPG or PNG." => "Cv",
             "Choose whether this file is the current CV or a supporting document." => "DocumentKind",
             "Enter a valid mobile number." => "Input.MobileNo",
-            "The verified email cannot be changed through this link. Contact HR." => "Input.PersonalEmail",
+            "The application email cannot be changed through this link. Contact HR." => "Input.PersonalEmail",
             "Confirm the recruitment privacy notice to continue." => "Input.DataConsent",
             _ => ""
         };

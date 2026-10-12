@@ -39,7 +39,12 @@ public sealed class CandidateModel(RecruitmentService service, IDataProtectionPr
         try
         {
             Invitation = await service.CandidateViewAsync(Token, protection, ct);
-            if (Invitation.IsPreview) throw new EmployeeRuleException("Submissions and drafts are disabled in preview mode.");
+            if (Invitation.IsPreview)
+            {
+                Response.StatusCode=StatusCodes.Status403Forbidden;
+                Input=Invitation.Input;ModelState.Clear();
+                throw new EmployeeRuleException("Submissions and drafts are disabled in preview mode.");
+            }
             References = await service.CandidateReferencesAsync(Token, protection, ct);
             // Status belongs to HR's shared model, not to any public form.
             ModelState.Remove("Input.Status");

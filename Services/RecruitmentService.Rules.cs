@@ -41,6 +41,12 @@ public sealed partial class RecruitmentService
     {
         var index=string.IsNullOrWhiteSpace(i.IdentityNumber)?null:protector.BlindIndex(i.IdentityNumber);
         var email=RecruitmentRules.Email(i.PersonalEmail);
+        // One email per vacancy, irrespective of headcount or record status.
+        // Retained/archived records and legacy profiles also reserve their email.
+        if(email.Length>0&&await db.Set<JobApplication>().AnyAsync(a=>a.AppliedCompanyId==Company&&a.VacancyId==i.VacancyId&&a.Id!=i.Id
+            &&(db.Set<ApplicantPersonalDetail>().Any(p=>p.ApplicationId==a.Id&&p.PersonalEmail!=null&&p.PersonalEmail.Trim().ToUpper()==email)
+                ||db.Set<RecruitmentCandidateIdentity>().Any(c=>c.Id==a.CandidateIdentityId&&c.CompanyId==Company&&c.NormalizedEmail==email)),ct))
+            throw new RecruitmentFieldRuleException("Input.PersonalEmail","This email has already been used for this job vacancy. Use your original private link or contact HR. You can apply to a different vacancy with the same email.");
         var phone=RecruitmentRules.Phone(i.MobileNo);
         var candidates=await (from a in db.Set<JobApplication>() join p in db.Set<ApplicantPersonalDetail>() on a.Id equals p.ApplicationId
             where a.AppliedCompanyId==Company&&a.Id!=i.Id&&a.DeletedAt==null&&p.DeletedAt==null

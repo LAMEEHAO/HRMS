@@ -171,7 +171,7 @@ public sealed partial class RecruitmentService
                 ?? throw new EmployeeRuleException("Select an open vacancy.");
             await EnsureVacancyAcceptingAsync(vacancy,ct);
             await OptionalReference(i.SourceId,"APPLICATION_SOURCE",ct);
-            var identity=await CandidateIdentityAsync(i.Email!,false,ct);
+            var identity=await CandidateIdentityAsync(i.Email!,ct);
             await ValidateDuplicatesAsync(new RecruitmentInput { VacancyId = vacancy.Id, PersonalEmail = i.Email, MobileNo=i.MobileNo }, ct);
             a = new JobApplication { AppliedCompanyId = Company, AppliedPositionId = vacancy.PositionId, VacancyId = vacancy.Id,
                 CandidateIdentityId=identity.Id,

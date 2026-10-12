@@ -1,7 +1,6 @@
 @page
 @model HrmsLogin.Pages.Recruitment.VerifyApplicationModel
-@{Layout=null;}
-<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="referrer" content="no-referrer"/><title>Verify application email · HRMS</title><link rel="stylesheet" href="~/css/recruitment-public.css" asp-append-version="true"/></head>
-<body><main class="candidate-shell"><header><p class="eyebrow">Recruitment · Email verification</p><h1>Continue your application</h1></header><div asp-validation-summary="All" class="validation" role="alert"></div>
-@if(Model.Vacancy!=null){<section><h2>@Model.Vacancy</h2><p>Continue to verify this mailbox and open your application. If you already applied for this vacancy, no duplicate application will be created. Previously submitted information is not overwritten.</p><form method="post"><input asp-for="Token" type="hidden"/><button type="submit" class="primary">Verify email and continue</button></form></section>}
-<footer>This link is private and expires after 30 minutes. Opening an email preview does not submit or create an application.</footer></main></body></html>
+@{ Layout = null; }
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Application link updated · HQHRMS</title><link rel="stylesheet" href="~/css/recruitment-public.css" asp-append-version="true"/></head>
+<body><main class="candidate-shell"><section><h1>Email verification is no longer required</h1><p>Please open the original candidate application link to continue directly, or use your existing private application link. Contact HR if you need help finding it.</p></section></main></body></html>

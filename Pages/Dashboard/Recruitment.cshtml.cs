@@ -85,6 +85,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public DateTimeOffset? FillUpEmailSentAt { get; private set; }
     public Dictionary<string,int> CandidateCounts { get; private set; }=[];
     public string? PublicApplicationUrl { get; private set; }
+    public string? PublicApplicationPreviewUrl { get; private set; }
     public string? FillUpPreviewUrl { get; private set; }
     public bool ShowDecisionPanel { get; private set; }
     public bool CanRecordDecision { get; private set; }
@@ -624,7 +625,8 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             ActivePostingCount=VacancyPostings.Count(p=>p.Status=="ACTIVE"&&(p.ExpiryDate==null||p.ExpiryDate>=CompanyToday));
             if(Input.Status=="OPEN")
             {
-                try{var token=await service.CreatePublicVacancyTokenAsync(vacancy.Id,protection,ct);PublicApplicationUrl=Url.Page("/Recruitment/Apply",null,new{token},Request.Scheme);}
+                try{var token=await service.CreatePublicVacancyTokenAsync(vacancy.Id,protection,ct);PublicApplicationUrl=Url.Page("/Recruitment/Apply",null,new{token},Request.Scheme);
+                    var preview=await service.CreatePublicVacancyPreviewTokenAsync(vacancy.Id,protection,ct);PublicApplicationPreviewUrl=Url.Page("/Recruitment/Apply",null,new{token=preview},Request.Scheme);}
                 catch(EmployeeRuleException){PublicApplicationUrl=null;}
             }
         }

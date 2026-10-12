@@ -9,6 +9,12 @@
 body {
   margin: 0;
 }
+.public-form-fields {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
 .candidate-shell {
   max-width: 900px;
   margin: 40px auto;
@@ -71,7 +77,8 @@ input[type="file"] {
   margin-top: 24px;
   flex-wrap: wrap;
 }
-button {
+button,
+.preview-navigation a {
   font: inherit;
   font-weight: 700;
   padding: 14px 22px;
@@ -80,7 +87,15 @@ button {
   background: white;
   cursor: pointer;
 }
-.primary {
+.preview-navigation a {
+  display: inline-block;
+  text-decoration: none;
+}
+.preview-navigation a:not(.primary) {
+  color: inherit;
+}
+.primary,
+.preview-navigation a.primary {
   background: #414deb;
   color: white;
   border-color: #414deb;
@@ -121,6 +136,7 @@ footer {
   font-size: 0.85rem;
 }
 button:focus-visible,
+.preview-navigation a:focus-visible,
 input:focus-visible,
 textarea:focus-visible {
   outline: 3px solid #a5b4fc;
