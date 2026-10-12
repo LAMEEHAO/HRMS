@@ -17,7 +17,9 @@ public sealed class CandidateModel(RecruitmentService service, IDataProtectionPr
     [BindProperty(SupportsGet = true)] public string Token { get; set; } = "";
     [BindProperty] public RecruitmentInput Input { get; set; } = new();
     [BindProperty] public IFormFile? Cv { get; set; }
-    [BindProperty] public string DocumentKind { get; set; } = "CV";
+    // Only upload forms supply a document category. Questionnaires and offer
+    // responses must not inherit implicit required validation for this field.
+    [BindProperty] public string? DocumentKind { get; set; } = "CV";
     public CandidateInvitationView? Invitation { get; set; }
     public string? Message { get; set; }
     public bool Finished { get; set; }
@@ -65,6 +67,8 @@ public sealed class CandidateModel(RecruitmentService service, IDataProtectionPr
             var uploaded = false;
             if (Invitation.Purpose is ("APPLICATION" or "FILLUP") && Cv is not null)
             {
+                if((DocumentKind??"").Trim().ToUpperInvariant() is not ("CV" or "SUPPORTING"))
+                    throw new RecruitmentFieldRuleException(nameof(DocumentKind),"Choose whether this file is the current CV or a supporting document.");
                 var file = await storage.StoreAsync(Cv, ct);
                 try { await service.AddCandidateDocumentAsync(Token, file, DocumentKind, ct); }
                 catch { storage.RemoveUncommitted(file.Key); throw; }

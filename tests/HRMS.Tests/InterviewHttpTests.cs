@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 using System.Text.RegularExpressions;
+using System.Threading.RateLimiting;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Pages.Dashboard;
@@ -49,7 +50,12 @@ public sealed partial class InterviewWorkflowTests
     {
         public byte[] Bytes=System.Text.Encoding.UTF8.GetBytes("%PDF-1.4 fictional test CV");
         public bool Clean=true;public bool Present=true;
-        public Task<StoredRecruitmentFile> StoreAsync(IFormFile file,CancellationToken ct)=>throw new NotSupportedException();
+        public int StoreCalls;
+        public Task<StoredRecruitmentFile> StoreAsync(IFormFile file,CancellationToken ct)
+        {
+            StoreCalls++;
+            return Task.FromResult(new StoredRecruitmentFile("fictional-upload-"+StoreCalls,file.FileName,file.ContentType,Convert.ToHexString(SHA256.HashData(Bytes)),"CLEAN"));
+        }
         public Stream Read(string key)=>new MemoryStream(Bytes);
         public Task<bool> ScanAsync(string key,CancellationToken ct)=>Task.FromResult(Clean);
         public void RemoveUncommitted(string key)=>throw new NotSupportedException();
@@ -77,6 +83,7 @@ public sealed partial class InterviewWorkflowTests
         builder.Services.AddSingleton(new TestIdentity(s.Company,s.First,s.Second,s.Hr));
         builder.Services.AddAuthentication("InterviewTest").AddScheme<AuthenticationSchemeOptions,TestAuthentication>("InterviewTest",_=>{});
         builder.Services.AddAuthorization();builder.Services.AddHttpContextAccessor();
+        builder.Services.AddRateLimiter(options=>options.AddPolicy("recruitment-public",_=>RateLimitPartition.GetNoLimiter("isolated-public-form-test")));
         builder.Services.AddRazorPages().AddApplicationPart(typeof(InterviewsModel).Assembly);
         builder.Services.AddScoped(_=>fixture.NewContext());builder.Services.AddSingleton(protection);
         builder.Services.AddScoped<ICurrentCompanyContext,CurrentCompanyContext>();builder.Services.AddScoped<ICompanyContextService,CompanyContextService>();
@@ -88,7 +95,7 @@ public sealed partial class InterviewWorkflowTests
         builder.Services.AddSingleton(PersonalDataProtector.CreateForStandaloneVerifier(protection,new HostEnvironment()));
         builder.Services.AddScoped<RecruitmentService>(sp=>new(sp.GetRequiredService<HrmsDbContext>(),sp.GetRequiredService<EmployeeLifecycleService>(),sp.GetRequiredService<IHrmsAuditWriter>(),sp.GetRequiredService<PersonalDataProtector>(),null!,sp.GetRequiredService<RecruitmentSecurity>(),sp.GetRequiredService<RecruitmentMessaging>(),sp.GetRequiredService<RecruitmentSettings>(),sp.GetRequiredService<ICompanyTimeService>()));
         builder.Services.AddScoped<RecruitmentArchiveService>();
-        await using var host=builder.Build();host.UseStaticFiles();host.UseRouting();host.UseAuthentication();host.UseMiddleware<DatabaseNavigationAccessMiddleware>();host.UseAuthorization();host.MapRazorPages();await host.StartAsync().WaitAsync(TimeSpan.FromSeconds(45));
+        await using var host=builder.Build();host.UseStaticFiles();host.UseRouting();host.UseRateLimiter();host.UseAuthentication();host.UseMiddleware<DatabaseNavigationAccessMiddleware>();host.UseAuthorization();host.MapRazorPages();await host.StartAsync().WaitAsync(TimeSpan.FromSeconds(45));
         try
         {
             using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){BaseAddress=new Uri(host.Urls.Single())};
@@ -140,6 +147,7 @@ public sealed partial class InterviewWorkflowTests
             await Complete(db,s,id);
             response=await client.GetAsync($"/Dashboard/hr-manager/interviews?id={id}&Mode=edit");Assert.Equal(HttpStatusCode.OK,response.StatusCode);
             response=await client.GetAsync("/Dashboard/hr-manager/recruitment-tools/interview-templates");Assert.True(response.StatusCode==HttpStatusCode.OK,await response.Content.ReadAsStringAsync());
+            await CheckQuestionnaireAndUploadValidationAsync(client,db,files);
             if(Environment.GetEnvironmentVariable("HRMS_INTERVIEW_BROWSER_HOLD")=="1")
             {
                 await Services(db,s,s.Hr,true,true).Service.ManageInterviewEvaluationAsync(id,Version((await Round(db,id)).RowVersion),"reopen",s.Second,"Browser fixture reopens this fictional scorecard",default);
