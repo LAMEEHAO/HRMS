@@ -443,4 +443,43 @@ public sealed class RecruitmentArchiveAndReuseTests(SqlServerFixture fixture) : 
         Assert.IsType<ForbidResult>(await Page(false).OnGetAsync(doc.Id,default));
         Assert.NotNull((await db.Set<JobApplication>().SingleAsync(x=>x.Id==app.Id)).ArchivedAt);
     }
+
+    [Fact]
+    public async Task EmployeeFillUpPreviewToken_GeneratesPreviewAndBlocksCandidateSubmission()
+    {
+        await using var db=fixture.NewContext();var s=await Seed(db);var v=Vacancy(s,"OPEN");db.Add(v);await db.SaveChangesAsync();
+        var app=await Application(db,s,v,"preview"+s.Company+"@invalid.test","SHORTLISTED");
+        var services=Services(db,s);
+
+        // 1. Preview for candidate/applicant before invitation has been sent
+        var appToken=await services.Recruitment.CreateFillUpPreviewTokenForApplicationAsync(app.Id,protection,default);
+        Assert.NotNull(appToken);
+        var previewView=await services.Recruitment.CandidateViewAsync(appToken,protection,default);
+        Assert.True(previewView.IsPreview);
+        Assert.Equal("FILLUP",previewView.Purpose);
+        Assert.Equal("Historical candidate",previewView.Name);
+
+        // Submissions through preview token must be blocked
+        await Assert.ThrowsAsync<EmployeeRuleException>(()=>services.Recruitment.SubmitCandidateAsync(appToken,previewView.Input,"submit",protection,null,default));
+
+        // 2. Preview after invitation has been issued (with ApplicantFillUpForm)
+        var formId=await services.Recruitment.InviteFillUpAsync(app.Id,Version(app),default);
+        var formToken=await services.Recruitment.CreateFillUpPreviewTokenAsync(formId,protection,default);
+        Assert.NotNull(formToken);
+        var formView=await services.Recruitment.CandidateViewAsync(formToken,protection,default);
+        Assert.True(formView.IsPreview);
+        Assert.Equal("FILLUP",formView.Purpose);
+        Assert.Equal("FILLUP_INVITED",formView.WorkflowStatus);
+
+        // Also test creating token by application id when form exists
+        var appTokenAfterInvite=await services.Recruitment.CreateFillUpPreviewTokenForApplicationAsync(app.Id,protection,default);
+        var appViewAfterInvite=await services.Recruitment.CandidateViewAsync(appTokenAfterInvite,protection,default);
+        Assert.True(appViewAfterInvite.IsPreview);
+        Assert.Equal("FILLUP_INVITED",appViewAfterInvite.WorkflowStatus);
+
+        // Sensitive access required
+        var nonSensitiveServices=Services(db,s,sensitive:false);
+        await Assert.ThrowsAsync<EmployeeRuleException>(()=>nonSensitiveServices.Recruitment.CreateFillUpPreviewTokenAsync(formId,protection,default));
+        await Assert.ThrowsAsync<EmployeeRuleException>(()=>nonSensitiveServices.Recruitment.CreateFillUpPreviewTokenForApplicationAsync(app.Id,protection,default));
+    }
 }

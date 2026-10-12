@@ -272,8 +272,10 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
         if (exception is EmployeeRuleException rule) return rule.Message;
         var root = exception.GetBaseException();
         if (exception.Message.Contains("421", StringComparison.OrdinalIgnoreCase)
-            || exception.Message.Contains("server is busy", StringComparison.OrdinalIgnoreCase))
-            return "The SMTP server is temporarily busy (421). HRMS will retry automatically.";
+            || exception.Message.Contains("server is busy", StringComparison.OrdinalIgnoreCase)
+            || exception.Message.Contains("unexpectedly disconnected", StringComparison.OrdinalIgnoreCase)
+            || exception.GetType().Name.Contains("SmtpProtocol", StringComparison.OrdinalIgnoreCase))
+            return "The SMTP server is temporarily busy (421) or disconnected unexpectedly. HRMS will retry automatically.";
         if (root is System.Security.Authentication.AuthenticationException
             || exception.GetType().Name.Contains("SslHandshake", StringComparison.OrdinalIgnoreCase))
             return "The SMTP TLS certificate could not be verified. Ask the administrator to review the mail-server certificate.";

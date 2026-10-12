@@ -258,6 +258,7 @@ app.UseMiddleware<CompanyContextGuardMiddleware>();
 app.UseMiddleware<DatabaseNavigationAccessMiddleware>();
 app.UseAuthorization();
 app.MapRazorPages();
+app.MapGet("/", () => Results.Redirect("/Login"));
 app.MapHub<NotificationHub>("/notifications/hub", options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();

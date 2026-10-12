@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using HrmsLogin.Models;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
@@ -9,14 +10,74 @@ namespace HrmsLogin.Services;
 public sealed record CandidateInvitationView(string Purpose, string Name, string Vacancy, string Company, RecruitmentInput Input,
     decimal? Salary, DateOnly? StartDate, DateOnly? OfferExpiry, string? EmploymentType, int DocumentCount,
     string? WorkflowStatus = null, string? CorrectionReason = null, DateTimeOffset? LinkExpiresAt = null, int SubmissionVersion = 0,
-    RecruitmentInput? ApplicationInput = null);
+    RecruitmentInput? ApplicationInput = null, bool IsPreview = false);
 
 public sealed partial class RecruitmentService
 {
-    public async Task<List<ReferenceValue>> CandidateReferencesAsync(string token,CancellationToken ct)
+    private sealed record PublicFillUpPreviewToken(long CompanyId, long FormId, long ApplicationId, long ExpiresAtUnix);
+    private const string PublicFillUpPreviewPurpose = "Recruitment.FillUpPreview.v1";
+
+    public async Task<string> CreateFillUpPreviewTokenAsync(long formId, IDataProtectionProvider protection, CancellationToken ct)
     {
-        var (_,a)=await InvitationAsync(token,ct);
-        return await db.ReferenceValues.AsNoTracking().Include(r=>r.ReferenceType).Where(r=>r.DeletedAt==null&&r.IsActive&&(r.CompanyId==null||r.CompanyId==a.AppliedCompanyId)&&new[]{"EDUCATION_LEVEL","GENDER","RACE","RELIGION","NATIONALITY","MARITAL_STATUS","TAX_RESIDENCY","RELATIONSHIP"}.Contains(r.ReferenceType.TypeCode)).OrderBy(r=>r.SortOrder).ToListAsync(ct);
+        if (security != null)
+        {
+            await security.RequireAsync("view", ct);
+            await security.RequireAsync("sensitive", ct);
+        }
+        var form = await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleOrDefaultAsync(f => f.Id == formId && f.DeletedAt == null
+            && db.Set<JobApplication>().Any(a => a.Id == f.ApplicationId && a.AppliedCompanyId == Company && a.DeletedAt == null), ct)
+            ?? throw new EmployeeRuleException("Employee fill-up form is unavailable in this company.");
+        var expiry = DateTimeOffset.UtcNow.AddDays(7);
+        var payload = JsonSerializer.Serialize(new PublicFillUpPreviewToken(Company, form.Id, form.ApplicationId, expiry.ToUnixTimeSeconds()));
+        return WebEncoders.Base64UrlEncode(protection.CreateProtector(PublicFillUpPreviewPurpose).Protect(Encoding.UTF8.GetBytes(payload)));
+    }
+
+    public async Task<string> CreateFillUpPreviewTokenForApplicationAsync(long applicationId, IDataProtectionProvider protection, CancellationToken ct)
+    {
+        if (security != null)
+        {
+            await security.RequireAsync("view", ct);
+            await security.RequireAsync("sensitive", ct);
+        }
+        var app = await db.Set<JobApplication>().AsNoTracking().SingleOrDefaultAsync(a => a.Id == applicationId && a.AppliedCompanyId == Company && a.DeletedAt == null && a.ArchivedAt == null, ct)
+            ?? throw new EmployeeRuleException("This application is unavailable in this company.");
+        var form = await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleOrDefaultAsync(f => f.ApplicationId == applicationId && f.DeletedAt == null, ct);
+        var expiry = DateTimeOffset.UtcNow.AddDays(7);
+        var payload = JsonSerializer.Serialize(new PublicFillUpPreviewToken(Company, form?.Id ?? 0, app.Id, expiry.ToUnixTimeSeconds()));
+        return WebEncoders.Base64UrlEncode(protection.CreateProtector(PublicFillUpPreviewPurpose).Protect(Encoding.UTF8.GetBytes(payload)));
+    }
+
+    private PublicFillUpPreviewToken? ReadFillUpPreviewToken(string token, IDataProtectionProvider protection)
+    {
+        try
+        {
+            var bytes = WebEncoders.Base64UrlDecode(token);
+            var json = Encoding.UTF8.GetString(protection.CreateProtector(PublicFillUpPreviewPurpose).Unprotect(bytes));
+            var payload = JsonSerializer.Deserialize<PublicFillUpPreviewToken>(json);
+            if (payload != null && payload.ExpiresAtUnix >= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                return payload;
+        }
+        catch
+        {
+        }
+        return null;
+    }
+
+    public Task<List<ReferenceValue>> CandidateReferencesAsync(string token, CancellationToken ct) => CandidateReferencesAsync(token, null, ct);
+
+    public async Task<List<ReferenceValue>> CandidateReferencesAsync(string token, IDataProtectionProvider? dataProtection, CancellationToken ct)
+    {
+        long companyId;
+        if (dataProtection != null && ReadFillUpPreviewToken(token, dataProtection) is { } preview)
+        {
+            companyId = preview.CompanyId;
+        }
+        else
+        {
+            var (_, a) = await InvitationAsync(token, ct);
+            companyId = a.AppliedCompanyId;
+        }
+        return await db.ReferenceValues.AsNoTracking().Include(r => r.ReferenceType).Where(r => r.DeletedAt == null && r.IsActive && (r.CompanyId == null || r.CompanyId == companyId) && new[] { "EDUCATION_LEVEL", "GENDER", "RACE", "RELIGION", "NATIONALITY", "MARITAL_STATUS", "TAX_RESIDENCY", "RELATIONSHIP" }.Contains(r.ReferenceType.TypeCode)).OrderBy(r => r.SortOrder).ToListAsync(ct);
     }
     private async Task<(ApplicationInvitation Invitation, JobApplication Application)> InvitationAsync(string token, CancellationToken ct)
     {
@@ -55,8 +116,40 @@ public sealed partial class RecruitmentService
         }
         return (invitation, app);
     }
+    private async Task<CandidateInvitationView> FillUpPreviewCandidateViewAsync(PublicFillUpPreviewToken preview, IDataProtectionProvider dataProtection, CancellationToken ct)
+    {
+        var app = await db.Set<JobApplication>().SingleOrDefaultAsync(a => a.Id == preview.ApplicationId && a.AppliedCompanyId == preview.CompanyId && a.DeletedAt == null && a.ArchivedAt == null, ct)
+            ?? throw new EmployeeRuleException("This application is unavailable.");
+        var form = preview.FormId > 0
+            ? await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleOrDefaultAsync(f => f.Id == preview.FormId && f.ApplicationId == app.Id && f.DeletedAt == null, ct)
+            : await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleOrDefaultAsync(f => f.ApplicationId == app.Id && f.DeletedAt == null, ct);
+        var p = await db.Set<ApplicantPersonalDetail>().AsNoTracking().SingleAsync(p => p.ApplicationId == app.Id && p.DeletedAt == null, ct);
+        var v = await db.Set<JobVacancy>().AsNoTracking().SingleAsync(v => v.Id == app.VacancyId && v.CompanyId == app.AppliedCompanyId && v.DeletedAt == null, ct);
+        var companyName = await db.Companies.Where(c => c.Id == app.AppliedCompanyId && c.DeletedAt == null).Select(c => c.CompanyName).SingleAsync(ct);
+        var input = await BuildFillUpInputAsync(app, ct);
+        var applicationInput = input;
+        if (form?.LatestInvitationId.HasValue == true)
+        {
+            var latestInv = await db.Set<ApplicationInvitation>().SingleOrDefaultAsync(i => i.Id == form.LatestInvitationId.Value && i.DeletedAt == null, ct);
+            if (latestInv?.DraftCiphertext != null)
+            {
+                try { input = JsonSerializer.Deserialize<RecruitmentInput>(dataProtection.CreateProtector("Recruitment.CandidateDraft.v1").Unprotect(latestInv.DraftCiphertext)) ?? input; }
+                catch { }
+            }
+        }
+        input.RowVersion = form != null ? Convert.ToBase64String(form.RowVersion) : "";
+        if (input.PreInterview == null) { input.PreInterview = new(); input.InformationDeclaration = false; }
+        var employment = await db.ReferenceValues.Where(r => r.Id == v.EmploymentTypeId).Select(r => r.ValueName).SingleOrDefaultAsync(ct);
+        var documentCount = await db.Set<ApplicantDocument>().CountAsync(d => d.ApplicationId == app.Id && d.DeletedAt == null, ct);
+        return new("FILLUP", p.FullName, v.Title, companyName, input, null, null, null,
+            employment, documentCount, form?.Status ?? "FILLUP_INVITED", form?.CorrectionReason, DateTimeOffset.FromUnixTimeSeconds(preview.ExpiresAtUnix), form?.CurrentSubmissionVersion ?? 0, applicationInput, IsPreview: true);
+    }
+
     public async Task<CandidateInvitationView> CandidateViewAsync(string token, IDataProtectionProvider dataProtection, CancellationToken ct)
     {
+        if (ReadFillUpPreviewToken(token, dataProtection) is { } preview)
+            return await FillUpPreviewCandidateViewAsync(preview, dataProtection, ct);
+
         var (inv, app) = await InvitationAsync(token, ct);
         var p = await db.Set<ApplicantPersonalDetail>().AsNoTracking().SingleAsync(p => p.ApplicationId == app.Id && p.DeletedAt == null, ct);
         var v = await db.Set<JobVacancy>().AsNoTracking().SingleAsync(v => v.Id == app.VacancyId && v.CompanyId == app.AppliedCompanyId && v.DeletedAt == null, ct);

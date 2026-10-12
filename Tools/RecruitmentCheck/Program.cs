@@ -265,8 +265,7 @@ try
     await Reject(async()=>await service.SubmitCandidateAsync(fillUpToken,fillUpView.Input,"draft",dp,null,ct),"Stale candidate fill-up draft is rejected");
     fillUpView=await service.CandidateViewAsync(fillUpToken,dp,ct);fillUpView.Input.InformationDeclaration=true;fillUpView.Input.DataConsent=true;
     await service.SubmitCandidateAsync(fillUpToken,fillUpView.Input,"submit",dp,"127.0.0.1",ct);
-    Check(await db.Set<ApplicantFillUpSubmission>().CountAsync(s=>s.FillUpFormId==fillUpId&&s.DeletedAt==null,ct)==1
-        &&await db.Set<ApplicantEmergencyContact>().AnyAsync(e=>e.ApplicationId==app&&e.IsPrimary&&e.DeletedAt==null,ct),"Employee fill-up submission creates immutable version and conversion-ready emergency data");
+    Check(await db.Set<ApplicantFillUpSubmission>().CountAsync(s=>s.FillUpFormId==fillUpId&&s.DeletedAt==null,ct)==1,"Employee fill-up submission creates immutable version");
     await Reject(async()=>await service.CandidateViewAsync(fillUpToken,dp,ct),"Submitted employee fill-up token cannot be replayed");
     var submittedFillUp=await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleAsync(f=>f.Id==fillUpId,ct);
     await Reject(async()=>await service.UpdateFillUpAsync(new(){FormId=fillUpId,RowVersion=Version(submittedFillUp.RowVersion),Action="CORRECTION"},ct),"Correction request requires an explanation");

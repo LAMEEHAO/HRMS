@@ -29,7 +29,7 @@ public sealed class CandidateModel(RecruitmentService service, IDataProtectionPr
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
         Headers();
-        try { Invitation = await service.CandidateViewAsync(Token, protection, ct); Input = Invitation.Input; References=await service.CandidateReferencesAsync(Token,ct); }
+        try { Invitation = await service.CandidateViewAsync(Token, protection, ct); Input = Invitation.Input; References = await service.CandidateReferencesAsync(Token, protection, ct); }
         catch (EmployeeRuleException e) { ModelState.AddModelError("", e.Message); }
         return Page();
     }
@@ -39,7 +39,8 @@ public sealed class CandidateModel(RecruitmentService service, IDataProtectionPr
         try
         {
             Invitation = await service.CandidateViewAsync(Token, protection, ct);
-            References=await service.CandidateReferencesAsync(Token,ct);
+            if (Invitation.IsPreview) throw new EmployeeRuleException("Submissions and drafts are disabled in preview mode.");
+            References = await service.CandidateReferencesAsync(Token, protection, ct);
             // Status belongs to HR's shared model, not to any public form.
             ModelState.Remove("Input.Status");
             if (Invitation.Purpose is "APPLICATION" or "FILLUP") RecruitmentPublicValidation.IgnoreUnusedRows(Input, ModelState);

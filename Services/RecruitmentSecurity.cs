@@ -76,7 +76,7 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
     public async Task RequireAsync(string action, CancellationToken ct, string module = RecruitmentModuleSlugs.Canonical)
     {
         var a = await AccessAsync(module, ct);
-        if (!(action switch { "create" => a.CanCreate, "edit" => a.CanEdit, "approve" => a.CanApprove,
+        if (!(action switch { "view" => true, "create" => a.CanCreate, "edit" => a.CanEdit, "approve" => a.CanApprove,
             "delete" => a.CanDelete, "export" => a.CanExport, "sensitive" => a.CanViewSensitive, _ => false }))
             throw new EmployeeRuleException("You do not have permission for this action.");
     }

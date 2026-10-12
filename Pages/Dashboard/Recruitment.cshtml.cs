@@ -85,6 +85,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public DateTimeOffset? FillUpEmailSentAt { get; private set; }
     public Dictionary<string,int> CandidateCounts { get; private set; }=[];
     public string? PublicApplicationUrl { get; private set; }
+    public string? FillUpPreviewUrl { get; private set; }
     public bool ShowDecisionPanel { get; private set; }
     public bool CanRecordDecision { get; private set; }
     public string? DecisionReadiness { get; private set; }
@@ -552,6 +553,18 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             Input.Employment=await db.Set<ApplicantEmploymentHistory>().AsNoTracking().Where(e=>e.ApplicationId==id&&e.DeletedAt==null).Select(e=>new EmploymentInput{Id=e.Id,CompanyName=e.CompanyName,Position=e.Position,StartDate=e.StartDate,EndDate=e.EndDate,LastSalary=e.LastSalary,ReasonForLeaving=e.ReasonForLeaving}).ToListAsync(ct);
             Input.References=await db.Set<ApplicantReference>().AsNoTracking().Where(e=>e.ApplicationId==id&&e.DeletedAt==null).Select(e=>new RefereeInput{Id=e.Id,RefereeName=e.RefereeName,Relationship=e.Relationship,ContactNo=e.ContactNo,Email=e.Email,CompanyName=e.CompanyName,ConsentObtained=e.ConsentObtained}).ToListAsync(ct);
             ExistingFillUpFormId=await db.Set<ApplicantFillUpForm>().Where(f=>f.ApplicationId==id&&f.DeletedAt==null).Select(f=>(long?)f.Id).SingleOrDefaultAsync(ct);
+            if(Access.CanViewSensitive)
+            {
+                try
+                {
+                    var previewToken=await service.CreateFillUpPreviewTokenForApplicationAsync(id,protection,ct);
+                    FillUpPreviewUrl=Url.Page("/Recruitment/Candidate",null,new{token=previewToken},Request.Scheme);
+                }
+                catch(EmployeeRuleException)
+                {
+                    FillUpPreviewUrl=null;
+                }
+            }
         }
         if(Section=="employee-fill-up-forms")
         {
@@ -585,6 +598,15 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 .OrderByDescending(m=>m.Id).Select(m=>new{m.Status,m.LastError,m.SentAt}).FirstOrDefaultAsync(ct);
             if(delivery!=null){FillUpEmailStatus=delivery.Status;FillUpEmailError=delivery.LastError;FillUpEmailSentAt=delivery.SentAt;}
             FillUpAction.FormId=id;FillUpAction.RowVersion=Convert.ToBase64String(FillUpForm.RowVersion);
+            try
+            {
+                var previewToken=await service.CreateFillUpPreviewTokenAsync(FillUpForm.Id,protection,ct);
+                FillUpPreviewUrl=Url.Page("/Recruitment/Candidate",null,new{token=previewToken},Request.Scheme);
+            }
+            catch(EmployeeRuleException)
+            {
+                FillUpPreviewUrl=null;
+            }
         }
         Input.Id=id;
         Input.RowVersion=Convert.ToBase64String((byte[])entity.GetType().GetProperty("RowVersion")!.GetValue(entity)!);
