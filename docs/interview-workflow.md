@@ -16,6 +16,8 @@ A recoverable source snapshot (including prior uncommitted work) exists at `/Use
 
 ## Features
 
+Interview navigation now separates records, details and schedules. Recruitment Management → Interviews opens the existing records/Active/History/Archived list. View opens only that candidate's dossier, scorecard, panel progress and review. Interview Schedules appears between Recruitment Management and Recruitment Tools in the shared sidebar and opens the searchable schedule table. It inherits Recruitment Management visibility and the existing interview endpoint's permission checks; no new database permission grant is created. Duplicate History / archive and Schedule interview header buttons were removed; creating a round remains available through Add record in the interview records list and the existing next-round workflow.
+
 - Recruitment's interview links and My interviews route lead to the shared interview workspace. Existing history/archive lists remain available.
 - Templates support 1–20 weighted criteria, descriptions, evidence prompts, five rating anchors, required/optional settings and permitted Not assessed. Templates can be scoped by company, vacancy, position and round. Each round snapshots its criteria.
 - New scorecards start unrated. Each assigned interviewer owns a private draft; final submission validates required ratings, evidence and recommendation, then locks the submission. Weighted averages are computed on the server with three-decimal storage and two-decimal presentation. Not assessed is excluded, not treated as zero.
@@ -71,7 +73,7 @@ The migration is transactional and repeatable; the verification script is read-o
 
 ### Manual smoke checks after approved deployment
 
-1. As an authorised coordinator, open Recruitment → Interviews → Scorecard templates. Save a job-related template, schedule a fictional test candidate and select two panel members with exactly one lead. Confirm the company time zone and next round number.
+1. As an authorised coordinator, open Interview Schedules → Scorecard templates. Save a job-related template. Use Recruitment Management → Interviews → Add record to schedule a fictional test candidate and select two panel members with exactly one lead. Confirm the company time zone and next round number.
 2. As interviewer A, open My interviews. Read the permitted dossier and protected CV; confirm peers' notes/scores are absent. Save an incomplete draft, then try final submission without evidence: the affected fields should show errors. Supply evidence/recommendation and submit.
 3. As interviewer B (including an HR approver assigned to evaluate), confirm A's submission is still hidden. Submit B's own evaluation. A coordinator should see only submitted evaluations and explicitly release the round before panel discussion.
 4. Mark the interview completed. Test hold/resume, next round and offer handoff with disposable records. Next round should only open scheduling; offer handoff should not create or approve an offer.

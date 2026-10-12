@@ -130,7 +130,7 @@
                     }
                     @foreach (var group in definition.Groups)
                     {
-                        var groupActive = group.Items.Any(x => x.Slug == currentModule);
+                        var groupActive = group.Items.Any(x => x.Slug == currentModule || currentModule=="interview-schedules"&&x.Slug==RecruitmentModuleSlugs.Canonical);
                         <details class="nav-group" open="@(groupActive ? "open" : null)">
                             <summary class="nav-group-summary @(groupActive ? "active" : "")">
                                 <span class="nav-icon">@await Html.PartialAsync("_DashboardIcon", group.Icon)</span>
@@ -152,6 +152,15 @@
                                             <span>@item.Title</span>
                                             @if (!string.IsNullOrWhiteSpace(item.AccessNote)) { <small>@item.AccessNote</small> }
                                         </a>
+                                        @if(item.Slug==RecruitmentModuleSlugs.Canonical)
+                                        {
+                                            <a class="@(currentModule=="interview-schedules"?"active":"")"
+                                               asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@definition.Slug"
+                                               data-nav-search="@group.Title Interview Schedules @item.AccessNote">
+                                                <span>Interview Schedules</span>
+                                                @if(!string.IsNullOrWhiteSpace(item.AccessNote)){<small>@item.AccessNote</small>}
+                                            </a>
+                                        }
                                     }
                                 }
                             </div>

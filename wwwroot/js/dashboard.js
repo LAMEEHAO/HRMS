@@ -339,7 +339,10 @@
             const linkPath = new URL(link.href, window.location.origin).pathname
                 .replace(/\/$/, "")
                 .toLocaleLowerCase();
-            const active = linkPath === targetPath;
+            const schedules = targetPath.endsWith('/interviews') && !url.searchParams.has('Id') && !url.searchParams.has('id') && url.searchParams.get('Mode') !== 'add' && url.searchParams.get('mode') !== 'add';
+            const active = linkPath === targetPath && (!targetPath.endsWith('/interviews') || schedules)
+                || schedules && linkPath.endsWith('/module/interview-schedules')
+                || !schedules && /\/(recruitment\/|interviews$)/.test(targetPath) && linkPath.endsWith('/module/recruitment-management');
             link.classList.toggle("active", active);
             if (active) {
                 link.setAttribute("aria-current", "page");

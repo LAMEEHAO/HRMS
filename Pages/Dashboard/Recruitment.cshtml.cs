@@ -259,7 +259,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
 
     public async Task<IActionResult> OnGetAsync(string roleDashboard,long? id,long? requisitionId,long? applicationId,CancellationToken ct)
     {
-        if(Section=="interviews"&&(id.HasValue||Mode is "add" or "edit"||RecordView=="active"))return RedirectToPage("/Dashboard/Interviews",new{roleDashboard,Id=id,Mode,ApplicationId=applicationId,Search,Status=StatusFilter,VacancyId=VacancyFilter,PageNumber,IncludeArchived=RecordView is "all" or "archived"});
+        if(Section=="interviews"&&(id.HasValue||Mode is "add" or "edit"))return RedirectToPage("/Dashboard/Interviews",new{roleDashboard,Id=id,Mode,ApplicationId=applicationId,Search,Status=StatusFilter,VacancyId=VacancyFilter,PageNumber,IncludeArchived=RecordView is "all" or "archived"});
         if(!await AuthorizeAsync(ct))return Forbid();
         if(id.HasValue&&Section is "candidates-applicants" or "employee-fill-up-forms")
         {

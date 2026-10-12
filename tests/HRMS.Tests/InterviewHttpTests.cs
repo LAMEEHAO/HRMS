@@ -59,6 +59,11 @@ public sealed partial class InterviewWorkflowTests
     public async Task Real_Razor_HTTP_enforces_blind_scores_CSRF_validation_and_protected_CV()
     {
         await using var db=fixture.NewContext();var s=await Seed(db);var id=await Create(db,s);await Submit(db,s,id,s.First);
+        if(!await db.Modules.AnyAsync(m=>m.Id==1))
+        {
+            db.Modules.Add(new(){Id=1,ModuleCode="INTERVIEW_HTTP_TEST",ModuleName="Recruitment test",DataScope="COMPANY",IsActive=true});
+            await db.SaveChangesAsync();
+        }
         var files=new TestFiles();
         var cv=new ApplicantDocument{ApplicationId=s.Application,FileObjectKey="fictional-cv",Checksum=Convert.ToHexString(SHA256.HashData(files.Bytes)),Metadata="{\"kind\":\"CV\",\"fileName\":\"fictional.pdf\",\"contentType\":\"application/pdf\"}"};
         db.Add(cv);
@@ -76,20 +81,32 @@ public sealed partial class InterviewWorkflowTests
         builder.Services.AddScoped(_=>fixture.NewContext());builder.Services.AddSingleton(protection);
         builder.Services.AddScoped<ICurrentCompanyContext,CurrentCompanyContext>();builder.Services.AddScoped<ICompanyContextService,CompanyContextService>();
         builder.Services.AddScoped<ICompanyTimeService,CompanyTimeService>();builder.Services.AddScoped<IHrmsAuditWriter,HrmsAuditWriter>();
-        builder.Services.AddScoped<INavigationPermissionService>(sp=>{var actor=sp.GetRequiredService<IHttpContextAccessor>().HttpContext!.User.FindFirstValue(ClaimTypes.NameIdentifier);return new Navigation(actor==s.Hr.ToString(),actor==s.Hr.ToString());});
+        builder.Services.AddScoped<INavigationPermissionService>(sp=>{var actor=sp.GetRequiredService<IHttpContextAccessor>().HttpContext!.User.FindFirstValue(ClaimTypes.NameIdentifier);return new Navigation(actor==s.Hr.ToString(),actor==s.Hr.ToString(),true);});
         builder.Services.AddSingleton<IRoleDashboardCatalog,RoleDashboardCatalog>();builder.Services.AddScoped<ISystemParameterService,SystemParameterService>();builder.Services.AddSingleton<ISystemThemeService,TestTheme>();
         builder.Services.AddScoped<EmployeeLifecycleService>();builder.Services.AddScoped<RecruitmentSecurity>();builder.Services.AddScoped<RecruitmentSettings>();builder.Services.AddScoped<RecruitmentMessaging>();builder.Services.AddScoped<UserGroupGrantService>();
         builder.Services.AddSingleton(files);builder.Services.AddSingleton<IRecruitmentFileStorage>(files);
         builder.Services.AddSingleton(PersonalDataProtector.CreateForStandaloneVerifier(protection,new HostEnvironment()));
         builder.Services.AddScoped<RecruitmentService>(sp=>new(sp.GetRequiredService<HrmsDbContext>(),sp.GetRequiredService<EmployeeLifecycleService>(),sp.GetRequiredService<IHrmsAuditWriter>(),sp.GetRequiredService<PersonalDataProtector>(),null!,sp.GetRequiredService<RecruitmentSecurity>(),sp.GetRequiredService<RecruitmentMessaging>(),sp.GetRequiredService<RecruitmentSettings>(),sp.GetRequiredService<ICompanyTimeService>()));
         builder.Services.AddScoped<RecruitmentArchiveService>();
-        await using var host=builder.Build();host.UseStaticFiles();host.UseRouting();host.UseAuthentication();host.UseAuthorization();host.MapRazorPages();await host.StartAsync().WaitAsync(TimeSpan.FromSeconds(45));
+        await using var host=builder.Build();host.UseStaticFiles();host.UseRouting();host.UseAuthentication();host.UseMiddleware<DatabaseNavigationAccessMiddleware>();host.UseAuthorization();host.MapRazorPages();await host.StartAsync().WaitAsync(TimeSpan.FromSeconds(45));
         try
         {
             using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){BaseAddress=new Uri(host.Urls.Single())};
             var path=$"/Dashboard/hr-manager/interviews?id={id}&Mine=true";
             var response=await client.GetAsync(path);var html=await response.Content.ReadAsStringAsync();Assert.True(response.StatusCode==HttpStatusCode.OK,html);
             Assert.DoesNotContain("SECRET independent",html);Assert.Contains("Candidate authored factual answer",html);Assert.DoesNotContain("candidate"+s.Company+"@invalid.test",html);
+            Assert.DoesNotContain("<h2>Interview schedule</h2>",html);
+            Assert.Contains("class=\"interview-stats\"",html);
+            Assert.DoesNotContain(">History / archive</a>",html);
+            Assert.DoesNotContain(">Schedule interview</a>",html);
+            var schedules=await client.GetAsync("/Dashboard/hr-manager/interviews");
+            var schedulesHtml=await schedules.Content.ReadAsStringAsync();Assert.Equal(HttpStatusCode.OK,schedules.StatusCode);
+            Assert.Contains("<h2>Interview schedule</h2>",schedulesHtml);Assert.DoesNotContain("<h2>Candidate dossier</h2>",schedulesHtml);
+            Assert.DoesNotContain("class=\"interview-stats\"",schedulesHtml);
+            var menu=Regex.Match(schedulesHtml,"<div class=\"nav-submenu\">(.*?)</div>",RegexOptions.Singleline).Value;
+            Assert.True(menu.IndexOf("Recruitment Management",StringComparison.Ordinal)<menu.IndexOf("Interview Schedules",StringComparison.Ordinal));
+            Assert.True(menu.IndexOf("Interview Schedules",StringComparison.Ordinal)<menu.IndexOf("Recruitment Tools",StringComparison.Ordinal));
+            Assert.Contains("href=\"/Dashboard/hr-manager/interviews\"",menu);
             string Hidden(string name)=>WebUtility.HtmlDecode(Regex.Match(html,$"<input[^>]*name=\"{Regex.Escape(name)}\"[^>]*value=\"([^\"]*)\"").Groups[1].Value);
             var token=Hidden("__RequestVerificationToken");Assert.NotEmpty(token);
             var post="/Dashboard/hr-manager/interviews?handler=Scorecard";
@@ -111,6 +128,11 @@ public sealed partial class InterviewWorkflowTests
             files.Clean=false;Assert.Equal(HttpStatusCode.ServiceUnavailable,(await client.GetAsync(cvPath)).StatusCode);files.Clean=true;
             files.Bytes=[1,2,3];Assert.Equal(HttpStatusCode.Conflict,(await client.GetAsync(cvPath)).StatusCode);files.Present=false;Assert.Equal(HttpStatusCode.NotFound,(await client.GetAsync(cvPath)).StatusCode);files.Present=true;
             client.DefaultRequestHeaders.Add("X-Interview-Test-User",s.Hr.ToString());
+            response=await client.GetAsync("/Dashboard/hr-manager/recruitment/interviews?RecordView=active");
+            var recordsHtml=await response.Content.ReadAsStringAsync();Assert.True(response.StatusCode==HttpStatusCode.OK,recordsHtml);
+            Assert.Contains("Recruitment record visibility",recordsHtml);Assert.DoesNotContain("<h2>Candidate dossier</h2>",recordsHtml);
+            response=await client.GetAsync($"/Dashboard/hr-manager/recruitment/interviews?mode=view&id={id}");
+            Assert.Equal(HttpStatusCode.Redirect,response.StatusCode);Assert.Contains("/interviews",response.Headers.Location!.ToString());
             response=await client.GetAsync($"/Dashboard/hr-manager/interviews?id={id}");Assert.True(response.StatusCode==HttpStatusCode.OK,await response.Content.ReadAsStringAsync());Assert.Contains("SECRET independent",await response.Content.ReadAsStringAsync());
             html=await response.Content.ReadAsStringAsync();token=Hidden("__RequestVerificationToken");
             response=await client.PostAsync("/Dashboard/hr-manager/interviews?handler=Manage",new FormUrlEncodedContent(new Dictionary<string,string>{{"Id",id.ToString()},{"version",Version((await Round(db,id)).RowVersion)},{"action","release"},{"__RequestVerificationToken",token}}));

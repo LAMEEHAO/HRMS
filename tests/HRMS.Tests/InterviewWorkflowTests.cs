@@ -53,12 +53,17 @@ public sealed partial class InterviewWorkflowTests(SqlServerFixture fixture) : I
         db.Add(new ApplicantPersonalDetail{ApplicationId=application.Id,FullName="Fictional candidate",PersonalEmail="candidate"+id+"@invalid.test",MobileNo="0123456789"});await db.SaveChangesAsync();
         return new(id,id,id+1,id+2,id,vacancy.Id,application.Id,references);
     }
-    private sealed class Navigation(bool coordinator,bool scheduler=true) : INavigationPermissionService
+    private sealed class Navigation(bool coordinator,bool scheduler=true,bool includeMenu=false) : INavigationPermissionService
     {
         public bool IsDatabaseDriven=>true;public IReadOnlyList<string> SystemRoleCodes=>[];
         public bool IsSystemRoleCode(string? code)=>false;
         public Task<bool> IsSystemAccountAsync(ClaimsPrincipal user,CancellationToken ct=default)=>Task.FromResult(false);
-        public Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal user,CancellationToken ct=default)=>Task.FromResult(new RoleDashboardCatalog().FindByRoleCode("HR_MANAGER"));
+        public Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal user,CancellationToken ct=default)
+        {
+            var definition=new RoleDashboardCatalog().FindByRoleCode("HR_MANAGER")!;
+            if(includeMenu)definition=definition with{Groups=[new("Recruitment","briefcase",[new("Recruitment Management",RecruitmentModuleSlugs.Canonical,"View"),new("Recruitment Tools",RecruitmentModuleSlugs.Tools,"View")])]};
+            return Task.FromResult<RoleDashboardDefinition?>(definition);
+        }
         public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal user,string? slug,CancellationToken ct=default)=>Task.FromResult<ModuleAccess?>(new(1,"TEST","Test",slug!,"Recruitment",scheduler,scheduler,false,coordinator,false,coordinator,coordinator||scheduler?"COMPANY":"ASSIGNED"));
         public Task<IReadOnlyDictionary<long,ModuleAccess>?> GetEffectiveAccessByModuleIdAsync(ClaimsPrincipal user,CancellationToken ct=default)=>Task.FromResult<IReadOnlyDictionary<long,ModuleAccess>?>(null);
     }
