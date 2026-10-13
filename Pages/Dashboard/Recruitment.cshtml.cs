@@ -43,6 +43,9 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public int OpenVacancyCount { get; private set; }
     public int ClosedVacancyCount { get; private set; }
     public int AllVacancyCount { get; private set; }
+    public bool CanEditSalary { get; private set; }
+    public bool CanViewSalary { get; private set; }
+    public bool VacancyDetailsLocked { get; private set; }
     [BindProperty(SupportsGet=true)] public DateOnly? AppliedFrom { get; set; }
     [BindProperty(SupportsGet=true)] public DateOnly? AppliedTo { get; set; }
     [BindProperty] public RecruitmentInput Input { get; set; } = new();
@@ -281,6 +284,8 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     {
         if(Section=="interviews"&&(id.HasValue||Mode=="edit"))return RedirectToPage("/Dashboard/Interviews",new{roleDashboard,Id=id,Mode,ApplicationId=applicationId,Search,Status=StatusFilter,VacancyId=VacancyFilter,PageNumber,IncludeArchived=RecordView is "all" or "archived"});
         if(!await AuthorizeAsync(ct))return Forbid();
+        if (Section == "job-vacancies" && Mode == "add")
+            return RedirectToPage("/Dashboard/RecruitmentWorkflow", new { roleDashboard = Definition.Slug, section = "requisitions", id = requisitionId, mode = requisitionId.HasValue ? null : "add" });
         if(id.HasValue&&Section is "candidates-applicants" or "employee-fill-up-forms")
         {
             var candidateId=Section=="candidates-applicants"?id.Value:await db.Set<ApplicantFillUpForm>().Where(f=>f.Id==id&&f.DeletedAt==null).Select(f=>f.ApplicationId).SingleOrDefaultAsync(ct);
@@ -322,7 +327,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 if(request==null)return NotFound();
                 var allocated=await db.Set<JobVacancy>().Where(v=>v.RequisitionId==request.Id&&v.DeletedAt==null
                     &&!db.ReferenceValues.Any(s=>s.Id==v.StatusId&&s.ValueCode=="CANCELLED")).SumAsync(v=>(int?)v.Openings,ct)??0;
-                Input.RequisitionId=request.Id;Input.PositionId=request.PositionId;Input.Title=await db.Positions.Where(p=>p.Id==request.PositionId&&p.CompanyId==_company).Select(p=>p.PositionTitle).SingleAsync(ct);
+                Input.RequisitionId=request.Id;Input.PositionId=request.PositionId??0;Input.Title=await db.Positions.Where(p=>p.Id==request.PositionId&&p.CompanyId==_company).Select(p=>p.PositionTitle).SingleAsync(ct);
                 Input.HiringManagerId=request.RequestedByEmployeeId;Input.TargetStartDate=request.TargetStartDate;Input.Openings=Math.Max(0,request.Headcount-allocated);
                 await LoadVacancySummaryAsync(request.Id,null,ct);
             }
@@ -377,6 +382,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public async Task<IActionResult> OnPostAsync(string roleDashboard, [FromForm] string? scheduleAction, CancellationToken ct)
     {
         if(!await AuthorizeAsync(ct))return Forbid();
+        if (Section == "job-vacancies" && !Input.Id.HasValue) return Forbid();
         if(Mode=="convert"?!CanConvert:Input.Id.HasValue?!Access.CanEdit:!Access.CanCreate)return Forbid();
         if(Section=="job-offers"&&Input.Status=="ACCEPTED"&&!Access.CanApprove)return Forbid();
         if(Section=="candidates-applicants"&&!Access.CanViewSensitive)return Forbid();
@@ -463,7 +469,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     private IQueryable<JobApplication> Apps => db.Set<JobApplication>().AsNoTracking().Where(a=>a.AppliedCompanyId==_company&&a.DeletedAt==null);
     private IQueryable<Row> Query() => Section switch
     {
-        "job-vacancies"=>from v in db.Set<JobVacancy>().AsNoTracking()
+        "job-vacancies"=>from v in service.ApprovedVacancies().AsNoTracking()
             join p in db.Positions on v.PositionId equals p.Id
             join req in db.Set<JobRequisition>().AsNoTracking() on v.RequisitionId equals req.Id into reqs
             from req in reqs.DefaultIfEmpty()
@@ -513,6 +519,11 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
 
     private async Task LoadAsync(CancellationToken ct)
     {
+        if (Section == "job-vacancies")
+        {
+            CanEditSalary = await service.CanEditVacancySalaryAsync(ct);
+            CanViewSalary = await service.CanViewVacancySalaryAsync(ct);
+        }
         CompanyToday=await companyTime.GetTodayAsync(ct);
         References=await db.ReferenceValues.AsNoTracking().Include(r=>r.ReferenceType).Where(r=>(r.CompanyId==null||r.CompanyId==_company)&&r.DeletedAt==null&&r.IsActive).OrderBy(r=>r.SortOrder).ToListAsync(ct);
         var query=Query();
@@ -522,7 +533,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         if(!string.IsNullOrWhiteSpace(Search))query=query.Where(r=>r.Code.Contains(Search)||r.Name.Contains(Search)||(Access.CanViewSensitive&&r.Email!=null&&r.Email.Contains(Search))||(Access.CanViewSensitive&&r.Mobile!=null&&r.Mobile.Contains(Search))||(r.VacancyTitle!=null&&r.VacancyTitle.Contains(Search))||(r.RequisitionNo!=null&&r.RequisitionNo.Contains(Search))||(r.InterviewerName!=null&&r.InterviewerName.Contains(Search)));
         if(Section=="job-vacancies")
         {
-            var vacancyBase=db.Set<JobVacancy>().AsNoTracking().Where(v=>v.CompanyId==_company&&v.DeletedAt==null);
+            var vacancyBase=service.ApprovedVacancies().AsNoTracking().Where(v=>v.CompanyId==_company&&v.DeletedAt==null);
             var vacancyStatuses=References.Where(r=>r.ReferenceType.TypeCode=="VACANCY_STATUS").ToDictionary(r=>r.ValueCode,r=>r.Id);
             var openId=vacancyStatuses.GetValueOrDefault("OPEN");
             var draftId=vacancyStatuses.GetValueOrDefault("DRAFT");
@@ -645,7 +656,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 &&!db.ReferenceValues.Any(s=>s.Id==v.StatusId&&s.ValueCode=="CANCELLED")).SumAsync(v=>(int?)v.Openings,ct)??0;
             var remaining=Math.Max(0,item.r.Headcount-allocated);
             if(remaining>0||Input.RequisitionId==item.r.Id)
-                Requisitions.Add(new(item.r.Id,$"{item.r.RequisitionNo} · {item.PositionTitle} · {remaining} remaining",item.r.PositionId,item.PositionTitle,item.DepartmentName,item.r.Headcount,allocated,remaining,item.r.TargetStartDate,item.r.RequestedByEmployeeId));
+                Requisitions.Add(new(item.r.Id,$"{item.r.RequisitionNo} · {item.PositionTitle} · {remaining} remaining",item.r.PositionId??0,item.PositionTitle,item.DepartmentName,item.r.Headcount,allocated,remaining,item.r.TargetStartDate,item.r.RequestedByEmployeeId));
         }
         if(Section=="job-vacancies"&&Input.RequisitionId.HasValue)await LoadVacancySummaryAsync(Input.RequisitionId.Value,Input.Id,ct);
         if(Input.Id.HasValue && Section=="candidates-applicants")PreHireAllowed=await db.Set<JobOffer>().AnyAsync(o=>o.ApplicationId==Input.Id&&o.AcceptedAt!=null&&o.DeletedAt==null,ct);
@@ -772,13 +783,16 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         Input.RowVersion=Convert.ToBase64String((byte[])entity.GetType().GetProperty("RowVersion")!.GetValue(entity)!);
         if(entity is JobVacancy vacancy)
         {
+            VacancyDetailsLocked = vacancy.RequisitionId.HasValue && await service.CombinedRequisitionReadyAsync(ct)
+                && await db.Set<RequisitionVacancyDraft>().AnyAsync(d => d.RequisitionId == vacancy.RequisitionId && d.CompanyId == _company, ct);
+            if (!CanViewSalary) Input.SalaryMinimum = Input.SalaryMaximum = null;
             Input.VacancyBranchId=vacancy.BranchId;Input.VacancyEmploymentTypeId=vacancy.EmploymentTypeId;
             CompanyToday=await companyTime.GetTodayAsync(ct);
             VacancyPostings=await db.Set<JobPosting>().AsNoTracking().Where(p=>p.VacancyId==vacancy.Id&&p.DeletedAt==null).OrderByDescending(p=>p.PostedDate).ToListAsync(ct);
             if(vacancy.RequisitionId.HasValue&&!Requisitions.Any(r=>r.Id==vacancy.RequisitionId))
             {
                 var request=await(from r in db.Set<JobRequisition>() join p in db.Positions on r.PositionId equals p.Id join d in db.Departments on p.DepartmentId equals d.Id where r.Id==vacancy.RequisitionId&&r.CompanyId==_company select new{r,p.PositionTitle,d.DepartmentName}).SingleAsync(ct);
-                Requisitions.Add(new(request.r.Id,request.r.RequisitionNo,request.r.PositionId,request.PositionTitle,request.DepartmentName,request.r.Headcount,0,0,request.r.TargetStartDate,request.r.RequestedByEmployeeId));
+                Requisitions.Add(new(request.r.Id,request.r.RequisitionNo,request.r.PositionId??0,request.PositionTitle,request.DepartmentName,request.r.Headcount,0,0,request.r.TargetStartDate,request.r.RequestedByEmployeeId));
             }
             if(vacancy.RequisitionId.HasValue)await LoadVacancySummaryAsync(vacancy.RequisitionId.Value,vacancy.Id,ct);
             ActivePostingCount=VacancyPostings.Count(p=>p.Status=="ACTIVE"&&(p.ExpiryDate==null||p.ExpiryDate>=CompanyToday));

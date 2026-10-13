@@ -84,6 +84,25 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
         (from u in db.Users join e in db.Employees on u.EmployeeId equals e.Id
          where u.Id == Actor && u.IsActive && u.DeletedAt == null && e.CompanyId == Company && e.IsActive && e.DeletedAt == null
          select (long?)e.Id).SingleOrDefaultAsync(ct);
+    public async Task<bool> CanEditVacancySalaryAsync(CancellationToken ct)
+    {
+        var access = await navigation.GetModuleAccessAsync(http.HttpContext!.User, RecruitmentModuleSlugs.Canonical, ct);
+        return access?.CanEdit == true && await CanViewVacancySalaryAsync(ct);
+    }
+    public async Task<bool> CanViewVacancySalaryAsync(CancellationToken ct)
+    {
+        var access = await navigation.GetModuleAccessAsync(http.HttpContext!.User, RecruitmentModuleSlugs.Canonical, ct);
+        if (access?.CanViewSensitive != true || access.DataScope is "SELF" or "TEAM" or "ASSIGNED" || !await UserAssignedAsync(Actor, ct)) return false;
+        var zone = await db.Companies.Where(c => c.Id == Company).Select(c => c.Timezone).SingleAsync(ct);
+        TimeZoneInfo timeZone;
+        try { timeZone = TimeZoneInfo.FindSystemTimeZoneById(zone ?? "UTC"); }
+        catch (Exception e) when (e is TimeZoneNotFoundException or InvalidTimeZoneException) { timeZone = TimeZoneInfo.Utc; }
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, timeZone).DateTime);
+        // HR_MANAGER is the existing HR access group, not a dashboard/department/display-name check.
+        return await db.UserRoles.AnyAsync(r => r.UserId == Actor && r.Role.RoleCode == "HR_MANAGER"
+            && r.User.IsActive && r.User.DeletedAt == null && r.Role.IsActive && r.Role.DeletedAt == null
+            && r.ValidFrom <= today && (r.ValidUntil == null || r.ValidUntil >= today), ct);
+    }
     public async Task<HashSet<long>> DepartmentsAsync(CancellationToken ct, string module = RecruitmentModuleSlugs.Canonical)
     {
         var full = await navigation.GetModuleAccessAsync(http.HttpContext!.User, module, ct);

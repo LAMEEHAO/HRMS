@@ -69,7 +69,7 @@ public sealed partial class RecruitmentService
         await OptionalReference(i.VacancyEmploymentTypeId,"EMPLOYMENT_TYPE",ct);
         if(i.VacancyBranchId.HasValue&&!await db.BranchSites.AnyAsync(b=>b.Id==i.VacancyBranchId&&b.CompanyId==Company&&b.IsActive&&b.DeletedAt==null,ct))
             throw new EmployeeRuleException("Select a branch in this company.");
-        if(i.SalaryMinimum<0||i.SalaryMaximum<i.SalaryMinimum)throw new EmployeeRuleException("Review the vacancy salary range.");
+        if(i.SalaryMinimum<0||i.SalaryMaximum<0||i.SalaryMaximum<i.SalaryMinimum)throw new EmployeeRuleException("Review the vacancy salary range.");
         if(i.Id.HasValue&&v.RequisitionId!=i.RequisitionId)throw new EmployeeRuleException("An existing vacancy cannot change its hiring request.");
         if(!i.RequisitionId.HasValue)
         {

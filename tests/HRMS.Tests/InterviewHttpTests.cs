@@ -88,7 +88,7 @@ public sealed partial class InterviewWorkflowTests
         builder.Services.AddScoped(_=>fixture.NewContext());builder.Services.AddSingleton(protection);
         builder.Services.AddScoped<ICurrentCompanyContext,CurrentCompanyContext>();builder.Services.AddScoped<ICompanyContextService,CompanyContextService>();
         builder.Services.AddScoped<ICompanyTimeService,CompanyTimeService>();builder.Services.AddScoped<IHrmsAuditWriter,HrmsAuditWriter>();
-        builder.Services.AddScoped<INavigationPermissionService>(sp=>{var actor=sp.GetRequiredService<IHttpContextAccessor>().HttpContext!.User.FindFirstValue(ClaimTypes.NameIdentifier);return new Navigation(actor==s.Hr.ToString(),actor==s.Hr.ToString(),true);});
+        builder.Services.AddScoped<INavigationPermissionService>(sp=>{var context=sp.GetRequiredService<IHttpContextAccessor>().HttpContext!;var actor=context.User.FindFirstValue(ClaimTypes.NameIdentifier);var recruitmentForms=context.Request.Path.Value?.Contains("/recruitment-workflow/")==true||context.Request.Path.Value?.Contains("/recruitment/job-vacancies")==true;return new Navigation(actor==s.Hr.ToString()||recruitmentForms,actor==s.Hr.ToString()||recruitmentForms,true);});
         builder.Services.AddSingleton<IRoleDashboardCatalog,RoleDashboardCatalog>();builder.Services.AddScoped<ISystemParameterService,SystemParameterService>();builder.Services.AddSingleton<ISystemThemeService,TestTheme>();
         builder.Services.AddScoped<EmployeeLifecycleService>();builder.Services.AddScoped<RecruitmentSecurity>();builder.Services.AddScoped<RecruitmentSettings>();builder.Services.AddScoped<RecruitmentMessaging>();builder.Services.AddScoped<UserGroupGrantService>();
         builder.Services.AddSingleton(files);builder.Services.AddSingleton<IRecruitmentFileStorage>(files);
@@ -148,6 +148,7 @@ public sealed partial class InterviewWorkflowTests
             response=await client.GetAsync($"/Dashboard/hr-manager/interviews?id={id}&Mode=edit");Assert.Equal(HttpStatusCode.OK,response.StatusCode);
             response=await client.GetAsync("/Dashboard/hr-manager/recruitment-tools/interview-templates");Assert.True(response.StatusCode==HttpStatusCode.OK,await response.Content.ReadAsStringAsync());
             await CheckQuestionnaireAndUploadValidationAsync(client,db,files);
+            await CheckCombinedRequisitionHttpAsync(client,db,s);
             if(Environment.GetEnvironmentVariable("HRMS_INTERVIEW_BROWSER_HOLD")=="1")
             {
                 await Services(db,s,s.Hr,true,true).Service.ManageInterviewEvaluationAsync(id,Version((await Round(db,id)).RowVersion),"reopen",s.Second,"Browser fixture reopens this fictional scorecard",default);

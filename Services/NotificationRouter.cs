@@ -89,13 +89,14 @@ public sealed class NotificationRouter(HrmsDbContext db, NotificationAccess acce
             var user = final ? r.SecondApproverId : r.FirstApproverId;
             if (user.HasValue && (first == null || final))
                 await Add(e, user.Value, r.CompanyId, "recruitment", "Requisition approval required",
-                    final ? "First approval is complete. Final Super Admin approval is now available." : "A submitted requisition awaits your first approval.",
+                    final ? "First approval is complete. Review the requisition and any pending HR completion before final approval." : "A submitted requisition awaits your first approval.",
                     "recruitment-management", nameof(JobRequisition), id, final ? "FINAL" : "FIRST", true, null, true, ct);
         }
-        else if (status is "APPROVED" or "REJECTED" or "CANCELLED")
+        else if (status is "APPROVED" or "FULFILLED" or "REJECTED" or "CANCELLED")
         {
+            var decision = status == "FULFILLED" ? "APPROVED" : status;
             var requester = r.CreatedBy ?? await db.Users.Where(x => x.EmployeeId == r.RequestedByEmployeeId).Select(x => (long?)x.Id).FirstOrDefaultAsync(ct);
-            if (requester.HasValue) await Add(e, requester.Value, r.CompanyId, "recruitment", "Requisition " + status.ToLowerInvariant(),
+            if (requester.HasValue) await Add(e, requester.Value, r.CompanyId, "recruitment", "Requisition " + decision.ToLowerInvariant(),
                 "Your requisition has a new decision. Open the record for details.", "recruitment-management", nameof(JobRequisition), id, status, false, null, true, ct);
             var recruiters = await db.Set<JobVacancy>().Where(x => x.RequisitionId == id && x.DeletedAt == null && x.RecruiterUserId != null).Select(x => x.RecruiterUserId!.Value).Distinct().ToListAsync(ct);
             foreach (var user in recruiters.Where(x => x != requester)) await Add(e, user, r.CompanyId, "recruitment", "Requisition updated", "A requisition linked to your vacancy has a new decision.", "recruitment-management", nameof(JobRequisition), id, status, false, null, false, ct);

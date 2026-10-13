@@ -97,6 +97,18 @@ public sealed class NotificationTests(SqlServerFixture fixture) : IClassFixture<
     }
 
     [Fact]
+    public async Task FulfilledRequisitionStillNotifiesRequesterOfApprovalWithoutSendingRealEmail()
+    {
+        await using var db = fixture.NewContext(true); var s = await Seed(db);
+        db.ReferenceValues.Add(new ReferenceValue { Id = s.Company + 12, ReferenceTypeId = s.Company, ValueCode = "FULFILLED", ValueName = "Fulfilled", IsActive = true });
+        var req = Request(s); req.StatusId = s.Company + 12; db.Add(req); await db.SaveChangesAsync();
+        var services = Services(db); await services.Processor.ProcessAsync(default);
+        var notice = await db.NotificationRecipients.SingleAsync(x => x.EntityId == req.Id && x.UserId == s.Requester);
+        Assert.Equal("Requisition approved", notice.Title); Assert.False(notice.RequiresAction);
+        Assert.Empty(services.Mail.Messages);
+    }
+
+    [Fact]
     public async Task StaleAndPermissionRevokedNotificationsAreNotDelivered()
     {
         await using var db = fixture.NewContext(true); var s = await Seed(db); var req = Request(s); db.Add(req); await db.SaveChangesAsync();

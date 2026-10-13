@@ -20,6 +20,11 @@ var assetIconOnly = args.Contains("--asset-icon-only", StringComparer.OrdinalIgn
 var notificationsOnly = args.Contains("--notifications-only", StringComparer.OrdinalIgnoreCase);
 var recruitmentArchiveOnly = args.Contains("--recruitment-archive-only", StringComparer.OrdinalIgnoreCase);
 var interviewOnly = args.Contains("--interview-only", StringComparer.OrdinalIgnoreCase);
+var combinedRequisitionOnly = args.Contains("--combined-requisition-only", StringComparer.OrdinalIgnoreCase);
+if (combinedRequisitionOnly && !args.Contains("--verify-only") && !args.Contains("--approved-combined-requisition-schema"))
+    throw new InvalidOperationException("Combined requisition schema requires explicit approval and --approved-combined-requisition-schema.");
+if (combinedRequisitionOnly && (interviewOnly || recruitmentOnly || sharedDocumentsOnly || systemNameRetirementOnly || assetIconOnly || notificationsOnly || recruitmentArchiveOnly))
+    throw new InvalidOperationException("Combined requisition setup must run on its own.");
 var rehearsal = args.Contains("--rehearse", StringComparer.OrdinalIgnoreCase);
 if (interviewOnly && (recruitmentOnly || sharedDocumentsOnly || systemNameRetirementOnly || assetIconOnly || notificationsOnly || recruitmentArchiveOnly))
     throw new InvalidOperationException("Interview setup must run on its own.");
@@ -133,6 +138,11 @@ if(interviewOnly)
     setupScripts=["Database/093_InterviewScorecards.sql","Database/095_InterviewerAvailabilityAndSelfScheduling.sql"];
     verificationScripts=["Database/094_VerifyInterviewScorecards.sql","Database/096_VerifyInterviewerAvailabilityAndSelfScheduling.sql"];
 }
+if (combinedRequisitionOnly)
+{
+    setupScripts = ["Database/097_CombinedRequisitionVacancy.sql"];
+    verificationScripts = ["Database/098_VerifyCombinedRequisitionVacancy.sql"];
+}
 var scripts = verifyOnly ? verificationScripts : setupScripts.Concat(verificationScripts);
 if (recruitmentOnly) scripts = scripts.Where(path => int.TryParse(Path.GetFileName(path)[..3], out var number) && number >= 55 && number is not (85 or 86 or 87 or 88 or 89 or 90));
 if (sharedDocumentsOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("083_") || Path.GetFileName(path).StartsWith("084_"));
@@ -140,17 +150,22 @@ if (systemNameRetirementOnly) scripts = scripts.Where(path => Path.GetFileName(p
 if (assetIconOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("087_") || Path.GetFileName(path).StartsWith("088_"));
 if (notificationsOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("089_") || Path.GetFileName(path).StartsWith("090_"));
 if (recruitmentArchiveOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("091_") || Path.GetFileName(path).StartsWith("092_"));
-if (rehearsal && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly && !notificationsOnly && !recruitmentArchiveOnly && !interviewOnly)
+if (rehearsal && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly && !notificationsOnly && !recruitmentArchiveOnly && !interviewOnly && !combinedRequisitionOnly)
     throw new InvalidOperationException("Rehearsal requires a scoped setup option.");
-await using var rehearsalTransaction = rehearsal || systemNameRetirementOnly || assetIconOnly || notificationsOnly || recruitmentArchiveOnly || interviewOnly ? (SqlTransaction)await connection.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+await using var rehearsalTransaction = rehearsal || systemNameRetirementOnly || assetIconOnly || notificationsOnly || recruitmentArchiveOnly || interviewOnly || combinedRequisitionOnly ? (SqlTransaction)await connection.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
 if(interviewOnly&&!verifyOnly)
 {
     await using var approve=new SqlCommand("EXEC sys.sp_set_session_context @key=N'HRMS_InterviewSchemaApproved',@value=1",connection,rehearsalTransaction);
     await approve.ExecuteNonQueryAsync();
 }
+if (combinedRequisitionOnly && !verifyOnly)
+{
+    await using var approve = new SqlCommand("EXEC sys.sp_set_session_context @key=N'HRMS_CombinedRequisitionApproved',@value=1", connection, rehearsalTransaction);
+    await approve.ExecuteNonQueryAsync();
+}
 var protectedSettings = systemNameRetirementOnly
     ? await CaptureRetirementProtectedRowsAsync(connection, rehearsalTransaction!) : null;
-var archiveProtectedRows = recruitmentArchiveOnly || interviewOnly
+var archiveProtectedRows = recruitmentArchiveOnly || interviewOnly || combinedRequisitionOnly
     ? await CaptureArchiveProtectedRowsAsync(connection, rehearsalTransaction!) : null;
 if(interviewOnly)
 {
@@ -227,7 +242,7 @@ if (rehearsalTransaction is not null)
     else await rehearsalTransaction.CommitAsync();
 }
 
-if (!verifyOnly && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly && !notificationsOnly && !recruitmentArchiveOnly && !interviewOnly)
+if (!verifyOnly && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly && !notificationsOnly && !recruitmentArchiveOnly && !interviewOnly && !combinedRequisitionOnly)
 {
     var services = new ServiceCollection();
     services.AddLogging();

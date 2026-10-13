@@ -13,8 +13,8 @@
 <link rel="stylesheet" href="~/css/recruitment-workflow.css" asp-append-version="true"/>
 <div class="company-page setup-page recruitment-page">
 <nav class="breadcrumb"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView">Dashboard</a><span>›</span><span>Recruitment</span><span>›</span><strong>@Model.Title</strong></nav>
-<header class="page-heading company-page-heading"><div><span class="page-kicker">Recruitment · @Model.CompanyName</span><h1>@Model.Title</h1><p>@(Model.Section=="job-vacancies"?"Create vacancies from approved headcount, then open and publish them with confidence.":"Move from vacancy to employee in one connected hiring process.")</p></div>
-@if(Model.Access.CanCreate&&Model.Section!="recruitment-records"&&Model.Section!="candidates-applicants"&&Model.Section!="employee-fill-up-forms"&&(Model.Section!="job-offers"||Model.Access.CanViewSensitive)){<a class="dashboard-button company-primary-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-mode="add">@(Model.Section=="job-vacancies"?"+ New vacancy":Model.Section=="interviews"?"+ Schedule interview":"+ Add record")</a>}</header>
+<header class="page-heading company-page-heading"><div><span class="page-kicker">Recruitment · @Model.CompanyName</span><h1>@Model.Title</h1><p>@(Model.Section=="job-vacancies"?"View approved vacancies and manage their publication. Create vacancy details within Requisitions.":"Move from vacancy to employee in one connected hiring process.")</p></div>
+@if(Model.Access.CanCreate&&Model.Section!="job-vacancies"&&Model.Section!="recruitment-records"&&Model.Section!="candidates-applicants"&&Model.Section!="employee-fill-up-forms"&&(Model.Section!="job-offers"||Model.Access.CanViewSensitive)){<a class="dashboard-button company-primary-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-mode="add">@(Model.Section=="job-vacancies"?"+ New vacancy":Model.Section=="interviews"?"+ Schedule interview":"+ Add record")</a>}</header>
 <nav class="recruitment-tabs" aria-label="Hiring stages"><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentWorkflow" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-section="requisitions">Requisitions</a>@foreach(var pair in Model.AllowedSections){<a class="dashboard-button @(pair.Key==Model.Section?"company-primary-button":"company-cancel-button")" asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-section="@pair.Key">@pair.Value</a>}</nav>
 @if(Model.Message!=null){<div class="company-alert success" role="status"><p>@Model.Message</p></div>}
 @if(!string.IsNullOrWhiteSpace(Model.BookingUrl)){
@@ -53,6 +53,10 @@
 <label class="recruitment-check span-two"><input asp-for="Input.AcknowledgeDuplicate"/><span>I reviewed the possible rehire / duplicate-identity warning.</span></label>
 <p class="span-two">The accepted offer supplies the employee name, position, start date and salary. The same validated workflow as Add Employee creates the employee and login. Personal, statutory and background records are copied without decrypting sensitive values.</p>
 }else if(Model.Section=="job-vacancies"){
+@if(Model.VacancyDetailsLocked){
+<input asp-for="Input.HiringManagerId" type="hidden"/><input asp-for="Input.VacancyBranchId" type="hidden"/><input asp-for="Input.VacancyEmploymentTypeId" type="hidden"/>
+<p class="span-two">The job specification was approved with its requisition and is locked. Operational status and posting dates can still be managed. Submit a new requisition for material changes.</p>
+}
 <section class="recruitment-form-section span-two">
 <header><span>1</span><div><h3>Approved hiring requisition</h3><p>Every new vacancy must use approved, unallocated headcount.</p></div></header>
 <div class="company-form-grid">
@@ -68,20 +72,20 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
 <section class="recruitment-form-section span-two">
 <header><span>2</span><div><h3>Vacancy details</h3><p>Confirm the job, location and planned dates.</p></div></header>
 <div class="company-form-grid">
-<label><span>Vacancy title</span><input asp-for="Input.Title" type="text"/><span asp-validation-for="Input.Title"></span></label>
+<label><span>Vacancy title</span><input asp-for="Input.Title" type="text" readonly="@Model.VacancyDetailsLocked"/><span asp-validation-for="Input.Title"></span></label>
 <label><span>Position · Department · Grade</span>@if(Model.Input.RequisitionId.HasValue){<input name="Input.PositionId" value="@Model.Input.PositionId" type="hidden"/><select asp-for="Input.PositionId" disabled><option value="">Select…</option>@foreach(var choice in Model.Positions){<option value="@choice.Id">@choice.Label</option>}</select>}else{<select asp-for="Input.PositionId" data-position-select><option value="">Selected from requisition</option>@foreach(var choice in Model.Positions){<option value="@choice.Id">@choice.Label</option>}</select>}</label>
-<label><span>Number of openings</span><input asp-for="Input.Openings" type="number" min="1" data-openings/><small>Cannot exceed the remaining approved headcount.</small><span asp-validation-for="Input.Openings"></span></label>
+<label><span>Number of openings</span><input asp-for="Input.Openings" type="number" min="1" data-openings readonly="@Model.VacancyDetailsLocked"/><small>Cannot exceed the remaining approved headcount.</small><span asp-validation-for="Input.Openings"></span></label>
 <label><span>Requested start date</span><input asp-for="Input.TargetStartDate" type="date" readonly data-target-date/><small>Copied from the approved requisition.</small></label>
-<label><span>Hiring manager</span><select asp-for="Input.HiringManagerId" data-manager-select><option value="">Select…</option>@foreach(var choice in Model.Employees){<option value="@choice.Id">@choice.Label</option>}</select></label>
-<label><span>Branch / Site</span><select asp-for="Input.VacancyBranchId"><option value="">Not specified</option>@foreach(var c in Model.Branches){<option value="@c.Id">@c.Label</option>}</select></label>
-<label><span>Employment type</span><select asp-for="Input.VacancyEmploymentTypeId"><option value="">Not specified</option>@foreach(var c in Model.Ref("EMPLOYMENT_TYPE")){<option value="@c.Id">@c.ValueName</option>}</select></label>
+<label><span>Hiring manager</span><select asp-for="Input.HiringManagerId" disabled="@Model.VacancyDetailsLocked" data-manager-select><option value="">Select…</option>@foreach(var choice in Model.Employees){<option value="@choice.Id">@choice.Label</option>}</select></label>
+<label><span>Branch / Site</span><select asp-for="Input.VacancyBranchId" disabled="@Model.VacancyDetailsLocked"><option value="">Not specified</option>@foreach(var c in Model.Branches){<option value="@c.Id">@c.Label</option>}</select></label>
+<label><span>Employment type</span><select asp-for="Input.VacancyEmploymentTypeId" disabled="@Model.VacancyDetailsLocked"><option value="">Not specified</option>@foreach(var c in Model.Ref("EMPLOYMENT_TYPE")){<option value="@c.Id">@c.ValueName</option>}</select></label>
 <label><span>Opening date</span><input asp-for="Input.OpeningDate" type="date"/><span asp-validation-for="Input.OpeningDate"></span></label>
 <label><span>Closing date</span><input asp-for="Input.ClosingDate" type="date"/><span asp-validation-for="Input.ClosingDate"></span></label>
 </div></section>
 <section class="recruitment-form-section span-two"><header><span>3</span><div><h3>Job information</h3><p>Add enough detail for a clear and useful posting.</p></div></header><div class="company-form-grid">
-<label class="span-two"><span>Description</span><textarea asp-for="Input.Description" rows="4"></textarea></label>
-<label class="span-two"><span>Requirements</span><textarea asp-for="Input.Requirements" rows="4"></textarea></label>
-<label><span>Salary minimum (RM)</span><input asp-for="Input.SalaryMinimum" type="number" min="0" step="0.01"/></label><label><span>Salary maximum (RM)</span><input asp-for="Input.SalaryMaximum" type="number" min="0" step="0.01"/></label>
+<label class="span-two"><span>Description</span><textarea asp-for="Input.Description" rows="4" readonly="@Model.VacancyDetailsLocked"></textarea></label>
+<label class="span-two"><span>Requirements</span><textarea asp-for="Input.Requirements" rows="4" readonly="@Model.VacancyDetailsLocked"></textarea></label>
+@if(Model.CanViewSalary){<label><span>Salary minimum (RM)</span><input asp-for="Input.SalaryMinimum" type="number" min="0" step="0.01" disabled="@(!Model.CanEditSalary || Model.VacancyDetailsLocked)"/></label><label><span>Salary maximum (RM)</span><input asp-for="Input.SalaryMaximum" type="number" min="0" step="0.01" disabled="@(!Model.CanEditSalary || Model.VacancyDetailsLocked)"/></label>}
 <label class="span-two"><span>Headcount override reason (approver only)</span><textarea asp-for="Input.OverrideReason" rows="2"></textarea></label>
 </div></section>
 @if(Model.Input.Id.HasValue&&Model.Input.Status=="OPEN"){

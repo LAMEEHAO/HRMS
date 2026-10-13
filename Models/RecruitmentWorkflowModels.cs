@@ -22,11 +22,11 @@ public sealed partial class JobRequisition
     public long Id { get; set; }
     public long CompanyId { get; set; }
     public string RequisitionNo { get; set; } = "";
-    public long DepartmentId { get; set; }
-    public long PositionId { get; set; }
+    public long? DepartmentId { get; set; }
+    public long? PositionId { get; set; }
     public long? RequestedByEmployeeId { get; set; }
     public int Headcount { get; set; }
-    public long ReasonId { get; set; }
+    public long? ReasonId { get; set; }
     public string Justification { get; set; } = "";
     public DateOnly? TargetStartDate { get; set; }
     public long StatusId { get; set; }

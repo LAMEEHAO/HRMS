@@ -111,13 +111,14 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         return id;
     }, ct);
 
-    private async Task<long> VacancyAsync(RecruitmentInput i, CancellationToken ct)
+    private async Task<long> VacancyAsync(RecruitmentInput i, CancellationToken ct, bool fromRequisition = false)
     {
+        if (!i.Id.HasValue && !fromRequisition) throw new EmployeeRuleException("Create vacancy details within a requisition, not from Job Vacancies.");
         if(i.RequisitionId.HasValue)
         {
             var source=await db.Set<JobRequisition>().AsNoTracking().SingleOrDefaultAsync(r=>r.Id==i.RequisitionId&&r.CompanyId==Company&&r.DeletedAt==null,ct)
                 ??throw new EmployeeRuleException("Hiring request is unavailable in this company.");
-            i.PositionId=source.PositionId;i.TargetStartDate=source.TargetStartDate;i.HiringManagerId??=source.RequestedByEmployeeId;
+            i.PositionId=source.PositionId??0;i.TargetStartDate=source.TargetStartDate;
         }
         var p = await PositionAsync(i.PositionId, ct);
         if (string.IsNullOrWhiteSpace(i.Title) || i.Openings < 1 || i.Openings > 100000 || i.OpeningDate.Year < 1900 || i.ClosingDate < i.OpeningDate)
@@ -131,6 +132,20 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         if(!RecruitmentRules.CanMoveVacancy(oldStatus,i.Status))
             throw new EmployeeRuleException($"A vacancy in {oldStatus.Replace('_',' ')} cannot move to {i.Status.Replace('_',' ')}.");
         if (i.Id.HasValue) Version(v,i.RowVersion); else db.Add(v);
+        if (i.Id.HasValue)
+        {
+            var protectedSpecification = v.RequisitionId.HasValue && await CombinedRequisitionReadyAsync(ct)
+                && await db.Set<RequisitionVacancyDraft>().AnyAsync(d => d.RequisitionId == v.RequisitionId && d.CompanyId == Company, ct);
+            if (protectedSpecification && (v.Title != i.Title?.Trim() || v.Description != i.Description || v.Requirements != i.Requirements || v.Openings != i.Openings
+                || v.BranchId != i.VacancyBranchId || v.EmploymentTypeId != i.VacancyEmploymentTypeId || v.HiringManagerId != i.HiringManagerId))
+                throw new EmployeeRuleException("These vacancy details were approved with the requisition and are locked. Submit a new requisition for material changes.");
+            if (security != null && (!await security.CanEditVacancySalaryAsync(ct) || protectedSpecification))
+            {
+                if ((i.SalaryMinimum.HasValue && i.SalaryMinimum != v.SalaryMinimum) || (i.SalaryMaximum.HasValue && i.SalaryMaximum != v.SalaryMaximum))
+                    throw new EmployeeRuleException("The salary range is restricted to authorised HR and locked after combined approval.");
+                i.SalaryMinimum = v.SalaryMinimum; i.SalaryMaximum = v.SalaryMaximum;
+            }
+        }
         if (i.Id.HasValue && v.PositionId != p.Id && await db.Set<JobApplication>().AnyAsync(a => a.VacancyId == v.Id && a.DeletedAt == null, ct))
             throw new EmployeeRuleException("This vacancy has applications. Create a new vacancy to hire for another position.");
         await ValidateVacancyAsync(v, p, i, oldStatus, ct);

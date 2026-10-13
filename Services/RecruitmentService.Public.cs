@@ -134,6 +134,7 @@ public sealed partial class RecruitmentService
 
     private async Task EnsureVacancyAcceptingAsync(JobVacancy vacancy,CancellationToken ct)
     {
+        if (!await ApprovedVacancies().AnyAsync(v => v.Id == vacancy.Id && v.CompanyId == vacancy.CompanyId, ct)) throw PublicVacancyUnavailable();
         var today=await TodayAsync(ct);
         var status=await CodeAsync(vacancy.StatusId,ct);
         if(vacancy.ArchivedAt!=null||!vacancy.IsActive||status!="OPEN"||vacancy.OpeningDate>today||vacancy.ClosingDate<today||await ReservedOpeningsAsync(vacancy.Id,ct)>=vacancy.Openings)
