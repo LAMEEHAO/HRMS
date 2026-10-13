@@ -489,11 +489,12 @@
                         const row = document.createElement('div');
                         row.className = 'd-flex gap-2 mb-1 align-items-center';
                         row.innerHTML = `<input type="hidden" name="ShiftRows[${i}].Day" value="${day}">
-                                                                                                                                                      <input name="ShiftRows[${i}].Name" class="form-control form-control-sm" placeholder="Shift name" maxlength="60" value="${(v.name || '').replace(/"/g, '&quot;')}" required>
-                                                                                                                                                      <input type="time" name="ShiftRows[${i}].Start" class="form-control form-control-sm" value="${v.start || '09:00'}" required>
-                                                                                                                                                      <span>to</span><input type="time" name="ShiftRows[${i}].End" class="form-control form-control-sm" value="${v.end || '18:00'}" required>
-                                                                                                                                                      <input type="number" name="ShiftRows[${i}].BreakMinutes" class="form-control form-control-sm" min="0" value="${v.brk ?? 60}" title="Break (minutes)">
-                                                                                                                                                      <button type="button" class="btn btn-sm btn-outline-danger">&times;</button>`;
+                                    <input name="ShiftRows[${i}].Name" class="form-control form-control-sm" placeholder="Shift name" maxlength="60" value="${(v.name || '').replace(/"/g, '&quot;')}" required>
+                                    <input type="time" name="ShiftRows[${i}].Start" class="form-control form-control-sm" value="${v.start || '09:00'}" required>
+                                    <span>to</span>
+                                    <input type="time" name="ShiftRows[${i}].End" class="form-control form-control-sm" value="${v.end || '18:00'}" required>
+                                    <input type="number" name="ShiftRows[${i}].BreakMinutes" class="form-control form-control-sm" min="0" value="${v.brk ?? 60}" title="Break (minutes)">
+                                    <button type="button" class="btn btn-sm btn-outline-danger">&times;</button>`;
                         row.querySelector('button').onclick = () => row.remove();
                         host.appendChild(row);
                     };
@@ -1045,7 +1046,7 @@
 
                         </text>
                 }
-        });
+                                        });
 
 
             // =========================================================
