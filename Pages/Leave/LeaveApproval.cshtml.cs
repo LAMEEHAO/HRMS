@@ -48,33 +48,68 @@ public class LeaveApprovalsModel : PageModel
 
     public List<LeaveEntry> LeaveEntries { get; set; } = new();
 
+    // Branch selector for the Leave Approvals calendar.
+    [BindProperty(SupportsGet = true)]
+    public long? SelectedBranchId { get; set; }
+
+    public List<BranchSite> Branches { get; set; } = new();
+
     // =========================================================
     // PAGE LOAD
     // =========================================================
 
     public async Task OnGetAsync()
     {
+        var companyId = _currentCompanyContext.RequireCompanyId();
+
+        var approvedLeave = await (
+            from leave in _context.LeaveApplications
+            join user in _context.Users on leave.UserId equals user.Id.ToString()
+            where user.CompanyId == companyId && leave.Status == "Approved"
+            select leave
+        ).ToListAsync();
+        // Default to the logged-in employee's own branch on first load.
+        if (!SelectedBranchId.HasValue)
+        {
+            var accountIdText = User.FindFirst(
+                System.Security.Claims.ClaimTypes.NameIdentifier
+            )?.Value;
+
+            if (long.TryParse(accountIdText, out var accountId))
+            {
+                SelectedBranchId = await (
+                    from account in _context.Users.AsNoTracking()
+                    join employee in _context.Employees.AsNoTracking()
+                        on account.EmployeeId equals (long?)employee.Id
+                    where
+                        account.Id == accountId
+                        && employee.CompanyId == companyId
+                        && employee.DeletedAt == null
+                    select employee.BranchId
+                ).FirstOrDefaultAsync();
+            }
+        }
+
+        // Reject a branch ID that is not in the current company's branch list.
+        if (SelectedBranchId.HasValue && !Branches.Any(b => b.Id == SelectedBranchId.Value))
+        {
+            SelectedBranchId = null;
+        }
+
         await LoadApprovalSummary();
 
         await LoadLeaveCalendar();
 
-        // -----------------------------------------------------
-        // LOAD PENDING APPLICATIONS
-        // -----------------------------------------------------
-
+        // Keep your existing pending-request behavior unchanged.
         LeaveApplications = await _context
             .LeaveApplications.Where(x => x.Status == "Pending")
             .OrderByDescending(x => x.SubmittedAt)
             .ToListAsync();
-        var companyId = _currentCompanyContext.RequireCompanyId();
 
         LeaveTypes = await _context
             .LeaveTypes.Where(x => x.CompanyId == companyId && x.IsActive)
             .OrderBy(x => x.Name)
             .ToListAsync();
-        // -----------------------------------------------------
-        // CALCULATE BALANCE AFTER FOR EACH APPLICATION
-        // -----------------------------------------------------
 
         await LoadBalanceAfter();
     }
@@ -269,9 +304,8 @@ public class LeaveApprovalsModel : PageModel
     }
 
     // =========================================================
-    // LOAD TEAM LEAVE CALENDAR FROM DATABASE
+    // LOAD TEAM LEAVE CALENDAR — SAME BRANCH AS LOGGED-IN EMPLOYEE
     // =========================================================
-
     private async Task LoadLeaveCalendar()
     {
         LeaveEntries = new List<LeaveEntry>();

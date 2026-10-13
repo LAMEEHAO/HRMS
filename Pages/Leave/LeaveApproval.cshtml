@@ -130,7 +130,7 @@
                             else
                             {
                                 <span style="white-space: wrap">
-                                    @application.FromDate.ToString("dd MMM yyyy") 
+                                    @application.FromDate.ToString("dd MMM yyyy")
                                     -
                                     @application.ToDate.ToString("dd MMM yyyy")
                                 </span>
@@ -240,11 +240,45 @@
 <div class="card calendar-card">
 
     <div class="section-header">
-
         <h2 class="section-title">
             Team Leave Calendar — @DateTime.Today.ToString("Y")
         </h2>
+    </div>
 
+    <div class="px-3 pb-3">
+        <form method="get" class="d-flex align-items-center gap-2 flex-wrap">
+            <label for="SelectedBranchId" class="fw-semibold">
+                Branch:
+            </label>
+
+            <select id="SelectedBranchId" name="SelectedBranchId" class="form-select" style="max-width: 280px;"
+                    onchange="this.form.submit()">
+
+                <option value="">Select a branch</option>
+
+                @foreach (var branch in Model.Branches)
+                {
+                    if (Model.SelectedBranchId == branch.Id)
+                    {
+                        <option value="@branch.Id" selected>
+                            @branch.SiteName
+                        </option>
+                    }
+                    else
+                    {
+                        <option value="@branch.Id">
+                            @branch.SiteName
+                        </option>
+                    }
+                }
+            </select>
+
+            <noscript>
+                <button type="submit" class="btn btn-primary">
+                    View Calendar
+                </button>
+            </noscript>
+        </form>
     </div>
 
 
