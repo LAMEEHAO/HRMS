@@ -307,8 +307,25 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
                 @foreach(var cell in cal.Days){
                     var dateStr = cell.Date.ToString("yyyy-MM-dd");
                     var isSelected = string.Equals(Model.SelectedCalDate, dateStr, StringComparison.OrdinalIgnoreCase);
+                    var cellSlotsJson = System.Text.Json.JsonSerializer.Serialize(cell.Slots.OrderBy(s => s.StartTime).Select(s => new {
+                        isBooked = s.IsBooked,
+                        isPast = s.IsPast,
+                        start = s.StartTime.ToString("HH:mm"),
+                        end = s.EndTime.ToString("HH:mm"),
+                        interviewId = s.InterviewId,
+                        candidateName = s.CandidateName,
+                        vacancyTitle = s.VacancyTitle,
+                        roundNo = s.RoundNo,
+                        statusCode = s.StatusCode,
+                        detailUrl = s.InterviewId.HasValue ? Url.Page("/Dashboard/Interviews", new { roleDashboard = role, Id = s.InterviewId, Mine = true }) : null
+                    }));
                     <div class="calendar-day-cell @(!cell.IsCurrentMonth ? "is-other-month" : "") @(cell.IsToday ? "is-today" : "") @(isSelected ? "is-selected" : "")"
                          data-cal-date="@dateStr"
+                         data-day-formatted="@cell.Date.ToString("dddd, dd MMMM yyyy")"
+                         data-open-count="@cell.OpenSlotsCount"
+                         data-booked-count="@cell.BookedInterviewsCount"
+                         data-total-slots="@cell.Slots.Count"
+                         data-slots="@cellSlotsJson"
                          tabindex="0"
                          role="button"
                          title="Click to view full schedule details for @cell.Date.ToString("dd MMMM yyyy")"
@@ -390,9 +407,8 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
                 }
             </div>
 
-            <!-- JSON Data for client-side instant day switching and modal views -->
-            <script type="application/json" id="calendarMonthData">
-                @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cal.Days.Select(d => new {
+            @{
+                var fullMonthJson = System.Text.Json.JsonSerializer.Serialize(cal.Days.Select(d => new {
                     date = d.Date.ToString("yyyy-MM-dd"),
                     dayFormatted = d.Date.ToString("dddd, dd MMMM yyyy"),
                     isToday = d.IsToday,
@@ -412,8 +428,11 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
                         statusCode = s.StatusCode,
                         detailUrl = s.InterviewId.HasValue ? Url.Page("/Dashboard/Interviews", new { roleDashboard = role, Id = s.InterviewId, Mine = true }) : null
                     })
-                })))
-            </script>
+                }));
+            }
+            <!-- Persistent JSON Data Store (survives smooth SPA navigation) -->
+            <textarea id="calendarMonthDataStore" style="display:none;" aria-hidden="true">@Html.Raw(fullMonthJson)</textarea>
+            <script type="application/json" id="calendarMonthData">@Html.Raw(fullMonthJson)</script>
         </div>
     </div>
 </section>
@@ -451,7 +470,7 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
             </div>
 
             <!-- Booked Interviews Section -->
-            <div class="cal-modal-section" id="calModalBookedSection">
+            <div class="cal-modal-section" id="calModalBookedSection" style="display:none;">
                 <h4 class="cal-section-heading">
                     <span class="legend-dot booked"></span> Scheduled & Confirmed Interviews
                 </h4>
@@ -461,7 +480,7 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
             </div>
 
             <!-- Available Slots Section -->
-            <div class="cal-modal-section" id="calModalAvailableSection">
+            <div class="cal-modal-section" id="calModalAvailableSection" style="display:none;">
                 <h4 class="cal-section-heading">
                     <span class="legend-dot available"></span> Available Interview Slots (30 mins)
                 </h4>

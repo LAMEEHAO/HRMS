@@ -324,13 +324,13 @@
                                     <span id="calModalBookedText">0 Confirmed Interviews</span>
                                 </span>
                             </div>
-                            <div class="cal-modal-section" id="calModalBookedSection">
+                            <div class="cal-modal-section" id="calModalBookedSection" style="display:none;">
                                 <h4 class="cal-section-heading">
                                     <span class="legend-dot booked"></span> Scheduled & Confirmed Interviews
                                 </h4>
                                 <div id="calModalBookedList" class="cal-booked-list"></div>
                             </div>
-                            <div class="cal-modal-section" id="calModalAvailableSection">
+                            <div class="cal-modal-section" id="calModalAvailableSection" style="display:none;">
                                 <h4 class="cal-section-heading">
                                     <span class="legend-dot available"></span> Available Interview Slots (30 mins)
                                 </h4>
@@ -364,21 +364,101 @@
         };
 
         const calendarContainer = document.querySelector('.calendar-month-grid');
-        if (calendarContainer && !calendarContainer.dataset.interviewBound) {
-            calendarContainer.dataset.interviewBound = 'true';
-            const dataScript = document.getElementById('calendarMonthData');
-            let monthData = [];
-            if (dataScript) {
-                try { monthData = JSON.parse(dataScript.textContent || '[]'); } catch (e) { console.error('Failed to parse calendarMonthData', e); }
-            }
-            const dataByDate = new Map(monthData.map(d => [d.date, d]));
+        if (calendarContainer) {
+            const readMonthData = () => {
+                const dataStore = document.getElementById('calendarMonthDataStore');
+                if (dataStore && dataStore.value) {
+                    try {
+                        const parsed = JSON.parse(dataStore.value);
+                        if (Array.isArray(parsed) && parsed.length > 0) {
+                            return new Map(parsed.map(d => [d.date, d]));
+                        }
+                    } catch (e) {
+                        console.error('Failed to parse calendarMonthDataStore', e);
+                    }
+                }
+                const dataScript = document.getElementById('calendarMonthData');
+                if (dataScript && dataScript.textContent) {
+                    try {
+                        const parsed = JSON.parse(dataScript.textContent);
+                        if (Array.isArray(parsed) && parsed.length > 0) {
+                            return new Map(parsed.map(d => [d.date, d]));
+                        }
+                    } catch (e) {
+                        console.error('Failed to parse calendarMonthData', e);
+                    }
+                }
+                const map = new Map();
+                document.querySelectorAll('.calendar-day-cell[data-cal-date]').forEach(cell => {
+                    const date = cell.dataset.calDate;
+                    if (!date) return;
+                    let slots = [];
+                    if (cell.dataset.slots) {
+                        try {
+                            slots = JSON.parse(cell.dataset.slots);
+                        } catch (e) {
+                            console.error('Failed to parse cell.dataset.slots for', date, e);
+                        }
+                    }
+                    const openCount = parseInt(cell.dataset.openCount, 10) || 0;
+                    const bookedCount = parseInt(cell.dataset.bookedCount, 10) || 0;
+                    const totalSlots = parseInt(cell.dataset.totalSlots, 10) || (openCount + bookedCount);
+                    const dayFormatted = cell.dataset.dayFormatted || date;
+                    map.set(date, {
+                        date,
+                        dayFormatted,
+                        openCount,
+                        bookedCount,
+                        totalSlots,
+                        slots
+                    });
+                });
+                return map;
+            };
+
+            const dataByDate = readMonthData();
+
+            const getDayData = (dateStr) => {
+                let dayData = dataByDate.get(dateStr);
+                if (!dayData || !dayData.slots || dayData.slots.length === 0) {
+                    const cell = document.querySelector(`.calendar-day-cell[data-cal-date="${dateStr}"]`);
+                    if (cell) {
+                        let slots = [];
+                        if (cell.dataset.slots) {
+                            try {
+                                slots = JSON.parse(cell.dataset.slots);
+                            } catch (e) {
+                                console.error('Failed to parse cell.dataset.slots', e);
+                            }
+                        }
+                        const openCount = parseInt(cell.dataset.openCount, 10) || 0;
+                        const bookedCount = parseInt(cell.dataset.bookedCount, 10) || 0;
+                        const totalSlots = parseInt(cell.dataset.totalSlots, 10) || (openCount + bookedCount);
+                        const dayFormatted = cell.dataset.dayFormatted || dateStr;
+
+                        dayData = {
+                            date: dateStr,
+                            dayFormatted,
+                            openCount,
+                            bookedCount,
+                            totalSlots,
+                            slots
+                        };
+                        dataByDate.set(dateStr, dayData);
+                    }
+                }
+                return dayData;
+            };
+
             const inspector = document.getElementById('calendarDayInspector');
             const titleDate = inspector?.querySelector('.inspector-date-display');
             const summaryBadge = document.getElementById('inspectorSummaryBadge');
             const slotsContainer = document.getElementById('inspectorSlotsContainer');
 
             let currentSelectedDate = null;
-            const initialCell = calendarContainer.querySelector('.calendar-day-cell.is-selected') || calendarContainer.querySelector('.calendar-day-cell.is-today');
+            const initialCell = calendarContainer.querySelector('.calendar-day-cell.is-selected')
+                || calendarContainer.querySelector('.calendar-day-cell.is-today')
+                || calendarContainer.querySelector('.calendar-day-cell');
             if (initialCell?.dataset.calDate) {
                 currentSelectedDate = initialCell.dataset.calDate;
             }
@@ -395,35 +475,14 @@
                 const dayModal = getOrCreateDayModal();
                 currentSelectedDate = dateStr;
 
-                let dayData = dataByDate.get(dateStr);
-                if (!dayData) {
-                    // Fallback to extracting info from DOM
-                    const cell = document.querySelector(`.calendar-day-cell[data-cal-date="${dateStr}"]`);
-                    const bookedLinks = cell ? Array.from(cell.querySelectorAll('a.calendar-slot-badge.booked')) : [];
-                    const openBadge = cell ? cell.querySelector('.calendar-slot-badge.available') : null;
-                    const openCountMatch = openBadge?.textContent?.match(/\d+/);
-                    const openCount = openCountMatch ? parseInt(openCountMatch[0], 10) : 0;
-                    
-                    const [y, m, d] = dateStr.split('-').map(Number);
-                    const dateObj = new Date(y, (m || 1) - 1, d || 1);
-                    const dayFormatted = isNaN(dateObj.getTime()) ? dateStr : dateObj.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-
-                    dayData = {
-                        date: dateStr,
-                        dayFormatted: dayFormatted,
-                        openCount: openCount,
-                        bookedCount: bookedLinks.length,
-                        totalSlots: openCount + bookedLinks.length,
-                        slots: bookedLinks.map(l => ({
-                            isBooked: true,
-                            isPast: false,
-                            start: l.querySelector('.slot-time')?.textContent || '',
-                            end: '',
-                            candidateName: l.querySelector('.slot-candidate')?.textContent || 'Candidate',
-                            detailUrl: l.href
-                        }))
-                    };
-                }
+                const dayData = getDayData(dateStr) || {
+                    date: dateStr,
+                    dayFormatted: dateStr,
+                    openCount: 0,
+                    bookedCount: 0,
+                    totalSlots: 0,
+                    slots: []
+                };
 
                 const modalDateTitle = dayModal.querySelector('#calModalDateTitle');
                 const modalOpenText = dayModal.querySelector('#calModalOpenText');
@@ -562,7 +621,7 @@
                     else cell.removeAttribute('aria-current');
                 });
 
-                const dayData = dataByDate.get(dateStr);
+                const dayData = getDayData(dateStr);
                 if (!dayData || !inspector || !slotsContainer) return;
 
                 if (titleDate) titleDate.textContent = dayData.dayFormatted;
@@ -627,29 +686,46 @@
                 });
             };
 
-            // Global delegated event listeners for modal actions and calendar day clicks
+            // Register calendar operations for global delegator
+            window.__hrmsCalendar = {
+                selectDay,
+                openDayModal,
+                closeDayModal,
+                getCurrentSelectedDate: () => currentSelectedDate
+            };
+        } else {
+            window.__hrmsCalendar = null;
+        }
+
+        if (!window.__hrmsCalEventsBound) {
+            window.__hrmsCalEventsBound = true;
+
             document.addEventListener('click', event => {
+                const cal = window.__hrmsCalendar;
+                if (!cal) return;
+
                 // Close button clicked
                 if (event.target.closest('#calModalCloseBtn, #calModalCloseBtn2')) {
                     event.preventDefault();
-                    closeDayModal();
+                    cal.closeDayModal();
                     return;
                 }
 
                 // Backdrop click closes modal
                 const modal = document.getElementById('calendarDayModal');
                 if (modal && event.target === modal) {
-                    closeDayModal();
+                    cal.closeDayModal();
                     return;
                 }
 
                 // Add availability from modal clicked
                 if (event.target.closest('#calModalAddAvailBtn')) {
                     event.preventDefault();
-                    closeDayModal();
+                    cal.closeDayModal();
+                    const curDate = cal.getCurrentSelectedDate();
                     const availDateInput = document.getElementById('availDate');
-                    if (availDateInput && currentSelectedDate) {
-                        availDateInput.value = currentSelectedDate;
+                    if (availDateInput && curDate) {
+                        availDateInput.value = curDate;
                         availDateInput.dispatchEvent(new Event('change', { bubbles: true }));
                     }
                     const availForm = document.getElementById('availabilityBuilderForm');
@@ -664,8 +740,9 @@
                 // Inspector button clicked
                 if (event.target.closest('#btnOpenDayModal')) {
                     event.preventDefault();
-                    if (currentSelectedDate) {
-                        openDayModal(currentSelectedDate);
+                    const curDate = cal.getCurrentSelectedDate();
+                    if (curDate) {
+                        cal.openDayModal(curDate);
                     }
                     return;
                 }
@@ -679,15 +756,18 @@
                     }
 
                     event.preventDefault();
-                    selectDay(cell.dataset.calDate);
-                    openDayModal(cell.dataset.calDate);
+                    cal.selectDay(cell.dataset.calDate);
+                    cal.openDayModal(cell.dataset.calDate);
                 }
             });
 
             document.addEventListener('keydown', event => {
+                const cal = window.__hrmsCalendar;
+                if (!cal) return;
+
                 const modal = document.getElementById('calendarDayModal');
                 if (event.key === 'Escape' && modal?.classList.contains('is-open')) {
-                    closeDayModal();
+                    cal.closeDayModal();
                     return;
                 }
 
@@ -695,8 +775,8 @@
                     const cell = event.target.closest('.calendar-day-cell');
                     if (cell && cell.dataset.calDate) {
                         event.preventDefault();
-                        selectDay(cell.dataset.calDate);
-                        openDayModal(cell.dataset.calDate);
+                        cal.selectDay(cell.dataset.calDate);
+                        cal.openDayModal(cell.dataset.calDate);
                     }
                 }
             });
