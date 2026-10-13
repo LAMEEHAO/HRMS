@@ -12,15 +12,12 @@ public class CompanyWorkingDay
 {
     [Key]
     public long Id { get; set; }
-
     public long CompanyId { get; set; }
-
+    public long? BranchId { get; set; }
     public DayOfWeek DayOfWeek { get; set; }
-
     public bool IsWorkingDay { get; set; }
 
     [Column(TypeName = "decimal(5,2)")]
     public decimal WorkingHours { get; set; } = 8m;
-
     public Company Company { get; set; } = null!;
 }
