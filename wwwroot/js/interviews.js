@@ -115,6 +115,111 @@
             endTimeInput?.addEventListener('input', updatePreview);
             updatePreview();
         }
+        const calendarContainer = document.querySelector('.calendar-month-grid');
+        if (calendarContainer && !calendarContainer.dataset.interviewBound) {
+            calendarContainer.dataset.interviewBound = 'true';
+            const dataScript = document.getElementById('calendarMonthData');
+            let monthData = [];
+            if (dataScript) {
+                try { monthData = JSON.parse(dataScript.textContent || '[]'); } catch (e) { console.error('Failed to parse calendarMonthData', e); }
+            }
+            const dataByDate = new Map(monthData.map(d => [d.date, d]));
+            const inspector = document.getElementById('calendarDayInspector');
+            const titleDate = inspector?.querySelector('.inspector-date-display');
+            const summaryBadge = document.getElementById('inspectorSummaryBadge');
+            const slotsContainer = document.getElementById('inspectorSlotsContainer');
+
+            const selectDay = (dateStr) => {
+                const dayData = dataByDate.get(dateStr);
+                if (!dayData || !inspector || !slotsContainer) return;
+
+                calendarContainer.querySelectorAll('.calendar-day-cell').forEach(cell => {
+                    const match = cell.dataset.calDate === dateStr;
+                    cell.classList.toggle('is-selected', match);
+                    if (match) cell.setAttribute('aria-current', 'date');
+                    else cell.removeAttribute('aria-current');
+                });
+
+                if (titleDate) titleDate.textContent = dayData.dayFormatted;
+                if (summaryBadge) {
+                    summaryBadge.textContent = `${dayData.totalSlots} total slots (${dayData.openCount} available, ${dayData.bookedCount} booked)`;
+                }
+
+                slotsContainer.innerHTML = '';
+                if (!dayData.slots || dayData.slots.length === 0) {
+                    const emptyP = document.createElement('p');
+                    emptyP.className = 'interview-muted';
+                    emptyP.id = 'inspectorEmptyMsg';
+                    emptyP.textContent = 'No availability blocks or scheduled interviews on this date. Click on another day or configure availability windows above.';
+                    slotsContainer.appendChild(emptyP);
+                    return;
+                }
+
+                dayData.slots.forEach(slot => {
+                    if (slot.isBooked) {
+                        const a = document.createElement('a');
+                        a.className = 'slot-pill booked';
+                        if (slot.detailUrl) a.href = slot.detailUrl;
+                        a.title = 'Click to view interview details and scorecard';
+
+                        const strong = document.createElement('strong');
+                        strong.textContent = `${slot.start} – ${slot.end}`;
+                        a.appendChild(strong);
+
+                        const span = document.createElement('span');
+                        span.className = 'pill-candidate';
+                        span.textContent = `${slot.candidateName || 'Candidate'} (R${slot.roundNo || 1})`;
+                        a.appendChild(span);
+
+                        if (slot.vacancyTitle) {
+                            const small = document.createElement('small');
+                            small.className = 'pill-vacancy';
+                            small.textContent = slot.vacancyTitle;
+                            a.appendChild(small);
+                        }
+                        slotsContainer.appendChild(a);
+                    } else if (slot.isPast) {
+                        const div = document.createElement('div');
+                        div.className = 'slot-pill past';
+                        const strong = document.createElement('strong');
+                        strong.textContent = `${slot.start} – ${slot.end}`;
+                        div.appendChild(strong);
+                        const span = document.createElement('span');
+                        span.textContent = 'Past Slot';
+                        div.appendChild(span);
+                        slotsContainer.appendChild(div);
+                    } else {
+                        const div = document.createElement('div');
+                        div.className = 'slot-pill available';
+                        const strong = document.createElement('strong');
+                        strong.textContent = `${slot.start} – ${slot.end}`;
+                        div.appendChild(strong);
+                        const span = document.createElement('span');
+                        span.textContent = 'Available · Open';
+                        div.appendChild(span);
+                        slotsContainer.appendChild(div);
+                    }
+                });
+            };
+
+            calendarContainer.addEventListener('click', event => {
+                const cell = event.target.closest('.calendar-day-cell');
+                if (event.target.closest('a.calendar-slot-badge')) return;
+                if (cell && cell.dataset.calDate) {
+                    selectDay(cell.dataset.calDate);
+                }
+            });
+
+            calendarContainer.addEventListener('keydown', event => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    const cell = event.target.closest('.calendar-day-cell');
+                    if (cell && cell.dataset.calDate) {
+                        event.preventDefault();
+                        selectDay(cell.dataset.calDate);
+                    }
+                }
+            });
+        }
         const summary = document.querySelector('.interview-validation.validation-summary-errors');
         if (summary) {
             document.querySelectorAll('.interview-page .input-validation-error').forEach(field => field.setAttribute('aria-invalid','true'));

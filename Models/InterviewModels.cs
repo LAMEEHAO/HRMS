@@ -59,6 +59,29 @@ public sealed class InterviewerSlotView
     public int? RoundNo { get; set; }
     public string? StatusCode { get; set; }
 }
+
+public sealed class CalendarDayCell
+{
+    public DateOnly Date { get; set; }
+    public bool IsCurrentMonth { get; set; }
+    public bool IsToday { get; set; }
+    public int OpenSlotsCount { get; set; }
+    public int BookedInterviewsCount { get; set; }
+    public List<InterviewerSlotView> Slots { get; set; } = [];
+}
+
+public sealed class MonthlyCalendarView
+{
+    public int Year { get; set; }
+    public int Month { get; set; }
+    public string MonthName { get; set; } = "";
+    public int PrevYear { get; set; }
+    public int PrevMonth { get; set; }
+    public int NextYear { get; set; }
+    public int NextMonth { get; set; }
+    public List<CalendarDayCell> Days { get; set; } = [];
+}
+
 public sealed record CandidateBookingDateGroup(DateOnly Date, string DayFormatted, List<CandidateBookingSlotItem> Slots);
 public sealed record CandidateBookingSlotItem(TimeOnly StartTime, TimeOnly EndTime, string Label);
 

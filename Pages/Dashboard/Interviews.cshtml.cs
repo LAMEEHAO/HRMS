@@ -34,6 +34,10 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     [BindProperty(Name="Scorecard"), ValidateNever] public InterviewScorecardInput Scorecard { get; set; } = new();
     [BindProperty(Name="Decision"), ValidateNever] public ApplicationDecisionInput Decision { get; set; } = new();
     [BindProperty(Name="AvailabilityInput"), ValidateNever] public InterviewerAvailabilityInput AvailabilityInput { get; set; } = new();
+    [BindProperty(SupportsGet = true)] public int? CalYear { get; set; }
+    [BindProperty(SupportsGet = true)] public int? CalMonth { get; set; }
+    [BindProperty(SupportsGet = true)] public string? SelectedCalDate { get; set; }
+    public MonthlyCalendarView? MonthlyCalendar { get; private set; }
     public (int UpcomingCount, int OpenSlotsCount, int PendingEvaluationsCount) InterviewerStats { get; private set; }
     public List<InterviewerSlotView> TimetableSlots { get; private set; } = [];
     public List<InterviewerAvailability> Availabilities { get; private set; } = [];
@@ -185,7 +189,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
 
             await service.SaveInterviewerAvailabilityAsync(AvailabilityInput, ct);
             Message = "Availability saved successfully.";
-            return RedirectToPage(new { roleDashboard = Definition.Slug, Mine = true });
+            return RedirectToPage(new { roleDashboard = Definition.Slug, Mine = true, CalYear = AvailabilityInput.Date.Year, CalMonth = AvailabilityInput.Date.Month, SelectedCalDate = AvailabilityInput.Date.ToString("yyyy-MM-dd") });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
         {
@@ -195,7 +199,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
             return Page();
         }
     }
-    public async Task<IActionResult> OnPostDeleteAvailabilityAsync(long availabilityId, CancellationToken ct)
+    public async Task<IActionResult> OnPostDeleteAvailabilityAsync(long availabilityId, int? calYear, int? calMonth, string? selectedCalDate, CancellationToken ct)
     {
         try
         {
@@ -205,7 +209,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
 
             await service.DeleteInterviewerAvailabilityAsync(availabilityId, ct);
             Message = "Availability block removed.";
-            return RedirectToPage(new { roleDashboard = Definition.Slug, Mine = true });
+            return RedirectToPage(new { roleDashboard = Definition.Slug, Mine = true, CalYear = calYear ?? CalYear, CalMonth = calMonth ?? CalMonth, SelectedCalDate = selectedCalDate ?? SelectedCalDate });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
         {
@@ -222,7 +226,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         {
             // Razor Pages binds every page property even when only one of these forms
             // was submitted. Do not let an unrelated decision's required notes block a draft.
-            var sharedKeys=new[]{"Id","Mine","IncludeArchived","PageNumber","ApplicationId","VacancyId"};
+            var sharedKeys=new[]{"Id","Mine","IncludeArchived","PageNumber","ApplicationId","VacancyId","CalYear","CalMonth","SelectedCalDate"};
             foreach(var key in ModelState.Keys.ToArray())
             {
                 var relevant=sharedKeys.Contains(key,StringComparer.OrdinalIgnoreCase)
@@ -233,7 +237,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
             }
             if (!ModelState.IsValid) throw new EmployeeRuleException("Review the highlighted fields.");
             await operation();
-            return RedirectToPage(new { roleDashboard = Definition.Slug, Id, Mine, Search, Status, VacancyId, PageNumber });
+            return RedirectToPage(new { roleDashboard = Definition.Slug, Id, Mine, Search, Status, VacancyId, PageNumber, CalYear, CalMonth, SelectedCalDate });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
         {
@@ -258,12 +262,19 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         var company = security.Company; var employee = await security.EmployeeIdAsync(ct);
         LinkedEmployeeId = employee;
         var now = DateTimeOffset.UtcNow;
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Zone).Date);
+        CalYear ??= today.Year;
+        CalMonth ??= today.Month;
         if (employee.HasValue)
         {
             InterviewerStats = await service.GetInterviewerStatsAsync(employee.Value, ct);
-            var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Zone).Date);
             Availabilities = await service.GetInterviewerAvailabilitiesAsync(employee.Value, today, today.AddDays(28), ct);
-            TimetableSlots = await service.GetInterviewerSlotsAsync(employee.Value, today, today.AddDays(14), ct);
+            MonthlyCalendar = await service.GetInterviewerMonthlyCalendarAsync(employee.Value, CalYear.Value, CalMonth.Value, ct);
+            TimetableSlots = MonthlyCalendar.Days.SelectMany(d => d.Slots).ToList();
+            if (string.IsNullOrWhiteSpace(SelectedCalDate) || !DateOnly.TryParse(SelectedCalDate, out _))
+            {
+                SelectedCalDate = today.ToString("yyyy-MM-dd");
+            }
         }
         if (populate && AvailabilityInput.Date == default)
         {

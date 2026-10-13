@@ -19,12 +19,12 @@ public sealed class InterviewSelfSchedulingTests(SqlServerFixture fixture) : ICl
 
     private sealed record Scenario(long Company, long Hr, long Interviewer, long Position, long Vacancy, long Application, Dictionary<string, long> Ref);
 
-    private sealed class Navigation : INavigationPermissionService
+    private sealed class Navigation(bool isSystem = false) : INavigationPermissionService
     {
         public bool IsDatabaseDriven => true;
-        public IReadOnlyList<string> SystemRoleCodes => [];
-        public bool IsSystemRoleCode(string? code) => false;
-        public Task<bool> IsSystemAccountAsync(ClaimsPrincipal user, CancellationToken ct = default) => Task.FromResult(false);
+        public IReadOnlyList<string> SystemRoleCodes => ["SYSTEM_DEVELOPER", "SUPER_ADMIN"];
+        public bool IsSystemRoleCode(string? code) => code is "SYSTEM_DEVELOPER" or "SUPER_ADMIN";
+        public Task<bool> IsSystemAccountAsync(ClaimsPrincipal user, CancellationToken ct = default) => Task.FromResult(isSystem || user.IsInRole("SYSTEM_DEVELOPER") || user.IsInRole("SUPER_ADMIN"));
         public Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal user, CancellationToken ct = default) =>
             Task.FromResult<RoleDashboardDefinition?>(new RoleDashboardCatalog().FindByRoleCode("HR_MANAGER"));
         public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal user, string? slug, CancellationToken ct = default) =>
@@ -237,6 +237,112 @@ public sealed class InterviewSelfSchedulingTests(SqlServerFixture fixture) : ICl
         var deleteEx = await Assert.ThrowsAsync<EmployeeRuleException>(() =>
             interviewerServices.Service.DeleteInterviewerAvailabilityAsync(availId, default));
         Assert.Contains("Cannot delete availability that contains a booked interview", deleteEx.Message);
+    }
+
+    [Fact]
+    public async Task MonthlyCalendar_ComputesPaddedGrid_AndSlotAggregations()
+    {
+        await using var db = fixture.NewContext();
+        var s = await Seed(db);
+        var services = Services(db, s, s.Interviewer);
+
+        var oct15 = new DateOnly(2026, 10, 15);
+        await services.Service.SaveInterviewerAvailabilityAsync(new InterviewerAvailabilityInput
+        {
+            Date = oct15,
+            StartTime = new TimeOnly(14, 0),
+            EndTime = new TimeOnly(16, 0),
+            IsRecurring = false
+        }, default);
+
+        var calendar = await services.Service.GetInterviewerMonthlyCalendarAsync(s.Interviewer, 2026, 10, default);
+
+        Assert.Equal(2026, calendar.Year);
+        Assert.Equal(10, calendar.Month);
+        Assert.Equal("October 2026", calendar.MonthName);
+        Assert.Equal(2026, calendar.PrevYear);
+        Assert.Equal(9, calendar.PrevMonth);
+        Assert.Equal(2026, calendar.NextYear);
+        Assert.Equal(11, calendar.NextMonth);
+
+        // Days must start on Monday and end on Sunday
+        Assert.Equal(DayOfWeek.Monday, calendar.Days.First().Date.DayOfWeek);
+        Assert.Equal(DayOfWeek.Sunday, calendar.Days.Last().Date.DayOfWeek);
+        Assert.True(calendar.Days.Count % 7 == 0);
+
+        var oct15Cell = calendar.Days.Single(d => d.Date == oct15);
+        Assert.True(oct15Cell.IsCurrentMonth);
+        Assert.Equal(4, oct15Cell.OpenSlotsCount);
+        Assert.Equal(0, oct15Cell.BookedInterviewsCount);
+        Assert.Equal(4, oct15Cell.Slots.Count);
+
+        var otherMonthCell = calendar.Days.First(d => d.Date.Month != 10);
+        Assert.False(otherMonthCell.IsCurrentMonth);
+    }
+
+    [Fact]
+    public async Task MyInterviews_Gating_RedirectsSystemAccountOrUnlinkedUser_ToRecruitment()
+    {
+        await using var db = fixture.NewContext();
+        var s = await Seed(db);
+
+        // 1. System Account -> redirects to /Dashboard/Recruitment with section=interviews
+        var systemNav = new Navigation(isSystem: true);
+        var systemHttp = new FixedHttpContext
+        {
+            HttpContext = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity([
+                    new Claim(ClaimTypes.NameIdentifier, s.Hr.ToString()),
+                    new Claim(CompanyClaims.CompanyId, s.Company.ToString()),
+                    new Claim(ClaimTypes.Role, "SYSTEM_DEVELOPER")
+                ], "test"))
+            }
+        };
+        var systemCompany = new CurrentCompanyContext(systemHttp);
+        var companyCtx = new CompanyContextService(db);
+        var systemSecurity = new RecruitmentSecurity(db, systemNav, systemHttp, systemCompany, companyCtx);
+        var pageModel1 = new HrmsLogin.Pages.Dashboard.MyInterviewsModel(systemNav, systemSecurity)
+        {
+            PageContext = new Microsoft.AspNetCore.Mvc.RazorPages.PageContext
+            {
+                HttpContext = systemHttp.HttpContext
+            }
+        };
+
+        var result1 = await pageModel1.OnGetAsync(null, default);
+        var redirect1 = Assert.IsType<Microsoft.AspNetCore.Mvc.RedirectToPageResult>(result1);
+        Assert.Equal("/Dashboard/Recruitment", redirect1.PageName);
+        Assert.Equal("interviews", redirect1.RouteValues?["section"]);
+
+        // 2. Regular employee with linked EmployeeId -> redirects to /Dashboard/Interviews with Mine=true
+        var employeeNav = new Navigation(isSystem: false);
+        var employeeHttp = new FixedHttpContext
+        {
+            HttpContext = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity([
+                    new Claim(ClaimTypes.NameIdentifier, s.Interviewer.ToString()),
+                    new Claim(CompanyClaims.CompanyId, s.Company.ToString()),
+                    new Claim(ClaimTypes.Role, "EMPLOYEE"),
+                    new Claim("employee_id", s.Interviewer.ToString())
+                ], "test"))
+            }
+        };
+        var employeeCompany = new CurrentCompanyContext(employeeHttp);
+        var employeeSecurity = new RecruitmentSecurity(db, employeeNav, employeeHttp, employeeCompany, companyCtx);
+        var pageModel2 = new HrmsLogin.Pages.Dashboard.MyInterviewsModel(employeeNav, employeeSecurity)
+        {
+            PageContext = new Microsoft.AspNetCore.Mvc.RazorPages.PageContext
+            {
+                HttpContext = employeeHttp.HttpContext
+            }
+        };
+
+        var result2 = await pageModel2.OnGetAsync("employee", default);
+        var redirect2 = Assert.IsType<Microsoft.AspNetCore.Mvc.RedirectToPageResult>(result2);
+        Assert.Equal("/Dashboard/Interviews", redirect2.PageName);
+        Assert.Equal(true, redirect2.RouteValues?["Mine"]);
     }
 }
 

@@ -330,7 +330,89 @@ public sealed partial class RecruitmentService
             }
         }
 
+        var unmappedInterviews = interviews.Where(i => !slots.Any(s => s.InterviewId == i.Id)).ToList();
+        foreach (var ui in unmappedInterviews)
+        {
+            var localStart = TimeZoneInfo.ConvertTime(ui.ScheduledStart, zone);
+            var localEnd = TimeZoneInfo.ConvertTime(ui.ScheduledEnd, zone);
+            var day = DateOnly.FromDateTime(localStart.Date);
+            if (day >= fromDate && day <= toDate)
+            {
+                slots.Add(new InterviewerSlotView
+                {
+                    AvailabilityId = 0,
+                    Date = day,
+                    StartTime = TimeOnly.FromTimeSpan(localStart.TimeOfDay),
+                    EndTime = TimeOnly.FromTimeSpan(localEnd.TimeOfDay),
+                    StartTimeOffset = localStart,
+                    EndTimeOffset = localEnd,
+                    IsBooked = true,
+                    IsPast = ui.ScheduledEnd < nowUtc,
+                    InterviewId = ui.Id,
+                    CandidateName = ui.CandidateName,
+                    VacancyTitle = ui.VacancyTitle,
+                    RoundNo = ui.RoundNo,
+                    StatusCode = ui.StatusCode
+                });
+            }
+        }
+
         return slots.OrderBy(s => s.Date).ThenBy(s => s.StartTime).ToList();
+    }
+
+    public async Task<MonthlyCalendarView> GetInterviewerMonthlyCalendarAsync(long employeeId, int year, int month, CancellationToken ct)
+    {
+        if (year < 2000 || year > 2100) year = DateTime.UtcNow.Year;
+        if (month < 1 || month > 12) month = DateTime.UtcNow.Month;
+
+        var zone = await companyTime.GetTimeZoneAsync(ct);
+        var nowUtc = DateTimeOffset.UtcNow;
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(nowUtc, zone).Date);
+
+        var firstDay = new DateOnly(year, month, 1);
+        var lastDay = firstDay.AddMonths(1).AddDays(-1);
+
+        var firstDayOfWeekIso = firstDay.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)firstDay.DayOfWeek;
+        var startDate = firstDay.AddDays(1 - firstDayOfWeekIso);
+
+        var lastDayOfWeekIso = lastDay.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)lastDay.DayOfWeek;
+        var endDate = lastDay.AddDays(7 - lastDayOfWeekIso);
+
+        var allSlots = await GetInterviewerSlotsAsync(employeeId, startDate, endDate, ct);
+        var slotsByDay = allSlots.GroupBy(s => s.Date).ToDictionary(g => g.Key, g => g.OrderBy(s => s.StartTime).ToList());
+
+        var days = new List<CalendarDayCell>();
+        for (var day = startDate; day <= endDate; day = day.AddDays(1))
+        {
+            var daySlots = slotsByDay.GetValueOrDefault(day) ?? [];
+            var openSlots = daySlots.Count(s => !s.IsBooked && !s.IsPast);
+            var bookedInterviews = daySlots.Count(s => s.IsBooked);
+
+            days.Add(new CalendarDayCell
+            {
+                Date = day,
+                IsCurrentMonth = day.Month == month && day.Year == year,
+                IsToday = day == today,
+                OpenSlotsCount = openSlots,
+                BookedInterviewsCount = bookedInterviews,
+                Slots = daySlots
+            });
+        }
+
+        var prevMonthDate = firstDay.AddMonths(-1);
+        var nextMonthDate = firstDay.AddMonths(1);
+
+        return new MonthlyCalendarView
+        {
+            Year = year,
+            Month = month,
+            MonthName = firstDay.ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture),
+            PrevYear = prevMonthDate.Year,
+            PrevMonth = prevMonthDate.Month,
+            NextYear = nextMonthDate.Year,
+            NextMonth = nextMonthDate.Month,
+            Days = days
+        };
     }
 
     public async Task<(int UpcomingCount, int OpenSlotsCount, int PendingEvaluationsCount)> GetInterviewerStatsAsync(long employeeId, CancellationToken ct)

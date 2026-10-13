@@ -34,6 +34,15 @@
 <article class="content-card"><span>Pending Feedback / Evaluations</span><strong>@Model.InterviewerStats.PendingEvaluationsCount</strong></article>
 </div>
 }
+@if(Model.Mine && !Model.LinkedEmployeeId.HasValue && !Model.Id.HasValue && Model.Mode is not ("add" or "edit")){
+<div class="company-alert warning" role="note" style="margin-bottom:1.5rem;">
+    <div>
+        <h3 style="margin:0 0 0.35rem 0; font-size:1rem;">System Account · No Linked Employee Profile</h3>
+        <p style="margin:0 0 0.75rem 0;">Your account is not linked to an employee profile in this company. Personal interviewer availability, slot builder, and calendar management are only available to linked employees. To view and manage company-wide interview rounds and assignments, access Interview records.</p>
+        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-section="interviews">Open Interview Records</a>
+    </div>
+</div>
+}
 @if(Model.Mode is "add" or "edit"){
 <section class="content-card"><header class="company-card-header"><h2>@(Model.Mode == "add" ? "Schedule interview" : "Update interview")</h2></header>
 <form method="post" asp-page-handler="Schedule" class="company-form" data-interview-form>
@@ -159,6 +168,9 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
         </header>
         <form method="post" asp-page-handler="SaveAvailability" class="company-form" id="availabilityBuilderForm">
             <input type="hidden" name="Mine" value="@Model.Mine.ToString().ToLowerInvariant()"/>
+            <input type="hidden" name="CalYear" value="@Model.CalYear"/>
+            <input type="hidden" name="CalMonth" value="@Model.CalMonth"/>
+            <input type="hidden" name="SelectedCalDate" value="@Model.SelectedCalDate"/>
             <div class="company-form-grid">
                 <label>
                     <span>Date</span>
@@ -229,6 +241,9 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
                                         <form method="post" asp-page-handler="DeleteAvailability" onsubmit="return confirm('Remove this availability block? Unbooked candidate slots will be removed.');">
                                             <input type="hidden" name="availabilityId" value="@block.Id"/>
                                             <input type="hidden" name="Mine" value="@Model.Mine.ToString().ToLowerInvariant()"/>
+                                            <input type="hidden" name="calYear" value="@Model.CalYear"/>
+                                            <input type="hidden" name="calMonth" value="@Model.CalMonth"/>
+                                            <input type="hidden" name="selectedCalDate" value="@Model.SelectedCalDate"/>
                                             <button type="submit" class="dashboard-button company-cancel-button" style="color:#b62323; padding:0.35rem 0.6rem; font-size:0.85rem;">Delete</button>
                                         </form>
                                     </td>
@@ -241,57 +256,156 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
         </div>
     </section>
 </div>
+}
 
-<section class="content-card timetable-card" style="margin-top:1.4rem;">
-    <header class="company-card-header">
+@if(Model.LinkedEmployeeId.HasValue && Model.MonthlyCalendar is {} cal){
+<section class="content-card calendar-card" style="margin-top:1.4rem;">
+    <header class="company-card-header calendar-header">
         <div>
-            <span class="eyebrow">Interactive Timetable · Next 14 Days</span>
-            <h2>My Interview Calendar & Available Slots</h2>
+            <span class="eyebrow">Interactive Timetable · Monthly View</span>
+            <h2>@cal.MonthName</h2>
         </div>
-        <div class="timetable-legend" style="display:flex; gap:0.8rem; font-size:0.85rem; align-items:center;">
-            <span style="display:inline-flex; align-items:center; gap:0.3rem;"><span style="width:12px; height:12px; border-radius:3px; background:#e6f4ea; border:1px solid #b7e1cd; display:inline-block;"></span> Available (Open)</span>
-            <span style="display:inline-flex; align-items:center; gap:0.3rem;"><span style="width:12px; height:12px; border-radius:3px; background:#e8f0fe; border:1px solid #c2e7ff; display:inline-block;"></span> Booked (Confirmed)</span>
-            <span style="display:inline-flex; align-items:center; gap:0.3rem;"><span style="width:12px; height:12px; border-radius:3px; background:#f1f3f4; border:1px solid #dadce0; display:inline-block;"></span> Past</span>
+        <div class="calendar-controls">
+            <div class="calendar-nav-buttons">
+                <a class="dashboard-button company-cancel-button btn-cal-nav"
+                   asp-route-roleDashboard="@role" asp-route-Mine="@Model.Mine"
+                   asp-route-CalYear="@cal.PrevYear" asp-route-CalMonth="@cal.PrevMonth"
+                   asp-route-SelectedCalDate="@Model.SelectedCalDate"
+                   title="Previous Month">&lsaquo; Prev</a>
+                <a class="dashboard-button company-cancel-button btn-cal-nav"
+                   asp-route-roleDashboard="@role" asp-route-Mine="@Model.Mine"
+                   asp-route-CalYear="@DateTime.UtcNow.Year" asp-route-CalMonth="@DateTime.UtcNow.Month"
+                   title="Jump to current month">Current Month</a>
+                <a class="dashboard-button company-cancel-button btn-cal-nav"
+                   asp-route-roleDashboard="@role" asp-route-Mine="@Model.Mine"
+                   asp-route-CalYear="@cal.NextYear" asp-route-CalMonth="@cal.NextMonth"
+                   asp-route-SelectedCalDate="@Model.SelectedCalDate"
+                   title="Next Month">Next &rsaquo;</a>
+            </div>
+            <div class="calendar-legend">
+                <span class="legend-item"><span class="legend-dot available"></span> Available</span>
+                <span class="legend-item"><span class="legend-dot booked"></span> Booked</span>
+                <span class="legend-item"><span class="legend-dot past"></span> Past</span>
+            </div>
         </div>
     </header>
     <div class="company-form">
-        @if(Model.TimetableSlots.Count == 0){
-            <p class="interview-muted">No upcoming slots or scheduled interviews found in the next 14 days. Define your availability above to open slots for candidates.</p>
-        } else {
-            <div class="timetable-grid" style="display:grid; gap:1.2rem;">
-                @foreach(var dayGroup in Model.TimetableSlots.GroupBy(s => s.Date).OrderBy(g => g.Key)){
-                    <div class="timetable-day-row" style="border:1px solid var(--border-color,#e2e5ed); border-radius:12px; padding:1rem;">
-                        <h4 style="margin:0 0 0.75rem 0; font-size:1rem; color:var(--text-color,#1e293b); display:flex; justify-content:space-between;">
-                            <span>@dayGroup.Key.ToString("dddd, dd MMMM yyyy")</span>
-                            <small class="interview-muted">@dayGroup.Count() slots (@dayGroup.Count(s => s.IsBooked) booked)</small>
-                        </h4>
-                        <div class="timetable-slots-flow" style="display:flex; flex-wrap:wrap; gap:0.6rem;">
-                            @foreach(var slot in dayGroup.OrderBy(s => s.StartTime)){
-                                if(slot.IsBooked){
-                                    <a asp-route-roleDashboard="@role" asp-route-Id="@slot.InterviewId" asp-route-Mine="true"
-                                       class="slot-pill booked" style="text-decoration:none; display:inline-flex; flex-direction:column; padding:0.5rem 0.8rem; border-radius:8px; background:#e8f0fe; border:1px solid #c2e7ff; color:#1a73e8; font-size:0.85rem; transition:transform 0.15s, box-shadow 0.15s;"
-                                       title="Click to view interview details and scorecard">
-                                        <strong>@slot.StartTime.ToString("HH:mm") – @slot.EndTime.ToString("HH:mm")</strong>
-                                        <span style="font-weight:600; color:#174ea6;">@slot.CandidateName (R@(slot.RoundNo))</span>
-                                        <small style="color:#5f6368; font-size:0.75rem;">@slot.VacancyTitle</small>
+        <div class="calendar-month-container">
+            <!-- Day of Week Headers -->
+            <div class="calendar-weekdays-header">
+                <div class="weekday-header">Mon</div>
+                <div class="weekday-header">Tue</div>
+                <div class="weekday-header">Wed</div>
+                <div class="weekday-header">Thu</div>
+                <div class="weekday-header">Fri</div>
+                <div class="weekday-header">Sat</div>
+                <div class="weekday-header">Sun</div>
+            </div>
+
+            <!-- 7-Column Month Grid -->
+            <div class="calendar-month-grid">
+                @foreach(var cell in cal.Days){
+                    var dateStr = cell.Date.ToString("yyyy-MM-dd");
+                    var isSelected = string.Equals(Model.SelectedCalDate, dateStr, StringComparison.OrdinalIgnoreCase);
+                    <div class="calendar-day-cell @(!cell.IsCurrentMonth ? "is-other-month" : "") @(cell.IsToday ? "is-today" : "") @(isSelected ? "is-selected" : "")"
+                         data-cal-date="@dateStr"
+                         tabindex="0"
+                         role="button"
+                         aria-label="@cell.Date.ToString("dd MMMM yyyy"): @cell.OpenSlotsCount open slots, @cell.BookedInterviewsCount booked">
+                        <div class="day-cell-top">
+                            <span class="day-number">@cell.Date.Day</span>
+                            @if(cell.IsToday){<span class="badge-today">Today</span>}
+                        </div>
+                        <div class="day-cell-content">
+                            @if(cell.BookedInterviewsCount > 0){
+                                @foreach(var bSlot in cell.Slots.Where(s => s.IsBooked).Take(2)){
+                                    <a asp-route-roleDashboard="@role" asp-route-Id="@bSlot.InterviewId" asp-route-Mine="true"
+                                       class="calendar-slot-badge booked"
+                                       title="@bSlot.StartTime.ToString("HH:mm") - @bSlot.CandidateName (@bSlot.VacancyTitle)">
+                                        <span class="slot-time">@bSlot.StartTime.ToString("HH:mm")</span>
+                                        <span class="slot-candidate">@bSlot.CandidateName</span>
                                     </a>
-                                } else if(slot.IsPast){
-                                    <div class="slot-pill past" style="display:inline-flex; flex-direction:column; padding:0.5rem 0.8rem; border-radius:8px; background:#f1f3f4; border:1px solid #dadce0; color:#5f6368; font-size:0.85rem;">
-                                        <strong>@slot.StartTime.ToString("HH:mm") – @slot.EndTime.ToString("HH:mm")</strong>
-                                        <span>Past Slot</span>
-                                    </div>
-                                } else {
-                                    <div class="slot-pill available" style="display:inline-flex; flex-direction:column; padding:0.5rem 0.8rem; border-radius:8px; background:#e6f4ea; border:1px solid #b7e1cd; color:#137333; font-size:0.85rem;">
-                                        <strong>@slot.StartTime.ToString("HH:mm") – @slot.EndTime.ToString("HH:mm")</strong>
-                                        <span style="font-weight:600; color:#0d652d;">Available · Open</span>
-                                    </div>
                                 }
+                                @if(cell.BookedInterviewsCount > 2){
+                                    <span class="calendar-slot-badge booked-more">+@(cell.BookedInterviewsCount - 2) more booked</span>
+                                }
+                            }
+                            @if(cell.OpenSlotsCount > 0){
+                                <span class="calendar-slot-badge available">
+                                    +@cell.OpenSlotsCount open slot@(cell.OpenSlotsCount > 1 ? "s" : "")
+                                </span>
                             }
                         </div>
                     </div>
                 }
             </div>
-        }
+        </div>
+
+        <!-- Interactive Daily Slot Inspector -->
+        <div class="calendar-day-inspector" id="calendarDayInspector">
+            @{
+                var selectedDateVal = DateOnly.TryParse(Model.SelectedCalDate, out var sParsed) ? sParsed : (cal.Days.FirstOrDefault(d => d.IsToday)?.Date ?? cal.Days.FirstOrDefault(d => d.IsCurrentMonth)?.Date ?? cal.Days.First().Date);
+                var activeCell = cal.Days.FirstOrDefault(d => d.Date == selectedDateVal) ?? cal.Days.First();
+            }
+            <div class="inspector-header">
+                <h3 id="inspectorDateTitle">
+                    Slots for <span class="inspector-date-display">@activeCell.Date.ToString("dddd, dd MMMM yyyy")</span>
+                </h3>
+                <span id="inspectorSummaryBadge" class="interview-muted">
+                    @activeCell.Slots.Count total slots (@activeCell.OpenSlotsCount available, @activeCell.BookedInterviewsCount booked)
+                </span>
+            </div>
+
+            <div id="inspectorSlotsContainer" class="timetable-slots-flow">
+                @if(activeCell.Slots.Count == 0){
+                    <p class="interview-muted" id="inspectorEmptyMsg">No availability blocks or scheduled interviews on this date. Click on another day or configure availability windows above.</p>
+                } else {
+                    @foreach(var slot in activeCell.Slots.OrderBy(s => s.StartTime)){
+                        if(slot.IsBooked){
+                            <a asp-route-roleDashboard="@role" asp-route-Id="@slot.InterviewId" asp-route-Mine="true"
+                               class="slot-pill booked"
+                               title="Click to view interview details and scorecard">
+                                <strong>@slot.StartTime.ToString("HH:mm") – @slot.EndTime.ToString("HH:mm")</strong>
+                                <span class="pill-candidate">@slot.CandidateName (R@(slot.RoundNo))</span>
+                                <small class="pill-vacancy">@slot.VacancyTitle</small>
+                            </a>
+                        } else if(slot.IsPast){
+                            <div class="slot-pill past">
+                                <strong>@slot.StartTime.ToString("HH:mm") – @slot.EndTime.ToString("HH:mm")</strong>
+                                <span>Past Slot</span>
+                            </div>
+                        } else {
+                            <div class="slot-pill available">
+                                <strong>@slot.StartTime.ToString("HH:mm") – @slot.EndTime.ToString("HH:mm")</strong>
+                                <span>Available · Open</span>
+                            </div>
+                        }
+                    }
+                }
+            </div>
+
+            <!-- JSON Data for client-side instant day switching -->
+            <script type="application/json" id="calendarMonthData">
+                @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cal.Days.Select(d => new {
+                    date = d.Date.ToString("yyyy-MM-dd"),
+                    dayFormatted = d.Date.ToString("dddd, dd MMMM yyyy"),
+                    openCount = d.OpenSlotsCount,
+                    bookedCount = d.BookedInterviewsCount,
+                    totalSlots = d.Slots.Count,
+                    slots = d.Slots.OrderBy(s => s.StartTime).Select(s => new {
+                        isBooked = s.IsBooked,
+                        isPast = s.IsPast,
+                        start = s.StartTime.ToString("HH:mm"),
+                        end = s.EndTime.ToString("HH:mm"),
+                        interviewId = s.InterviewId,
+                        candidateName = s.CandidateName,
+                        vacancyTitle = s.VacancyTitle,
+                        roundNo = s.RoundNo,
+                        detailUrl = s.InterviewId.HasValue ? Url.Page("/Dashboard/Interviews", new { roleDashboard = role, Id = s.InterviewId, Mine = true }) : null
+                    })
+                })))
+            </script>
+        </div>
     </div>
 </section>
 }
