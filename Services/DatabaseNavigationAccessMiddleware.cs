@@ -85,7 +85,7 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
                 {
                     "add" => access.CanCreate,
                     "delete" => access.CanDelete,
-                    "edit" or "saveworkingdays" => access.CanEdit,
+                    "edit" or "saveshifts" => access.CanEdit,
                     _ => false
                 };
                 if (!allowed) { await context.ForbidAsync(); return; }

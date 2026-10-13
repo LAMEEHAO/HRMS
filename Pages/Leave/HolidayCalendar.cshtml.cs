@@ -29,13 +29,9 @@ public class HolidayCalendarModel : PageModel
     // =========================================================
     // DATA
     // =========================================================
-
-    public List<PublicHoliday> Holidays { get; set; } = new();
-
-    public List<Company> Companies { get; set; } = new();
-
     public long SelectedCompanyId { get; set; }
-
+    public List<PublicHoliday> Holidays { get; set; } = new();
+    public List<Company> Companies { get; set; } = new();
     public List<CompanyWorkingDay> WorkingDays { get; set; } = new();
 
     // =========================================================
@@ -43,10 +39,8 @@ public class HolidayCalendarModel : PageModel
     // =========================================================
 
     public string ActiveTab { get; private set; } = "calendar";
-
     public bool IsCalendarTab =>
         string.Equals(ActiveTab, "calendar", StringComparison.OrdinalIgnoreCase);
-
     public bool IsSettingsTab =>
         string.Equals(ActiveTab, "settings", StringComparison.OrdinalIgnoreCase);
 
@@ -80,9 +74,9 @@ public class HolidayCalendarModel : PageModel
 
     public string MonthYear => new DateTime(SelectedYear, SelectedMonth, 1).ToString("MMMM yyyy");
 
-    //
+    // =========================================================
     // BRANCH SITE
-    //
+    // =========================================================
 
     [BindProperty(SupportsGet = true)]
     public long? BranchId { get; set; }
