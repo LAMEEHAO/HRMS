@@ -113,7 +113,7 @@ public sealed partial class RecruitmentService
             if (old != "DRAFT" || (i.Id.HasValue && r.CreatedBy != Actor)) throw new EmployeeRuleException("Only the requester can edit a draft.");
             var p = await PositionAsync(i.PositionId, ct);
             if (!allowed.Contains(p.DepartmentId)) throw new EmployeeRuleException("Choose a position in your department scope.");
-            if (i.Headcount < 1 || i.Headcount > 10000 || !i.TargetDate.HasValue || string.IsNullOrWhiteSpace(i.Notes)) throw new EmployeeRuleException("Headcount, target start date and business justification are required.");
+            if (i.Headcount < 1 || i.Headcount > 10000 || !i.TargetDate.HasValue || string.IsNullOrWhiteSpace(i.Notes)) throw new EmployeeRuleException("Headcount, target start date and comment are required.");
             await ValidateRefAsync(i.ReasonId, "REQUISITION_REASON", ct);
             r.DepartmentId = p.DepartmentId; r.PositionId = p.Id; r.Headcount = i.Headcount; r.Justification = i.Notes; r.ReasonId = i.ReasonId; r.TargetStartDate = i.TargetDate;
             var superAdmin=await security.DefaultSuperAdminApproverAsync(ct,Actor)

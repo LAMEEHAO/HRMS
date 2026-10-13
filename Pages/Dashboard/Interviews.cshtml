@@ -311,6 +311,7 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
                          data-cal-date="@dateStr"
                          tabindex="0"
                          role="button"
+                         title="Click to view full schedule details for @cell.Date.ToString("dd MMMM yyyy")"
                          aria-label="@cell.Date.ToString("dd MMMM yyyy"): @cell.OpenSlotsCount open slots, @cell.BookedInterviewsCount booked">
                         <div class="day-cell-top">
                             <span class="day-number">@cell.Date.Day</span>
@@ -351,9 +352,14 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
                 <h3 id="inspectorDateTitle">
                     Slots for <span class="inspector-date-display">@activeCell.Date.ToString("dddd, dd MMMM yyyy")</span>
                 </h3>
-                <span id="inspectorSummaryBadge" class="interview-muted">
-                    @activeCell.Slots.Count total slots (@activeCell.OpenSlotsCount available, @activeCell.BookedInterviewsCount booked)
-                </span>
+                <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+                    <span id="inspectorSummaryBadge" class="interview-muted">
+                        @activeCell.Slots.Count total slots (@activeCell.OpenSlotsCount available, @activeCell.BookedInterviewsCount booked)
+                    </span>
+                    <button type="button" class="dashboard-button company-cancel-button btn-cal-inspect" id="btnOpenDayModal" style="padding:0.35rem 0.75rem; font-size:0.82rem;" title="View day details dialog">
+                        Inspect Day Details &rsaquo;
+                    </button>
+                </div>
             </div>
 
             <div id="inspectorSlotsContainer" class="timetable-slots-flow">
@@ -384,11 +390,13 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
                 }
             </div>
 
-            <!-- JSON Data for client-side instant day switching -->
+            <!-- JSON Data for client-side instant day switching and modal views -->
             <script type="application/json" id="calendarMonthData">
                 @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cal.Days.Select(d => new {
                     date = d.Date.ToString("yyyy-MM-dd"),
                     dayFormatted = d.Date.ToString("dddd, dd MMMM yyyy"),
+                    isToday = d.IsToday,
+                    isCurrentMonth = d.IsCurrentMonth,
                     openCount = d.OpenSlotsCount,
                     bookedCount = d.BookedInterviewsCount,
                     totalSlots = d.Slots.Count,
@@ -401,6 +409,7 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
                         candidateName = s.CandidateName,
                         vacancyTitle = s.VacancyTitle,
                         roundNo = s.RoundNo,
+                        statusCode = s.StatusCode,
                         detailUrl = s.InterviewId.HasValue ? Url.Page("/Dashboard/Interviews", new { roleDashboard = role, Id = s.InterviewId, Mine = true }) : null
                     })
                 })))
@@ -416,5 +425,78 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
 @if(Model.Rows.Count==0){<tr><td colspan="7">No interviews match these filters.</td></tr>}</tbody></table></div>
 <div class="company-form recruitment-actions">@if(Model.PageNumber>1){<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-PageNumber="@(Model.PageNumber-1)" asp-route-Mine="@Model.Mine" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-VacancyId="@Model.VacancyId">Previous</a>}<span>Page @Model.PageNumber · @Model.Total interviews</span>@if(Model.PageNumber*25<Model.Total){<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-PageNumber="@(Model.PageNumber+1)" asp-route-Mine="@Model.Mine" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-VacancyId="@Model.VacancyId">Next</a>}</div></section>
 }
+
+<!-- Day Details Modal Dialog -->
+<div id="calendarDayModal" class="cal-modal-backdrop" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="calModalDateTitle">
+    <div class="cal-modal-dialog">
+        <div class="cal-modal-header">
+            <div>
+                <span class="eyebrow" style="text-transform:uppercase; font-size:0.75rem; letter-spacing:0.04em; color:var(--text-muted,#64748b);">Day Schedule & Details</span>
+                <h3 id="calModalDateTitle" class="cal-modal-title">Selected Date</h3>
+            </div>
+            <button type="button" class="cal-modal-close-btn" id="calModalCloseBtn" aria-label="Close dialog">&times;</button>
+        </div>
+
+        <div class="cal-modal-body">
+            <!-- Quick Summary Badges -->
+            <div class="cal-modal-summary" id="calModalSummary">
+                <span class="cal-summary-pill open" id="calModalOpenBadge">
+                    <span class="legend-dot available"></span>
+                    <span id="calModalOpenText">0 Open Slots</span>
+                </span>
+                <span class="cal-summary-pill booked" id="calModalBookedBadge">
+                    <span class="legend-dot booked"></span>
+                    <span id="calModalBookedText">0 Confirmed Interviews</span>
+                </span>
+            </div>
+
+            <!-- Booked Interviews Section -->
+            <div class="cal-modal-section" id="calModalBookedSection">
+                <h4 class="cal-section-heading">
+                    <span class="legend-dot booked"></span> Scheduled & Confirmed Interviews
+                </h4>
+                <div id="calModalBookedList" class="cal-booked-list">
+                    <!-- Populated dynamically -->
+                </div>
+            </div>
+
+            <!-- Available Slots Section -->
+            <div class="cal-modal-section" id="calModalAvailableSection">
+                <h4 class="cal-section-heading">
+                    <span class="legend-dot available"></span> Available Interview Slots (30 mins)
+                </h4>
+                <div id="calModalAvailableGrid" class="cal-available-grid">
+                    <!-- Populated dynamically -->
+                </div>
+            </div>
+
+            <!-- Past Slots Section -->
+            <div class="cal-modal-section" id="calModalPastSection" style="display:none;">
+                <h4 class="cal-section-heading">
+                    <span class="legend-dot past"></span> Past Slots
+                </h4>
+                <div id="calModalPastGrid" class="cal-available-grid">
+                    <!-- Populated dynamically -->
+                </div>
+            </div>
+
+            <!-- Empty Day State -->
+            <div id="calModalEmptyState" class="cal-modal-empty" style="display:none;">
+                <div class="cal-empty-icon">&#128197;</div>
+                <p style="margin:0 0 0.4rem; font-weight:600;">No interviews or availability slots on this day.</p>
+                <p class="interview-muted" style="margin:0;">You can declare available hours for this date so candidates can book online slots.</p>
+            </div>
+        </div>
+
+        <div class="cal-modal-footer">
+            <button type="button" class="dashboard-button company-primary-button" id="calModalAddAvailBtn">
+                + Add availability on this date
+            </button>
+            <button type="button" class="dashboard-button company-cancel-button" id="calModalCloseBtn2">
+                Close
+            </button>
+        </div>
+    </div>
+</div>
 </div>
 @section Scripts{<script src="~/js/interviews.js" asp-append-version="true"></script>}

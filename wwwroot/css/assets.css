@@ -165,29 +165,14 @@
 .asset-stat small {
   margin: 0;
 }
-.asset-stat-total {
-  --asset-tone: var(--dash-blue-dark);
-  --asset-tone-bg: var(--dash-blue-soft);
-}
-.asset-stat.is-positive {
-  --asset-tone: var(--asset-positive);
-  --asset-tone-bg: var(--asset-positive-bg);
-}
-.asset-stat.is-info {
-  --asset-tone: var(--asset-info);
-  --asset-tone-bg: var(--asset-info-bg);
-}
-.asset-stat.is-warning {
-  --asset-tone: var(--asset-warning);
-  --asset-tone-bg: var(--asset-warning-bg);
-}
-.asset-stat.is-danger {
-  --asset-tone: var(--asset-danger);
-  --asset-tone-bg: var(--asset-danger-bg);
-}
+.asset-stat-total,
+.asset-stat.is-positive,
+.asset-stat.is-info,
+.asset-stat.is-warning,
+.asset-stat.is-danger,
 .asset-stat.is-neutral {
-  --asset-tone: var(--asset-neutral);
-  --asset-tone-bg: var(--asset-neutral-bg);
+  --asset-tone: var(--dash-blue);
+  --asset-tone-bg: var(--dash-blue-soft);
 }
 
 .asset-category-counts {

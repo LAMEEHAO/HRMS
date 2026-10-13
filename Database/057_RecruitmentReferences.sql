@@ -11,7 +11,7 @@ BEGIN TRANSACTION;
 DECLARE @seed TABLE(type_code varchar(100),code varchar(100),name nvarchar(200),sort_order int);
 INSERT @seed VALUES
 ('APPLICATION_STATUS','INVITED','Invited',1),
-('APPLICATION_STATUS','NEW','New',2),
+('APPLICATION_STATUS','NEW','Unprocessed',2),
 ('APPLICATION_STATUS','SCREENING','Screening',3),
 ('APPLICATION_STATUS','INTERVIEW','Interview',4),
 ('APPLICATION_STATUS','OFFER','Offer',5),

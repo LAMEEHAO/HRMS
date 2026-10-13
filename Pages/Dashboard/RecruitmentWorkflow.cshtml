@@ -64,8 +64,8 @@ var isStopped=isCurrent&&Model.RequisitionProgressStopped;
 @if(Model.TaskDescription!=null){<p class="span-two">@Model.TaskDescription</p>}
 <label><span>Assigned user</span><select asp-for="Input.AssignedUserId"><option value="">Unassigned</option>@foreach(var c in Model.Users){<option value="@c.Id">@c.Label</option>}</select></label><label><span>Due date</span><input asp-for="Input.TargetDate" type="date"/></label>
 }
-@if(Model.Section is "hiring-requests" or "requisitions" or "job-postings" or "my-interviews" or "decisions"){<label class="span-two"><span>@((Model.Section is "hiring-requests" or "requisitions")?"Justification":"Comments / reason")</span><textarea asp-for="Input.Notes" rows="4" maxlength="2000" disabled="@(Model.Section=="requisitions"&&!Model.CanEditRequisition)"></textarea></label>}
-@if(Model.Section=="requisitions"&&Model.CanDecideRequisition){<label class="span-two"><span>Approval comment</span><textarea asp-for="Input.ApprovalComment" rows="3" maxlength="2000" placeholder="Required when rejecting"></textarea></label>}
+@if(Model.Section is "hiring-requests" or "requisitions" or "job-postings" or "my-interviews" or "decisions"){<label class="span-two"><span>@((Model.Section is "hiring-requests" or "requisitions")?"Comment":"Comments / reason")</span><textarea asp-for="Input.Notes" rows="4" maxlength="2000" disabled="@(Model.Section=="requisitions"&&!Model.CanEditRequisition)"></textarea></label>}
+@if(Model.Section=="requisitions"&&Model.CanDecideRequisition){<label class="span-two"><span>Approver decision comment</span><textarea asp-for="Input.ApprovalComment" rows="3" maxlength="2000" placeholder="Required when rejecting"></textarea></label>}
 @if(Model.Section=="decisions"){<label class="span-two recruitment-confirmation"><input asp-for="Input.SendRejectionEmail" type="checkbox"/><span>Send the candidate a standard rejection email if I choose Reject. Internal feedback and reasons are not included.</span></label>}
 </div><div class="company-form-actions">
 @if((Model.Section is "hiring-requests" or "requisitions")){
@@ -94,7 +94,7 @@ var isStopped=isCurrent&&Model.RequisitionProgressStopped;
     <input type="hidden" name="RecordView" value="@Model.RecordView"/><input type="hidden" name="Tab" value="@Model.Tab"/>
     <label class="company-search-field">
         <span class="sr-only">Search</span>
-        <input asp-for="Search" placeholder="Search requisition number or justification" aria-label="Search requisitions"/>
+        <input asp-for="Search" placeholder="Search requisition number or comment" aria-label="Search requisitions"/>
     </label>
     <div class="filter-actions">
         <button class="company-filter-button">Search</button>
