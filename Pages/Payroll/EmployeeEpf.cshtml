@@ -1,0 +1,43 @@
+@page
+@model HrmsLogin.Pages.Payroll.EmployeeEpfModel
+@{ Layout = "_DashboardLayout"; ViewData["Title"] = "Employee EPF Settings"; ViewData["CurrentModule"] = "employee-epf"; }
+<div class="container-fluid">
+  <h1>Employee EPF settings</h1>
+  <form method="get" class="mb-3">
+    <label>Branch</label>
+    <select name="BranchId" class="form-select w-auto d-inline-block" onchange="this.form.submit()">
+      <option value="">All branches</option>
+      @foreach (var b in Model.Branches) { <option value="@b.Id" selected="@(Model.BranchId == b.Id)">@b.SiteName</option> }
+    </select>
+  </form>
+  <form method="post" asp-page-handler="Save" class="row g-2 mb-4">
+    <div class="col-md-3"><select name="employeeId" class="form-select" required>
+      @foreach (var e in Model.Employees) { <option value="@e.Id">@e.FullName (@e.EmployeeNo)</option> }</select></div>
+    <div class="col-md-2"><input name="effectiveFrom" type="date" class="form-control" required /></div>
+    <div class="col-md-2"><input name="effectiveTo" type="date" class="form-control" /></div>
+    <div class="col-md-1"><input name="employeeRate" type="number" step="0.0001" class="form-control" placeholder="EE rate" /></div>
+    <div class="col-md-1"><input name="employerRate" type="number" step="0.0001" class="form-control" placeholder="ER rate" /></div>
+    <div class="col-md-3 d-flex gap-3 align-items-center">
+      <label><input type="checkbox" name="isExempt" value="true" /> Exempt</label>
+      <label><input type="checkbox" name="isMalaysianOrPr" value="true" checked /> Malaysian/PR</label>
+      <label><input type="checkbox" name="ageUnder60" value="true" checked /> Under 60</label>
+    </div>
+    <div class="col-12"><input name="remarks" class="form-control" placeholder="Remarks (optional)" /></div>
+    <div class="col-12"><button class="btn btn-primary">Save setting</button></div>
+  </form>
+  <table class="table">
+    <thead><tr><th>Employee</th><th>From</th><th>To</th><th>Exempt</th><th>Category</th><th>EE / ER rate</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var s in Model.Settings)
+    {
+      <tr><td>@(Model.Employees.FirstOrDefault(e => e.Id == s.EmployeeId)?.FullName)</td>
+        <td>@s.EffectiveFrom.ToString("dd/MM/yyyy")</td><td>@s.EffectiveTo?.ToString("dd/MM/yyyy")</td>
+        <td>@(s.IsExempt ? "Yes" : "No")</td>
+        <td>@(s.IsMalaysianOrPr ? "Malaysian/PR" : "Foreign")@(s.AgeUnder60 ? ", under 60" : ", 60+")</td>
+        <td>@(s.EmployeeRateOverride?.ToString("0.####") ?? "default") / @(s.EmployerRateOverride?.ToString("0.####") ?? "default")</td>
+        <td>@if (s.EffectiveTo == null) { <form method="post" asp-page-handler="End" class="d-flex gap-1"><input type="hidden" name="id" value="@s.Id" />
+          <input type="date" name="endDate" class="form-control form-control-sm" required /><button class="btn btn-sm btn-outline-secondary">End</button></form> }</td></tr>
+    }
+    </tbody>
+  </table>
+</div>

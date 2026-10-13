@@ -3,7 +3,7 @@ using HrmsLogin.Models;
 using HrmsLogin.Options;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Ot = HrmsLogin.Models.EmployeeDetails.EmployeeOvertimePay;
+using HrmsLogin.Models.EmployeeDetails;
 
 namespace HrmsLogin.Services;
 
@@ -165,8 +165,8 @@ public sealed class NotificationRouter(
             case nameof(AssetMaintenance):
                 await MaintenanceAsync(e, ct);
                 break;
-            case nameof(Ot):
-                var ot = await db.Set<Ot>()
+            case nameof(EmployeeOvertimePay):
+                var ot = await db.Set<EmployeeOvertimePay>()
                     .AsNoTracking()
                     .SingleOrDefaultAsync(x => x.EmployeeOvertimeID == e.EntityId, ct);
                 if (ot != null)

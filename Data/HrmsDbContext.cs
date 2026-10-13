@@ -74,6 +74,7 @@ public sealed partial class HrmsDbContext(
     public DbSet<PayrollCarryOverItem> PayrollCarryOverItems { get; set; } = null!;
     public DbSet<ClaimApplication> ClaimApplications { get; set; } = null!;
     public DbSet<CompanyShift> CompanyShifts { get; set; } = null!;
+    public DbSet<EmployeeEpfSetting> EmployeeEpfSettings { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

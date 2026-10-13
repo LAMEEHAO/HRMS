@@ -1,8 +1,8 @@
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Models.EmployeeDetails;
 using Microsoft.EntityFrameworkCore;
-using Ot = HrmsLogin.Models.EmployeeDetails.EmployeeOvertimePay;
 
 namespace HrmsLogin.Services;
 
@@ -308,8 +308,8 @@ public sealed class NotificationAccess(
                                 && x.DeletedAt == null,
                             ct
                         );
-            case nameof(Ot):
-                var otRow = await db.Set<Ot>()
+            case nameof(EmployeeOvertimePay):
+                var otRow = await db.Set<EmployeeOvertimePay>()
                     .AsNoTracking()
                     .SingleOrDefaultAsync(x => x.EmployeeOvertimeID == r.EntityId, ct);
                 return otRow != null
@@ -611,8 +611,8 @@ public sealed class NotificationAccess(
                             && db.Users.Any(u => u.Id == r.UserId && u.EmployeeId == x.EmployeeId),
                         ct
                     );
-            case nameof(Ot):
-                return await db.Set<Ot>()
+            case nameof(EmployeeOvertimePay):
+                return await db.Set<EmployeeOvertimePay>()
                     .AnyAsync(x => x.EmployeeOvertimeID == r.EntityId && x.Status == "Pending", ct);
             case nameof(ClaimApplication):
                 return await db.Set<ClaimApplication>()
@@ -688,7 +688,7 @@ public sealed class NotificationAccess(
             nameof(PayrollRun) => "/Payroll/PayrollRun?batchId=" + r.EntityId,
             nameof(AssetAssignment) => root + "/asset-management/my-assets",
             nameof(AssetMaintenance) => root + "/asset-management/asset-maintenance",
-            nameof(Ot) => r.ModuleSlug == "overtime-claim"
+            nameof(EmployeeOvertimePay) => r.ModuleSlug == "overtime-claim"
                 ? "/Payroll/OvertimeClaim"
                 : "/Payroll/OvertimeApproval",
             nameof(ClaimApplication) => r.ModuleSlug == "my-claims"

@@ -309,11 +309,6 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task<IActionResult> OnPostRefreshBatchAsync(int batchId)
         {
-            if (!IsHrOrAdmin())
-            {
-                return Forbid();
-            }
-
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == batchId
             );
@@ -351,17 +346,14 @@ namespace HrmsLogin.Pages.Payroll
             var refreshedCount = 0;
             var skippedConfirmedCount = 0;
             var errors = new List<string>();
-
+            var recalculated = new List<PayrollItem>();
             foreach (var item in items)
             {
-                // IMPORTANT:
-                // Confirmed employees are frozen.
-                if (item.EmployeeConfirmed)
+                if (item.IsManuallyAdjusted || item.IsExcluded)
                 {
                     skippedConfirmedCount++;
                     continue;
                 }
-
                 try
                 {
                     var result = await _payrollCalculationService.CalculateAsync(
@@ -397,11 +389,8 @@ namespace HrmsLogin.Pages.Payroll
                     item.EisEmployer = result.EisEmployer;
                     item.TotalEmployerContribution = result.TotalEmployerContribution;
 
-                    // Remain unconfirmed
-                    item.EmployeeConfirmed = false;
-                    item.EmployeeConfirmedAt = null;
-
                     refreshedCount++;
+                    recalculated.Add(item);
                 }
                 catch (Exception ex)
                 {
@@ -416,6 +405,9 @@ namespace HrmsLogin.Pages.Payroll
 
                 return RedirectToPage();
             }
+
+            // re-adds carry-overs lost by recalculation
+            await _carry.ApplyAsync(batch, recalculated);
 
             // Recalculate payroll batch totals
             UpdatePayrollRunTotals(batch, items);
@@ -735,14 +727,6 @@ namespace HrmsLogin.Pages.Payroll
                 return RedirectToPage();
             }
 
-            if (record.EmployeeConfirmed)
-            {
-                TempData["Toast"] =
-                    "This payroll record is locked because the employee has already confirmed it.";
-
-                return RedirectToPage();
-            }
-
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == record.PayrollRunId
             );
@@ -750,10 +734,10 @@ namespace HrmsLogin.Pages.Payroll
             if (batch == null)
                 return RedirectToPage();
 
-            if (batch.Status != "Calculated" && batch.Status != "Validated")
+            if (!PayrollReview.OpenStatuses.Contains(batch.Status ?? ""))
             {
-                TempData["Toast"] = "This payroll record is locked.";
-
+                TempData["Toast"] =
+                    "This payroll record is locked (bank file already generated). Use a carry-over instead.";
                 return RedirectToPage();
             }
 
@@ -814,14 +798,6 @@ namespace HrmsLogin.Pages.Payroll
                 return RedirectToPage();
             }
 
-            if (record.EmployeeConfirmed)
-            {
-                TempData["Toast"] =
-                    "This payroll record is locked because the employee has already confirmed it.";
-
-                return RedirectToPage();
-            }
-
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == record.PayrollRunId
             );
@@ -864,7 +840,22 @@ namespace HrmsLogin.Pages.Payroll
             // ========================================================
 
             record.NetSalary = record.GrossSalary - record.TotalDeductions;
-
+            record.IsManuallyAdjusted = true;
+            var reopened = batch.Status != "Calculated";
+            if (reopened)
+            {
+                batch.Status = "Calculated";
+                batch.ApprovedBy = null;
+                batch.ApprovedAt = null;
+            } // forces re-validate + re-approve
+            // final toast:
+            TempData["Toast"] =
+                $"Updated payroll record for {record.EmployeeName}."
+                + (
+                    reopened
+                        ? " The run was returned to Calculated: validate and approve it again."
+                        : ""
+                );
             // Refresh PayrollRun totals
             var items = await _context
                 .PayrollItems.Where(x => x.PayrollRunId == batch.PayrollRunID)
