@@ -1094,6 +1094,8 @@ public sealed partial class HrmsDbContext(
             entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
         });
 
+        builder.Entity<LeaveType>().HasIndex(x => new { x.CompanyId, x.Name });
+
         builder.Entity<FormSubmissionToken>(entity =>
         {
             entity.ToTable("form_submission_tokens", "dbo");

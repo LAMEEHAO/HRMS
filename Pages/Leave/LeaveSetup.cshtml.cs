@@ -1,9 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.AspNetCore.Mvc.TagHelpers;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Leave.LeaveSetup;
@@ -11,12 +11,17 @@ namespace HrmsLogin.Pages.Leave.LeaveSetup;
 public class LeaveSetupModel : PageModel
 {
     private readonly HrmsDbContext _context;
+    private readonly ICurrentCompanyContext _currentCompanyContext;
+
     private const string UnpaidLeaveColor = "#DC2626";
     private const string OtherLeaveColor = "#2563EB";
 
-    public LeaveSetupModel(HrmsDbContext context)
+    public LeaveSetupModel(
+        HrmsDbContext context,
+        ICurrentCompanyContext currentCompanyContext)
     {
         _context = context;
+        _currentCompanyContext = currentCompanyContext;
     }
 
     public List<LeaveType> LeaveTypes { get; set; } = new();
@@ -30,28 +35,40 @@ public class LeaveSetupModel : PageModel
     [BindProperty]
     public LeaveTypeInputModel Input { get; set; } = new();
 
+    private long GetCompanyId()
+    {
+        return _currentCompanyContext.RequireCompanyId();
+    }
+
     public async Task OnGetAsync()
     {
-        LeaveTypes = await _context
-            .LeaveTypes.OrderByDescending(x => x.IsActive)
+        var companyId = GetCompanyId();
+
+        LeaveTypes = await _context.LeaveTypes
+            .Where(x => x.CompanyId == companyId)
+            .OrderByDescending(x => x.IsActive)
             .ThenBy(x => x.Name)
             .ToListAsync();
     }
 
-    // HANDLES BOTH CREATE AND UPDATE
+    // CREATE OR UPDATE
     public async Task<IActionResult> OnPostSaveAsync()
     {
-        // 1. Check for duplicate name (case-insensitive)
+        var companyId = GetCompanyId();
         var trimmedName = Input.Name?.Trim() ?? string.Empty;
+
+        // Check duplicate names within the current company only.
         bool nameExists = await _context.LeaveTypes.AnyAsync(x =>
-            x.LeaveTypeID != Input.LeaveTypeID && x.Name.ToLower() == trimmedName.ToLower()
+            x.CompanyId == companyId
+            && x.LeaveTypeID != Input.LeaveTypeID
+            && x.Name.ToLower() == trimmedName.ToLower()
         );
 
         if (nameExists)
         {
             ModelState.AddModelError(
                 "Input.Name",
-                $"A leave type named '{trimmedName}' already exists."
+                $"A leave type named '{trimmedName}' already exists in this company."
             );
         }
 
@@ -67,7 +84,9 @@ public class LeaveSetupModel : PageModel
                     "A color must be selected for a standard leave."
                 );
             }
-            else if (color == "#DC2626" || color == "#2563EB")
+            else if (
+                color == UnpaidLeaveColor
+                || color == OtherLeaveColor)
             {
                 ModelState.AddModelError(
                     "Input.ColorCode",
@@ -76,8 +95,10 @@ public class LeaveSetupModel : PageModel
             }
             else
             {
-                var colorExists = await _context.LeaveTypes.AnyAsync(x =>
-                    x.LeaveTypeID != Input.LeaveTypeID
+                // Check color uniqueness within the current company.
+                bool colorExists = await _context.LeaveTypes.AnyAsync(x =>
+                    x.CompanyId == companyId
+                    && x.LeaveTypeID != Input.LeaveTypeID
                     && x.IsStandardLeave
                     && x.ColorCode != null
                     && x.ColorCode.ToUpper() == color
@@ -87,7 +108,7 @@ public class LeaveSetupModel : PageModel
                 {
                     ModelState.AddModelError(
                         "Input.ColorCode",
-                        "This color is already being used by another standard leave type."
+                        "This color is already being used by another standard leave type in this company."
                     );
                 }
             }
@@ -99,65 +120,82 @@ public class LeaveSetupModel : PageModel
             Message = "Please check your inputs and try again.";
 
             await OnGetAsync();
-
             return Page();
         }
 
-        if (Input.LeaveTypeID == 0) // CREATE
+        if (Input.LeaveTypeID == 0)
         {
+            // CREATE: assign the active company on the server.
             var newLeave = new LeaveType
             {
+                CompanyId = companyId,
                 Name = trimmedName,
                 Description = Input.Description,
                 DefaultDays = Input.DefaultDays,
                 IsPaid = Input.IsPaid,
                 CarryForwardAllowed = Input.CarryForwardAllowed,
-                MaxCarryForwardDays = Input.CarryForwardAllowed ? Input.MaxCarryForwardDays : 0,
+                MaxCarryForwardDays = Input.CarryForwardAllowed
+                    ? Input.MaxCarryForwardDays
+                    : 0,
                 IsActive = Input.IsActive,
-
                 IsStandardLeave = Input.IsStandardLeave,
-                ColorCode = Input.IsStandardLeave ? Input.ColorCode : null,
+                ColorCode = Input.IsStandardLeave
+                    ? Input.ColorCode?.Trim().ToUpperInvariant()
+                    : null
             };
 
             _context.LeaveTypes.Add(newLeave);
 
             Message = "Leave type created successfully.";
         }
-        else // UPDATE
+        else
         {
-            var existing = await _context.LeaveTypes.FindAsync(Input.LeaveTypeID);
+            // UPDATE: do not allow editing another company's leave type.
+            var existing = await _context.LeaveTypes
+                .FirstOrDefaultAsync(x =>
+                    x.LeaveTypeID == Input.LeaveTypeID
+                    && x.CompanyId == companyId
+                );
 
             if (existing == null)
+            {
                 return NotFound();
+            }
 
             existing.Name = trimmedName;
             existing.Description = Input.Description;
             existing.DefaultDays = Input.DefaultDays;
             existing.IsPaid = Input.IsPaid;
             existing.CarryForwardAllowed = Input.CarryForwardAllowed;
-
             existing.MaxCarryForwardDays = Input.CarryForwardAllowed
                 ? Input.MaxCarryForwardDays
                 : 0;
-
             existing.IsActive = Input.IsActive;
-
             existing.IsStandardLeave = Input.IsStandardLeave;
-            existing.ColorCode = Input.IsStandardLeave ? Input.ColorCode : null;
+            existing.ColorCode = Input.IsStandardLeave
+                ? Input.ColorCode?.Trim().ToUpperInvariant()
+                : null;
 
             Message = "Leave type updated successfully.";
         }
 
-        IsSuccess = true;
         await _context.SaveChangesAsync();
 
-        return RedirectToPage(); // Refresh the page safely
+        IsSuccess = true;
+        return RedirectToPage();
     }
 
-    // HANDLES DELETE / DEACTIVATE
+    // DEACTIVATE
     public async Task<IActionResult> OnPostDeleteAsync(int id)
     {
-        var leaveType = await _context.LeaveTypes.FirstOrDefaultAsync(x => x.LeaveTypeID == id);
+        var companyId = GetCompanyId();
+
+        // Only find leave types belonging to the active company.
+        var leaveType = await _context.LeaveTypes
+            .FirstOrDefaultAsync(x =>
+                x.LeaveTypeID == id
+                && x.CompanyId == companyId
+            );
 
         if (leaveType == null)
         {
@@ -166,8 +204,7 @@ public class LeaveSetupModel : PageModel
             return RedirectToPage();
         }
 
-        // Do not physically delete it because existing
-        // LeaveApplications may already reference this LeaveType.
+        // Preserve historical leave application references.
         leaveType.IsActive = false;
 
         await _context.SaveChangesAsync();

@@ -12,16 +12,19 @@ public class LeaveApprovalsModel : PageModel
     private readonly HrmsDbContext _context;
     private readonly ILeaveBalanceService _leaveBalances;
     private readonly WorkingCalendarService _workingCalendar;
+    private readonly ICurrentCompanyContext _currentCompanyContext;
 
     public LeaveApprovalsModel(
         HrmsDbContext context,
         ILeaveBalanceService leaveBalances,
-        WorkingCalendarService workingCalendar
+        WorkingCalendarService workingCalendar,
+        ICurrentCompanyContext currentCompanyContext
     )
     {
         _context = context;
         _leaveBalances = leaveBalances;
         _workingCalendar = workingCalendar;
+        _currentCompanyContext = currentCompanyContext;
     }
 
     // =========================================================
@@ -63,8 +66,10 @@ public class LeaveApprovalsModel : PageModel
             .LeaveApplications.Where(x => x.Status == "Pending")
             .OrderByDescending(x => x.SubmittedAt)
             .ToListAsync();
+        var companyId = _currentCompanyContext.RequireCompanyId();
+
         LeaveTypes = await _context
-            .LeaveTypes.Where(x => x.IsActive)
+            .LeaveTypes.Where(x => x.CompanyId == companyId && x.IsActive)
             .OrderBy(x => x.Name)
             .ToListAsync();
         // -----------------------------------------------------
