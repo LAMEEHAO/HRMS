@@ -26,14 +26,19 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
 
     public async Task EnsureBalancesAsync(long employeeId, int year, CancellationToken ct = default)
     {
-        var employeeExists = await _context
-            .Employees.AsNoTracking()
-            .AnyAsync(e => e.Id == employeeId && e.DeletedAt == null && e.IsActive, ct);
+        var employee = await _context.Employees.FirstOrDefaultAsync(e =>
+            e.Id == employeeId && e.DeletedAt == null
+        );
 
-        if (!employeeExists)
+        if (employee == null)
             return;
 
-        await EnsureEmployeeBalancesAsync(employeeId, year, ct);
+        // Use the employee's own company.
+        var companyId = employee.CompanyId;
+
+        var leaveTypes = await _context
+            .LeaveTypes.Where(lt => lt.CompanyId == companyId && lt.IsActive)
+            .ToListAsync();
     }
 
     public async Task EnsureBalancesForActiveEmployeesAsync(

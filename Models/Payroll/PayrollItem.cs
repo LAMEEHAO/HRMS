@@ -34,6 +34,7 @@ public class PayrollItem
     // are correct. Reset to false whenever an admin edits this record.
     public bool EmployeeConfirmed { get; set; }
     public DateTime? EmployeeConfirmedAt { get; set; }
+    public DateTime? EmployeeViewedAt { get; set; }
 
     // Per-run exclusion. An excluded employee stays in the Employees table and
     // keeps their row here (so the decision is auditable and reversible), but

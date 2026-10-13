@@ -1,0 +1,58 @@
+@page
+@model HrmsLogin.Pages.Payroll.CarryOverModel
+@{
+    Layout = "_DashboardLayout"; ViewData["Title"] = "Payroll Carry-Over"; ViewData["CurrentModule"] =
+    "payroll-carry-over";
+}
+<div class="container-fluid">
+    <h1>Carry-over items</h1>
+    <p>Amounts here are added to the employee's next payroll run (positive = pay, negative = deduct).</p>
+    <form method="post" asp-page-handler="Add" class="row g-2 mb-4">
+        <div class="col-md-2"><input name="employeeId" type="number" class="form-control" placeholder="Employee ID" />
+        </div>
+        <div class="col-md-2">
+            <input name="section" class="form-control" placeholder="Section (e.g. Allowance)" />
+        </div>
+        <div class="col-md-4">
+            <input name="description" class="form-control" placeholder="Description" />
+        </div>
+        <div class="col-md-2">
+            <input name="amount" type="number" step="0.01" class="form-control" placeholder="+/- RM" />
+        </div>
+        <div class="col-md-2">
+            <button class="btn btn-primary w-100">Add</button>
+        </div>
+    </form>
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Employee</th>
+                <th>Section</th>
+                <th>Description</th>
+                <th>Amount (RM)</th>
+                <th>Status</th>
+                <th>Applied to run</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var i in Model.Items)
+            {
+                <tr>
+                    <td>@(Model.Names.GetValueOrDefault(i.EmployeeId, i.EmployeeId.ToString()))</td>
+                    <td>@i.Section</td>
+                    <td>@i.Description</td>
+                    <td>@i.Amount.ToString("N2")</td>
+                    <td>@i.Status</td>
+                    <td>@i.TargetRunId</td>
+                    <td>@if (i.Status == "Pending") {
+                        <form method="post" asp-page-handler="Cancel"><input type="hidden" name="id" value="@i.Id" /><button
+                            class="btn btn-sm btn-outline-danger">Cancel</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+</div>

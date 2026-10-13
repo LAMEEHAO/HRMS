@@ -1,6 +1,7 @@
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Ot = HrmsLogin.Models.EmployeeDetails.EmployeeOvertimePay;
 
 namespace HrmsLogin.Data;
 
@@ -52,6 +53,9 @@ public sealed partial class HrmsDbContext
         [typeof(PayrollRun)] = ["Status"],
         [typeof(AssetAssignment)] = ["ReturnDate", "ExpectedReturnDate", "EmployeeId"],
         [typeof(AssetMaintenance)] = ["Status", "CompletionDate"],
+        [typeof(Ot)] = ["Status"],
+        [typeof(ClaimApplication)] = ["Status"],
+        [typeof(PayrollErrorReport)] = ["Status"],
     };
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess) =>
@@ -144,6 +148,9 @@ public sealed partial class HrmsDbContext
                         AssetMaintenance x => x.Status,
                         OnboardingTask x => x.CompletedAt.HasValue ? "COMPLETED" : "OPEN",
                         OnboardingCase x => x.CompletedAt.HasValue ? "COMPLETED" : "OPEN",
+                        Ot x => x.Status,
+                        ClaimApplication x => x.Status,
+                        PayrollErrorReport x => x.Status,
                         _ => "UPDATED",
                     };
                     pending.Add(

@@ -16,15 +16,14 @@ public class LeaveSetupModel : PageModel
     private const string UnpaidLeaveColor = "#DC2626";
     private const string OtherLeaveColor = "#2563EB";
 
-    public LeaveSetupModel(
-        HrmsDbContext context,
-        ICurrentCompanyContext currentCompanyContext)
+    public LeaveSetupModel(HrmsDbContext context, ICurrentCompanyContext currentCompanyContext)
     {
         _context = context;
         _currentCompanyContext = currentCompanyContext;
     }
 
     public List<LeaveType> LeaveTypes { get; set; } = new();
+    public string CurrentCompanyName { get; set; } = string.Empty;
 
     [TempData]
     public string Message { get; set; } = string.Empty;
@@ -44,8 +43,15 @@ public class LeaveSetupModel : PageModel
     {
         var companyId = GetCompanyId();
 
-        LeaveTypes = await _context.LeaveTypes
-            .Where(x => x.CompanyId == companyId)
+        CurrentCompanyName =
+            await _context
+                .Companies.Where(c => c.Id == companyId)
+                .Select(c => c.CompanyName)
+                .FirstOrDefaultAsync()
+            ?? "Current Company";
+
+        LeaveTypes = await _context
+            .LeaveTypes.Where(x => x.CompanyId == companyId)
             .OrderByDescending(x => x.IsActive)
             .ThenBy(x => x.Name)
             .ToListAsync();
@@ -84,9 +90,7 @@ public class LeaveSetupModel : PageModel
                     "A color must be selected for a standard leave."
                 );
             }
-            else if (
-                color == UnpaidLeaveColor
-                || color == OtherLeaveColor)
+            else if (color == UnpaidLeaveColor || color == OtherLeaveColor)
             {
                 ModelState.AddModelError(
                     "Input.ColorCode",
@@ -134,14 +138,12 @@ public class LeaveSetupModel : PageModel
                 DefaultDays = Input.DefaultDays,
                 IsPaid = Input.IsPaid,
                 CarryForwardAllowed = Input.CarryForwardAllowed,
-                MaxCarryForwardDays = Input.CarryForwardAllowed
-                    ? Input.MaxCarryForwardDays
-                    : 0,
+                MaxCarryForwardDays = Input.CarryForwardAllowed ? Input.MaxCarryForwardDays : 0,
                 IsActive = Input.IsActive,
                 IsStandardLeave = Input.IsStandardLeave,
                 ColorCode = Input.IsStandardLeave
                     ? Input.ColorCode?.Trim().ToUpperInvariant()
-                    : null
+                    : null,
             };
 
             _context.LeaveTypes.Add(newLeave);
@@ -151,11 +153,9 @@ public class LeaveSetupModel : PageModel
         else
         {
             // UPDATE: do not allow editing another company's leave type.
-            var existing = await _context.LeaveTypes
-                .FirstOrDefaultAsync(x =>
-                    x.LeaveTypeID == Input.LeaveTypeID
-                    && x.CompanyId == companyId
-                );
+            var existing = await _context.LeaveTypes.FirstOrDefaultAsync(x =>
+                x.LeaveTypeID == Input.LeaveTypeID && x.CompanyId == companyId
+            );
 
             if (existing == null)
             {
@@ -191,11 +191,9 @@ public class LeaveSetupModel : PageModel
         var companyId = GetCompanyId();
 
         // Only find leave types belonging to the active company.
-        var leaveType = await _context.LeaveTypes
-            .FirstOrDefaultAsync(x =>
-                x.LeaveTypeID == id
-                && x.CompanyId == companyId
-            );
+        var leaveType = await _context.LeaveTypes.FirstOrDefaultAsync(x =>
+            x.LeaveTypeID == id && x.CompanyId == companyId
+        );
 
         if (leaveType == null)
         {

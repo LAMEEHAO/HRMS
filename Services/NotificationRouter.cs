@@ -1,12 +1,19 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Options;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Ot = HrmsLogin.Models.EmployeeDetails.EmployeeOvertimePay;
 
 namespace HrmsLogin.Services;
 
 // Routing uses committed assignments, not role-wide HR broadcasts. Existing candidate
 // and recruiter emails are kept in RecruitmentMessaging; no second email is queued here.
-public sealed class NotificationRouter(HrmsDbContext db, NotificationAccess access)
+public sealed class NotificationRouter(
+    HrmsDbContext db,
+    NotificationAccess access,
+    IOptions<NotificationOptions>? options = null
+)
 {
     public async Task RouteAsync(NotificationEvent e, CancellationToken ct)
     {
@@ -158,11 +165,243 @@ public sealed class NotificationRouter(HrmsDbContext db, NotificationAccess acce
             case nameof(AssetMaintenance):
                 await MaintenanceAsync(e, ct);
                 break;
+            case nameof(Ot):
+                var ot = await db.Set<Ot>()
+                    .AsNoTracking()
+                    .SingleOrDefaultAsync(x => x.EmployeeOvertimeID == e.EntityId, ct);
+                if (ot != null)
+                    await ApplicationAsync(
+                        e,
+                        ot.EmployeeID,
+                        ot.Status,
+                        "Overtime claim",
+                        "payroll",
+                        "overtime-approval",
+                        "overtime-claim",
+                        ct
+                    );
+                break;
+            case nameof(ClaimApplication):
+                var claim = await db.Set<ClaimApplication>()
+                    .AsNoTracking()
+                    .SingleOrDefaultAsync(x => x.Id == e.EntityId, ct);
+                if (claim != null)
+                    await ApplicationAsync(
+                        e,
+                        claim.EmployeeId,
+                        claim.Status,
+                        "Claim",
+                        "payroll",
+                        "claims-approval",
+                        "my-claims",
+                        ct
+                    );
+                break;
+            case nameof(PayrollErrorReport):
+                await DisputeAsync(e, ct);
+                break;
+            case nameof(PayrollItem):
+                await ReviewReminderAsync(e, ct);
+                break;
         }
         // Keep an auditable skipped state for workflows without a routable recipient.
         e.Status = db.NotificationRecipients.Local.Any(x => x.EventId == e.Id)
             ? "PROCESSED"
             : "NO_RECIPIENT";
+    }
+
+    private Task<long?> CompanyOf(long employeeId, CancellationToken ct) =>
+        db
+            .Employees.Where(x => x.Id == employeeId && x.DeletedAt == null)
+            .Select(x => (long?)x.CompanyId)
+            .SingleOrDefaultAsync(ct);
+
+    private Task<long?> UserOf(long employeeId, CancellationToken ct) =>
+        db
+            .Users.Where(x => x.EmployeeId == employeeId && x.IsActive && x.DeletedAt == null)
+            .Select(x => (long?)x.Id)
+            .FirstOrDefaultAsync(ct);
+
+    // Candidate approvers by role. NotificationAccess.CanViewAsync still enforces company access
+    // and the module's CanApprove right before anything is shown or emailed.
+    private async Task<List<long>> ApproversAsync(CancellationToken ct)
+    {
+        var codes = options?.Value.ApproverRoleCodes ?? ["HR_MANAGER", "SUPER_ADMIN"];
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        return await (
+            from ur in db.Set<UserRole>()
+            join r in db.Set<Role>() on ur.RoleId equals r.Id
+            join u in db.Users on ur.UserId equals u.Id
+            where
+                codes.Contains(r.RoleCode)
+                && r.IsActive
+                && r.DeletedAt == null
+                && u.IsActive
+                && u.DeletedAt == null
+                && ur.ValidFrom <= today
+                && (ur.ValidUntil == null || ur.ValidUntil >= today)
+            select u.Id
+        )
+            .Distinct()
+            .ToListAsync(ct);
+    }
+
+    // Pending -> approvers (task). Approved/Rejected/Cancelled -> the applicant (update).
+    private async Task ApplicationAsync(
+        NotificationEvent e,
+        long employeeId,
+        string status,
+        string label,
+        string category,
+        string approverModule,
+        string ownerModule,
+        CancellationToken ct
+    )
+    {
+        if (!e.State.Equals(status, StringComparison.OrdinalIgnoreCase))
+            return;
+        var company = await CompanyOf(employeeId, ct);
+        if (!company.HasValue)
+            return;
+        var owner = await UserOf(employeeId, ct);
+        if (status.Equals("Pending", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var approver in (await ApproversAsync(ct)).Where(x => x != owner))
+                await Add(
+                    e,
+                    approver,
+                    company.Value,
+                    category,
+                    label + " approval required",
+                    $"A {label.ToLowerInvariant()} is awaiting your decision.",
+                    approverModule,
+                    e.EntityType,
+                    e.EntityId,
+                    "Pending",
+                    true,
+                    null,
+                    false,
+                    ct
+                );
+        }
+        else if (owner.HasValue && status is "Approved" or "Rejected" or "Cancelled")
+        {
+            var verb = status.ToLowerInvariant();
+            await Add(
+                e,
+                owner.Value,
+                company.Value,
+                category,
+                $"{label} {verb}",
+                $"Your {label.ToLowerInvariant()} has been {verb}.",
+                ownerModule,
+                e.EntityType,
+                e.EntityId,
+                status,
+                false,
+                null,
+                false,
+                ct
+            );
+        }
+    }
+
+    private async Task DisputeAsync(NotificationEvent e, CancellationToken ct)
+    {
+        var r = await db
+            .PayrollErrorReports.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == e.EntityId, ct);
+        if (r == null || r.Status != e.State)
+            return;
+        var company = await CompanyOf(r.EmployeeId, ct);
+        if (!company.HasValue)
+            return;
+        if (r.Status == "Pending")
+        {
+            var owner = await UserOf(r.EmployeeId, ct);
+            foreach (var approver in (await ApproversAsync(ct)).Where(x => x != owner))
+                await Add(
+                    e,
+                    approver,
+                    company.Value,
+                    "payroll",
+                    "Payroll error reported",
+                    "An employee reported an issue with their payroll. Review it on the payroll run page.",
+                    "payroll-run",
+                    nameof(PayrollErrorReport),
+                    r.Id,
+                    "Pending",
+                    true,
+                    null,
+                    false,
+                    ct
+                );
+        }
+        else if (
+            r.Status is "Amended" or "CarriedOver" or "Rejected"
+            && await UserOf(r.EmployeeId, ct) is long user
+        )
+        {
+            var text = r.Status switch
+            {
+                "Amended" => "Your payroll report was accepted and corrected in the current run.",
+                "CarriedOver" =>
+                    "Your payroll report was accepted. The adjustment will be paid in the next payroll run.",
+                _ =>
+                    "Your payroll report was reviewed and not accepted. See My Payroll for the remarks.",
+            };
+            await Add(
+                e,
+                user,
+                company.Value,
+                "payroll",
+                "Payroll report update",
+                text,
+                "my-payroll",
+                nameof(PayrollErrorReport),
+                r.Id,
+                r.Status,
+                false,
+                null,
+                false,
+                ct
+            );
+        }
+    }
+
+    private async Task ReviewReminderAsync(NotificationEvent e, CancellationToken ct)
+    {
+        if (e.State != "REMINDER")
+            return;
+        var item = await db
+            .PayrollItems.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == e.EntityId, ct);
+        if (item == null || item.EmployeeViewedAt != null)
+            return;
+        var run = await db
+            .PayrollRuns.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.PayrollRunID == item.PayrollRunId, ct);
+        if (run == null || !PayrollReview.OpenStatuses.Contains(run.Status ?? ""))
+            return;
+        var company = await CompanyOf(item.EmployeeId, ct);
+        var user = await UserOf(item.EmployeeId, ct);
+        if (company.HasValue && user.HasValue)
+            await Add(
+                e,
+                user.Value,
+                company.Value,
+                "payroll",
+                "Please review your payroll",
+                "Your payroll is ready. Review it and report any errors before the bank file is generated.",
+                "my-payroll",
+                nameof(PayrollItem),
+                item.Id,
+                "REMINDER",
+                true,
+                null,
+                false,
+                ct
+            );
     }
 
     private async Task<string> Code(long? id, CancellationToken ct) =>

@@ -215,7 +215,8 @@ builder.Services.AddScoped<IManageableOnboardingPasswordProvider>(services => se
 
 builder.Services.AddScoped<PayrollCalculationService>();
 builder.Services.AddScoped<WorkingCalendarService>();
-
+builder.Services.AddScoped<PayrollReviewService>();
+builder.Services.AddScoped<PayrollCarryOverService>();
 
 var app = builder.Build();
 

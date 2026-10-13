@@ -71,6 +71,9 @@ public sealed partial class HrmsDbContext(
     public DbSet<EmployeeOvertimePay> EmployeeOvertimePay => Set<EmployeeOvertimePay>();
     public DbSet<EmployeeBonus> EmployeeBonuses => Set<EmployeeBonus>();
     public DbSet<PayrollErrorReport> PayrollErrorReports { get; set; } = null!;
+    public DbSet<PayrollCarryOverItem> PayrollCarryOverItems { get; set; } = null!;
+    public DbSet<ClaimApplication> ClaimApplications { get; set; } = null!;
+    public DbSet<CompanyShift> CompanyShifts { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

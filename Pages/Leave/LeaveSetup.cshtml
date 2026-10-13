@@ -10,7 +10,7 @@
     <div>
         <div class="page-title h3">Leave Setup</div>
         <div class="page-subtitle text-muted">
-            Configure company leave policies and entitlements
+            Configure @Model.CurrentCompanyName 's leave policies and entitlements
         </div>
     </div>
     <button type="button" class="btn btn-primary" onclick="openPopup()">
@@ -172,10 +172,9 @@
                     </label>
 
                     <div class="d-flex align-items-center gap-2">
-                        <input asp-for="Input.ColorCode" id="Input_ColorCode" type="color"
-                               class="form-control form-control-color" value="#7C3AED" title="Choose leave color" />
+                        <input asp-for="Input.ColorCode" id="Input_ColorCode" type="color" class="form-control form-control-color" value="#7C3AED" title="Choose leave color" />
 
-                        <span id="colorCodeText">#7C3AED</span>
+                        <span id="colorCodeText" style="display: none;" >#7C3AED</span>
                     </div>
 
                     <div class="form-text">
@@ -295,16 +294,16 @@
 
             // Check colors used by other standard leave types
             const usedColors = [
-                                    @foreach (var leave in Model.LeaveTypes.Where(x => x.IsStandardLeave && !string.IsNullOrWhiteSpace(x.ColorCode)))
+                                        @foreach (var leave in Model.LeaveTypes.Where(x => x.IsStandardLeave && !string.IsNullOrWhiteSpace(x.ColorCode)))
                 {
                     <text>
                             {
                                 id: @leave.LeaveTypeID,
                             color: "@leave.ColorCode.ToUpperInvariant()"
-                                                                                                },
+                                                                                                            },
                     </text>
-                                    }
-                                ];
+                                        }
+                                    ];
 
             return usedColors.some(x =>
                 x.id !== currentLeaveId &&
@@ -429,8 +428,8 @@
                 <text>
                         "@leave.ColorCode.ToUpperInvariant()",
                 </text>
-                                        }
-                                    ];
+                                            }
+                                        ];
 
     </script>
 }
