@@ -457,20 +457,22 @@
                     <div class="settings-actions"><button type="submit" class="btn-primary submit-btn">Save Shifts</button>
                     </div>
                 </div>
-                <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" /><input type="hidden" name="branchId"
-                                                                                                value="@Model.BranchId" />
-                <input type="hidden" name="year" value="@Model.SelectedYear" /><input type="hidden" name="month"
-                                                                                      value="@Model.SelectedMonth" />
+                <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
+                <input type="hidden" name="branchId" value="@Model.BranchId" />
+                <input type="hidden" name="year" value="@Model.SelectedYear" />
+                <input type="hidden" name="month" value="@Model.SelectedMonth" />
                 @foreach (var day in Enum.GetValues<DayOfWeek>())
                 {
                     <div class="working-day-row" data-day="@((int)day)">
-                        <div class="working-day-name"><span class="working-day-label">@day</span></div>
+                        <div class="working-day-name"><span class="working-day-label">@day</span>
+                        </div>
                         <div class="shift-list" id="shifts-@((int)day)">
                             @foreach (var s in Model.Shifts.Where(x => x.DayOfWeek == day))
                             {
                                 <div class="shift-item d-flex gap-2 mb-1" data-day="@((int)day)" data-name="@s.Name"
                                      data-start="@s.StartTime.ToString("HH:mm")" data-end="@s.EndTime.ToString("HH:mm")"
-                                     data-break="@s.BreakMinutes"></div>
+                                     data-break="@s.BreakMinutes">
+                                </div>
                             }
                         </div>
                         <button type="button" class="btn btn-sm btn-outline-primary add-shift" data-day="@((int)day)">+ Add
@@ -487,11 +489,11 @@
                         const row = document.createElement('div');
                         row.className = 'd-flex gap-2 mb-1 align-items-center';
                         row.innerHTML = `<input type="hidden" name="ShiftRows[${i}].Day" value="${day}">
-                              <input name="ShiftRows[${i}].Name" class="form-control form-control-sm" placeholder="Shift name" maxlength="60" value="${(v.name || '').replace(/"/g, '&quot;')}" required>
-                              <input type="time" name="ShiftRows[${i}].Start" class="form-control form-control-sm" value="${v.start || '09:00'}" required>
-                              <span>to</span><input type="time" name="ShiftRows[${i}].End" class="form-control form-control-sm" value="${v.end || '18:00'}" required>
-                              <input type="number" name="ShiftRows[${i}].BreakMinutes" class="form-control form-control-sm" min="0" value="${v.brk ?? 60}" title="Break (minutes)">
-                              <button type="button" class="btn btn-sm btn-outline-danger">&times;</button>`;
+                                                                                                                                                      <input name="ShiftRows[${i}].Name" class="form-control form-control-sm" placeholder="Shift name" maxlength="60" value="${(v.name || '').replace(/"/g, '&quot;')}" required>
+                                                                                                                                                      <input type="time" name="ShiftRows[${i}].Start" class="form-control form-control-sm" value="${v.start || '09:00'}" required>
+                                                                                                                                                      <span>to</span><input type="time" name="ShiftRows[${i}].End" class="form-control form-control-sm" value="${v.end || '18:00'}" required>
+                                                                                                                                                      <input type="number" name="ShiftRows[${i}].BreakMinutes" class="form-control form-control-sm" min="0" value="${v.brk ?? 60}" title="Break (minutes)">
+                                                                                                                                                      <button type="button" class="btn btn-sm btn-outline-danger">&times;</button>`;
                         row.querySelector('button').onclick = () => row.remove();
                         host.appendChild(row);
                     };
@@ -506,45 +508,32 @@
             <div class="calendar-card">
 
                 <!-- CALENDAR HEADER -->
-
                 <div class="calendar-top">
 
                     <!-- PREVIOUS -->
-
                     <a class="month-button" asp-page="./HolidayCalendar" asp-route-companyId="@Model.SelectedCompanyId"
                        asp-route-month="@previousMonth.Month" asp-route-year="@previousMonth.Year" asp-route-tab="calendar">
-
                         ‹
-
                     </a>
 
                     <!-- TITLE -->
-
                     <div class="calendar-title">
-
                         <h2>
                             @Model.MonthYear
                         </h2>
-
                         <span>
                             Public Holidays
                         </span>
-
                     </div>
 
                     <!-- NEXT -->
-
                     <a class="month-button" asp-page="./HolidayCalendar" asp-route-companyId="@Model.SelectedCompanyId"
                        asp-route-month="@nextMonth.Month" asp-route-year="@nextMonth.Year" asp-route-tab="calendar">
-
                         ›
-
                     </a>
-
                 </div>
 
                 <!-- CURRENT MONTH -->
-
                 @if (Model.SelectedMonth != today.Month ||
                      Model.SelectedYear != today.Year)
                 {
@@ -552,16 +541,13 @@
 
                         <a class="today-button" asp-page="./HolidayCalendar" asp-route-companyId="@Model.SelectedCompanyId"
                            asp-route-month="@today.Month" asp-route-year="@today.Year" asp-route-tab="calendar">
-
                             Go to Current Month
-
                         </a>
 
                     </div>
                 }
 
                 <!-- WEEKDAYS -->
-
                 <div class="calendar-weekdays">
 
                     <div>MON</div>
@@ -577,16 +563,13 @@
                 <!-- CALENDAR GRID -->
 
                 <div class="calendar-grid">
-
                     <!-- EMPTY CELLS BEFORE MONTH -->
-
                     @for (int i = 0; i < startingDay; i++)
                     {
                         <div class="calendar-day empty-day"></div>
                     }
 
                     <!-- DAYS -->
-
                     @for (int day = 1; day <= daysInMonth; day++)
                     {
                         var currentDate =
@@ -595,7 +578,6 @@
                                 Model.SelectedMonth,
                                 day
                             );
-
                         var dayHolidays = Model.Holidays
                             .Where(h =>
                                 h.Date.Month == currentDate.Month &&
@@ -606,23 +588,18 @@
                                 )
                             )
                             .ToList();
-
                         var workingDay = Model.WorkingDays
                             .FirstOrDefault(w =>
                                 w.DayOfWeek == currentDate.DayOfWeek);
-
                         var isWorkingDay =
                             workingDay?.IsWorkingDay ?? false;
-
                         var isToday =
                             currentDate.Date == today.Date;
-
                         <div class="calendar-day
                             @(isToday ? "today" : "")
                             @(isWorkingDay ? "working-day" : "non-working-day")">
 
                             <!-- DAY NUMBER -->
-
                             <div class="day-number">
 
                                 @day
@@ -652,9 +629,7 @@
                                 @foreach (var holiday in dayHolidays)
                                 {
                                     <div class="holiday-event
-                                        @(holiday.IsPaid
- ? "paid-holiday"
- : "unpaid-holiday")">
+                                        @(holiday.IsPaid ? "paid-holiday" : "unpaid-holiday")">
 
                                         <div class="holiday-info">
 
@@ -1070,8 +1045,7 @@
 
                         </text>
                 }
-
-                        });
+        });
 
 
             // =========================================================

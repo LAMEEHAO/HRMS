@@ -11,15 +11,20 @@ namespace HrmsLogin.Services;
 /// </summary>
 public sealed class CompanyContextGuardMiddleware(RequestDelegate next)
 {
-    public async Task InvokeAsync(
-        HttpContext context,
-        ICompanyContextService companyContext)
+    public async Task InvokeAsync(HttpContext context, ICompanyContextService companyContext)
     {
-        if (context.User.Identity?.IsAuthenticated != true
-            || context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.RazorPages.PageActionDescriptor>()?.ViewEnginePath is "/Recruitment/Candidate" or "/Recruitment/Apply"
+        if (
+            context.User.Identity?.IsAuthenticated != true
+            || context
+                .GetEndpoint()
+                ?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.RazorPages.PageActionDescriptor>()
+                ?.ViewEnginePath
+                is "/Recruitment/Candidate"
+                    or "/Recruitment/Apply"
             || context.Request.Path.StartsWithSegments("/Login")
             || context.Request.Path.StartsWithSegments("/ForgotPassword")
-            || context.Request.Path.StartsWithSegments("/ResetPassword"))
+            || context.Request.Path.StartsWithSegments("/ResetPassword")
+        )
         {
             await next(context);
             return;
@@ -45,10 +50,12 @@ public sealed class CompanyContextGuardMiddleware(RequestDelegate next)
         if (activeCompany is not null)
         {
             var shouldAllowSwitching = choices.Count > 1;
-            var claimsAreCurrent = string.Equals(
+            var claimsAreCurrent =
+                string.Equals(
                     context.User.FindFirstValue(CompanyClaims.CanSwitch),
                     shouldAllowSwitching ? "true" : "false",
-                    StringComparison.OrdinalIgnoreCase)
+                    StringComparison.OrdinalIgnoreCase
+                )
                 && context.User.FindFirstValue(CompanyClaims.CompanyCode) == activeCompany.Code
                 && context.User.FindFirstValue(CompanyClaims.CompanyName) == activeCompany.Name;
             if (!claimsAreCurrent)
@@ -68,26 +75,40 @@ public sealed class CompanyContextGuardMiddleware(RequestDelegate next)
     private static async Task ReplaceCompanyClaimsAsync(
         HttpContext context,
         CompanyChoice company,
-        bool canSwitch)
+        bool canSwitch
+    )
     {
-        var authentication = await context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        var authentication = await context.AuthenticateAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme
+        );
         if (!authentication.Succeeded || authentication.Principal is null)
         {
             await SignOutAndRedirectAsync(context);
             return;
         }
 
-        var retainedClaims = authentication.Principal.Claims.Where(claim => claim.Type is not (
-            CompanyClaims.CompanyId or CompanyClaims.CompanyCode or CompanyClaims.CompanyName
-            or CompanyClaims.CanSwitch or CompanyClaims.LegacyWorkspaceScope));
-        var identity = new ClaimsIdentity(retainedClaims, CookieAuthenticationDefaults.AuthenticationScheme);
+        var retainedClaims = authentication.Principal.Claims.Where(claim =>
+            claim.Type
+                is not (
+                    CompanyClaims.CompanyId
+                    or CompanyClaims.CompanyCode
+                    or CompanyClaims.CompanyName
+                    or CompanyClaims.CanSwitch
+                    or CompanyClaims.LegacyWorkspaceScope
+                )
+        );
+        var identity = new ClaimsIdentity(
+            retainedClaims,
+            CookieAuthenticationDefaults.AuthenticationScheme
+        );
         identity.AddClaims(CompanyClaims.Build(company, canSwitch));
         var principal = new ClaimsPrincipal(identity);
 
         await context.SignInAsync(
             CookieAuthenticationDefaults.AuthenticationScheme,
             principal,
-            authentication.Properties);
+            authentication.Properties
+        );
         context.User = principal;
     }
 
