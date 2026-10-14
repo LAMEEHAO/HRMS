@@ -491,4 +491,53 @@ public sealed class RecruitmentArchiveAndReuseTests(SqlServerFixture fixture) : 
         await Assert.ThrowsAsync<EmployeeRuleException>(()=>nonSensitiveServices.Recruitment.CreateFillUpPreviewTokenAsync(formId,protection,default));
         await Assert.ThrowsAsync<EmployeeRuleException>(()=>nonSensitiveServices.Recruitment.CreateFillUpPreviewTokenForApplicationAsync(app.Id,protection,default));
     }
+
+    [Fact]
+    public async Task ResendInterviewBookingInvitation_PersistsEmailAndSupportsResend()
+    {
+        await using var db = fixture.NewContext();
+        var s = await Seed(db);
+        var v = Vacancy(s, "OPEN"); db.Add(v); await db.SaveChangesAsync();
+        var candidateEmail = "booking" + s.Company + "@invalid.test";
+        var app = await Application(db, s, v, candidateEmail, "READY_FOR_INTERVIEW");
+        var intType = await db.ReferenceTypes.SingleOrDefaultAsync(x => x.TypeCode == "INTERVIEW_STATUS");
+        if (intType == null) { intType = new() { TypeCode = "INTERVIEW_STATUS", Name = "Interview status", IsActive = true }; db.Add(intType); await db.SaveChangesAsync(); }
+        var pendingStatus = await db.ReferenceValues.SingleOrDefaultAsync(x => x.ReferenceTypeId == intType.Id && x.ValueCode == "PENDING_SLOT_SELECTION");
+        if (pendingStatus == null) { pendingStatus = new() { ReferenceTypeId = intType.Id, ValueCode = "PENDING_SLOT_SELECTION", ValueName = "Pending Slot Selection", IsActive = true }; db.Add(pendingStatus); await db.SaveChangesAsync(); }
+
+        var interview = new ApplicationInterview
+        {
+            ApplicationId = app.Id,
+            RoundNo = 1,
+            StatusId = pendingStatus.Id,
+            ScheduledStart = DateTimeOffset.UtcNow.AddDays(7),
+            ScheduledEnd = DateTimeOffset.UtcNow.AddDays(7).AddMinutes(30)
+        };
+        db.Add(interview);
+        await db.SaveChangesAsync();
+
+        var services = Services(db, s);
+        var token = await services.Recruitment.CreateInterviewBookingTokenAsync(interview.Id, protection, default);
+        var bookingUrl = "https://hrms.invalid.test/Recruitment/InterviewSchedule?token=" + token;
+
+        // 1. First send: email should be persisted in email_outbox table
+        await services.Recruitment.ResendInterviewBookingInvitationAsync(interview.Id, bookingUrl, default);
+
+        var queuedList = await db.Set<RecruitmentEmail>()
+            .Where(e => e.ApplicationId == app.Id && e.TemplateCode == "INTERVIEW_INVITATION")
+            .ToListAsync();
+        Assert.Single(queuedList);
+        Assert.Equal("PENDING", queuedList[0].Status);
+
+        // 2. Resend: previous pending email is cancelled and a new one is queued
+        await services.Recruitment.ResendInterviewBookingInvitationAsync(interview.Id, bookingUrl, default);
+
+        var updatedList = await db.Set<RecruitmentEmail>()
+            .Where(e => e.ApplicationId == app.Id && e.TemplateCode == "INTERVIEW_INVITATION")
+            .OrderBy(e => e.Id)
+            .ToListAsync();
+        Assert.Equal(2, updatedList.Count);
+        Assert.Equal("CANCELLED", updatedList[0].Status);
+        Assert.Equal("PENDING", updatedList[1].Status);
+    }
 }

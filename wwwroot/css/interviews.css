@@ -33,8 +33,189 @@
 .interview-page .input-validation-error,.interview-page [aria-invalid=true] { border:2px solid #c33131!important; background:#fff6f5!important; }
 .interview-page .field-validation-error,.interview-validation { color:#b62323; }.interview-validation.validation-summary-valid { display:none; }.interview-validation.validation-summary-errors { display:block!important; background:#fff1f0; border:1px solid #f0bdb8; border-radius:12px; padding:1rem; }
 .interview-page :focus-visible { outline:3px solid #ad774c; outline-offset:3px; }
+
+/* --- Form and Reschedule Page Layout & Text Wrapping Fixes --- */
+.interview-page .company-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem 1.25rem;
+}
+
+.interview-page .company-form-grid label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    margin-bottom: 0;
+    min-width: 0;
+}
+
+.interview-page .company-form-grid label > span:first-child {
+    font-size: 0.88rem !important;
+    font-weight: 600 !important;
+    color: var(--text-color, #1e293b) !important;
+    line-height: 1.4 !important;
+    white-space: normal !important;
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+.interview-page .company-form-grid small {
+    font-size: 0.8rem;
+    line-height: 1.35;
+    color: var(--text-muted, #64748b);
+    white-space: normal;
+    overflow-wrap: break-word;
+    margin-top: 0.25rem;
+}
+
+/* Fix input & select height to prevent vertical word clipping caused by dashboard.css height:38px */
+.interview-page .company-form-grid input:not([type=checkbox]):not([type=hidden]):not([type=radio]),
+.interview-page .company-form-grid select:not([multiple]) {
+    height: 44px !important;
+    min-height: 44px !important;
+    line-height: 1.4 !important;
+    font-size: 0.92rem !important;
+    padding: 0.55rem 0.85rem !important;
+    box-sizing: border-box !important;
+    border-radius: 10px;
+    border: 1px solid var(--border-color, #dce1eb);
+    background: var(--card-bg, #fff);
+    color: var(--text-color, #1e293b);
+}
+
+.interview-page .company-form-grid select[multiple] {
+    height: auto !important;
+    min-height: 130px !important;
+    padding: 0.6rem 0.85rem !important;
+    line-height: 1.5 !important;
+    font-size: 0.9rem !important;
+    box-sizing: border-box !important;
+    border-radius: 10px;
+    border: 1px solid var(--border-color, #dce1eb);
+    background: var(--card-bg, #fff);
+    color: var(--text-color, #1e293b);
+}
+
+.interview-page .company-form-grid textarea {
+    height: auto !important;
+    min-height: 75px !important;
+    padding: 0.65rem 0.85rem !important;
+    line-height: 1.45 !important;
+    font-size: 0.92rem !important;
+    box-sizing: border-box !important;
+    border-radius: 10px;
+    border: 1px solid var(--border-color, #dce1eb);
+    background: var(--card-bg, #fff);
+    color: var(--text-color, #1e293b);
+}
+
+/* Candidate Information Card for Rescheduling */
+.interview-candidate-info-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    box-sizing: border-box;
+}
+
+.candidate-meta-details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.candidate-main-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.candidate-name-text {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #1e293b;
+}
+
+.candidate-vacancy-text {
+    font-size: 0.95rem;
+    color: #475569;
+}
+
+.candidate-hint-text {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted, #64748b);
+}
+
+.candidate-meta-badge {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.candidate-meta-badge .badge-round {
+    background: #e2e8f0;
+    color: #334155;
+    font-weight: 600;
+    font-size: 0.82rem;
+    padding: 0.3rem 0.65rem;
+    border-radius: 6px;
+}
+
+.candidate-meta-badge .badge-status {
+    background: #e0f2fe;
+    color: #0369a1;
+    font-weight: 600;
+    font-size: 0.82rem;
+    padding: 0.3rem 0.65rem;
+    border-radius: 6px;
+}
+
+/* Conflict Override Box */
+.interview-override-panel {
+    background: #fff8f1;
+    border: 1px solid #fed7aa;
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    box-sizing: border-box;
+}
+
+.interview-override-panel .interview-check {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    font-weight: 600;
+    color: #9a3412;
+}
+
+.interview-override-panel label {
+    margin-bottom: 0;
+}
+
+.interview-override-panel label > span {
+    font-size: 0.85rem !important;
+    font-weight: 500 !important;
+    color: #7c2d12 !important;
+}
+
 @media(max-width:1000px){.interview-workspace,.availability-workspace{grid-template-columns:1fr}.interview-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.interviewer-quick-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.interview-page .company-form-grid{grid-template-columns:1fr}.interview-page .span-two{grid-column:auto}}
 @media(max-width:560px){.interview-stats,.interviewer-quick-stats{grid-template-columns:1fr;gap:.65rem}.interview-stats article,.interviewer-quick-stats article{padding:.9rem}.interview-page .company-form{padding:1rem}.interview-criterion{padding:.9rem}.interview-page .company-form-actions{flex-wrap:wrap}.interview-page .company-form-actions button{flex:1 1 100%}.interview-document iframe{height:25rem}}
+
 
 /* Monthly Calendar View */
 .calendar-card { overflow:hidden; }

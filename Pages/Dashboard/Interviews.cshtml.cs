@@ -21,7 +21,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     public ModuleAccess Access { get; private set; } = null!;
     [BindProperty(SupportsGet = true)] public long? Id { get; set; }
     [BindProperty(SupportsGet = true)] public string? Mode { get; set; }
-    [BindProperty(SupportsGet = true)] public bool Mine { get; set; }
+    [BindProperty(SupportsGet = true)] public bool Mine { get; set; } = true;
     [BindProperty(SupportsGet = true)] public bool IncludeArchived { get; set; }
     [BindProperty(SupportsGet = true)] public string? Search { get; set; }
     [BindProperty(SupportsGet = true)] public string? Status { get; set; }
@@ -82,7 +82,8 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     public List<ApplicantDocument> Documents { get; private set; } = [];
     public List<PanelMember> Panel { get; private set; } = [];
     public List<InterviewRow> Rows { get; private set; } = [];
-    public List<RecruitmentModel.Choice> Applicants { get; private set; } = [];
+    public List<RecruitmentModel.CandidateApplicationItem> Applicants { get; private set; } = [];
+    public List<string> CandidatePositions { get; private set; } = [];
     public Dictionary<long,int> NextRounds { get; private set; } = [];
     public List<RecruitmentModel.Choice> Vacancies { get; private set; } = [];
     public List<RecruitmentModel.Choice> Employees { get; private set; } = [];
@@ -253,8 +254,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     {
         var query = db.Set<ApplicationInterview>().AsNoTracking().Where(i => i.DeletedAt == null && i.ArchivedAt == null
             && db.Set<JobApplication>().Any(a => a.Id == i.ApplicationId && a.AppliedCompanyId == security.Company && a.DeletedAt == null && a.ArchivedAt == null));
-        if (Mine || !Scheduler && !Coordinator)
-            query = query.Where(i => employee != null && db.Set<ApplicationInterviewer>().Any(p => p.InterviewId == i.Id && p.InterviewerEmployeeId == employee && p.DeletedAt == null));
+        query = query.Where(i => employee != null && db.Set<ApplicationInterviewer>().Any(p => p.InterviewId == i.Id && p.InterviewerEmployeeId == employee && p.DeletedAt == null));
         return query;
     }
     private async Task LoadAsync(CancellationToken ct, bool populate)
@@ -288,11 +288,12 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
                     join a in db.Set<JobApplication>() on i.ApplicationId equals a.Id
                     join p in db.Set<ApplicantPersonalDetail>() on a.Id equals p.ApplicationId
                     join v in db.Set<JobVacancy>() on a.VacancyId equals v.Id
+                    join pos in db.Positions on a.AppliedPositionId equals pos.Id into poss from pos in poss.DefaultIfEmpty()
                     where p.DeletedAt == null && v.DeletedAt == null
                         && (VacancyId == null || v.Id == VacancyId)
                         && (string.IsNullOrEmpty(Status) || db.ReferenceValues.Any(r => r.Id == i.StatusId && r.ValueCode == Status))
-                        && (string.IsNullOrEmpty(Search) || p.FullName.Contains(Search) || v.Title.Contains(Search) || a.ApplicationNo.Contains(Search))
-                    select new InterviewRow { Id = i.Id, Candidate = p.FullName, Vacancy = v.Title, Round = i.RoundNo, Start = i.ScheduledStart, End = i.ScheduledEnd,
+                        && (string.IsNullOrEmpty(Search) || p.FullName.Contains(Search) || v.Title.Contains(Search) || a.ApplicationNo.Contains(Search) || (pos != null && pos.PositionTitle.Contains(Search)))
+                    select new InterviewRow { Id = i.Id, Candidate = p.FullName, Vacancy = pos != null && !string.IsNullOrWhiteSpace(pos.PositionTitle) ? $"{v.Title} · {pos.PositionTitle}" : v.Title, Round = i.RoundNo, Start = i.ScheduledStart, End = i.ScheduledEnd,
                         Mode = i.InterviewMode, Meeting = i.MeetingUrl, TypeId = i.InterviewTypeId, StatusId = i.StatusId,
                         Required = db.Set<ApplicationInterviewer>().Count(p => p.InterviewId == i.Id && p.DeletedAt == null && p.WaivedAt == null),
                         Submitted = db.Set<ApplicationInterviewer>().Count(p => p.InterviewId == i.Id && p.DeletedAt == null && p.WaivedAt == null
@@ -319,15 +320,49 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         if (Mode is "add" or "edit")
         {
             if (!Scheduler || (Mode == "add" ? !Access.CanCreate : !Access.CanEdit)) throw new EmployeeRuleException("Scheduling permission is required.");
-            Applicants = await (from a in db.Set<JobApplication>() join p in db.Set<ApplicantPersonalDetail>() on a.Id equals p.ApplicationId
-                                join v in db.Set<JobVacancy>() on a.VacancyId equals v.Id
-                                where a.AppliedCompanyId == company && a.DeletedAt == null && a.ArchivedAt == null && p.DeletedAt == null
-                                && (ApplicationId == null || a.Id == ApplicationId) && (VacancyId == null || v.Id == VacancyId)
-                                && db.ReferenceValues.Any(r => r.Id == a.StatusId && (r.ValueCode == "READY_FOR_INTERVIEW" || r.ValueCode == "INTERVIEW" || r.ValueCode == "SHORTLISTED"))
-                                orderby p.FullName select new RecruitmentModel.Choice(a.Id, p.FullName + " · " + v.Title)).ToListAsync(ct);
+            var appList = await (from a in db.Set<JobApplication>()
+                                 join p in db.Set<ApplicantPersonalDetail>() on a.Id equals p.ApplicationId
+                                 join v in db.Set<JobVacancy>() on a.VacancyId equals v.Id
+                                 join st in db.ReferenceValues on a.StatusId equals st.Id into sts from st in sts.DefaultIfEmpty()
+                                 join pos in db.Positions on a.AppliedPositionId equals pos.Id into poss from pos in poss.DefaultIfEmpty()
+                                 where a.AppliedCompanyId == company && a.DeletedAt == null && a.ArchivedAt == null && p.DeletedAt == null
+                                 && (ApplicationId == null || a.Id == ApplicationId) && (VacancyId == null || v.Id == VacancyId)
+                                 && (st != null && (st.ValueCode == "READY_FOR_INTERVIEW" || st.ValueCode == "INTERVIEW"))
+                                 orderby st != null && st.ValueCode == "READY_FOR_INTERVIEW" ? 0 : 1, pos != null ? pos.PositionTitle : v.Title, p.FullName
+                                 select new {
+                                     a.Id,
+                                     a.ApplicationNo,
+                                     p.FullName,
+                                     StatusCode = st != null ? st.ValueCode : "",
+                                     StatusLabel = st != null && st.ValueCode == "READY_FOR_INTERVIEW" ? "Ready for Interview" : (st != null && st.ValueCode == "INTERVIEW" ? "Interview (In Progress)" : (st != null ? st.ValueName : "")),
+                                     PositionTitle = pos != null && !string.IsNullOrWhiteSpace(pos.PositionTitle) ? pos.PositionTitle : (v != null && !string.IsNullOrWhiteSpace(v.Title) ? v.Title : "Unspecified Position")
+                                 }).ToListAsync(ct);
+            Applicants = appList.Select(x => new RecruitmentModel.CandidateApplicationItem(
+                x.Id,
+                $"{x.ApplicationNo} · {x.FullName} · {x.PositionTitle}",
+                x.PositionTitle,
+                x.StatusCode,
+                x.StatusLabel,
+                !string.IsNullOrWhiteSpace(x.StatusLabel) ? $"{x.StatusLabel} — {x.PositionTitle}" : x.PositionTitle
+            )).ToList();
+            CandidatePositions = Applicants
+                .Select(a => a.PositionTitle)
+                .Where(p => !string.IsNullOrWhiteSpace(p) && p != "Unspecified Position")
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(p => p)
+                .ToList();
             var candidateIds=Applicants.Select(a=>a.Id).ToArray();
             NextRounds=await db.Set<ApplicationInterview>().Where(i=>candidateIds.Contains(i.ApplicationId)).GroupBy(i=>i.ApplicationId).Select(g=>new{Id=g.Key,Next=g.Max(i=>i.RoundNo)+1}).ToDictionaryAsync(g=>g.Id,g=>g.Next,ct);
-            Employees = await db.Employees.Where(e => e.CompanyId == company && e.IsActive && e.DeletedAt == null).OrderBy(e => e.FullName).Select(e => new RecruitmentModel.Choice(e.Id, e.FullName ?? e.EmployeeNo ?? "Panel member")).ToListAsync(ct);
+            var empList = await (from e in db.Employees.AsNoTracking()
+                                 join p in db.Positions.AsNoTracking() on e.PositionId equals p.Id into poss from p in poss.DefaultIfEmpty()
+                                 where e.CompanyId == company && e.IsActive && e.DeletedAt == null
+                                 orderby p != null ? p.PositionTitle : "", e.FullName
+                                 select new {
+                                     e.Id,
+                                     FullName = e.FullName ?? e.EmployeeNo ?? "Panel member",
+                                     PositionTitle = p != null && !string.IsNullOrWhiteSpace(p.PositionTitle) ? p.PositionTitle : "Unassigned Position"
+                                 }).ToListAsync(ct);
+            Employees = empList.Select(e => new RecruitmentModel.Choice(e.Id, $"{e.FullName} ({e.PositionTitle})")).ToList();
             Templates = await db.Set<InterviewScorecardTemplate>().AsNoTracking().Where(t => t.CompanyId == company && t.DeletedAt == null && t.IsActive).OrderBy(t => t.Name).ToListAsync(ct);
             if (populate && Mode == "add")
             {
@@ -337,7 +372,9 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
             }
         }
         if (!Id.HasValue) return;
-        var detailQuery=IncludeArchived&&Coordinator?db.Set<ApplicationInterview>().AsNoTracking().Where(i=>i.DeletedAt==null&&db.Set<JobApplication>().Any(a=>a.Id==i.ApplicationId&&a.AppliedCompanyId==company&&a.DeletedAt==null)):Visible(employee);
+        var detailQuery = (Coordinator || Scheduler)
+            ? db.Set<ApplicationInterview>().AsNoTracking().Where(i => (IncludeArchived || i.ArchivedAt == null) && i.DeletedAt == null && db.Set<JobApplication>().Any(a => a.Id == i.ApplicationId && a.AppliedCompanyId == company && a.DeletedAt == null && (IncludeArchived || a.ArchivedAt == null)))
+            : Visible(employee);
         Interview = await detailQuery.SingleOrDefaultAsync(i => i.Id == Id, ct) ?? throw new EmployeeRuleException("Interview unavailable.");
         Application = await db.Set<JobApplication>().AsNoTracking().SingleAsync(a => a.Id == Interview.ApplicationId && a.AppliedCompanyId == company, ct);
         CandidateName = await db.Set<ApplicantPersonalDetail>().Where(p => p.ApplicationId == Application.Id && p.DeletedAt == null).Select(p => p.FullName).SingleAsync(ct);

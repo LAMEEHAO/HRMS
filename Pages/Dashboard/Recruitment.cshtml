@@ -116,12 +116,68 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
 <label class="recruitment-check"><input asp-for="Input.DataConsent"/><span>The applicant has consented to the stated privacy notice.</span></label>
 <p class="span-two">Bank information, emergency contacts and dependants are collected during onboarding, not at application.</p>
 }else if(Model.Section=="interviews"){
-<label class="span-two"><span>Candidate application</span><select asp-for="Input.ApplicationId" required><option value="">Select candidate…</option>@foreach(var choice in Model.Applications){<option value="@choice.Id">@choice.Label</option>}</select><span asp-validation-for="Input.ApplicationId"></span></label>
+<label>
+    <span>Candidate status</span>
+    <select id="candidateStatusFilter" class="company-form-select">
+        <option value="">All statuses / Filter by status…</option>
+        <option value="READY_FOR_INTERVIEW">Ready for Interview</option>
+        <option value="INTERVIEW">Interview (In Progress)</option>
+    </select>
+    <small style="color:var(--text-muted,#64748b);">Filter candidate by recruitment stage</small>
+</label>
+<label>
+    <span>Candidate position</span>
+    <select id="candidatePositionFilter" class="company-form-select">
+        <option value="">All positions / Filter by position…</option>
+        @foreach(var pos in Model.CandidatePositions){
+            <option value="@pos">@pos</option>
+        }
+    </select>
+    <small style="color:var(--text-muted,#64748b);">Filter candidate by applied position</small>
+</label>
+<label class="span-two">
+    <span>Candidate application</span>
+    <select asp-for="Input.ApplicationId" id="candidateApplicationSelect" required>
+        <option value="">Select candidate…</option>
+        @foreach(var group in Model.CandidateApplications.GroupBy(c => !string.IsNullOrWhiteSpace(c.GroupLabel) ? c.GroupLabel : (!string.IsNullOrWhiteSpace(c.PositionTitle) ? c.PositionTitle : "Candidates"))){
+            <optgroup label="@group.Key" data-status="@group.First().StatusCode" data-position="@group.First().PositionTitle">
+                @foreach(var choice in group){
+                    <option value="@choice.Id" data-position="@choice.PositionTitle" data-status="@choice.StatusCode">@choice.Label</option>
+                }
+            </optgroup>
+        }
+    </select>
+    <span asp-validation-for="Input.ApplicationId"></span>
+    <small id="candidateApplicationHint" style="display:none;margin-top:4px;color:var(--text-muted,#64748b);">Applied position: <strong id="candidateApplicationPositionText" style="color:var(--color-primary,#0284c7);"></strong></small>
+</label>
 <label><span>Interview round</span><input asp-for="Input.RoundNo" type="number" min="1" max="100" required/><span asp-validation-for="Input.RoundNo"></span></label>
-<label><span>Assigned interviewer</span><select asp-for="Input.LeadInterviewerId" required><option value="">Select interviewer…</option>@foreach(var c in Model.Employees){<option value="@c.Id">@c.Label</option>}</select><span asp-validation-for="Input.LeadInterviewerId"></span></label>
 <label><span>Meeting format</span><select asp-for="Input.InterviewMode"><option value="VIRTUAL">Online (Video meeting / Zoom)</option><option value="ONSITE">In-person (Office address / room)</option></select></label>
+<label>
+    <span>Interviewer position</span>
+    <select id="interviewerPositionFilter" class="company-form-select">
+        <option value="">All positions / Filter by position…</option>
+        @foreach(var pos in Model.InterviewerPositions){
+            <option value="@pos.Id">@pos.Label</option>
+        }
+    </select>
+    <small style="color:var(--text-muted,#64748b);">Select position first to filter interviewers</small>
+</label>
+<label>
+    <span>Assigned interviewer</span>
+    <select asp-for="Input.LeadInterviewerId" id="leadInterviewerSelect" required>
+        <option value="">Select interviewer…</option>
+        @foreach(var group in Model.InterviewerEmployees.GroupBy(e => e.PositionTitle).OrderBy(g => g.Key == "Unassigned Position" ? 1 : 0).ThenBy(g => g.Key)){
+            <optgroup label="@group.Key" data-position-id="@group.First().PositionId">
+                @foreach(var c in group.OrderBy(e => e.Label)){
+                    <option value="@c.Id" data-position-id="@c.PositionId" data-position-title="@c.PositionTitle">@c.Label</option>
+                }
+            </optgroup>
+        }
+    </select>
+    <span asp-validation-for="Input.LeadInterviewerId"></span>
+</label>
 <label><span>Meeting link (URL)</span><input asp-for="Input.MeetingUrl" type="url" placeholder="https://zoom.us/j/..."/><span asp-validation-for="Input.MeetingUrl"></span></label>
-<label class="span-two"><span>Location / Office address</span><input asp-for="Input.Location" type="text" placeholder="Office Meeting Room 3A"/><span asp-validation-for="Input.Location"></span></label>
+<label><span>Location / Office address</span><input asp-for="Input.Location" type="text" placeholder="Office Meeting Room 3A"/><span asp-validation-for="Input.Location"></span></label>
 <label class="span-two"><span>Scorecard template (optional)</span><select asp-for="Input.ScorecardTemplateId"><option value="">Default role-based scorecard</option>@foreach(var t in Model.ScorecardTemplates){<option value="@t.Id">@t.Name @(t.RoundNo.HasValue ? $"· round {t.RoundNo}" : "")</option>}</select></label>
 <details class="span-two" style="margin-top:10px;padding:12px;background:var(--color-bg-subtle,#f8fafc);border-radius:8px;border:1px solid var(--color-border,#e2e8f0);">
 <summary style="cursor:pointer;font-weight:600;">Manual / Direct Schedule options (if locking date/time directly)</summary>
@@ -489,5 +545,251 @@ else{<small class="recruitment-archive-note">@row.ArchiveBlockedReason</small>}
       }, 2000);
     }
   });
+})();
+</script>
+<script>
+(()=>{
+  function initInterviewFilter() {
+    const candidateSelect = document.getElementById('candidateApplicationSelect');
+    const candidateStatusFilter = document.getElementById('candidateStatusFilter');
+    const candidatePositionFilter = document.getElementById('candidatePositionFilter');
+    const positionFilter = document.getElementById('interviewerPositionFilter');
+    const interviewerSelect = document.getElementById('leadInterviewerSelect');
+    const candidateHint = document.getElementById('candidateApplicationHint');
+    const candidatePosText = document.getElementById('candidateApplicationPositionText');
+
+    let isCandidateInternalSync = false;
+    let isInterviewerInternalSync = false;
+
+    const updateCandidateHint = () => {
+      if (!candidateSelect || !candidateHint || !candidatePosText) return;
+      const opt = candidateSelect.selectedOptions[0];
+      if (!opt || !opt.value) {
+        candidateHint.style.display = 'none';
+        candidatePosText.textContent = '';
+        return;
+      }
+      const pos = opt.getAttribute('data-position') || '';
+      if (pos) {
+        candidatePosText.textContent = pos;
+        candidateHint.style.display = 'block';
+      } else {
+        const parts = opt.textContent.split('·').map(s => s.trim());
+        if (parts.length >= 3) {
+          candidatePosText.textContent = parts.slice(2).join(' · ');
+          candidateHint.style.display = 'block';
+        } else {
+          candidateHint.style.display = 'none';
+        }
+      }
+    };
+
+    let syncInterviewerList = () => {};
+
+    if (positionFilter && interviewerSelect) {
+      if (!interviewerSelect._originalChildren || interviewerSelect._originalChildren.length === 0) {
+        interviewerSelect._originalChildren = Array.from(interviewerSelect.children).map(child => child.cloneNode(true));
+      }
+
+      syncInterviewerList = () => {
+        if (isInterviewerInternalSync) return;
+        isInterviewerInternalSync = true;
+        try {
+          const selectedPosId = positionFilter.value;
+          const currentSelectedVal = interviewerSelect.value;
+
+          interviewerSelect.innerHTML = '';
+
+          if (interviewerSelect._originalChildren && interviewerSelect._originalChildren.length > 0) {
+            const defaultOpt = interviewerSelect._originalChildren[0].cloneNode(true);
+            interviewerSelect.appendChild(defaultOpt);
+
+            interviewerSelect._originalChildren.slice(1).forEach(child => {
+              if (child.tagName === 'OPTGROUP') {
+                const groupPosId = child.getAttribute('data-position-id');
+                if (!selectedPosId || groupPosId === selectedPosId) {
+                  interviewerSelect.appendChild(child.cloneNode(true));
+                }
+              } else if (child.tagName === 'OPTION') {
+                const optPosId = child.getAttribute('data-position-id');
+                if (!selectedPosId || optPosId === selectedPosId) {
+                  interviewerSelect.appendChild(child.cloneNode(true));
+                }
+              }
+            });
+          }
+
+          if (currentSelectedVal) {
+            const matchingOpt = interviewerSelect.querySelector(`option[value="${currentSelectedVal}"]`);
+            if (matchingOpt) {
+              interviewerSelect.value = currentSelectedVal;
+            } else {
+              interviewerSelect.value = '';
+            }
+          }
+        } finally {
+          isInterviewerInternalSync = false;
+        }
+      };
+
+      const syncPositionFromInterviewer = () => {
+        if (isInterviewerInternalSync) return;
+        isInterviewerInternalSync = true;
+        try {
+          const selectedOpt = interviewerSelect.selectedOptions[0];
+          if (selectedOpt && selectedOpt.value) {
+            const posId = selectedOpt.getAttribute('data-position-id');
+            if (posId) {
+              positionFilter.value = posId;
+            }
+          }
+        } finally {
+          isInterviewerInternalSync = false;
+        }
+      };
+
+      positionFilter.removeEventListener('change', syncInterviewerList);
+      positionFilter.addEventListener('change', syncInterviewerList);
+
+      interviewerSelect.removeEventListener('change', syncPositionFromInterviewer);
+      interviewerSelect.addEventListener('change', syncPositionFromInterviewer);
+
+      if (interviewerSelect.value) {
+        syncPositionFromInterviewer();
+      }
+    }
+
+    if (candidateSelect && (candidateStatusFilter || candidatePositionFilter)) {
+      if (!candidateSelect._originalChildren || candidateSelect._originalChildren.length === 0) {
+        candidateSelect._originalChildren = Array.from(candidateSelect.children).map(child => child.cloneNode(true));
+      }
+
+      const syncCandidateList = () => {
+        if (isCandidateInternalSync) return;
+        isCandidateInternalSync = true;
+        try {
+          const selectedStatus = candidateStatusFilter ? candidateStatusFilter.value : '';
+          const selectedPos = candidatePositionFilter ? candidatePositionFilter.value : '';
+          const currentSelectedVal = candidateSelect.value;
+
+          candidateSelect.innerHTML = '';
+
+          if (candidateSelect._originalChildren && candidateSelect._originalChildren.length > 0) {
+            const defaultOpt = candidateSelect._originalChildren[0].cloneNode(true);
+            candidateSelect.appendChild(defaultOpt);
+
+            candidateSelect._originalChildren.slice(1).forEach(child => {
+              if (child.tagName === 'OPTGROUP') {
+                const optgroup = child.cloneNode(false);
+                Array.from(child.children).forEach(opt => {
+                  const optStatus = opt.getAttribute('data-status') || '';
+                  const optPos = opt.getAttribute('data-position') || '';
+                  const matchStatus = !selectedStatus || optStatus === selectedStatus;
+                  const matchPos = !selectedPos || optPos.toLowerCase() === selectedPos.toLowerCase();
+                  if (matchStatus && matchPos) {
+                    optgroup.appendChild(opt.cloneNode(true));
+                  }
+                });
+                if (optgroup.children.length > 0) {
+                  candidateSelect.appendChild(optgroup);
+                }
+              } else if (child.tagName === 'OPTION') {
+                const optStatus = child.getAttribute('data-status') || '';
+                const optPos = child.getAttribute('data-position') || '';
+                const matchStatus = !selectedStatus || optStatus === selectedStatus;
+                const matchPos = !selectedPos || optPos.toLowerCase() === selectedPos.toLowerCase();
+                if (matchStatus && matchPos) {
+                  candidateSelect.appendChild(child.cloneNode(true));
+                }
+              }
+            });
+          }
+
+          if (currentSelectedVal) {
+            const matchingOpt = candidateSelect.querySelector(`option[value="${currentSelectedVal}"]`);
+            if (matchingOpt) {
+              candidateSelect.value = currentSelectedVal;
+            } else {
+              candidateSelect.value = '';
+            }
+          }
+          updateCandidateHint();
+        } finally {
+          isCandidateInternalSync = false;
+        }
+      };
+
+      const syncFiltersFromCandidate = () => {
+        if (isCandidateInternalSync) return;
+        isCandidateInternalSync = true;
+        try {
+          const selectedOpt = candidateSelect.selectedOptions[0];
+          if (selectedOpt && selectedOpt.value) {
+            const pos = selectedOpt.getAttribute('data-position');
+            const status = selectedOpt.getAttribute('data-status');
+            if (candidateStatusFilter && status) {
+              candidateStatusFilter.value = status;
+            }
+            if (candidatePositionFilter && pos) {
+              for (const opt of candidatePositionFilter.options) {
+                if (opt.value && opt.value.toLowerCase() === pos.toLowerCase()) {
+                  candidatePositionFilter.value = opt.value;
+                  break;
+                }
+              }
+            }
+            if (positionFilter && pos) {
+              for (const opt of positionFilter.options) {
+                if (opt.textContent && opt.textContent.toLowerCase().includes(pos.toLowerCase())) {
+                  positionFilter.value = opt.value;
+                  syncInterviewerList();
+                  break;
+                }
+              }
+            }
+          }
+        } finally {
+          isCandidateInternalSync = false;
+        }
+      };
+
+      if (candidateStatusFilter) {
+        candidateStatusFilter.removeEventListener('change', syncCandidateList);
+        candidateStatusFilter.addEventListener('change', syncCandidateList);
+      }
+      if (candidatePositionFilter) {
+        candidatePositionFilter.removeEventListener('change', syncCandidateList);
+        candidatePositionFilter.addEventListener('change', () => {
+          syncCandidateList();
+          if (positionFilter && candidatePositionFilter.value) {
+            const pos = candidatePositionFilter.value;
+            for (const opt of positionFilter.options) {
+              if (opt.textContent && opt.textContent.toLowerCase().includes(pos.toLowerCase())) {
+                positionFilter.value = opt.value;
+                syncInterviewerList();
+                break;
+              }
+            }
+          }
+        });
+      }
+
+      candidateSelect.removeEventListener('change', syncFiltersFromCandidate);
+      candidateSelect.addEventListener('change', syncFiltersFromCandidate);
+    }
+
+    if (candidateSelect && candidateHint && candidatePosText) {
+      candidateSelect.removeEventListener('change', updateCandidateHint);
+      candidateSelect.addEventListener('change', updateCandidateHint);
+      updateCandidateHint();
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initInterviewFilter);
+  } else {
+    initInterviewFilter();
+  }
+  document.addEventListener('hrms:page-ready', initInterviewFilter);
 })();
 </script>
