@@ -193,16 +193,17 @@ public sealed partial class RecruitmentService
             var daySlots = new List<CandidateBookingSlotItem>();
             foreach (var win in dayWindows)
             {
+                var duration = win.SlotDurationMinutes > 0 ? win.SlotDurationMinutes : 30;
                 var cur = win.StartTime;
-                while (cur.AddMinutes(30) <= win.EndTime && cur < win.EndTime)
+                while (cur.AddMinutes(duration) <= win.EndTime && cur < win.EndTime)
                 {
                     var slotStart = cur;
-                    var slotEnd = cur.AddMinutes(30);
+                    var slotEnd = cur.AddMinutes(duration);
                     cur = slotEnd;
 
                     var localDt = day.ToDateTime(slotStart);
                     var slotStartOffset = new DateTimeOffset(localDt, zone.GetUtcOffset(localDt));
-                    var slotEndOffset = slotStartOffset.AddMinutes(30);
+                    var slotEndOffset = slotStartOffset.AddMinutes(duration);
 
                     // Skip slots that are in the past or within 1 hour
                     if (slotStartOffset <= DateTimeOffset.UtcNow.AddHours(1)) continue;
@@ -213,7 +214,7 @@ public sealed partial class RecruitmentService
                     // Avoid duplicate slot if multiple windows overlap
                     if (daySlots.Any(s => s.StartTime == slotStart)) continue;
 
-                    daySlots.Add(new CandidateBookingSlotItem(slotStart, slotEnd, $"{slotStart:HH\\:mm} - {slotEnd:HH\\:mm}"));
+                    daySlots.Add(new CandidateBookingSlotItem(slotStart, slotEnd, $"{slotStart:HH\\:mm} - {slotEnd:HH\\:mm} ({duration} mins)", duration));
                 }
             }
 
@@ -248,9 +249,36 @@ public sealed partial class RecruitmentService
             var interviewerEmployeeId = interview.InterviewerEmployeeId
                 ?? await db.Set<ApplicationInterviewer>().Where(p => p.InterviewId == interview.Id && p.IsLeadInterviewer && p.DeletedAt == null).Select(p => p.InterviewerEmployeeId).FirstOrDefaultAsync(ct)
                 ?? throw new EmployeeRuleException("No interviewer is assigned to this session.");
+
+            var dayOfWeekIso = date.DayOfWeek == System.DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek;
+            var dayWindows = await db.Set<InterviewerAvailability>().AsNoTracking()
+                .Where(a => a.CompanyId == payload.CompanyId && a.EmployeeId == interviewerEmployeeId && a.DeletedAt == null
+                    && ((!a.IsRecurring && a.Date == date) || (a.IsRecurring && a.DayOfWeek == dayOfWeekIso)))
+                .ToListAsync(ct);
+
+            var slotDurationMinutes = 30;
+            var matchedWindowSlot = false;
+            foreach (var win in dayWindows)
+            {
+                var dur = win.SlotDurationMinutes > 0 ? win.SlotDurationMinutes : 30;
+                var cur = win.StartTime;
+                while (cur.AddMinutes(dur) <= win.EndTime && cur < win.EndTime)
+                {
+                    if (cur == slotStartTime)
+                    {
+                        slotDurationMinutes = dur;
+                        matchedWindowSlot = true;
+                        break;
+                    }
+                    cur = cur.AddMinutes(dur);
+                }
+                if (matchedWindowSlot) break;
+            }
+            if (dayWindows.Count > 0 && !matchedWindowSlot)
+                throw new EmployeeRuleException("The selected time slot is not part of the interviewer's declared availability.");
             
             var localStart = date.ToDateTime(slotStartTime);
-            var localEnd = localStart.AddMinutes(30);
+            var localEnd = localStart.AddMinutes(slotDurationMinutes);
             var slotStartOffset = new DateTimeOffset(localStart, zone.GetUtcOffset(localStart)).ToUniversalTime();
             var slotEndOffset = new DateTimeOffset(localEnd, zone.GetUtcOffset(localEnd)).ToUniversalTime();
             

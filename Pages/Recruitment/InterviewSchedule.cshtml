@@ -23,7 +23,7 @@
             <p><strong>@header.CompanyName</strong> · @header.VacancyTitle</p>
             <p class="form-meta">Candidate: @header.CandidateName · Round @header.RoundNo</p>
             <p class="form-meta">Assigned Interviewer: @header.InterviewerName · Mode: @(header.InterviewMode == "VIRTUAL" ? "Online / Video Meeting" : "On-site / In-person")</p>
-            <p class="form-meta">Timezone: @header.TimezoneId (@header.TimezoneOffsetFormatted) · Fixed Session Duration: 30 minutes</p>
+            <p class="form-meta">Timezone: @header.TimezoneId (@header.TimezoneOffsetFormatted)</p>
         }
     </header>
 
@@ -72,9 +72,9 @@
         else
         {
             <section class="candidate-card" style="background:#fff; border:1px solid #dce1eb; border-radius:12px; padding:1.5rem; margin-bottom:1.5rem;">
-                <h2>Choose an Available 30-Minute Slot</h2>
+                <h2>Choose an Available Interview Time Slot</h2>
                 <p style="color:#5f6368; font-size:0.9rem; margin-bottom:1.25rem;">
-                    Below are the open time slots declared by @view.InterviewerName. Each slot is strictly 30 minutes. Once you confirm, this slot is locked and reserved exclusively for you.
+                    Below are the open time slots declared by @view.InterviewerName. Once you confirm, your selected slot is locked and reserved exclusively for you.
                 </p>
 
                 @if (view.AvailableDateGroups.Count == 0)

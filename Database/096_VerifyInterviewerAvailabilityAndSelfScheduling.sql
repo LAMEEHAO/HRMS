@@ -1,6 +1,7 @@
 SET NOCOUNT ON;
 IF OBJECT_ID('dbo.interviewer_availabilities','U') IS NULL
-    THROW 51018, 'Table interviewer_availabilities is missing.', 1;
+    OR COL_LENGTH('dbo.interviewer_availabilities','slot_duration_minutes') IS NULL
+    THROW 51018, 'Table interviewer_availabilities or slot_duration_minutes column is missing.', 1;
 IF COL_LENGTH('dbo.application_interviews','interviewer_employee_id') IS NULL
     OR COL_LENGTH('dbo.application_interviews','slot_booked_at') IS NULL
     OR COL_LENGTH('dbo.application_interviews','candidate_ip_address') IS NULL

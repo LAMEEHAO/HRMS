@@ -46,19 +46,25 @@
 <section class="content-card">
 <header class="company-card-header">
     <div>
-        <h2>@(Model.Mode == "add" ? "Schedule interview" : "Reschedule interview")</h2>
-        <p class="company-card-subtitle" style="margin:0.25rem 0 0 0; color:var(--text-muted,#64748b); font-size:0.88rem;">@(Model.Mode == "add" ? "Set up an interview session for candidate evaluation." : "Update the schedule, timing, meeting link, panel members, or status.")</p>
+        <span>@(Model.Mode == "add" ? "Interviews" : "Interview round")</span>
+        <h2>@(Model.Mode == "add" ? "New record" : "Reschedule interview")</h2>
+        <p class="company-card-subtitle" style="margin:0.25rem 0 0 0; color:var(--text-muted,#64748b); font-size:0.88rem;">@(Model.Mode == "add" ? "Set up an interview session or send a self-scheduling invitation." : "Update the assigned interviewer, meeting format, link, location, or reschedule date/time with a reason.")</p>
     </div>
+    <a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Id="@Model.Id">Close</a>
 </header>
 <form method="post" asp-page-handler="Schedule" class="company-form" data-interview-form>
 @await Html.PartialAsync("_InterviewFormContext",Model)
 <input asp-for="Schedule.Id" type="hidden"/><input asp-for="Schedule.RowVersion" type="hidden"/>
+@if(Model.Mode == "edit"){
+    @for(var idx = 0; idx < Model.Schedule.InterviewerIds.Count; idx++){
+        <input type="hidden" name="Schedule.InterviewerIds[@idx]" value="@Model.Schedule.InterviewerIds[idx]"/>
+    }
+}
 <div class="company-form-grid">
 
 @if(Model.Mode == "edit"){
     <div class="span-two interview-candidate-info-card">
         <input asp-for="Schedule.ApplicationId" type="hidden"/>
-        <input asp-for="Schedule.RoundNo" type="hidden"/>
         <div class="candidate-meta-details">
             <span class="candidate-hint-text">CANDIDATE & VACANCY</span>
             <div class="candidate-main-line">
@@ -79,7 +85,7 @@
             <option value="READY_FOR_INTERVIEW">Ready for Interview</option>
             <option value="INTERVIEW">Interview (In Progress)</option>
         </select>
-        <small>Filter candidate by recruitment stage</small>
+        <small style="color:var(--text-muted,#64748b);">Filter candidate by recruitment stage</small>
     </label>
     <label>
         <span>Candidate position</span>
@@ -89,10 +95,10 @@
                 <option value="@pos">@pos</option>
             }
         </select>
-        <small>Filter candidate by applied position</small>
+        <small style="color:var(--text-muted,#64748b);">Filter candidate by applied position</small>
     </label>
     <label class="span-two">
-        <span>Candidate · vacancy</span>
+        <span>Candidate application</span>
         <select asp-for="Schedule.ApplicationId" id="candidateApplicationSelect" required data-next-round="true">
             <option value="">Select candidate…</option>
             @foreach(var group in Model.Applicants.GroupBy(a => !string.IsNullOrWhiteSpace(a.GroupLabel) ? a.GroupLabel : (!string.IsNullOrWhiteSpace(a.PositionTitle) ? a.PositionTitle : "Candidates"))){
@@ -104,118 +110,61 @@
             }
         </select>
         <span asp-validation-for="Schedule.ApplicationId"></span>
-    </label>
-    <label>
-        <span>Round</span>
-        <input asp-for="Schedule.RoundNo" type="number" min="1" max="100" required />
-        <small>Includes scheduled and cancelled rounds. A used round number cannot be reused.</small>
-        <span asp-validation-for="Schedule.RoundNo"></span>
-    </label>
-    <label>
-        <span>Interview type</span>
-        <select asp-for="Schedule.InterviewTypeId">
-            <option value="">Not specified</option>
-            @foreach(var r in Model.Ref("INTERVIEW_TYPE")){
-                <option value="@r.Id">@r.ValueName</option>
-            }
-        </select>
+        <small id="candidateApplicationHint" style="display:none;margin-top:4px;color:var(--text-muted,#64748b);">Applied position: <strong id="candidateApplicationPositionText" style="color:var(--color-primary,#0284c7);"></strong></small>
     </label>
 }
 
 <label>
-    <span>Start date & time (@Model.Zone.Id)</span>
-    <input asp-for="LocalStart" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" required/>
-    <span asp-validation-for="LocalStart"></span>
+    <span>Interview round</span>
+    <input asp-for="Schedule.RoundNo" type="number" min="1" max="100" readonly="@(Model.Mode == "edit")" required />
+    <span asp-validation-for="Schedule.RoundNo"></span>
 </label>
-<label>
-    <span>End date & time (@Model.Zone.Id)</span>
-    <input asp-for="LocalEnd" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" required/>
-    <span asp-validation-for="LocalEnd"></span>
-</label>
-
 <label>
     <span>Meeting format</span>
     <select asp-for="Schedule.InterviewMode">
-        <option value="ONSITE">On-site (In-person)</option>
-        <option value="VIRTUAL">Virtual (Video meeting)</option>
+        <option value="VIRTUAL">Online (Video meeting / Zoom)</option>
+        <option value="ONSITE">In-person (Office address / room)</option>
     </select>
 </label>
-<label>
-    <span>Physical location</span>
-    <input asp-for="Schedule.Location" maxlength="300" placeholder="Office room / meeting venue"/>
-</label>
-
-<label class="span-two">
-    <span>Meeting link (HTTPS)</span>
-    <input asp-for="Schedule.MeetingUrl" type="url" maxlength="1000" placeholder="https://zoom.us/j/... or Teams/Meet link"/>
-    <span asp-validation-for="Schedule.MeetingUrl"></span>
-</label>
 
 <label>
-    <span>Lead interviewer</span>
-    <select asp-for="Schedule.LeadInterviewerId" required>
-        <option value="">Select lead interviewer…</option>
-        @foreach(var group in Model.Employees.GroupBy(e => e.Label.Contains('(') ? e.Label.Substring(e.Label.IndexOf('(') + 1).TrimEnd(')') : "Interviewers").OrderBy(g => g.Key == "Unassigned Position" ? 1 : 0).ThenBy(g => g.Key)){
-            <optgroup label="@group.Key">
-                @foreach(var e in group.OrderBy(x => x.Label)){
-                    <option value="@e.Id">@e.Label</option>
+    <span>Interviewer position</span>
+    <select id="interviewerPositionFilter" class="company-form-select">
+        <option value="">All positions / Filter by position…</option>
+        @foreach(var pos in Model.InterviewerPositions){
+            <option value="@pos.Id">@pos.Label</option>
+        }
+    </select>
+    <small style="color:var(--text-muted,#64748b);">Select position first to filter interviewers</small>
+</label>
+<label>
+    <span>Assigned interviewer</span>
+    <select asp-for="Schedule.LeadInterviewerId" id="leadInterviewerSelect" required>
+        <option value="">Select interviewer…</option>
+        @foreach(var group in Model.InterviewerEmployees.GroupBy(e => e.PositionTitle).OrderBy(g => g.Key == "Unassigned Position" ? 1 : 0).ThenBy(g => g.Key)){
+            <optgroup label="@group.Key" data-position-id="@group.First().PositionId">
+                @foreach(var c in group.OrderBy(e => e.Label)){
+                    <option value="@c.Id" data-position-id="@c.PositionId" data-position-title="@c.PositionTitle">@c.Label</option>
                 }
             </optgroup>
         }
     </select>
-    <small>Primary interviewer responsible for session coordination.</small>
     <span asp-validation-for="Schedule.LeadInterviewerId"></span>
 </label>
 
-@if(Model.Mode == "edit"){
-    <label>
-        <span>Interview type</span>
-        <select asp-for="Schedule.InterviewTypeId">
-            <option value="">Not specified</option>
-            @foreach(var r in Model.Ref("INTERVIEW_TYPE")){
-                <option value="@r.Id">@r.ValueName</option>
-            }
-        </select>
-    </label>
-}else{
-    <div></div>
-}
-
-<label class="span-two">
-    <span>Panel members (assigned interviewers)</span>
-    <select asp-for="Schedule.InterviewerIds" multiple size="4" required>
-        @foreach(var group in Model.Employees.GroupBy(e => e.Label.Contains('(') ? e.Label.Substring(e.Label.IndexOf('(') + 1).TrimEnd(')') : "Interviewers").OrderBy(g => g.Key == "Unassigned Position" ? 1 : 0).ThenBy(g => g.Key)){
-            <optgroup label="@group.Key">
-                @foreach(var e in group.OrderBy(x => x.Label)){
-                    <option value="@e.Id">@e.Label</option>
-                }
-            </optgroup>
-        }
-    </select>
-    <small>Hold Ctrl (or Cmd on Mac) to select multiple panel members.</small>
-    <span asp-validation-for="Schedule.InterviewerIds"></span>
-</label>
-
 <label>
-    <span>Interview status</span>
-    <select asp-for="Schedule.Status">
-        @foreach(var s in (Model.Mode == "add" ? new[]{"SCHEDULED"} : new[]{"SCHEDULED","RESCHEDULED","COMPLETED","CANCELLED","NO_SHOW"})){
-            <option value="@s">@s.Replace('_',' ')</option>
-        }
-    </select>
+    <span>Meeting link (URL)</span>
+    <input asp-for="Schedule.MeetingUrl" type="url" maxlength="1000" placeholder="https://zoom.us/j/..."/>
+    <span asp-validation-for="Schedule.MeetingUrl"></span>
 </label>
 <label>
-    <span>Outcome (required when completed)</span>
-    <select asp-for="Schedule.OutcomeId">
-        <option value="">Not recorded</option>
-        @foreach(var r in Model.Ref("INTERVIEW_OUTCOME")){
-            <option value="@r.Id">@r.ValueName</option>
-        }
-    </select>
+    <span>Location / Office address</span>
+    <input asp-for="Schedule.Location" type="text" maxlength="300" placeholder="Office Meeting Room 3A"/>
+    <span asp-validation-for="Schedule.Location"></span>
 </label>
 
 <label class="span-two">
-    <span>Scorecard template</span>
+    <span>Scorecard template (optional)</span>
     <select asp-for="Schedule.ScorecardTemplateId" disabled="@(Model.Interview?.CriteriaJson != null)">
         <option value="">Default role-based scorecard</option>
         @foreach(var t in Model.Templates){
@@ -223,36 +172,73 @@
         }
     </select>
     @if(Model.Interview?.CriteriaJson != null){<input asp-for="Schedule.ScorecardTemplateId" type="hidden"/>}
-    <small>The selected criteria are fixed for this round. Position, vacancy and round restrictions are checked on save.</small>
 </label>
 
-@if(Model.Coordinator&&(!Model.Id.HasValue||Model.CanCoordinate)){
-    <label class="span-two">
-        <span>Scheduling notes · coordinators only</span>
-        <textarea asp-for="Schedule.SchedulingNotes" rows="2" maxlength="2000" placeholder="Internal coordination notes (invisible to candidate)…"></textarea>
-    </label>
-}
-
-<label class="span-two">
-    <span>Reason for rescheduling, cancellation, or change</span>
-    <textarea asp-for="Schedule.Reason" rows="2" maxlength="2000" placeholder="State reason for rescheduling or updating this round…"></textarea>
-</label>
-
-<div class="span-two interview-override-panel">
-    <label class="interview-check">
-        <input asp-for="Schedule.AcknowledgeInterviewClash"/>
-        <span>Request a scheduling conflict override</span>
+@if(Model.Mode == "edit"){
+    <label>
+        <span>Interview status</span>
+        <select asp-for="Schedule.Status">
+            @{
+                var statusChoices = Model.Schedule.Status == "PENDING_SLOT_SELECTION"
+                    ? new[] { "PENDING_SLOT_SELECTION", "SCHEDULED", "RESCHEDULED", "COMPLETED", "CANCELLED", "NO_SHOW" }
+                    : new[] { "SCHEDULED", "RESCHEDULED", "COMPLETED", "CANCELLED", "NO_SHOW" };
+            }
+            @foreach(var s in statusChoices){
+                <option value="@s">@s.Replace('_',' ')</option>
+            }
+        </select>
     </label>
     <label>
-        <span>Conflict override reason (HR coordinator approval required)</span>
-        <input asp-for="Schedule.OverrideReason" maxlength="2000" placeholder="Enter reason if proceeding despite scheduling conflict…"/>
+        <span>Outcome (required when completed)</span>
+        <select asp-for="Schedule.OutcomeId">
+            <option value="">Not recorded</option>
+            @foreach(var r in Model.Ref("INTERVIEW_OUTCOME")){
+                <option value="@r.Id">@r.ValueName</option>
+            }
+        </select>
     </label>
-</div>
+    <label class="span-two">
+        <span>Reschedule / status change reason</span>
+        <textarea asp-for="Schedule.Reason" rows="2" maxlength="2000" placeholder="Enter reason for rescheduling, cancelling, or updating this interview round (min 5 chars when rescheduling)…"></textarea>
+        <span asp-validation-for="Schedule.Reason"></span>
+    </label>
+}else{
+    <input type="hidden" asp-for="Schedule.Status" value="SCHEDULED"/>
+}
+
+<details class="span-two" open="@(Model.Mode == "edit" ? "open" : null)" style="margin-top:10px;padding:12px;background:var(--color-bg-subtle,#f8fafc);border-radius:8px;border:1px solid var(--color-border,#e2e8f0);">
+    <summary style="cursor:pointer;font-weight:600;">@(Model.Mode == "edit" ? "Interview Date & Time (Reschedule Window)" : "Manual / Direct Schedule options (if locking date/time directly)")</summary>
+    <div class="company-form-grid" style="margin-top:12px;">
+        <label>
+            <span>Starts (local time · @Model.Zone.Id)</span>
+            <input asp-for="LocalStart" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local"/>
+            <span asp-validation-for="LocalStart"></span>
+        </label>
+        <label>
+            <span>Ends (local time · @Model.Zone.Id)</span>
+            <input asp-for="LocalEnd" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local"/>
+            <span asp-validation-for="LocalEnd"></span>
+        </label>
+        <label class="interview-check span-two">
+            <input asp-for="Schedule.AcknowledgeInterviewClash"/>
+            <span>I reviewed any interviewer scheduling conflict.</span>
+        </label>
+        <label class="span-two">
+            <span>Conflict override reason (if overlapping appointment exists)</span>
+            <input asp-for="Schedule.OverrideReason" maxlength="2000" placeholder="Enter reason if proceeding despite scheduling conflict…"/>
+        </label>
+    </div>
+</details>
 
 </div>
-<div class="company-form-actions" style="margin-top:1.5rem; display:flex; gap:0.75rem; align-items:center;">
-    <button class="dashboard-button company-primary-button">@(Model.Mode == "edit" ? "Save & reschedule" : "Save interview")</button>
-    <a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Id="@Model.Id">Cancel</a>
+<div class="company-form-actions" style="margin-top:1.5rem; display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+    <a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Id="@Model.Id">Back to list</a>
+    @if(Model.Mode == "add"){
+        <button class="dashboard-button company-primary-button" type="submit" name="scheduleAction" value="invite">Send Self-Schedule Invitation</button>
+        <button class="dashboard-button company-cancel-button" type="submit" name="scheduleAction" value="direct">Direct Schedule (Manual)</button>
+    }else{
+        <button class="dashboard-button company-primary-button" type="submit" name="scheduleAction" value="direct">Save &amp; reschedule</button>
+    }
 </div>
 </form></section>
 }
@@ -361,29 +347,41 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
             <div class="company-form-grid">
                 <label>
                     <span>Date</span>
-                    <input asp-for="AvailabilityInput.Date" type="date" required id="availDate" min="@DateTime.UtcNow.ToString("yyyy-MM-dd")"/>
+                    <input asp-for="AvailabilityInput.Date" type="date" required id="availDate" min="@Model.TodayLocal.ToString("yyyy-MM-dd")"/>
                     <span asp-validation-for="AvailabilityInput.Date"></span>
                 </label>
                 <label>
+                    <span>Slot duration (meeting length)</span>
+                    <select asp-for="AvailabilityInput.SlotDurationMinutes" id="availSlotDuration" class="company-form-select" required>
+                        <option value="15">15 minutes</option>
+                        <option value="30">30 minutes (Default)</option>
+                        <option value="45">45 minutes</option>
+                        <option value="60">60 minutes (1 hour)</option>
+                        <option value="90">90 minutes (1.5 hours)</option>
+                        <option value="120">120 minutes (2 hours)</option>
+                    </select>
+                    <span asp-validation-for="AvailabilityInput.SlotDurationMinutes"></span>
+                </label>
+                <label>
+                    <span>Start time (24h)</span>
+                    <input asp-for="AvailabilityInput.StartTime" type="time" step="900" required id="availStartTime"/>
+                    <span asp-validation-for="AvailabilityInput.StartTime"></span>
+                </label>
+                <label>
+                    <span>End time (24h)</span>
+                    <input asp-for="AvailabilityInput.EndTime" type="time" step="900" required id="availEndTime"/>
+                    <span asp-validation-for="AvailabilityInput.EndTime"></span>
+                </label>
+                <label class="span-two">
                     <span>Recurring weekly</span>
                     <label class="interview-check" style="margin-top:0.4rem;">
                         <input asp-for="AvailabilityInput.IsRecurring" type="checkbox" id="availRecurring"/>
                         <span>Repeat every week on this day</span>
                     </label>
                 </label>
-                <label>
-                    <span>Start time (24h)</span>
-                    <input asp-for="AvailabilityInput.StartTime" type="time" step="1800" required id="availStartTime"/>
-                    <span asp-validation-for="AvailabilityInput.StartTime"></span>
-                </label>
-                <label>
-                    <span>End time (24h)</span>
-                    <input asp-for="AvailabilityInput.EndTime" type="time" step="1800" required id="availEndTime"/>
-                    <span asp-validation-for="AvailabilityInput.EndTime"></span>
-                </label>
             </div>
             <div class="slot-partition-preview" id="slotPartitionPreview" style="margin-bottom:1rem; padding:0.75rem 1rem; background:var(--surface-muted,#f7f5f2); border-radius:10px; font-size:0.9rem;">
-                <span style="font-weight:600;">Partitioned 30-min slots preview:</span>
+                <span id="slotPreviewHeading" style="font-weight:600;">Partitioned @(Model.AvailabilityInput.SlotDurationMinutes > 0 ? Model.AvailabilityInput.SlotDurationMinutes : 30)-min slots preview:</span>
                 <div id="slotPreviewPills" style="display:flex; flex-wrap:wrap; gap:0.4rem; margin-top:0.5rem;">
                 </div>
             </div>
@@ -410,6 +408,7 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
                             <tr>
                                 <th>Schedule</th>
                                 <th>Window</th>
+                                <th>Slot Duration</th>
                                 <th>Type</th>
                                 <th>Action</th>
                             </tr>
@@ -421,6 +420,7 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
                                         <strong>@(block.IsRecurring ? $"Every {System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetDayName((DayOfWeek)(block.DayOfWeek == 7 ? 0 : block.DayOfWeek ?? 1))}" : block.Date.ToString("ddd, dd MMM yyyy"))</strong>
                                     </td>
                                     <td>@block.StartTime.ToString("HH:mm") – @block.EndTime.ToString("HH:mm")</td>
+                                    <td><strong>@(block.SlotDurationMinutes > 0 ? block.SlotDurationMinutes : 30) mins</strong></td>
                                     <td>
                                         <span class="badge @(block.IsRecurring ? "badge-info" : "badge-neutral")">@(block.IsRecurring ? "Weekly Recurring" : "Single Date")</span>
                                     </td>
@@ -461,7 +461,7 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
                    title="Previous Month">&lsaquo; Prev</a>
                 <a class="dashboard-button company-cancel-button btn-cal-nav"
                    asp-route-roleDashboard="@role" asp-route-Mine="@Model.Mine"
-                   asp-route-CalYear="@DateTime.UtcNow.Year" asp-route-CalMonth="@DateTime.UtcNow.Month"
+                   asp-route-CalYear="@Model.TodayLocal.Year" asp-route-CalMonth="@Model.TodayLocal.Month"
                    title="Jump to current month">Current Month</a>
                 <a class="dashboard-button company-cancel-button btn-cal-nav"
                    asp-route-roleDashboard="@role" asp-route-Mine="@Model.Mine"
@@ -499,6 +499,7 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
                         isPast = s.IsPast,
                         start = s.StartTime.ToString("HH:mm"),
                         end = s.EndTime.ToString("HH:mm"),
+                        durationMinutes = s.DurationMinutes,
                         interviewId = s.InterviewId,
                         candidateName = s.CandidateName,
                         vacancyTitle = s.VacancyTitle,
@@ -608,6 +609,7 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
                         isPast = s.IsPast,
                         start = s.StartTime.ToString("HH:mm"),
                         end = s.EndTime.ToString("HH:mm"),
+                        durationMinutes = s.DurationMinutes,
                         interviewId = s.InterviewId,
                         candidateName = s.CandidateName,
                         vacancyTitle = s.VacancyTitle,
@@ -627,7 +629,7 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
 <section class="content-card"><header class="company-card-header"><h2>Interview schedule</h2></header>
 <form method="get" class="company-form interview-filters"><input asp-for="Mine" type="hidden"/><label>Search<input asp-for="Search" placeholder="Candidate, vacancy or application"/></label><label>Vacancy<select asp-for="VacancyId"><option value="">All permitted vacancies</option>@foreach(var v in Model.Vacancies){<option value="@v.Id">@v.Label</option>}</select></label><label>Status<select asp-for="Status"><option value="">All statuses</option>@foreach(var r in Model.Ref("INTERVIEW_STATUS")){<option value="@r.ValueCode">@r.ValueName</option>}</select></label><button class="dashboard-button company-primary-button">Apply filters</button></form>
 <div class="company-table-wrap"><table class="company-table"><thead><tr><th>Candidate / vacancy</th><th>Round</th><th>Schedule · @Model.Zone.Id</th><th>Panel</th><th>Interview status</th><th>Final evaluations</th><th>Actions</th></tr></thead><tbody>
-@foreach(var row in Model.Rows){<tr><td><strong>@row.Candidate</strong><small>@row.Vacancy</small></td><td>@row.Round<small>@Model.Label(row.TypeId) · @(row.Mode=="VIRTUAL"?"Virtual":"On-site")</small></td><td>@Model.Local(row.Start)<small>Ends @Model.Local(row.End)</small></td><td>@row.Panel</td><td>@Model.Code(row.StatusId).Replace('_',' ')@if(row.Held){<small>Decision on hold</small>}</td><td>@row.Submitted / @row.Required<small>@(row.Released?"Released":"Private")</small></td><td><div class="recruitment-actions"><a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Id="@row.Id" asp-route-Mine="@Model.Mine">View / score</a>@if(Uri.TryCreate(row.Meeting,UriKind.Absolute,out var rowMeetingUri)&&rowMeetingUri.Scheme==Uri.UriSchemeHttps){<a href="@row.Meeting" target="_blank" rel="noopener noreferrer" data-smooth-navigation="off">Join meeting</a>}</div></td></tr>}
+@foreach(var row in Model.Rows){<tr><td><strong>@row.Candidate</strong><small>@row.Vacancy</small></td><td>@row.Round<small>@Model.Label(row.TypeId) · @(row.Mode=="VIRTUAL"?"Virtual":"On-site")</small></td><td>@if(Model.Code(row.StatusId)=="PENDING_SLOT_SELECTION"){<span>Awaiting candidate slot selection</span>}else{@Model.Local(row.Start)<small>Ends @Model.Local(row.End)</small>}</td><td>@row.Panel</td><td>@Model.Code(row.StatusId).Replace('_',' ')@if(row.Held){<small>Decision on hold</small>}</td><td>@row.Submitted / @row.Required<small>@(row.Released?"Released":"Private")</small></td><td><div class="recruitment-actions"><a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Id="@row.Id" asp-route-Mine="@Model.Mine">View / score</a>@if(Uri.TryCreate(row.Meeting,UriKind.Absolute,out var rowMeetingUri)&&rowMeetingUri.Scheme==Uri.UriSchemeHttps){<a href="@row.Meeting" target="_blank" rel="noopener noreferrer" data-smooth-navigation="off">Join meeting</a>}</div></td></tr>}
 @if(Model.Rows.Count==0){<tr><td colspan="7">No interviews match these filters.</td></tr>}</tbody></table></div>
 <div class="company-form recruitment-actions">@if(Model.PageNumber>1){<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-PageNumber="@(Model.PageNumber-1)" asp-route-Mine="@Model.Mine" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-VacancyId="@Model.VacancyId">Previous</a>}<span>Page @Model.PageNumber · @Model.Total interviews</span>@if(Model.PageNumber*25<Model.Total){<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-PageNumber="@(Model.PageNumber+1)" asp-route-Mine="@Model.Mine" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-VacancyId="@Model.VacancyId">Next</a>}</div></section>
 }
@@ -713,6 +715,75 @@ else{<p>@(Model.AllResolved && interview.EvaluationsReleasedAt.HasValue && Model
     const candidateSelect = document.getElementById('candidateApplicationSelect');
     const candidateStatusFilter = document.getElementById('candidateStatusFilter');
     const candidatePositionFilter = document.getElementById('candidatePositionFilter');
+    const positionFilter = document.getElementById('interviewerPositionFilter');
+    const interviewerSelect = document.getElementById('leadInterviewerSelect');
+    const candidateHint = document.getElementById('candidateApplicationHint');
+    const candidatePosText = document.getElementById('candidateApplicationPositionText');
+
+    let isInterviewerInternalSync = false;
+    let syncInterviewerList = () => {};
+
+    if (positionFilter && interviewerSelect) {
+      if (!interviewerSelect._originalChildren || interviewerSelect._originalChildren.length === 0) {
+        interviewerSelect._originalChildren = Array.from(interviewerSelect.children).map(child => child.cloneNode(true));
+      }
+
+      syncInterviewerList = () => {
+        if (isInterviewerInternalSync) return;
+        isInterviewerInternalSync = true;
+        try {
+          const selectedPosId = positionFilter.value;
+          const currentSelectedVal = interviewerSelect.value;
+          interviewerSelect.innerHTML = '';
+
+          if (interviewerSelect._originalChildren && interviewerSelect._originalChildren.length > 0) {
+            const defaultOpt = interviewerSelect._originalChildren[0].cloneNode(true);
+            interviewerSelect.appendChild(defaultOpt);
+
+            interviewerSelect._originalChildren.slice(1).forEach(child => {
+              if (child.tagName === 'OPTGROUP') {
+                const groupPosId = child.getAttribute('data-position-id');
+                if (!selectedPosId || groupPosId === selectedPosId) {
+                  interviewerSelect.appendChild(child.cloneNode(true));
+                }
+              } else if (child.tagName === 'OPTION') {
+                const optPosId = child.getAttribute('data-position-id');
+                if (!selectedPosId || optPosId === selectedPosId) {
+                  interviewerSelect.appendChild(child.cloneNode(true));
+                }
+              }
+            });
+          }
+
+          if (currentSelectedVal) {
+            const matchingOpt = interviewerSelect.querySelector(`option[value="${currentSelectedVal}"]`);
+            interviewerSelect.value = matchingOpt ? currentSelectedVal : '';
+          }
+        } finally {
+          isInterviewerInternalSync = false;
+        }
+      };
+
+      const syncPositionFromInterviewer = () => {
+        if (isInterviewerInternalSync) return;
+        isInterviewerInternalSync = true;
+        try {
+          const selectedOpt = interviewerSelect.selectedOptions[0];
+          if (selectedOpt && selectedOpt.value) {
+            const posId = selectedOpt.getAttribute('data-position-id');
+            if (posId) positionFilter.value = posId;
+          }
+        } finally {
+          isInterviewerInternalSync = false;
+        }
+      };
+
+      positionFilter.removeEventListener('change', syncInterviewerList);
+      positionFilter.addEventListener('change', syncInterviewerList);
+      interviewerSelect.removeEventListener('change', syncPositionFromInterviewer);
+      interviewerSelect.addEventListener('change', syncPositionFromInterviewer);
+      if (interviewerSelect.value) syncPositionFromInterviewer();
+    }
 
     if (!candidateSelect || (!candidateStatusFilter && !candidatePositionFilter)) return;
 

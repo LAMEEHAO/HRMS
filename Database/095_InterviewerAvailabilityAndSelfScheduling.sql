@@ -23,6 +23,7 @@ CREATE TABLE dbo.interviewer_availabilities(
  [date] date NOT NULL,
  start_time time NOT NULL,
  end_time time NOT NULL,
+ slot_duration_minutes int NOT NULL CONSTRAINT DF_interviewer_availabilities_slot_duration DEFAULT(30),
  is_recurring bit NOT NULL DEFAULT(0),
  day_of_week int NULL CHECK(day_of_week BETWEEN 1 AND 7),
  created_at datetimeoffset NOT NULL,
@@ -31,8 +32,19 @@ CREATE TABLE dbo.interviewer_availabilities(
  updated_by bigint NULL REFERENCES dbo.users(id),
  deleted_at datetimeoffset NULL,
  row_version rowversion NOT NULL,
- CONSTRAINT CK_interviewer_availability_time CHECK(end_time > start_time)
+ CONSTRAINT CK_interviewer_availability_time CHECK(end_time > start_time),
+ CONSTRAINT CK_interviewer_availability_duration CHECK(slot_duration_minutes IN (15, 30, 45, 60, 90, 120))
 );
+IF COL_LENGTH('dbo.interviewer_availabilities','slot_duration_minutes') IS NULL
+BEGIN
+    ALTER TABLE dbo.interviewer_availabilities
+        ADD slot_duration_minutes int NOT NULL
+        CONSTRAINT DF_interviewer_availabilities_slot_duration DEFAULT(30) WITH VALUES;
+END;
+IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID('dbo.interviewer_availabilities') AND name = 'CK_interviewer_availability_duration')
+BEGIN
+    EXEC(N'ALTER TABLE dbo.interviewer_availabilities ADD CONSTRAINT CK_interviewer_availability_duration CHECK(slot_duration_minutes IN (15, 30, 45, 60, 90, 120));');
+END;
 IF COL_LENGTH('dbo.application_interviews','interviewer_employee_id') IS NULL
     ALTER TABLE dbo.application_interviews ADD interviewer_employee_id bigint NULL REFERENCES dbo.employees(id);
 IF COL_LENGTH('dbo.application_interviews','slot_booked_at') IS NULL

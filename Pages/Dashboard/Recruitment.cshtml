@@ -185,6 +185,7 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
 <label><span>Starts (local time)</span><input asp-for="Input.ScheduledStart" type="datetime-local"/></label>
 <label><span>Ends (local time)</span><input asp-for="Input.ScheduledEnd" type="datetime-local"/></label>
 <label class="recruitment-check span-two"><input asp-for="Input.AcknowledgeInterviewClash"/><span>I reviewed any interviewer scheduling conflict.</span></label>
+<label class="span-two"><span>Conflict override reason (if overlapping appointment exists)</span><input asp-for="Input.OverrideReason" maxlength="2000" placeholder="Enter reason if proceeding despite scheduling conflict…"/></label>
 </div>
 </details>
 }else if(Model.Section=="job-offers"){

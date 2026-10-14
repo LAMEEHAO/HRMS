@@ -99,8 +99,8 @@ public sealed class ModuleModel(
 
         if (moduleSlug.Equals("my-interviews", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage(
-                "/Dashboard/Recruitment",
-                new { roleDashboard, section = "interviews" }
+                "/Dashboard/MyInterviews",
+                new { roleDashboard }
             );
 
         // Access comes from the user's groups in role_module_permissions only; no

@@ -71,12 +71,18 @@
             form.dataset.interviewBound = 'true';
             const startTimeInput = document.getElementById('availStartTime');
             const endTimeInput = document.getElementById('availEndTime');
+            const durationSelect = document.getElementById('availSlotDuration');
+            const previewHeading = document.getElementById('slotPreviewHeading');
             const previewContainer = document.getElementById('slotPreviewPills');
             
             const updatePreview = () => {
                 if (!startTimeInput || !endTimeInput || !previewContainer) return;
                 const startVal = startTimeInput.value;
                 const endVal = endTimeInput.value;
+                const duration = Math.max(15, parseInt(durationSelect?.value || '30', 10) || 30);
+                if (previewHeading) {
+                    previewHeading.textContent = `Partitioned ${duration}-min slots preview:`;
+                }
                 previewContainer.innerHTML = '';
                 if (!startVal || !endVal) return;
                 
@@ -91,11 +97,11 @@
                 }
                 
                 let count = 0;
-                while (startMinutes + 30 <= endMinutes) {
+                while (startMinutes + duration <= endMinutes) {
                     count++;
                     const sH = String(Math.floor(startMinutes / 60)).padStart(2, '0');
                     const sM = String(startMinutes % 60).padStart(2, '0');
-                    const nextMinutes = startMinutes + 30;
+                    const nextMinutes = startMinutes + duration;
                     const eH = String(Math.floor(nextMinutes / 60)).padStart(2, '0');
                     const eM = String(nextMinutes % 60).padStart(2, '0');
                     
@@ -107,12 +113,13 @@
                     startMinutes = nextMinutes;
                 }
                 if (count === 0) {
-                    previewContainer.innerHTML = '<span style="color:#b62323;">Window must be at least 30 minutes</span>';
+                    previewContainer.innerHTML = `<span style="color:#b62323;">Window must be at least ${duration} minutes</span>`;
                 }
             };
             
             startTimeInput?.addEventListener('input', updatePreview);
             endTimeInput?.addEventListener('input', updatePreview);
+            durationSelect?.addEventListener('change', updatePreview);
             updatePreview();
         }
         // Injected CSS helper for immediate styling fidelity (even with cached stylesheets)
@@ -526,7 +533,8 @@
 
                             const time = document.createElement('span');
                             time.className = 'cal-booked-time';
-                            time.textContent = s.end ? `${s.start} – ${s.end} (30 mins)` : s.start;
+                            const durLabel = s.durationMinutes ? `${s.durationMinutes} mins` : 'Booked';
+                            time.textContent = s.end ? `${s.start} – ${s.end} (${durLabel})` : s.start;
                             info.appendChild(time);
 
                             const cand = document.createElement('span');
@@ -570,7 +578,7 @@
                             const span = document.createElement('span');
                             span.textContent = s.end ? `${s.start} – ${s.end}` : s.start;
                             const small = document.createElement('small');
-                            small.textContent = 'Available · 30m';
+                            small.textContent = `Available · ${s.durationMinutes || 30}m`;
                             chip.appendChild(span);
                             chip.appendChild(small);
                             modalAvailableGrid.appendChild(chip);

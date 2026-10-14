@@ -240,7 +240,7 @@ public sealed class InterviewSelfSchedulingTests(SqlServerFixture fixture) : ICl
     }
 
     [Fact]
-    public async Task MonthlyCalendar_ComputesPaddedGrid_AndSlotAggregations()
+    public async Task MonthlyCalendar_ComputesPaddedGrid_CustomSlotDurations_AndDeduplicatesBookedInterviews()
     {
         await using var db = fixture.NewContext();
         var s = await Seed(db);
@@ -252,10 +252,47 @@ public sealed class InterviewSelfSchedulingTests(SqlServerFixture fixture) : ICl
             Date = oct15,
             StartTime = new TimeOnly(14, 0),
             EndTime = new TimeOnly(16, 0),
+            SlotDurationMinutes = 30,
             IsRecurring = false
         }, default);
 
+        // Also declare a 60-minute slot block on Oct 16 (14:00 to 16:00 -> 2 slots of 60m)
+        var oct16 = new DateOnly(2026, 10, 16);
+        await services.Service.SaveInterviewerAvailabilityAsync(new InterviewerAvailabilityInput
+        {
+            Date = oct16,
+            StartTime = new TimeOnly(14, 0),
+            EndTime = new TimeOnly(16, 0),
+            SlotDurationMinutes = 60,
+            IsRecurring = false
+        }, default);
+
+        // Schedule a 1-hour interview on Oct 15 from 14:00 to 15:00 (+08:00) over the 30-min availability block
+        var startOct15 = new DateTimeOffset(2026, 10, 15, 14, 0, 0, TimeSpan.FromHours(8)).ToUniversalTime();
+        var endOct15 = startOct15.AddHours(1);
+        db.Add(new ApplicationInterview
+        {
+            ApplicationId = s.Application,
+            RoundNo = 1,
+            StatusId = s.Ref["INTERVIEW_STATUS:SCHEDULED"],
+            ScheduledStart = startOct15,
+            ScheduledEnd = endOct15,
+            InterviewMode = "VIRTUAL",
+            InterviewerEmployeeId = s.Interviewer
+        });
+        await db.SaveChangesAsync();
+
         var calendar = await services.Service.GetInterviewerMonthlyCalendarAsync(s.Interviewer, 2026, 10, default);
+
+        var oct16Cell = calendar.Days.Single(d => d.Date == oct16);
+        Assert.Equal(2, oct16Cell.OpenSlotsCount);
+        Assert.All(oct16Cell.Slots, slot => Assert.Equal(60, slot.DurationMinutes));
+
+        // On Oct 15: 14:00-15:00 is 1 booked interview (consuming two 30m slices), leaving two 30m open slots (15:00-15:30, 15:30-16:00)
+        var oct15BookedCell = calendar.Days.Single(d => d.Date == oct15);
+        Assert.Equal(1, oct15BookedCell.BookedInterviewsCount);
+        Assert.Equal(2, oct15BookedCell.OpenSlotsCount);
+        Assert.Equal(3, oct15BookedCell.Slots.Count);
 
         Assert.Equal(2026, calendar.Year);
         Assert.Equal(10, calendar.Month);
@@ -272,9 +309,6 @@ public sealed class InterviewSelfSchedulingTests(SqlServerFixture fixture) : ICl
 
         var oct15Cell = calendar.Days.Single(d => d.Date == oct15);
         Assert.True(oct15Cell.IsCurrentMonth);
-        Assert.Equal(4, oct15Cell.OpenSlotsCount);
-        Assert.Equal(0, oct15Cell.BookedInterviewsCount);
-        Assert.Equal(4, oct15Cell.Slots.Count);
 
         var otherMonthCell = calendar.Days.First(d => d.Date.Month != 10);
         Assert.False(otherMonthCell.IsCurrentMonth);

@@ -42,6 +42,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     public List<InterviewerSlotView> TimetableSlots { get; private set; } = [];
     public List<InterviewerAvailability> Availabilities { get; private set; } = [];
     public long? LinkedEmployeeId { get; private set; }
+    public DateOnly TodayLocal { get; private set; } = DateOnly.FromDateTime(DateTime.UtcNow);
     [BindProperty] public DateTime? LocalStart { get; set; }
     [BindProperty] public DateTime? LocalEnd { get; set; }
     [TempData] public string? Message { get; set; }
@@ -87,6 +88,8 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     public Dictionary<long,int> NextRounds { get; private set; } = [];
     public List<RecruitmentModel.Choice> Vacancies { get; private set; } = [];
     public List<RecruitmentModel.Choice> Employees { get; private set; } = [];
+    public List<RecruitmentModel.Choice> InterviewerPositions { get; private set; } = [];
+    public List<RecruitmentModel.InterviewerEmployeeItem> InterviewerEmployees { get; private set; } = [];
     public List<InterviewScorecardTemplate> Templates { get; private set; } = [];
     public List<ReferenceValue> References { get; private set; } = [];
     public string Code(long? id) => References.FirstOrDefault(r => r.Id == id)?.ValueCode ?? "";
@@ -124,9 +127,33 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         }
         catch (EmployeeRuleException) { return Forbid(); }
     }
-    public Task<IActionResult> OnPostScheduleAsync(CancellationToken ct) => SaveAsync(async () =>
+    public Task<IActionResult> OnPostScheduleAsync([FromForm] string? scheduleAction, CancellationToken ct) => SaveAsync(async () =>
     {
         if (!Scheduler || (Schedule.Id.HasValue ? !Access.CanEdit : !Access.CanCreate)) throw new EmployeeRuleException("Scheduling permission is required.");
+        if (!Schedule.LeadInterviewerId.HasValue || Schedule.LeadInterviewerId == 0)
+            throw new InterviewValidationException([("LeadInterviewerId", "Select an assigned interviewer.")]);
+
+        if (Schedule.InterviewerIds == null || Schedule.InterviewerIds.Count == 0)
+            Schedule.InterviewerIds = [Schedule.LeadInterviewerId.Value];
+        else if (!Schedule.InterviewerIds.Contains(Schedule.LeadInterviewerId.Value))
+            Schedule.InterviewerIds.Insert(0, Schedule.LeadInterviewerId.Value);
+
+        if (!Schedule.Id.HasValue && string.Equals(scheduleAction, "invite", StringComparison.OrdinalIgnoreCase))
+        {
+            Schedule.Status = "PENDING_SLOT_SELECTION";
+            if (Schedule.RoundNo < 1) Schedule.RoundNo = 1;
+            var localNow = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Zone);
+            Schedule.ScheduledStart = localNow.AddDays(7);
+            Schedule.ScheduledEnd = Schedule.ScheduledStart.AddMinutes(30);
+            Id = await service.SaveAsync("interviews", Schedule, ct);
+            var token = await service.CreateInterviewBookingTokenAsync(Id.Value, protection, ct);
+            var bookingUrl = Url.Page("/Recruitment/InterviewSchedule", null, new { token }, Request.Scheme) ?? $"/Recruitment/InterviewSchedule?token={Uri.EscapeDataString(token)}";
+            await service.ResendInterviewBookingInvitationAsync(Id.Value, bookingUrl, ct);
+            Mode = "view";
+            Message = "Interview self-scheduling invitation sent to candidate.";
+            return;
+        }
+
         var errors = new List<(string Field, string Message)>();
         if (!LocalStart.HasValue) errors.Add(("LocalStart", "Choose the start date and time."));
         if (!LocalEnd.HasValue) errors.Add(("LocalEnd", "Choose the end date and time."));
@@ -187,6 +214,10 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
             if (!employee.HasValue) throw new EmployeeRuleException("You must be an employee in this company to declare availability.");
             if (AvailabilityInput.StartTime >= AvailabilityInput.EndTime)
                 throw new EmployeeRuleException("Start time must be before end time.");
+            if (!InterviewerAvailability.AllowedSlotDurations.Contains(AvailabilityInput.SlotDurationMinutes))
+                throw new EmployeeRuleException("Choose a valid slot duration (15, 30, 45, 60, 90, or 120 minutes).");
+            if ((AvailabilityInput.EndTime - AvailabilityInput.StartTime).TotalMinutes < AvailabilityInput.SlotDurationMinutes)
+                throw new EmployeeRuleException($"The availability window must be at least {AvailabilityInput.SlotDurationMinutes} minutes long.");
 
             await service.SaveInterviewerAvailabilityAsync(AvailabilityInput, ct);
             Message = "Availability saved successfully.";
@@ -254,7 +285,13 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     {
         var query = db.Set<ApplicationInterview>().AsNoTracking().Where(i => i.DeletedAt == null && i.ArchivedAt == null
             && db.Set<JobApplication>().Any(a => a.Id == i.ApplicationId && a.AppliedCompanyId == security.Company && a.DeletedAt == null && a.ArchivedAt == null));
-        query = query.Where(i => employee != null && db.Set<ApplicationInterviewer>().Any(p => p.InterviewId == i.Id && p.InterviewerEmployeeId == employee && p.DeletedAt == null));
+        if (Mine || (!Scheduler && !Coordinator))
+        {
+            query = query.Where(i => employee != null
+                && !db.Set<ApplicationInterviewer>().Any(p => p.InterviewId == i.Id && p.InterviewerEmployeeId == employee && p.DeletedAt != null)
+                && (db.Set<ApplicationInterviewer>().Any(p => p.InterviewId == i.Id && p.InterviewerEmployeeId == employee && p.DeletedAt == null)
+                    || (!db.Set<ApplicationInterviewer>().Any(p => p.InterviewId == i.Id && p.DeletedAt == null) && i.InterviewerEmployeeId == employee)));
+        }
         return query;
     }
     private async Task LoadAsync(CancellationToken ct, bool populate)
@@ -263,6 +300,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         LinkedEmployeeId = employee;
         var now = DateTimeOffset.UtcNow;
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Zone).Date);
+        TodayLocal = today;
         CalYear ??= today.Year;
         CalMonth ??= today.Month;
         if (employee.HasValue)
@@ -278,9 +316,10 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         }
         if (populate && AvailabilityInput.Date == default)
         {
-            AvailabilityInput.Date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Zone).Date.AddDays(1));
+            AvailabilityInput.Date = today.AddDays(1);
             AvailabilityInput.StartTime = new TimeOnly(9, 0);
             AvailabilityInput.EndTime = new TimeOnly(12, 0);
+            AvailabilityInput.SlotDurationMinutes = 30;
         }
         References = await db.ReferenceValues.Include(r => r.ReferenceType).AsNoTracking().Where(r => r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == company)).OrderBy(r => r.SortOrder).ToListAsync(ct);
         PageNumber = Math.Clamp(PageNumber, 1, 100000);
@@ -359,14 +398,23 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
                                  orderby p != null ? p.PositionTitle : "", e.FullName
                                  select new {
                                      e.Id,
+                                     e.EmployeeNo,
                                      FullName = e.FullName ?? e.EmployeeNo ?? "Panel member",
+                                     PositionId = p != null ? p.Id : 0L,
                                      PositionTitle = p != null && !string.IsNullOrWhiteSpace(p.PositionTitle) ? p.PositionTitle : "Unassigned Position"
                                  }).ToListAsync(ct);
-            Employees = empList.Select(e => new RecruitmentModel.Choice(e.Id, $"{e.FullName} ({e.PositionTitle})")).ToList();
+            Employees = empList.Select(e => new RecruitmentModel.Choice(e.Id, $"{e.EmployeeNo} · {e.FullName}")).ToList();
+            InterviewerEmployees = empList.Select(e => new RecruitmentModel.InterviewerEmployeeItem(e.Id, $"{e.EmployeeNo} · {e.FullName}", e.PositionId, e.PositionTitle)).ToList();
+            InterviewerPositions = InterviewerEmployees
+                .GroupBy(e => new { e.PositionId, e.PositionTitle })
+                .OrderBy(g => g.Key.PositionId == 0 ? 1 : 0)
+                .ThenBy(g => g.Key.PositionTitle)
+                .Select(g => new RecruitmentModel.Choice(g.Key.PositionId, g.Key.PositionTitle))
+                .ToList();
             Templates = await db.Set<InterviewScorecardTemplate>().AsNoTracking().Where(t => t.CompanyId == company && t.DeletedAt == null && t.IsActive).OrderBy(t => t.Name).ToListAsync(ct);
             if (populate && Mode == "add")
             {
-                Schedule.ApplicationId = ApplicationId ?? 0; Schedule.Status = "SCHEDULED"; Schedule.InterviewMode = "ONSITE";
+                Schedule.ApplicationId = ApplicationId ?? 0; Schedule.Status = "SCHEDULED"; Schedule.InterviewMode = "VIRTUAL";
                 Schedule.RoundNo = ApplicationId.HasValue ? 1 + (await db.Set<ApplicationInterview>().Where(i => i.ApplicationId == ApplicationId).MaxAsync(i => (int?)i.RoundNo, ct) ?? 0) : 1;
                 LocalStart = TimeZoneInfo.ConvertTime(now.AddDays(1), Zone).DateTime; LocalEnd = LocalStart.Value.AddHours(1);
             }
@@ -387,7 +435,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         LegacyRound = Interview.CriteriaJson == null && await db.Set<InterviewFeedback>().AnyAsync(f => f.InterviewId == Id && f.DeletedAt == null && f.OverallScore != null, ct);
         Criteria = Interview.CriteriaJson == null ? InterviewScorecards.DefaultCriteria() : InterviewScorecards.Read<InterviewCriterion>(Interview.CriteriaJson);
         if(Archived&&Mode=="edit")throw new EmployeeRuleException("Restore this archived record before editing.");
-        CanScore = !Archived && OwnAssignment && OwnFeedback?.SubmittedAt == null && Interview.FeedbackLockedAt == null && Interview.OnHoldAt == null && Interview.ScheduledStart <= now && Code(Interview.StatusId) is not ("CANCELLED" or "NO_SHOW");
+        CanScore = !Archived && OwnAssignment && OwnFeedback?.SubmittedAt == null && Interview.FeedbackLockedAt == null && Interview.OnHoldAt == null && Interview.ScheduledStart <= now && Code(Interview.StatusId) is not ("CANCELLED" or "NO_SHOW" or "PENDING_SLOT_SELECTION");
         AllResolved = await service.AllInterviewEvaluationsResolvedAsync(Id.Value, ct);
         CanReview = await service.CanReviewInterviewAsync(Interview, ct);
         CanCoordinate = !Archived && Coordinator && await service.BlindInterviewAsync(Application.Id, ct) == null;
