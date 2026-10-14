@@ -149,7 +149,9 @@ public sealed partial class RecruitmentService
         if(await db.Employees.CountAsync(e=>i.InterviewerIds.Contains(e.Id)&&e.CompanyId==Company&&e.IsActive&&e.DeletedAt==null,ct)!=i.InterviewerIds.Count)
             throw new EmployeeRuleException("Every interviewer must be an active employee in this company.");
         var other=db.Set<ApplicationInterview>().Where(x=>x.Id!=i.Id&&x.DeletedAt==null);
-        if(await other.AnyAsync(x=>x.ApplicationId==a.Id&&x.RoundNo==i.RoundNo,ct))throw new EmployeeRuleException("This interview round already exists.");
+        // Rule 2: A cancelled interview is retained as history; only non-cancelled appointments occupy the round slot.
+        if(await other.AnyAsync(x=>x.ApplicationId==a.Id&&x.RoundNo==i.RoundNo&&x.CancelledAt==null&&!db.ReferenceValues.Any(r=>r.Id==x.StatusId&&r.ValueCode=="CANCELLED"),ct))
+            throw new EmployeeRuleException("This interview round already has an active or completed appointment.");
         if(i.Status is "SCHEDULED" or "RESCHEDULED")
         {
             var busy=other.Where(x=>x.ScheduledStart<i.ScheduledEnd&&x.ScheduledEnd>i.ScheduledStart
@@ -204,9 +206,15 @@ public sealed partial class RecruitmentService
         }
         else
         {
+            // Rule 3: Do not automatically mark the candidate application as REJECTED when an offer is declined or expires.
+            // Keep the application in the OFFER stage so HR can issue a revised offer, negotiate, reject, or withdraw.
             if(decision=="REJECTED"&&string.IsNullOrWhiteSpace(reason))throw new EmployeeRuleException("Enter a reason for declining the offer.");
             o.RejectedAt=decision=="REJECTED"?Now:null;o.RejectionReason=reason;
-            await MoveApplicationAsync(a,"REJECTED",reason??"Offer expired",ct);
+            foreach(var inv in await db.Set<ApplicationInvitation>().Where(x=>x.ApplicationId==a.Id&&x.OfferId==o.Id&&x.ConsumedAt==null&&x.RevokedAt==null).ToListAsync(ct))
+            {
+                inv.RevokedAt=Now;
+                inv.UpdatedAt=Now;
+            }
         }
         o.StatusId=await RefAsync("OFFER_STATUS",decision,ct);Stamp(o,false);Stamp(a,false);
         if(decision=="ACCEPTED"&&messaging!=null)await messaging.PreHireAsync(Company,a,o,ct);

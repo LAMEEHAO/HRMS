@@ -12,6 +12,7 @@ public sealed partial class ApplicationInterview
     public long? InterviewerEmployeeId { get; set; }
     public DateTimeOffset? SlotBookedAt { get; set; }
     public string? CandidateIpAddress { get; set; }
+    public DateTimeOffset? CancelledAt { get; set; }
 }
 
 public sealed class InterviewerAvailability

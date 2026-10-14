@@ -325,7 +325,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 var application=await Apps.SingleOrDefaultAsync(a=>a.Id==applicationId,ct);
                 if(application==null)return NotFound();
                 Input.ApplicationId=application.Id;Input.PositionId=application.AppliedPositionId;
-                Input.RoundNo=1+(await db.Set<ApplicationInterview>().Where(i=>i.ApplicationId==application.Id&&i.DeletedAt==null).MaxAsync(i=>(int?)i.RoundNo,ct)??0);
+                Input.RoundNo=await service.GetNextValidRoundAsync(application.Id,ct);
             }
             if(requisitionId.HasValue&&Section=="job-vacancies"&&Mode=="add")
             {
@@ -915,7 +915,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         DecisionInput.RowVersion=Convert.ToBase64String(application.RowVersion);
         var interview=await db.Set<ApplicationInterview>().AsNoTracking()
             .Where(i=>i.ApplicationId==application.Id&&i.DeletedAt==null)
-            .OrderByDescending(i=>i.RoundNo).FirstOrDefaultAsync(ct);
+            .OrderByDescending(i=>i.RoundNo).ThenByDescending(i=>i.Id).FirstOrDefaultAsync(ct);
         if(interview==null){DecisionReadiness="Schedule an interview before recording a hiring decision.";return;}
         DecisionFeedback=await service.VisibleInterviewFeedbackAsync(interview,ct);
         var interviewStatus=References.FirstOrDefault(r=>r.Id==interview.StatusId)?.ValueCode;

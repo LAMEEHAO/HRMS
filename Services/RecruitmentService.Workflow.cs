@@ -252,7 +252,7 @@ public sealed partial class RecruitmentService
         await security!.RequireInterviewCoordinatorAsync(ct);
         var a = await ApplicationAsync(i.ApplicationId, ct); Version(a, i.RowVersion);
         if (await CodeAsync(a.StatusId, ct) != "INTERVIEW") throw new EmployeeRuleException("Decisions require the Interview stage.");
-        var interview = await db.Set<ApplicationInterview>().Where(x => x.ApplicationId == a.Id && x.DeletedAt == null).OrderByDescending(x => x.RoundNo).FirstOrDefaultAsync(ct)
+        var interview = await db.Set<ApplicationInterview>().Where(x => x.ApplicationId == a.Id && x.DeletedAt == null).OrderByDescending(x => x.RoundNo).ThenByDescending(x => x.Id).FirstOrDefaultAsync(ct)
             ?? throw new EmployeeRuleException("Schedule an interview first.");
         if(await BlindInterviewAsync(a.Id,ct)!=null)throw new EmployeeRuleException("Complete your independent evaluation before making a hiring decision.");
         InterviewReason(i.Notes);
@@ -268,18 +268,49 @@ public sealed partial class RecruitmentService
         if(exceptionRound&&i.Action is not ("NEXT_ROUND" or "REJECT" or "HOLD"))throw new EmployeeRuleException("A cancelled or no-show round permits Next round, Hold or Reject with a reason; it cannot proceed directly to an offer.");
         if(await db.Set<ApplicationDecision>().AnyAsync(d=>d.InterviewId==interview.Id&&d.DeletedAt==null&&db.ReferenceValues.Any(r=>r.Id==d.DecisionId&&r.ValueCode=="NEXT_ROUND"),ct))
             throw new EmployeeRuleException("The next round was already requested. Schedule and complete it before recording another decision.");
-        if(!exceptionRound&&(!await AllInterviewEvaluationsResolvedAsync(interview.Id,ct)||interview.EvaluationsReleasedAt==null))throw new EmployeeRuleException("Resolve every required evaluation and release the round before deciding.");
-        if(!exceptionRound&&interviewStatus!="COMPLETED")
+        if(!exceptionRound)
         {
-            if(interviewStatus is "SCHEDULED" or "RESCHEDULED"&&interview.ScheduledStart<=Now)
+            if(!await AllInterviewEvaluationsResolvedAsync(interview.Id,ct))
+                throw new EmployeeRuleException("Resolve every required evaluation before deciding.");
+            var activePanelCount=await db.Set<ApplicationInterviewer>().CountAsync(p=>p.InterviewId==interview.Id&&p.DeletedAt==null&&p.WaivedAt==null,ct);
+            if(interview.EvaluationsReleasedAt==null)
             {
-                interview.StatusId=await lifecycle.ReferenceAsync("INTERVIEW_STATUS","COMPLETED",ct);
-                interview.OutcomeId??=await db.ReferenceValues.Where(r=>r.ReferenceType.TypeCode=="INTERVIEW_OUTCOME"&&r.ValueCode=="COMPLETED"&&r.DeletedAt==null).Select(r=>(long?)r.Id).FirstOrDefaultAsync(ct);
-                interview.DecisionDueDate??=RecruitmentRules.DecisionDue(await TodayAsync(ct),settings==null?3:await settings.NumberAsync(Company,"RECRUITMENT_DECISION_DAYS",3,1,30,ct));
+                if(activePanelCount<=1)
+                {
+                    interview.EvaluationsReleasedAt=Now;
+                    interview.EvaluationsReleasedBy=Actor;
+                }
+                else throw new EmployeeRuleException("Resolve every required evaluation and release the round before deciding.");
             }
-            else throw new EmployeeRuleException("Complete the latest interview first.");
+            if(interviewStatus!="COMPLETED")
+            {
+                if(interviewStatus is "SCHEDULED" or "RESCHEDULED"&&interview.ScheduledStart<=Now)
+                {
+                    interview.StatusId=await lifecycle.ReferenceAsync("INTERVIEW_STATUS","COMPLETED",ct);
+                    interview.OutcomeId??=await db.ReferenceValues.Where(r=>r.ReferenceType.TypeCode=="INTERVIEW_OUTCOME"&&r.ValueCode=="COMPLETED"&&r.DeletedAt==null).Select(r=>(long?)r.Id).FirstOrDefaultAsync(ct);
+                    interview.DecisionDueDate??=RecruitmentRules.DecisionDue(await TodayAsync(ct),settings==null?3:await settings.NumberAsync(Company,"RECRUITMENT_DECISION_DAYS",3,1,30,ct));
+                }
+                else throw new EmployeeRuleException("Complete the latest interview first.");
+            }
         }
         if (i.Action is not ("OFFER" or "REJECT" or "HOLD" or "NEXT_ROUND") || string.IsNullOrWhiteSpace(i.Notes)) throw new EmployeeRuleException("Select a decision and enter its reason.");
+        // Rule 1: Optional company policy requiring the vacancy's HiringManagerId to endorse/recommend Hire before proceeding to Offer.
+        if (i.Action == "OFFER" && settings != null && await settings.NumberAsync(Company, "RECRUITMENT_REQUIRE_HIRING_MANAGER_ENDORSEMENT", 0, 0, 1, ct) == 1)
+        {
+            var hiringManagerId = await db.Set<JobVacancy>().Where(v => v.Id == a.VacancyId && v.CompanyId == Company).Select(v => v.HiringManagerId).FirstOrDefaultAsync(ct);
+            if (hiringManagerId.HasValue)
+            {
+                var hmApproved = await (from f in db.Set<InterviewFeedback>()
+                                        join iRound in db.Set<ApplicationInterview>() on f.InterviewId equals iRound.Id
+                                        join rv in db.ReferenceValues on f.RecommendationId equals rv.Id
+                                        where iRound.ApplicationId == a.Id && iRound.DeletedAt == null
+                                        && f.InterviewerEmployeeId == hiringManagerId.Value && f.DeletedAt == null && f.SubmittedAt != null
+                                        && (rv.ValueCode == "HIRE" || rv.ValueCode == "STRONG_HIRE")
+                                        select f.Id).AnyAsync(ct);
+                if (!hmApproved)
+                    throw new EmployeeRuleException("Company policy requires the vacancy's Hiring Manager to submit a Hire recommendation before proceeding to an offer.");
+            }
+        }
         var d = new ApplicationDecision { ApplicationId = a.Id, InterviewId = interview.Id, DecisionId = await RefAsync("HIRING_DECISION", i.Action, ct), Reason = i.Notes,
             DecidedByUserId = security.Actor, DecidedAt = Now }; db.Add(d); Stamp(d, true);
         if(i.Action=="HOLD")interview.OnHoldAt=Now;else interview.FeedbackLockedAt=Now;

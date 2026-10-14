@@ -415,7 +415,10 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
                 .OrderBy(p => p)
                 .ToList();
             var candidateIds=Applicants.Select(a=>a.Id).ToArray();
-            NextRounds=await db.Set<ApplicationInterview>().Where(i=>candidateIds.Contains(i.ApplicationId)).GroupBy(i=>i.ApplicationId).Select(g=>new{Id=g.Key,Next=g.Max(i=>i.RoundNo)+1}).ToDictionaryAsync(g=>g.Id,g=>g.Next,ct);
+            // Rule 2: Cancelled appointments without a NEXT_ROUND decision do not increment the next valid round number.
+            NextRounds = new Dictionary<long, int>();
+            foreach (var candId in candidateIds)
+                NextRounds[candId] = await service.GetNextValidRoundAsync(candId, ct);
             var empList = await (from e in db.Employees.AsNoTracking()
                                  join p in db.Positions.AsNoTracking() on e.PositionId equals p.Id into poss from p in poss.DefaultIfEmpty()
                                  where e.CompanyId == company && e.IsActive && e.DeletedAt == null
@@ -439,7 +442,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
             if (populate && Mode == "add")
             {
                 Schedule.ApplicationId = ApplicationId ?? 0; Schedule.Status = "SCHEDULED"; Schedule.InterviewMode = "VIRTUAL";
-                Schedule.RoundNo = ApplicationId.HasValue ? 1 + (await db.Set<ApplicationInterview>().Where(i => i.ApplicationId == ApplicationId).MaxAsync(i => (int?)i.RoundNo, ct) ?? 0) : 1;
+                Schedule.RoundNo = ApplicationId.HasValue ? await service.GetNextValidRoundAsync(ApplicationId.Value, ct) : 1;
                 LocalStart = TimeZoneInfo.ConvertTime(now.AddDays(1), Zone).DateTime; LocalEnd = LocalStart.Value.AddHours(1);
             }
         }

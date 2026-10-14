@@ -143,11 +143,29 @@ public sealed partial class RecruitmentService
         // Do not touch the round for each draft: independent interviewers use independent row versions.
         await db.SaveChangesAsync(ct);
         audit.Record("Interview scorecard", AuditAction.Update, feedback.Id, input.Submit ? "Final evaluation submitted" : "Private draft saved", new { companyId = Company, interview.Id });
-        if (input.Submit && await AllInterviewEvaluationsResolvedAsync(interview.Id, ct) && messaging != null)
+        if (input.Submit && await AllInterviewEvaluationsResolvedAsync(interview.Id, ct))
         {
-            var app = await ApplicationAsync(interview.ApplicationId, ct);
-            await messaging.RecruiterNoticeAsync(Company, app, "INTERVIEW_EVALUATIONS_READY", $"evaluations:{interview.Id}:{feedback.Id}:{feedback.Revision}",
-                "All required interview evaluations are resolved. Review the submitted scorecards and release the round in HRMS.", ct);
+            var activePanelCount = await db.Set<ApplicationInterviewer>().CountAsync(p => p.InterviewId == interview.Id && p.DeletedAt == null && p.WaivedAt == null, ct);
+            if (activePanelCount <= 1)
+            {
+                interview.EvaluationsReleasedAt ??= Now;
+                interview.EvaluationsReleasedBy ??= Actor;
+                var currentStatus = await CodeAsync(interview.StatusId, ct);
+                if (currentStatus is "SCHEDULED" or "RESCHEDULED" && interview.ScheduledStart <= Now)
+                {
+                    interview.StatusId = await lifecycle.ReferenceAsync("INTERVIEW_STATUS", "COMPLETED", ct);
+                    interview.OutcomeId ??= await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "INTERVIEW_OUTCOME" && r.ValueCode == "COMPLETED" && r.DeletedAt == null).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
+                    interview.DecisionDueDate ??= RecruitmentRules.DecisionDue(await TodayAsync(ct), settings == null ? 3 : await settings.NumberAsync(Company, "RECRUITMENT_DECISION_DAYS", 3, 1, 30, ct));
+                }
+                Stamp(interview, false);
+                await db.SaveChangesAsync(ct);
+            }
+            if (messaging != null)
+            {
+                var app = await ApplicationAsync(interview.ApplicationId, ct);
+                await messaging.RecruiterNoticeAsync(Company, app, "INTERVIEW_EVALUATIONS_READY", $"evaluations:{interview.Id}:{feedback.Id}:{feedback.Revision}",
+                    "All required interview evaluations are submitted and ready for hiring decision in HRMS.", ct);
+            }
         }
         return true;
     }, ct);
@@ -525,14 +543,42 @@ public sealed partial class RecruitmentService
         return (upcoming, openSlots, pendingEvaluations);
     }
 
+    public async Task<int> GetNextValidRoundAsync(long applicationId, CancellationToken ct)
+    {
+        var interviews = await (from i in db.Set<ApplicationInterview>().AsNoTracking()
+                                join r in db.ReferenceValues.AsNoTracking() on i.StatusId equals r.Id into rs
+                                from r in rs.DefaultIfEmpty()
+                                where i.ApplicationId == applicationId && i.DeletedAt == null
+                                orderby i.RoundNo descending, i.Id descending
+                                select new
+                                {
+                                    i.Id,
+                                    i.RoundNo,
+                                    StatusCode = r != null ? r.ValueCode : "",
+                                    HasNextRoundDecision = db.Set<ApplicationDecision>().Any(d => d.InterviewId == i.Id && d.DeletedAt == null
+                                        && db.ReferenceValues.Any(rv => rv.Id == d.DecisionId && rv.ValueCode == "NEXT_ROUND"))
+                                }).ToListAsync(ct);
+
+        if (interviews.Count == 0) return 1;
+        var latest = interviews[0];
+        // Situation 5: A cancelled appointment without a NEXT_ROUND exception decision stays on the same round number for replacement.
+        if (latest.StatusCode == "CANCELLED" && !latest.HasNextRoundDecision)
+            return Math.Max(1, latest.RoundNo);
+        return Math.Max(1, latest.RoundNo + 1);
+    }
+
     public Task CancelInterviewAsync(long interviewId, string reason, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
         var interview = await db.Set<ApplicationInterview>().SingleOrDefaultAsync(i => i.Id == interviewId && i.DeletedAt == null && i.ArchivedAt == null, ct)
             ?? throw new EmployeeRuleException("Interview is unavailable.");
         var app = await db.Set<JobApplication>().SingleOrDefaultAsync(a => a.Id == interview.ApplicationId && a.AppliedCompanyId == Company && a.DeletedAt == null, ct)
             ?? throw new EmployeeRuleException("Application is unavailable.");
+        var oldStatus = await CodeAsync(interview.StatusId, ct);
+        if (oldStatus is "CANCELLED" or "COMPLETED" or "NO_SHOW")
+            throw new EmployeeRuleException("This interview is already finalized and cannot be cancelled.");
         InterviewReason(reason);
         interview.StatusId = await lifecycle.ReferenceAsync("INTERVIEW_STATUS", "CANCELLED", ct);
+        interview.CancelledAt = Now;
         interview.CalendarSequence++;
         Stamp(interview, false);
         InterviewEvent(interview, "CANCELLED", reason);

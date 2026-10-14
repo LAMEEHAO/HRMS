@@ -17,6 +17,7 @@ public sealed class RecruitmentInput
     public List<long> InterviewerIds { get; set; } = [];
     public long? LeadInterviewerId { get; set; }
     public bool AcknowledgeInterviewClash { get; set; }
+    public bool AllowRoundSkip { get; set; }
     public bool Reopen { get; set; }
     public long? Id { get; set; }
     public string? RowVersion { get; set; }

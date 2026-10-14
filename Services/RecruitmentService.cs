@@ -271,13 +271,36 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
             if(e.FeedbackLockedAt!=null||e.OnHoldAt!=null)throw new EmployeeRuleException("This round is locked or on hold. Use the decision workflow to continue.");
             if(e.RoundNo!=i.RoundNo)throw new EmployeeRuleException("An existing interview cannot change its round number.");
         }
-        else
+        var expectedRound = 1;
+        var roundSkipped = false;
+        if(!i.Id.HasValue)
         {
-            var highest=await db.Set<ApplicationInterview>().Where(x=>x.ApplicationId==a.Id).MaxAsync(x=>(int?)x.RoundNo,ct)??0;
-            if(i.RoundNo<=highest)throw new EmployeeRuleException($"Use round {highest+1} or higher. Historical round numbers cannot be reused.");
-            if(await db.Set<ApplicationInterview>().AnyAsync(x=>x.ApplicationId==a.Id&&x.DeletedAt==null&&(x.OnHoldAt!=null||x.FeedbackLockedAt==null
-                &&!db.ReferenceValues.Any(r=>r.Id==x.StatusId&&(r.ValueCode=="CANCELLED"||r.ValueCode=="NO_SHOW"))),ct))
+            if(await db.Set<ApplicationInterview>().AnyAsync(x=>x.ApplicationId==a.Id&&x.DeletedAt==null&&(x.OnHoldAt!=null||(x.CancelledAt==null&&x.FeedbackLockedAt==null
+                &&!db.ReferenceValues.Any(r=>r.Id==x.StatusId&&(r.ValueCode=="CANCELLED"||r.ValueCode=="NO_SHOW")))),ct))
                 throw new EmployeeRuleException("Finish the current interview and request the next round before scheduling another.");
+            var latestNonCancelled = await db.Set<ApplicationInterview>().AsNoTracking()
+                .Where(x => x.ApplicationId == a.Id && x.DeletedAt == null && x.CancelledAt == null && !db.ReferenceValues.Any(r => r.Id == x.StatusId && r.ValueCode == "CANCELLED"))
+                .OrderByDescending(x => x.RoundNo).ThenByDescending(x => x.Id).FirstOrDefaultAsync(ct);
+            if(latestNonCancelled != null)
+            {
+                var latestStatus = await CodeAsync(latestNonCancelled.StatusId, ct);
+                var hasNextRoundDecision = await db.Set<ApplicationDecision>().AnyAsync(d => d.InterviewId == latestNonCancelled.Id && d.DeletedAt == null
+                    && db.ReferenceValues.Any(r => r.Id == d.DecisionId && r.ValueCode == "NEXT_ROUND"), ct);
+                if(latestStatus == "COMPLETED" && !hasNextRoundDecision)
+                    throw new EmployeeRuleException("Record a Next round decision on the completed interview before scheduling another round.");
+            }
+            expectedRound = await GetNextValidRoundAsync(a.Id, ct);
+            if(i.RoundNo <= 0) i.RoundNo = expectedRound;
+            if(i.RoundNo < expectedRound)
+                throw new EmployeeRuleException($"Use round {expectedRound}. Completed or active round numbers cannot be reused.");
+            if(i.RoundNo > expectedRound)
+            {
+                if(!i.AllowRoundSkip)
+                    throw new EmployeeRuleException($"The next sequential round for this candidate is Round {expectedRound}. To skip a round, an authorized coordinator must enable the round-skip exception and enter a reason.");
+                await security.RequireInterviewCoordinatorAsync(ct);
+                InterviewReason(i.Reason);
+                roundSkipped = true;
+            }
             if(i.Status is not ("SCHEDULED" or "RESCHEDULED" or "PENDING_SLOT_SELECTION"))throw new EmployeeRuleException("Create an interview with Scheduled or Pending Slot Selection status.");
             db.Add(e);
         }
@@ -298,7 +321,9 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         await OptionalReference(i.InterviewTypeId,"INTERVIEW_TYPE",ct);await OptionalReference(i.OutcomeId,"INTERVIEW_OUTCOME",ct);
         await SnapshotInterviewCriteriaAsync(e,a,i,ct);
         e.InterviewerEmployeeId=i.LeadInterviewerId??i.InterviewerIds.FirstOrDefault();
-        e.RoundNo=i.RoundNo;e.ScheduledStart=i.ScheduledStart;e.ScheduledEnd=i.ScheduledEnd;e.InterviewTypeId=i.InterviewTypeId;e.StatusId=await lifecycle.ReferenceAsync("INTERVIEW_STATUS",i.Status,ct);e.OutcomeId=i.OutcomeId;e.Location=i.Location;e.MeetingUrl=i.MeetingUrl;Stamp(e,!i.Id.HasValue);
+        e.RoundNo=i.RoundNo;e.ScheduledStart=i.ScheduledStart;e.ScheduledEnd=i.ScheduledEnd;e.InterviewTypeId=i.InterviewTypeId;e.StatusId=await lifecycle.ReferenceAsync("INTERVIEW_STATUS",i.Status,ct);e.OutcomeId=i.OutcomeId;e.Location=i.Location;e.MeetingUrl=i.MeetingUrl;
+        if(i.Status=="CANCELLED")e.CancelledAt??=Now;
+        Stamp(e,!i.Id.HasValue);
         e.InterviewMode=i.InterviewMode;
         if(await security.IsInterviewCoordinatorAsync(ct)&&await BlindInterviewAsync(a.Id,ct)==null)e.SchedulingNotes=i.SchedulingNotes;
         else if(i.SchedulingNotes!=null)throw new EmployeeRuleException("Only an independent HR coordinator may change internal scheduling notes.");
@@ -306,6 +331,12 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         if (i.Status == "COMPLETED" && !e.DecisionDueDate.HasValue)
             e.DecisionDueDate = RecruitmentRules.DecisionDue(await TodayAsync(ct), settings == null ? 3 : await settings.NumberAsync(Company,"RECRUITMENT_DECISION_DAYS",3,1,30,ct));
         Stamp(a,false);await db.SaveChangesAsync(ct);
+        if(roundSkipped)
+        {
+            InterviewEvent(e,"ROUND_SKIPPED",$"Skipped from expected Round {expectedRound} to Round {i.RoundNo}: {i.Reason!.Trim()}");
+            audit.Record("Recruitment interview",AuditAction.Update,e.Id,"Interview round skip exception",new{companyId=Company,expectedRound,assignedRound=i.RoundNo,reason=i.Reason!.Trim()});
+            await db.SaveChangesAsync(ct);
+        }
         await SaveInterviewersAsync(e,i,ct);
         InterviewEvent(e,!i.Id.HasValue?(i.Status=="PENDING_SLOT_SELECTION"?"INVITED":"SCHEDULED"):i.Status=="NO_SHOW"?"NO_SHOW":i.Status=="CANCELLED"?"CANCELLED":rescheduled?"RESCHEDULED":"UPDATED",i.Reason??"Interview details updated.");
         if (i.Status is "SCHEDULED" or "RESCHEDULED") await MoveApplicationAsync(a,"INTERVIEW",null,ct);
@@ -354,7 +385,19 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
             if (o.CreatedBy == Actor) throw new EmployeeRuleException("Another authorized user must approve this offer.");
             o.ApprovedBy=Actor; o.ApprovedAt=Now;
         }
-        if (i.Status == "DRAFT") { o.ApprovedBy=null; o.ApprovedAt=null; }
+        if (i.Status == "DRAFT")
+        {
+            if (previous == "SENT")
+            {
+                InterviewReason(i.Reason);
+                foreach (var inv in await db.Set<ApplicationInvitation>().Where(x => x.ApplicationId == a.Id && x.OfferId == o.Id && x.Purpose == "OFFER" && x.ConsumedAt == null && x.RevokedAt == null).ToListAsync(ct))
+                {
+                    inv.RevokedAt = Now;
+                    inv.UpdatedAt = Now;
+                }
+            }
+            o.ApprovedBy=null; o.ApprovedAt=null;
+        }
         if (i.Status == "SENT" && previous != i.Status && (!o.ApprovedAt.HasValue || !o.ApprovedBy.HasValue))
             throw new EmployeeRuleException("Approve the offer before sending it.");
         o.PositionId=p.Id;o.OfferDate=i.OfferDate;o.ProposedStartDate=i.ProposedStartDate;o.BasicSalary=i.BasicSalary;o.ExpiryDate=i.ExpiryDate;

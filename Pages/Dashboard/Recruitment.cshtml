@@ -150,7 +150,7 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
     <span asp-validation-for="Input.ApplicationId"></span>
     <small id="candidateApplicationHint" style="display:none;margin-top:4px;color:var(--text-muted,#64748b);">Applied position: <strong id="candidateApplicationPositionText" style="color:var(--color-primary,#0284c7);"></strong></small>
 </label>
-<label><span>Interview round</span><input asp-for="Input.RoundNo" type="number" min="1" max="100" required/><span asp-validation-for="Input.RoundNo"></span></label>
+<label><span>Interview round (system-assigned)</span><input asp-for="Input.RoundNo" type="number" min="1" max="100" readonly required/><small style="color:var(--text-muted,#64748b);">Assigned automatically in sequence.</small><span asp-validation-for="Input.RoundNo"></span></label>
 <label><span>Meeting format</span><select asp-for="Input.InterviewMode"><option value="VIRTUAL">Online (Video meeting / Zoom)</option><option value="ONSITE">In-person (Office address / room)</option></select></label>
 <label>
     <span>Interviewer position</span>
@@ -300,6 +300,11 @@ else if(Model.SelectedArchivedAt==null&&Model.Access.CanApprove&&(Model.Input.St
 else if(Model.Input.Status is "REJECTED" or "WITHDRAWN"){
 <div class="screening-stage-message"><strong>Application closed</strong><p>This application is @Model.Input.Status.ToLowerInvariant(). Reopening it requires approval permission and an audited reason.</p></div>
 }
+else if(Model.Input.Status == "OFFER" && Model.SelectedArchivedAt == null && Model.Access.CanEdit){
+<div class="screening-stage-message"><strong>Offer stage actions</strong><p>This candidate is in the Offer stage. If an offer was declined or expired, you may prepare a revised offer or close the application with an audited reason.</p>
+<div class="recruitment-actions" style="margin-top:0.5rem;"><a class="dashboard-button company-primary-button" asp-route-section="job-offers" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-mode="add" asp-route-applicationId="@Model.Input.Id">Prepare / revise job offer</a></div></div>
+<form method="post" asp-page-handler="Screening" class="company-form screening-actions-form" style="margin-top:0.75rem;"><input asp-for="ScreeningInput.ApplicationId" type="hidden"/><input asp-for="ScreeningInput.RowVersion" type="hidden"/><label><span>Decision / closure reason</span><textarea asp-for="ScreeningInput.Reason" rows="2" maxlength="2000" required></textarea></label><label class="recruitment-check"><input asp-for="ScreeningInput.SendCandidateEmail"/><span>Send the standard candidate-safe email if rejected.</span></label><footer><button name="ScreeningInput.Action" value="REJECT" class="dashboard-button company-cancel-button">Reject application</button><button name="ScreeningInput.Action" value="WITHDRAW" class="dashboard-button company-cancel-button">Mark withdrawn</button></footer></form>
+}
 else if(Model.Input.Status is "READY_FOR_INTERVIEW" or "INTERVIEW" or "OFFER" or "HIRED"){
 <div class="screening-stage-message"><strong>Screening is complete</strong><p>This candidate has moved to the @Model.Input.Status.Replace('_',' ').ToLowerInvariant() stage. Continue the process from the corresponding recruitment tab.</p></div>
 }else if(!Model.Access.CanEdit){
@@ -443,6 +448,9 @@ var candidateStages = new (string Code, string Label, string Subtitle, string Cs
             <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@role" asp-route-Id="@row.Id" asp-route-Tab="scorecard">Scorecard</a>
             @if(row.StatusCode is "SCHEDULED" or "RESCHEDULED" or "PENDING_SLOT_SELECTION"){
                 <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@role" asp-route-Id="@row.Id" asp-route-Mode="edit">@(row.StatusCode == "PENDING_SLOT_SELECTION" ? "Edit / schedule" : "Reschedule")</a>
+            }
+            @if(row.StatusCode == "CANCELLED" && Model.Access.CanCreate){
+                <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@role" asp-route-Mode="add" asp-route-Id="@row.Id">Replace</a>
             }
             @if(row.StatusCode is not ("CANCELLED" or "COMPLETED" or "NO_SHOW")){
                 <details class="recruitment-archive-row" style="display:inline-block;">

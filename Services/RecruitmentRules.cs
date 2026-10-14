@@ -20,7 +20,7 @@ public static class RecruitmentRules
     public static bool CanMoveOffer(string from, string to) => from == to || (from, to) is
         ("", "DRAFT") or ("DRAFT", "PENDING_APPROVAL") or ("PENDING_APPROVAL", "APPROVED")
         or ("PENDING_APPROVAL", "DRAFT") or ("APPROVED", "SENT") or ("APPROVED", "DRAFT")
-        or ("SENT", "ACCEPTED") or ("SENT", "REJECTED") or ("SENT", "EXPIRED");
+        or ("SENT", "DRAFT") or ("SENT", "ACCEPTED") or ("SENT", "REJECTED") or ("SENT", "EXPIRED");
     public static bool CanMoveVacancy(string from, string to) => from == to || (from, to) is
         ("", "DRAFT") or ("", "OPEN") or ("DRAFT", "OPEN") or ("DRAFT", "CANCELLED")
         or ("OPEN", "CLOSED") or ("OPEN", "CANCELLED");

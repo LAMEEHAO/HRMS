@@ -110,8 +110,9 @@
 }
 
 <label>
-    <span>Interview round</span>
-    <input asp-for="Schedule.RoundNo" type="number" min="1" max="100" readonly="@(Model.Mode == "edit")" required />
+    <span>Interview round (system-assigned)</span>
+    <input asp-for="Schedule.RoundNo" type="number" min="1" max="100" readonly required data-controlled-round />
+    <small style="color:var(--text-muted,#64748b);">Automatically assigned in sequence. Cancelled appointments keep the same round.</small>
     <span asp-validation-for="Schedule.RoundNo"></span>
 </label>
 <label>
@@ -121,6 +122,21 @@
         <option value="ONSITE">In-person (Office address / room)</option>
     </select>
 </label>
+@if(Model.Mode == "add" && Model.Coordinator){
+    <details class="span-two" style="margin:2px 0;padding:10px 12px;background:var(--color-bg-subtle,#f8fafc);border-radius:8px;border:1px solid var(--color-border,#e2e8f0);">
+        <summary style="cursor:pointer;font-weight:600;font-size:0.88rem;">Round-skip exception (Coordinator only)</summary>
+        <div class="company-form-grid" style="margin-top:10px;">
+            <label class="interview-check span-two">
+                <input asp-for="Schedule.AllowRoundSkip" id="allowRoundSkipCheck"/>
+                <span>Authorize skipping a sequential interview round for this candidate (audited).</span>
+            </label>
+            <label class="span-two">
+                <span>Round-skip exception reason (required when skipping a round)</span>
+                <input asp-for="Schedule.Reason" maxlength="2000" placeholder="Enter business justification for skipping the sequential round (min 5 chars)…"/>
+            </label>
+        </div>
+    </details>
+}
 
 <label>
     <span>Interviewer position</span>
@@ -238,15 +254,18 @@
 </form></section>
 }
 @if(Model.Interview is {} interview && Model.Mode != "edit"){
-    var roundDecisionReady = Model.AllResolved && interview.EvaluationsReleasedAt.HasValue
-        && (Model.Code(interview.StatusId) == "COMPLETED" || (Model.Code(interview.StatusId) is "SCHEDULED" or "RESCHEDULED" && interview.ScheduledStart <= DateTimeOffset.UtcNow));
     var requiredPanelCount = Model.Panel.Count(p => !p.Waived);
     var submittedPanelCount = Model.Panel.Count(p => !p.Waived && p.Submitted);
+    var isOneToOne = Model.Panel.Count <= 1;
+    var roundDecisionReady = Model.AllResolved && (interview.EvaluationsReleasedAt.HasValue || isOneToOne)
+        && (Model.Code(interview.StatusId) == "COMPLETED" || (Model.Code(interview.StatusId) is "SCHEDULED" or "RESCHEDULED" && interview.ScheduledStart <= DateTimeOffset.UtcNow));
     var scorecardBadgeText = Model.OwnFeedback?.SubmittedAt != null ? "Submitted · Locked" : Model.CanScore ? "Open to Rate" : Model.OwnAssignment ? "Awaiting Start" : "Not Assigned";
     var scorecardBadgeClass = Model.OwnFeedback?.SubmittedAt != null ? "tab-badge-success" : Model.CanScore ? "tab-badge-primary" : "tab-badge-muted";
+    var distinctRecommendations = Model.ActiveReviews.Select(f => Model.Code(f.RecommendationId)).Where(c => !string.IsNullOrEmpty(c)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 <section class="content-card interview-heading"><div><span class="eyebrow">Round @interview.RoundNo · @Model.Code(interview.StatusId).Replace('_',' ')</span><h2>@Model.CandidateName</h2><p>@Model.VacancyTitle · @(Model.Code(interview.StatusId)=="PENDING_SLOT_SELECTION" ? "Awaiting candidate slot selection" : $"{Model.Local(interview.ScheduledStart)}–{TimeZoneInfo.ConvertTime(interview.ScheduledEnd,Model.Zone):HH:mm} · {Model.Zone.Id}")</p><p>@interview.Location</p></div>
 <div class="recruitment-actions">@if(Uri.TryCreate(interview.MeetingUrl,UriKind.Absolute,out var meetingUri)&&meetingUri.Scheme==Uri.UriSchemeHttps){<a href="@interview.MeetingUrl" target="_blank" rel="noopener noreferrer" data-smooth-navigation="off" class="dashboard-button company-primary-button">Join meeting</a>}
 @if(Model.Scheduler && Model.Access.CanEdit && interview.FeedbackLockedAt == null && interview.OnHoldAt == null && Model.Code(interview.StatusId) is "SCHEDULED" or "RESCHEDULED" or "PENDING_SLOT_SELECTION"){<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Id="@interview.Id" asp-route-Mode="edit">Update / reschedule</a>}
+@if(Model.Scheduler && Model.Access.CanCreate && Model.Code(interview.StatusId) == "CANCELLED" && interview.FeedbackLockedAt == null){<a class="dashboard-button company-primary-button" asp-route-roleDashboard="@role" asp-route-Mode="add" asp-route-ApplicationId="@interview.ApplicationId">Schedule replacement (Round @interview.RoundNo)</a>}
 <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-section="interviews" asp-route-RecordView="@(Model.IncludeArchived?"all":"active")">Close</a></div></section>
 
 <!-- 3-Tab Navigation Bar for Candidate Dossier, Scorecard, and Panel/Decision -->
@@ -269,8 +288,8 @@
     <button type="button" role="tab" id="tab-btn-decision" aria-controls="tab-panel-decision" aria-selected="@(Model.ActiveTab == "decision" ? "true" : "false")" class="interview-tab-btn @(Model.ActiveTab == "decision" ? "is-active" : "")" data-tab-target="decision">
         <span class="tab-step-num">3</span>
         <span class="tab-label-wrap">
-            <strong>Panel &amp; Hiring Decision</strong>
-            <small>@submittedPanelCount / @requiredPanelCount submitted · @(interview.EvaluationsReleasedAt.HasValue ? "Released" : "Private")</small>
+            <strong>Review &amp; Hiring Decision</strong>
+            <small>@(submittedPanelCount >= requiredPanelCount && requiredPanelCount > 0 ? "Evaluation submitted" : "Awaiting evaluation")</small>
         </span>
         @if(roundDecisionReady && interview.FeedbackLockedAt == null){
             <span class="interview-tab-badge tab-badge-primary">Ready</span>
@@ -319,7 +338,7 @@
     </div>
     <div class="recruitment-actions">
         <button type="button" class="dashboard-button company-cancel-button" data-switch-tab="dossier">&larr; View Candidate Dossier &amp; CV</button>
-        <button type="button" class="dashboard-button company-cancel-button" data-switch-tab="decision">Panel &amp; Decision &rarr;</button>
+        <button type="button" class="dashboard-button company-cancel-button" data-switch-tab="decision">Review &amp; Decision &rarr;</button>
     </div>
 </header>
 @if(Model.OwnAssignment || Model.OwnFeedback != null){
@@ -356,12 +375,13 @@ var c=Model.Criteria[n];
 @if(Model.CanScore){<div class="company-form-actions" style="display:flex; gap:0.75rem; flex-wrap:wrap;"><button name="Scorecard.Submit" value="false" class="dashboard-button company-cancel-button">Save draft</button><button name="Scorecard.Submit" value="true" class="dashboard-button company-primary-button">Submit final evaluation</button></div>}
 </fieldset></form>}
 @if(!Model.CanScore && Model.OwnFeedback?.SubmittedAt==null){<p class="interview-state">Evaluation opens at the scheduled start and closes when the round is cancelled, waived, on hold or decided.</p>}
-}else{<div class="company-form"><p>You are not assigned to evaluate this round. Switch to the <strong>Panel &amp; Hiring Decision</strong> tab to review submitted evaluations when your permissions allow them.</p></div>}
+}else{<div class="company-form"><p>You are not assigned to evaluate this round. Switch to the <strong>Review &amp; Hiring Decision</strong> tab to review submitted evaluations when your permissions allow them.</p></div>}
 </section>
 </div>
 
-<!-- TAB 3: Panel Progress, HR Review & Hiring Decision (Full Width) -->
+<!-- TAB 3: Evaluation Review & Hiring Decision (Full Width, Streamlined for 1-to-1) -->
 <div id="tab-panel-decision" role="tabpanel" aria-labelledby="tab-btn-decision" class="interview-tab-panel @(Model.ActiveTab == "decision" ? "is-active" : "")" data-tab-panel="decision">
+@if(!isOneToOne){
 <section class="content-card"><header class="company-card-header"><div><span>@(interview.EvaluationsReleasedAt.HasValue?"Released for panel discussion":"Independent evaluations")</span><h2>Panel progress</h2></div><div class="recruitment-actions"><button type="button" class="dashboard-button company-cancel-button" data-switch-tab="dossier">&larr; Dossier</button><button type="button" class="dashboard-button company-cancel-button" data-switch-tab="scorecard">&larr; Scorecard</button></div></header><div class="company-form">
 <ul class="interview-panel">@foreach(var p in Model.Panel){<li><strong>@p.Name @(p.Lead?"· Lead":"")</strong><span>@(p.Waived?"Waived":p.Submitted?"Submitted":"Pending final evaluation")</span></li>}</ul>
 @if(!Model.CanReview){<p>Other evaluations remain private until all required evaluations are submitted and an authorised coordinator releases this round. Complete your own evaluation before reviewing this candidate.</p>}
@@ -373,28 +393,42 @@ var c=Model.Criteria[n];
 <label>Panel member<select name="employeeId"><option value="">Select…</option>@foreach(var p in Model.Panel){<option value="@p.EmployeeId">@p.Name</option>}</select></label><label>Reason for correction or waiver<input name="reason" maxlength="2000"/></label>
 <button name="action" value="reopen" class="dashboard-button company-cancel-button">Reopen evaluation</button><button name="action" value="waive" class="dashboard-button company-cancel-button">Waive requirement</button><button name="action" value="restore-evaluation" class="dashboard-button company-cancel-button">Restore requirement</button></form>}
 </div></section>
+}
 @if(Model.CanReview){
-<section class="content-card"><header class="company-card-header"><div><span>Submitted evaluations only</span><h2>HR review</h2></div></header><div class="company-form">
+<section class="content-card"><header class="company-card-header"><div><span>Submitted scorecard summary</span><h2>Interviewer evaluation (HR review)</h2></div><div class="recruitment-actions"><button type="button" class="dashboard-button company-cancel-button" data-switch-tab="dossier">&larr; Dossier</button><button type="button" class="dashboard-button company-cancel-button" data-switch-tab="scorecard">&larr; Scorecard</button></div></header><div class="company-form">
+@if(distinctRecommendations.Count > 1){
+    <div class="company-alert warning" role="status" style="margin-bottom:1rem;">
+        <p style="margin:0;"><strong>Panel recommendation disagreement detected:</strong> Submitted interviewers recorded differing recommendations (@string.Join(", ", distinctRecommendations.Select(InterviewScorecards.Recommendation))). Review the evidence below and document the rationale in your hiring decision notes.</p>
+    </div>
+}
 @if(Model.ActiveReviews.Any(f=>f.WeightedScore.HasValue)){<p class="interview-average">Panel mean <strong>@Model.ActiveReviews.Where(f=>f.WeightedScore.HasValue).Average(f=>f.WeightedScore!.Value).ToString("0.00") / 5</strong><small>Equal mean of assessed active-panel evaluations. Removed, waived, legacy and wholly unassessed scorecards are excluded. Ratings support a human decision.</small></p>}
 @foreach(var f in Model.Reviews){<article class="interview-review"><h3>@(Model.Panel.FirstOrDefault(p=>p.EmployeeId==f.InterviewerEmployeeId)?.Name??"Historical panel member") · @InterviewScorecards.Recommendation(Model.Code(f.RecommendationId))</h3><p>@(f.ScoresJson==null?$"Legacy overall rating: {f.OverallScore} / 5":f.WeightedScore.HasValue?$"Weighted score: {f.WeightedScore:0.00} / 5":"Not assessed") · @Model.Local(f.SubmittedAt!.Value)</p>
 @foreach(var r in InterviewScorecards.Read<InterviewRating>(f.ScoresJson)){<div class="interview-evidence"><strong>@(Model.Criteria.FirstOrDefault(c=>c.Key==r.Key)?.Name??r.Key) · @(r.Score.HasValue?$"{r.Score} / 5":r.NotAssessed?"Not assessed":"Not rated")</strong><p>@r.Evidence</p></div>}
 <dl><dt>Strengths</dt><dd>@f.Strengths</dd><dt>Concerns</dt><dd>@f.Concerns</dd><dt>Comments</dt><dd>@f.Comments</dd></dl></article>}
 @if(Model.Reviews.Count==0){<p>No submitted evaluations are available.</p>}
 @if(Model.OriginalSubmissions.Count>0){<details><summary>Preserved original submissions</summary>@foreach(var f in Model.OriginalSubmissions){<article class="interview-review"><h3>Revision @f.Revision · @Model.Local(f.SubmittedAt!.Value)</h3><p>@InterviewScorecards.Recommendation(Model.Code(f.RecommendationId)) · @(f.WeightedScore?.ToString("0.00")??f.OverallScore?.ToString()??"Not assessed")</p>@foreach(var r in InterviewScorecards.Read<InterviewRating>(f.ScoresJson)){<p><strong>@(Model.Criteria.FirstOrDefault(c=>c.Key==r.Key)?.Name??r.Key): @(r.Score?.ToString()??"Not assessed")</strong><br/>@r.Evidence</p>}<p>@f.Strengths</p><p>@f.Concerns</p><p>@f.Comments</p></article>}</details>}
+@if(isOneToOne && Model.CanCoordinate && interview.FeedbackLockedAt == null && Model.Panel.Any(p => p.Submitted)){
+    <details style="margin-top:0.75rem;"><summary style="cursor:pointer;font-size:0.88rem;color:var(--text-muted,#64748b);">Need to unlock scorecard for correction?</summary>
+    <form method="post" asp-page-handler="Manage" class="interview-manage" data-interview-form style="margin-top:0.75rem;"><input name="version" value="@InterviewsModel.Version(interview.RowVersion)" type="hidden"/>
+    @await Html.PartialAsync("_InterviewFormContext",Model)
+    <input type="hidden" name="employeeId" value="@Model.Panel.First().EmployeeId"/>
+    <label>Reason for reopening scorecard<input name="reason" maxlength="2000" required placeholder="Enter reason for unlocking the submitted scorecard…"/></label>
+    <button name="action" value="reopen" class="dashboard-button company-cancel-button">Reopen evaluation</button></form></details>
+}
 </div></section>}
 @if(Model.CanCoordinate){
 <section class="content-card"><header class="company-card-header"><h2>Hiring decision</h2></header><div class="company-form">
 @if(interview.FeedbackLockedAt!=null){<p>A final decision is recorded for this round.</p>}
 else if(interview.OnHoldAt!=null){<p>Decision on hold. Resume to continue with this round and its existing evaluations.</p>}
-else if(Model.Code(interview.StatusId) is "CANCELLED" or "NO_SHOW"){<p>Cancelled/no-show exception: a coordinator may request a new round, hold or reject with a reason. An offer requires a completed evaluated round.</p>}
-else{<p>@(roundDecisionReady ? "The round is ready for a decision." : "Complete the round, resolve required evaluations and release them before deciding.")</p>}
+else if(Model.Code(interview.StatusId) is "CANCELLED" or "NO_SHOW"){<p>Cancelled/no-show exception: a coordinator may schedule a replacement appointment in the same round (if cancelled), or request a next round, hold or reject with a reason. An offer requires a completed evaluated round.</p>}
+else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready for your hiring decision." : "Submit the interviewer scorecard in Tab 2 before recording the final hiring decision.")</p>}
 @if(interview.FeedbackLockedAt==null){<form method="post" asp-page-handler="Decision" data-interview-form><input asp-for="Decision.ApplicationId" type="hidden"/><input asp-for="Decision.RowVersion" type="hidden"/>
 @await Html.PartialAsync("_InterviewFormContext",Model)
-<label><span>Decision reason</span><textarea asp-for="Decision.Notes" rows="3" minlength="5" maxlength="2000" required></textarea><span asp-validation-for="Decision.Notes"></span></label>
+<label><span>Decision reason</span><textarea asp-for="Decision.Notes" rows="3" minlength="5" maxlength="2000" required placeholder="Summarize the hiring decision rationale (min 5 chars)…"></textarea><span asp-validation-for="Decision.Notes"></span></label>
 <label class="interview-check"><input asp-for="Decision.SendRejectionEmail"/><span>Queue a standard candidate-safe email if rejecting. Internal reasons and evaluations are excluded.</span></label>
-<div class="company-form-actions">@if(interview.OnHoldAt!=null){<button name="Decision.Action" value="RESUME" class="dashboard-button company-primary-button">Resume</button>}else{
-<button name="Decision.Action" value="NEXT_ROUND" class="dashboard-button company-cancel-button">Next round</button><button name="Decision.Action" value="HOLD" class="dashboard-button company-cancel-button">Hold</button><button name="Decision.Action" value="REJECT" class="dashboard-button company-cancel-button">Reject</button>
-@if(roundDecisionReady || Model.Code(interview.StatusId)=="COMPLETED"){<button name="Decision.Action" value="OFFER" class="dashboard-button company-primary-button">Proceed to offer</button>}}
+<div class="company-form-actions" style="display:flex; gap:0.75rem; flex-wrap:wrap; align-items:center;">@if(interview.OnHoldAt!=null){<button name="Decision.Action" value="RESUME" class="dashboard-button company-primary-button">Resume</button>}else{
+@if(Model.Code(interview.StatusId) is not ("CANCELLED" or "NO_SHOW")){<button name="Decision.Action" value="OFFER" class="dashboard-button company-primary-button">Approve &amp; Prepare Offer</button>}
+<button name="Decision.Action" value="NEXT_ROUND" class="dashboard-button company-cancel-button">Next round</button><button name="Decision.Action" value="HOLD" class="dashboard-button company-cancel-button">Hold</button><button name="Decision.Action" value="REJECT" class="dashboard-button company-cancel-button">Reject</button>}
 </div></form>}
 @if(Model.CanReview){<details><summary>Decision and correction history</summary>@foreach(var d in Model.Decisions){<p><strong>@Model.Label(d.DecisionId)</strong> · @Model.Local(d.DecidedAt)<br/>@d.Reason</p>}@foreach(var e in Model.Events){<p><strong>@e.Action.Replace('_',' ')</strong> · @Model.Local(e.CreatedAt)<br/>@e.Reason</p>}</details>}
 </div></section>}
@@ -918,6 +952,23 @@ else{<p>@(roundDecisionReady ? "The round is ready for a decision." : "Complete 
       }
     };
 
+    const roundSkipCheck = document.getElementById('allowRoundSkipCheck');
+    const roundInputEl = document.getElementById('Schedule_RoundNo');
+    if (roundSkipCheck && roundInputEl) {
+      const syncRoundSkip = () => {
+        if (roundSkipCheck.checked) {
+          roundInputEl.removeAttribute('readonly');
+        } else {
+          roundInputEl.setAttribute('readonly', 'readonly');
+          const selectedOpt = candidateSelect?.selectedOptions[0];
+          const nextRound = selectedOpt?.getAttribute('data-round');
+          if (nextRound) roundInputEl.value = nextRound;
+        }
+      };
+      roundSkipCheck.addEventListener('change', syncRoundSkip);
+      syncRoundSkip();
+    }
+
     const syncFiltersFromCandidate = () => {
       if (isInternalSync) return;
       isInternalSync = true;
@@ -936,7 +987,7 @@ else{<p>@(roundDecisionReady ? "The round is ready for a decision." : "Complete 
             }
           }
           const roundInput = document.getElementById('Schedule_RoundNo');
-          if (roundInput && nextRound && !roundInput.hasAttribute('readonly')) {
+          if (roundInput && nextRound && (!roundSkipCheck || !roundSkipCheck.checked)) {
             roundInput.value = nextRound;
           }
           if (candidateStatusFilter && status) {
