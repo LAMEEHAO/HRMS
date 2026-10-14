@@ -46,7 +46,7 @@ public sealed class RecruitmentOutboxSignal
 
 // Token-bearing messages are encrypted at rest. Neither tokens nor message bodies enter logs/audits.
 public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvider protection,
-    RecruitmentSettings settings, RecruitmentOutboxSignal? outboxSignal = null)
+    RecruitmentSettings settings, RecruitmentOutboxSignal? outboxSignal = null, IHrmsEmailSender? emailSender = null)
 {
     public static byte[] Hash(string token) => SHA256.HashData(Encoding.UTF8.GetBytes(token));
     public async Task QueueAsync(long company, long? application, string template, string key, RecruitmentMail mail, CancellationToken ct)
@@ -94,6 +94,168 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
     }
     public async Task OfferAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => _ = await InviteAsync(company, a, "OFFER", o, ct);
     public async Task PreHireAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => _ = await InviteAsync(company, a, "PREHIRE", o, ct);
+
+    public async Task OfferApprovalNoticeAsync(long company, JobApplication app, JobOffer offer, ApprovalRequest request, ApprovalTask task, IReadOnlyCollection<long> approverUserIds, CancellationToken ct)
+    {
+        if (approverUserIds.Count == 0) return;
+        var personName = await db.Set<ApplicantPersonalDetail>().Where(p => p.ApplicationId == app.Id && p.DeletedAt == null).Select(p => p.FullName).FirstOrDefaultAsync(ct) ?? app.ApplicationNo;
+        var positionTitle = await db.Positions.Where(p => p.Id == offer.PositionId).Select(p => p.PositionTitle).FirstOrDefaultAsync(ct) ?? "Position";
+        var companyName = await db.Companies.Where(c => c.Id == company).Select(c => c.CompanyName).FirstOrDefaultAsync(ct) ?? "Company";
+        var users = await db.Users.Where(u => approverUserIds.Contains(u.Id) && u.IsActive && u.DeletedAt == null).Select(u => new { u.Id, u.Email }).ToListAsync(ct);
+        foreach (var u in users)
+        {
+            var key = $"offer-approval:{request.Id}:step:{task.StepOrder}:user:{u.Id}";
+            var subject = $"Job Offer Approval Required · {offer.OfferNo} ({personName})";
+            var body = $"Hello,\n\nJob offer {offer.OfferNo} for {personName} ({positionTitle} at {companyName}) requires your approval at Step {task.StepOrder} ({task.StepName}).\n\nProposed Start Date: {offer.ProposedStartDate?.ToString("dd MMM yyyy") ?? "TBD"}\nOffer Expiry Date: {offer.ExpiryDate?.ToString("dd MMM yyyy") ?? "TBD"}\n\nPlease sign in to HRMS Recruitment Management (Job Offers) to review the full employment terms and record your decision.";
+            await QueueAsync(company, app.Id, "OFFER_APPROVAL_REQUIRED", key,
+                new(u.Email, subject, body,
+                    NotificationUserId: u.Id,
+                    NotificationEntityType: nameof(JobApplication),
+                    NotificationEntityId: app.Id,
+                    NotificationState: "job-offers:" + offer.Id,
+                    NotificationAction: true), ct);
+        }
+    }
+
+    public async Task<(bool Success, string? Error, long OutboxId, string? Token)> DeliverApprovedOfferAsync(
+        long company,
+        JobApplication app,
+        JobOffer offer,
+        JobOfferDocumentVersion docVersion,
+        CancellationToken ct)
+    {
+        var baseUrl = settings.PublicUrl(string.Empty).TrimEnd('/');
+        if (app.ArchivedAt != null)
+            throw new EmployeeRuleException("Restore the application before sending an offer.");
+
+        var person = await db.Set<ApplicantPersonalDetail>().SingleAsync(x => x.ApplicationId == app.Id && x.DeletedAt == null, ct);
+        if (string.IsNullOrWhiteSpace(person.PersonalEmail))
+            throw new EmployeeRuleException("Record the candidate's verified personal email address before sending the offer.");
+
+        // Prevent duplicate successful sends for the same offer version
+        var dedupKey = $"offer-send:{offer.Id}:v{docVersion.VersionNo}";
+        var existingSent = await db.Set<RecruitmentEmail>().AsNoTracking()
+            .FirstOrDefaultAsync(m => m.DeduplicationKey == dedupKey && m.Status == "SENT" && m.DeletedAt == null, ct);
+        if (existingSent != null)
+            throw new EmployeeRuleException("This approved offer version has already been sent to the candidate.");
+
+        var now = DateTimeOffset.UtcNow;
+        var oldInvitations = await db.Set<ApplicationInvitation>()
+            .Where(x => x.ApplicationId == app.Id && x.Purpose == "OFFER" && x.RevokedAt == null && x.ConsumedAt == null)
+            .ToListAsync(ct);
+        foreach (var inv in oldInvitations)
+        {
+            inv.RevokedAt = now;
+            inv.UpdatedAt = now;
+        }
+
+        var oldPendingEmails = await db.Set<RecruitmentEmail>()
+            .Where(m => m.ApplicationId == app.Id && m.TemplateCode == "OFFER" && m.DeduplicationKey != dedupKey && (m.Status == "PENDING" || m.Status == "FAILED"))
+            .ToListAsync(ct);
+        foreach (var oldMail in oldPendingEmails)
+        {
+            oldMail.Status = "CANCELLED";
+            oldMail.UpdatedAt = now;
+        }
+
+        var token = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+        var relativeUrl = "/Recruitment/Candidate?token=" + Uri.EscapeDataString(token);
+        var templateUrl = "{{RECRUITMENT_PUBLIC_URL}}" + relativeUrl;
+        var resolvedUrl = baseUrl + relativeUrl;
+
+        var days = await settings.NumberAsync(company, "RECRUITMENT_INVITATION_DAYS", 7, 1, 30, ct);
+        var invitation = new ApplicationInvitation
+        {
+            ApplicationId = app.Id,
+            OfferId = offer.Id,
+            Purpose = "OFFER",
+            TokenHash = Hash(token),
+            ExpiresAt = now.AddDays(days),
+            LastSentAt = now,
+            CreatedAt = now
+        };
+        if (offer.ExpiryDate is { } expiry)
+        {
+            var zone = CompanyTimeService.Resolve(await db.Companies.Where(c => c.Id == company).Select(c => c.Timezone).SingleAsync(ct));
+            var midnight = expiry.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            var deadline = new DateTimeOffset(midnight, zone.GetUtcOffset(midnight));
+            if (deadline < invitation.ExpiresAt) invitation.ExpiresAt = deadline;
+        }
+        db.Add(invitation);
+
+        var positionTitle = await db.Positions.Where(p => p.Id == offer.PositionId).Select(p => p.PositionTitle).FirstOrDefaultAsync(ct) ?? "Position";
+        var companyName = await db.Companies.Where(c => c.Id == company).Select(c => c.CompanyName).FirstOrDefaultAsync(ct) ?? "Company";
+        var subject = $"Employment Offer · {positionTitle} at {companyName} ({offer.OfferNo})";
+        var body =
+            $"Dear {person.FullName},\n\n" +
+            $"We are pleased to extend an offer of employment for the position of {positionTitle} at {companyName} (Reference: {offer.OfferNo}).\n\n" +
+            $"Key Offer Summary:\n" +
+            $"- Position: {positionTitle}\n" +
+            $"- Employing Company: {companyName}\n" +
+            $"- Proposed Start Date: {offer.ProposedStartDate?.ToString("dd MMM yyyy") ?? "TBD"}\n" +
+            $"- Offer Expiry Date: {offer.ExpiryDate?.ToString("dd MMM yyyy") ?? "TBD"}\n\n" +
+            $"Please review your full offer letter and record your response using your secure link:\n{templateUrl}\n\n" +
+            $"This private link expires on {invitation.ExpiresAt:dd MMM yyyy}. Please do not forward it.\n\n" +
+            $"Best regards,\nHR & Recruitment Team\n{companyName}";
+
+        var mailPayload = new RecruitmentMail(person.PersonalEmail, subject, body);
+        var protectedPayload = protection.CreateProtector("Recruitment.Email.v1").Protect(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(mailPayload)));
+
+        var outboxRow = await db.Set<RecruitmentEmail>()
+            .FirstOrDefaultAsync(m => m.DeduplicationKey == dedupKey && m.DeletedAt == null, ct);
+        if (outboxRow == null)
+        {
+            outboxRow = new RecruitmentEmail
+            {
+                CompanyId = company,
+                ApplicationId = app.Id,
+                TemplateCode = "OFFER",
+                DeduplicationKey = dedupKey,
+                Payload = protectedPayload,
+                Status = "PENDING",
+                Attempts = 0,
+                NextAttemptAt = now,
+                CreatedAt = now
+            };
+            db.Add(outboxRow);
+        }
+        else
+        {
+            outboxRow.Payload = protectedPayload;
+            outboxRow.UpdatedAt = now;
+        }
+
+        if (emailSender != null)
+        {
+            outboxRow.Attempts++;
+            try
+            {
+                var liveBody = body.Replace("{{RECRUITMENT_PUBLIC_URL}}", baseUrl);
+                await emailSender.SendAsync(new EmailMessage(person.PersonalEmail, subject, liveBody), ct);
+                outboxRow.Status = "SENT";
+                outboxRow.SentAt = now;
+                outboxRow.LastError = null;
+                outboxRow.UpdatedAt = now;
+                await db.SaveChangesAsync(ct);
+                return (true, null, outboxRow.Id, token);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                outboxRow.Status = "FAILED";
+                outboxRow.LastError = ex.Message.Length > 500 ? ex.Message[..500] : ex.Message;
+                outboxRow.UpdatedAt = now;
+                invitation.RevokedAt = now;
+                invitation.UpdatedAt = now;
+                await db.SaveChangesAsync(ct);
+                return (false, outboxRow.LastError, outboxRow.Id, null);
+            }
+        }
+
+        // Background outbox pattern when no synchronous IHrmsEmailSender is injected
+        await db.SaveChangesAsync(ct);
+        outboxSignal?.Notify();
+        return (true, null, outboxRow.Id, token);
+    }
     public async Task ApplicationReceivedAsync(long company,JobApplication app,CancellationToken ct)
     {
         var p=await db.Set<ApplicantPersonalDetail>().SingleAsync(p=>p.ApplicationId==app.Id&&p.DeletedAt==null,ct);

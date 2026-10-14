@@ -36,7 +36,7 @@
 @if(!Model.EmailConfigured){<div class="company-alert warning" role="alert" data-toast-persistent><p><strong>Email notice:</strong> @Model.EmailConfigurationIssue Candidate invitations, offer links, and interview notices will remain queued in the database outbox until SMTP is configured.</p></div>}
 @if(Model.Mode!=null&&Model.Section!="employee-fill-up-forms"){
 <section class="content-card recruitment-editor">
-<header class="company-card-header"><div><span>@(Model.Mode=="convert"?"Accepted offer":Model.Title)</span><h2>@(Model.Mode=="convert"?"Convert to employee":Model.Section=="job-vacancies"&&Model.Mode=="add"?"Create job vacancy":Model.Section=="job-vacancies"&&Model.Editable?"Edit job vacancy":Model.Mode=="add"?"New record":Model.Editable?"Edit record":"Record details")</h2></div><a class="dashboard-button company-cancel-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView">Close</a></header>
+<header class="company-card-header"><div><span>@(Model.Mode=="convert"?"Accepted offer":Model.Section=="job-offers"?"Illustrative layout for your HRMS":Model.Title)</span><h2>@(Model.Mode=="convert"?"Convert to employee":Model.Section=="job-offers"?"Prepare Job Offer":Model.Section=="job-vacancies"&&Model.Mode=="add"?"Create job vacancy":Model.Section=="job-vacancies"&&Model.Editable?"Edit job vacancy":Model.Mode=="add"?"New record":Model.Editable?"Edit record":"Record details")</h2></div><div style="display:flex;align-items:center;gap:10px;">@if(Model.Section=="job-offers"&&Model.Input.Id.HasValue){<span class="recruitment-status-badge status-@Model.Input.Status.ToLowerInvariant()">@Model.Input.Status.Replace('_',' ')</span>}<a class="dashboard-button company-cancel-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView">Close</a></div></header>
 <form method="post" class="company-form" data-smooth-submit>
 <input asp-for="Input.Id" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/>
 <div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
@@ -189,15 +189,193 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
 </div>
 </details>
 }else if(Model.Section=="job-offers"){
-<p class="span-two">Workflow: Draft → Pending approval → Approved → Sent → candidate response. A different authorized user must approve the offer before sending.</p>
-<label class="span-two"><span>Salary override reason (if outside grade range)</span><textarea asp-for="Input.OverrideReason" rows="2"></textarea></label>
-<label class="span-two"><span>Candidate response / expiry reason</span><textarea asp-for="Input.Reason" rows="2"></textarea></label>
-<label><span>Applicant</span><select asp-for="Input.ApplicationId"><option value="">Select…</option>@foreach(var choice in Model.Applications){<option value="@choice.Id">@choice.Label</option>}</select></label><label><span>Offered position · Department · Grade</span><select asp-for="Input.PositionId"><option value="">Select…</option>@foreach(var choice in Model.Positions){<option value="@choice.Id">@choice.Label</option>}</select></label>
-<label><span>Offer date</span><input asp-for="Input.OfferDate" type="date"/><span asp-validation-for="Input.OfferDate"></span></label><label><span>Proposed start date</span><input asp-for="Input.ProposedStartDate" type="date"/><span asp-validation-for="Input.ProposedStartDate"></span></label><label><span>Offer expiry</span><input asp-for="Input.ExpiryDate" type="date"/><span asp-validation-for="Input.ExpiryDate"></span></label>
-@if(Model.Access.CanViewSensitive){<label><span>Basic salary</span><input asp-for="Input.BasicSalary" type="number" min="0" step="0.01"/><span asp-validation-for="Input.BasicSalary"></span></label>}else{<p>Salary details require sensitive-data access.</p>}
-<p class="span-two">Accepted offers are locked. Use Convert to employee to complete the hire once.</p>
+<input asp-for="Input.OfferDate" type="hidden"/>
+<input asp-for="Input.Status" type="hidden"/>
+<input asp-for="Input.SalaryFrequency" type="hidden"/>
+@if(Model.Input.Status == "RETURNED_FOR_REVISION" || !string.IsNullOrWhiteSpace(Model.OfferApprovalState?.ActiveRequest?.CancellationReason)){
+<div class="company-alert warning span-two" role="status">
+    <p style="margin:0;"><strong>Offer returned or invalidated for revision:</strong> @(Model.OfferApprovalState?.Steps.LastOrDefault(s => !string.IsNullOrWhiteSpace(s.DecisionComment))?.DecisionComment ?? Model.OfferApprovalState?.ActiveRequest?.CancellationReason ?? "Please review the employment terms and submit again for approval.")</p>
+</div>
 }
-@if(Model.Mode!="convert"&&Model.Section!="candidates-applicants"&&Model.Section!="interviews"){
+@if(Model.Input.Status is "APPROVED" or "PENDING_APPROVAL" && Model.Editable){
+<div class="company-alert warning span-two" role="status">
+    <p style="margin:0;"><strong>Controlled Approval Notice:</strong> Material changes to salary, employment type, start date, probation, or special terms will invalidate any prior approval and require re-approval before the offer can be sent.</p>
+</div>
+}
+<!-- A. Candidate & Position -->
+<section class="recruitment-form-section offer-prep-section span-two">
+    <header>
+        <span>A</span>
+        <div>
+            <h3>A. Candidate &amp; Position</h3>
+            <p>Automatically populated from the selected candidate application and job vacancy.</p>
+        </div>
+    </header>
+    <div class="company-form-grid">
+        <label>
+            <span>Candidate</span>
+            @if(Model.Input.Id.HasValue){
+                <input asp-for="Input.ApplicationId" type="hidden"/>
+                <input type="text" value="@(Model.OfferContext?.CandidateName ?? "Selected Candidate")" readonly aria-readonly="true" class="offer-readonly-input"/>
+            }else{
+                <select asp-for="Input.ApplicationId" id="offerCandidateSelect" required>
+                    <option value="">Select candidate…</option>
+                    @foreach(var cand in Model.OfferCandidates){
+                        <option value="@cand.ApplicationId"
+                                data-candidate-name="@cand.CandidateName"
+                                data-position-id="@cand.PositionId"
+                                data-position-title="@cand.PositionTitle"
+                                data-department="@cand.DepartmentName"
+                                data-company="@cand.CompanyName"
+                                data-employment-type-id="@(cand.EmploymentTypeId ?? 0)"
+                                data-branch="@cand.BranchName"
+                                data-manager="@cand.HiringManagerName"
+                                data-expected-salary="@(cand.ExpectedSalary?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "")"
+                                data-grade-min="@(cand.GradeMinSalary?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "")"
+                                data-grade-max="@(cand.GradeMaxSalary?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "")">@cand.CandidateName (@cand.ApplicationNo · @cand.PositionTitle)</option>
+                    }
+                    @if(Model.OfferCandidates.Count == 0){
+                        @foreach(var choice in Model.Applications){
+                            <option value="@choice.Id">@choice.Label</option>
+                        }
+                    }
+                </select>
+            }
+            <span asp-validation-for="Input.ApplicationId"></span>
+        </label>
+        <label>
+            <span>Position</span>
+            <input asp-for="Input.PositionId" id="offerPositionIdInput" type="hidden"/>
+            <input type="text" id="offerPositionDisplay" value="@(Model.OfferContext?.PositionTitle ?? "Select candidate to populate position")" readonly aria-readonly="true" class="offer-readonly-input"/>
+            <span asp-validation-for="Input.PositionId"></span>
+        </label>
+        <label>
+            <span>Company</span>
+            <input type="text" id="offerCompanyDisplay" value="@(Model.OfferContext?.CompanyName ?? Model.CompanyName)" readonly aria-readonly="true" class="offer-readonly-input"/>
+        </label>
+        <label>
+            <span>Department</span>
+            <input type="text" id="offerDepartmentDisplay" value="@(Model.OfferContext?.DepartmentName ?? Model.SelectedDepartmentName)" readonly aria-readonly="true" class="offer-readonly-input"/>
+        </label>
+    </div>
+    <div class="offer-context-meta-strip" id="offerContextMetaStrip">
+        <span><strong>Vacancy:</strong> <em id="offerVacancyDisplay">@(Model.OfferContext != null && !string.IsNullOrWhiteSpace(Model.OfferContext.VacancyTitle) ? $"{Model.OfferContext.VacancyCode} · {Model.OfferContext.VacancyTitle}" : "Linked to application")</em></span>
+        <span><strong>Work Location:</strong> <em id="offerBranchDisplay">@(Model.OfferContext?.BranchName ?? "—")</em></span>
+        <span><strong>Hiring / Reporting Manager:</strong> <em id="offerManagerDisplay">@(Model.OfferContext?.HiringManagerName ?? "—")</em></span>
+    </div>
+</section>
+
+<!-- B. Employment Terms -->
+<section class="recruitment-form-section offer-prep-section span-two">
+    <header>
+        <span>B</span>
+        <div>
+            <h3>B. Employment Terms</h3>
+            <p>Confirm the employment classification, basic monthly salary, proposed start date, and probation period.</p>
+        </div>
+    </header>
+    <div class="company-form-grid">
+        <label>
+            <span>Employment Type</span>
+            <select asp-for="Input.EmploymentTypeId" id="offerEmploymentTypeSelect" required>
+                <option value="0">Select employment type…</option>
+                @foreach(var et in Model.Ref("EMPLOYMENT_TYPE")){
+                    <option value="@et.Id" data-code="@et.ValueCode">@et.ValueName</option>
+                }
+            </select>
+            <span asp-validation-for="Input.EmploymentTypeId"></span>
+        </label>
+        @if(Model.Access.CanViewSensitive){
+            <label>
+                <span>Basic Monthly Salary (RM)</span>
+                <input asp-for="Input.BasicSalary" id="offerBasicSalaryInput" type="number" min="0.01" step="0.01" placeholder="4,000.00" required/>
+                <small id="offerSalaryBandHint">
+                    @if(Model.OfferContext?.GradeMinSalary.HasValue == true && Model.OfferContext?.GradeMaxSalary.HasValue == true){
+                        @($"Company grade range: RM {Model.OfferContext.GradeMinSalary.Value:N2} – RM {Model.OfferContext.GradeMaxSalary.Value:N2}")
+                    }else{
+                        @("Monthly basic remuneration in MYR (RM)")
+                    }
+                </small>
+                <span asp-validation-for="Input.BasicSalary"></span>
+            </label>
+        }else{
+            <div class="offer-sensitive-placeholder">
+                <span>Basic Monthly Salary (RM)</span>
+                <p>Salary details require sensitive-data access.</p>
+            </div>
+        }
+        <label>
+            <span>Proposed Start Date</span>
+            <input asp-for="Input.ProposedStartDate" type="date" required/>
+            <small>Select target employment commencement date</small>
+            <span asp-validation-for="Input.ProposedStartDate"></span>
+        </label>
+        <label>
+            <span>Probation Period</span>
+            <select asp-for="Input.ProbationMonths">
+                <option value="0">No probation (0 months)</option>
+                <option value="1">1 month</option>
+                <option value="2">2 months</option>
+                <option value="3">3 months</option>
+                <option value="6">6 months</option>
+                <option value="12">12 months</option>
+            </select>
+            <span asp-validation-for="Input.ProbationMonths"></span>
+        </label>
+        <label id="offerContractEndWrap">
+            <span>Contract End Date (Fixed-Term Contracts)</span>
+            <input asp-for="Input.ContractEndDate" type="date" id="offerContractEndDate"/>
+            <small>Required when Employment Type is Contract / Fixed-Term</small>
+            <span asp-validation-for="Input.ContractEndDate"></span>
+        </label>
+        <label>
+            <span>Salary Band Override Reason (if outside grade range)</span>
+            <input asp-for="Input.OverrideReason" maxlength="2000" placeholder="Required only if proposed salary is outside the grade band…"/>
+            <span asp-validation-for="Input.OverrideReason"></span>
+        </label>
+    </div>
+</section>
+
+<!-- C. Offer Letter -->
+<section class="recruitment-form-section offer-prep-section span-two">
+    <header>
+        <span>C</span>
+        <div>
+            <h3>C. Offer Letter</h3>
+            <p>Select the approved offer letter template, response expiry date, and any special terms or remarks.</p>
+        </div>
+    </header>
+    <div class="company-form-grid">
+        <label>
+            <span>Template</span>
+            <select asp-for="Input.OfferTemplateCode" id="offerTemplateSelect" required>
+                <option value="STANDARD_PERMANENT">Standard Employment Offer</option>
+                <option value="FIXED_TERM_CONTRACT">Fixed-Term Contract Offer</option>
+                <option value="EXECUTIVE_OFFER">Executive Employment Offer</option>
+            </select>
+            <span asp-validation-for="Input.OfferTemplateCode"></span>
+        </label>
+        <label>
+            <span>Offer Expiry Date</span>
+            <input asp-for="Input.ExpiryDate" type="date" required/>
+            <small>Deadline for the candidate to accept or decline the offer</small>
+            <span asp-validation-for="Input.ExpiryDate"></span>
+        </label>
+        <label class="span-two">
+            <span>Special Terms / Remarks</span>
+            <textarea asp-for="Input.SpecialTerms" rows="3" maxlength="2000" placeholder="Optional additional terms"></textarea>
+            <span asp-validation-for="Input.SpecialTerms"></span>
+        </label>
+        @if(Model.Input.Id.HasValue && Model.Input.Status == "SENT"){
+            <label class="span-two">
+                <span>Revision / Return-to-Draft Reason (if recalling a sent offer for revision)</span>
+                <textarea asp-for="Input.Reason" rows="2" maxlength="2000" placeholder="Enter reason if returning a sent offer to Draft for revision…"></textarea>
+            </label>
+        }
+    </div>
+</section>
+}
+@if(Model.Mode!="convert"&&Model.Section!="candidates-applicants"&&Model.Section!="interviews"&&Model.Section!="job-offers"){
 <label class="@(Model.Section=="job-vacancies"?"recruitment-status-control span-two":"")"><span>Status</span><select asp-for="Input.Status">@if(!Model.Statuses.Contains(Model.Input.Status)){<option value="@Model.Input.Status">@Model.Input.Status</option>}@foreach(var status in Model.Statuses){<option value="@status">@status.Replace('_',' ')</option>}</select>@if(Model.Section=="job-vacancies"){<small>Draft → Open → Closed or Cancelled. Closed and cancelled vacancies stay in history.</small>}</label>
 }else if(Model.Section=="candidates-applicants"){<input asp-for="Input.Status" type="hidden"/><div class="recruitment-status-control span-two"><span>Current application stage</span><strong>@Model.StatusDisplay(Model.Input.Status)</strong><small>Use the screening actions below to change stage with an auditable reason.</small></div>}
 </div>
@@ -226,7 +404,28 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
 }
 }
 </fieldset>
-<footer><a class="dashboard-button company-cancel-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView">Back to list</a>@if(Model.Editable){@if(Model.Section=="interviews"&&Model.Mode=="add"){<button class="dashboard-button company-primary-button" type="submit" name="scheduleAction" value="invite">Send Self-Schedule Invitation</button><button class="dashboard-button company-cancel-button" type="submit" name="scheduleAction" value="direct">Direct Schedule (Manual)</button>}else{<button class="dashboard-button company-primary-button" type="submit">@(Model.Mode=="convert"?"Create employee":Model.Section=="job-vacancies"&&Model.Mode=="add"?"Create vacancy":Model.Section=="job-vacancies"?"Save vacancy":"Save changes")</button>}}</footer>
+<footer class="@(Model.Section=="job-offers"&&Model.Mode!="convert"?"offer-prep-footer":"")">
+    <a class="dashboard-button company-cancel-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView">Back to list</a>
+    @if(Model.Editable){
+        @if(Model.Section=="interviews"&&Model.Mode=="add"){
+            <button class="dashboard-button company-primary-button" type="submit" name="scheduleAction" value="invite">Send Self-Schedule Invitation</button>
+            <button class="dashboard-button company-cancel-button" type="submit" name="scheduleAction" value="direct">Direct Schedule (Manual)</button>
+        }else if(Model.Section=="job-offers"&&Model.Mode!="convert"){
+            <div class="offer-action-cards">
+                <button type="submit" name="offerAction" value="draft" class="offer-submit-card offer-submit-draft">
+                    <strong>Save Draft</strong>
+                    <small>Save the offer without sending it.</small>
+                </button>
+                <button type="submit" name="offerAction" value="submit" class="offer-submit-card offer-submit-approval">
+                    <strong>Submit for Approval</strong>
+                    <small>Route the offer through the required approval workflow.</small>
+                </button>
+            </div>
+        }else{
+            <button class="dashboard-button company-primary-button" type="submit">@(Model.Mode=="convert"?"Create employee":Model.Section=="job-vacancies"&&Model.Mode=="add"?"Create vacancy":Model.Section=="job-vacancies"?"Save vacancy":"Save changes")</button>
+        }
+    }
+</footer>
 </form></section>
 @if(Model.Section=="job-vacancies"&&Model.Input.Id.HasValue){<section class="content-card"><header class="company-card-header"><div><span>Recruitment channels</span><h2>Job postings</h2></div>@if(Model.CanUseRecruitmentTools){<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentWorkflow" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-section="job-postings">Manage in Recruitment Tools</a>}</header><div class="company-form recruitment-posting-list">@foreach(var posting in Model.VacancyPostings){<article><div><strong>@Model.References.FirstOrDefault(r=>r.Id==posting.PlatformId)?.ValueName</strong><span class="recruitment-status-badge">@HrmsLogin.Services.RecruitmentRules.PostingStatus(posting.Status,posting.ExpiryDate,Model.CompanyToday)</span></div><p>@posting.PostedDate.ToString("dd MMM yyyy") → @(posting.ExpiryDate?.ToString("dd MMM yyyy")??"No expiry")</p>@if(!string.IsNullOrWhiteSpace(posting.AdUrl)){<a href="@posting.AdUrl" target="_blank" rel="noopener noreferrer">Open posting</a>}</article>}@if(Model.VacancyPostings.Count==0){<div class="company-empty-state">No channels have been published for this vacancy.</div>}</div></section>}
 @if(Model.Section=="job-vacancies"&&Model.Input.Id.HasValue&&Model.PublicApplicationUrl!=null){<section class="content-card"><header class="company-card-header"><div><span>Secure public application</span><h2>Candidate application link</h2></div></header><div class="company-form recruitment-public-link"><p>Share this protected link on approved recruitment channels. The vacancy, company and site are verified by the server; closed, expired or filled vacancies cannot accept applications.</p><input id="public-application-url" value="@Model.PublicApplicationUrl" readonly aria-label="Candidate application link"/><div class="recruitment-actions" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;"><a class="dashboard-button company-primary-button" href="@Model.PublicApplicationPreviewUrl" target="_blank" rel="noopener noreferrer">Preview application page</a><button type="button" class="dashboard-button company-cancel-button copy-link-button" data-copy-target="public-application-url" title="Copy candidate application link" aria-label="Copy candidate application link" style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;"><svg class="copy-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><svg class="check-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;color:#16a34a;"><polyline points="20 6 9 17 4 12"></polyline></svg><span class="copy-text">Copy link</span></button></div></div></section><script>
@@ -271,6 +470,209 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
   });
 })();
 </script>
+}
+@if(Model.Section=="job-offers"&&Model.Input.Id.HasValue&&Model.OfferApprovalState is {} approvalState){
+<!-- STAGE 4: Configurable Job Offer Approval Workflow & Decision Panel -->
+<section class="content-card">
+    <header class="company-card-header">
+        <div>
+            <span>Stage 4 · Authorized Job Offer Approval</span>
+            <h2>Approval Workflow Progress @(approvalState.ActiveRequest != null ? $"({approvalState.ActiveRequest.WorkflowNameSnapshot} · v{approvalState.ActiveRequest.WorkflowVersionSnapshot})" : "")</h2>
+        </div>
+        <span class="recruitment-status-badge status-@(approvalState.ActiveRequest?.Status.ToLowerInvariant() ?? approvalState.OfferStatus.ToLowerInvariant())">
+            @(approvalState.ActiveRequest != null ? approvalState.ActiveRequest.Status.Replace('_', ' ') : approvalState.OfferStatus.Replace('_', ' '))
+        </span>
+    </header>
+    <div class="company-form">
+        @if(approvalState.HasMissingApproverWarning && !string.IsNullOrWhiteSpace(approvalState.MissingApproverMessage)){
+            <div class="company-alert warning" role="alert">
+                <p style="margin:0;"><strong>Escalation / Configuration Warning:</strong> @approvalState.MissingApproverMessage</p>
+            </div>
+        }
+        @if(approvalState.Steps.Count == 0){
+            <p style="color:var(--dash-muted,#64748b);margin:0;">This job offer is in <strong>@approvalState.OfferStatus.Replace('_', ' ')</strong> state. Click <strong>Submit for Approval</strong> above to initiate the company approval workflow.</p>
+        }else{
+            <div class="offer-approval-steps-grid">
+                @foreach(var step in approvalState.Steps){
+                    <article class="offer-approval-step-card status-@step.Status.ToLowerInvariant()">
+                        <div class="step-card-head">
+                            <span class="step-badge">Step @step.StepOrder · @(step.IsRequired ? "Required" : "Optional")</span>
+                            <span class="recruitment-status-badge status-@step.Status.ToLowerInvariant()">@step.Status.Replace('_', ' ')</span>
+                        </div>
+                        <h3>@step.StepName</h3>
+                        <p class="step-assignment">
+                            @if(step.ApproverSelectionMethod == "SPECIFIC_USER"){
+                                <span>Designated user: <strong>@(step.AssignedUserEmail ?? $"User #{step.AssignedUserId}")</strong></span>
+                            }else{
+                                <span>Role-based: <strong>@(step.AssignedRoleCode == "ANY_APPROVER" ? "Authorized Company Approver" : step.AssignedRoleCode)</strong></span>
+                            }
+                        </p>
+                        @if(step.DecidedAt.HasValue){
+                            <p class="step-decision-meta">
+                                Decided by <strong>@(step.DecidedByEmail ?? $"User #{step.DecidedByUserId}")</strong> on @step.DecidedAt.Value.ToString("dd MMM yyyy HH:mm")
+                            </p>
+                            @if(!string.IsNullOrWhiteSpace(step.DecisionComment)){
+                                <blockquote class="step-comment">@step.DecisionComment</blockquote>
+                            }
+                        }else if(step.EligibleApprovers.Count > 0){
+                            <small style="color:var(--dash-muted,#64748b);">Eligible approvers: @string.Join(", ", step.EligibleApprovers.Select(e => e.Label))</small>
+                        }
+                        @if(!string.IsNullOrWhiteSpace(step.ReassignReason)){
+                            <small style="color:#0369a1;display:block;margin-top:4px;">Reassigned: @step.ReassignReason</small>
+                        }
+                    </article>
+                }
+            </div>
+        }
+
+        @if(Model.SelectedArchivedAt == null && approvalState.CanCurrentActorDecide && approvalState.CurrentActorTask is {} currentTask){
+            <form method="post" asp-page-handler="OfferApproval" class="company-form offer-decision-box" style="margin-top:16px;padding:18px;border:1px solid var(--dash-border,#cbd5e1);border-radius:14px;background:var(--dash-surface,#ffffff);">
+                <input type="hidden" name="RecordView" value="@Model.RecordView"/>
+                <input asp-for="OfferDecisionInput.OfferId" type="hidden"/>
+                <input asp-for="OfferDecisionInput.RowVersion" type="hidden"/>
+                <h3 style="margin-top:0;">Your Approval Decision · Step @currentTask.StepOrder (@currentTask.StepName)</h3>
+                <p style="margin:4px 0 12px;color:var(--dash-muted,#64748b);font-size:0.9rem;">
+                    Reviewing offer for <strong>@(Model.OfferContext?.CandidateName ?? "Candidate")</strong> · <strong>@(Model.OfferContext?.PositionTitle ?? "Position")</strong> (@(Model.OfferContext?.DepartmentName ?? "Department")) · Basic Salary: <strong>RM @Model.Input.BasicSalary.ToString("N2")</strong> · Start Date: <strong>@(Model.Input.ProposedStartDate?.ToString("dd MMM yyyy") ?? "TBD")</strong>.
+                </p>
+                <label>
+                    <span>Approver Comment / Revision or Rejection Reason (required when returning or rejecting)</span>
+                    <textarea asp-for="OfferDecisionInput.Comment" rows="3" maxlength="2000" placeholder="Enter approval remarks, or specify required changes if returning for revision…"></textarea>
+                </label>
+                <div class="company-form-actions" style="justify-content:flex-start;">
+                    <button type="submit" name="OfferDecisionInput.Decision" value="APPROVE" class="dashboard-button company-primary-button">Approve Offer Step</button>
+                    <button type="submit" name="OfferDecisionInput.Decision" value="RETURN_FOR_REVISION" class="dashboard-button company-cancel-button">Return for Revision</button>
+                    <button type="submit" name="OfferDecisionInput.Decision" value="REJECT" class="dashboard-button company-cancel-button">Reject Offer</button>
+                </div>
+            </form>
+        }else if(approvalState.OfferStatus == "PENDING_APPROVAL"){
+            <p style="margin-top:12px;color:var(--dash-muted,#64748b);font-size:0.9rem;">
+                Two-person separation-of-duties is enforced: the offer preparer and users who already approved a prior step cannot approve the pending step.
+            </p>
+        }
+
+        @if(Model.SelectedArchivedAt == null && Model.Access.CanApprove && Model.Access.CanViewSensitive && approvalState.Steps.Any(s => s.Status is "PENDING" or "QUEUED")){
+            <details style="margin-top:14px;">
+                <summary style="cursor:pointer;font-weight:600;font-size:0.9rem;color:var(--dash-accent,#4354e8);">Reassign Pending Approval Step (Authorized Escalation)</summary>
+                <form method="post" asp-page-handler="ReassignOfferTask" class="company-form" style="margin-top:12px;padding:16px;background:var(--dash-surface-soft,#f8fafc);border-radius:12px;border:1px solid var(--dash-border,#e2e8f0);">
+                    <input type="hidden" name="RecordView" value="@Model.RecordView"/>
+                    <input asp-for="OfferReassignInput.OfferId" type="hidden"/>
+                    <div class="company-form-grid">
+                        <label>
+                            <span>Approval step to reassign</span>
+                            <select asp-for="OfferReassignInput.TaskId" required>
+                                @foreach(var st in approvalState.Steps.Where(s => s.Status is "PENDING" or "QUEUED")){
+                                    <option value="@st.TaskId">Step @st.StepOrder · @st.StepName (@st.Status)</option>
+                                }
+                            </select>
+                        </label>
+                        <label>
+                            <span>New designated approver</span>
+                            <select asp-for="OfferReassignInput.NewApproverUserId" required>
+                                <option value="">Select eligible company approver…</option>
+                                @foreach(var u in Model.EligibleOfferApproverUsers){
+                                    <option value="@u.Id">@u.Label</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="span-two">
+                            <span>Reassignment reason (audited)</span>
+                            <input asp-for="OfferReassignInput.Reason" maxlength="2000" required placeholder="Enter reason (e.g., original approver on leave or inactive)…"/>
+                        </label>
+                    </div>
+                    <div class="company-form-actions" style="margin-top:12px;padding-top:12px;">
+                        <button type="submit" class="dashboard-button company-cancel-button">Reassign Approval Step</button>
+                    </div>
+                </form>
+            </details>
+        }
+
+        @if(approvalState.HistoricalRequests.Count > 1){
+            <details style="margin-top:12px;">
+                <summary style="cursor:pointer;font-size:0.88rem;color:var(--dash-muted,#64748b);">Previous workflow requests &amp; audit trail (@(approvalState.HistoricalRequests.Count - 1) prior request(s))</summary>
+                <div style="margin-top:8px;display:grid;gap:8px;">
+                    @foreach(var hReq in approvalState.HistoricalRequests.Skip(1)){
+                        <div style="padding:10px 14px;border:1px solid var(--dash-border,#e2e8f0);border-radius:8px;font-size:0.86rem;">
+                            <strong>@hReq.WorkflowNameSnapshot (v@hReq.WorkflowVersionSnapshot)</strong> · Status: <strong>@hReq.Status</strong> · Submitted @hReq.SubmittedAt.ToString("dd MMM yyyy HH:mm")
+                            @if(!string.IsNullOrWhiteSpace(hReq.CancellationReason)){
+                                <div><small>Reason: @hReq.CancellationReason</small></div>
+                            }
+                        </div>
+                    }
+                </div>
+            </details>
+        }
+    </div>
+</section>
+
+<!-- STAGE 5: HR Reviews Final Approved Offer & Explicitly Sends to Candidate -->
+<section class="content-card">
+    <header class="company-card-header">
+        <div>
+            <span>Stage 5 · Offer Letter Generation &amp; Candidate Delivery</span>
+            <h2>Offer Letter Preview &amp; Delivery Status</h2>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+            <span class="recruitment-status-badge">Email: @approvalState.EmailDeliveryStatus</span>
+            @if(approvalState.LatestDocumentVersion != null){
+                <span class="recruitment-status-badge status-approved">Document v@approvalState.LatestDocumentVersion.VersionNo</span>
+            }
+        </div>
+    </header>
+    <div class="company-form">
+        @if(!string.IsNullOrWhiteSpace(approvalState.EmailDeliveryError)){
+            <div class="company-alert warning" role="alert">
+                <p style="margin:0;"><strong>Email Delivery Failure:</strong> @approvalState.EmailDeliveryError</p>
+            </div>
+        }
+        @if(!string.IsNullOrWhiteSpace(Model.OfferPreviewHtml)){
+            <details open="@(Model.Input.Status is "APPROVED" or "SENT" ? "open" : null)" style="border:1px solid var(--dash-border,#cbd5e1);border-radius:12px;padding:16px;background:#ffffff;">
+                <summary style="cursor:pointer;font-weight:700;color:#0f172a;">
+                    @(approvalState.LatestDocumentVersion != null ? $"Preserved Offer Letter Snapshot (Version {approvalState.LatestDocumentVersion.VersionNo} · Generated {approvalState.LatestDocumentVersion.GeneratedAt:dd MMM yyyy HH:mm})" : "Generated Offer Letter Preview")
+                </summary>
+                <div style="margin-top:14px;padding-top:14px;border-top:1px solid #e2e8f0;">
+                    @Html.Raw(Model.OfferPreviewHtml)
+                </div>
+            </details>
+        }
+        @if(approvalState.DocumentVersions.Count > 1){
+            <details style="margin-top:10px;">
+                <summary style="cursor:pointer;font-size:0.88rem;color:var(--dash-muted,#64748b);">Preserved historical offer document versions (@approvalState.DocumentVersions.Count versions)</summary>
+                <ul style="margin:8px 0 0;padding-left:18px;font-size:0.88rem;">
+                    @foreach(var dv in approvalState.DocumentVersions){
+                        <li><strong>Version @dv.VersionNo</strong> (@HrmsLogin.Services.RecruitmentRules.OfferTemplateTitle(dv.TemplateCode)) · Generated @dv.GeneratedAt.ToString("dd MMM yyyy HH:mm") @(dv.SentAt.HasValue ? $"· Sent {dv.SentAt.Value:dd MMM yyyy HH:mm} to {dv.SentToEmail}" : "· Not sent")</li>
+                    }
+                </ul>
+            </details>
+        }
+
+        @if(Model.SelectedArchivedAt == null && Model.Access.CanEdit && Model.Access.CanViewSensitive && Model.Input.Status == "APPROVED"){
+            <form method="post" asp-page-handler="SendOffer" class="company-form" style="margin-top:16px;padding:18px;border:1px solid #bae6fd;border-radius:14px;background:#f0f9ff;">
+                <input type="hidden" name="RecordView" value="@Model.RecordView"/>
+                <input type="hidden" name="offerId" value="@Model.Input.Id"/>
+                <input type="hidden" name="rowVersion" value="@Model.Input.RowVersion"/>
+                <h3 style="margin:0 0 6px;color:#0369a1;">Send Approved Offer to Candidate</h3>
+                <p style="margin:0 0 12px;font-size:0.9rem;color:#0c4a6e;">
+                    All mandatory approvals are complete. Sending will generate and lock the immutable offer document and email the offer notification link to <strong>@(Model.OfferContext?.CandidateEmail ?? "the candidate")</strong>.
+                </p>
+                <label class="recruitment-check" style="margin-bottom:12px;">
+                    <input type="checkbox" name="confirmSendOffer" value="true" required/>
+                    <span>I have reviewed the final approved offer information and generated offer letter, and I confirm sending this offer to the candidate.</span>
+                </label>
+                <div class="recruitment-actions" style="margin-top:8px;">
+                    <button type="submit" class="dashboard-button company-primary-button">Send Offer to Candidate</button>
+                </div>
+            </form>
+            @if(approvalState.EmailDeliveryStatus == "FAILED"){
+                <form method="post" asp-page-handler="RetrySendOffer" style="margin-top:10px;">
+                    <input type="hidden" name="RecordView" value="@Model.RecordView"/>
+                    <input type="hidden" name="offerId" value="@Model.Input.Id"/>
+                    <input type="hidden" name="rowVersion" value="@Model.Input.RowVersion"/>
+                    <button type="submit" class="dashboard-button company-cancel-button">Retry Failed Offer Email Delivery</button>
+                </form>
+            }
+        }
+    </div>
+</section>
 }
 @if(Model.Section=="job-offers"&&Model.Input.Id.HasValue&&Model.SelectedArchivedAt==null&&Model.Access.CanEdit&&Model.Access.CanViewSensitive&&Model.Input.Status is "SENT" or "ACCEPTED"){
 <section class="content-card"><form method="post" asp-page-handler="Resend" class="company-form"><input asp-for="Input.Id" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/><p>@(Model.Input.Status=="ACCEPTED"?"Send a fresh link to complete post-acceptance identity and statutory details.":"Send a fresh link to review and respond to the approved offer.") Previous unused links will be revoked.</p><footer><button class="dashboard-button company-cancel-button">Resend candidate link</button></footer></form></section>}
@@ -349,6 +751,90 @@ else if(fillUp.Status=="FILLUP_SUBMITTED"){<label><span>Correction explanation</
 </div></section>}
 @if(Model.ShowDecisionPanel){<section class="content-card"><header class="company-card-header"><div><span>Candidate / Interview details</span><h2>Hiring decision</h2></div></header><div class="company-form"><p>@Model.DecisionReadiness</p>@if(Model.DecisionFeedback.Count>0){<div class="recruitment-decision-feedback">@foreach(var feedback in Model.DecisionFeedback){<article><strong>@(Model.References.FirstOrDefault(r=>r.Id==feedback.RecommendationId)?.ValueName??"Recommendation") · @(feedback.WeightedScore.HasValue?$"{feedback.WeightedScore:0.00} / 5":feedback.OverallScore.HasValue?$"{feedback.OverallScore} / 5":"Not assessed")</strong><p>@feedback.Strengths</p><p>@feedback.Concerns</p><p>@feedback.Comments</p></article>}</div>}@if(Model.SelectedArchivedAt==null&&Model.CanRecordDecision){<form method="post" asp-page-handler="Decision" class="company-form"><input type="hidden" name="returnSection" value="@Model.Section"/><input type="hidden" name="decisionRecordId" value="@Model.Input.Id"/><input asp-for="DecisionInput.ApplicationId" type="hidden"/><input asp-for="DecisionInput.RowVersion" type="hidden"/><label><span>Decision reason / comments</span><textarea asp-for="DecisionInput.Notes" rows="4" maxlength="2000"></textarea></label><label class="recruitment-check"><input asp-for="DecisionInput.SendRejectionEmail"/><span>Send the candidate a standard rejection email if Reject is selected. Internal comments are not included.</span></label><footer><button name="DecisionInput.Action" value="NEXT_ROUND" class="dashboard-button company-cancel-button">Next round</button><button name="DecisionInput.Action" value="HOLD" class="dashboard-button company-cancel-button">Hold</button><button name="DecisionInput.Action" value="REJECT" class="dashboard-button company-cancel-button">Reject</button><button name="DecisionInput.Action" value="OFFER" class="dashboard-button company-primary-button">Proceed to offer</button></footer></form>}</div></section>}
 @if(Model.History.Count>0&&Model.Section!="employee-fill-up-forms"){<section class="content-card"><header class="company-card-header"><h2>Application history</h2></header><div class="company-form">@foreach(var h in Model.History){<p>@h.CreatedAt.ToString("dd MMM yyyy") · @h.OldStatus → @h.NewStatus · @h.ActorKind · @h.Reason</p>}</div></section>}
+@if(Model.Section == "job-offers" && Model.Access.CanApprove){
+<section class="content-card">
+    <details>
+        <summary style="cursor:pointer;font-weight:700;font-size:1.02rem;display:flex;justify-content:space-between;align-items:center;">
+            <span>Configure Company Job Offer Approval Workflow (@Model.CompanyName)</span>
+            <small style="font-weight:500;color:var(--dash-muted,#64748b);">
+                @(Model.OfferWorkflows.FirstOrDefault(w => w.IsActive) is {} aw ? $"Active: {aw.WorkflowName} (v{aw.VersionNo} · {Model.ActiveOfferWorkflowSteps.Count} step(s))" : "Using default company role-based approval")
+            </small>
+        </summary>
+        <form method="post" asp-page-handler="SaveOfferWorkflow" class="company-form" style="margin-top:16px;">
+            <input type="hidden" name="RecordView" value="@Model.RecordView"/>
+            <input asp-for="OfferWorkflowInput.Id" type="hidden"/>
+            <div class="company-form-grid">
+                <label>
+                    <span>Workflow Name</span>
+                    <input asp-for="OfferWorkflowInput.WorkflowName" maxlength="200" required/>
+                </label>
+                <label class="recruitment-check" style="align-self:end;padding-bottom:10px;">
+                    <input asp-for="OfferWorkflowInput.IsActive"/>
+                    <span>Active workflow for @Model.CompanyName</span>
+                </label>
+                <label>
+                    <span>Effective From (optional)</span>
+                    <input asp-for="OfferWorkflowInput.EffectiveFrom" type="date"/>
+                </label>
+                <label>
+                    <span>Effective To (optional)</span>
+                    <input asp-for="OfferWorkflowInput.EffectiveTo" type="date"/>
+                </label>
+            </div>
+            <h3 style="margin:18px 0 10px;">Sequential Approval Steps</h3>
+            <p style="margin:0 0 12px;font-size:0.88rem;color:var(--dash-muted,#64748b);">
+                Configure sequential steps (Specific User or Role-Based). Changes create a new workflow version so in-flight approval requests retain their original configuration.
+            </p>
+            @for(var idx = 0; idx < Model.OfferWorkflowInput.Steps.Count; idx++){
+                <div class="company-form-grid" style="padding:14px;margin-bottom:10px;border:1px solid var(--dash-border,#e2e8f0);border-radius:12px;background:var(--dash-surface-soft,#f8fafc);">
+                    <input type="hidden" name="OfferWorkflowInput.Steps[@idx].StepOrder" value="@(idx + 1)"/>
+                    <label>
+                        <span>Step @(idx + 1) Name</span>
+                        <input name="OfferWorkflowInput.Steps[@idx].StepName" value="@Model.OfferWorkflowInput.Steps[idx].StepName" maxlength="200" placeholder="e.g., HR Manager / Director Approval"/>
+                    </label>
+                    <label>
+                        <span>Approver Selection Method</span>
+                        <select name="OfferWorkflowInput.Steps[@idx].ApproverSelectionMethod">
+                            <option value="ROLE" selected="@(Model.OfferWorkflowInput.Steps[idx].ApproverSelectionMethod == "ROLE")">Role-Based Approver</option>
+                            <option value="SPECIFIC_USER" selected="@(Model.OfferWorkflowInput.Steps[idx].ApproverSelectionMethod == "SPECIFIC_USER")">Specific User</option>
+                        </select>
+                    </label>
+                    <label>
+                        <span>Role (when Role-Based)</span>
+                        <select name="OfferWorkflowInput.Steps[@idx].ApproverRoleCode">
+                            <option value="">Select role…</option>
+                            <option value="HR_MANAGER" selected="@(Model.OfferWorkflowInput.Steps[idx].ApproverRoleCode == "HR_MANAGER")">HR_MANAGER</option>
+                            <option value="SUPER_ADMIN" selected="@(Model.OfferWorkflowInput.Steps[idx].ApproverRoleCode == "SUPER_ADMIN")">SUPER_ADMIN</option>
+                            <option value="COMPANY_ADMIN" selected="@(Model.OfferWorkflowInput.Steps[idx].ApproverRoleCode == "COMPANY_ADMIN")">COMPANY_ADMIN</option>
+                            <option value="ANY_APPROVER" selected="@(Model.OfferWorkflowInput.Steps[idx].ApproverRoleCode == "ANY_APPROVER")">Any Authorized Company Approver</option>
+                        </select>
+                    </label>
+                    <label>
+                        <span>Specific User (when Specific User)</span>
+                        <select name="OfferWorkflowInput.Steps[@idx].ApproverUserId">
+                            <option value="">Select user…</option>
+                            @foreach(var u in Model.EligibleOfferApproverUsers){
+                                <option value="@u.Id" selected="@(Model.OfferWorkflowInput.Steps[idx].ApproverUserId == u.Id)">@u.Label</option>
+                            }
+                        </select>
+                    </label>
+                    <label>
+                        <span>Min Salary Threshold (RM · optional condition)</span>
+                        <input type="number" step="0.01" min="0" name="OfferWorkflowInput.Steps[@idx].MinSalaryThreshold" value="@(Model.OfferWorkflowInput.Steps[idx].MinSalaryThreshold?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))" placeholder="Leave blank for all salaries"/>
+                    </label>
+                    <label class="recruitment-check" style="align-self:end;padding-bottom:10px;">
+                        <input type="checkbox" name="OfferWorkflowInput.Steps[@idx].IsRequired" value="true" checked="@Model.OfferWorkflowInput.Steps[idx].IsRequired"/>
+                        <span>Required approval step</span>
+                    </label>
+                </div>
+            }
+            <div class="company-form-actions">
+                <button type="submit" class="dashboard-button company-primary-button">Save Workflow Configuration</button>
+            </div>
+        </form>
+    </details>
+</section>
+}
 <section class="content-card">
 <header class="company-card-header"><div><span>Current company</span><h2>@Model.Title</h2></div><small>@Model.Count records</small></header>
 @if(Model.Section=="candidates-applicants"){
@@ -801,5 +1287,60 @@ else{<small class="recruitment-archive-note">@row.ArchiveBlockedReason</small>}
     initInterviewFilter();
   }
   document.addEventListener('hrms:page-ready', initInterviewFilter);
+})();
+</script>
+
+<script>
+(()=>{
+  const candSelect = document.getElementById('offerCandidateSelect');
+  if (!candSelect) return;
+  const posIdInput = document.getElementById('offerPositionIdInput');
+  const posDisplay = document.getElementById('offerPositionDisplay');
+  const compDisplay = document.getElementById('offerCompanyDisplay');
+  const deptDisplay = document.getElementById('offerDepartmentDisplay');
+  const branchDisplay = document.getElementById('offerBranchDisplay');
+  const mgrDisplay = document.getElementById('offerManagerDisplay');
+  const empTypeSelect = document.getElementById('offerEmploymentTypeSelect');
+  const salaryInput = document.getElementById('offerBasicSalaryInput');
+  const bandHint = document.getElementById('offerSalaryBandHint');
+
+  const syncOfferCandidate = () => {
+    const opt = candSelect.selectedOptions[0];
+    if (!opt || !opt.value) return;
+    const posId = opt.getAttribute('data-position-id');
+    const posTitle = opt.getAttribute('data-position-title');
+    const dept = opt.getAttribute('data-department');
+    const comp = opt.getAttribute('data-company');
+    const empTypeId = opt.getAttribute('data-employment-type-id');
+    const branch = opt.getAttribute('data-branch');
+    const mgr = opt.getAttribute('data-manager');
+    const expSal = opt.getAttribute('data-expected-salary');
+    const minSal = opt.getAttribute('data-grade-min');
+    const maxSal = opt.getAttribute('data-grade-max');
+
+    if (posIdInput && posId) posIdInput.value = posId;
+    if (posDisplay && posTitle) posDisplay.value = posTitle;
+    if (compDisplay && comp) compDisplay.value = comp;
+    if (deptDisplay && dept) deptDisplay.value = dept;
+    if (branchDisplay && branch) branchDisplay.textContent = branch;
+    if (mgrDisplay && mgr) mgrDisplay.textContent = mgr;
+    if (empTypeSelect && empTypeId && empTypeId !== '0' && (!empTypeSelect.value || empTypeSelect.value === '0')) {
+      empTypeSelect.value = empTypeId;
+    }
+    if (salaryInput && (!salaryInput.value || parseFloat(salaryInput.value) <= 0)) {
+      if (expSal) salaryInput.value = expSal;
+      else if (minSal) salaryInput.value = minSal;
+    }
+    if (bandHint) {
+      if (minSal && maxSal) {
+        bandHint.textContent = `Company grade range: RM ${Number(minSal).toLocaleString(undefined, {minimumFractionDigits:2})} – RM ${Number(maxSal).toLocaleString(undefined, {minimumFractionDigits:2})}`;
+      } else {
+        bandHint.textContent = 'Monthly basic remuneration in MYR (RM)';
+      }
+    }
+  };
+
+  candSelect.addEventListener('change', syncOfferCandidate);
+  if (candSelect.value) syncOfferCandidate();
 })();
 </script>

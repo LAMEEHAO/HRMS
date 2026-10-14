@@ -203,18 +203,20 @@ public sealed partial class RecruitmentService
             var vacancy=await db.Set<JobVacancy>().SingleAsync(v=>v.Id==a.VacancyId&&v.CompanyId==Company&&v.DeletedAt==null,ct);
             if(await ReservedOpeningsAsync(vacancy.Id,ct)>=vacancy.Openings)throw new EmployeeRuleException("All vacancy openings have been committed.");
             o.AcceptedAt=Now;
+            audit.Record("Job offer",AuditAction.Update,o.Id,"Offer accepted",new{companyId=Company,applicationId=a.Id,offerNo=o.OfferNo});
         }
         else
         {
-            // Rule 3: Do not automatically mark the candidate application as REJECTED when an offer is declined or expires.
-            // Keep the application in the OFFER stage so HR can issue a revised offer, negotiate, reject, or withdraw.
-            if(decision=="REJECTED"&&string.IsNullOrWhiteSpace(reason))throw new EmployeeRuleException("Enter a reason for declining the offer.");
-            o.RejectedAt=decision=="REJECTED"?Now:null;o.RejectionReason=reason;
+            // Keep the application in the OFFER stage when an offer is declined or expires so HR can determine the next action.
+            if(decision is "REJECTED" or "DECLINED"&&string.IsNullOrWhiteSpace(reason))throw new EmployeeRuleException("Enter a reason for declining the offer.");
+            o.RejectedAt=decision is "REJECTED" or "DECLINED"?Now:null;
+            o.RejectionReason=reason?.Trim() ?? (decision=="EXPIRED"?"Offer expired":null);
             foreach(var inv in await db.Set<ApplicationInvitation>().Where(x=>x.ApplicationId==a.Id&&x.OfferId==o.Id&&x.ConsumedAt==null&&x.RevokedAt==null).ToListAsync(ct))
             {
                 inv.RevokedAt=Now;
                 inv.UpdatedAt=Now;
             }
+            audit.Record("Job offer",AuditAction.Update,o.Id,$"Offer {decision.ToLowerInvariant()}",new{companyId=Company,applicationId=a.Id,offerNo=o.OfferNo,reason=o.RejectionReason});
         }
         o.StatusId=await RefAsync("OFFER_STATUS",decision,ct);Stamp(o,false);Stamp(a,false);
         if(decision=="ACCEPTED"&&messaging!=null)await messaging.PreHireAsync(Company,a,o,ct);

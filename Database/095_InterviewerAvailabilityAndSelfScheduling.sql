@@ -54,10 +54,13 @@ IF COL_LENGTH('dbo.application_interviews','candidate_ip_address') IS NULL
 IF COL_LENGTH('dbo.application_interviews','cancelled_at') IS NULL
 BEGIN
     ALTER TABLE dbo.application_interviews ADD cancelled_at datetimeoffset NULL;
-    EXEC(N'UPDATE i SET i.cancelled_at = COALESCE(i.updated_at, i.created_at, SYSDATETIMEOFFSET())
-           FROM dbo.application_interviews i
-           JOIN dbo.reference_values r ON r.id = i.status_id
-           WHERE r.value_code = ''CANCELLED'' AND i.cancelled_at IS NULL;');
+    IF COL_LENGTH('dbo.application_interviews','status_id') IS NOT NULL
+    BEGIN
+        EXEC(N'UPDATE i SET i.cancelled_at = COALESCE(i.updated_at, i.created_at, SYSDATETIMEOFFSET())
+               FROM dbo.application_interviews i
+               JOIN dbo.reference_values r ON r.id = i.status_id
+               WHERE r.value_code = ''CANCELLED'' AND i.cancelled_at IS NULL;');
+    END;
 END;
 IF EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.application_interviews') AND name='UX_interview_round')
     DROP INDEX UX_interview_round ON dbo.application_interviews;

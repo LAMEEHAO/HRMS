@@ -439,7 +439,8 @@ public sealed partial class RecruitmentService
         input.RowVersion=Convert.ToBase64String(inv.RowVersion);
         if (inv.Purpose == "FILLUP" && input.PreInterview == null) { input.PreInterview = new(); input.InformationDeclaration = false; }
         var offer = inv.OfferId.HasValue ? await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == inv.OfferId && o.ApplicationId == app.Id, ct) : null;
-        var employment = await db.ReferenceValues.Where(r => r.Id == v.EmploymentTypeId).Select(r => r.ValueName).SingleOrDefaultAsync(ct);
+        var targetEmpTypeId = offer?.EmploymentTypeId ?? v.EmploymentTypeId;
+        var employment = await db.ReferenceValues.Where(r => r.Id == targetEmpTypeId).Select(r => r.ValueName).SingleOrDefaultAsync(ct);
         var documentCount=await db.Set<ApplicantDocument>().CountAsync(d=>d.ApplicationId==app.Id&&d.DeletedAt==null,ct);
         var fillUp = inv.Purpose == "FILLUP" ? await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleAsync(f => f.ApplicationId == app.Id && f.DeletedAt == null, ct) : null;
         return new(inv.Purpose, p.FullName, v.Title, companyName, input, offer?.BasicSalary, offer?.ProposedStartDate, offer?.ExpiryDate,
@@ -512,8 +513,9 @@ public sealed partial class RecruitmentService
             {
                 if (operation is not ("accept" or "decline") || !i.DataConsent) throw new EmployeeRuleException("Confirm you have reviewed the offer and choose your response.");
                 var o = await db.Set<JobOffer>().SingleAsync(o => o.Id == inv.OfferId && o.ApplicationId == a.Id && o.DeletedAt == null, ct);
-                await DecideOfferAsync(a, o, operation == "accept" ? "ACCEPTED" : "REJECTED", i.Reason, ct);
-                AddHistory(a.Id, o.Id, "SENT", operation == "accept" ? "ACCEPTED" : "REJECTED", i.Reason);
+                var offerOutcome = operation == "accept" ? "ACCEPTED" : "DECLINED";
+                await DecideOfferAsync(a, o, offerOutcome, i.Reason, ct);
+                AddHistory(a.Id, o.Id, "SENT", offerOutcome, i.Reason);
             }
             else if (inv.Purpose == "PREHIRE")
             {
