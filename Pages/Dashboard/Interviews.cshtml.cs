@@ -21,6 +21,8 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     public ModuleAccess Access { get; private set; } = null!;
     [BindProperty(SupportsGet = true)] public long? Id { get; set; }
     [BindProperty(SupportsGet = true)] public string? Mode { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Tab { get; set; }
+    public string ActiveTab { get; private set; } = "dossier";
     [BindProperty(SupportsGet = true)] public bool Mine { get; set; } = true;
     [BindProperty(SupportsGet = true)] public bool IncludeArchived { get; set; }
     [BindProperty(SupportsGet = true)] public string? Search { get; set; }
@@ -133,10 +135,28 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         if (!Schedule.LeadInterviewerId.HasValue || Schedule.LeadInterviewerId == 0)
             throw new InterviewValidationException([("LeadInterviewerId", "Select an assigned interviewer.")]);
 
-        if (Schedule.InterviewerIds == null || Schedule.InterviewerIds.Count == 0)
+        if (Schedule.Id.HasValue)
+        {
+            var activePanel = await db.Set<ApplicationInterviewer>().AsNoTracking()
+                .Where(p => p.InterviewId == Schedule.Id && p.DeletedAt == null)
+                .OrderByDescending(p => p.IsLeadInterviewer)
+                .ToListAsync(ct);
+            var oldLead = activePanel.FirstOrDefault(p => p.IsLeadInterviewer)?.InterviewerEmployeeId
+                ?? activePanel.FirstOrDefault()?.InterviewerEmployeeId;
+            var otherMembers = activePanel
+                .Where(p => p.InterviewerEmployeeId.HasValue && p.InterviewerEmployeeId != oldLead && p.InterviewerEmployeeId != Schedule.LeadInterviewerId.Value)
+                .Select(p => p.InterviewerEmployeeId!.Value)
+                .ToList();
+            Schedule.InterviewerIds = [Schedule.LeadInterviewerId.Value, .. otherMembers];
+        }
+        else if (Schedule.InterviewerIds == null || Schedule.InterviewerIds.Count == 0)
+        {
             Schedule.InterviewerIds = [Schedule.LeadInterviewerId.Value];
+        }
         else if (!Schedule.InterviewerIds.Contains(Schedule.LeadInterviewerId.Value))
+        {
             Schedule.InterviewerIds.Insert(0, Schedule.LeadInterviewerId.Value);
+        }
 
         if (!Schedule.Id.HasValue && string.Equals(scheduleAction, "invite", StringComparison.OrdinalIgnoreCase))
         {
@@ -182,23 +202,27 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     public Task<IActionResult> OnPostScorecardAsync(CancellationToken ct) => SaveAsync(async () =>
     {
         Id = Scorecard.InterviewId;
+        Tab = "scorecard";
         await service.SaveInterviewScorecardAsync(Scorecard, ct);
         Message = Scorecard.Submit ? "Final evaluation submitted and locked." : "Your private draft has been saved.";
     }, "Scorecard", ct);
     public Task<IActionResult> OnPostLegacyAsync(int? score, long? recommendationId, string? comments, string? version, CancellationToken ct) => SaveAsync(async () =>
     {
+        Tab = "scorecard";
         if (!Id.HasValue || !score.HasValue || !recommendationId.HasValue) throw new EmployeeRuleException("Choose an overall rating and recommendation.");
         await service.FeedbackAsync(new() { Id = Id, RowVersion = version, Score = score.Value, RecommendationId = recommendationId.Value, Notes = comments }, ct);
         Message = "Historical overall evaluation submitted and locked.";
     }, "", ct);
     public Task<IActionResult> OnPostManageAsync(string? version, string action, long? employeeId, string? reason, CancellationToken ct) => SaveAsync(async () =>
     {
+        Tab = "decision";
         if (!Id.HasValue) throw new EmployeeRuleException("Choose an interview.");
         await service.ManageInterviewEvaluationAsync(Id.Value, version, action, employeeId, reason, ct);
         Message = "Evaluation review updated.";
     }, "", ct);
     public async Task<IActionResult> OnPostDecisionAsync(CancellationToken ct)
     {
+        Tab = "decision";
         var result = await SaveAsync(async () => { await service.DecisionAsync(Decision.ToWorkflowInput(), ct); Message = "Hiring decision recorded."; }, "Decision", ct);
         if (result is RedirectToPageResult && Decision.Action is "OFFER" or "NEXT_ROUND")
             return Decision.Action == "OFFER" ? RedirectToPage("/Dashboard/Recruitment", new { roleDashboard = Definition.Slug, section = "job-offers", mode = "add", applicationId = Decision.ApplicationId })
@@ -258,7 +282,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         {
             // Razor Pages binds every page property even when only one of these forms
             // was submitted. Do not let an unrelated decision's required notes block a draft.
-            var sharedKeys=new[]{"Id","Mine","IncludeArchived","PageNumber","ApplicationId","VacancyId","CalYear","CalMonth","SelectedCalDate"};
+            var sharedKeys=new[]{"Id","Tab","Mine","IncludeArchived","PageNumber","ApplicationId","VacancyId","CalYear","CalMonth","SelectedCalDate"};
             foreach(var key in ModelState.Keys.ToArray())
             {
                 var relevant=sharedKeys.Contains(key,StringComparer.OrdinalIgnoreCase)
@@ -269,7 +293,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
             }
             if (!ModelState.IsValid) throw new EmployeeRuleException("Review the highlighted fields.");
             await operation();
-            return RedirectToPage(new { roleDashboard = Definition.Slug, Id, Mine, Search, Status, VacancyId, PageNumber, CalYear, CalMonth, SelectedCalDate });
+            return RedirectToPage(new { roleDashboard = Definition.Slug, Id, Tab, Mine, Search, Status, VacancyId, PageNumber, CalYear, CalMonth, SelectedCalDate });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
         {
@@ -440,6 +464,15 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         CanReview = await service.CanReviewInterviewAsync(Interview, ct);
         CanCoordinate = !Archived && Coordinator && await service.BlindInterviewAsync(Application.Id, ct) == null;
         Reviews = await service.VisibleInterviewFeedbackAsync(Interview, ct);
+        var handlerName = Request.Query["handler"].ToString();
+        if (string.Equals(handlerName, "Scorecard", StringComparison.OrdinalIgnoreCase) || string.Equals(handlerName, "Legacy", StringComparison.OrdinalIgnoreCase))
+            ActiveTab = "scorecard";
+        else if (string.Equals(handlerName, "Manage", StringComparison.OrdinalIgnoreCase) || string.Equals(handlerName, "Decision", StringComparison.OrdinalIgnoreCase))
+            ActiveTab = "decision";
+        else if (Tab?.ToLowerInvariant() is "dossier" or "scorecard" or "decision")
+            ActiveTab = Tab.ToLowerInvariant();
+        else
+            ActiveTab = "dossier";
         if (CanReview)
         {
             Events = await db.Set<InterviewEvent>().AsNoTracking().Where(e => e.InterviewId == Id).OrderByDescending(e => e.CreatedAt).ToListAsync(ct);

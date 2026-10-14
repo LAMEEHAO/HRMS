@@ -447,6 +447,11 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 return RedirectToPage(new{roleDashboard=Definition.Slug,Section="interviews",Mode=(string?)null});
             }
 
+            if(Section=="interviews"&&!Input.Id.HasValue)
+            {
+                ModelState.Remove("Input.Status");
+                Input.Status="SCHEDULED";
+            }
             if(!ModelState.IsValid)throw new EmployeeRuleException("Review the highlighted fields.");
             if(Section=="interviews")
             {
@@ -914,8 +919,10 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         if(interview==null){DecisionReadiness="Schedule an interview before recording a hiring decision.";return;}
         DecisionFeedback=await service.VisibleInterviewFeedbackAsync(interview,ct);
         var interviewStatus=References.FirstOrDefault(r=>r.Id==interview.StatusId)?.ValueCode;
-        if(interviewStatus!="COMPLETED")DecisionReadiness="Complete the latest interview before recording a hiring decision.";
-        else if(!await service.AllInterviewEvaluationsResolvedAsync(interview.Id,ct)||interview.EvaluationsReleasedAt==null)DecisionReadiness="Open Interviews to resolve required evaluations and release the round before deciding.";
+        var allResolved=await service.AllInterviewEvaluationsResolvedAsync(interview.Id,ct);
+        var readyForDecision=interviewStatus=="COMPLETED"||(interviewStatus is "SCHEDULED" or "RESCHEDULED"&&interview.ScheduledStart<=DateTimeOffset.UtcNow&&allResolved&&interview.EvaluationsReleasedAt!=null);
+        if(!readyForDecision&&interviewStatus!="COMPLETED")DecisionReadiness="Complete the latest interview, resolve required evaluations and release the round before deciding.";
+        else if(!allResolved||interview.EvaluationsReleasedAt==null)DecisionReadiness="Open Interviews to resolve required evaluations and release the round before deciding.";
         else if(interview.FeedbackLockedAt!=null||interview.OnHoldAt!=null)DecisionReadiness="Open Interviews to review the recorded decision or resume a hold.";
         else {CanRecordDecision=await service.CanReviewInterviewAsync(interview,ct);DecisionReadiness="All required interview feedback is resolved and released.";}
     }

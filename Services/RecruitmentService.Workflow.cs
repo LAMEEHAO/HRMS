@@ -266,10 +266,19 @@ public sealed partial class RecruitmentService
         var interviewStatus=await CodeAsync(interview.StatusId,ct);
         var exceptionRound=interviewStatus is "CANCELLED" or "NO_SHOW";
         if(exceptionRound&&i.Action is not ("NEXT_ROUND" or "REJECT" or "HOLD"))throw new EmployeeRuleException("A cancelled or no-show round permits Next round, Hold or Reject with a reason; it cannot proceed directly to an offer.");
-        if(!exceptionRound&&interviewStatus!="COMPLETED")throw new EmployeeRuleException("Complete the latest interview first.");
         if(await db.Set<ApplicationDecision>().AnyAsync(d=>d.InterviewId==interview.Id&&d.DeletedAt==null&&db.ReferenceValues.Any(r=>r.Id==d.DecisionId&&r.ValueCode=="NEXT_ROUND"),ct))
             throw new EmployeeRuleException("The next round was already requested. Schedule and complete it before recording another decision.");
         if(!exceptionRound&&(!await AllInterviewEvaluationsResolvedAsync(interview.Id,ct)||interview.EvaluationsReleasedAt==null))throw new EmployeeRuleException("Resolve every required evaluation and release the round before deciding.");
+        if(!exceptionRound&&interviewStatus!="COMPLETED")
+        {
+            if(interviewStatus is "SCHEDULED" or "RESCHEDULED"&&interview.ScheduledStart<=Now)
+            {
+                interview.StatusId=await lifecycle.ReferenceAsync("INTERVIEW_STATUS","COMPLETED",ct);
+                interview.OutcomeId??=await db.ReferenceValues.Where(r=>r.ReferenceType.TypeCode=="INTERVIEW_OUTCOME"&&r.ValueCode=="COMPLETED"&&r.DeletedAt==null).Select(r=>(long?)r.Id).FirstOrDefaultAsync(ct);
+                interview.DecisionDueDate??=RecruitmentRules.DecisionDue(await TodayAsync(ct),settings==null?3:await settings.NumberAsync(Company,"RECRUITMENT_DECISION_DAYS",3,1,30,ct));
+            }
+            else throw new EmployeeRuleException("Complete the latest interview first.");
+        }
         if (i.Action is not ("OFFER" or "REJECT" or "HOLD" or "NEXT_ROUND") || string.IsNullOrWhiteSpace(i.Notes)) throw new EmployeeRuleException("Select a decision and enter its reason.");
         var d = new ApplicationDecision { ApplicationId = a.Id, InterviewId = interview.Id, DecisionId = await RefAsync("HIRING_DECISION", i.Action, ct), Reason = i.Notes,
             DecidedByUserId = security.Actor, DecidedAt = Now }; db.Add(d); Stamp(d, true);

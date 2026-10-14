@@ -439,9 +439,10 @@ var candidateStages = new (string Code, string Label, string Subtitle, string Cs
                     <button type="submit" class="dashboard-button company-cancel-button">Resend link</button>
                 </form>
             }
-            <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@role" asp-route-Id="@row.Id">View details</a>
-            @if(row.StatusCode is "SCHEDULED" or "RESCHEDULED"){
-                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@role" asp-route-Id="@row.Id" asp-route-Mode="edit">Reschedule</a>
+            <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@role" asp-route-Id="@row.Id" asp-route-Tab="dossier">Dossier</a>
+            <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@role" asp-route-Id="@row.Id" asp-route-Tab="scorecard">Scorecard</a>
+            @if(row.StatusCode is "SCHEDULED" or "RESCHEDULED" or "PENDING_SLOT_SELECTION"){
+                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@role" asp-route-Id="@row.Id" asp-route-Mode="edit">@(row.StatusCode == "PENDING_SLOT_SELECTION" ? "Edit / schedule" : "Reschedule")</a>
             }
             @if(row.StatusCode is not ("CANCELLED" or "COMPLETED" or "NO_SHOW")){
                 <details class="recruitment-archive-row" style="display:inline-block;">

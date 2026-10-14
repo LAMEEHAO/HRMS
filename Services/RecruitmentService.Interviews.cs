@@ -168,6 +168,15 @@ public sealed partial class RecruitmentService
                 interview.EvaluationsReleasedAt = Now; interview.EvaluationsReleasedBy = Actor;
                 InterviewEvent(interview, "RELEASED", "Submitted panel evaluations released for discussion.");
                 break;
+            case "complete":
+                if (interview.ScheduledStart > Now) throw new EmployeeRuleException("An interview cannot be marked completed before its scheduled start time.");
+                var currentStatus = await CodeAsync(interview.StatusId, ct);
+                if (currentStatus is not ("SCHEDULED" or "RESCHEDULED")) throw new EmployeeRuleException("Only a scheduled or rescheduled interview round can be marked completed.");
+                interview.StatusId = await lifecycle.ReferenceAsync("INTERVIEW_STATUS", "COMPLETED", ct);
+                interview.OutcomeId ??= await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "INTERVIEW_OUTCOME" && r.ValueCode == "COMPLETED" && r.DeletedAt == null).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
+                interview.DecisionDueDate ??= RecruitmentRules.DecisionDue(await TodayAsync(ct), settings == null ? 3 : await settings.NumberAsync(Company, "RECRUITMENT_DECISION_DAYS", 3, 1, 30, ct));
+                InterviewEvent(interview, "COMPLETED", string.IsNullOrWhiteSpace(reason) ? "Interview round marked completed by coordinator." : reason.Trim());
+                break;
             case "reopen":
                 InterviewReason(reason);
                 if (employeeId == currentEmployee) throw new EmployeeRuleException("Another authorised coordinator must reopen your own evaluation.");

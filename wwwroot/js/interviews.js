@@ -1,5 +1,41 @@
 (() => {
     const initialize = () => {
+        const tabBar = document.querySelector('[data-interview-tabs]');
+        if (tabBar && !tabBar.dataset.interviewBound) {
+            tabBar.dataset.interviewBound = 'true';
+            const activateTab = (targetName) => {
+                if (!targetName) return;
+                document.querySelectorAll('[data-tab-target]').forEach(btn => {
+                    const active = btn.dataset.tabTarget === targetName;
+                    btn.classList.toggle('is-active', active);
+                    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+                });
+                document.querySelectorAll('[data-tab-panel]').forEach(panel => {
+                    const active = panel.dataset.tabPanel === targetName;
+                    panel.classList.toggle('is-active', active);
+                });
+                try {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('Tab', targetName);
+                    window.history.replaceState({}, '', url.toString());
+                } catch {}
+            };
+            tabBar.addEventListener('click', event => {
+                const btn = event.target.closest('[data-tab-target]');
+                if (btn) activateTab(btn.dataset.tabTarget);
+            });
+            document.querySelectorAll('[data-switch-tab]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    activateTab(btn.dataset.switchTab);
+                    tabBar.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                });
+            });
+            if (document.querySelector('[data-tab-panel="scorecard"] .input-validation-error')) {
+                activateTab('scorecard');
+            } else if (document.querySelector('[data-tab-panel="decision"] .input-validation-error')) {
+                activateTab('decision');
+            }
+        }
         document.querySelectorAll('[data-next-round="true"]:not([data-interview-bound])').forEach(select=>{
             select.dataset.interviewBound='true';
             select.addEventListener('change',()=>{select.form.querySelector('[name="Schedule.RoundNo"]').value=select.selectedOptions[0]?.dataset.round||'1';});

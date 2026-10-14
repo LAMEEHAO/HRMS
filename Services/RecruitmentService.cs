@@ -287,7 +287,7 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         var oldStatus=i.Id.HasValue?await CodeAsync(e.StatusId,ct):"";
         if(oldStatus is "CANCELLED" or "NO_SHOW" or "COMPLETED")throw new EmployeeRuleException("This historical interview is read-only. Use its review actions or schedule a new round.");
         if(i.Status is "COMPLETED" or "NO_SHOW"&&e.ScheduledStart>Now)throw new EmployeeRuleException("An interview cannot complete or record a no-show before it starts.");
-        var rescheduled=i.Id.HasValue&&(e.ScheduledStart!=i.ScheduledStart||e.ScheduledEnd!=i.ScheduledEnd);
+        var rescheduled=i.Id.HasValue&&oldStatus!="PENDING_SLOT_SELECTION"&&i.Status!="PENDING_SLOT_SELECTION"&&(e.ScheduledStart!=i.ScheduledStart||e.ScheduledEnd!=i.ScheduledEnd);
         if(i.Id.HasValue&&(rescheduled||i.Status is "CANCELLED" or "NO_SHOW"))InterviewReason(i.Reason);
         if(rescheduled&&await db.Set<InterviewFeedback>().AnyAsync(f=>f.InterviewId==e.Id&&f.DeletedAt==null,ct))throw new EmployeeRuleException("An interview with evaluations cannot be rescheduled. Preserve this round and arrange another.");
         if(rescheduled&&i.Status=="SCHEDULED")i.Status="RESCHEDULED";

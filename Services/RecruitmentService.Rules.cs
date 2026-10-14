@@ -165,9 +165,9 @@ public sealed partial class RecruitmentService
     }
     private async Task SaveInterviewersAsync(ApplicationInterview interview,RecruitmentInput i,CancellationToken ct)
     {
-        var current=await db.Set<ApplicationInterviewer>().Where(x=>x.InterviewId==interview.Id).ToListAsync(ct);
+        var current=await db.Set<ApplicationInterviewer>().Where(x=>x.InterviewId==interview.Id&&x.DeletedAt==null).ToListAsync(ct);
         var panelChanged=i.Id.HasValue&&(!current.Select(x=>x.InterviewerEmployeeId??0).ToHashSet().SetEquals(i.InterviewerIds)
-            ||current.SingleOrDefault(x=>x.IsLeadInterviewer)?.InterviewerEmployeeId!=i.LeadInterviewerId);
+            ||current.FirstOrDefault(x=>x.IsLeadInterviewer)?.InterviewerEmployeeId!=i.LeadInterviewerId);
         if(panelChanged)
         {
             await security!.RequireInterviewCoordinatorAsync(ct);InterviewReason(i.Reason);
