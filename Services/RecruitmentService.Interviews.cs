@@ -444,7 +444,7 @@ public sealed partial class RecruitmentService
         return (upcoming, openSlots, pendingEvaluations);
     }
 
-    public async Task CancelInterviewAsync(long interviewId, string reason, CancellationToken ct)
+    public Task CancelInterviewAsync(long interviewId, string reason, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
         var interview = await db.Set<ApplicationInterview>().SingleOrDefaultAsync(i => i.Id == interviewId && i.DeletedAt == null && i.ArchivedAt == null, ct)
             ?? throw new EmployeeRuleException("Interview is unavailable.");
@@ -455,15 +455,15 @@ public sealed partial class RecruitmentService
         interview.CalendarSequence++;
         Stamp(interview, false);
         InterviewEvent(interview, "CANCELLED", reason);
-        await db.SaveChangesAsync(ct);
         var interviewerIds = await db.Set<ApplicationInterviewer>().Where(p => p.InterviewId == interview.Id && p.DeletedAt == null && p.InterviewerEmployeeId.HasValue).Select(p => p.InterviewerEmployeeId!.Value).ToListAsync(ct);
         if (messaging != null)
         {
             await messaging.InterviewAsync(Company, app, interview, interviewerIds, ct);
         }
-    }
+        return true;
+    }, ct);
 
-    public async Task ResendInterviewBookingInvitationAsync(long interviewId, string bookingUrl, CancellationToken ct)
+    public Task ResendInterviewBookingInvitationAsync(long interviewId, string bookingUrl, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
         var interview = await db.Set<ApplicationInterview>().SingleOrDefaultAsync(i => i.Id == interviewId && i.DeletedAt == null && i.ArchivedAt == null, ct)
             ?? throw new EmployeeRuleException("Interview is unavailable.");
@@ -473,6 +473,7 @@ public sealed partial class RecruitmentService
         {
             await messaging.InterviewInvitationAsync(Company, app, interview, bookingUrl, ct);
         }
-    }
+        return true;
+    }, ct);
 }
 

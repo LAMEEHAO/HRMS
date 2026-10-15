@@ -146,15 +146,40 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
     }
     public async Task InterviewInvitationAsync(long company, JobApplication a, ApplicationInterview interview, string bookingUrl, CancellationToken ct)
     {
-        var person = await db.Set<ApplicantPersonalDetail>().SingleAsync(x => x.ApplicationId == a.Id && x.DeletedAt == null, ct);
-        if (string.IsNullOrWhiteSpace(person.PersonalEmail)) return;
+        if (a.ArchivedAt != null)
+            throw new EmployeeRuleException("Restore the application before sending an invitation.");
+
+        var person = await db.Set<ApplicantPersonalDetail>().SingleOrDefaultAsync(x => x.ApplicationId == a.Id && x.DeletedAt == null, ct);
+        if (person == null || string.IsNullOrWhiteSpace(person.PersonalEmail))
+            throw new EmployeeRuleException("The candidate does not have a personal email address recorded.");
+
         var vacancy = await db.Set<JobVacancy>().Where(v => v.Id == a.VacancyId).Select(v => v.Title).FirstOrDefaultAsync(ct) ?? "Position";
         var interviewerName = interview.InterviewerEmployeeId.HasValue
             ? await db.Employees.Where(e => e.Id == interview.InterviewerEmployeeId.Value).Select(e => e.FullName).FirstOrDefaultAsync(ct)
             : "Hiring Team";
+
+        var url = bookingUrl;
+        if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!url.StartsWith("/")) url = "/" + url;
+            url = "{{RECRUITMENT_PUBLIC_URL}}" + url;
+        }
+
         var subject = $"Invitation to select your interview slot · {vacancy} (Round {interview.RoundNo})";
-        var body = $"Dear {person.FullName},\n\nYou have been invited to schedule an interview for {vacancy} (Round {interview.RoundNo}) with {interviewerName ?? "the interviewer"}.\n\nPlease choose your preferred 30-minute interview slot using the following secure link:\n{bookingUrl}\n\nThis link will expire according to recruitment policy. Once selected, your interview slot will be locked automatically.\n\nBest regards,\nRecruitment Team";
-        await QueueAsync(company, a.Id, "INTERVIEW_INVITATION", $"interview-invite:{interview.Id}:{interview.CalendarSequence}:{Convert.ToHexString(Hash(person.PersonalEmail.ToUpperInvariant()))}",
+        var body = $"Dear {person.FullName},\n\nYou have been invited to schedule an interview for {vacancy} (Round {interview.RoundNo}) with {interviewerName ?? "the interviewer"}.\n\nPlease choose your preferred 30-minute interview slot using the following secure link:\n{url}\n\nThis link will expire according to recruitment policy. Once selected, your interview slot will be locked automatically.\n\nBest regards,\nRecruitment Team";
+
+        var now = DateTimeOffset.UtcNow;
+        var oldEmails = await db.Set<RecruitmentEmail>()
+            .Where(m => m.ApplicationId == a.Id && m.TemplateCode == "INTERVIEW_INVITATION" && (m.Status == "PENDING" || m.Status == "FAILED"))
+            .ToListAsync(ct);
+        foreach (var mail in oldEmails)
+        {
+            mail.Status = "CANCELLED";
+            mail.UpdatedAt = now;
+        }
+
+        var key = $"interview-invite:{interview.Id}:{now.ToUnixTimeMilliseconds()}:{Convert.ToHexString(Hash(person.PersonalEmail.ToUpperInvariant()))}";
+        await QueueAsync(company, a.Id, "INTERVIEW_INVITATION", key,
             new(person.PersonalEmail, subject, body,
                 NotificationEntityType: nameof(ApplicationInterview), NotificationEntityId: interview.Id), ct);
     }
