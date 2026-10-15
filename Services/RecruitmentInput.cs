@@ -67,12 +67,17 @@ public sealed class RecruitmentInput
     public long? TaxResidencyId { get; set; }
     public bool DataConsent { get; set; }
     public bool InformationDeclaration { get; set; }
+    // Stored inside the existing protected draft/submission JSON, not new DB columns.
+    public PreInterviewInput? PreInterview { get; set; }
     [StringLength(50)] public string? PrivacyNoticeVersion { get; set; }
     public List<EducationInput> Education { get; set; } = [];
     public List<EmploymentInput> Employment { get; set; } = [];
     public List<RefereeInput> References { get; set; } = [];
     public List<EmergencyContactInput> EmergencyContacts { get; set; } = [];
     public int RoundNo { get; set; } = 1;
+    public long? ScorecardTemplateId { get; set; }
+    public string? InterviewMode { get; set; }
+    [StringLength(2000)] public string? SchedulingNotes { get; set; }
     public DateTimeOffset ScheduledStart { get; set; } = DateTimeOffset.Now.AddDays(1);
     public DateTimeOffset ScheduledEnd { get; set; } = DateTimeOffset.Now.AddDays(1).AddHours(1);
     public long? InterviewTypeId { get; set; }

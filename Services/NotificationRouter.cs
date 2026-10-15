@@ -82,10 +82,8 @@ public sealed class NotificationRouter(
                     await InterviewAsync(e, interviewer.InterviewId, ct);
                 break;
             case nameof(InterviewFeedback):
-                var feedback = await db.Set<InterviewFeedback>()
-                    .AsNoTracking()
-                    .SingleOrDefaultAsync(x => x.Id == e.EntityId && x.DeletedAt == null, ct);
-                if (feedback != null)
+                var feedback = await db.Set<InterviewFeedback>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == e.EntityId && x.DeletedAt == null, ct);
+                if (feedback?.SubmittedAt != null)
                 {
                     var interview = await db.Set<ApplicationInterview>()
                         .AsNoTracking()
@@ -433,74 +431,18 @@ public sealed class NotificationRouter(
             var final = first?.Decision == "APPROVED";
             var user = final ? r.SecondApproverId : r.FirstApproverId;
             if (user.HasValue && (first == null || final))
-                await Add(
-                    e,
-                    user.Value,
-                    r.CompanyId,
-                    "recruitment",
-                    "Requisition approval required",
-                    final
-                        ? "First approval is complete. Final Super Admin approval is now available."
-                        : "A submitted requisition awaits your first approval.",
-                    "recruitment-management",
-                    nameof(JobRequisition),
-                    id,
-                    final ? "FINAL" : "FIRST",
-                    true,
-                    null,
-                    true,
-                    ct
-                );
+                await Add(e, user.Value, r.CompanyId, "recruitment", "Requisition approval required",
+                    final ? "First approval is complete. Review the requisition and any pending HR completion before final approval." : "A submitted requisition awaits your first approval.",
+                    "recruitment-management", nameof(JobRequisition), id, final ? "FINAL" : "FIRST", true, null, true, ct);
         }
-        else if (status is "APPROVED" or "REJECTED" or "CANCELLED")
+        else if (status is "APPROVED" or "FULFILLED" or "REJECTED" or "CANCELLED")
         {
-            var requester =
-                r.CreatedBy
-                ?? await db
-                    .Users.Where(x => x.EmployeeId == r.RequestedByEmployeeId)
-                    .Select(x => (long?)x.Id)
-                    .FirstOrDefaultAsync(ct);
-            if (requester.HasValue)
-                await Add(
-                    e,
-                    requester.Value,
-                    r.CompanyId,
-                    "recruitment",
-                    "Requisition " + status.ToLowerInvariant(),
-                    "Your requisition has a new decision. Open the record for details.",
-                    "recruitment-management",
-                    nameof(JobRequisition),
-                    id,
-                    status,
-                    false,
-                    null,
-                    true,
-                    ct
-                );
-            var recruiters = await db.Set<JobVacancy>()
-                .Where(x =>
-                    x.RequisitionId == id && x.DeletedAt == null && x.RecruiterUserId != null
-                )
-                .Select(x => x.RecruiterUserId!.Value)
-                .Distinct()
-                .ToListAsync(ct);
-            foreach (var user in recruiters.Where(x => x != requester))
-                await Add(
-                    e,
-                    user,
-                    r.CompanyId,
-                    "recruitment",
-                    "Requisition updated",
-                    "A requisition linked to your vacancy has a new decision.",
-                    "recruitment-management",
-                    nameof(JobRequisition),
-                    id,
-                    status,
-                    false,
-                    null,
-                    false,
-                    ct
-                );
+            var decision = status == "FULFILLED" ? "APPROVED" : status;
+            var requester = r.CreatedBy ?? await db.Users.Where(x => x.EmployeeId == r.RequestedByEmployeeId).Select(x => (long?)x.Id).FirstOrDefaultAsync(ct);
+            if (requester.HasValue) await Add(e, requester.Value, r.CompanyId, "recruitment", "Requisition " + decision.ToLowerInvariant(),
+                "Your requisition has a new decision. Open the record for details.", "recruitment-management", nameof(JobRequisition), id, status, false, null, true, ct);
+            var recruiters = await db.Set<JobVacancy>().Where(x => x.RequisitionId == id && x.DeletedAt == null && x.RecruiterUserId != null).Select(x => x.RecruiterUserId!.Value).Distinct().ToListAsync(ct);
+            foreach (var user in recruiters.Where(x => x != requester)) await Add(e, user, r.CompanyId, "recruitment", "Requisition updated", "A requisition linked to your vacancy has a new decision.", "recruitment-management", nameof(JobRequisition), id, status, false, null, false, ct);
         }
     }
 
@@ -548,57 +490,19 @@ public sealed class NotificationRouter(
 
     private async Task InterviewAsync(NotificationEvent e, long id, CancellationToken ct)
     {
-        var i = await db.Set<ApplicationInterview>()
-            .AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, ct);
-        if (
-            i == null
-            || (
-                e.EntityType == nameof(ApplicationInterview)
-                && e.State != $"{i.StatusId}:{i.CalendarSequence}"
-            )
-        )
-            return;
-        var company = await db.Set<JobApplication>()
-            .Where(x => x.Id == i.ApplicationId && x.DeletedAt == null)
-            .Select(x => (long?)x.AppliedCompanyId)
-            .SingleOrDefaultAsync(ct);
-        if (!company.HasValue)
-            return;
-        var cancelled = await Code(i.StatusId, ct) == "CANCELLED";
-        var assignees = await db.Set<ApplicationInterviewer>()
-            .AsNoTracking()
-            .Where(x => x.InterviewId == id)
-            .ToListAsync(ct);
+        var i = await db.Set<ApplicationInterview>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, ct);
+        if (i == null || (e.EntityType == nameof(ApplicationInterview) && e.State != $"{i.StatusId}:{i.CalendarSequence}")) return;
+        var company = await db.Set<JobApplication>().Where(x => x.Id == i.ApplicationId && x.DeletedAt == null).Select(x => (long?)x.AppliedCompanyId).SingleOrDefaultAsync(ct);
+        if (!company.HasValue) return;
+        var cancelled = await Code(i.StatusId, ct) is "CANCELLED" or "NO_SHOW";
+        var assignees = await db.Set<ApplicationInterviewer>().AsNoTracking().Where(x => x.InterviewId == id).ToListAsync(ct);
         foreach (var row in assignees)
         {
-            var user =
-                row.InterviewerUserId
-                ?? await db
-                    .Users.Where(x => x.EmployeeId == row.InterviewerEmployeeId)
-                    .Select(x => (long?)x.Id)
-                    .FirstOrDefaultAsync(ct);
-            if (user.HasValue)
-                await Add(
-                    e,
-                    user.Value,
-                    company.Value,
-                    "recruitment",
-                    cancelled ? "Interview cancelled" : "Interview assignment updated",
-                    cancelled
-                        ? "An assigned interview has been cancelled."
-                        : "Review the interview schedule and submit feedback when it opens.",
-                    "recruitment-management",
-                    nameof(ApplicationInterview),
-                    id,
-                    "FEEDBACK:" + i.CalendarSequence,
-                    !cancelled && i.FeedbackLockedAt == null,
-                    i.DecisionDueDate.HasValue
-                        ? await Deadline(company.Value, i.DecisionDueDate.Value, ct)
-                        : null,
-                    true,
-                    ct
-                );
+            var user = row.InterviewerUserId ?? await db.Users.Where(x => x.EmployeeId == row.InterviewerEmployeeId).Select(x => (long?)x.Id).FirstOrDefaultAsync(ct);
+            if (user.HasValue) await Add(e, user.Value, company.Value, "recruitment", cancelled ? "Interview cancelled" : "Interview assignment updated",
+                cancelled ? "An assigned interview has been cancelled." : "Review the interview schedule and submit feedback when it opens.", "recruitment-management",
+                nameof(ApplicationInterview), id, "FEEDBACK:" + i.CalendarSequence, !cancelled && i.FeedbackLockedAt == null && row.WaivedAt == null,
+                i.DecisionDueDate.HasValue ? await Deadline(company.Value, i.DecisionDueDate.Value, ct) : null, true, ct);
         }
         await RecruiterAsync(
             e,
@@ -618,32 +522,15 @@ public sealed class NotificationRouter(
         CancellationToken ct
     )
     {
-        if (interview.FeedbackLockedAt != null || await Code(interview.StatusId, ct) != "COMPLETED")
-            return;
-        var assigned = await db.Set<ApplicationInterviewer>()
-            .CountAsync(x => x.InterviewId == interview.Id, ct);
-        var feedback = await db.Set<InterviewFeedback>()
-            .CountAsync(x => x.InterviewId == interview.Id && x.DeletedAt == null, ct);
-        if (assigned == 0 || feedback < assigned)
-            return;
-        var company = await db.Set<JobApplication>()
-            .Where(x => x.Id == interview.ApplicationId && x.DeletedAt == null)
-            .Select(x => (long?)x.AppliedCompanyId)
-            .SingleOrDefaultAsync(ct);
-        if (company == null)
-            return;
-        await RecruiterAsync(
-            e,
-            interview.ApplicationId,
-            "Hiring decision required",
-            "Assigned feedback is complete. Review the application and record the next step.",
-            "decision:" + interview.Id,
-            true,
-            ct,
-            due: interview.DecisionDueDate.HasValue
-                ? await Deadline(company.Value, interview.DecisionDueDate.Value, ct)
-                : null
-        );
+        if (interview.FeedbackLockedAt != null || interview.OnHoldAt != null || await Code(interview.StatusId, ct) != "COMPLETED") return;
+        if (!await db.Set<ApplicationInterviewer>().AnyAsync(x => x.InterviewId == interview.Id && x.DeletedAt == null,ct)
+            || await db.Set<ApplicationInterviewer>().AnyAsync(x => x.InterviewId == interview.Id && x.DeletedAt == null && x.WaivedAt == null
+                && !db.Set<InterviewFeedback>().Any(f => f.InterviewId == interview.Id && f.InterviewerEmployeeId == x.InterviewerEmployeeId && f.DeletedAt == null && f.SubmittedAt != null),ct)) return;
+        var company = await db.Set<JobApplication>().Where(x => x.Id == interview.ApplicationId && x.DeletedAt == null).Select(x => (long?)x.AppliedCompanyId).SingleOrDefaultAsync(ct);
+        if (company == null) return;
+        await RecruiterAsync(e, interview.ApplicationId, interview.EvaluationsReleasedAt==null?"Interview evaluations ready":"Hiring decision required",
+            interview.EvaluationsReleasedAt==null?"Required evaluations are resolved. Review and release the round.":"Assigned feedback is complete and released. Record the next step.",
+            interview.EvaluationsReleasedAt==null?"interviews:"+interview.Id:"decision:"+interview.Id, interview.EvaluationsReleasedAt!=null, ct, due: interview.DecisionDueDate.HasValue ? await Deadline(company.Value, interview.DecisionDueDate.Value, ct) : null);
     }
 
     private async Task OnboardingAsync(

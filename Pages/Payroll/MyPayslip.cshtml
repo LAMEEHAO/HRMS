@@ -627,7 +627,8 @@
 
             console.error(error);
 
-            alert("Unable to load payslip details.");
+            if (window.hrmsToast) window.hrmsToast.show({ type: "error", message: "Unable to load payslip details." });
+            else alert("Unable to load payslip details.");
 
         }
 

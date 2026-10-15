@@ -572,95 +572,51 @@ try
         "Super Admin cannot skip the first approval"
     );
     Actor(actor);
-    await Reject(
-        async () => await service.RequisitionAsync(request, ct),
-        "Requester self-approval blocked"
-    );
-    request.Action = "save";
-    await Reject(
-        async () => await service.RequisitionAsync(request, ct),
-        "Submitted requisition is locked against requester editing"
-    );
-    request.Action = "approve";
-    Actor(reviewer.Id);
-    request.Action = "reject";
-    request.ApprovalComment = null;
-    await Reject(
-        async () => await service.RequisitionAsync(request, ct),
-        "Rejection requires a comment"
-    );
-    request.Action = "approve";
-    await service.RequisitionAsync(request, ct);
-    Actor(actor);
-    Check(
-        await db.Set<JobRequisition>()
-            .AnyAsync(
-                r =>
-                    r.Id == req
-                    && db.ReferenceValues.Any(s =>
-                        s.Id == r.StatusId && s.ValueCode == "SUBMITTED"
-                    ),
-                ct
-            ),
-        "Request stays submitted after the first approval"
-    );
-    request.RowVersion = Version(
-        (await db.Set<JobRequisition>().AsNoTracking().SingleAsync(r => r.Id == req, ct)).RowVersion
-    );
-    Actor(requestRow.SecondApproverId.Value);
-    await service.RequisitionAsync(request, ct);
-    Actor(actor);
-    Check(
-        await db.Set<JobRequisition>()
-            .AnyAsync(
-                r =>
-                    r.Id == req
-                    && db.ReferenceValues.Any(s => s.Id == r.StatusId && s.ValueCode == "APPROVED"),
-                ct
-            ),
-        "Super Admin completes the final requisition approval"
-    );
-    var rejectedInput = new RecruitmentWorkflowInput
-    {
-        PositionId = position.Id,
-        Headcount = 1,
-        TargetDate = today.AddDays(45),
-        Notes = "Rollback rejection test",
-        ReasonId = await lifecycle.ReferenceAsync("REQUISITION_REASON", "NEW_ROLE", ct),
-        FirstApproverId = reviewer.Id,
-        Action = "submit",
-    };
-    var rejectedRequest = await service.RequisitionAsync(rejectedInput, ct);
-    var rejectedRow = await db.Set<JobRequisition>()
-        .AsNoTracking()
-        .SingleAsync(r => r.Id == rejectedRequest, ct);
-    rejectedInput.Id = rejectedRequest;
-    rejectedInput.RowVersion = Version(rejectedRow.RowVersion);
-    rejectedInput.Action = "reject";
-    rejectedInput.ApprovalComment = "Headcount is not approved for this test.";
-    Actor(reviewer.Id);
-    await service.RequisitionAsync(rejectedInput, ct);
-    Actor(actor);
-    Check(
-        await db.Set<JobRequisition>()
-            .AnyAsync(
-                r =>
-                    r.Id == rejectedRequest
-                    && db.ReferenceValues.Any(s => s.Id == r.StatusId && s.ValueCode == "REJECTED"),
-                ct
-            ),
-        "Assigned first approver can reject with a recorded comment"
-    );
-    var vacancy = await service.SaveAsync("job-vacancies", vacancyInput, ct);
-    var vacancyRow = await db.Set<JobVacancy>()
-        .AsNoTracking()
-        .SingleAsync(v => v.Id == vacancy, ct);
-    vacancyInput.Id = vacancy;
-    vacancyInput.RowVersion = Version(vacancyRow.RowVersion);
-    vacancyInput.Status = "OPEN";
-    await service.SaveAsync("job-vacancies", vacancyInput, ct);
-    Check(vacancy > 0, "Approved request linked to vacancy");
-    var secondInput = new RecruitmentInput
+    await Reject(async()=>await service.RequisitionAsync(request,ct),"Requester self-approval blocked");
+    request.Action="save";await Reject(async()=>await service.RequisitionAsync(request,ct),"Submitted requisition is locked against requester editing");request.Action="approve";
+    Actor(reviewer.Id);request.Action="reject";request.ApprovalComment=null;await Reject(async()=>await service.RequisitionAsync(request,ct),"Rejection requires a comment");request.Action="approve";await service.RequisitionAsync(request,ct);Actor(actor);
+    Check(await db.Set<JobRequisition>().AnyAsync(r=>r.Id==req&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&s.ValueCode=="SUBMITTED"),ct),"Request stays submitted after the first approval");
+    request.RowVersion=Version((await db.Set<JobRequisition>().AsNoTracking().SingleAsync(r=>r.Id==req,ct)).RowVersion);
+    Actor(requestRow.SecondApproverId.Value);await service.RequisitionAsync(request,ct);Actor(actor);
+    Check(await db.Set<JobRequisition>().AnyAsync(r=>r.Id==req&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&s.ValueCode=="APPROVED"),ct),"Super Admin completes the final requisition approval");
+    var rejectedInput=new RecruitmentWorkflowInput{PositionId=position.Id,Headcount=1,TargetDate=today.AddDays(45),Notes="Rollback rejection test",ReasonId=await lifecycle.ReferenceAsync("REQUISITION_REASON","NEW_ROLE",ct),FirstApproverId=reviewer.Id,Action="submit"};
+    var rejectedRequest=await service.RequisitionAsync(rejectedInput,ct);var rejectedRow=await db.Set<JobRequisition>().AsNoTracking().SingleAsync(r=>r.Id==rejectedRequest,ct);
+    rejectedInput.Id=rejectedRequest;rejectedInput.RowVersion=Version(rejectedRow.RowVersion);rejectedInput.Action="reject";rejectedInput.ApprovalComment="Headcount is not approved for this test.";Actor(reviewer.Id);await service.RequisitionAsync(rejectedInput,ct);Actor(actor);
+    Check(await db.Set<JobRequisition>().AnyAsync(r=>r.Id==rejectedRequest&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&s.ValueCode=="REJECTED"),ct),"Assigned first approver can reject with a recorded comment");
+    var vacancy=await service.SaveAsync("job-vacancies",vacancyInput,ct);
+    var vacancyRow=await db.Set<JobVacancy>().AsNoTracking().SingleAsync(v=>v.Id==vacancy,ct);vacancyInput.Id=vacancy;vacancyInput.RowVersion=Version(vacancyRow.RowVersion);vacancyInput.Status="OPEN";await service.SaveAsync("job-vacancies",vacancyInput,ct);
+    Check(vacancy>0,"Approved request linked to vacancy");
+    var secondInput=new RecruitmentInput{RequisitionId=req,PositionId=position.Id,Title="Second rollback vacancy",Openings=1,OpeningDate=today,ClosingDate=today.AddDays(30),Status="DRAFT",OverrideReason="Test approved capacity override"};
+    var secondVacancy=await service.SaveAsync("job-vacancies",secondInput,ct);
+    await Reject(async()=>await service.SaveAsync("job-vacancies",new(){RequisitionId=req,PositionId=position.Id,Title="Over allocated vacancy",Openings=1,OpeningDate=today,ClosingDate=today.AddDays(30),Status="DRAFT"},ct),"Vacancy openings cannot exceed remaining approved headcount");
+    Check(await db.Set<JobRequisition>().AnyAsync(r=>r.Id==req&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&s.ValueCode=="FULFILLED"),ct),"Multiple vacancies consume approved headcount and fulfil the allocation");
+    var platform=await db.ReferenceValues.Where(r=>r.ReferenceType.TypeCode=="JOB_PLATFORM"&&r.IsActive&&r.DeletedAt==null&&(r.CompanyId==null||r.CompanyId==companyId)).Select(r=>r.Id).FirstAsync(ct);
+    await Reject(async()=>await service.PostingAsync(new(){VacancyId=secondVacancy,PlatformId=platform,Url="https://example.invalid/jobs/test",PostedDate=today,ExpiryDate=today.AddDays(14)},ct),"Draft vacancy cannot be published");
+    var secondRow=await db.Set<JobVacancy>().AsNoTracking().SingleAsync(v=>v.Id==secondVacancy,ct);secondInput.Id=secondVacancy;secondInput.RowVersion=Version(secondRow.RowVersion);secondInput.Status="OPEN";await service.SaveAsync("job-vacancies",secondInput,ct);
+    var postingInput=new RecruitmentWorkflowInput{VacancyId=secondVacancy,PlatformId=platform,Url="https://example.invalid/jobs/test",PostedDate=today,ExpiryDate=today.AddDays(14)};
+    var posting=await service.PostingAsync(postingInput,ct);
+    secondRow=await db.Set<JobVacancy>().AsNoTracking().SingleAsync(v=>v.Id==secondVacancy,ct);secondInput.RowVersion=Version(secondRow.RowVersion);secondInput.Status="CLOSED";secondInput.ConfirmVacancyClosure=true;
+    await Reject(async()=>await service.SaveAsync("job-vacancies",secondInput,ct),"Active postings must be removed before vacancy closure");
+    var postingRow=await db.Set<JobPosting>().AsNoTracking().SingleAsync(p=>p.Id==posting,ct);postingInput.Id=posting;postingInput.RowVersion=Version(postingRow.RowVersion);postingInput.Action="close";await service.PostingAsync(postingInput,ct);
+    secondRow=await db.Set<JobVacancy>().AsNoTracking().SingleAsync(v=>v.Id==secondVacancy,ct);secondInput.RowVersion=Version(secondRow.RowVersion);await service.SaveAsync("job-vacancies",secondInput,ct);
+    secondRow=await db.Set<JobVacancy>().AsNoTracking().SingleAsync(v=>v.Id==secondVacancy,ct);secondInput.RowVersion=Version(secondRow.RowVersion);secondInput.Status="OPEN";
+    await Reject(async()=>await service.SaveAsync("job-vacancies",secondInput,ct),"Closed vacancy cannot be reopened");
+    var publicVacancyToken=await service.CreatePublicVacancyTokenAsync(vacancy,dp,ct);
+    var publicVacancy=await service.PublicVacancyAsync(publicVacancyToken,dp,ct);
+    Check(publicVacancy.VacancyId==vacancy&&publicVacancy.Company.Length>0&&publicVacancy.Title==vacancyInput.Title,"Protected public vacancy token resolves server-owned company and vacancy details");
+    var publicEmail="public-"+Guid.NewGuid().ToString("N")+"@example.invalid";
+    var publicPhone="011"+Random.Shared.Next(10000000,99999999);
+    var publicSource=await db.ReferenceValues.Where(r=>r.ReferenceType.TypeCode=="APPLICATION_SOURCE"&&r.IsActive&&r.DeletedAt==null&&(r.CompanyId==null||r.CompanyId==companyId)).Select(r=>(long?)r.Id).FirstOrDefaultAsync(ct);
+    var publicInput=new RecruitmentInput{FullName="Rollback public candidate",PersonalEmail=publicEmail,MobileNo=publicPhone,SourceId=publicSource,ExpectedSalary=4200,NoticePeriodDays=14,CoverNote="Rollback-only public application",DataConsent=true,PrivacyNoticeVersion="RECRUITMENT_V1"};
+    var publicCandidateToken=await service.StartPublicApplicationAsync(publicVacancyToken,publicInput,dp,ct);
+    Check(!string.IsNullOrWhiteSpace(publicCandidateToken),"Public application continues directly without email verification");
+    var publicApp=await db.Set<JobApplication>().Where(a=>a.VacancyId==vacancy&&a.CoverNote==publicInput.CoverNote).Select(a=>a.Id).SingleAsync(ct);
+    Check(await db.Set<JobApplication>().AnyAsync(a=>a.Id==publicApp&&db.ReferenceValues.Any(r=>r.Id==a.StatusId&&r.ValueCode=="INVITED"),ct),"Public application starts as an expiring private draft");
+    await Reject(async()=>await service.StartPublicApplicationAsync(publicVacancyToken,publicInput,dp,ct),"Same-vacancy duplicate email cannot start another application");
+    var publicCandidateView=await service.CandidateViewAsync(publicCandidateToken,dp,ct);
+    Check(publicCandidateView.Input.CoverNote==publicInput.CoverNote&&publicCandidateView.Input.PersonalEmail==publicEmail,"Public contact and cover note continue into the encrypted draft");
+    publicCandidateView.Input.DataConsent=true;
+    var candidatePage=new CandidateModel(service,dp,storage)
     {
         RequisitionId = req,
         PositionId = position.Id,
@@ -671,911 +627,137 @@ try
         Status = "DRAFT",
         OverrideReason = "Test approved capacity override",
     };
-    var secondVacancy = await service.SaveAsync("job-vacancies", secondInput, ct);
-    await Reject(
-        async () =>
-            await service.SaveAsync(
-                "job-vacancies",
-                new()
-                {
-                    RequisitionId = req,
-                    PositionId = position.Id,
-                    Title = "Over allocated vacancy",
-                    Openings = 1,
-                    OpeningDate = today,
-                    ClosingDate = today.AddDays(30),
-                    Status = "DRAFT",
-                },
-                ct
-            ),
-        "Vacancy openings cannot exceed remaining approved headcount"
-    );
-    Check(
-        await db.Set<JobRequisition>()
-            .AnyAsync(
-                r =>
-                    r.Id == req
-                    && db.ReferenceValues.Any(s =>
-                        s.Id == r.StatusId && s.ValueCode == "FULFILLED"
-                    ),
-                ct
-            ),
-        "Multiple vacancies consume approved headcount and fulfil the allocation"
-    );
-    var platform = await db
-        .ReferenceValues.Where(r =>
-            r.ReferenceType.TypeCode == "JOB_PLATFORM"
-            && r.IsActive
-            && r.DeletedAt == null
-            && (r.CompanyId == null || r.CompanyId == companyId)
-        )
-        .Select(r => r.Id)
-        .FirstAsync(ct);
-    await Reject(
-        async () =>
-            await service.PostingAsync(
-                new()
-                {
-                    VacancyId = secondVacancy,
-                    PlatformId = platform,
-                    Url = "https://example.invalid/jobs/test",
-                    PostedDate = today,
-                    ExpiryDate = today.AddDays(14),
-                },
-                ct
-            ),
-        "Draft vacancy cannot be published"
-    );
-    var secondRow = await db.Set<JobVacancy>()
-        .AsNoTracking()
-        .SingleAsync(v => v.Id == secondVacancy, ct);
-    secondInput.Id = secondVacancy;
-    secondInput.RowVersion = Version(secondRow.RowVersion);
-    secondInput.Status = "OPEN";
-    await service.SaveAsync("job-vacancies", secondInput, ct);
-    var postingInput = new RecruitmentWorkflowInput
-    {
-        VacancyId = secondVacancy,
-        PlatformId = platform,
-        Url = "https://example.invalid/jobs/test",
-        PostedDate = today,
-        ExpiryDate = today.AddDays(14),
-    };
-    var posting = await service.PostingAsync(postingInput, ct);
-    secondRow = await db.Set<JobVacancy>()
-        .AsNoTracking()
-        .SingleAsync(v => v.Id == secondVacancy, ct);
-    secondInput.RowVersion = Version(secondRow.RowVersion);
-    secondInput.Status = "CLOSED";
-    secondInput.ConfirmVacancyClosure = true;
-    await Reject(
-        async () => await service.SaveAsync("job-vacancies", secondInput, ct),
-        "Active postings must be removed before vacancy closure"
-    );
-    var postingRow = await db.Set<JobPosting>()
-        .AsNoTracking()
-        .SingleAsync(p => p.Id == posting, ct);
-    postingInput.Id = posting;
-    postingInput.RowVersion = Version(postingRow.RowVersion);
-    postingInput.Action = "close";
-    await service.PostingAsync(postingInput, ct);
-    secondRow = await db.Set<JobVacancy>()
-        .AsNoTracking()
-        .SingleAsync(v => v.Id == secondVacancy, ct);
-    secondInput.RowVersion = Version(secondRow.RowVersion);
-    await service.SaveAsync("job-vacancies", secondInput, ct);
-    secondRow = await db.Set<JobVacancy>()
-        .AsNoTracking()
-        .SingleAsync(v => v.Id == secondVacancy, ct);
-    secondInput.RowVersion = Version(secondRow.RowVersion);
-    secondInput.Status = "OPEN";
-    await Reject(
-        async () => await service.SaveAsync("job-vacancies", secondInput, ct),
-        "Closed vacancy cannot be reopened"
-    );
-    var publicVacancyToken = await service.CreatePublicVacancyTokenAsync(vacancy, dp, ct);
-    var publicVacancy = await service.PublicVacancyAsync(publicVacancyToken, dp, ct);
-    Check(
-        publicVacancy.VacancyId == vacancy
-            && publicVacancy.Company.Length > 0
-            && publicVacancy.Title == vacancyInput.Title,
-        "Protected public vacancy token resolves server-owned company and vacancy details"
-    );
-    var publicEmail = "public-" + Guid.NewGuid().ToString("N") + "@example.invalid";
-    var publicPhone = "011" + Random.Shared.Next(10000000, 99999999);
-    var publicSource = await db
-        .ReferenceValues.Where(r =>
-            r.ReferenceType.TypeCode == "APPLICATION_SOURCE"
-            && r.IsActive
-            && r.DeletedAt == null
-            && (r.CompanyId == null || r.CompanyId == companyId)
-        )
-        .Select(r => (long?)r.Id)
-        .FirstOrDefaultAsync(ct);
-    var publicInput = new RecruitmentInput
-    {
-        FullName = "Rollback public candidate",
-        PersonalEmail = publicEmail,
-        MobileNo = publicPhone,
-        SourceId = publicSource,
-        ExpectedSalary = 4200,
-        NoticePeriodDays = 14,
-        CoverNote = "Rollback-only public application",
-        DataConsent = true,
-        PrivacyNoticeVersion = "RECRUITMENT_V1",
-    };
-    var publicCandidateToken = await service.StartPublicApplicationAsync(
-        publicVacancyToken,
-        publicInput,
-        dp,
-        ct
-    );
-    var publicApp = await db.Set<JobApplication>()
-        .Where(a => a.VacancyId == vacancy && a.CoverNote == publicInput.CoverNote)
-        .Select(a => a.Id)
-        .SingleAsync(ct);
-    Check(
-        await db.Set<JobApplication>()
-            .AnyAsync(
-                a =>
-                    a.Id == publicApp
-                    && db.ReferenceValues.Any(r => r.Id == a.StatusId && r.ValueCode == "INVITED"),
-                ct
-            ),
-        "Public application starts as an expiring private draft"
-    );
-    await Reject(
-        async () =>
-            await service.StartPublicApplicationAsync(publicVacancyToken, publicInput, dp, ct),
-        "Duplicate public application for the same vacancy is blocked"
-    );
-    var publicCandidateView = await service.CandidateViewAsync(publicCandidateToken, dp, ct);
-    Check(
-        publicCandidateView.Input.CoverNote == publicInput.CoverNote
-            && publicCandidateView.Input.PersonalEmail == publicEmail,
-        "Public contact and cover note continue into the encrypted draft"
-    );
-    publicCandidateView.Input.DataConsent = true;
-    var candidatePage = new CandidateModel(service, dp, storage)
-    {
-        Token = publicCandidateToken,
-        Input = publicCandidateView.Input,
-        Cv = FileInput(
-            "public.pdf",
-            "application/pdf",
-            "%PDF-1.4 one-step candidate upload"u8.ToArray()
-        ),
-        PageContext = new Microsoft.AspNetCore.Mvc.RazorPages.PageContext
-        {
-            HttpContext = new DefaultHttpContext(),
-        },
-    };
-    await candidatePage.OnPostAsync("submit", ct);
-    Check(
-        candidatePage.Finished
-            && !candidatePage.ModelState.Any(entry => entry.Value?.Errors.Count > 0)
-            && await db.Set<ApplicantDocument>()
-                .AnyAsync(d => d.ApplicationId == publicApp && d.DeletedAt == null, ct),
-        "Candidate can upload a CV and submit the application in one action"
-    );
-    var publicAppRow = await db.Set<JobApplication>()
-        .AsNoTracking()
-        .SingleAsync(a => a.Id == publicApp, ct);
-    await service.ScreenApplicationAsync(
-        new()
-        {
-            ApplicationId = publicApp,
-            RowVersion = Version(publicAppRow.RowVersion),
-            Action = "ASSESS",
-            OverallRating = 4,
-            QualificationMatch = 4,
-            ExperienceMatch = 4,
-            SalaryCompatibility = 3,
-            AvailabilityAssessment = 4,
-            Recommendation = "SHORTLIST",
-            Strengths = "Relevant experience",
-            InternalComments = "Rollback only",
-        },
-        ct
-    );
-    Check(
-        await db.Set<ApplicationScreeningAssessment>()
-            .CountAsync(a => a.ApplicationId == publicApp, ct) == 1,
-        "Structured screening assessment is stored as append-only history"
-    );
-    publicAppRow = await db.Set<JobApplication>()
-        .AsNoTracking()
-        .SingleAsync(a => a.Id == publicApp, ct);
-    var preScreenVersion = Version(publicAppRow.RowVersion);
-    await service.ScreenApplicationAsync(
-        new()
-        {
-            ApplicationId = publicApp,
-            RowVersion = preScreenVersion,
-            Action = "START_SCREENING",
-        },
-        ct
-    );
-    await Reject(
-        async () =>
-            await service.ScreenApplicationAsync(
-                new()
-                {
-                    ApplicationId = publicApp,
-                    RowVersion = preScreenVersion,
-                    Action = "SHORTLIST",
-                },
-                ct
-            ),
-        "Stale screening action cannot overwrite a newer stage"
-    );
-    publicAppRow = await db.Set<JobApplication>()
-        .AsNoTracking()
-        .SingleAsync(a => a.Id == publicApp, ct);
-    await Reject(
-        async () =>
-            await service.ScreenApplicationAsync(
-                new()
-                {
-                    ApplicationId = publicApp,
-                    RowVersion = Version(publicAppRow.RowVersion),
-                    Action = "HOLD",
-                },
-                ct
-            ),
-        "Putting an application on hold requires a reason"
-    );
-    await service.ScreenApplicationAsync(
-        new()
-        {
-            ApplicationId = publicApp,
-            RowVersion = Version(publicAppRow.RowVersion),
-            Action = "SHORTLIST",
-        },
-        ct
-    );
-    publicAppRow = await db.Set<JobApplication>()
-        .AsNoTracking()
-        .SingleAsync(a => a.Id == publicApp, ct);
-    Check(
-        publicAppRow.ShortlistedAt.HasValue
-            && await db.ReferenceValues.AnyAsync(
-                r => r.Id == publicAppRow.StatusId && r.ValueCode == "SHORTLISTED",
-                ct
-            ),
-        "Shortlisting records its stage and timestamp without scheduling an interview"
-    );
-    await service.ScreenApplicationAsync(
-        new()
-        {
-            ApplicationId = publicApp,
-            RowVersion = Version(publicAppRow.RowVersion),
-            Action = "REJECT",
-            Reason = "Does not meet this role's final screening threshold.",
-            SendCandidateEmail = true,
-        },
-        ct
-    );
-    publicAppRow = await db.Set<JobApplication>()
-        .AsNoTracking()
-        .SingleAsync(a => a.Id == publicApp, ct);
-    await service.ScreenApplicationAsync(
-        new()
-        {
-            ApplicationId = publicApp,
-            RowVersion = Version(publicAppRow.RowVersion),
-            Action = "REOPEN",
-            Reason = "Approved screening correction.",
-        },
-        ct
-    );
-    Check(
-        await db.Set<RecruitmentStatusHistory>()
-            .CountAsync(h => h.ApplicationId == publicApp && h.DeletedAt == null, ct) >= 5
-            && await db.Set<RecruitmentEmail>()
-                .AnyAsync(
-                    e => e.ApplicationId == publicApp && e.TemplateCode == "APPLICATION_REJECTED",
-                    ct
-                ),
-        "Screening status history and optional candidate-safe rejection email are queued transactionally"
-    );
-    var app = await service.InviteCandidateAsync(
-        new()
-        {
-            VacancyId = vacancy,
-            Name = "Rollback candidate",
-            Email = "candidate-" + Guid.NewGuid().ToString("N") + "@example.invalid",
-        },
-        ct
-    );
-    var token = await Token(app, "APPLICATION");
-    Check(token.Length > 30, "Candidate token delivered only through encrypted outbox");
-    await Reject(
-        async () => await service.CandidateViewAsync("invalid-token", dp, ct),
-        "Invalid invitation rejected"
-    );
-    var invitation = await db.Set<ApplicationInvitation>()
-        .SingleAsync(i => i.ApplicationId == app && i.Purpose == "APPLICATION", ct);
-    invitation.ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(-1);
-    await db.SaveChangesAsync(ct);
-    await Reject(
-        async () => await service.CandidateViewAsync(token, dp, ct),
-        "Expired invitation rejected"
-    );
-    invitation.ExpiresAt = DateTimeOffset.UtcNow.AddDays(7);
-    invitation.RevokedAt = DateTimeOffset.UtcNow;
-    await db.SaveChangesAsync(ct);
-    await Reject(
-        async () => await service.CandidateViewAsync(token, dp, ct),
-        "Revoked invitation rejected"
-    );
-    invitation.RevokedAt = null;
-    await db.SaveChangesAsync(ct);
-    var view = await service.CandidateViewAsync(token, dp, ct);
-    var input = view.Input;
-    input.MobileNo = "0123456789";
-    input.IdentityNumber = "SHOULD-NOT-BE-SAVED";
-    await service.SubmitCandidateAsync(token, input, "draft", dp, null, ct);
-    view = await service.CandidateViewAsync(token, dp, ct);
-    Check(view.Input.IdentityNumber == null, "Initial draft excludes identity data");
-    var staleDraft = new RecruitmentInput { RowVersion = input.RowVersion };
-    await Reject(
-        async () => await service.SubmitCandidateAsync(token, staleDraft, "draft", dp, null, ct),
-        "Stale candidate draft cannot overwrite a newer save"
-    );
-    input = view.Input;
-    input.DataConsent = true;
-    await Reject(
-        async () => await service.SubmitCandidateAsync(token, input, "submit", dp, null, ct),
-        "Submission requires CV without consuming token"
-    );
-    await Reject(
-        async () =>
-            await service.AddCandidateDocumentAsync(
-                token,
-                new("identity.pdf", "identity.pdf", "application/pdf", "test", "quarantined"),
-                "IDENTITY",
-                ct
-            ),
-        "Candidate document type is restricted to CV or supporting material"
-    );
-    await service.AddCandidateDocumentAsync(
-        token,
-        new("test.pdf", "test.pdf", "application/pdf", "test", "quarantined"),
-        "CV",
-        ct
-    );
-    await service.AddCandidateDocumentAsync(
-        token,
-        new("support.pdf", "support.pdf", "application/pdf", "support", "quarantined"),
-        "SUPPORTING",
-        ct
-    );
-    Check(
-        await db.Set<ApplicantDocument>()
-            .CountAsync(
-                d =>
-                    d.ApplicationId == app
-                    && d.DeletedAt == null
-                    && d.Metadata != null
-                    && d.Metadata.Contains("\"kind\":\"CV\""),
-                ct
-            ) == 1
-            && await db.Set<ApplicantDocument>()
-                .AnyAsync(
-                    d =>
-                        d.ApplicationId == app
-                        && d.DeletedAt == null
-                        && d.Metadata != null
-                        && d.Metadata.Contains("\"kind\":\"SUPPORTING\""),
-                    ct
-                ),
-        "Current CV is identified while supporting document history is retained"
-    );
-    view = await service.CandidateViewAsync(token, dp, ct);
-    input = view.Input;
-    input.DataConsent = true;
-    await service.SubmitCandidateAsync(token, input, "submit", dp, "127.0.0.1", ct);
-    Check(
-        await db.Set<JobApplication>()
-            .AnyAsync(
-                a =>
-                    a.Id == app
-                    && db.ReferenceValues.Any(r => r.Id == a.StatusId && r.ValueCode == "NEW"),
-                ct
-            ),
-        "Candidate submission moves application to New"
-    );
-    await Reject(
-        async () => await service.CandidateViewAsync(token, dp, ct),
-        "Consumed invitation cannot be reused"
-    );
-    var submittedApp = await db.Set<JobApplication>()
-        .AsNoTracking()
-        .SingleAsync(a => a.Id == app, ct);
-    await service.ScreenApplicationAsync(
-        new()
-        {
-            ApplicationId = app,
-            RowVersion = Version(submittedApp.RowVersion),
-            Action = "START_SCREENING",
-        },
-        ct
-    );
-    submittedApp = await db.Set<JobApplication>().AsNoTracking().SingleAsync(a => a.Id == app, ct);
-    await service.ScreenApplicationAsync(
-        new()
-        {
-            ApplicationId = app,
-            RowVersion = Version(submittedApp.RowVersion),
-            Action = "SHORTLIST",
-        },
-        ct
-    );
-    submittedApp = await db.Set<JobApplication>().AsNoTracking().SingleAsync(a => a.Id == app, ct);
-    var blockedInterview = new RecruitmentInput
-    {
-        ApplicationId = app,
-        RoundNo = 1,
-        Status = "SCHEDULED",
-        ScheduledStart = DateTimeOffset.UtcNow.AddDays(-1),
-        ScheduledEnd = DateTimeOffset.UtcNow.AddDays(-1).AddHours(1),
-        InterviewerIds = [employee.Id],
-        LeadInterviewerId = employee.Id,
-        MeetingUrl = "https://zoom.us/j/test",
-    };
-    await Reject(
-        async () => await service.SaveAsync("interviews", blockedInterview, ct),
-        "Interview scheduling is blocked before the employee fill-up form is ready"
-    );
-    await tx.CreateSavepointAsync("optional_direct_interview", ct);
-    var directSettings = new RecruitmentSettings(
-        db,
-        new ConfigurationBuilder()
-            .AddInMemoryCollection(
-                new Dictionary<string, string?>
-                {
-                    ["Recruitment:RequireFillUpBeforeInterview"] = "false",
-                }
-            )
-            .Build()
-    );
-    var directService = new RecruitmentService(
-        db,
-        lifecycle,
-        audit,
-        protection,
-        creation,
-        security,
-        messaging,
-        directSettings,
-        clock
-    );
-    var directInterview = await directService.SaveAsync("interviews", blockedInterview, ct);
-    Check(
-        directInterview > 0
-            && await db.Set<JobApplication>()
-                .AnyAsync(
-                    a =>
-                        a.Id == app
-                        && db.ReferenceValues.Any(r =>
-                            r.Id == a.StatusId && r.ValueCode == "INTERVIEW"
-                        ),
-                    ct
-                ),
-        "Optional direct interview workflow advances a shortlisted application when explicitly enabled"
-    );
-    await tx.RollbackToSavepointAsync("optional_direct_interview", ct);
-    db.ChangeTracker.Clear();
-    var fillUpId = await service.InviteFillUpAsync(app, Version(submittedApp.RowVersion), ct);
-    var fillUpToken = await Token(app, "FILLUP");
-    var invitedFillUp = await db.Set<ApplicantFillUpForm>()
-        .AsNoTracking()
-        .SingleAsync(f => f.Id == fillUpId, ct);
-    await service.UpdateFillUpAsync(
-        new()
-        {
-            FormId = fillUpId,
-            RowVersion = Version(invitedFillUp.RowVersion),
-            Action = "REVOKE",
-        },
-        ct
-    );
-    await Reject(
-        async () => await service.CandidateViewAsync(fillUpToken, dp, ct),
-        "Revoked employee fill-up link cannot be reused"
-    );
-    invitedFillUp = await db.Set<ApplicantFillUpForm>()
-        .AsNoTracking()
-        .SingleAsync(f => f.Id == fillUpId, ct);
-    await service.UpdateFillUpAsync(
-        new()
-        {
-            FormId = fillUpId,
-            RowVersion = Version(invitedFillUp.RowVersion),
-            Action = "RESEND",
-        },
-        ct
-    );
-    fillUpToken = await Token(app, "FILLUP");
-    var fillUpView = await service.CandidateViewAsync(fillUpToken, dp, ct);
-    var relationship = await db
-        .ReferenceValues.Where(r =>
-            r.ReferenceType.TypeCode == "RELATIONSHIP"
-            && r.IsActive
-            && r.DeletedAt == null
-            && (r.CompanyId == null || r.CompanyId == companyId)
-        )
-        .Select(r => r.Id)
-        .FirstAsync(ct);
-    fillUpView.Input.Address = "1 Test Street";
-    fillUpView.Input.PermanentAddress = "1 Test Street";
-    fillUpView.Input.AddressCountry = "Malaysia";
-    fillUpView.Input.AvailabilityDate = today.AddDays(30);
-    fillUpView.Input.InformationDeclaration = true;
-    fillUpView.Input.DataConsent = true;
-    fillUpView.Input.Skills = "Verification";
-    fillUpView.Input.EmergencyContacts =
-    [
-        new()
-        {
-            ContactName = "Rollback contact",
-            RelationshipId = relationship,
-            ContactNo = "0123456789",
-            IsPrimary = true,
-        },
-    ];
-    await service.SubmitCandidateAsync(fillUpToken, fillUpView.Input, "draft", dp, "127.0.0.1", ct);
-    var fillUpDraft = await db.Set<ApplicantFillUpForm>()
-        .AsNoTracking()
-        .SingleAsync(f => f.Id == fillUpId, ct);
-    Check(
-        fillUpDraft.Status == "FILLUP_IN_PROGRESS" && fillUpDraft.ProgressPercent > 0,
-        "Employee fill-up draft saves protected progress and can be restored"
-    );
-    await Reject(
-        async () =>
-            await service.SubmitCandidateAsync(
-                fillUpToken,
-                fillUpView.Input,
-                "draft",
-                dp,
-                null,
-                ct
-            ),
-        "Stale candidate fill-up draft is rejected"
-    );
-    fillUpView = await service.CandidateViewAsync(fillUpToken, dp, ct);
-    fillUpView.Input.InformationDeclaration = true;
-    fillUpView.Input.DataConsent = true;
-    await service.SubmitCandidateAsync(
-        fillUpToken,
-        fillUpView.Input,
-        "submit",
-        dp,
-        "127.0.0.1",
-        ct
-    );
-    Check(
-        await db.Set<ApplicantFillUpSubmission>()
-            .CountAsync(s => s.FillUpFormId == fillUpId && s.DeletedAt == null, ct) == 1
-            && await db.Set<ApplicantEmergencyContact>()
-                .AnyAsync(e => e.ApplicationId == app && e.IsPrimary && e.DeletedAt == null, ct),
-        "Employee fill-up submission creates immutable version and conversion-ready emergency data"
-    );
-    await Reject(
-        async () => await service.CandidateViewAsync(fillUpToken, dp, ct),
-        "Submitted employee fill-up token cannot be replayed"
-    );
-    var submittedFillUp = await db.Set<ApplicantFillUpForm>()
-        .AsNoTracking()
-        .SingleAsync(f => f.Id == fillUpId, ct);
-    await Reject(
-        async () =>
-            await service.UpdateFillUpAsync(
-                new()
-                {
-                    FormId = fillUpId,
-                    RowVersion = Version(submittedFillUp.RowVersion),
-                    Action = "CORRECTION",
-                },
-                ct
-            ),
-        "Correction request requires an explanation"
-    );
-    await service.UpdateFillUpAsync(
-        new()
-        {
-            FormId = fillUpId,
-            RowVersion = Version(submittedFillUp.RowVersion),
-            Action = "CORRECTION",
-            Reason = "Confirm the availability date.",
-        },
-        ct
-    );
-    var correctionToken = await Token(app, "FILLUP");
-    var correctionView = await service.CandidateViewAsync(correctionToken, dp, ct);
-    Check(
-        correctionView.CorrectionReason == "Confirm the availability date."
-            && correctionView.Input.Skills == "Verification",
-        "Correction link preserves the prior submitted values"
-    );
-    correctionView.Input.AvailabilityDate = today.AddDays(31);
-    correctionView.Input.InformationDeclaration = true;
-    correctionView.Input.DataConsent = true;
-    await service.SubmitCandidateAsync(
-        correctionToken,
-        correctionView.Input,
-        "submit",
-        dp,
-        "127.0.0.1",
-        ct
-    );
-    Check(
-        await db.Set<ApplicantFillUpSubmission>()
-            .CountAsync(s => s.FillUpFormId == fillUpId && s.DeletedAt == null, ct) == 2,
-        "Correction resubmission appends an immutable version"
-    );
-    submittedFillUp = await db.Set<ApplicantFillUpForm>()
-        .AsNoTracking()
-        .SingleAsync(f => f.Id == fillUpId, ct);
-    var staleFillUpVersion = Version(submittedFillUp.RowVersion);
-    await service.UpdateFillUpAsync(
-        new()
-        {
-            FormId = fillUpId,
-            RowVersion = staleFillUpVersion,
-            Action = "READY",
-        },
-        ct
-    );
-    await Reject(
-        async () =>
-            await service.UpdateFillUpAsync(
-                new()
-                {
-                    FormId = fillUpId,
-                    RowVersion = staleFillUpVersion,
-                    Action = "READY",
-                },
-                ct
-            ),
-        "Stale HR fill-up review is rejected"
-    );
-    Check(
-        await db.Set<JobApplication>()
-            .AnyAsync(
-                a =>
-                    a.Id == app
-                    && db.ReferenceValues.Any(r =>
-                        r.Id == a.StatusId && r.ValueCode == "READY_FOR_INTERVIEW"
-                    ),
-                ct
-            ),
-        "Latest reviewed fill-up version advances the same application to Ready for Interview"
-    );
-    var interview = await service.SaveAsync(
-        "interviews",
-        new()
-        {
-            ApplicationId = app,
-            RoundNo = 1,
-            Status = "SCHEDULED",
-            ScheduledStart = DateTimeOffset.UtcNow.AddDays(-1),
-            ScheduledEnd = DateTimeOffset.UtcNow.AddDays(-1).AddHours(1),
-            InterviewerIds = [employee.Id],
-            LeadInterviewerId = employee.Id,
-            MeetingUrl = "https://zoom.us/j/test",
-        },
-        ct
-    );
-    Check(interview > 0, "Interview scheduling is allowed after fill-up readiness approval");
-    var interviewRow = await db.Set<ApplicationInterview>()
-        .AsNoTracking()
-        .SingleAsync(i => i.Id == interview, ct);
-    Check(
-        RecruitmentMessaging.Calendar(interviewRow, false).Contains("SEQUENCE:1"),
-        "Calendar invitation carries stable UID and sequence"
-    );
-    await service.FeedbackAsync(
-        new()
-        {
-            Id = interview,
-            RowVersion = Version(interviewRow.RowVersion),
-            Score = 4,
-            RecommendationId = await lifecycle.ReferenceAsync(
-                "INTERVIEW_RECOMMENDATION",
-                "HIRE",
-                ct
-            ),
-            Notes = "Rollback-only feedback",
-        },
-        ct
-    );
-    interviewRow = await db.Set<ApplicationInterview>()
-        .AsNoTracking()
-        .SingleAsync(i => i.Id == interview, ct);
-    var outcome = await db
-        .ReferenceValues.Where(r =>
-            r.ReferenceType.TypeCode == "INTERVIEW_OUTCOME"
-            && r.IsActive
-            && r.DeletedAt == null
-            && (r.CompanyId == null || r.CompanyId == companyId)
-        )
-        .Select(r => r.Id)
-        .FirstAsync(ct);
-    await service.SaveAsync(
-        "interviews",
-        new()
-        {
-            Id = interview,
-            RowVersion = Version(interviewRow.RowVersion),
-            ApplicationId = app,
-            RoundNo = 1,
-            Status = "COMPLETED",
-            ScheduledStart = interviewRow.ScheduledStart,
-            ScheduledEnd = interviewRow.ScheduledEnd,
-            InterviewerIds = [employee.Id],
-            LeadInterviewerId = employee.Id,
-            OutcomeId = outcome,
-        },
-        ct
-    );
-    var appRow = await db.Set<JobApplication>().AsNoTracking().SingleAsync(a => a.Id == app, ct);
-    await service.DecisionAsync(
-        new()
-        {
-            ApplicationId = app,
-            RowVersion = Version(appRow.RowVersion),
-            Action = "OFFER",
-            Notes = "Rollback-only hiring decision",
-        },
-        ct
-    );
-    var band = await db
-        .CompanyJobGrades.Where(g =>
-            g.CompanyId == companyId
-            && g.JobGradeId == position.JobGradeId
-            && g.IsActive
-            && g.DeletedAt == null
-        )
-        .FirstAsync(ct);
-    var offerInput = new RecruitmentInput
-    {
-        ApplicationId = app,
-        PositionId = position.Id,
-        OfferDate = today,
-        ProposedStartDate = today,
-        ExpiryDate = today.AddDays(7),
-        BasicSalary = Math.Max(1, band.MinimumSalary),
-        Status = "DRAFT",
-    };
-    var offer = await service.SaveAsync("job-offers", offerInput, ct);
-    async Task OfferStatus(string status)
-    {
-        var o = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offer, ct);
-        offerInput.Id = offer;
-        offerInput.RowVersion = Version(o.RowVersion);
-        offerInput.Status = status;
-        await service.SaveAsync("job-offers", offerInput, ct);
-    }
-    await Reject(() => OfferStatus("SENT"), "Unapproved offer cannot be sent");
-    await OfferStatus("PENDING_APPROVAL");
-    await Reject(() => OfferStatus("APPROVED"), "Offer author cannot self-approve");
-    Actor(reviewer.Id);
-    await OfferStatus("APPROVED");
-    Actor(actor);
-    await OfferStatus("SENT");
-    var offerToken = await Token(app, "OFFER");
-    var offerView = await service.CandidateViewAsync(offerToken, dp, ct);
-    offerView.Input.DataConsent = true;
-    await service.SubmitCandidateAsync(offerToken, offerView.Input, "accept", dp, null, ct);
-    Check(
-        await db.Set<JobOffer>().AnyAsync(o => o.Id == offer && o.AcceptedAt != null, ct),
-        "Candidate accepts approved offer"
-    );
-    await Reject(
-        async () => await service.CandidateViewAsync(offerToken, dp, ct),
-        "Offer response cannot be replayed"
-    );
-    var preToken = await Token(app, "PREHIRE");
-    var pre = await service.CandidateViewAsync(preToken, dp, ct);
-    pre.Input.IdentityNumber = "TEST" + Guid.NewGuid().ToString("N")[..12];
-    pre.Input.DateOfBirth = new DateOnly(1990, 1, 1);
-    pre.Input.EpfNo = "123456";
-    pre.Input.DataConsent = true;
-    await service.SubmitCandidateAsync(preToken, pre.Input, "submit", dp, null, ct);
-    Check(
-        await db.Set<ApplicantPersonalDetail>()
-            .AnyAsync(
-                p =>
-                    p.ApplicationId == app
-                    && p.EncryptedNricOrPassport != null
-                    && p.NricOrPassportBlindIndex != null,
-                ct
-            ),
-        "Post-acceptance identity stored encrypted with blind index"
-    );
-    Check(
-        await db.Set<ApplicantStatutoryInfo>()
-            .AnyAsync(p => p.ApplicationId == app && p.EncryptedEpfNo != null, ct),
-        "Post-acceptance statutory data encrypted"
-    );
-    var finalOffer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offer, ct);
-    var targetRole = await db
-        .Roles.Where(r => r.RoleCode == "EMPLOYEE" && r.DeletedAt == null && r.IsActive)
-        .Select(r => r.Id)
-        .SingleAsync(ct);
-    var result = await service.ConvertAsync(
-        new()
-        {
-            Id = offer,
-            RowVersion = Version(finalOffer.RowVersion),
-            BranchId = employee.BranchId,
-            SuperiorId = employee.Id,
-            EmploymentTypeId = await lifecycle.ReferenceAsync("EMPLOYMENT_TYPE", "FULL_TIME", ct),
-            LoginEmail = "converted-" + Guid.NewGuid().ToString("N") + "@example.invalid",
-            UserGroupId = targetRole,
-            ProbationMonths = 3,
-        },
-        ct
-    );
-    Check(result.UserId.HasValue, "Conversion creates employee and login through shared workflow");
-    Check(
-        await db.Set<OnboardingTask>()
-            .CountAsync(
-                t =>
-                    db.Set<OnboardingCase>()
-                        .Any(o => o.Id == t.OnboardingCaseId && o.EmployeeId == result.EmployeeId),
-                ct
-            ) == 7,
-        "Conversion creates default onboarding tasks"
-    );
-    Check(
-        await db.Set<RecruitmentEmail>()
-            .AnyAsync(m => m.ApplicationId == app && m.TemplateCode == "WELCOME", ct),
-        "Conversion queues welcome email without sending inside transaction"
-    );
-    Check(
-        await db.Set<RecruitmentStatusHistory>()
-            .AnyAsync(h => h.ApplicationId == app && h.NewStatus == "HIRED", ct),
-        "Conversion records lifecycle audit history"
-    );
-    var reset = new PasswordResetService(
-        db,
-        hash,
-        Options.Create(new HrmsLogin.Options.AuthenticationOptions())
-    );
-    var login = await db
-        .Users.Where(u => u.Id == result.UserId)
-        .Select(u => u.Email)
-        .SingleAsync(ct);
-    var resetToken = await reset.CreateTokenAsync(login, null, ct);
-    var resetHash = Convert.ToHexString(RecruitmentMessaging.Hash(resetToken!));
-    Check(
-        await db
-            .PasswordResetTokens.AsNoTracking()
-            .AnyAsync(t => t.UserId == result.UserId && t.TokenHash == resetHash, ct),
-        "Password setup token round-trips through binary database storage"
-    );
-    var welcome = await db.Set<RecruitmentEmail>()
-        .SingleAsync(m => m.ApplicationId == app && m.TemplateCode == "WELCOME", ct);
-    var welcomeMail = JsonSerializer.Deserialize<RecruitmentMail>(
-        dp.CreateProtector("Recruitment.Email.v1").Unprotect(welcome.Payload)
-    )!;
-    Check(
-        welcomeMail.PasswordSetupEmail == login
-            && welcomeMail.Body.Contains("{{PASSWORD_SETUP_TOKEN}}"),
-        "Welcome token is deferred until delivery so queued mail does not expire it"
-    );
-    await Reject(
-        async () =>
-            await service.ConvertAsync(
-                new() { Id = offer, RowVersion = Version(finalOffer.RowVersion) },
-                ct
-            ),
-        "Repeated conversion rejected"
-    );
+    await candidatePage.OnPostAsync("submit",ct);
+    Check(candidatePage.Finished&&!candidatePage.ModelState.Any(entry=>entry.Value?.Errors.Count>0)
+        &&await db.Set<ApplicantDocument>().AnyAsync(d=>d.ApplicationId==publicApp&&d.DeletedAt==null,ct),
+        "Candidate can upload a CV and submit the application in one action");
+    var publicAppRow=await db.Set<JobApplication>().AsNoTracking().SingleAsync(a=>a.Id==publicApp,ct);
+    await service.ScreenApplicationAsync(new(){ApplicationId=publicApp,RowVersion=Version(publicAppRow.RowVersion),Action="ASSESS",OverallRating=4,QualificationMatch=4,ExperienceMatch=4,SalaryCompatibility=3,AvailabilityAssessment=4,Recommendation="SHORTLIST",Strengths="Relevant experience",InternalComments="Rollback only"},ct);
+    Check(await db.Set<ApplicationScreeningAssessment>().CountAsync(a=>a.ApplicationId==publicApp,ct)==1,"Structured screening assessment is stored as append-only history");
+    publicAppRow=await db.Set<JobApplication>().AsNoTracking().SingleAsync(a=>a.Id==publicApp,ct);var preScreenVersion=Version(publicAppRow.RowVersion);
+    await service.ScreenApplicationAsync(new(){ApplicationId=publicApp,RowVersion=preScreenVersion,Action="START_SCREENING"},ct);
+    await Reject(async()=>await service.ScreenApplicationAsync(new(){ApplicationId=publicApp,RowVersion=preScreenVersion,Action="SHORTLIST"},ct),"Stale screening action cannot overwrite a newer stage");
+    publicAppRow=await db.Set<JobApplication>().AsNoTracking().SingleAsync(a=>a.Id==publicApp,ct);
+    await Reject(async()=>await service.ScreenApplicationAsync(new(){ApplicationId=publicApp,RowVersion=Version(publicAppRow.RowVersion),Action="HOLD"},ct),"Putting an application on hold requires a reason");
+    await service.ScreenApplicationAsync(new(){ApplicationId=publicApp,RowVersion=Version(publicAppRow.RowVersion),Action="SHORTLIST"},ct);
+    publicAppRow=await db.Set<JobApplication>().AsNoTracking().SingleAsync(a=>a.Id==publicApp,ct);
+    Check(publicAppRow.ShortlistedAt.HasValue&&await db.ReferenceValues.AnyAsync(r=>r.Id==publicAppRow.StatusId&&r.ValueCode=="SHORTLISTED",ct),"Shortlisting records its stage and timestamp without scheduling an interview");
+    await service.ScreenApplicationAsync(new(){ApplicationId=publicApp,RowVersion=Version(publicAppRow.RowVersion),Action="REJECT",Reason="Does not meet this role's final screening threshold.",SendCandidateEmail=true},ct);
+    publicAppRow=await db.Set<JobApplication>().AsNoTracking().SingleAsync(a=>a.Id==publicApp,ct);
+    await service.ScreenApplicationAsync(new(){ApplicationId=publicApp,RowVersion=Version(publicAppRow.RowVersion),Action="REOPEN",Reason="Approved screening correction."},ct);
+    Check(await db.Set<RecruitmentStatusHistory>().CountAsync(h=>h.ApplicationId==publicApp&&h.DeletedAt==null,ct)>=5&&await db.Set<RecruitmentEmail>().AnyAsync(e=>e.ApplicationId==publicApp&&e.TemplateCode=="APPLICATION_REJECTED",ct),"Screening status history and optional candidate-safe rejection email are queued transactionally");
+    var app=await service.InviteCandidateAsync(new(){VacancyId=vacancy,Name="Rollback candidate",Email="candidate-"+Guid.NewGuid().ToString("N")+"@example.invalid"},ct);
+    var token=await Token(app,"APPLICATION");
+    Check(token.Length>30,"Candidate token delivered only through encrypted outbox");
+    await Reject(async()=>await service.CandidateViewAsync("invalid-token",dp,ct),"Invalid invitation rejected");
+    var invitation=await db.Set<ApplicationInvitation>().SingleAsync(i=>i.ApplicationId==app&&i.Purpose=="APPLICATION",ct);
+    invitation.ExpiresAt=DateTimeOffset.UtcNow.AddSeconds(-1);await db.SaveChangesAsync(ct);
+    await Reject(async()=>await service.CandidateViewAsync(token,dp,ct),"Expired invitation rejected");
+    invitation.ExpiresAt=DateTimeOffset.UtcNow.AddDays(7);invitation.RevokedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync(ct);
+    await Reject(async()=>await service.CandidateViewAsync(token,dp,ct),"Revoked invitation rejected");
+    invitation.RevokedAt=null;await db.SaveChangesAsync(ct);
+    var view=await service.CandidateViewAsync(token,dp,ct);var input=view.Input;input.MobileNo="0123456789";input.IdentityNumber="SHOULD-NOT-BE-SAVED";
+    await service.SubmitCandidateAsync(token,input,"draft",dp,null,ct);view=await service.CandidateViewAsync(token,dp,ct);
+    Check(view.Input.IdentityNumber==null,"Initial draft excludes identity data");
+    var staleDraft=new RecruitmentInput{RowVersion=input.RowVersion};
+    await Reject(async()=>await service.SubmitCandidateAsync(token,staleDraft,"draft",dp,null,ct),"Stale candidate draft cannot overwrite a newer save");
+    input=view.Input;input.DataConsent=true;
+    await Reject(async()=>await service.SubmitCandidateAsync(token,input,"submit",dp,null,ct),"Submission requires CV without consuming token");
+    await Reject(async()=>await service.AddCandidateDocumentAsync(token,new("identity.pdf","identity.pdf","application/pdf","test","quarantined"),"IDENTITY",ct),"Candidate document type is restricted to CV or supporting material");
+    await service.AddCandidateDocumentAsync(token,new("test.pdf","test.pdf","application/pdf","test","quarantined"),"CV",ct);
+    await service.AddCandidateDocumentAsync(token,new("support.pdf","support.pdf","application/pdf","support","quarantined"),"SUPPORTING",ct);
+    Check(await db.Set<ApplicantDocument>().CountAsync(d=>d.ApplicationId==app&&d.DeletedAt==null&&d.Metadata!=null&&d.Metadata.Contains("\"kind\":\"CV\""),ct)==1
+        &&await db.Set<ApplicantDocument>().AnyAsync(d=>d.ApplicationId==app&&d.DeletedAt==null&&d.Metadata!=null&&d.Metadata.Contains("\"kind\":\"SUPPORTING\""),ct),"Current CV is identified while supporting document history is retained");
+    view=await service.CandidateViewAsync(token,dp,ct);input=view.Input;input.DataConsent=true;
+    await service.SubmitCandidateAsync(token,input,"submit",dp,"127.0.0.1",ct);
+    Check(await db.Set<JobApplication>().AnyAsync(a=>a.Id==app&&db.ReferenceValues.Any(r=>r.Id==a.StatusId&&r.ValueCode=="NEW"),ct),"Candidate submission moves application to New");
+    await Reject(async()=>await service.CandidateViewAsync(token,dp,ct),"Consumed invitation cannot be reused");
+    var submittedApp=await db.Set<JobApplication>().AsNoTracking().SingleAsync(a=>a.Id==app,ct);
+    await service.ScreenApplicationAsync(new(){ApplicationId=app,RowVersion=Version(submittedApp.RowVersion),Action="START_SCREENING"},ct);
+    submittedApp=await db.Set<JobApplication>().AsNoTracking().SingleAsync(a=>a.Id==app,ct);
+    await service.ScreenApplicationAsync(new(){ApplicationId=app,RowVersion=Version(submittedApp.RowVersion),Action="SHORTLIST"},ct);
+    submittedApp=await db.Set<JobApplication>().AsNoTracking().SingleAsync(a=>a.Id==app,ct);
+    var blockedInterview=new RecruitmentInput{ApplicationId=app,RoundNo=1,Status="SCHEDULED",ScheduledStart=DateTimeOffset.UtcNow.AddDays(-1),ScheduledEnd=DateTimeOffset.UtcNow.AddDays(-1).AddHours(1),InterviewerIds=[employee.Id],LeadInterviewerId=employee.Id,MeetingUrl="https://zoom.us/j/test"};
+    await Reject(async()=>await service.SaveAsync("interviews",blockedInterview,ct),"Interview scheduling is blocked before the employee fill-up form is ready");
+    await tx.CreateSavepointAsync("optional_direct_interview",ct);
+    var directSettings=new RecruitmentSettings(db,new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>
+    { ["Recruitment:RequireFillUpBeforeInterview"]="false" }).Build());
+    var directService=new RecruitmentService(db,lifecycle,audit,protection,creation,security,messaging,directSettings,clock);
+    var directInterview=await directService.SaveAsync("interviews",blockedInterview,ct);
+    Check(directInterview>0&&await db.Set<JobApplication>().AnyAsync(a=>a.Id==app&&db.ReferenceValues.Any(r=>r.Id==a.StatusId&&r.ValueCode=="INTERVIEW"),ct),"Optional direct interview workflow advances a shortlisted application when explicitly enabled");
+    await tx.RollbackToSavepointAsync("optional_direct_interview",ct);db.ChangeTracker.Clear();
+    var fillUpId=await service.InviteFillUpAsync(app,Version(submittedApp.RowVersion),ct);
+    var fillUpToken=await Token(app,"FILLUP");
+    var invitedFillUp=await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleAsync(f=>f.Id==fillUpId,ct);
+    await service.UpdateFillUpAsync(new(){FormId=fillUpId,RowVersion=Version(invitedFillUp.RowVersion),Action="REVOKE"},ct);
+    await Reject(async()=>await service.CandidateViewAsync(fillUpToken,dp,ct),"Revoked employee fill-up link cannot be reused");
+    invitedFillUp=await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleAsync(f=>f.Id==fillUpId,ct);
+    await service.UpdateFillUpAsync(new(){FormId=fillUpId,RowVersion=Version(invitedFillUp.RowVersion),Action="RESEND"},ct);
+    fillUpToken=await Token(app,"FILLUP");
+    var fillUpView=await service.CandidateViewAsync(fillUpToken,dp,ct);
+    fillUpView.Input.PreInterview=new(){Motivation="Verification",RelevantExperience="Test project",Achievement="Test result",ProblemSolving="Test problem",Teamwork="Test teamwork",SkillsAndTools="Test tools"};
+    fillUpView.Input.InformationDeclaration=true;
+    await service.SubmitCandidateAsync(fillUpToken,fillUpView.Input,"draft",dp,"127.0.0.1",ct);
+    var fillUpDraft=await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleAsync(f=>f.Id==fillUpId,ct);
+    Check(fillUpDraft.Status=="FILLUP_IN_PROGRESS"&&fillUpDraft.ProgressPercent>0,"Employee fill-up draft saves protected progress and can be restored");
+    await Reject(async()=>await service.SubmitCandidateAsync(fillUpToken,fillUpView.Input,"draft",dp,null,ct),"Stale candidate fill-up draft is rejected");
+    fillUpView=await service.CandidateViewAsync(fillUpToken,dp,ct);fillUpView.Input.InformationDeclaration=true;fillUpView.Input.DataConsent=true;
+    await service.SubmitCandidateAsync(fillUpToken,fillUpView.Input,"submit",dp,"127.0.0.1",ct);
+    Check(await db.Set<ApplicantFillUpSubmission>().CountAsync(s=>s.FillUpFormId==fillUpId&&s.DeletedAt==null,ct)==1,"Employee fill-up submission creates immutable version");
+    await Reject(async()=>await service.CandidateViewAsync(fillUpToken,dp,ct),"Submitted employee fill-up token cannot be replayed");
+    var submittedFillUp=await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleAsync(f=>f.Id==fillUpId,ct);
+    await Reject(async()=>await service.UpdateFillUpAsync(new(){FormId=fillUpId,RowVersion=Version(submittedFillUp.RowVersion),Action="CORRECTION"},ct),"Correction request requires an explanation");
+    await service.UpdateFillUpAsync(new(){FormId=fillUpId,RowVersion=Version(submittedFillUp.RowVersion),Action="CORRECTION",Reason="Provide an interview time window."},ct);
+    var correctionToken=await Token(app,"FILLUP");
+    var correctionView=await service.CandidateViewAsync(correctionToken,dp,ct);
+    Check(correctionView.CorrectionReason=="Provide an interview time window."&&correctionView.Input.PreInterview?.Motivation=="Verification","Correction link preserves the prior submitted questionnaire answers");
+    correctionView.Input.PreInterview!.InterviewAvailability="Next week, UTC+8";correctionView.Input.InformationDeclaration=true;
+    await service.SubmitCandidateAsync(correctionToken,correctionView.Input,"submit",dp,"127.0.0.1",ct);
+    Check(await db.Set<ApplicantFillUpSubmission>().CountAsync(s=>s.FillUpFormId==fillUpId&&s.DeletedAt==null,ct)==2,"Correction resubmission appends an immutable version");
+    submittedFillUp=await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleAsync(f=>f.Id==fillUpId,ct);var staleFillUpVersion=Version(submittedFillUp.RowVersion);
+    await service.UpdateFillUpAsync(new(){FormId=fillUpId,RowVersion=staleFillUpVersion,Action="READY"},ct);
+    await Reject(async()=>await service.UpdateFillUpAsync(new(){FormId=fillUpId,RowVersion=staleFillUpVersion,Action="READY"},ct),"Stale HR fill-up review is rejected");
+    Check(await db.Set<JobApplication>().AnyAsync(a=>a.Id==app&&db.ReferenceValues.Any(r=>r.Id==a.StatusId&&r.ValueCode=="READY_FOR_INTERVIEW"),ct),"Latest reviewed fill-up version advances the same application to Ready for Interview");
+    var interview=await service.SaveAsync("interviews",new(){ApplicationId=app,RoundNo=1,Status="SCHEDULED",ScheduledStart=DateTimeOffset.UtcNow.AddDays(-1),ScheduledEnd=DateTimeOffset.UtcNow.AddDays(-1).AddHours(1),InterviewerIds=[employee.Id],LeadInterviewerId=employee.Id,MeetingUrl="https://zoom.us/j/test"},ct);
+    Check(interview>0,"Interview scheduling is allowed after fill-up readiness approval");
+    var interviewRow=await db.Set<ApplicationInterview>().AsNoTracking().SingleAsync(i=>i.Id==interview,ct);
+    Check(RecruitmentMessaging.Calendar(interviewRow,false).Contains("SEQUENCE:1"),"Calendar invitation carries stable UID and sequence");
+    await service.FeedbackAsync(new(){Id=interview,RowVersion=Version(interviewRow.RowVersion),Score=4,RecommendationId=await lifecycle.ReferenceAsync("INTERVIEW_RECOMMENDATION","HIRE",ct),Notes="Rollback-only feedback"},ct);
+    interviewRow=await db.Set<ApplicationInterview>().AsNoTracking().SingleAsync(i=>i.Id==interview,ct);
+    var outcome=await db.ReferenceValues.Where(r=>r.ReferenceType.TypeCode=="INTERVIEW_OUTCOME"&&r.IsActive&&r.DeletedAt==null&&(r.CompanyId==null||r.CompanyId==companyId)).Select(r=>r.Id).FirstAsync(ct);
+    await service.SaveAsync("interviews",new(){Id=interview,RowVersion=Version(interviewRow.RowVersion),ApplicationId=app,RoundNo=1,Status="COMPLETED",ScheduledStart=interviewRow.ScheduledStart,ScheduledEnd=interviewRow.ScheduledEnd,InterviewerIds=[employee.Id],LeadInterviewerId=employee.Id,OutcomeId=outcome},ct);
+    var appRow=await db.Set<JobApplication>().AsNoTracking().SingleAsync(a=>a.Id==app,ct);
+    await service.DecisionAsync(new(){ApplicationId=app,RowVersion=Version(appRow.RowVersion),Action="OFFER",Notes="Rollback-only hiring decision"},ct);
+    var band=await db.CompanyJobGrades.Where(g=>g.CompanyId==companyId&&g.JobGradeId==position.JobGradeId&&g.IsActive&&g.DeletedAt==null).FirstAsync(ct);
+    var offerInput=new RecruitmentInput{ApplicationId=app,PositionId=position.Id,OfferDate=today,ProposedStartDate=today,ExpiryDate=today.AddDays(7),BasicSalary=Math.Max(1,band.MinimumSalary),Status="DRAFT"};
+    var offer=await service.SaveAsync("job-offers",offerInput,ct);
+    async Task OfferStatus(string status){var o=await db.Set<JobOffer>().AsNoTracking().SingleAsync(o=>o.Id==offer,ct);offerInput.Id=offer;offerInput.RowVersion=Version(o.RowVersion);offerInput.Status=status;await service.SaveAsync("job-offers",offerInput,ct);}
+    await Reject(()=>OfferStatus("SENT"),"Unapproved offer cannot be sent");await OfferStatus("PENDING_APPROVAL");
+    await Reject(()=>OfferStatus("APPROVED"),"Offer author cannot self-approve");Actor(reviewer.Id);await OfferStatus("APPROVED");Actor(actor);await OfferStatus("SENT");
+    var offerToken=await Token(app,"OFFER");var offerView=await service.CandidateViewAsync(offerToken,dp,ct);offerView.Input.DataConsent=true;
+    await service.SubmitCandidateAsync(offerToken,offerView.Input,"accept",dp,null,ct);
+    Check(await db.Set<JobOffer>().AnyAsync(o=>o.Id==offer&&o.AcceptedAt!=null,ct),"Candidate accepts approved offer");
+    await Reject(async()=>await service.CandidateViewAsync(offerToken,dp,ct),"Offer response cannot be replayed");
+    var preToken=await Token(app,"PREHIRE");var pre=await service.CandidateViewAsync(preToken,dp,ct);pre.Input.IdentityNumber="TEST"+Guid.NewGuid().ToString("N")[..12];pre.Input.DateOfBirth=new DateOnly(1990,1,1);pre.Input.EpfNo="123456";pre.Input.DataConsent=true;
+    await service.SubmitCandidateAsync(preToken,pre.Input,"submit",dp,null,ct);
+    Check(await db.Set<ApplicantPersonalDetail>().AnyAsync(p=>p.ApplicationId==app&&p.EncryptedNricOrPassport!=null&&p.NricOrPassportBlindIndex!=null,ct),"Post-acceptance identity stored encrypted with blind index");
+    Check(await db.Set<ApplicantStatutoryInfo>().AnyAsync(p=>p.ApplicationId==app&&p.EncryptedEpfNo!=null,ct),"Post-acceptance statutory data encrypted");
+    var finalOffer=await db.Set<JobOffer>().AsNoTracking().SingleAsync(o=>o.Id==offer,ct);
+    var targetRole=await db.Roles.Where(r=>r.RoleCode=="EMPLOYEE"&&r.DeletedAt==null&&r.IsActive).Select(r=>r.Id).SingleAsync(ct);
+    var result=await service.ConvertAsync(new(){Id=offer,RowVersion=Version(finalOffer.RowVersion),BranchId=employee.BranchId,SuperiorId=employee.Id,EmploymentTypeId=await lifecycle.ReferenceAsync("EMPLOYMENT_TYPE","FULL_TIME",ct),LoginEmail="converted-"+Guid.NewGuid().ToString("N")+"@example.invalid",UserGroupId=targetRole,ProbationMonths=3},ct);
+    Check(result.UserId.HasValue,"Conversion creates employee and login through shared workflow");
+    Check(await db.Set<OnboardingTask>().CountAsync(t=>db.Set<OnboardingCase>().Any(o=>o.Id==t.OnboardingCaseId&&o.EmployeeId==result.EmployeeId),ct)==7,"Conversion creates default onboarding tasks");
+    Check(await db.Set<RecruitmentEmail>().AnyAsync(m=>m.ApplicationId==app&&m.TemplateCode=="WELCOME",ct),"Conversion queues welcome email without sending inside transaction");
+    Check(await db.Set<RecruitmentStatusHistory>().AnyAsync(h=>h.ApplicationId==app&&h.NewStatus=="HIRED",ct),"Conversion records lifecycle audit history");
+    var reset=new PasswordResetService(db,hash,Options.Create(new HrmsLogin.Options.AuthenticationOptions()));
+    var login=await db.Users.Where(u=>u.Id==result.UserId).Select(u=>u.Email).SingleAsync(ct);
+    var resetToken=await reset.CreateTokenAsync(login,null,ct);
+    var resetHash=Convert.ToHexString(RecruitmentMessaging.Hash(resetToken!));
+    Check(await db.PasswordResetTokens.AsNoTracking().AnyAsync(t=>t.UserId==result.UserId&&t.TokenHash==resetHash,ct),"Password setup token round-trips through binary database storage");
+    var welcome=await db.Set<RecruitmentEmail>().SingleAsync(m=>m.ApplicationId==app&&m.TemplateCode=="WELCOME",ct);
+    var welcomeMail=JsonSerializer.Deserialize<RecruitmentMail>(dp.CreateProtector("Recruitment.Email.v1").Unprotect(welcome.Payload))!;
+    Check(welcomeMail.PasswordSetupEmail==login&&welcomeMail.Body.Contains("{{PASSWORD_SETUP_TOKEN}}"),"Welcome token is deferred until delivery so queued mail does not expire it");
+    await Reject(async()=>await service.ConvertAsync(new(){Id=offer,RowVersion=Version(finalOffer.RowVersion)},ct),"Repeated conversion rejected");
 
     await Reject(
         async () =>

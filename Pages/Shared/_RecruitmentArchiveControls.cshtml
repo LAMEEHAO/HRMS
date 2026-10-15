@@ -1,0 +1,7 @@
+@model HrmsLogin.Models.RecruitmentArchiveView
+<nav class="recruitment-archive-tabs" aria-label="Recruitment record visibility">
+@foreach(var tab in new[]{("active","Active",Model.Active),("history","History",Model.History),("archived","Archived",Model.Archived),("all","All records",Model.All)}){
+<a class="@(Model.View==tab.Item1?"is-current":"")" asp-route-roleDashboard="@Model.Role" asp-route-section="@Model.Section" asp-route-RecordView="@tab.Item1" asp-route-Tab="all" asp-route-VacancyTab="all"><span>@tab.Item2</span><strong>@tab.Item3</strong></a>}
+</nav>
+@if(Model.CanManage){<form method="post" asp-page-handler="Archive" id="recruitment-bulk-archive" class="recruitment-archive-bulk" data-archive-confirm>
+<input name="restore" value="@(Model.View=="archived"?"true":"false")" type="hidden"/><label><input type="checkbox" data-archive-select-all/>Select up to 50 eligible records on this page</label><label>Reason<input name="reason" required minlength="5" maxlength="1000" placeholder="Reason for archive or restore"/></label><button class="dashboard-button company-cancel-button" type="submit">@(Model.View=="archived"?"Restore selected":"Archive selected")</button><small>Records and documents stay in the database. No related records are removed.</small></form>}

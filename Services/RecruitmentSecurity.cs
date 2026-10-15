@@ -48,17 +48,35 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
     }
     public async Task<ModuleAccess> AccessAsync(string module, CancellationToken ct)
     {
-        var access = await navigation.GetModuleAccessAsync(http.HttpContext!.User, module, ct)
+        var user = http.HttpContext?.User ?? throw new EmployeeRuleException("Sign in before continuing.");
+        var access = await navigation.GetModuleAccessAsync(user, module, ct)
             ?? throw new EmployeeRuleException("You do not have access to this recruitment page.");
         if ((module is RecruitmentModuleSlugs.Canonical or RecruitmentModuleSlugs.Tools)
             && (access.DataScope is "SELF" or "TEAM" or "ASSIGNED"))
             throw new EmployeeRuleException("This page requires company recruitment access.");
         return access;
     }
+    // Page visibility plus an active assignment is sufficient for a personal scorecard.
+    // Broad recruitment write or sensitive privileges are deliberately not required.
+    public async Task<ModuleAccess> InterviewAccessAsync(CancellationToken ct)
+    {
+        var user = http.HttpContext?.User ?? throw new EmployeeRuleException("Sign in before continuing.");
+        return await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Canonical, ct)
+            ?? throw new EmployeeRuleException("You do not have access to interviews.");
+    }
+    public async Task<bool> IsInterviewCoordinatorAsync(CancellationToken ct)
+    {
+        var access = await InterviewAccessAsync(ct);
+        return access.CanApprove && access.CanViewSensitive && access.DataScope is "COMPANY" or "ORGANIZATION";
+    }
+    public async Task RequireInterviewCoordinatorAsync(CancellationToken ct)
+    {
+        if (!await IsInterviewCoordinatorAsync(ct)) throw new EmployeeRuleException("Recruitment approval and sensitive access in this company are required.");
+    }
     public async Task RequireAsync(string action, CancellationToken ct, string module = RecruitmentModuleSlugs.Canonical)
     {
         var a = await AccessAsync(module, ct);
-        if (!(action switch { "create" => a.CanCreate, "edit" => a.CanEdit, "approve" => a.CanApprove,
+        if (!(action switch { "view" => true, "create" => a.CanCreate, "edit" => a.CanEdit, "approve" => a.CanApprove,
             "delete" => a.CanDelete, "export" => a.CanExport, "sensitive" => a.CanViewSensitive, _ => false }))
             throw new EmployeeRuleException("You do not have permission for this action.");
     }
@@ -66,6 +84,25 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
         (from u in db.Users join e in db.Employees on u.EmployeeId equals e.Id
          where u.Id == Actor && u.IsActive && u.DeletedAt == null && e.CompanyId == Company && e.IsActive && e.DeletedAt == null
          select (long?)e.Id).SingleOrDefaultAsync(ct);
+    public async Task<bool> CanEditVacancySalaryAsync(CancellationToken ct)
+    {
+        var access = await navigation.GetModuleAccessAsync(http.HttpContext!.User, RecruitmentModuleSlugs.Canonical, ct);
+        return access?.CanEdit == true && await CanViewVacancySalaryAsync(ct);
+    }
+    public async Task<bool> CanViewVacancySalaryAsync(CancellationToken ct)
+    {
+        var access = await navigation.GetModuleAccessAsync(http.HttpContext!.User, RecruitmentModuleSlugs.Canonical, ct);
+        if (access?.CanViewSensitive != true || access.DataScope is "SELF" or "TEAM" or "ASSIGNED" || !await UserAssignedAsync(Actor, ct)) return false;
+        var zone = await db.Companies.Where(c => c.Id == Company).Select(c => c.Timezone).SingleAsync(ct);
+        TimeZoneInfo timeZone;
+        try { timeZone = TimeZoneInfo.FindSystemTimeZoneById(zone ?? "UTC"); }
+        catch (Exception e) when (e is TimeZoneNotFoundException or InvalidTimeZoneException) { timeZone = TimeZoneInfo.Utc; }
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, timeZone).DateTime);
+        // HR_MANAGER is the existing HR access group, not a dashboard/department/display-name check.
+        return await db.UserRoles.AnyAsync(r => r.UserId == Actor && r.Role.RoleCode == "HR_MANAGER"
+            && r.User.IsActive && r.User.DeletedAt == null && r.Role.IsActive && r.Role.DeletedAt == null
+            && r.ValidFrom <= today && (r.ValidUntil == null || r.ValidUntil >= today), ct);
+    }
     public async Task<HashSet<long>> DepartmentsAsync(CancellationToken ct, string module = RecruitmentModuleSlugs.Canonical)
     {
         var full = await navigation.GetModuleAccessAsync(http.HttpContext!.User, module, ct);

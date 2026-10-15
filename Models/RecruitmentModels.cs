@@ -1,6 +1,6 @@
 namespace HrmsLogin.Models;
 
-public sealed class JobVacancy
+public sealed partial class JobVacancy
 {
     public long? RequisitionId { get; set; }
     public long? EmploymentTypeId { get; set; }
@@ -31,7 +31,7 @@ public sealed class JobVacancy
     public DateTimeOffset? DeletedAt { get; set; }
 }
 
-public sealed class JobApplication
+public sealed partial class JobApplication
 {
     public string? RejectionReason { get; set; }
     public string? CoverNote { get; set; }
@@ -81,7 +81,7 @@ public sealed class ApplicationScreeningAssessment
     public DateTimeOffset? DeletedAt { get; set; }
 }
 
-public sealed class JobOffer
+public sealed partial class JobOffer
 {
     public long? ApprovedBy { get; set; }
     public DateTimeOffset? ApprovedAt { get; set; }
@@ -107,7 +107,7 @@ public sealed class JobOffer
     public DateTimeOffset? DeletedAt { get; set; }
 }
 
-public sealed class OnboardingCase
+public sealed partial class OnboardingCase
 {
     public long Id { get; set; }
     public long? ApplicationId { get; set; }
@@ -177,7 +177,7 @@ public sealed class ApplicantEmergencyContact
     public DateTimeOffset? DeletedAt { get; set; }
 }
 
-public sealed class ApplicantFillUpForm
+public sealed partial class ApplicantFillUpForm
 {
     public long Id { get; set; }
     public long ApplicationId { get; set; }
@@ -305,7 +305,7 @@ public sealed class ApplicantReference
     public DateTimeOffset? DeletedAt { get; set; }
 }
 
-public sealed class ApplicationInterview
+public sealed partial class ApplicationInterview
 {
     public DateOnly? DecisionDueDate { get; set; }
     public DateTimeOffset? FeedbackLockedAt { get; set; }

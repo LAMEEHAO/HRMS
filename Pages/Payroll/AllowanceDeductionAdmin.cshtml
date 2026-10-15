@@ -935,7 +935,8 @@
         }
         catch (error)
         {
-            alert(error.message);
+            if (window.hrmsToast) window.hrmsToast.show({ type: "error", message: error.message });
+            else alert(error.message);
 
             closeManageModal();
         }

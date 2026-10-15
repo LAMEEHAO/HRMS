@@ -1,0 +1,31 @@
+@model HrmsLogin.Pages.Dashboard.RecruitmentWorkflowModel
+@{
+    var edit = Model.CanEditVacancyDetails;
+    var salaryEdit = Model.CanEditSalary && (edit || Model.CanCompleteSalary);
+}
+<input asp-for="Input.CreationKey" type="hidden" />
+<section class="recruitment-form-section span-two">
+    <header><span>2</span><div><h3>Vacancy details</h3><p>Submitted together with this requisition. No vacancy is open or published before approval.</p></div></header>
+    <div class="company-form-grid">
+        <label><span>Vacancy title</span><input asp-for="Input.Vacancy.Title" maxlength="200" disabled="@(!edit)" /><span asp-validation-for="Input.Vacancy.Title"></span></label>
+        <label><span>Hiring manager</span><select asp-for="Input.Vacancy.HiringManagerId" disabled="@(!edit)"><option value="">Select…</option>@foreach(var c in Model.HiringManagers){<option value="@c.Id">@c.Label</option>}</select><span asp-validation-for="Input.Vacancy.HiringManagerId"></span></label>
+        <p class="span-two">Company, position, department and grade are derived from the requisition. Requested headcount supplies the openings; target start date supplies the requested start date.</p>
+        <label><span>Branch / Site</span><select asp-for="Input.Vacancy.BranchId" disabled="@(!edit)"><option value="">Not specified</option>@foreach(var c in Model.Branches){<option value="@c.Id">@c.Label</option>}</select><span asp-validation-for="Input.Vacancy.BranchId"></span></label>
+        <label><span>Employment type</span><select asp-for="Input.Vacancy.EmploymentTypeId" disabled="@(!edit)"><option value="">Not specified</option>@foreach(var c in Model.Ref("EMPLOYMENT_TYPE")){<option value="@c.Id">@c.ValueName</option>}</select><span asp-validation-for="Input.Vacancy.EmploymentTypeId"></span></label>
+        <label><span>Proposed opening date</span><input asp-for="Input.Vacancy.OpeningDate" type="date" disabled="@(!edit)" /><span asp-validation-for="Input.Vacancy.OpeningDate"></span></label>
+        <label><span>Proposed closing date</span><input asp-for="Input.Vacancy.ClosingDate" type="date" disabled="@(!edit)" /><span asp-validation-for="Input.Vacancy.ClosingDate"></span></label>
+    </div>
+</section>
+<section class="recruitment-form-section span-two">
+    <header><span>3</span><div><h3>Job information</h3><p>Describe the job and its requirements for the approvers.</p></div></header>
+    <div class="company-form-grid">
+        <label class="span-two"><span>Description</span><textarea asp-for="Input.Vacancy.Description" rows="4" maxlength="4000" disabled="@(!edit)"></textarea><span asp-validation-for="Input.Vacancy.Description"></span></label>
+        <label class="span-two"><span>Requirements</span><textarea asp-for="Input.Vacancy.Requirements" rows="4" maxlength="4000" disabled="@(!edit)"></textarea><span asp-validation-for="Input.Vacancy.Requirements"></span></label>
+        @if(Model.CanViewSalary){
+            <label><span>Salary minimum (RM) · HR only</span><input asp-for="Input.Vacancy.SalaryMinimum" type="number" min="0" step="0.01" disabled="@(!salaryEdit)" /><span asp-validation-for="Input.Vacancy.SalaryMinimum"></span></label>
+            <label><span>Salary maximum (RM) · HR only</span><input asp-for="Input.Vacancy.SalaryMaximum" type="number" min="0" step="0.01" disabled="@(!salaryEdit)" /><span asp-validation-for="Input.Vacancy.SalaryMaximum"></span></label>
+        }
+        <p class="span-two" role="status">@(Model.SalaryComplete ? "HR salary range completed." : "Pending HR completion. Non-HR users can submit without salary values; HR must complete the range before final approval.")</p>
+        @if(Model.CanCompleteLegacyVacancy){<p class="span-two">This previously approved requisition has no vacancy. Complete its details here; its existing approval history will be preserved.</p>}
+    </div>
+</section>

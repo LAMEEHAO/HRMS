@@ -13,14 +13,8 @@ public sealed class CompanyContextGuardMiddleware(RequestDelegate next)
 {
     public async Task InvokeAsync(HttpContext context, ICompanyContextService companyContext)
     {
-        if (
-            context.User.Identity?.IsAuthenticated != true
-            || context
-                .GetEndpoint()
-                ?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.RazorPages.PageActionDescriptor>()
-                ?.ViewEnginePath
-                is "/Recruitment/Candidate"
-                    or "/Recruitment/Apply"
+        if (context.User.Identity?.IsAuthenticated != true
+            || context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.RazorPages.PageActionDescriptor>()?.ViewEnginePath is "/Recruitment/Candidate" or "/Recruitment/Apply" or "/Recruitment/VerifyApplication" or "/Recruitment/ApplicationStatus"
             || context.Request.Path.StartsWithSegments("/Login")
             || context.Request.Path.StartsWithSegments("/ForgotPassword")
             || context.Request.Path.StartsWithSegments("/ResetPassword")

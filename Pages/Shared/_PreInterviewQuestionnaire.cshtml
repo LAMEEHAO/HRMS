@@ -1,0 +1,32 @@
+@model HrmsLogin.Pages.Recruitment.CandidateModel
+@{ var application = Model.Invitation!.ApplicationInput!; Model.Input.PreInterview ??= new(); }
+<section class="questionnaire-intro">
+    <h2>Let's prepare for your interview</h2>
+    <p>Your application and CV are already on file. Answer the six short questions below with a few relevant sentences; use examples from employment, study, volunteering or personal projects. The interview planning fields are optional.</p>
+    <p>Do not include identity, bank, statutory, medical or confidential employer information. Contact HR if your application details need correcting.</p>
+    <details class="application-on-file"><summary>Application details already on file</summary>
+        <dl><dt>Name</dt><dd>@application.FullName</dd><dt>Email</dt><dd>@application.PersonalEmail</dd><dt>Mobile</dt><dd>@application.MobileNo</dd><dt>Expected monthly salary</dt><dd>@(application.ExpectedSalary?.ToString("N2") ?? "Not provided")</dd><dt>Notice period</dt><dd>@(application.NoticePeriodDays?.ToString() ?? "Not provided") days</dd><dt>Documents</dt><dd>@Model.Invitation.DocumentCount already uploaded</dd></dl>
+        @if (application.Education.Count > 0) { <h3>Education</h3>@foreach (var row in application.Education) { <p>@row.Institution · @row.FieldOfStudy · @row.StartYear–@row.EndYear</p> } }
+        @if (application.Employment.Count > 0) { <h3>Employment history</h3>@foreach (var row in application.Employment) { <p>@row.CompanyName · @row.Position</p> } }
+        @if (application.References.Count > 0) { <p>@application.References.Count professional reference(s) already on file.</p> }
+    </details>
+</section>
+<nav class="candidate-nav" aria-label="Questionnaire sections"><a href="#motivation">Motivation</a><a href="#experience">Experience</a><a href="#examples">Examples</a><a href="#role-skills">Skills</a><a href="#interview-planning">Interview planning</a><a href="#declaration">Declaration</a></nav>
+<section id="motivation"><h2>1 · Motivation</h2><label asp-for="Input.PreInterview.Motivation">Why are you interested in this role and company? *</label><textarea asp-for="Input.PreInterview.Motivation" rows="4" maxlength="1500"></textarea><span asp-validation-for="Input.PreInterview.Motivation"></span></section>
+<section id="experience"><h2>2 · Relevant experience</h2><label asp-for="Input.PreInterview.RelevantExperience">Which experience best prepares you for this position, and why? *</label><p>Explain how it relates to this role, rather than entering your employment history again.</p><textarea asp-for="Input.PreInterview.RelevantExperience" rows="4" maxlength="1500"></textarea><span asp-validation-for="Input.PreInterview.RelevantExperience"></span></section>
+<section id="examples"><h2>3 · Examples to discuss</h2><p>Briefly describe the situation, what you did, and the result.</p>
+    <label asp-for="Input.PreInterview.Achievement">Describe an achievement and your personal contribution. *</label><textarea asp-for="Input.PreInterview.Achievement" rows="4" maxlength="1500"></textarea><span asp-validation-for="Input.PreInterview.Achievement"></span>
+    <label asp-for="Input.PreInterview.ProblemSolving">Describe a difficult problem and how you approached it. *</label><textarea asp-for="Input.PreInterview.ProblemSolving" rows="4" maxlength="1500"></textarea><span asp-validation-for="Input.PreInterview.ProblemSolving"></span>
+    <label asp-for="Input.PreInterview.Teamwork">Give an example of working with others to achieve a result. *</label><textarea asp-for="Input.PreInterview.Teamwork" rows="4" maxlength="1500"></textarea><span asp-validation-for="Input.PreInterview.Teamwork"></span>
+</section>
+<section id="role-skills"><h2>4 · Skills in practice</h2>
+    <label asp-for="Input.PreInterview.SkillsAndTools">Which role-relevant tools or skills have you used, and how did you apply them? *</label><textarea asp-for="Input.PreInterview.SkillsAndTools" rows="4" maxlength="1500"></textarea><span asp-validation-for="Input.PreInterview.SkillsAndTools"></span>
+    <label asp-for="Input.PreInterview.DevelopmentGoals">Which skills would you like to improve? (optional)</label><textarea asp-for="Input.PreInterview.DevelopmentGoals" rows="3" maxlength="1000"></textarea><span asp-validation-for="Input.PreInterview.DevelopmentGoals"></span>
+</section>
+<section id="interview-planning"><h2>5 · Interview planning (optional)</h2><p>These answers help HR arrange the interview; they are not a request to repeat your salary, notice period or CV.</p>
+    <label asp-for="Input.PreInterview.WorkRequirements">Any questions or considerations about the location, schedule, on-site or travel requirements listed for this vacancy?</label><textarea asp-for="Input.PreInterview.WorkRequirements" rows="3" maxlength="1000"></textarea><span asp-validation-for="Input.PreInterview.WorkRequirements"></span>
+    <label asp-for="Input.PreInterview.InterviewAvailability">Preferred interview dates and times (include your time zone)</label><textarea asp-for="Input.PreInterview.InterviewAvailability" rows="3" maxlength="1000"></textarea><span asp-validation-for="Input.PreInterview.InterviewAvailability"></span>
+    <label asp-for="Input.PreInterview.InterviewArrangements">Any arrangements needed to participate in the interview?</label><p>Describe the arrangement needed, not a diagnosis or medical history.</p><textarea asp-for="Input.PreInterview.InterviewArrangements" rows="3" maxlength="1000"></textarea><span asp-validation-for="Input.PreInterview.InterviewArrangements"></span>
+    <label asp-for="Input.PreInterview.PortfolioUrl">Portfolio or relevant work sample link</label><input asp-for="Input.PreInterview.PortfolioUrl" type="url" maxlength="1000" placeholder="https://"/><span asp-validation-for="Input.PreInterview.PortfolioUrl"></span>
+    <label asp-for="Input.PreInterview.CandidateQuestions">What would you like to ask the interview panel?</label><textarea asp-for="Input.PreInterview.CandidateQuestions" rows="4" maxlength="1500"></textarea><span asp-validation-for="Input.PreInterview.CandidateQuestions"></span>
+</section>

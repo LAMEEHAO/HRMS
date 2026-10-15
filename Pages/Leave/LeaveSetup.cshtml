@@ -326,11 +326,11 @@
 
             if (isColorUnavailable(color, currentLeaveId)) {
 
-                alert(
-                    "This color cannot be used.\n\n" +
+                const message = "This color cannot be used.\n\n" +
                     "Please choose a different color. " +
-                    "The selected color is reserved or already being used by another leave type."
-                );
+                    "The selected color is reserved or already being used by another leave type.";
+                if (window.hrmsToast) window.hrmsToast.show({ type: "error", message });
+                else alert(message);
 
                 return false;
             }

@@ -18,17 +18,12 @@ public sealed class CandidateModel(
     IRecruitmentFileStorage storage
 ) : PageModel
 {
-    [BindProperty(SupportsGet = true)]
-    public string Token { get; set; } = "";
-
-    [BindProperty]
-    public RecruitmentInput Input { get; set; } = new();
-
-    [BindProperty]
-    public IFormFile? Cv { get; set; }
-
-    [BindProperty]
-    public string DocumentKind { get; set; } = "CV";
+    [BindProperty(SupportsGet = true)] public string Token { get; set; } = "";
+    [BindProperty] public RecruitmentInput Input { get; set; } = new();
+    [BindProperty] public IFormFile? Cv { get; set; }
+    // Only upload forms supply a document category. Questionnaires and offer
+    // responses must not inherit implicit required validation for this field.
+    [BindProperty] public string? DocumentKind { get; set; } = "CV";
     public CandidateInvitationView? Invitation { get; set; }
     public string? Message { get; set; }
     public bool Finished { get; set; }
@@ -47,16 +42,8 @@ public sealed class CandidateModel(
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
         Headers();
-        try
-        {
-            Invitation = await service.CandidateViewAsync(Token, protection, ct);
-            Input = Invitation.Input;
-            References = await service.CandidateReferencesAsync(Token, ct);
-        }
-        catch (EmployeeRuleException e)
-        {
-            ModelState.AddModelError("", e.Message);
-        }
+        try { Invitation = await service.CandidateViewAsync(Token, protection, ct); Input = Invitation.Input; References = await service.CandidateReferencesAsync(Token, protection, ct); }
+        catch (EmployeeRuleException e) { ModelState.AddModelError("", e.Message); }
         return Page();
     }
 
@@ -66,8 +53,19 @@ public sealed class CandidateModel(
         try
         {
             Invitation = await service.CandidateViewAsync(Token, protection, ct);
-            References = await service.CandidateReferencesAsync(Token, ct);
-            if (operation is "education" or "employment" or "referee" or "emergency")
+            if (Invitation.IsPreview)
+            {
+                Response.StatusCode=StatusCodes.Status403Forbidden;
+                Input=Invitation.Input;ModelState.Clear();
+                throw new EmployeeRuleException("Submissions and drafts are disabled in preview mode.");
+            }
+            References = await service.CandidateReferencesAsync(Token, protection, ct);
+            // Status belongs to HR's shared model, not to any public form.
+            ModelState.Remove("Input.Status");
+            if (Invitation.Purpose is "APPLICATION" or "FILLUP") RecruitmentPublicValidation.IgnoreUnusedRows(Input, ModelState);
+            if (Invitation.Purpose == "FILLUP" && (operation is not ("draft" or "submit") || Cv != null))
+                throw new EmployeeRuleException("Your application details and documents are already on file. Use Save draft or Submit to HR for the pre-interview questionnaire.");
+            if(operation is "education" or "employment" or "referee" or "emergency")
             {
                 if (Invitation.Purpose is not ("APPLICATION" or "FILLUP"))
                     throw new EmployeeRuleException("This action is unavailable.");
@@ -97,6 +95,8 @@ public sealed class CandidateModel(
             var uploaded = false;
             if (Invitation.Purpose is ("APPLICATION" or "FILLUP") && Cv is not null)
             {
+                if((DocumentKind??"").Trim().ToUpperInvariant() is not ("CV" or "SUPPORTING"))
+                    throw new RecruitmentFieldRuleException(nameof(DocumentKind),"Choose whether this file is the current CV or a supporting document.");
                 var file = await storage.StoreAsync(Cv, ct);
                 try
                 {
@@ -129,117 +129,25 @@ public sealed class CandidateModel(
             }
             else
             {
-                ModelState.Remove("Input.Status");
-                if (Invitation.Purpose == "FILLUP" && operation == "submit")
-                    ValidateFillUpSubmission();
-                if (operation != "draft" && !ModelState.IsValid)
-                    throw new EmployeeRuleException("Please review the highlighted fields.");
-                await service.SubmitCandidateAsync(
-                    Token,
-                    Input,
-                    operation,
-                    protection,
-                    HttpContext.Connection.RemoteIpAddress?.ToString(),
-                    ct
-                );
-                Finished = operation != "draft";
-                Message = Finished
-                    ? "Thank you. Your response has been recorded. You may close this page."
-                    : "Draft saved. You can return using this private link before it expires.";
-                if (!Finished)
+                if (Invitation.Purpose is "APPLICATION" or "FILLUP")
                 {
-                    var current = await service.CandidateViewAsync(Token, protection, ct);
-                    Input.RowVersion = current.Input.RowVersion;
-                    ModelState.Remove("Input.RowVersion");
+                    if (operation == "submit") RecruitmentPublicValidation.ValidateSubmission(Input, Invitation.Purpose == "FILLUP", ModelState);
                 }
+                RecruitmentPublicValidation.NormalizeBindingErrors(ModelState);
+                if (operation != "draft" && !ModelState.IsValid) return Page();
+                await service.SubmitCandidateAsync(Token, Input, operation, protection, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
+                Finished = operation != "draft"; Message = Finished ? "Thank you. Your response has been recorded. You may close this page." : "Draft saved. You can return using this private link before it expires.";
+                if(!Finished){var current=await service.CandidateViewAsync(Token,protection,ct);Input.RowVersion=current.Input.RowVersion;ModelState.Remove("Input.RowVersion");}
             }
         }
         catch (Exception e) when (e is EmployeeRuleException or DbUpdateException)
         {
-            ModelState.AddModelError(
-                "",
-                e is EmployeeRuleException
-                    ? e.Message
-                    : "This application changed. Please reload your invitation and try again."
-            );
-            try
-            {
-                Invitation = await service.CandidateViewAsync(Token, protection, ct);
-            }
-            catch (EmployeeRuleException) { }
+            if (e is RecruitmentFieldRuleException fieldError) ModelState.AddModelError(fieldError.Field, fieldError.Message);
+            else RecruitmentPublicValidation.AddRuleError(ModelState, e is EmployeeRuleException ? e.Message : "This application changed. Please reload your invitation and try again.");
+            RecruitmentPublicValidation.NormalizeBindingErrors(ModelState);
+            try { Invitation=await service.CandidateViewAsync(Token,protection,ct); } catch (EmployeeRuleException) { }
         }
         return Page();
     }
 
-    private void ValidateFillUpSubmission()
-    {
-        void Required(string key, bool valid, string message)
-        {
-            if (!valid)
-                ModelState.AddModelError(key, message);
-        }
-        Required(
-            "Input.FullName",
-            !string.IsNullOrWhiteSpace(Input.FullName),
-            "Full name is required."
-        );
-        Required(
-            "Input.PersonalEmail",
-            new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(
-                Input.PersonalEmail
-            ),
-            "Enter a valid personal email address."
-        );
-        Required(
-            "Input.MobileNo",
-            !string.IsNullOrWhiteSpace(Input.MobileNo),
-            "Mobile number is required."
-        );
-        Required(
-            "Input.Address",
-            !string.IsNullOrWhiteSpace(Input.Address),
-            "Current address is required."
-        );
-        Required(
-            "Input.PermanentAddress",
-            !string.IsNullOrWhiteSpace(Input.PermanentAddress),
-            "Permanent address is required."
-        );
-        Required(
-            "Input.AvailabilityDate",
-            Input.AvailabilityDate.HasValue,
-            "Availability date is required."
-        );
-        Required(
-            "Input.InformationDeclaration",
-            Input.InformationDeclaration,
-            "Confirm that the information is complete and accurate."
-        );
-        Required(
-            "Input.DataConsent",
-            Input.DataConsent,
-            "Recruitment privacy consent is required."
-        );
-        Required(
-            "Input.EmergencyContacts",
-            Input.EmergencyContacts.Any(x => !string.IsNullOrWhiteSpace(x.ContactName)),
-            "Add at least one emergency contact."
-        );
-        for (var index = 0; index < Input.EmergencyContacts.Count; index++)
-        {
-            var row = Input.EmergencyContacts[index];
-            if (string.IsNullOrWhiteSpace(row.ContactName))
-                continue;
-            Required(
-                $"Input.EmergencyContacts[{index}].RelationshipId",
-                row.RelationshipId.HasValue,
-                "Choose a relationship."
-            );
-            Required(
-                $"Input.EmergencyContacts[{index}].ContactNo",
-                !string.IsNullOrWhiteSpace(row.ContactNo),
-                "Phone number is required."
-            );
-        }
-    }
 }

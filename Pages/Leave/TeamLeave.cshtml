@@ -219,13 +219,13 @@
 
 @if (TempData["Error"] != null)
 {
-    <div id="leaveErrorMessage" data-message="@TempData["Error"]">
+    <div id="leaveErrorMessage" data-toast="error" data-message="@TempData["Error"]">
     </div>
 }
 
 @if (TempData["Success"] != null)
 {
-    <div id="leaveSuccessMessage" data-message="@TempData["Success"]">
+    <div id="leaveSuccessMessage" data-toast="success" data-message="@TempData["Success"]">
     </div>
 }
 
@@ -238,7 +238,7 @@
                 document.getElementById("leaveErrorMessage");
 
             if (errorMessage) {
-                alert(errorMessage.dataset.message);
+                if (!errorMessage.dataset.hrmsToastProcessed) window.hrmsToast?.process();
             }
 
 
@@ -246,7 +246,7 @@
                 document.getElementById("leaveSuccessMessage");
 
             if (successMessage) {
-                alert(successMessage.dataset.message);
+                if (!successMessage.dataset.hrmsToastProcessed) window.hrmsToast?.process();
             }
 
         });

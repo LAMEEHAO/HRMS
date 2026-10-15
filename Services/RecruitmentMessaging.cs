@@ -64,6 +64,7 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         // Validate before revoking an existing invitation. A localhost URL works only on
         // the HRMS host and must never be emailed to a candidate by mistake.
         _ = settings.PublicUrl(string.Empty);
+        if (app.ArchivedAt != null) throw new EmployeeRuleException("Restore the application before sending an invitation.");
         var person = await db.Set<ApplicantPersonalDetail>().SingleAsync(x => x.ApplicationId == app.Id && x.DeletedAt == null, ct);
         if (string.IsNullOrWhiteSpace(person.PersonalEmail)) throw new EmployeeRuleException("Record the candidate's personal email first.");
         var now = DateTimeOffset.UtcNow;
@@ -86,9 +87,9 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         db.Add(invitation);
         await QueueAsync(company, app.Id, purpose, "invite:" + Convert.ToHexString(invitation.TokenHash), new(person.PersonalEmail,
             purpose == "OFFER" ? "Your employment offer" : purpose == "PREHIRE" ? "Complete your pre-employment details"
-                : purpose == "FILLUP" ? "Complete your employee fill-up form" : "Complete your job application",
+                : purpose == "FILLUP" ? "Complete your pre-interview questionnaire" : "Complete your job application",
             $"Hello {person.FullName},\n\nPlease use your private link to {(purpose == "OFFER" ? "review and respond to your offer"
-                : purpose == "FILLUP" ? "complete or correct your employee fill-up form" : "complete your details")}:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message."), ct);
+                : purpose == "FILLUP" ? "complete or correct your pre-interview questionnaire (your application details are already on file)" : "complete your details")}:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message."), ct);
         return token;
     }
     public async Task OfferAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => _ = await InviteAsync(company, a, "OFFER", o, ct);
@@ -127,6 +128,45 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         var url = "{{RECRUITMENT_PUBLIC_URL}}/ResetPassword?email=" + Uri.EscapeDataString(user.Email) + "&token={{PASSWORD_SETUP_TOKEN}}";
         await QueueAsync(company, application, "WELCOME", "welcome:" + application, new(user.Email, "Welcome — set up your HRMS login",
             $"Your HRMS login is {user.Email}. Set your password using this private link:\n{url}\n\nIf the link expires, use Forgot password on the sign-in page or contact HR.", PasswordSetupEmail:user.Email), ct);
+    }
+    public async Task InterviewInvitationAsync(long company, JobApplication a, ApplicationInterview interview, string bookingUrl, CancellationToken ct)
+    {
+        if (a.ArchivedAt != null)
+            throw new EmployeeRuleException("Restore the application before sending an invitation.");
+
+        var person = await db.Set<ApplicantPersonalDetail>().SingleOrDefaultAsync(x => x.ApplicationId == a.Id && x.DeletedAt == null, ct);
+        if (person == null || string.IsNullOrWhiteSpace(person.PersonalEmail))
+            throw new EmployeeRuleException("The candidate does not have a personal email address recorded.");
+
+        var vacancy = await db.Set<JobVacancy>().Where(v => v.Id == a.VacancyId).Select(v => v.Title).FirstOrDefaultAsync(ct) ?? "Position";
+        var interviewerName = interview.InterviewerEmployeeId.HasValue
+            ? await db.Employees.Where(e => e.Id == interview.InterviewerEmployeeId.Value).Select(e => e.FullName).FirstOrDefaultAsync(ct)
+            : "Hiring Team";
+
+        var url = bookingUrl;
+        if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!url.StartsWith("/")) url = "/" + url;
+            url = "{{RECRUITMENT_PUBLIC_URL}}" + url;
+        }
+
+        var subject = $"Invitation to select your interview slot · {vacancy} (Round {interview.RoundNo})";
+        var body = $"Dear {person.FullName},\n\nYou have been invited to schedule an interview for {vacancy} (Round {interview.RoundNo}) with {interviewerName ?? "the interviewer"}.\n\nPlease choose your preferred 30-minute interview slot using the following secure link:\n{url}\n\nThis link will expire according to recruitment policy. Once selected, your interview slot will be locked automatically.\n\nBest regards,\nRecruitment Team";
+
+        var now = DateTimeOffset.UtcNow;
+        var oldEmails = await db.Set<RecruitmentEmail>()
+            .Where(m => m.ApplicationId == a.Id && m.TemplateCode == "INTERVIEW_INVITATION" && (m.Status == "PENDING" || m.Status == "FAILED"))
+            .ToListAsync(ct);
+        foreach (var mail in oldEmails)
+        {
+            mail.Status = "CANCELLED";
+            mail.UpdatedAt = now;
+        }
+
+        var key = $"interview-invite:{interview.Id}:{now.ToUnixTimeMilliseconds()}:{Convert.ToHexString(Hash(person.PersonalEmail.ToUpperInvariant()))}";
+        await QueueAsync(company, a.Id, "INTERVIEW_INVITATION", key,
+            new(person.PersonalEmail, subject, body,
+                NotificationEntityType: nameof(ApplicationInterview), NotificationEntityId: interview.Id), ct);
     }
     public async Task InterviewAsync(long company, JobApplication a, ApplicationInterview interview, IReadOnlyCollection<long> employees, CancellationToken ct)
     {
@@ -201,6 +241,10 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
             var row = await db.Set<RecruitmentEmail>().SingleAsync(x => x.Id == id, ct);
             try
             {
+                // Verification has been retired. Retain old outbox rows, but never
+                // deliver obsolete verification links after the workflow update.
+                if(row.TemplateCode=="VERIFY_APPLICATION"||row.DeduplicationKey.StartsWith("application-verify:"))
+                {row.Status="CANCELLED";row.UpdatedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync(ct);continue;}
                 if(row.DeduplicationKey.StartsWith("invite:"))
                 {
                     var tokenHash=Convert.FromHexString(row.DeduplicationKey[7..]);
@@ -263,8 +307,10 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
         if (exception is EmployeeRuleException rule) return rule.Message;
         var root = exception.GetBaseException();
         if (exception.Message.Contains("421", StringComparison.OrdinalIgnoreCase)
-            || exception.Message.Contains("server is busy", StringComparison.OrdinalIgnoreCase))
-            return "The SMTP server is temporarily busy (421). HRMS will retry automatically.";
+            || exception.Message.Contains("server is busy", StringComparison.OrdinalIgnoreCase)
+            || exception.Message.Contains("unexpectedly disconnected", StringComparison.OrdinalIgnoreCase)
+            || exception.GetType().Name.Contains("SmtpProtocol", StringComparison.OrdinalIgnoreCase))
+            return "The SMTP server is temporarily busy (421) or disconnected unexpectedly. HRMS will retry automatically.";
         if (root is System.Security.Authentication.AuthenticationException
             || exception.GetType().Name.Contains("SslHandshake", StringComparison.OrdinalIgnoreCase))
             return "The SMTP TLS certificate could not be verified. Ask the administrator to review the mail-server certificate.";

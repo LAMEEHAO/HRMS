@@ -56,6 +56,7 @@
         profileSection is not null ? definition?.Slug : null, profileSection);
     var currentTheme = themeState.Theme;
     var isSystemDeveloper = string.Equals(roleCode, "SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase);
+    var isSystemAccount = isSystemDeveloper || Navigation.IsSystemRoleCode(roleCode) || await Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
     var activeCompanyName = User.FindFirstValue(CompanyClaims.CompanyName);
     var activeCompanyCode = User.FindFirstValue(CompanyClaims.CompanyCode);
@@ -77,6 +78,7 @@
     <title>@ViewData["Title"] - @systemName</title>
     <meta name="description" content="@systemName role-based workspace" />
     <link rel="stylesheet" href="~/css/dashboard.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/dashboard-toasts.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/leave-record.css" />
 </head>
 <body class="dashboard-body">
@@ -85,9 +87,9 @@
             <div class="sidebar-head">
                 <div class="sidebar-profile">
                     <details class="profile-menu sidebar-profile-menu">
-                        <summary aria-label="Open profile menu" title="@roleName · @email">
+                        <summary aria-label="Open profile menu" title="@roleName">
                             <span class="profile-avatar">@initials</span>
-                            <span class="profile-copy"><strong>@roleName</strong><span>@email</span></span>
+                            <span class="profile-copy"><strong>@roleName</strong></span>
                             <span class="sidebar-profile-chevron" aria-hidden="true">⌄</span>
                         </summary>
                         @await Html.PartialAsync("_DashboardProfileDropdown", profile)
@@ -129,7 +131,7 @@
                     }
                     @foreach (var group in definition.Groups)
                     {
-                        var groupActive = group.Items.Any(x => x.Slug == currentModule);
+                        var groupActive = group.Items.Any(x => x.Slug == currentModule || currentModule=="interview-schedules"&&x.Slug==RecruitmentModuleSlugs.Canonical);
                         <details class="nav-group" open="@(groupActive ? "open" : null)">
                             <summary class="nav-group-summary @(groupActive ? "active" : "")">
                                 <span class="nav-icon">@await Html.PartialAsync("_DashboardIcon", group.Icon)</span>
@@ -151,6 +153,16 @@
                                             <span>@item.Title</span>
                                             @if (!string.IsNullOrWhiteSpace(item.AccessNote)) { <small>@item.AccessNote</small> }
                                         </a>
+                                        @if(item.Slug==RecruitmentModuleSlugs.Canonical && !isSystemAccount)
+                                        {
+                                            <a class="@(currentModule=="interview-schedules"?"active":"")"
+                                               asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@definition.Slug"
+                                               data-nav-search="@group.Title My Interviews Interview Schedules @item.AccessNote">
+                                                <span>My Interviews</span>
+                                                <span class="sr-only">Interview Schedules</span>
+                                                @if(!string.IsNullOrWhiteSpace(item.AccessNote)){<small>@item.AccessNote</small>}
+                                            </a>
+                                        }
                                     }
                                 }
                             </div>
@@ -281,6 +293,7 @@
             </div>
         </main>
     </div>
+    <script src="~/js/dashboard-toasts.js" asp-append-version="true"></script>
     <script src="~/js/dashboard.js" asp-append-version="true"></script>
     <link rel="stylesheet" href="~/css/notifications.css" asp-append-version="true"/>
     <script src="~/vendor/signalr/signalr.min.js" asp-append-version="true"></script>

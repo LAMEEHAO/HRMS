@@ -69,6 +69,7 @@ public sealed partial class HrmsDbContext(
     public DbSet<EmployeeAllowance> EmployeeAllowance { get; set; }
     public DbSet<EmployeeDeduction> EmployeeDeduction { get; set; }
     public DbSet<EmployeeOvertimePay> EmployeeOvertimePay => Set<EmployeeOvertimePay>();
+    public DbSet<InterviewerAvailability> InterviewerAvailabilities => Set<InterviewerAvailability>();
     public DbSet<EmployeeBonus> EmployeeBonuses => Set<EmployeeBonus>();
     public DbSet<PayrollErrorReport> PayrollErrorReports { get; set; } = null!;
     public DbSet<PayrollCarryOverItem> PayrollCarryOverItems { get; set; } = null!;
@@ -83,6 +84,22 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<RecruitmentStatusHistory>(builder, "application_status_history");
         MapLifecycleEntity<JobRequisition>(builder, "job_requisitions");
         MapLifecycleEntity<JobRequisitionApproval>(builder, "job_requisition_approvals");
+        builder.Entity<RequisitionVacancyDraft>(b =>
+        {
+            b.ToTable("requisition_vacancy_drafts", "dbo");
+            b.HasKey(x => x.RequisitionId);
+            b.Property(x => x.RequisitionId).HasColumnName("requisition_id").ValueGeneratedNever();
+            b.Property(x => x.CompanyId).HasColumnName("company_id");
+            b.Property(x => x.CreatedBy).HasColumnName("created_by");
+            b.Property(x => x.CreationKey).HasColumnName("creation_key");
+            b.Property(x => x.DetailsCiphertext).HasColumnName("details_ciphertext");
+            b.Property(x => x.SalaryCompletedBy).HasColumnName("salary_completed_by");
+            b.Property(x => x.SalaryCompletedAt).HasColumnName("salary_completed_at");
+            b.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            b.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
+            b.HasIndex(x => new { x.CompanyId, x.CreatedBy, x.CreationKey }).IsUnique().HasDatabaseName("UX_requisition_vacancy_creation");
+            b.HasOne<JobRequisition>().WithOne().HasForeignKey<RequisitionVacancyDraft>(x => x.RequisitionId).OnDelete(DeleteBehavior.Restrict);
+        });
         MapLifecycleEntity<JobPosting>(builder, "job_postings");
         MapLifecycleEntity<InterviewFeedback>(builder, "interview_feedback");
         MapLifecycleEntity<ApplicationDecision>(builder, "application_decisions");
@@ -110,6 +127,12 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<ApplicantEmploymentHistory>(builder, "applicant_employment_history");
         MapLifecycleEntity<ApplicantReference>(builder, "applicant_references");
         MapLifecycleEntity<ApplicationInterview>(builder, "application_interviews");
+        MapLifecycleEntity<InterviewScorecardTemplate>(builder, "interview_scorecard_templates");
+        MapLifecycleEntity<InterviewFeedbackRevision>(builder, "interview_feedback_revisions");
+        MapLifecycleEntity<InterviewEvent>(builder, "interview_events");
+        MapLifecycleEntity<InterviewerAvailability>(builder, "interviewer_availabilities");
+        builder.ConfigureInterviews();
+        builder.ConfigureRecruitmentArchive();
         MapLifecycleEntity<EmployeeEducation>(builder, "employee_education");
         MapLifecycleEntity<EmployeeEmploymentHistory>(builder, "employee_employment_history");
         MapLifecycleEntity<EmployeeSalaryHistory>(builder, "employee_salary_history");
@@ -176,6 +199,7 @@ public sealed partial class HrmsDbContext(
         builder.HasSequence<long>("seq_audit_logs", "dbo");
         builder.HasSequence<long>("seq_system_settings", "dbo");
         builder.HasSequence<long>("seq_user_company_access", "dbo");
+        builder.HasSequence<long>("seq_interviewer_availabilities", "dbo");
 
         builder.Entity<UserAccount>(entity =>
         {

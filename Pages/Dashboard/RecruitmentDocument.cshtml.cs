@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace HrmsLogin.Pages.Dashboard;
 
 public sealed class RecruitmentDocumentModel(HrmsDbContext db,RecruitmentSecurity security,INavigationPermissionService navigation,
-    IRecruitmentFileStorage files,IHrmsAuditWriter audit,EmployeeLifecycleService lifecycle):PageModel
+    IRecruitmentFileStorage files,IHrmsAuditWriter audit,EmployeeLifecycleService lifecycle,RecruitmentService? recruitment=null):PageModel
 {
     [BindProperty(SupportsGet = true)]
     public bool Inline { get; set; }
@@ -20,12 +20,16 @@ public sealed class RecruitmentDocumentModel(HrmsDbContext db,RecruitmentSecurit
         var d=await db.Set<ApplicantDocument>().AsNoTracking().SingleOrDefaultAsync(d=>d.Id==id&&d.DeletedAt==null&&db.Set<JobApplication>().Any(a=>a.Id==d.ApplicationId&&a.AppliedCompanyId==security.Company&&a.DeletedAt==null),ct);
         if(d==null)return NotFound();
         var access=await navigation.GetModuleAccessAsync(User,RecruitmentModuleSlugs.Canonical,ct);
-        using var metadata=JsonDocument.Parse(d.Metadata??"{}");
-        if(access?.CanViewSensitive!=true||access.DataScope is "SELF" or "TEAM" or "ASSIGNED")
+        JsonDocument metadata;
+        try{metadata=JsonDocument.Parse(d.Metadata??"{}");}
+        catch(JsonException){return StatusCode(503,"Document metadata is unavailable. Contact the administrator.");}
+        using(metadata)
+        {
+        if(access?.CanViewSensitive!=true||access.DataScope is not ("COMPANY" or "ORGANIZATION")||recruitment!=null&&await recruitment.BlindInterviewAsync(d.ApplicationId,ct)!=null)
         {
             if(access==null)return Forbid();
             var employee=await security.EmployeeIdAsync(ct);
-            if(!metadata.RootElement.TryGetProperty("kind",out var kind)||kind.GetString()!="CV"||!await db.Set<ApplicationInterview>().AnyAsync(i=>i.ApplicationId==d.ApplicationId&&i.DeletedAt==null&&db.Set<ApplicationInterviewer>().Any(p=>p.InterviewId==i.Id&&p.InterviewerEmployeeId==employee),ct))return Forbid();
+            if(!metadata.RootElement.TryGetProperty("kind",out var kind)||kind.GetString()!="CV"||!await db.Set<ApplicationInterview>().AnyAsync(i=>i.ApplicationId==d.ApplicationId&&i.DeletedAt==null&&i.ArchivedAt==null&&db.Set<ApplicationInterviewer>().Any(p=>p.InterviewId==i.Id&&p.DeletedAt==null&&p.InterviewerEmployeeId==employee),ct))return Forbid();
         }
         Response.Headers.CacheControl="no-store";Response.Headers["X-Content-Type-Options"]="nosniff";
         try
@@ -49,5 +53,6 @@ public sealed class RecruitmentDocumentModel(HrmsDbContext db,RecruitmentSecurit
         }
         catch(FileNotFoundException){return NotFound("The document file was not found in storage.");}
         catch(Exception e)when(e is IOException or System.ComponentModel.Win32Exception or EmployeeRuleException || e is OperationCanceledException&&!ct.IsCancellationRequested){return StatusCode(503,"Document storage or malware scanning is unavailable. Contact the administrator.");}
+        }
     }
 }

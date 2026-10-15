@@ -17,16 +17,16 @@ public sealed class RecruitmentStatusHistory
     public DateTimeOffset? DeletedAt { get; set; }
 }
 
-public sealed class JobRequisition
+public sealed partial class JobRequisition
 {
     public long Id { get; set; }
     public long CompanyId { get; set; }
     public string RequisitionNo { get; set; } = "";
-    public long DepartmentId { get; set; }
-    public long PositionId { get; set; }
+    public long? DepartmentId { get; set; }
+    public long? PositionId { get; set; }
     public long? RequestedByEmployeeId { get; set; }
     public int Headcount { get; set; }
-    public long ReasonId { get; set; }
+    public long? ReasonId { get; set; }
     public string Justification { get; set; } = "";
     public DateOnly? TargetStartDate { get; set; }
     public long StatusId { get; set; }
@@ -81,12 +81,16 @@ public sealed class InterviewFeedback
     public long Id { get; set; }
     public long InterviewId { get; set; }
     public long InterviewerEmployeeId { get; set; }
-    public int OverallScore { get; set; }
-    public long RecommendationId { get; set; }
+    // Legacy overall ratings are retained. Structured scorecards use WeightedScore.
+    public int? OverallScore { get; set; }
+    public long? RecommendationId { get; set; }
+    public decimal? WeightedScore { get; set; }
+    public string? ScoresJson { get; set; }
+    public int Revision { get; set; }
     public string? Strengths { get; set; }
     public string? Concerns { get; set; }
     public string? Comments { get; set; }
-    public DateTimeOffset SubmittedAt { get; set; }
+    public DateTimeOffset? SubmittedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public long? CreatedBy { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
@@ -155,6 +159,9 @@ public sealed class RecruitmentEmail
 
 public sealed class ApplicationInterviewer
 {
+    public DateTimeOffset? WaivedAt { get; set; }
+    public long? WaivedBy { get; set; }
+    public string? WaiverReason { get; set; }
     public DateTimeOffset? DeletedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
     public long? UpdatedBy { get; set; }

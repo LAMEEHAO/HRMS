@@ -47,26 +47,16 @@ public sealed class ApplyModel(RecruitmentService service, IDataProtectionProvid
         Headers();
         try
         {
-            Vacancy = await service.PublicVacancyAsync(Token, protection, ct);
-            if (!ModelState.IsValid)
-                throw new EmployeeRuleException("Review the highlighted fields.");
-            var privateToken = await service.StartPublicApplicationAsync(
-                Token,
-                Input.ToRecruitmentInput(),
-                protection,
-                ct
-            );
-            return RedirectToPage("/Recruitment/Candidate", new { token = privateToken });
+            Vacancy=await service.PublicVacancyAsync(Token,protection,ct);
+            if(Vacancy.IsPreview){Response.StatusCode=StatusCodes.Status403Forbidden;Input=new();ModelState.Clear();throw new EmployeeRuleException("Applications cannot be started or submitted in preview mode.");}
+            RecruitmentPublicValidation.ValidateStart(Input,ModelState);
+            RecruitmentPublicValidation.NormalizeBindingErrors(ModelState);
+            if(!ModelState.IsValid)return Page();
+            var continuation=await service.StartPublicApplicationAsync(Token,Input.ToRecruitmentInput(),protection,ct);
+            return RedirectToPage("/Recruitment/Candidate",new{token=continuation});
         }
-        catch (Exception e) when (e is EmployeeRuleException or DbUpdateException)
-        {
-            ModelState.AddModelError(
-                "",
-                e is EmployeeRuleException
-                    ? e.Message
-                    : "Your application could not be started. Please try again."
-            );
-            return Page();
-        }
+        catch(Exception e) when(e is EmployeeRuleException or DbUpdateException)
+        {if(e is RecruitmentFieldRuleException field)ModelState.AddModelError(field.Field,field.Message);
+         else RecruitmentPublicValidation.AddRuleError(ModelState,e is EmployeeRuleException?e.Message:"Your application could not be started. Please try again.");return Page();}
     }
 }

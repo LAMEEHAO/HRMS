@@ -14,29 +14,9 @@ public sealed partial class HrmsDbContext
         [typeof(JobRequisition)] = ["StatusId", "FirstApproverId", "SecondApproverId", "DeletedAt"],
         [typeof(JobRequisitionApproval)] = ["Decision"],
         [typeof(JobApplication)] = ["StatusId", "ConvertedEmployeeId", "DeletedAt"],
-        [typeof(ApplicantFillUpForm)] =
-        [
-            "Status",
-            "SubmittedAt",
-            "AssignedRecruiterUserId",
-            "DeletedAt",
-        ],
-        [typeof(ApplicationInterview)] =
-        [
-            "StatusId",
-            "ScheduledStart",
-            "ScheduledEnd",
-            "CalendarSequence",
-            "DecisionDueDate",
-            "FeedbackLockedAt",
-            "DeletedAt",
-        ],
-        [typeof(ApplicationInterviewer)] =
-        [
-            "InterviewerUserId",
-            "InterviewerEmployeeId",
-            "DeletedAt",
-        ],
+        [typeof(ApplicantFillUpForm)] = ["Status", "SubmittedAt", "AssignedRecruiterUserId", "DeletedAt"],
+        [typeof(ApplicationInterview)] = ["StatusId", "ScheduledStart", "ScheduledEnd", "CalendarSequence", "DecisionDueDate", "FeedbackLockedAt", "EvaluationsReleasedAt", "OnHoldAt", "DeletedAt"],
+        [typeof(ApplicationInterviewer)] = ["InterviewerUserId", "InterviewerEmployeeId", "WaivedAt", "DeletedAt"],
         [typeof(InterviewFeedback)] = ["SubmittedAt", "DeletedAt"],
         [typeof(ApplicationDecision)] = ["DecisionId"],
         [typeof(JobOffer)] = ["StatusId", "AcceptedAt", "RejectedAt", "DeletedAt"],
