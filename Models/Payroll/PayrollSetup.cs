@@ -161,4 +161,30 @@ public class PayrollSetup
     public string PcbSpecificationVersion { get; set; } = "2026";
 
     public ICollection<PcbTaxBracket> PcbTaxBrackets { get; set; } = new List<PcbTaxBracket>();
+
+    // =========================================================
+    // YEAR-END BONUS SETTINGS
+    // =========================================================
+
+    public bool BonusEnabled { get; set; } = true;
+
+    [Required, MaxLength(30)]
+    public string BonusCalculationMethod { get; set; } = "MonthsOfSalary";
+
+    // Supported: FixedAmount, PercentageOfSalary, MonthsOfSalary
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal BonusDefaultAmount { get; set; } = 0m;
+
+    [Column(TypeName = "decimal(9,4)")]
+    public decimal BonusPercentage { get; set; } = 0m;
+
+    [Column(TypeName = "decimal(9,4)")]
+    public decimal BonusSalaryMonths { get; set; } = 1m;
+
+    public bool BonusProrateForIncompleteYear { get; set; } = true;
+
+    public int BonusMinimumServiceMonths { get; set; } = 3;
+
+    public bool BonusRequireApproval { get; set; } = true;
 }

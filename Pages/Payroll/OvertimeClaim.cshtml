@@ -418,21 +418,6 @@
                                     @if (Model.IsApprover && claim.Status == "Pending")
                                     {
                                         <form method="post"
-                                              asp-page-handler="Approve"
-                                              class="ot-inline-form">
-
-                                            <input type="hidden" name="id" value="@claim.EmployeeOvertimeID" />
-
-                                            <button type="submit"
-                                                    class="ot-btn ot-btn-primary-small"
-                                                    onclick="return confirm('Approve this overtime claim?');">
-                                                Approve
-                                            </button>
-                                        </form>
-                                    }
-                                    else if (!Model.IsApprover && claim.Status == "Pending")
-                                    {
-                                        <form method="post"
                                               asp-page-handler="Cancel"
                                               class="ot-inline-form">
 

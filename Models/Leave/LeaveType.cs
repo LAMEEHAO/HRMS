@@ -6,6 +6,7 @@ public class LeaveType
 {
     [Key]
     public int LeaveTypeID { get; set; }
+    public long CompanyId { get; set; }
 
     [Required]
     [MaxLength(100)]

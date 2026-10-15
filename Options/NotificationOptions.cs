@@ -8,4 +8,5 @@ public sealed class NotificationOptions
     public int PollSeconds { get; set; } = 5;
     public int ReminderHours { get; set; } = 24;
     public int MaxReminders { get; set; } = 3;
+    public string[] ApproverRoleCodes { get; set; } = ["HR_MANAGER", "SUPER_ADMIN"];
 }

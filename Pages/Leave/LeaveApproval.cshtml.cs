@@ -12,16 +12,19 @@ public class LeaveApprovalsModel : PageModel
     private readonly HrmsDbContext _context;
     private readonly ILeaveBalanceService _leaveBalances;
     private readonly WorkingCalendarService _workingCalendar;
+    private readonly ICurrentCompanyContext _currentCompanyContext;
 
     public LeaveApprovalsModel(
         HrmsDbContext context,
         ILeaveBalanceService leaveBalances,
-        WorkingCalendarService workingCalendar
+        WorkingCalendarService workingCalendar,
+        ICurrentCompanyContext currentCompanyContext
     )
     {
         _context = context;
         _leaveBalances = leaveBalances;
         _workingCalendar = workingCalendar;
+        _currentCompanyContext = currentCompanyContext;
     }
 
     // =========================================================
@@ -45,33 +48,99 @@ public class LeaveApprovalsModel : PageModel
 
     public List<LeaveEntry> LeaveEntries { get; set; } = new();
 
+    // Branch selector for the Leave Approvals calendar.
+    [BindProperty(SupportsGet = true)]
+    public long? SelectedBranchId { get; set; }
+
+    public List<BranchSite> Branches { get; set; } = new();
+
     // =========================================================
     // PAGE LOAD
     // =========================================================
 
     public async Task OnGetAsync()
     {
-        await LoadApprovalSummary();
+        var companyId = _currentCompanyContext.RequireCompanyId();
 
-        await LoadLeaveCalendar();
+        // Only active branches of the current company can be selected.
+        Branches = await _context
+            .BranchSites.AsNoTracking()
+            .Where(b => b.CompanyId == companyId && b.IsActive && b.DeletedAt == null)
+            .OrderBy(b => b.SiteName)
+            .ToListAsync();
+
+        // Default to the logged-in employee's own branch on first load.
+        if (!SelectedBranchId.HasValue)
+        {
+            SelectedBranchId = await GetLoggedInEmployeeBranchIdAsync(companyId);
+        }
+
+        // Reject a branch ID that is not in the current company's branch list.
+        if (SelectedBranchId.HasValue && !Branches.Any(b => b.Id == SelectedBranchId.Value))
+        {
+            SelectedBranchId = null;
+        }
+
+        // Applicants who belong to the current company. Everything below is limited to them.
+        var companyUserIds = await GetCompanyUserIdsAsync(companyId);
+
+        await LoadApprovalSummary(companyUserIds);
+
+        await LoadLeaveCalendar(companyId, SelectedBranchId);
 
         // -----------------------------------------------------
-        // LOAD PENDING APPLICATIONS
+        // LOAD PENDING APPLICATIONS (current company only)
         // -----------------------------------------------------
 
         LeaveApplications = await _context
-            .LeaveApplications.Where(x => x.Status == "Pending")
+            .LeaveApplications.Where(x =>
+                x.Status == "Pending" && companyUserIds.Contains(x.UserId)
+            )
             .OrderByDescending(x => x.SubmittedAt)
             .ToListAsync();
+
         LeaveTypes = await _context
-            .LeaveTypes.Where(x => x.IsActive)
+            .LeaveTypes.Where(x => x.CompanyId == companyId && x.IsActive)
             .OrderBy(x => x.Name)
             .ToListAsync();
+
         // -----------------------------------------------------
         // CALCULATE BALANCE AFTER FOR EACH APPLICATION
         // -----------------------------------------------------
 
-        await LoadBalanceAfter();
+        await LoadBalanceAfter(companyId);
+    }
+
+    // Account ids (as strings, matching LeaveApplication.UserId) of employees in the company.
+    private async Task<List<string>> GetCompanyUserIdsAsync(long companyId)
+    {
+        return await (
+            from account in _context.Users.AsNoTracking()
+            join employee in _context.Employees.AsNoTracking()
+                on account.EmployeeId equals (long?)employee.Id
+            where employee.CompanyId == companyId
+            select account.Id.ToString()
+        ).ToListAsync();
+    }
+
+    // Branch of the logged-in employee, only when that employee belongs to the given company.
+    private async Task<long?> GetLoggedInEmployeeBranchIdAsync(long companyId)
+    {
+        var accountIdText = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+
+        if (!long.TryParse(accountIdText, out var accountId))
+            return null;
+
+        return await (
+            from account in _context.Users.AsNoTracking()
+            join employee in _context.Employees.AsNoTracking()
+                on account.EmployeeId equals (long?)employee.Id
+            where
+                account.Id == accountId
+                && employee.CompanyId == companyId
+                && employee.DeletedAt == null
+            select (long?)employee.BranchId
+        ).FirstOrDefaultAsync();
     }
 
     private async Task EnsureBalancesForApplicantAsync(LeaveApplication application)
@@ -91,7 +160,7 @@ public class LeaveApprovalsModel : PageModel
     // =========================================================
     // LOAD BALANCE AFTER FOR PENDING APPLICATIONS
     // =========================================================
-    private async Task LoadBalanceAfter()
+    private async Task LoadBalanceAfter(long companyId)
     {
         BalanceAfterMap.Clear();
 
@@ -104,7 +173,9 @@ public class LeaveApprovalsModel : PageModel
         var balances = await _context
             .LeaveBalances.Include(b => b.Employee)
             .Include(b => b.LeaveType)
-            .Where(b => years.Contains(b.Year))
+            .Where(b =>
+                years.Contains(b.Year) && b.Employee != null && b.Employee.CompanyId == companyId
+            )
             .ToListAsync();
 
         foreach (var application in LeaveApplications)
@@ -217,7 +288,7 @@ public class LeaveApprovalsModel : PageModel
     // LOAD APPROVAL SUMMARY
     // =========================================================
 
-    private async Task LoadApprovalSummary()
+    private async Task LoadApprovalSummary(List<string> companyUserIds)
     {
         var today = DateTime.Today;
 
@@ -227,22 +298,30 @@ public class LeaveApprovalsModel : PageModel
 
         // 1. Pending Approval Count
         var pendingApproval = await _context.LeaveApplications.CountAsync(x =>
-            x.Status == "Pending"
+            x.Status == "Pending" && companyUserIds.Contains(x.UserId)
         );
 
         // 2. Approved Applications in the Current Month (Status = "Approved" AND FromDate in current month)
         var approvedCurrMonth = await _context.LeaveApplications.CountAsync(x =>
-            x.Status == "Approved" && x.FromDate >= startOfMonth && x.FromDate < startOfNextMonth
+            x.Status == "Approved"
+            && companyUserIds.Contains(x.UserId)
+            && x.FromDate >= startOfMonth
+            && x.FromDate < startOfNextMonth
         );
 
         // 3. Employees On Leave Today
         var onLeaveToday = await _context.LeaveApplications.CountAsync(x =>
-            x.Status == "Approved" && x.FromDate.Date <= today && x.ToDate.Date >= today
+            x.Status == "Approved"
+            && companyUserIds.Contains(x.UserId)
+            && x.FromDate.Date <= today
+            && x.ToDate.Date >= today
         );
 
         // 4. Average Approval Time (in days)
         var approvedApplications = await _context
-            .LeaveApplications.Where(x => x.Status == "Approved" && x.ApprovedAt.HasValue)
+            .LeaveApplications.Where(x =>
+                x.Status == "Approved" && x.ApprovedAt.HasValue && companyUserIds.Contains(x.UserId)
+            )
             .Select(x => new { x.SubmittedAt, ApprovedAt = x.ApprovedAt ?? x.SubmittedAt })
             .ToListAsync();
 
@@ -264,15 +343,35 @@ public class LeaveApprovalsModel : PageModel
     }
 
     // =========================================================
-    // LOAD TEAM LEAVE CALENDAR FROM DATABASE
+    // LOAD TEAM LEAVE CALENDAR — SELECTED BRANCH OF THE CURRENT COMPANY
     // =========================================================
 
-    private async Task LoadLeaveCalendar()
+    private async Task LoadLeaveCalendar(long companyId, long? branchId)
     {
         LeaveEntries = new List<LeaveEntry>();
 
+        // No branch selected: show nothing rather than every company's leave.
+        if (!branchId.HasValue)
+            return;
+
+        // Accounts linked to active employees of this company AND this branch.
+        var branchUserIds = await (
+            from account in _context.Users.AsNoTracking()
+            join employee in _context.Employees.AsNoTracking()
+                on account.EmployeeId equals (long?)employee.Id
+            where
+                employee.CompanyId == companyId
+                && employee.BranchId == branchId.Value
+                && employee.DeletedAt == null
+            select account.Id.ToString()
+        ).ToListAsync();
+
+        if (branchUserIds.Count == 0)
+            return;
+
         var approvedLeaves = await _context
-            .LeaveApplications.Where(x => x.Status == "Approved")
+            .LeaveApplications.AsNoTracking()
+            .Where(x => x.Status == "Approved" && branchUserIds.Contains(x.UserId))
             .OrderBy(x => x.FromDate)
             .ToListAsync();
 
@@ -304,8 +403,11 @@ public class LeaveApprovalsModel : PageModel
 
     public async Task<IActionResult> OnPostApproveAsync(int id)
     {
+        var companyId = _currentCompanyContext.RequireCompanyId();
+        var companyUserIds = await GetCompanyUserIdsAsync(companyId);
+
         var application = await _context.LeaveApplications.FirstOrDefaultAsync(x =>
-            x.Id == id && x.Status == "Pending"
+            x.Id == id && x.Status == "Pending" && companyUserIds.Contains(x.UserId)
         );
 
         if (application == null)
@@ -325,7 +427,7 @@ public class LeaveApprovalsModel : PageModel
         var balances = await _context
             .LeaveBalances.Include(b => b.Employee)
             .Include(b => b.LeaveType)
-            .Where(b => b.Year == year)
+            .Where(b => b.Year == year && b.Employee != null && b.Employee.CompanyId == companyId)
             .ToListAsync();
 
         // -----------------------------------------------------
@@ -455,8 +557,12 @@ public class LeaveApprovalsModel : PageModel
 
     public async Task<IActionResult> OnPostRejectAsync(int id, string? comment)
     {
+        var companyUserIds = await GetCompanyUserIdsAsync(
+            _currentCompanyContext.RequireCompanyId()
+        );
+
         var application = await _context.LeaveApplications.FirstOrDefaultAsync(x =>
-            x.Id == id && x.Status == "Pending"
+            x.Id == id && x.Status == "Pending" && companyUserIds.Contains(x.UserId)
         );
 
         if (application == null)

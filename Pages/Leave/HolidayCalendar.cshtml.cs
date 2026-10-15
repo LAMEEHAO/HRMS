@@ -1,3 +1,4 @@
+using System.Globalization;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
@@ -13,11 +14,17 @@ public class HolidayCalendarModel : PageModel
 {
     private readonly HrmsDbContext _context;
     private readonly ICurrentCompanyContext _companyContext;
+    private readonly IHrmsAuditWriter _audit;
 
-    public HolidayCalendarModel(HrmsDbContext context, ICurrentCompanyContext companyContext)
+    public HolidayCalendarModel(
+        HrmsDbContext context,
+        ICurrentCompanyContext companyContext,
+        IHrmsAuditWriter audit
+    )
     {
         _context = context;
         _companyContext = companyContext;
+        _audit = audit;
     }
 
     // =========================================================
@@ -30,7 +37,25 @@ public class HolidayCalendarModel : PageModel
 
     public long SelectedCompanyId { get; set; }
 
+    // One row per weekday (company default calendar). IsWorkingDay is derived from the shifts.
     public List<CompanyWorkingDay> WorkingDays { get; set; } = new();
+
+    // Shifts per weekday for the company default calendar, Monday first.
+    public List<DayShifts> ShiftDays { get; set; } = new();
+
+    public sealed class ShiftRow
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Start { get; set; } = "09:00";
+        public string End { get; set; } = "17:00";
+        public int BreakMinutes { get; set; }
+    }
+
+    public sealed class DayShifts
+    {
+        public DayOfWeek Day { get; set; }
+        public List<ShiftRow> Shifts { get; set; } = new();
+    }
 
     // =========================================================
     // TAB NAVIGATION
@@ -104,7 +129,10 @@ public class HolidayCalendarModel : PageModel
         }
 
         var activeCompanyId = _companyContext.RequireCompanyId();
-        Companies = await _context.Companies.Where(c => c.Id == activeCompanyId && c.IsActive && c.DeletedAt == null).OrderBy(c => c.CompanyName).ToListAsync();
+        Companies = await _context
+            .Companies.Where(c => c.Id == activeCompanyId && c.IsActive && c.DeletedAt == null)
+            .OrderBy(c => c.CompanyName)
+            .ToListAsync();
 
         if (!Companies.Any())
         {
@@ -122,7 +150,8 @@ public class HolidayCalendarModel : PageModel
 
     public async Task<IActionResult> OnPostAddAsync(long companyId, int? year, int? month)
     {
-        if (companyId != _companyContext.RequireCompanyId()) return Forbid();
+        if (companyId != _companyContext.RequireCompanyId())
+            return Forbid();
         SelectedYear = Input.Date.Year;
         SelectedMonth = Input.Date.Month;
 
@@ -148,6 +177,15 @@ public class HolidayCalendarModel : PageModel
 
         _context.PublicHolidays.Add(holiday);
 
+        _audit.RecordChanges(
+            "PublicHoliday",
+            AuditAction.Create,
+            0,
+            $"Added holiday '{holiday.Name}' on {holiday.Date:yyyy-MM-dd}",
+            "Holiday",
+            HolidayChanges(null, holiday)
+        );
+
         await _context.SaveChangesAsync();
 
         StatusMessage = $"Holiday '{holiday.Name}' added successfully!";
@@ -171,7 +209,8 @@ public class HolidayCalendarModel : PageModel
 
     public async Task<IActionResult> OnPostEditAsync(Guid id, long companyId)
     {
-        if (companyId != _companyContext.RequireCompanyId()) return Forbid();
+        if (companyId != _companyContext.RequireCompanyId())
+            return Forbid();
         var holiday = await _context.PublicHolidays.FirstOrDefaultAsync(h =>
             h.Id == id && h.CompanyId == companyId
         );
@@ -184,11 +223,29 @@ public class HolidayCalendarModel : PageModel
             return RedirectToPage(new { companyId, tab = "settings" });
         }
 
+        var before = new PublicHoliday
+        {
+            Name = holiday.Name,
+            Date = holiday.Date,
+            ApplicableState = holiday.ApplicableState,
+            IsPaid = holiday.IsPaid,
+            IsRecurringYearly = holiday.IsRecurringYearly,
+        };
+
         holiday.Name = Input.Name;
         holiday.Date = Input.Date;
         holiday.ApplicableState = Input.ApplicableState;
         holiday.IsPaid = Input.IsPaid;
         holiday.IsRecurringYearly = Input.IsRecurringYearly;
+
+        _audit.RecordChanges(
+            "PublicHoliday",
+            AuditAction.Update,
+            0,
+            $"Updated holiday '{holiday.Name}'",
+            "Holiday",
+            HolidayChanges(before, holiday)
+        );
 
         await _context.SaveChangesAsync();
 
@@ -218,7 +275,8 @@ public class HolidayCalendarModel : PageModel
         int? month
     )
     {
-        if (companyId != _companyContext.RequireCompanyId()) return Forbid();
+        if (companyId != _companyContext.RequireCompanyId())
+            return Forbid();
         var holiday = await _context.PublicHolidays.FirstOrDefaultAsync(h =>
             h.Id == id && h.CompanyId == companyId
         );
@@ -226,6 +284,15 @@ public class HolidayCalendarModel : PageModel
         if (holiday != null)
         {
             _context.PublicHolidays.Remove(holiday);
+
+            _audit.RecordChanges(
+                "PublicHoliday",
+                AuditAction.Delete,
+                0,
+                $"Deleted holiday '{holiday.Name}' ({holiday.Date:yyyy-MM-dd})",
+                "Holiday",
+                HolidayChanges(holiday, null)
+            );
 
             await _context.SaveChangesAsync();
 
@@ -260,14 +327,17 @@ public class HolidayCalendarModel : PageModel
             .OrderBy(h => h.Date)
             .ToListAsync();
 
-        WorkingDays = await _context
-            .CompanyWorkingDays.Where(w => w.CompanyId == SelectedCompanyId)
+        // Company default calendar only. Branch specific rows (BranchId != null) share
+        // the same table, so without this filter every weekday was listed more than once.
+        var storedDays = await _context
+            .CompanyWorkingDays.AsNoTracking()
+            .Where(w => w.CompanyId == SelectedCompanyId && w.BranchId == null)
+            .OrderBy(w => w.Id)
             .ToListAsync();
 
-        // -----------------------------------------------------
-        // Ensure all seven days exist
-        // -----------------------------------------------------
+        WorkingDays = storedDays.GroupBy(w => w.DayOfWeek).Select(g => g.First()).ToList();
 
+        // Ensure all seven days exist
         foreach (DayOfWeek day in Enum.GetValues<DayOfWeek>())
         {
             if (WorkingDays.Any(w => w.DayOfWeek == day))
@@ -277,144 +347,100 @@ public class HolidayCalendarModel : PageModel
 
             bool isWeekday = day != DayOfWeek.Saturday && day != DayOfWeek.Sunday;
 
-            var defaultWorkingDay = new CompanyWorkingDay
-            {
-                // Stable form keys for unsaved defaults; never inserted with this ID.
-                Id = -((long)day + 1),
-                CompanyId = SelectedCompanyId,
-                DayOfWeek = day,
-                IsWorkingDay = isWeekday,
-                WorkingHours = isWeekday ? 8m : 0m,
-            };
-
-            WorkingDays.Add(defaultWorkingDay);
+            WorkingDays.Add(
+                new CompanyWorkingDay
+                {
+                    // Stable keys for unsaved defaults; never inserted with this ID.
+                    Id = -((long)day + 1),
+                    CompanyId = SelectedCompanyId,
+                    DayOfWeek = day,
+                    IsWorkingDay = isWeekday,
+                    WorkingHours = isWeekday ? 8m : 0m,
+                }
+            );
         }
 
         // Monday → Sunday
         WorkingDays = WorkingDays.OrderBy(w => ((int)w.DayOfWeek + 6) % 7).ToList();
+
+        var storedShifts = await _context
+            .CompanyShifts.AsNoTracking()
+            .Where(s => s.CompanyId == SelectedCompanyId && s.BranchId == null)
+            .OrderBy(s => s.DayOfWeek)
+            .ThenBy(s => s.SortOrder)
+            .ThenBy(s => s.Id)
+            .ToListAsync();
+
+        ShiftDays = WorkingDays
+            .Select(workingDay =>
+            {
+                var rows = storedShifts
+                    .Where(s => s.DayOfWeek == workingDay.DayOfWeek)
+                    .Select(s => new ShiftRow
+                    {
+                        Name = s.Name,
+                        Start = s.StartTime.ToString("HH:mm", CultureInfo.InvariantCulture),
+                        End = s.EndTime.ToString("HH:mm", CultureInfo.InvariantCulture),
+                        BreakMinutes = s.BreakMinutes,
+                    })
+                    .ToList();
+
+                // Existing calendars were saved as "working day + hours" before shifts existed.
+                // Show that as one editable shift so saving does not silently remove the day.
+                if (rows.Count == 0 && workingDay.IsWorkingDay)
+                {
+                    var hours = workingDay.WorkingHours > 0 ? workingDay.WorkingHours : 8m;
+                    hours = Math.Min(hours, 23.5m);
+                    var start = new TimeOnly(9, 0);
+                    rows.Add(
+                        new ShiftRow
+                        {
+                            Name = "Regular shift",
+                            Start = start.ToString("HH:mm", CultureInfo.InvariantCulture),
+                            End = start
+                                .AddMinutes((double)(hours * 60m))
+                                .ToString("HH:mm", CultureInfo.InvariantCulture),
+                            BreakMinutes = 0,
+                        }
+                    );
+                }
+
+                return new DayShifts { Day = workingDay.DayOfWeek, Shifts = rows };
+            })
+            .ToList();
     }
 
     // =========================================================
-    // SAVE COMPANY WORKING DAYS
+    // SAVE COMPANY SHIFTS
+    // A weekday with at least one shift is a working day; a weekday with none is not.
+    // The form posts parallel lists (one entry per shift row), so rows can be
+    // added, edited and removed freely on the client.
     // =========================================================
 
-    public async Task<IActionResult> OnPostSaveWorkingDaysAsync(
+    public async Task<IActionResult> OnPostSaveShiftsAsync(
         long companyId,
         int year,
         int month,
-        List<long>? WorkingDayIds
+        List<int>? shiftDay,
+        List<string>? shiftName,
+        List<string>? shiftStart,
+        List<string>? shiftEnd,
+        List<int>? shiftBreak
     )
     {
-        if (companyId != _companyContext.RequireCompanyId()) return Forbid();
-        WorkingDayIds ??= new List<long>();
+        if (companyId != _companyContext.RequireCompanyId())
+            return Forbid();
 
-        return await _context.Database.CreateExecutionStrategy().ExecuteAsync<IActionResult>(async () =>
+        shiftDay ??= new();
+        shiftName ??= new();
+        shiftStart ??= new();
+        shiftEnd ??= new();
+        shiftBreak ??= new();
+
+        IActionResult Back(string message, bool success)
         {
-            _context.ChangeTracker.Clear();
-            await using var transaction = await _context.Database.BeginTransactionAsync();
-
-            // -----------------------------------------------------
-            // Validate company
-            // -----------------------------------------------------
-
-            var companyExists = await _context.Companies.AnyAsync(c => c.Id == companyId);
-
-            if (!companyExists)
-            {
-                StatusMessage = "Company not found.";
-                IsSuccess = false;
-
-                return RedirectToPage(
-                    new
-                    {
-                        companyId,
-                        year,
-                        month,
-                        tab = "settings",
-                    }
-                );
-            }
-
-            // -----------------------------------------------------
-            // Load working-day records
-            // -----------------------------------------------------
-
-            var workingDays = await _context
-                .CompanyWorkingDays.Where(w => w.CompanyId == companyId)
-                .ToListAsync();
-
-            bool recordsAdded = false;
-
-            // -----------------------------------------------------
-            // Ensure all seven days exist
-            // -----------------------------------------------------
-
-            foreach (DayOfWeek day in Enum.GetValues<DayOfWeek>())
-            {
-                if (workingDays.Any(w => w.DayOfWeek == day))
-                {
-                    continue;
-                }
-
-                bool isWeekday = day != DayOfWeek.Saturday && day != DayOfWeek.Sunday;
-
-                var newWorkingDay = new CompanyWorkingDay
-                {
-                    CompanyId = companyId,
-                    DayOfWeek = day,
-                    IsWorkingDay = isWeekday,
-                    WorkingHours = isWeekday ? 8m : 0m,
-                };
-
-                _context.CompanyWorkingDays.Add(newWorkingDay);
-
-                workingDays.Add(newWorkingDay);
-
-                recordsAdded = true;
-            }
-
-            var submittedIds = workingDays.ToDictionary(w => w.DayOfWeek,
-                w => w.Id > 0 ? w.Id : -((long)w.DayOfWeek + 1));
-
-            // Save new records first so generated IDs exist, retaining original form keys.
-            if (recordsAdded)
-            {
-                await _context.SaveChangesAsync();
-            }
-
-            // -----------------------------------------------------
-            // Apply submitted configuration
-            // -----------------------------------------------------
-
-            foreach (var workingDay in workingDays)
-            {
-                workingDay.IsWorkingDay = WorkingDayIds.Contains(submittedIds[workingDay.DayOfWeek]);
-
-                var hoursKey = $"WorkingHours_{submittedIds[workingDay.DayOfWeek]}";
-
-                if (workingDay.IsWorkingDay)
-                {
-                    if (Request.Form.TryGetValue(hoursKey, out var hoursValue))
-                    {
-                        if (decimal.TryParse(hoursValue, out var hours))
-                        {
-                            workingDay.WorkingHours = Math.Clamp(hours, 0m, 24m);
-                        }
-                    }
-                }
-                else
-                {
-                    workingDay.WorkingHours = 0m;
-                }
-            }
-
-            await _context.SaveChangesAsync();
-            await transaction.CommitAsync();
-
-            StatusMessage = "Company working days updated successfully.";
-
-            IsSuccess = true;
-
+            StatusMessage = message;
+            IsSuccess = success;
             return RedirectToPage(
                 new
                 {
@@ -424,6 +450,142 @@ public class HolidayCalendarModel : PageModel
                     tab = "settings",
                 }
             );
-        });
+        }
+
+        var count = shiftDay.Count;
+        if (
+            shiftName.Count != count
+            || shiftStart.Count != count
+            || shiftEnd.Count != count
+            || shiftBreak.Count != count
+        )
+            return Back("The shift form was incomplete. Please try again.", false);
+
+        var week = Enum.GetValues<DayOfWeek>().ToDictionary(d => d, _ => new List<ShiftInput>());
+
+        for (var i = 0; i < count; i++)
+        {
+            if (shiftDay[i] < 0 || shiftDay[i] > 6)
+                return Back("A shift referred to an invalid weekday.", false);
+
+            if (
+                !TimeOnly.TryParse(shiftStart[i], CultureInfo.InvariantCulture, out var start)
+                || !TimeOnly.TryParse(shiftEnd[i], CultureInfo.InvariantCulture, out var end)
+            )
+                return Back($"Shift '{shiftName[i]}' needs a valid start and end time.", false);
+
+            week[(DayOfWeek)shiftDay[i]]
+                .Add(
+                    new ShiftInput((shiftName[i] ?? string.Empty).Trim(), start, end, shiftBreak[i])
+                );
+        }
+
+        foreach (var (day, shifts) in week)
+        {
+            var error = WorkingShiftService.Validate(shifts, out var hours);
+            if (error == null && hours > 24m)
+                error = "A day cannot have more than 24 paid hours of shifts.";
+            if (error != null)
+                return Back($"{day}: {error}", false);
+        }
+
+        // Describe the "before" state for the audit trail.
+        SelectedCompanyId = companyId;
+        await LoadCompanyCalendar();
+        var before = ShiftDays.ToDictionary(d => d.Day, d => Describe(d.Shifts));
+        var after = week.ToDictionary(
+            d => d.Key,
+            d =>
+                Describe(
+                    d.Value.Select(x => new ShiftRow
+                    {
+                        Name = x.Name,
+                        Start = x.Start.ToString("HH:mm", CultureInfo.InvariantCulture),
+                        End = x.End.ToString("HH:mm", CultureInfo.InvariantCulture),
+                        BreakMinutes = x.BreakMinutes,
+                    })
+                )
+        );
+
+        var changes = Enum.GetValues<DayOfWeek>()
+            .OrderBy(d => ((int)d + 6) % 7)
+            .Where(d => before[d] != after[d])
+            .Select(d => new AuditChange
+            {
+                Field = d.ToString(),
+                OldValue = before[d],
+                NewValue = after[d],
+            })
+            .ToList();
+
+        // Stored rows may still differ from what the page showed (e.g. a legacy
+        // "working day + hours" day), so always save, but only audit real changes.
+        await new WorkingShiftService(_context).SaveWeekAsync(
+            companyId,
+            null,
+            week.ToDictionary(d => d.Key, d => (IReadOnlyList<ShiftInput>)d.Value),
+            HttpContext.RequestAborted
+        );
+
+        if (changes.Count > 0)
+        {
+            _audit.RecordChanges(
+                "WorkingShift",
+                AuditAction.Update,
+                companyId,
+                $"Updated company working shifts ({changes.Count} day(s) changed)",
+                "Working Shifts",
+                changes
+            );
+            await _context.SaveChangesAsync();
+        }
+
+        return Back("Company working shifts updated successfully.", true);
+    }
+
+    // =========================================================
+    // AUDIT HELPERS
+    // =========================================================
+
+    private static string Describe(IEnumerable<ShiftRow> shifts)
+    {
+        var list = shifts.OrderBy(s => s.Start, StringComparer.Ordinal).ToList();
+        if (list.Count == 0)
+            return "Non-working day";
+
+        return string.Join(
+            "; ",
+            list.Select(s =>
+                $"{s.Name} {s.Start}-{s.End}"
+                + (s.BreakMinutes > 0 ? $" (break {s.BreakMinutes} min)" : "")
+            )
+        );
+    }
+
+    private static List<AuditChange> HolidayChanges(PublicHoliday? before, PublicHoliday? after)
+    {
+        var changes = new List<AuditChange>();
+
+        void Add(string field, object? oldValue, object? newValue)
+        {
+            if (before != null && after != null && Equals(oldValue, newValue))
+                return;
+            changes.Add(
+                new AuditChange
+                {
+                    Field = field,
+                    OldValue = oldValue,
+                    NewValue = newValue,
+                }
+            );
+        }
+
+        Add("Name", before?.Name, after?.Name);
+        Add("Date", before?.Date.ToString("yyyy-MM-dd"), after?.Date.ToString("yyyy-MM-dd"));
+        Add("Applicable state", before?.ApplicableState, after?.ApplicableState);
+        Add("Paid", before?.IsPaid, after?.IsPaid);
+        Add("Recurring yearly", before?.IsRecurringYearly, after?.IsRecurringYearly);
+
+        return changes;
     }
 }

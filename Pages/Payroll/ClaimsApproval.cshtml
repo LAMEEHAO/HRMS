@@ -1,0 +1,44 @@
+@page
+@model HrmsLogin.Pages.Payroll.ClaimsApprovalModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Claims Approval";
+    ViewData["CurrentModule"] = "claims-approval";
+}
+<div class="container-fluid">
+    <h1>Claims Approval</h1>
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Employee</th>
+                <th>Date</th>
+                <th>Type</th>
+                <th>Description</th>
+                <th>RM</th>
+                <th>Status</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var c in Model.Claims)
+            {
+                <tr>
+                    <td>@Model.Names.GetValueOrDefault(c.EmployeeId, "")</td>
+                    <td>@c.ClaimDate.ToString("dd/MM/yyyy")</td>
+                    <td>@c.ClaimType</td>
+                    <td>@c.Description</td>
+                    <td>@c.Amount.ToString("N2")</td>
+                    <td>@c.Status</td>
+                    <td>@if (c.Status == "Pending") {
+                        <form method="post" class="d-flex gap-1"><input type="hidden" name="id" value="@c.Id" /><input
+                            name="comment" class="form-control form-control-sm" placeholder="Comment" />
+                            <button class="btn btn-sm btn-success" asp-page-handler="Approve">Approve</button><button
+                            class="btn btn-sm btn-outline-danger" asp-page-handler="Reject">Reject</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+</div>

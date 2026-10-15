@@ -7,100 +7,188 @@ using Microsoft.Extensions.Options;
 
 namespace HrmsLogin.Services;
 
-public sealed class NotificationWorker(IServiceScopeFactory scopes, IOptions<NotificationOptions> options,
-    ILogger<NotificationWorker> logger) : BackgroundService
+public sealed class NotificationWorker(
+    IServiceScopeFactory scopes,
+    IOptions<NotificationOptions> options,
+    ILogger<NotificationWorker> logger
+) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await Task.Yield();
-        if (!options.Value.Enabled) return;
+        if (!options.Value.Enabled)
+            return;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 using var scope = scopes.CreateScope();
-                await scope.ServiceProvider.GetRequiredService<NotificationProcessor>().ProcessAsync(stoppingToken, deliverEmail: false);
+                await scope
+                    .ServiceProvider.GetRequiredService<NotificationProcessor>()
+                    .ProcessAsync(stoppingToken, deliverEmail: false);
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-            catch (Exception) { logger.LogWarning("Notification processing is unavailable; pending events will retry. Check notification schema/configuration."); }
-            await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(options.Value.PollSeconds, 1, 60)), stoppingToken);
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception)
+            {
+                logger.LogWarning(
+                    "Notification processing is unavailable; pending events will retry. Check notification schema/configuration."
+                );
+            }
+            await Task.Delay(
+                TimeSpan.FromSeconds(Math.Clamp(options.Value.PollSeconds, 1, 60)),
+                stoppingToken
+            );
         }
     }
 }
 
 // Provider timeouts must not block event capture, inbox resolution or real-time push.
-public sealed class NotificationEmailWorker(IServiceScopeFactory scopes, IOptions<NotificationOptions> options,
-    ILogger<NotificationEmailWorker> logger) : BackgroundService
+public sealed class NotificationEmailWorker(
+    IServiceScopeFactory scopes,
+    IOptions<NotificationOptions> options,
+    ILogger<NotificationEmailWorker> logger
+) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         await Task.Yield();
-        if (!options.Value.Enabled) return;
+        if (!options.Value.Enabled)
+            return;
         while (!ct.IsCancellationRequested)
         {
             try
             {
                 using var scope = scopes.CreateScope();
-                await scope.ServiceProvider.GetRequiredService<NotificationProcessor>().DeliverEmailsAsync(ct);
+                await scope
+                    .ServiceProvider.GetRequiredService<NotificationProcessor>()
+                    .DeliverEmailsAsync(ct);
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
-            catch (Exception) { logger.LogWarning("Notification email delivery is unavailable; pending deliveries will retry."); }
-            await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(options.Value.PollSeconds, 1, 60)), ct);
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception)
+            {
+                logger.LogWarning(
+                    "Notification email delivery is unavailable; pending deliveries will retry."
+                );
+            }
+            await Task.Delay(
+                TimeSpan.FromSeconds(Math.Clamp(options.Value.PollSeconds, 1, 60)),
+                ct
+            );
         }
     }
 }
 
-public sealed class NotificationProcessor(HrmsDbContext db, NotificationRouter router, NotificationAccess access,
-    IHubContext<NotificationHub> hub, IHrmsEmailSender sender, IOptions<NotificationOptions> options)
+public sealed class NotificationProcessor(
+    HrmsDbContext db,
+    NotificationRouter router,
+    NotificationAccess access,
+    IHubContext<NotificationHub> hub,
+    IHrmsEmailSender sender,
+    IOptions<NotificationOptions> options
+)
 {
     private const int MaxAttempts = 6;
+
     public async Task ProcessAsync(CancellationToken ct, bool deliverEmail = true)
     {
         var now = DateTimeOffset.UtcNow;
-        await db.NotificationEvents.Where(x => x.Status == "PROCESSING" && x.LeaseUntil < now && x.Attempts >= MaxAttempts)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "FAILED").SetProperty(x => x.ErrorCode, "LEASE_EXPIRED"), ct);
-        var ids = await db.NotificationEvents.Where(x => x.Attempts < MaxAttempts && x.NextAttemptAt <= now
-            && (x.Status == "PENDING" || (x.Status == "PROCESSING" && x.LeaseUntil < now))).OrderBy(x => x.Id).Take(25).Select(x => x.Id).ToListAsync(ct);
+        await db
+            .NotificationEvents.Where(x =>
+                x.Status == "PROCESSING" && x.LeaseUntil < now && x.Attempts >= MaxAttempts
+            )
+            .ExecuteUpdateAsync(
+                s =>
+                    s.SetProperty(x => x.Status, "FAILED")
+                        .SetProperty(x => x.ErrorCode, "LEASE_EXPIRED"),
+                ct
+            );
+        var ids = await db
+            .NotificationEvents.Where(x =>
+                x.Attempts < MaxAttempts
+                && x.NextAttemptAt <= now
+                && (x.Status == "PENDING" || (x.Status == "PROCESSING" && x.LeaseUntil < now))
+            )
+            .OrderBy(x => x.Id)
+            .Take(25)
+            .Select(x => x.Id)
+            .ToListAsync(ct);
         foreach (var id in ids)
         {
             now = DateTimeOffset.UtcNow;
             var lease = Guid.NewGuid();
-            var claimed = await db.NotificationEvents.Where(x => x.Id == id && x.Attempts < MaxAttempts && x.NextAttemptAt <= now
-                && (x.Status == "PENDING" || (x.Status == "PROCESSING" && x.LeaseUntil < now)))
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "PROCESSING").SetProperty(x => x.LeaseId, lease)
-                    .SetProperty(x => x.LeaseUntil, now.AddMinutes(2)).SetProperty(x => x.Attempts, x => x.Attempts + 1), ct);
-            if (claimed == 0) continue;
+            var claimed = await db
+                .NotificationEvents.Where(x =>
+                    x.Id == id
+                    && x.Attempts < MaxAttempts
+                    && x.NextAttemptAt <= now
+                    && (x.Status == "PENDING" || (x.Status == "PROCESSING" && x.LeaseUntil < now))
+                )
+                .ExecuteUpdateAsync(
+                    s =>
+                        s.SetProperty(x => x.Status, "PROCESSING")
+                            .SetProperty(x => x.LeaseId, lease)
+                            .SetProperty(x => x.LeaseUntil, now.AddMinutes(2))
+                            .SetProperty(x => x.Attempts, x => x.Attempts + 1),
+                    ct
+                );
+            if (claimed == 0)
+                continue;
             try
             {
-                await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-                {
-                    db.ChangeTracker.Clear();
-                    access.Reset();
-                    await using var tx = await db.Database.BeginTransactionAsync(ct);
-                    var row = await db.NotificationEvents.SingleAsync(x => x.Id == id && x.LeaseId == lease && x.Status == "PROCESSING", ct);
-                    await router.RouteAsync(row, ct);
-                    row.LeaseUntil = null; row.LeaseId = null; row.ErrorCode = null;
-                    await db.SaveChangesAsync(ct);
-                    await tx.CommitAsync(ct);
-                });
+                await db
+                    .Database.CreateExecutionStrategy()
+                    .ExecuteAsync(async () =>
+                    {
+                        db.ChangeTracker.Clear();
+                        access.Reset();
+                        await using var tx = await db.Database.BeginTransactionAsync(ct);
+                        var row = await db.NotificationEvents.SingleAsync(
+                            x => x.Id == id && x.LeaseId == lease && x.Status == "PROCESSING",
+                            ct
+                        );
+                        await router.RouteAsync(row, ct);
+                        row.LeaseUntil = null;
+                        row.LeaseId = null;
+                        row.ErrorCode = null;
+                        await db.SaveChangesAsync(ct);
+                        await tx.CommitAsync(ct);
+                    });
             }
             catch (Exception) when (!ct.IsCancellationRequested)
             {
                 db.ChangeTracker.Clear();
-                await db.NotificationEvents.Where(x => x.Id == id && x.LeaseId == lease).ExecuteUpdateAsync(s =>
-                    s.SetProperty(x => x.Status, x => x.Attempts >= MaxAttempts ? "FAILED" : "PENDING")
-                    .SetProperty(x => x.NextAttemptAt, now.AddMinutes(2)).SetProperty(x => x.ErrorCode, "ROUTING_FAILED")
-                    .SetProperty(x => x.LeaseId, (Guid?)null).SetProperty(x => x.LeaseUntil, (DateTimeOffset?)null), ct);
+                await db
+                    .NotificationEvents.Where(x => x.Id == id && x.LeaseId == lease)
+                    .ExecuteUpdateAsync(
+                        s =>
+                            s.SetProperty(
+                                    x => x.Status,
+                                    x => x.Attempts >= MaxAttempts ? "FAILED" : "PENDING"
+                                )
+                                .SetProperty(x => x.NextAttemptAt, now.AddMinutes(2))
+                                .SetProperty(x => x.ErrorCode, "ROUTING_FAILED")
+                                .SetProperty(x => x.LeaseId, (Guid?)null)
+                                .SetProperty(x => x.LeaseUntil, (DateTimeOffset?)null),
+                        ct
+                    );
             }
         }
         db.ChangeTracker.Clear();
-        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-        {
-            db.ChangeTracker.Clear();
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
-            await ResolveAndRemindAsync(ct);
-            await tx.CommitAsync(ct);
-        });
+        await db
+            .Database.CreateExecutionStrategy()
+            .ExecuteAsync(async () =>
+            {
+                db.ChangeTracker.Clear();
+                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                await ResolveAndRemindAsync(ct);
+                await tx.CommitAsync(ct);
+            });
         await DeliverAsync(ct, deliverEmail ? null : true);
     }
 
@@ -110,36 +198,79 @@ public sealed class NotificationProcessor(HrmsDbContext db, NotificationRouter r
     {
         var now = DateTimeOffset.UtcNow;
         // Reading does not resolve tasks: only committed workflow/assignment state does.
-        var rows = await db.NotificationRecipients.Where(x => x.RequiresAction && x.ResolvedAt == null)
-            .OrderBy(x => x.LastReminderAt).ThenBy(x => x.Id).ToListAsync(ct);
+        var rows = await db
+            .NotificationRecipients.Where(x => x.RequiresAction && x.ResolvedAt == null)
+            .OrderBy(x => x.LastReminderAt)
+            .ThenBy(x => x.Id)
+            .ToListAsync(ct);
         foreach (var row in rows)
         {
             access.Reset();
             if (!await access.IsOpenAsync(row, ct))
             {
                 row.ResolvedAt = now;
-                await hub.Clients.Group(NotificationHub.Group(row.CompanyId, row.UserId)).SendAsync("InboxChanged", ct);
+                await hub
+                    .Clients.Group(NotificationHub.Group(row.CompanyId, row.UserId))
+                    .SendAsync("InboxChanged", ct);
                 continue;
             }
-            if (row.DueAt == null || row.DueAt > now || row.ReminderCount >= Math.Clamp(options.Value.MaxReminders, 0, 5)
-                || (row.LastReminderAt ?? row.CreatedAt) > now.AddHours(-Math.Clamp(options.Value.ReminderHours, 1, 168))) continue;
-            var preference = await db.NotificationPreferences.AsNoTracking().SingleOrDefaultAsync(x => x.UserId == row.UserId && x.CompanyId == row.CompanyId && x.Category == row.Category, ct);
-            if (preference?.RemindersEnabled == false || !await access.CanViewAsync(row, ct)) continue;
+            if (
+                row.DueAt == null
+                || row.DueAt > now
+                || row.ReminderCount >= Math.Clamp(options.Value.MaxReminders, 0, 5)
+                || (row.LastReminderAt ?? row.CreatedAt)
+                    > now.AddHours(-Math.Clamp(options.Value.ReminderHours, 1, 168))
+            )
+                continue;
+            var preference = await db
+                .NotificationPreferences.AsNoTracking()
+                .SingleOrDefaultAsync(
+                    x =>
+                        x.UserId == row.UserId
+                        && x.CompanyId == row.CompanyId
+                        && x.Category == row.Category,
+                    ct
+                );
+            if (preference?.RemindersEnabled == false || !await access.CanViewAsync(row, ct))
+                continue;
             // Compare-and-set reserves this reminder across instances. Tasks remain unread
             // independently of reminders; neither read state nor business state is changed.
             var count = row.ReminderCount;
-            var reserved = await db.NotificationRecipients.Where(x => x.Id == row.Id && x.ReminderCount == count && x.ResolvedAt == null)
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.ReminderCount, count + 1).SetProperty(x => x.LastReminderAt, now), ct);
-            if (reserved == 0) continue;
-            await hub.Clients.Group(NotificationHub.Group(row.CompanyId, row.UserId)).SendAsync("InboxChanged", ct);
+            var reserved = await db
+                .NotificationRecipients.Where(x =>
+                    x.Id == row.Id && x.ReminderCount == count && x.ResolvedAt == null
+                )
+                .ExecuteUpdateAsync(
+                    s =>
+                        s.SetProperty(x => x.ReminderCount, count + 1)
+                            .SetProperty(x => x.LastReminderAt, now),
+                    ct
+                );
+            if (reserved == 0)
+                continue;
+            await hub
+                .Clients.Group(NotificationHub.Group(row.CompanyId, row.UserId))
+                .SendAsync("InboxChanged", ct);
             // Reminder email has its own idempotent channel slot; bounded retry via outbox.
             // Existing recruitment decision reminder outbox remains the sole sender
             // for this audience; it now honors the same bounds and preferences.
             if (preference?.EmailEnabled != false && !row.State.StartsWith("decision:"))
             {
                 var channel = "REMINDER" + (count + 1);
-                if (!await db.NotificationDeliveries.AnyAsync(x => x.RecipientId == row.Id && x.Channel == channel, ct))
-                    db.NotificationDeliveries.Add(new NotificationDelivery { RecipientId = row.Id, Channel = channel, NextAttemptAt = now });
+                if (
+                    !await db.NotificationDeliveries.AnyAsync(
+                        x => x.RecipientId == row.Id && x.Channel == channel,
+                        ct
+                    )
+                )
+                    db.NotificationDeliveries.Add(
+                        new NotificationDelivery
+                        {
+                            RecipientId = row.Id,
+                            Channel = channel,
+                            NextAttemptAt = now,
+                        }
+                    );
             }
         }
         await db.SaveChangesAsync(ct);
@@ -149,74 +280,189 @@ public sealed class NotificationProcessor(HrmsDbContext db, NotificationRouter r
     private async Task DeliverAsync(CancellationToken ct, bool? pushOnly)
     {
         var now = DateTimeOffset.UtcNow;
-        await db.NotificationDeliveries.Where(x => x.Status == "SENDING" && x.LeaseUntil < now && x.Attempts >= MaxAttempts)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "FAILED").SetProperty(x => x.ErrorCode, "LEASE_EXPIRED"), ct);
-        var ids = await db.NotificationDeliveries.Where(x => x.Attempts < MaxAttempts && x.NextAttemptAt <= now
-            && (pushOnly == null || (pushOnly == true ? x.Channel == "PUSH" : x.Channel != "PUSH"))
-            && (x.Status == "PENDING" || (x.Status == "SENDING" && x.LeaseUntil < now)))
-            .OrderBy(x => x.Id).Take(30).Select(x => x.Id).ToListAsync(ct);
+        await db
+            .NotificationDeliveries.Where(x =>
+                x.Status == "SENDING" && x.LeaseUntil < now && x.Attempts >= MaxAttempts
+            )
+            .ExecuteUpdateAsync(
+                s =>
+                    s.SetProperty(x => x.Status, "FAILED")
+                        .SetProperty(x => x.ErrorCode, "LEASE_EXPIRED"),
+                ct
+            );
+        var ids = await db
+            .NotificationDeliveries.Where(x =>
+                x.Attempts < MaxAttempts
+                && x.NextAttemptAt <= now
+                && (
+                    pushOnly == null
+                    || (pushOnly == true ? x.Channel == "PUSH" : x.Channel != "PUSH")
+                )
+                && (x.Status == "PENDING" || (x.Status == "SENDING" && x.LeaseUntil < now))
+            )
+            .OrderBy(x => x.Id)
+            .Take(30)
+            .Select(x => x.Id)
+            .ToListAsync(ct);
         foreach (var id in ids)
         {
             now = DateTimeOffset.UtcNow;
             var lease = Guid.NewGuid();
-            var claimed = await db.NotificationDeliveries.Where(x => x.Id == id && x.Attempts < MaxAttempts && x.NextAttemptAt <= now
-                && (x.Status == "PENDING" || (x.Status == "SENDING" && x.LeaseUntil < now)))
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "SENDING").SetProperty(x => x.LeaseId, lease)
-                    .SetProperty(x => x.LeaseUntil, now.AddMinutes(2)).SetProperty(x => x.Attempts, x => x.Attempts + 1), ct);
-            if (claimed == 0) continue;
+            var claimed = await db
+                .NotificationDeliveries.Where(x =>
+                    x.Id == id
+                    && x.Attempts < MaxAttempts
+                    && x.NextAttemptAt <= now
+                    && (x.Status == "PENDING" || (x.Status == "SENDING" && x.LeaseUntil < now))
+                )
+                .ExecuteUpdateAsync(
+                    s =>
+                        s.SetProperty(x => x.Status, "SENDING")
+                            .SetProperty(x => x.LeaseId, lease)
+                            .SetProperty(x => x.LeaseUntil, now.AddMinutes(2))
+                            .SetProperty(x => x.Attempts, x => x.Attempts + 1),
+                    ct
+                );
+            if (claimed == 0)
+                continue;
             db.ChangeTracker.Clear();
             access.Reset();
             var delivery = await db.NotificationDeliveries.SingleAsync(x => x.Id == id, ct);
             try
             {
-                var recipient = await db.NotificationRecipients.AsNoTracking().SingleAsync(x => x.Id == delivery.RecipientId, ct);
-                var preference = await db.NotificationPreferences.AsNoTracking().SingleOrDefaultAsync(x => x.UserId == recipient.UserId && x.CompanyId == recipient.CompanyId && x.Category == recipient.Category, ct);
+                var recipient = await db
+                    .NotificationRecipients.AsNoTracking()
+                    .SingleAsync(x => x.Id == delivery.RecipientId, ct);
+                var preference = await db
+                    .NotificationPreferences.AsNoTracking()
+                    .SingleOrDefaultAsync(
+                        x =>
+                            x.UserId == recipient.UserId
+                            && x.CompanyId == recipient.CompanyId
+                            && x.Category == recipient.Category,
+                        ct
+                    );
                 var email = delivery.Channel != "PUSH";
-                if (!await access.CanViewAsync(recipient, ct) || (recipient.RequiresAction && !await access.IsOpenAsync(recipient, ct)) || (email && preference?.EmailEnabled == false)
-                    || (delivery.Channel.StartsWith("REMINDER") && preference?.RemindersEnabled == false))
-                { delivery.Status = "CANCELLED"; }
+                if (
+                    !await access.CanViewAsync(recipient, ct)
+                    || (recipient.RequiresAction && !await access.IsOpenAsync(recipient, ct))
+                    || (email && preference?.EmailEnabled == false)
+                    || (
+                        delivery.Channel.StartsWith("REMINDER")
+                        && preference?.RemindersEnabled == false
+                    )
+                )
+                {
+                    delivery.Status = "CANCELLED";
+                }
                 else if (!email)
                 {
-                    await hub.Clients.Group(NotificationHub.Group(recipient.CompanyId, recipient.UserId)).SendAsync("InboxChanged", ct);
-                    delivery.Status = "DELIVERED"; delivery.DeliveredAt = now;
+                    await hub
+                        .Clients.Group(NotificationHub.Group(recipient.CompanyId, recipient.UserId))
+                        .SendAsync("InboxChanged", ct);
+                    delivery.Status = "DELIVERED";
+                    delivery.DeliveredAt = now;
                 }
                 else if (!options.Value.EmailDeliveryEnabled)
                 {
                     // Feature disabled, not falsely marked as sent. Can resume later.
-                    delivery.Status = "PENDING"; delivery.NextAttemptAt = now.AddMinutes(5); delivery.Attempts--;
+                    delivery.Status = "PENDING";
+                    delivery.NextAttemptAt = now.AddMinutes(5);
+                    delivery.Attempts--;
                     delivery.ErrorCode = "EMAIL_DISABLED";
                 }
                 else
                 {
-                    if (!Uri.TryCreate(options.Value.PublicBaseUrl, UriKind.Absolute, out var origin) || origin.Scheme != "https"
-                        || origin.IsLoopback || !string.IsNullOrEmpty(origin.UserInfo) || !string.IsNullOrEmpty(origin.Query) || !string.IsNullOrEmpty(origin.Fragment))
+                    if (
+                        !Uri.TryCreate(
+                            options.Value.PublicBaseUrl,
+                            UriKind.Absolute,
+                            out var origin
+                        )
+                        || origin.Scheme != "https"
+                        || origin.IsLoopback
+                        || !string.IsNullOrEmpty(origin.UserInfo)
+                        || !string.IsNullOrEmpty(origin.Query)
+                        || !string.IsNullOrEmpty(origin.Fragment)
+                    )
                         throw new NotificationDeliveryException("PUBLIC_URL_REQUIRED");
-                    var address = await db.Users.Where(x => x.Id == recipient.UserId && x.IsActive && x.DeletedAt == null).Select(x => x.Email).SingleAsync(ct);
+                    var address = await db
+                        .Users.Where(x =>
+                            x.Id == recipient.UserId && x.IsActive && x.DeletedAt == null
+                        )
+                        .Select(x => x.Email)
+                        .SingleAsync(ct);
                     // No per-record details in email. The signed-in centre rechecks permissions.
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     timeout.CancelAfter(TimeSpan.FromSeconds(20));
-                    if (await db.NotificationDeliveries.Where(x => x.Id == id && x.LeaseId == lease && x.Status == "SENDING")
-                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.LeaseUntil, DateTimeOffset.UtcNow.AddMinutes(2)), ct) == 0) continue;
-                    await sender.SendAsync(new EmailMessage(address, "HRMS notification", "You have an HRMS update" + (delivery.Channel.StartsWith("REMINDER") ? " requiring attention" : "")
-                        + ". Sign in to review your notifications: " + origin.ToString().TrimEnd('/') + "/Dashboard/notifications"), timeout.Token);
-                    delivery.Status = "DELIVERED"; delivery.DeliveredAt = now; delivery.ErrorCode = null;
+                    if (
+                        await db
+                            .NotificationDeliveries.Where(x =>
+                                x.Id == id && x.LeaseId == lease && x.Status == "SENDING"
+                            )
+                            .ExecuteUpdateAsync(
+                                s =>
+                                    s.SetProperty(
+                                        x => x.LeaseUntil,
+                                        DateTimeOffset.UtcNow.AddMinutes(2)
+                                    ),
+                                ct
+                            ) == 0
+                    )
+                        continue;
+                    await sender.SendAsync(
+                        new EmailMessage(
+                            address,
+                            "HRMS notification",
+                            "You have an HRMS update"
+                                + (
+                                    delivery.Channel.StartsWith("REMINDER")
+                                        ? " requiring attention"
+                                        : ""
+                                )
+                                + ". Sign in to review your notifications: "
+                                + origin.ToString().TrimEnd('/')
+                                + "/Dashboard/notifications"
+                        ),
+                        timeout.Token
+                    );
+                    delivery.Status = "DELIVERED";
+                    delivery.DeliveredAt = now;
+                    delivery.ErrorCode = null;
                 }
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 delivery.Status = delivery.Attempts >= MaxAttempts ? "FAILED" : "PENDING";
-                delivery.NextAttemptAt = now.AddSeconds(Math.Min(1800, 15 * Math.Pow(2, delivery.Attempts)));
-                delivery.ErrorCode = ex is NotificationDeliveryException d ? d.Code : "DELIVERY_FAILED";
+                delivery.NextAttemptAt = now.AddSeconds(
+                    Math.Min(1800, 15 * Math.Pow(2, delivery.Attempts))
+                );
+                delivery.ErrorCode = ex is NotificationDeliveryException d
+                    ? d.Code
+                    : "DELIVERY_FAILED";
             }
-            delivery.LeaseId = null; delivery.LeaseUntil = null;
+            delivery.LeaseId = null;
+            delivery.LeaseUntil = null;
             // Ownership CAS protects finalization if a lease expired during provider work.
-            await db.NotificationDeliveries.Where(x => x.Id == id && x.LeaseId == lease).ExecuteUpdateAsync(s =>
-                s.SetProperty(x => x.Status, delivery.Status).SetProperty(x => x.DeliveredAt, delivery.DeliveredAt)
-                .SetProperty(x => x.ErrorCode, delivery.ErrorCode).SetProperty(x => x.Attempts, delivery.Attempts)
-                .SetProperty(x => x.NextAttemptAt, delivery.NextAttemptAt).SetProperty(x => x.LeaseId, (Guid?)null)
-                .SetProperty(x => x.LeaseUntil, (DateTimeOffset?)null), ct);
+            await db
+                .NotificationDeliveries.Where(x => x.Id == id && x.LeaseId == lease)
+                .ExecuteUpdateAsync(
+                    s =>
+                        s.SetProperty(x => x.Status, delivery.Status)
+                            .SetProperty(x => x.DeliveredAt, delivery.DeliveredAt)
+                            .SetProperty(x => x.ErrorCode, delivery.ErrorCode)
+                            .SetProperty(x => x.Attempts, delivery.Attempts)
+                            .SetProperty(x => x.NextAttemptAt, delivery.NextAttemptAt)
+                            .SetProperty(x => x.LeaseId, (Guid?)null)
+                            .SetProperty(x => x.LeaseUntil, (DateTimeOffset?)null),
+                    ct
+                );
         }
         db.ChangeTracker.Clear();
     }
-    private sealed class NotificationDeliveryException(string code) : Exception { public string Code => code; }
+
+    private sealed class NotificationDeliveryException(string code) : Exception
+    {
+        public string Code => code;
+    }
 }
