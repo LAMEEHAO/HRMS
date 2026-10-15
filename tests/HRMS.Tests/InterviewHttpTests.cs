@@ -149,6 +149,7 @@ public sealed partial class InterviewWorkflowTests
             response=await client.GetAsync("/Dashboard/hr-manager/recruitment-tools/interview-templates");Assert.True(response.StatusCode==HttpStatusCode.OK,await response.Content.ReadAsStringAsync());
             await CheckQuestionnaireAndUploadValidationAsync(client,db,files);
             await CheckCombinedRequisitionHttpAsync(client,db,s);
+            await CheckCandidateDetailsHttpAsync(client,s);
             if(Environment.GetEnvironmentVariable("HRMS_INTERVIEW_BROWSER_HOLD")=="1")
             {
                 await Services(db,s,s.Hr,true,true).Service.ManageInterviewEvaluationAsync(id,Version((await Round(db,id)).RowVersion),"reopen",s.Second,"Browser fixture reopens this fictional scorecard",default);

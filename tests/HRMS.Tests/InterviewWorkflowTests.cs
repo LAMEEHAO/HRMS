@@ -163,7 +163,7 @@ public sealed partial class InterviewWorkflowTests(SqlServerFixture fixture) : I
         Assert.DoesNotContain("SECRET",body);Assert.DoesNotContain("Recorded human",body);
     }
     [Fact]
-    public async Task Scheduling_snapshots_templates_and_rejects_duplicate_rounds_and_conflicts()
+    public async Task Scheduling_snapshots_templates_replaces_cancelled_same_round_and_audits_round_skip()
     {
         await using var db=fixture.NewContext();var s=await Seed(db);var hr=Services(db,s,s.Hr,true,true).Service;
         var template=new InterviewTemplateInput{Name="Engineer "+s.Company,PositionId=s.Position};var templateId=await hr.SaveInterviewTemplateAsync(template,default);
@@ -173,7 +173,22 @@ public sealed partial class InterviewWorkflowTests(SqlServerFixture fixture) : I
         await Assert.ThrowsAsync<EmployeeRuleException>(()=>hr.SaveAsync("interviews",Schedule(s,2),default));
         var stale=await Round(db,id);schedule.Id=id;schedule.RowVersion=Version(stale.RowVersion);schedule.ScheduledStart=stale.ScheduledStart;schedule.ScheduledEnd=stale.ScheduledEnd;schedule.Status="CANCELLED";schedule.Reason="Candidate cancelled appointment";await hr.SaveAsync("interviews",schedule,default);
         await Assert.ThrowsAsync<EmployeeRuleException>(()=>hr.SaveAsync("interviews",schedule,default));
-        var next=Schedule(s,2);Assert.True(await hr.SaveAsync("interviews",next,default)>id);
+        // Rule 2: Cancelled Round 1 keeps next valid round as Round 1; jumping to Round 2 without AllowRoundSkip is rejected.
+        Assert.Equal(1, await hr.GetNextValidRoundAsync(s.Application, default));
+        await Assert.ThrowsAsync<EmployeeRuleException>(() => hr.SaveAsync("interviews", Schedule(s, 2), default));
+        var replacement = Schedule(s, 1);
+        var replacementId = await hr.SaveAsync("interviews", replacement, default);
+        Assert.True(replacementId > id);
+        Assert.Equal(1, (await Round(db, replacementId)).RoundNo);
+        // Cancel the replacement and verify an authorized coordinator can record an audited round-skip exception.
+        var repRound = await Round(db, replacementId);
+        replacement.Id = replacementId; replacement.RowVersion = Version(repRound.RowVersion); replacement.ScheduledStart = repRound.ScheduledStart; replacement.ScheduledEnd = repRound.ScheduledEnd; replacement.Status = "CANCELLED"; replacement.Reason = "Panel unavailable";
+        await hr.SaveAsync("interviews", replacement, default);
+        var skipped = Schedule(s, 2); skipped.AllowRoundSkip = true; skipped.Reason = "Authorized executive fast-track skip to Round 2";
+        await Assert.ThrowsAsync<EmployeeRuleException>(() => Services(db, s, s.Hr, false, true).Service.SaveAsync("interviews", skipped, default));
+        var skippedId = await hr.SaveAsync("interviews", skipped, default);
+        Assert.Equal(2, (await Round(db, skippedId)).RoundNo);
+        Assert.True(await db.Set<InterviewEvent>().AnyAsync(e => e.InterviewId == skippedId && e.Action == "ROUND_SKIPPED"));
     }
     [Fact]
     public async Task No_show_allows_new_round_or_rejection_but_never_offer_without_evaluation()
@@ -198,10 +213,11 @@ public sealed partial class InterviewWorkflowTests(SqlServerFixture fixture) : I
         var input=Schedule(s);input.Id=id;input.RowVersion=Version(round.RowVersion);input.ScheduledStart=round.ScheduledStart;input.ScheduledEnd=round.ScheduledEnd;input.Status=status;input.Reason="Fictional candidate could not attend";
         var hr=Services(db,s,s.Hr,true,true);await hr.Service.SaveAsync("interviews",input,default);await Decide(db,s,"HOLD");
         Assert.False((await hr.Archive.EligibilityBatchAsync("interviews",[id],default))[id].Allowed);
-        await Assert.ThrowsAsync<EmployeeRuleException>(()=>hr.Service.SaveAsync("interviews",Schedule(s,2),default));
+        var expectedNextRound = status == "CANCELLED" ? 1 : 2;
+        await Assert.ThrowsAsync<EmployeeRuleException>(()=>hr.Service.SaveAsync("interviews",Schedule(s,expectedNextRound),default));
         await Decide(db,s,"RESUME");
         Assert.True((await hr.Archive.EligibilityBatchAsync("interviews",[id],default))[id].Allowed);
-        Assert.True(await hr.Service.SaveAsync("interviews",Schedule(s,2),default)>id);
+        Assert.True(await hr.Service.SaveAsync("interviews",Schedule(s,expectedNextRound),default)>id);
     }
     [Fact]
     public async Task Approved_offer_handoff_changes_stage_without_creating_offer_or_employee()

@@ -1,6 +1,11 @@
 SET XACT_ABORT ON;
 
--- Carry the old "employee confirmed" state forward as a freeze, then clear it on open runs.
+IF COL_LENGTH('dbo.PayrollItems', 'IsManuallyAdjusted') IS NULL
+    ALTER TABLE dbo.PayrollItems
+        ADD IsManuallyAdjusted BIT DEFAULT (0) NOT NULL;
+GO
+
+-- Preserve the legacy confirmed state as a freeze; compile only after the column exists.
 UPDATE i
 SET    IsManuallyAdjusted = 1
 FROM   dbo.PayrollItems AS i
@@ -8,13 +13,7 @@ FROM   dbo.PayrollItems AS i
        dbo.PayrollRuns AS r
        ON r.PayrollRunID = i.PayrollRunId
 WHERE  i.EmployeeConfirmed = 1
-       AND r.Status IN ('Calculated', 'Validated', 'Approved')
-       AND COL_LENGTH('dbo.PayrollItems', 'IsManuallyAdjusted') IS NOT NULL;
-
--- (run once the column exists; if this fails on first run, execute the ALTER below first, then re-run the script)
-IF COL_LENGTH('dbo.PayrollItems', 'IsManuallyAdjusted') IS NULL
-    ALTER TABLE dbo.PayrollItems
-        ADD IsManuallyAdjusted BIT DEFAULT (0) NOT NULL;
+       AND r.Status IN ('Calculated', 'Validated', 'Approved');
 
 IF OBJECT_ID('dbo.EmployeeEpfSettings', 'U') IS NULL
     CREATE TABLE dbo.EmployeeEpfSettings (
@@ -43,21 +42,5 @@ IF COL_LENGTH('dbo.CompanyShifts', 'BranchId') IS NULL
         ADD BranchId BIGINT NULL;
 
 IF COL_LENGTH('dbo.CompanyWorkingDays', 'BranchId') IS NULL
-    BEGIN
-        ALTER TABLE dbo.CompanyWorkingDays
-            ADD BranchId BIGINT NULL;
-        DECLARE @sql AS NVARCHAR (MAX) = N'';
-        SELECT @sql += N'ALTER TABLE dbo.CompanyWorkingDays DROP CONSTRAINT ' + QUOTENAME(name) + N';'
-        FROM   sys.key_constraints
-        WHERE  parent_object_id = OBJECT_ID('dbo.CompanyWorkingDays')
-               AND type = 'UQ';
-        SELECT @sql += N'DROP INDEX ' + QUOTENAME(i.name) + N' ON dbo.CompanyWorkingDays;'
-        FROM   sys.indexes AS i
-        WHERE  i.object_id = OBJECT_ID('dbo.CompanyWorkingDays')
-               AND i.is_unique = 1
-               AND i.is_primary_key = 0
-               AND i.is_unique_constraint = 0;
-        EXECUTE sp_executesql @sql;
-        EXECUTE sp_executesql N'CREATE UNIQUE INDEX UX_CompanyWorkingDays_Default ON dbo.CompanyWorkingDays(CompanyId, DayOfWeek) WHERE BranchId IS NULL;
-                      CREATE UNIQUE INDEX UX_CompanyWorkingDays_Branch ON dbo.CompanyWorkingDays(CompanyId, BranchId, DayOfWeek) WHERE BranchId IS NOT NULL;';
-    END
+    ALTER TABLE dbo.CompanyWorkingDays ADD BranchId BIGINT NULL;
+-- Calendar index changes are exclusively handled by 092_CompanyCalendarShifts.sql.

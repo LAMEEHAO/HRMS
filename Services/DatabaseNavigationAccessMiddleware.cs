@@ -29,7 +29,6 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         ["/Dashboard/CompanyAccessSetup"] = "company-access-setup",
         ["/Leave/HolidayCalendar"] = "holiday-calendar",
         ["/Payroll/PayrollRecords"] = "payroll-records",
-        ["/Leave/HolidayCalendar"] = "holiday-calendar",
         ["/Leave/LeaveSetupAudit"] = "leave-setup-audit",
     };
 

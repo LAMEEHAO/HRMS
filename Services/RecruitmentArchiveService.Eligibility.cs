@@ -71,7 +71,7 @@ public sealed partial class RecruitmentArchiveService
             "interviews" when x.OnHold=>"Resume and resolve the interview hold before archiving.",
             "interviews" when x.Status=="COMPLETED"&&x.MissingFeedback=>"Complete the outstanding interviewer feedback first.",
             "interviews" when x.Status=="COMPLETED"&&!x.FeedbackLocked&&!x.ParentClosed=>"Feedback or the hiring decision is still pending.",
-            "job-offers" when x.Status is not ("DRAFT" or "REJECTED" or "EXPIRED" or "ACCEPTED")=>"Resolve offer approval or the candidate response first.",
+            "job-offers" when x.Status is not ("DRAFT" or "RETURNED_FOR_REVISION" or "REJECTED" or "DECLINED" or "EXPIRED" or "ACCEPTED")=>"Resolve offer approval or the candidate response first.",
             "job-offers" when (x.Accepted||x.Status=="ACCEPTED")&&(!x.Converted||x.PendingChildren)=>"Complete employee conversion and onboarding before archiving an accepted offer.",
             "recruitment-records" when !x.Completed||x.PendingChildren=>"Complete onboarding and all required tasks first.",
             _=>null

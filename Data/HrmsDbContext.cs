@@ -84,6 +84,17 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<RecruitmentStatusHistory>(builder, "application_status_history");
         MapLifecycleEntity<JobRequisition>(builder, "job_requisitions");
         MapLifecycleEntity<JobRequisitionApproval>(builder, "job_requisition_approvals");
+        MapLifecycleEntity<RequisitionHrRule>(builder, "requisition_hr_rules");
+        MapLifecycleEntity<RequisitionHrRoute>(builder, "requisition_hr_routes");
+        MapLifecycleEntity<RequisitionHrEvent>(builder, "requisition_hr_events");
+        builder.Entity<RequisitionHrRule>().HasIndex(x => new { x.CompanyId, x.DepartmentId }).IsUnique().HasFilter("[department_id] IS NOT NULL");
+        builder.Entity<RequisitionHrRule>().HasIndex(x => x.CompanyId).IsUnique().HasFilter("[department_id] IS NULL");
+        builder.Entity<RequisitionHrRoute>().HasIndex(x => x.RequisitionId).IsUnique();
+        builder.Entity<RequisitionHrRule>().Property(x => x.IsActive).HasColumnName("is_active");
+        builder.Entity<RequisitionHrRule>().HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RequisitionHrRule>().HasOne<Department>().WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RequisitionHrRoute>().HasOne<JobRequisition>().WithOne().HasForeignKey<RequisitionHrRoute>(x => x.RequisitionId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RequisitionHrEvent>().HasOne<JobRequisition>().WithMany().HasForeignKey(x => x.RequisitionId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<RequisitionVacancyDraft>(b =>
         {
             b.ToTable("requisition_vacancy_drafts", "dbo");
@@ -108,6 +119,8 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<ApplicationInterviewer>(builder, "application_interviewers");
         builder.Entity<ApplicationInterviewer>().HasQueryFilter(p => p.DeletedAt == null);
         MapLifecycleEntity<ApplicantDocument>(builder, "applicant_documents");
+        MapLifecycleEntity<OnboardingStageDefinition>(builder, "onboarding_stage_definitions");
+        MapLifecycleEntity<OnboardingTaskTemplate>(builder, "onboarding_task_templates");
         MapLifecycleEntity<OnboardingTask>(builder, "onboarding_tasks");
         MapLifecycleEntity<JobVacancy>(builder, "job_vacancies");
         MapLifecycleEntity<JobApplication>(builder, "job_applications");
@@ -119,6 +132,11 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<ApplicantFillUpSubmission>(builder, "applicant_fill_up_submissions");
         MapLifecycleEntity<ApplicantEmergencyContact>(builder, "applicant_emergency_contacts");
         MapLifecycleEntity<JobOffer>(builder, "job_offers");
+        MapLifecycleEntity<ApprovalWorkflowDefinition>(builder, "approval_workflow_definitions");
+        MapLifecycleEntity<ApprovalWorkflowStep>(builder, "approval_workflow_steps");
+        MapLifecycleEntity<ApprovalRequest>(builder, "approval_requests");
+        MapLifecycleEntity<ApprovalTask>(builder, "approval_tasks");
+        MapLifecycleEntity<JobOfferDocumentVersion>(builder, "job_offer_document_versions");
         MapLifecycleEntity<OnboardingCase>(builder, "onboarding_cases");
         MapLifecycleEntity<ApplicantPersonalDetail>(builder, "applicant_personal_details");
         MapLifecycleEntity<ApplicantStatutoryInfo>(builder, "applicant_statutory_info");

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -9,19 +10,24 @@ using Microsoft.EntityFrameworkCore;
 namespace HrmsLogin.Pages.Payroll;
 
 [Authorize]
-public class ClaimsApprovalModel(HrmsDbContext context) : PageModel
+public class ClaimsApprovalModel(HrmsDbContext context, ICurrentCompanyContext companyContext) : PageModel
 {
     public List<ClaimApplication> Claims { get; set; } = new();
     public Dictionary<long, string> Names { get; set; } = new();
 
     private bool CanApprove() => User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+    private IQueryable<long> CompanyEmployees() => context.Employees
+        .Where(x => x.CompanyId == companyContext.RequireCompanyId() && x.DeletedAt == null)
+        .Select(x => x.Id);
 
     public async Task<IActionResult> OnGetAsync()
     {
         if (!CanApprove())
             return Forbid();
+        var employees = CompanyEmployees();
         Claims = await context
             .ClaimApplications.AsNoTracking()
+            .Where(x => employees.Contains(x.EmployeeId))
             .OrderBy(x => x.Status == "Pending" ? 0 : 1)
             .ThenByDescending(x => x.Id)
             .ToListAsync();
@@ -43,8 +49,9 @@ public class ClaimsApprovalModel(HrmsDbContext context) : PageModel
         if (!CanApprove())
             return Forbid();
         long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid);
+        var employees = CompanyEmployees();
         var c = await context.ClaimApplications.FirstOrDefaultAsync(x =>
-            x.Id == id && x.Status == "Pending"
+            x.Id == id && x.Status == "Pending" && employees.Contains(x.EmployeeId)
         );
         if (c == null)
         {

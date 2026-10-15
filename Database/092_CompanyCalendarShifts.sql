@@ -26,6 +26,12 @@ IF COL_LENGTH(N'dbo.CompanyShifts', N'BranchId') IS NULL
 
 
 GO
+-- Never discard schedules to make an index fit. The operator must reconcile
+-- duplicates explicitly, including any differences in working hours/rest days.
+IF EXISTS (SELECT 1 FROM dbo.CompanyWorkingDays
+           GROUP BY CompanyId, BranchId, DayOfWeek HAVING COUNT(*) > 1)
+  THROW 51000, 'Duplicate working-calendar rows require manual review; no rows were removed.', 1;
+
 IF EXISTS (SELECT 1
            FROM   sys.indexes
            WHERE  name = N'UX_CompanyWorkingDays_Company_Day'
@@ -35,34 +41,9 @@ IF EXISTS (SELECT 1
 
 
 GO
--- Remove exact duplicate company-default rows (same company + weekday), keeping the oldest.
-DELETE w
-FROM   dbo.CompanyWorkingDays AS w
-WHERE  w.BranchId IS NULL
-       AND EXISTS (SELECT 1
-                   FROM   dbo.CompanyWorkingDays AS o
-                   WHERE  o.BranchId IS NULL
-                          AND o.CompanyId = w.CompanyId
-                          AND o.DayOfWeek = w.DayOfWeek
-                          AND o.Id < w.Id);
-
-
-GO
-DELETE w
-FROM   dbo.CompanyWorkingDays AS w
-WHERE  w.BranchId IS NOT NULL
-       AND EXISTS (SELECT 1
-                   FROM   dbo.CompanyWorkingDays AS o
-                   WHERE  o.BranchId = w.BranchId
-                          AND o.CompanyId = w.CompanyId
-                          AND o.DayOfWeek = w.DayOfWeek
-                          AND o.Id < w.Id);
-
-
-GO
 IF NOT EXISTS (SELECT 1
                FROM   sys.indexes
-               WHERE  name = N'UX_CompanyWorkingDays_Company_Day_Default'
+               WHERE  name IN (N'UX_CompanyWorkingDays_Company_Day_Default', N'UX_CompanyWorkingDays_Default')
                       AND object_id = OBJECT_ID(N'dbo.CompanyWorkingDays'))
   CREATE UNIQUE INDEX UX_CompanyWorkingDays_Company_Day_Default
     ON dbo.CompanyWorkingDays(CompanyId, DayOfWeek) WHERE BranchId IS NULL;
@@ -71,7 +52,7 @@ IF NOT EXISTS (SELECT 1
 GO
 IF NOT EXISTS (SELECT 1
                FROM   sys.indexes
-               WHERE  name = N'UX_CompanyWorkingDays_Company_Branch_Day'
+               WHERE  name IN (N'UX_CompanyWorkingDays_Company_Branch_Day', N'UX_CompanyWorkingDays_Branch')
                       AND object_id = OBJECT_ID(N'dbo.CompanyWorkingDays'))
   CREATE UNIQUE INDEX UX_CompanyWorkingDays_Company_Branch_Day
     ON dbo.CompanyWorkingDays(CompanyId, BranchId, DayOfWeek) WHERE BranchId IS NOT NULL;

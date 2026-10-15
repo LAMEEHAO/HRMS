@@ -1,0 +1,94 @@
+/* Approval configuration only; preserve the shared dashboard form styling. */
+.requisition-setup { display: grid; gap: 24px; }
+.requisition-setup > .page-heading,
+.requisition-setup > .content-card,
+.requisition-setup > .company-alert,
+.requisition-setup > .company-validation-summary { margin-block: 0; }
+.requisition-setup > .content-card { min-width: 0; }
+.requisition-setup .company-card-header { gap: 16px; }
+.requisition-setup .company-card-header p {
+  margin: 6px 0 0;
+  color: var(--dash-muted, #677287);
+  font-size: .875rem;
+  line-height: 1.5;
+}
+.requisition-setup .company-form-grid { gap: 20px; }
+.requisition-setup label small {
+  color: var(--dash-muted, #677287);
+  font-size: .8rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.requisition-setup label em {
+  margin-left: 6px;
+  color: var(--dash-muted, #677287);
+  font-size: .75rem;
+  font-weight: 400;
+  font-style: normal;
+}
+.requisition-setup .company-form-grid .route-activation {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--dash-border, #e1e6f0);
+  border-radius: 12px;
+  background: var(--dash-surface-soft, #f8f9fc);
+  cursor: pointer;
+}
+.requisition-setup .company-form-grid .route-activation input[type="checkbox"] {
+  flex: 0 0 20px;
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  padding: 0;
+  accent-color: var(--dash-accent, #4354e8);
+  cursor: pointer;
+}
+.requisition-setup .route-activation > span { display: grid; gap: 4px; }
+.requisition-setup .route-activation strong { font-size: .875rem; }
+.requisition-setup .company-form .route-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--dash-border, #e1e6f0);
+}
+.requisition-setup .route-form-actions p {
+  flex: 1 1 240px;
+  margin: 0;
+  color: var(--dash-muted, #677287);
+  font-size: .8rem;
+  line-height: 1.5;
+}
+.requisition-setup .route-form-actions > div { display: flex; flex-wrap: wrap; gap: 10px; }
+.requisition-setup .company-card-header .route-count {
+  flex: 0 0 auto;
+  font-size: .8rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.requisition-setup .company-table { min-width: 720px; }
+.requisition-setup .company-table td { overflow-wrap: anywhere; }
+.requisition-setup .route-status {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: .75rem;
+  font-weight: 650;
+}
+.requisition-setup .route-status.is-active { background: #e9f8f0; color: #18764b; }
+.requisition-setup .route-status.is-inactive { background: #eef1f6; color: #5e6879; }
+.requisition-setup .route-empty { padding: 24px; }
+.requisition-setup .route-empty p { margin: 8px 0 0; color: var(--dash-muted, #677287); line-height: 1.5; }
+@media (max-width: 760px) {
+  .requisition-setup { gap: 18px; }
+  .requisition-setup .company-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .requisition-setup .company-card-header { flex-wrap: wrap; }
+  .requisition-setup .route-form-actions > div { width: 100%; }
+  .requisition-setup .route-form-actions .dashboard-button { flex: 1 1 auto; text-align: center; }
+}

@@ -17,6 +17,7 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
     public async Task<bool> CanApproveRequestsAsync(long id,CancellationToken ct)
     {
         if(!await UserAssignedAsync(id,ct))return false;
+        if(!await db.Users.AnyAsync(u=>u.Id==id&&u.IsActive&&u.DeletedAt==null,ct))return false;
         var employee=await db.Users.Where(u=>u.Id==id&&u.IsActive&&u.DeletedAt==null).Select(u=>u.EmployeeId).SingleOrDefaultAsync(ct);
         var claims=new List<Claim>{new(ClaimTypes.NameIdentifier,id.ToString()),new(CompanyClaims.CompanyId,Company.ToString())};
         if(employee.HasValue)claims.Add(new("employee_id",employee.Value.ToString()));
@@ -61,8 +62,17 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
     public async Task<ModuleAccess> InterviewAccessAsync(CancellationToken ct)
     {
         var user = http.HttpContext?.User ?? throw new EmployeeRuleException("Sign in before continuing.");
-        return await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Canonical, ct)
-            ?? throw new EmployeeRuleException("You do not have access to interviews.");
+        var moduleAccess = await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Canonical, ct);
+        if (moduleAccess != null) return moduleAccess;
+
+        var employee = await EmployeeIdAsync(ct);
+        if (employee.HasValue)
+        {
+            return new ModuleAccess(0, "MY_INTERVIEWS", "My Interviews", "interviews", "Recruitment",
+                CanCreate: false, CanEdit: false, CanDelete: false, CanApprove: false, CanExport: false, CanViewSensitive: false,
+                DataScope: "ASSIGNED", IsSystemAccount: false);
+        }
+        throw new EmployeeRuleException("You do not have access to interviews.");
     }
     public async Task<bool> IsInterviewCoordinatorAsync(CancellationToken ct)
     {
@@ -88,6 +98,22 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
     {
         var access = await navigation.GetModuleAccessAsync(http.HttpContext!.User, RecruitmentModuleSlugs.Canonical, ct);
         return access?.CanEdit == true && await CanViewVacancySalaryAsync(ct);
+    }
+    public async Task<bool> EligibleHrReviewerAsync(long id, CancellationToken ct)
+    {
+        if (!await UserAssignedAsync(id, ct)) return false;
+        var employee = await (from u in db.Users join e in db.Employees on u.EmployeeId equals e.Id
+            where u.Id == id && u.IsActive && u.DeletedAt == null && e.CompanyId == Company && e.IsActive && e.DeletedAt == null
+            select (long?)e.Id).SingleOrDefaultAsync(ct);
+        if (!employee.HasValue) return false;
+        var zone = await db.Companies.Where(c => c.Id == Company).Select(c => c.Timezone).SingleAsync(ct);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, CompanyTimeService.Resolve(zone)).DateTime);
+        if (!await db.UserRoles.AnyAsync(r => r.UserId == id && r.Role.RoleCode == "HR_MANAGER" && r.Role.IsActive && r.Role.DeletedAt == null
+            && r.ValidFrom <= today && (r.ValidUntil == null || r.ValidUntil >= today), ct)) return false;
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new(ClaimTypes.NameIdentifier, id.ToString()),
+            new(CompanyClaims.CompanyId, Company.ToString()), new("employee_id", employee.Value.ToString())], "permission-check"));
+        var access = await navigation.GetModuleAccessAsync(principal, RecruitmentModuleSlugs.Canonical, ct);
+        return access is { CanApprove: true, CanEdit: true, CanViewSensitive: true } && access.DataScope is "COMPANY" or "ORGANIZATION";
     }
     public async Task<bool> CanViewVacancySalaryAsync(CancellationToken ct)
     {

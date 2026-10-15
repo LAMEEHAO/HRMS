@@ -618,14 +618,10 @@ try
     publicCandidateView.Input.DataConsent=true;
     var candidatePage=new CandidateModel(service,dp,storage)
     {
-        RequisitionId = req,
-        PositionId = position.Id,
-        Title = "Second rollback vacancy",
-        Openings = 1,
-        OpeningDate = today,
-        ClosingDate = today.AddDays(30),
-        Status = "DRAFT",
-        OverrideReason = "Test approved capacity override",
+        Token = publicCandidateToken,
+        Input = publicCandidateView.Input,
+        Cv = FileInput("public.pdf", "application/pdf", "%PDF-1.4 one-step candidate upload"u8.ToArray()),
+        PageContext = new Microsoft.AspNetCore.Mvc.RazorPages.PageContext { HttpContext = new DefaultHttpContext() },
     };
     await candidatePage.OnPostAsync("submit",ct);
     Check(candidatePage.Finished&&!candidatePage.ModelState.Any(entry=>entry.Value?.Errors.Count>0)

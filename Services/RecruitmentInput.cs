@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 
 namespace HrmsLogin.Services;
 
@@ -17,6 +18,7 @@ public sealed class RecruitmentInput
     public List<long> InterviewerIds { get; set; } = [];
     public long? LeadInterviewerId { get; set; }
     public bool AcknowledgeInterviewClash { get; set; }
+    public bool AllowRoundSkip { get; set; }
     public bool Reopen { get; set; }
     public long? Id { get; set; }
     public string? RowVersion { get; set; }
@@ -65,6 +67,9 @@ public sealed class RecruitmentInput
     [StringLength(100)] public string? EisNo { get; set; }
     [StringLength(100)] public string? IncomeTaxNo { get; set; }
     public long? TaxResidencyId { get; set; }
+    public long? BankId { get; set; }
+    [StringLength(200)] public string? BankAccountHolderName { get; set; }
+    [StringLength(60)] public string? BankAccountNumber { get; set; }
     public bool DataConsent { get; set; }
     public bool InformationDeclaration { get; set; }
     // Stored inside the existing protected draft/submission JSON, not new DB columns.
@@ -87,7 +92,12 @@ public sealed class RecruitmentInput
     public DateOnly OfferDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow);
     public DateOnly? ProposedStartDate { get; set; }
     public DateOnly? ExpiryDate { get; set; }
+    public DateOnly? ContractEndDate { get; set; }
     public decimal BasicSalary { get; set; }
+    [StringLength(30)] public string SalaryFrequency { get; set; } = "MONTHLY";
+    [StringLength(60)] public string OfferTemplateCode { get; set; } = "STANDARD_PERMANENT";
+    [StringLength(2000)] public string? SpecialTerms { get; set; }
+    [StringLength(30)] public string? OfferAction { get; set; }
     public long BranchId { get; set; }
     public long? SuperiorId { get; set; }
     public long EmploymentTypeId { get; set; }
@@ -98,6 +108,48 @@ public sealed class RecruitmentInput
     public long? UserGroupId { get; set; }
 }
 
+[ValidateNever]
+public sealed class OfferApprovalDecisionInput
+{
+    public long OfferId { get; set; }
+    public string? RowVersion { get; set; }
+    [Required, StringLength(40)] public string Decision { get; set; } = "APPROVE";
+    [StringLength(2000)] public string? Comment { get; set; }
+}
+
+[ValidateNever]
+public sealed class OfferApprovalReassignInput
+{
+    public long OfferId { get; set; }
+    public long TaskId { get; set; }
+    public long NewApproverUserId { get; set; }
+    [StringLength(2000)] public string? Reason { get; set; } = "";
+}
+
+[ValidateNever]
+public sealed class OfferWorkflowConfigInput
+{
+    public long? Id { get; set; }
+    [Required, StringLength(200)] public string WorkflowName { get; set; } = "Company Job Offer Approval";
+    public bool IsActive { get; set; } = true;
+    public DateOnly? EffectiveFrom { get; set; }
+    public DateOnly? EffectiveTo { get; set; }
+    public List<OfferWorkflowStepInput> Steps { get; set; } = [];
+}
+
+[ValidateNever]
+public sealed class OfferWorkflowStepInput
+{
+    public int StepOrder { get; set; } = 1;
+    [Required, StringLength(200)] public string StepName { get; set; } = "";
+    [Required, StringLength(40)] public string ApproverSelectionMethod { get; set; } = "ROLE";
+    public long? ApproverUserId { get; set; }
+    [StringLength(100)] public string? ApproverRoleCode { get; set; }
+    public bool IsRequired { get; set; }
+    public decimal? MinSalaryThreshold { get; set; }
+}
+
+[ValidateNever]
 public sealed class FillUpActionInput
 {
     public long FormId { get; set; }
@@ -106,6 +158,7 @@ public sealed class FillUpActionInput
     [StringLength(2000)] public string? Reason { get; set; }
 }
 
+[ValidateNever]
 public sealed class ScreeningActionInput
 {
     public long ApplicationId { get; set; }
@@ -201,6 +254,7 @@ public sealed class PublicApplicationInput
     };
 }
 
+[ValidateNever]
 public sealed class ApplicationDecisionInput
 {
     public long ApplicationId { get; set; }

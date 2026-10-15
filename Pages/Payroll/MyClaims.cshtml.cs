@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -9,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace HrmsLogin.Pages.Payroll;
 
 [Authorize]
-public class MyClaimsModel(HrmsDbContext context) : PageModel
+public class MyClaimsModel(HrmsDbContext context, ICurrentCompanyContext companyContext) : PageModel
 {
     public static readonly string[] Types =
     [
@@ -21,6 +22,9 @@ public class MyClaimsModel(HrmsDbContext context) : PageModel
         "Other",
     ];
     public List<ClaimApplication> Claims { get; set; } = new();
+    private IQueryable<long> CompanyEmployees() => context.Employees
+        .Where(x => x.CompanyId == companyContext.RequireCompanyId() && x.DeletedAt == null)
+        .Select(x => x.Id);
 
     public async Task<IActionResult> OnGetAsync()
     {

@@ -13,6 +13,7 @@ public sealed partial class HrmsDbContext
     {
         [typeof(JobRequisition)] = ["StatusId", "FirstApproverId", "SecondApproverId", "DeletedAt"],
         [typeof(JobRequisitionApproval)] = ["Decision"],
+        [typeof(RequisitionHrRoute)] = ["Stage", "Revision", "ReviewerUserId", "ManagementUserId"],
         [typeof(JobApplication)] = ["StatusId", "ConvertedEmployeeId", "DeletedAt"],
         [typeof(ApplicantFillUpForm)] = ["Status", "SubmittedAt", "AssignedRecruiterUserId", "DeletedAt"],
         [typeof(ApplicationInterview)] = ["StatusId", "ScheduledStart", "ScheduledEnd", "CalendarSequence", "DecisionDueDate", "FeedbackLockedAt", "EvaluationsReleasedAt", "OnHoldAt", "DeletedAt"],
@@ -116,14 +117,11 @@ public sealed partial class HrmsDbContext
                     var key = entry.Metadata.FindPrimaryKey()!.Properties.Single().Name;
                     var state = entry.Entity switch
                     {
-                        JobRequisition x => x.StatusId.ToString(),
-                        JobRequisitionApproval x => x.Decision,
-                        JobApplication x => x.StatusId.ToString(),
-                        ApplicantFillUpForm x => x.Status,
-                        ApplicationInterview x => $"{x.StatusId}:{x.CalendarSequence}",
-                        JobOffer x => x.StatusId.ToString(),
-                        LeaveApplication x => x.Status,
-                        PayrollRun x => x.Status ?? "",
+                        JobRequisition x => x.StatusId.ToString(), JobRequisitionApproval x => x.Decision,
+                        RequisitionHrRoute x => x.Stage + ":" + x.Revision,
+                        JobApplication x => x.StatusId.ToString(), ApplicantFillUpForm x => x.Status,
+                        ApplicationInterview x => $"{x.StatusId}:{x.CalendarSequence}", JobOffer x => x.StatusId.ToString(),
+                        LeaveApplication x => x.Status, PayrollRun x => x.Status ?? "",
                         AssetAssignment x => x.ReturnDate.HasValue ? "RETURNED" : "ASSIGNED",
                         AssetMaintenance x => x.Status,
                         OnboardingTask x => x.CompletedAt.HasValue ? "COMPLETED" : "OPEN",

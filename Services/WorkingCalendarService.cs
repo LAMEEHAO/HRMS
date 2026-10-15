@@ -102,7 +102,7 @@ public sealed class WorkingCalendarService
         if (start.Date > end.Date)
             return 0;
 
-        var schedule = await GetScheduleAsync(companyId, cancellationToken);
+        var schedule = await GetBranchScheduleAsync(companyId, branchId, cancellationToken);
         var company = await _context
             .Companies.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == companyId, cancellationToken);

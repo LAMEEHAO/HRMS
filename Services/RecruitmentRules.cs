@@ -18,9 +18,45 @@ public static class RecruitmentRules
             or ("READY_FOR_INTERVIEW", "INTERVIEW") or ("INTERVIEW", "OFFER") or ("OFFER", "HIRED");
     }
     public static bool CanMoveOffer(string from, string to) => from == to || (from, to) is
-        ("", "DRAFT") or ("DRAFT", "PENDING_APPROVAL") or ("PENDING_APPROVAL", "APPROVED")
-        or ("PENDING_APPROVAL", "DRAFT") or ("APPROVED", "SENT") or ("APPROVED", "DRAFT")
-        or ("SENT", "ACCEPTED") or ("SENT", "REJECTED") or ("SENT", "EXPIRED");
+        ("", "DRAFT") or ("", "PENDING_APPROVAL")
+        or ("DRAFT", "PENDING_APPROVAL")
+        or ("RETURNED_FOR_REVISION", "DRAFT") or ("RETURNED_FOR_REVISION", "PENDING_APPROVAL")
+        or ("PENDING_APPROVAL", "APPROVED") or ("PENDING_APPROVAL", "REJECTED")
+        or ("PENDING_APPROVAL", "RETURNED_FOR_REVISION") or ("PENDING_APPROVAL", "DRAFT")
+        or ("APPROVED", "SENT") or ("APPROVED", "DRAFT") or ("APPROVED", "PENDING_APPROVAL")
+        or ("SENT", "ACCEPTED") or ("SENT", "DECLINED") or ("SENT", "REJECTED")
+        or ("SENT", "EXPIRED") or ("SENT", "DRAFT");
+
+    public static string ComputeOfferTermsHash(
+        long positionId,
+        long? employmentTypeId,
+        decimal basicSalary,
+        string? salaryFrequency,
+        DateOnly? proposedStartDate,
+        int probationMonths,
+        DateOnly? contractEndDate,
+        string? templateCode,
+        string? specialTerms)
+    {
+        var raw = string.Join("|",
+            positionId,
+            employmentTypeId ?? 0,
+            basicSalary.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+            (salaryFrequency ?? "MONTHLY").Trim().ToUpperInvariant(),
+            proposedStartDate?.ToString("yyyy-MM-dd") ?? "",
+            probationMonths,
+            contractEndDate?.ToString("yyyy-MM-dd") ?? "",
+            (templateCode ?? "STANDARD_PERMANENT").Trim().ToUpperInvariant(),
+            (specialTerms ?? "").Trim());
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw)));
+    }
+
+    public static string OfferTemplateTitle(string? code) => (code ?? "").Trim().ToUpperInvariant() switch
+    {
+        "FIXED_TERM_CONTRACT" => "Fixed-Term Contract Offer",
+        "EXECUTIVE_OFFER" => "Executive Employment Offer",
+        _ => "Standard Employment Offer"
+    };
     public static bool CanMoveVacancy(string from, string to) => from == to || (from, to) is
         ("", "DRAFT") or ("", "OPEN") or ("DRAFT", "OPEN") or ("DRAFT", "CANCELLED")
         or ("OPEN", "CLOSED") or ("OPEN", "CANCELLED");

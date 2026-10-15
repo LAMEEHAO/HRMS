@@ -1,0 +1,86 @@
+.recruitment-page .recruitment-history-timeline {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0 0 0 26px;
+  list-style: none;
+}
+.recruitment-page .recruitment-history-entry { position: relative; min-width: 0; }
+.recruitment-page .recruitment-history-entry::before {
+  content: "";
+  position: absolute;
+  left: -22px;
+  top: 23px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--dash-blue, #4354e8);
+  border-radius: 50%;
+  background: var(--dash-surface, #fff);
+  box-sizing: border-box;
+  z-index: 1;
+}
+.recruitment-page .recruitment-history-entry:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: -18px;
+  top: 34px;
+  bottom: -38px;
+  width: 2px;
+  background: var(--dash-border, #e1e6f0);
+}
+.recruitment-page .recruitment-history-timeline .recruitment-history-card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--dash-border, #e1e6f0);
+  border-radius: 12px;
+  background: var(--dash-surface, #fff);
+  overflow-wrap: anywhere;
+}
+.recruitment-page .recruitment-history-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.recruitment-page .recruitment-history-heading strong { color: var(--dash-ink, #1b2533); font-size: .9rem; line-height: 1.5; }
+.recruitment-page .recruitment-history-heading time { color: var(--dash-muted, #677287); font-size: .75rem; line-height: 1.5; }
+.recruitment-page .recruitment-history-card .recruitment-history-tags { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.recruitment-page .recruitment-history-state {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: var(--dash-surface-soft, #f2f4f8);
+  color: var(--dash-muted, #596578);
+  font-size: .73rem;
+  font-weight: 650;
+  line-height: 1.5;
+}
+.recruitment-page .recruitment-history-state.is-positive { color: #176b46; background: #eaf7f0; }
+.recruitment-page .recruitment-history-state.is-negative { color: #a3364c; background: #fceef1; }
+.recruitment-page .recruitment-history-state.is-pending { color: #8b5a16; background: #fff6e6; }
+.recruitment-page .recruitment-history-arrow { color: var(--dash-muted, #677287); }
+.recruitment-page .recruitment-history-actor { display: inline-flex; align-items: center; gap: 6px; color: var(--dash-muted, #677287); font-size: .75rem; line-height: 1.5; }
+.recruitment-page .recruitment-history-card .recruitment-history-metadata { margin: 0; color: var(--dash-muted, #677287); font-size: .75rem; line-height: 1.6; }
+.recruitment-page .recruitment-history-card .recruitment-history-note { margin: 0; padding: 12px 14px; background: var(--dash-surface-soft, #f8f9fc); border-radius: 8px; color: var(--dash-ink, #1b2533); font-size: .82rem; line-height: 1.65; white-space: pre-wrap; }
+.recruitment-page .recruitment-history-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; margin: 0; }
+.recruitment-page .recruitment-history-fields dt { color: var(--dash-muted, #677287); font-size: .72rem; font-weight: 600; margin-bottom: 4px; }
+.recruitment-page .recruitment-history-fields dd { margin: 0; font-size: .82rem; line-height: 1.6; white-space: pre-wrap; }
+.recruitment-page .recruitment-history-empty { margin: 0; padding: 16px; border: 1px dashed var(--dash-border, #e1e6f0); border-radius: 10px; color: var(--dash-muted, #677287); font-size: .82rem; }
+.recruitment-page .recruitment-history-disclosure { margin-top: 16px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 12px; background: var(--dash-surface, #fff); }
+.recruitment-page .recruitment-history-disclosure > summary { padding: 14px 16px; color: var(--dash-ink, #1b2533); font-size: .85rem; font-weight: 650; cursor: pointer; }
+.recruitment-page .recruitment-history-disclosure > summary:focus-visible { outline: 2px solid var(--dash-blue, #4354e8); outline-offset: -3px; border-radius: 10px; }
+.recruitment-page .recruitment-history-disclosure[open] > summary { border-bottom: 1px solid var(--dash-border, #e1e6f0); }
+.recruitment-page .recruitment-history-disclosure > .recruitment-history-timeline,
+.recruitment-page .recruitment-history-disclosure > .recruitment-history-empty { margin: 16px; }
+.recruitment-page .recruitment-history-disclosure > .interview-review { margin: 16px; padding: 16px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 10px; }
+@media(max-width:640px) {
+  .recruitment-page .recruitment-history-timeline { gap: 12px; padding-left: 20px; }
+  .recruitment-page .recruitment-history-entry::before { left: -20px; }
+  .recruitment-page .recruitment-history-entry:not(:last-child)::after { left: -16px; bottom: -34px; }
+  .recruitment-page .recruitment-history-timeline .recruitment-history-card { padding: 14px; gap: 10px; }
+  .recruitment-page .recruitment-history-heading { flex-direction: column; }
+  .recruitment-page .recruitment-history-fields { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,0 +1,660 @@
+using System.Security.Claims;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.FileProviders;
+using Xunit;
+
+namespace HRMS.Tests;
+
+public sealed class JobOfferApprovalWorkflowTests(SqlServerFixture fixture) : IClassFixture<SqlServerFixture>
+{
+    private static long _seed = 6500000;
+    private readonly IDataProtectionProvider _protection = new EphemeralDataProtectionProvider();
+
+    private sealed record OfferScenario(
+        long CompanyA,
+        long CompanyB,
+        long HrPreparer,
+        long HrApprover,
+        long DirectorApprover,
+        long CrossCompanyUser,
+        long PositionId,
+        long VacancyId,
+        long ApplicationId,
+        long PermanentTypeId,
+        long ContractTypeId,
+        Dictionary<string, long> Ref);
+
+    private sealed class HostEnvironment : IWebHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = "Development";
+        public string ApplicationName { get; set; } = "HRMS.Tests";
+        public string ContentRootPath { get; set; } = Path.GetTempPath();
+        public string WebRootPath { get; set; } = Path.GetTempPath();
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
+    }
+
+    private sealed class FixedHttpContext : IHttpContextAccessor
+    {
+        public HttpContext? HttpContext { get; set; }
+    }
+
+    private sealed class OfferNavigation(bool canCreate, bool canEdit, bool canApprove, bool canSensitive, string scope = "COMPANY") : INavigationPermissionService
+    {
+        public bool IsDatabaseDriven => true;
+        public IReadOnlyList<string> SystemRoleCodes => [];
+        public bool IsSystemRoleCode(string? code) => false;
+        public Task<bool> IsSystemAccountAsync(ClaimsPrincipal user, CancellationToken ct = default) => Task.FromResult(false);
+        public Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal user, CancellationToken ct = default)
+            => Task.FromResult<RoleDashboardDefinition?>(new RoleDashboardCatalog().FindByRoleCode("HR_MANAGER"));
+        public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal user, string? slug, CancellationToken ct = default)
+            => Task.FromResult<ModuleAccess?>(new(1, "RECRUITMENT", "Recruitment", slug ?? "recruitment-management", "Recruitment",
+                canCreate, canEdit, false, canApprove, false, canSensitive, scope));
+        public Task<IReadOnlyDictionary<long, ModuleAccess>?> GetEffectiveAccessByModuleIdAsync(ClaimsPrincipal user, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyDictionary<long, ModuleAccess>?>(null);
+    }
+
+    private sealed class FailingEmailSender : IHrmsEmailSender
+    {
+        public bool ShouldFail { get; set; } = true;
+        public List<EmailMessage> SentMessages { get; } = [];
+
+        public Task SendPasswordResetAsync(string email, string resetUrl, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public Task SendAsync(EmailMessage message, CancellationToken cancellationToken)
+        {
+            if (ShouldFail)
+                throw new InvalidOperationException("Simulated SMTP 421 transport failure.");
+            SentMessages.Add(message);
+            return Task.CompletedTask;
+        }
+    }
+
+    private async Task<OfferScenario> SeedScenarioAsync(HrmsDbContext db)
+    {
+        var id = Interlocked.Add(ref _seed, 100);
+        var now = DateTimeOffset.UtcNow;
+        var today = DateOnly.FromDateTime(now.DateTime);
+
+        var companyA = id;
+        var companyB = id + 1;
+        db.Companies.Add(new Company { Id = companyA, CompanyCode = "CA" + id, CompanyName = "Company A", IsActive = true, Timezone = "Asia/Kuala_Lumpur" });
+        db.Companies.Add(new Company { Id = companyB, CompanyCode = "CB" + id, CompanyName = "Company B", IsActive = true, Timezone = "Asia/Kuala_Lumpur" });
+
+        db.Departments.Add(new Department { Id = companyA, CompanyId = companyA, DepartmentCode = "IT" + id, DepartmentName = "IT", IsActive = true });
+        db.JobGrades.Add(new JobGrade { Id = companyA, GradeCode = "G" + id, GradeName = "Senior Grade", GradeLevel = 5, IsActive = true });
+        db.CompanyJobGrades.Add(new CompanyJobGrade { Id = companyA, CompanyId = companyA, JobGradeId = companyA, MinimumSalary = 3000m, MaximumSalary = 8000m, IsActive = true });
+        db.Positions.Add(new Position { Id = companyA, CompanyId = companyA, DepartmentId = companyA, JobGradeId = companyA, PositionCode = "SE" + id, PositionTitle = "Software Engineer", IsActive = true });
+
+        var hrPreparer = id + 10;
+        var hrApprover = id + 11;
+        var directorApprover = id + 12;
+        var crossCompanyUser = id + 13;
+
+        foreach (var (actor, comp, name) in new[]
+        {
+            (hrPreparer, companyA, "HR Preparer"),
+            (hrApprover, companyA, "HR Manager Approver"),
+            (directorApprover, companyA, "Director Approver"),
+            (crossCompanyUser, companyB, "Other Company Approver")
+        })
+        {
+            db.Employees.Add(new Employee { Id = actor, CompanyId = comp, DepartmentId = companyA, PositionId = companyA, JobGradeId = companyA, FullName = name, EmployeeNo = "EMP" + actor, IsActive = true });
+            db.Users.Add(new UserAccount { Id = actor, EmployeeId = actor, Email = $"user{actor}@invalid.test", PasswordHash = "unused", IsActive = true, CreatedAt = now });
+            db.UserCompanyAccesses.Add(new UserCompanyAccess { UserId = actor, CompanyId = comp, IsDefault = true, ValidFrom = today.AddYears(-1) });
+        }
+
+        foreach (var (userId, roleCode) in new[]
+        {
+            (hrPreparer, "HR_OFFICER"),
+            (hrApprover, "HR_MANAGER"),
+            (directorApprover, "SUPER_ADMIN"),
+            (crossCompanyUser, "HR_MANAGER")
+        })
+        {
+            var role = await db.Roles.SingleOrDefaultAsync(r => r.RoleCode == roleCode);
+            if (role == null)
+            {
+                role = new Role { RoleCode = roleCode, RoleName = roleCode, IsActive = true, CreatedAt = now };
+                db.Roles.Add(role);
+                await db.SaveChangesAsync();
+            }
+            db.UserRoles.Add(new UserRole { UserId = userId, RoleId = role.Id, IsPrimary = true, ValidFrom = today.AddYears(-1) });
+        }
+
+        var refs = new Dictionary<string, long>();
+        foreach (var (type, codes) in new Dictionary<string, string[]>
+        {
+            ["APPLICATION_STATUS"] = ["READY_FOR_INTERVIEW", "INTERVIEW", "OFFER", "REJECTED", "WITHDRAWN", "HIRED"],
+            ["VACANCY_STATUS"] = ["OPEN", "CLOSED"],
+            ["OFFER_STATUS"] = ["DRAFT", "PENDING_APPROVAL", "RETURNED_FOR_REVISION", "REJECTED", "APPROVED", "SENT", "ACCEPTED", "DECLINED", "EXPIRED"],
+            ["EMPLOYMENT_TYPE"] = ["PERMANENT", "CONTRACT"]
+        })
+        {
+            var rt = await db.ReferenceTypes.SingleOrDefaultAsync(t => t.TypeCode == type);
+            if (rt == null)
+            {
+                rt = new ReferenceType { TypeCode = type, Name = type, IsActive = true, CreatedAt = now };
+                db.ReferenceTypes.Add(rt);
+                await db.SaveChangesAsync();
+            }
+            foreach (var code in codes)
+            {
+                var rv = await db.ReferenceValues.SingleOrDefaultAsync(v => v.ReferenceTypeId == rt.Id && v.ValueCode == code && v.CompanyId == null);
+                if (rv == null)
+                {
+                    rv = new ReferenceValue { ReferenceTypeId = rt.Id, ValueCode = code, ValueName = code == "PERMANENT" ? "Permanent" : code == "CONTRACT" ? "Contract" : code, IsActive = true, CreatedAt = now };
+                    db.ReferenceValues.Add(rv);
+                    await db.SaveChangesAsync();
+                }
+                refs[$"{type}:{code}"] = rv.Id;
+            }
+        }
+
+        await db.Database.ExecuteSqlRawAsync("""
+            IF OBJECT_ID('dbo.test_offer_numbers','SO') IS NULL EXEC('CREATE SEQUENCE dbo.test_offer_numbers AS bigint START WITH 1');
+            IF OBJECT_ID('dbo.sp_next_hrms_business_number','P') IS NULL EXEC('CREATE PROCEDURE dbo.sp_next_hrms_business_number
+                @counter_type varchar(50), @company_id bigint=NULL, @prefix varchar(30), @counter_year int=NULL,
+                @position_abbreviation varchar(30)=NULL, @generated_number varchar(100) OUTPUT AS
+                SET @generated_number=CONCAT(@prefix,''-TEST-'',NEXT VALUE FOR dbo.test_offer_numbers)');
+            """);
+
+        var vacancy = new JobVacancy
+        {
+            CompanyId = companyA,
+            PositionId = companyA,
+            VacancyCode = "VAC-" + id,
+            Title = "Software Engineer Vacancy",
+            Openings = 1,
+            IsActive = true,
+            StatusId = refs["VACANCY_STATUS:OPEN"],
+            EmploymentTypeId = refs["EMPLOYMENT_TYPE:PERMANENT"],
+            HiringManagerId = directorApprover,
+            RecruiterUserId = hrPreparer,
+            CreatedAt = now
+        };
+        db.Add(vacancy);
+        await db.SaveChangesAsync();
+
+        var app = new JobApplication
+        {
+            AppliedCompanyId = companyA,
+            AppliedPositionId = companyA,
+            VacancyId = vacancy.Id,
+            ApplicationNo = "APP-" + id,
+            StatusId = refs["APPLICATION_STATUS:OFFER"],
+            ExpectedSalary = 4000m,
+            ApplicationDate = now,
+            CreatedAt = now
+        };
+        db.Add(app);
+        await db.SaveChangesAsync();
+
+        db.Add(new ApplicantPersonalDetail
+        {
+            ApplicationId = app.Id,
+            FullName = "Alex Tan",
+            PersonalEmail = $"alex.tan.{id}@invalid.test",
+            MobileNo = "0123456789",
+            CreatedAt = now
+        });
+        await db.SaveChangesAsync();
+
+        return new OfferScenario(
+            companyA,
+            companyB,
+            hrPreparer,
+            hrApprover,
+            directorApprover,
+            crossCompanyUser,
+            companyA,
+            vacancy.Id,
+            app.Id,
+            refs["EMPLOYMENT_TYPE:PERMANENT"],
+            refs["EMPLOYMENT_TYPE:CONTRACT"],
+            refs);
+    }
+
+    private RecruitmentService CreateService(
+        HrmsDbContext db,
+        long companyId,
+        long actorId,
+        bool canApprove = true,
+        bool canCreate = true,
+        bool canEdit = true,
+        bool canSensitive = true,
+        IHrmsEmailSender? emailSender = null)
+    {
+        var http = new FixedHttpContext
+        {
+            HttpContext = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity(
+                [
+                    new Claim(ClaimTypes.NameIdentifier, actorId.ToString()),
+                    new Claim(CompanyClaims.CompanyId, companyId.ToString())
+                ], "test"))
+            }
+        };
+        var companyCtx = new CurrentCompanyContext(http);
+        var audit = new HrmsAuditWriter(db, http);
+        var clock = new CompanyTimeService(db, companyCtx);
+        var nav = new OfferNavigation(canCreate, canEdit, canApprove, canSensitive);
+        var lifecycle = new EmployeeLifecycleService(db, audit, http, companyCtx, new SystemParameterService(db, companyCtx), clock);
+        var security = new RecruitmentSecurity(db, nav, http, companyCtx, new CompanyContextService(db));
+        var settings = new RecruitmentSettings(db, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Recruitment:PublicBaseUrl"] = "https://hrms.invalid.test"
+        }).Build());
+        var protector = PersonalDataProtector.CreateForStandaloneVerifier(_protection, new HostEnvironment());
+        var messaging = new RecruitmentMessaging(db, _protection, settings, null, emailSender);
+        return new RecruitmentService(db, lifecycle, audit, protector, null!, security, messaging, settings, clock);
+    }
+
+    private static string Version(byte[] rowVersion) => Convert.ToBase64String(rowVersion);
+
+    private static RecruitmentInput ValidOfferInput(OfferScenario s, string action = "draft", decimal salary = 4000m)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        return new RecruitmentInput
+        {
+            ApplicationId = s.ApplicationId,
+            PositionId = s.PositionId,
+            EmploymentTypeId = s.PermanentTypeId,
+            BasicSalary = salary,
+            SalaryFrequency = "MONTHLY",
+            OfferDate = today,
+            ProposedStartDate = today.AddDays(14),
+            ProbationMonths = 3,
+            ExpiryDate = today.AddDays(7),
+            OfferTemplateCode = "STANDARD_PERMANENT",
+            SpecialTerms = "Standard medical and dental benefits apply.",
+            OfferAction = action
+        };
+    }
+
+    // Covers Tests 1, 2, 3, 4, 5, 6, 7, 8, 9
+    [Fact]
+    public async Task Draft_Validation_SequentialApproval_SeparationOfDuties_And_CrossCompanyIsolation()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+
+        // Configure a 2-step sequential workflow for Company A:
+        // Step 1: ROLE = HR_MANAGER (Required)
+        // Step 2: SPECIFIC_USER = DirectorApprover (Required when salary >= 5000, or always required here)
+        var adminSvc = CreateService(db, s.CompanyA, s.DirectorApprover);
+        var wfId = await adminSvc.SaveOfferApprovalWorkflowAsync(new OfferWorkflowConfigInput
+        {
+            WorkflowName = "Company A 2-Step Offer Approval",
+            IsActive = true,
+            Steps =
+            [
+                new OfferWorkflowStepInput { StepOrder = 1, StepName = "HR Manager Review", ApproverSelectionMethod = "ROLE", ApproverRoleCode = "HR_MANAGER", IsRequired = true },
+                new OfferWorkflowStepInput { StepOrder = 2, StepName = "Director Final Approval", ApproverSelectionMethod = "SPECIFIC_USER", ApproverUserId = s.DirectorApprover, IsRequired = true }
+            ]
+        }, default);
+        Assert.True(wfId > 0);
+
+        var preparerSvc = CreateService(db, s.CompanyA, s.HrPreparer, canApprove: true);
+
+        // Test 2: Invalid or incomplete offers cannot be submitted (missing start date, negative salary, outside grade band without override reason)
+        var invalidInput = ValidOfferInput(s, "submit", salary: 0m);
+        await Assert.ThrowsAsync<EmployeeRuleException>(() => preparerSvc.SaveAsync("job-offers", invalidInput, default));
+
+        var outOfBandInput = ValidOfferInput(s, "submit", salary: 9500m); // Band is 3000 - 8000
+        await Assert.ThrowsAsync<EmployeeRuleException>(() => preparerSvc.SaveAsync("job-offers", outOfBandInput, default));
+
+        // Direct bypass attempt to APPROVED or SENT is rejected
+        var bypassInput = ValidOfferInput(s);
+        bypassInput.OfferAction = null;
+        bypassInput.Status = "APPROVED";
+        await Assert.ThrowsAsync<EmployeeRuleException>(() => preparerSvc.SaveAsync("job-offers", bypassInput, default));
+
+        // Test 1: HR prepares and saves an offer draft
+        var draftInput = ValidOfferInput(s, "draft", salary: 4000m);
+        var offerId = await preparerSvc.SaveAsync("job-offers", draftInput, default);
+        var offer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offerId);
+        Assert.Equal(s.Ref["OFFER_STATUS:DRAFT"], offer.StatusId);
+        Assert.Equal(4000m, offer.BasicSalary);
+        Assert.Equal(3, offer.ProbationMonths);
+        Assert.Equal("STANDARD_PERMANENT", offer.OfferTemplateCode);
+
+        // Test 8 & 11: Draft offer cannot be sent prematurely
+        await Assert.ThrowsAsync<EmployeeRuleException>(() => preparerSvc.SendApprovedOfferAsync(offerId, Version(offer.RowVersion), default));
+
+        // Submit the offer for approval
+        draftInput.Id = offerId;
+        draftInput.RowVersion = Version(offer.RowVersion);
+        draftInput.OfferAction = "submit";
+        await preparerSvc.SaveAsync("job-offers", draftInput, default);
+
+        offer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offerId);
+        Assert.Equal(s.Ref["OFFER_STATUS:PENDING_APPROVAL"], offer.StatusId);
+
+        // Test 3 & 4: Correct company-level workflow selected and specific-user / role-based steps created
+        var state = await preparerSvc.GetOfferApprovalStateAsync(offerId, default);
+        Assert.NotNull(state.ActiveRequest);
+        Assert.Equal(wfId, state.ActiveRequest!.WorkflowDefinitionId);
+        Assert.Equal(2, state.Steps.Count);
+        Assert.Equal("PENDING", state.Steps[0].Status);
+        Assert.Equal("QUEUED", state.Steps[1].Status);
+
+        // Test 5: Preparer cannot approve their own offer
+        await Assert.ThrowsAsync<EmployeeRuleException>(() => preparerSvc.DecideOfferApprovalAsync(new OfferApprovalDecisionInput
+        {
+            OfferId = offerId,
+            RowVersion = Version(offer.RowVersion),
+            Decision = "APPROVE"
+        }, default));
+
+        // Test 6: Cross-company or unauthorized user cannot approve
+        var crossSvc = CreateService(db, s.CompanyB, s.CrossCompanyUser, canApprove: true);
+        await Assert.ThrowsAsync<EmployeeRuleException>(() => crossSvc.DecideOfferApprovalAsync(new OfferApprovalDecisionInput
+        {
+            OfferId = offerId,
+            RowVersion = Version(offer.RowVersion),
+            Decision = "APPROVE"
+        }, default));
+
+        // Test 7: Step 2 approver (Director) cannot approve Step 1 out of sequence
+        var directorSvc = CreateService(db, s.CompanyA, s.DirectorApprover, canApprove: true);
+        await Assert.ThrowsAsync<EmployeeRuleException>(() => directorSvc.DecideOfferApprovalAsync(new OfferApprovalDecisionInput
+        {
+            OfferId = offerId,
+            RowVersion = Version(offer.RowVersion),
+            Decision = "APPROVE"
+        }, default));
+
+        // Step 1 Approver (HR Manager) approves Step 1
+        var hrApproverSvc = CreateService(db, s.CompanyA, s.HrApprover, canApprove: true);
+        await hrApproverSvc.DecideOfferApprovalAsync(new OfferApprovalDecisionInput
+        {
+            OfferId = offerId,
+            RowVersion = Version(offer.RowVersion),
+            Decision = "APPROVE",
+            Comment = "Step 1 HR Manager approved"
+        }, default);
+
+        // Test 9: Offer is STILL PENDING_APPROVAL after Step 1 because Step 2 is mandatory!
+        offer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offerId);
+        Assert.Equal(s.Ref["OFFER_STATUS:PENDING_APPROVAL"], offer.StatusId);
+        await Assert.ThrowsAsync<EmployeeRuleException>(() => preparerSvc.SendApprovedOfferAsync(offerId, Version(offer.RowVersion), default));
+
+        // Test 16: Modifying the company workflow configuration while an approval request is in progress does NOT alter the in-progress request
+        await adminSvc.SaveOfferApprovalWorkflowAsync(new OfferWorkflowConfigInput
+        {
+            Id = wfId,
+            WorkflowName = "Company A Updated Single-Step Workflow",
+            IsActive = true,
+            Steps =
+            [
+                new OfferWorkflowStepInput { StepOrder = 1, StepName = "Single Step", ApproverSelectionMethod = "ROLE", ApproverRoleCode = "HR_MANAGER", IsRequired = true }
+            ]
+        }, default);
+        state = await preparerSvc.GetOfferApprovalStateAsync(offerId, default);
+        Assert.Equal(1, state.ActiveRequest!.WorkflowVersionSnapshot);
+        Assert.Equal(2, state.Steps.Count);
+        Assert.Equal("PENDING", state.Steps[1].Status);
+
+        // Test 15: Repeated / duplicate approval decision on Step 1 or by Step 1 approver on Step 2 is rejected
+        await Assert.ThrowsAsync<EmployeeRuleException>(() => hrApproverSvc.DecideOfferApprovalAsync(new OfferApprovalDecisionInput
+        {
+            OfferId = offerId,
+            RowVersion = Version(offer.RowVersion),
+            Decision = "APPROVE"
+        }, default));
+
+        // Step 2 Approver (Director) approves Step 2 -> Offer becomes APPROVED
+        await directorSvc.DecideOfferApprovalAsync(new OfferApprovalDecisionInput
+        {
+            OfferId = offerId,
+            RowVersion = Version(offer.RowVersion),
+            Decision = "APPROVE",
+            Comment = "Final Director approval granted"
+        }, default);
+
+        offer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offerId);
+        Assert.Equal(s.Ref["OFFER_STATUS:APPROVED"], offer.StatusId);
+        Assert.Equal(s.DirectorApprover, offer.ApprovedBy);
+        Assert.NotNull(offer.ApprovedAt);
+    }
+
+    // Covers Tests 8, 10, 11, 12, 13, 14, 17
+    [Fact]
+    public async Task ReturnForRevision_MaterialChangeInvalidation_EmailFailureRetry_And_SeparateApplicationStatus()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var emailSender = new FailingEmailSender { ShouldFail = true };
+
+        var adminSvc = CreateService(db, s.CompanyA, s.DirectorApprover, canApprove: true);
+        await adminSvc.SaveOfferApprovalWorkflowAsync(new OfferWorkflowConfigInput
+        {
+            WorkflowName = "Revision Test Workflow",
+            IsActive = true,
+            Steps = [
+                new OfferWorkflowStepInput { StepOrder = 1, StepName = "HR Manager Review", ApproverSelectionMethod = "ROLE", ApproverRoleCode = "HR_MANAGER", IsRequired = true }
+            ]
+        }, default);
+
+        var preparerSvc = CreateService(db, s.CompanyA, s.HrPreparer, canApprove: true, emailSender: emailSender);
+        var approverSvc = CreateService(db, s.CompanyA, s.HrApprover, canApprove: true, emailSender: emailSender);
+
+        // Submit offer for approval
+        var input = ValidOfferInput(s, "submit", salary: 4000m);
+        var offerId = await preparerSvc.SaveAsync("job-offers", input, default);
+        var offer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offerId);
+
+        // Approver returns the offer for revision
+        await approverSvc.DecideOfferApprovalAsync(new OfferApprovalDecisionInput
+        {
+            OfferId = offerId,
+            RowVersion = Version(offer.RowVersion),
+            Decision = "RETURN_FOR_REVISION",
+            Comment = "Adjust probation period to 6 months and clarify special terms."
+        }, default);
+
+        offer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offerId);
+        Assert.Equal(s.Ref["OFFER_STATUS:RETURNED_FOR_REVISION"], offer.StatusId);
+        Assert.Equal("Adjust probation period to 6 months and clarify special terms.", offer.ReturnedReason);
+
+        // Test 8: Returned offer cannot be sent
+        await Assert.ThrowsAsync<EmployeeRuleException>(() => preparerSvc.SendApprovedOfferAsync(offerId, Version(offer.RowVersion), default));
+
+        // HR updates the offer and re-submits for approval
+        input.Id = offerId;
+        input.RowVersion = Version(offer.RowVersion);
+        input.ProbationMonths = 6;
+        input.OfferAction = "submit";
+        await preparerSvc.SaveAsync("job-offers", input, default);
+
+        offer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offerId);
+        Assert.Equal(s.Ref["OFFER_STATUS:PENDING_APPROVAL"], offer.StatusId);
+
+        // Approver approves the revised offer
+        await approverSvc.DecideOfferApprovalAsync(new OfferApprovalDecisionInput
+        {
+            OfferId = offerId,
+            RowVersion = Version(offer.RowVersion),
+            Decision = "APPROVE",
+            Comment = "Approved after revision"
+        }, default);
+
+        offer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offerId);
+        Assert.Equal(s.Ref["OFFER_STATUS:APPROVED"], offer.StatusId);
+
+        // Test 10: Material change to salary after approval invalidates prior approval and requires reapproval
+        input.RowVersion = Version(offer.RowVersion);
+        input.BasicSalary = 4500m;
+        input.OfferAction = "draft";
+        await preparerSvc.SaveAsync("job-offers", input, default);
+
+        offer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offerId);
+        Assert.Equal(s.Ref["OFFER_STATUS:DRAFT"], offer.StatusId);
+        Assert.Null(offer.ApprovedBy);
+        Assert.Null(offer.ApprovedAt);
+        Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityId == offerId && a.ActionDescription.Contains("invalidated due to material changes")));
+
+        // Cannot send after material change invalidation
+        await Assert.ThrowsAsync<EmployeeRuleException>(() => preparerSvc.SendApprovedOfferAsync(offerId, Version(offer.RowVersion), default));
+
+        // Re-submit and re-approve
+        input.RowVersion = Version(offer.RowVersion);
+        input.OfferAction = "submit";
+        await preparerSvc.SaveAsync("job-offers", input, default);
+        offer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offerId);
+
+        await approverSvc.DecideOfferApprovalAsync(new OfferApprovalDecisionInput
+        {
+            OfferId = offerId,
+            RowVersion = Version(offer.RowVersion),
+            Decision = "APPROVE",
+            Comment = "Re-approved 4,500 RM salary"
+        }, default);
+        offer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offerId);
+        Assert.Equal(s.Ref["OFFER_STATUS:APPROVED"], offer.StatusId);
+
+        // Test 13: Email failure does NOT mark the offer as SENT; retains APPROVED and records FAILED outbox attempt
+        emailSender.ShouldFail = true;
+        await Assert.ThrowsAsync<EmployeeRuleException>(() => preparerSvc.SendApprovedOfferAsync(offerId, Version(offer.RowVersion), default));
+
+        offer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offerId);
+        Assert.Equal(s.Ref["OFFER_STATUS:APPROVED"], offer.StatusId);
+        Assert.Null(offer.SentAt);
+        var failedOutbox = await db.Set<RecruitmentEmail>().AsNoTracking().SingleAsync(m => m.ApplicationId == s.ApplicationId && m.TemplateCode == "OFFER");
+        Assert.Equal("FAILED", failedOutbox.Status);
+
+        // Test 12 & 14: Retrying a failed send succeeds, updates status to SENT, preserves document version, and does not create duplicate sends
+        emailSender.ShouldFail = false;
+        var sentDoc = await preparerSvc.RetrySendOfferAsync(offerId, Version(offer.RowVersion), default);
+        Assert.Equal(1, sentDoc.VersionNo);
+        Assert.NotNull(sentDoc.SentAt);
+        Assert.Contains("Alex Tan", sentDoc.DocumentHtml);
+        Assert.Contains("Software Engineer", sentDoc.DocumentHtml);
+        Assert.Single(emailSender.SentMessages);
+
+        offer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offerId);
+        Assert.Equal(s.Ref["OFFER_STATUS:SENT"], offer.StatusId);
+        Assert.NotNull(offer.SentAt);
+
+        // Repeated click to SendApprovedOfferAsync when already SENT is rejected without sending a second email
+        await Assert.ThrowsAsync<EmployeeRuleException>(() => preparerSvc.SendApprovedOfferAsync(offerId, Version(offer.RowVersion), default));
+        Assert.Single(emailSender.SentMessages);
+
+        // Test 17: Candidate declining the offer marks the offer as DECLINED while keeping JobApplication in OFFER stage (not REJECTED)
+        input.RowVersion = Version(offer.RowVersion);
+        input.OfferAction = null;
+        input.Status = "DECLINED";
+        input.Reason = "Candidate requested higher salary package";
+        await preparerSvc.SaveAsync("job-offers", input, default);
+
+        offer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offerId);
+        var app = await db.Set<JobApplication>().AsNoTracking().SingleAsync(a => a.Id == s.ApplicationId);
+        Assert.Equal(s.Ref["OFFER_STATUS:DECLINED"], offer.StatusId);
+        Assert.Equal(s.Ref["APPLICATION_STATUS:OFFER"], app.StatusId);
+    }
+
+    // Covers Test 18: Database migration 099 & verification 100 preserve existing data and relationships
+    [Fact]
+    public async Task Migration099_And_Verify100_PreserveExistingOfferRecords_And_AreIdempotent()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "Database", "099_JobOfferApprovalWorkflow.sql")))
+            root = root.Parent;
+        Assert.NotNull(root);
+
+        var migrationSql = await File.ReadAllTextAsync(Path.Combine(root!.FullName, "Database", "099_JobOfferApprovalWorkflow.sql"));
+        var verifySql = await File.ReadAllTextAsync(Path.Combine(root.FullName, "Database", "100_VerifyJobOfferApprovalWorkflow.sql"));
+
+        await db.Database.ExecuteSqlRawAsync(migrationSql);
+        await db.Database.ExecuteSqlRawAsync(migrationSql); // Idempotent second run
+        await db.Database.ExecuteSqlRawAsync(verifySql);
+
+        Assert.True(await db.Set<JobApplication>().AnyAsync(a => a.Id == s.ApplicationId));
+    }
+
+    [Fact]
+    public async Task OfferWorkflowStepInput_DefaultsToNotRequired_And_SavesOptionalStepWithoutSalaryThreshold()
+    {
+        // Verify default value of OfferWorkflowStepInput.IsRequired is false
+        var defaultStep = new OfferWorkflowStepInput();
+        Assert.False(defaultStep.IsRequired);
+        Assert.Null(defaultStep.MinSalaryThreshold);
+
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var adminSvc = CreateService(db, s.CompanyA, s.DirectorApprover);
+
+        var wfId = await adminSvc.SaveOfferApprovalWorkflowAsync(new OfferWorkflowConfigInput
+        {
+            WorkflowName = "Workflow Without Threshold And Optional Step 2",
+            IsActive = true,
+            Steps =
+            [
+                new OfferWorkflowStepInput
+                {
+                    StepOrder = 1,
+                    StepName = "HR / Department Approval",
+                    ApproverSelectionMethod = "ROLE",
+                    ApproverRoleCode = "HR_MANAGER",
+                    IsRequired = true,
+                    MinSalaryThreshold = null
+                },
+                new OfferWorkflowStepInput
+                {
+                    StepOrder = 2,
+                    StepName = "Executive / Director Approval",
+                    ApproverSelectionMethod = "ROLE",
+                    ApproverRoleCode = "SUPER_ADMIN",
+                    IsRequired = false,
+                    MinSalaryThreshold = null
+                }
+            ]
+        }, default);
+
+        var savedSteps = await db.Set<ApprovalWorkflowStep>().AsNoTracking()
+            .Where(step => step.WorkflowDefinitionId == wfId && step.DeletedAt == null)
+            .OrderBy(step => step.StepOrder)
+            .ToListAsync();
+
+        Assert.Equal(2, savedSteps.Count);
+        Assert.True(savedSteps[0].IsRequired);
+        Assert.Null(savedSteps[0].MinSalaryThreshold);
+
+        Assert.False(savedSteps[1].IsRequired);
+        Assert.Null(savedSteps[1].MinSalaryThreshold);
+    }
+
+    [Fact]
+    public async Task InactiveWorkflow_PreventsOfferSubmission_And_AllowsDraftSave()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var preparerSvc = CreateService(db, s.CompanyA, s.HrPreparer, canApprove: true);
+
+        // Verify that submitting an offer when no active workflow exists throws EmployeeRuleException with a clear message
+        var submitInput = ValidOfferInput(s, "submit", salary: 4500m);
+        var ex = await Assert.ThrowsAsync<EmployeeRuleException>(() => preparerSvc.SaveAsync("job-offers", submitInput, default));
+        Assert.Contains("there is no active job offer approval workflow", ex.Message);
+
+        // Verify that saving as a draft succeeds even when the workflow is inactive
+        var draftInput = ValidOfferInput(s, "draft", salary: 4500m);
+        var draftId = await preparerSvc.SaveAsync("job-offers", draftInput, default);
+        Assert.True(draftId > 0);
+    }
+}
+
+

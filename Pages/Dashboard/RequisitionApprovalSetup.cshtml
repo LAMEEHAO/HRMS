@@ -1,0 +1,66 @@
+@page "/Dashboard/{roleDashboard}/requisition-approval-setup"
+@model HrmsLogin.Pages.Dashboard.RequisitionApprovalSetupModel
+@{ Layout="_DashboardLayout"; ViewData["Title"]="Requisition Approval Setup"; ViewData["DashboardDefinition"]=Model.Definition; ViewData["CurrentModule"]="user-access-group-setup"; }
+<link rel="stylesheet" href="~/css/requisition-approval-setup.css" asp-append-version="true" />
+<div class="company-page setup-page requisition-setup">
+<header class="page-heading company-page-heading"><div><span class="page-kicker">Current company · @Model.CompanyName</span><h1>Requisition Approval Setup</h1><p>Department overrides take precedence over the company default. Changes apply to future submissions only.</p></div><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentWorkflow" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="requisitions">Requisitions</a></header>
+@if(Model.Message!=null){<div class="company-alert success" role="status">@Model.Message</div>}
+<div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
+@if(!Model.Ready){<div class="company-alert warning" role="alert">Automatic HR review is awaiting administrator-approved database setup. Existing requests remain unchanged.</div>}
+else{
+<section class="content-card">
+    <header class="company-card-header"><div><h2>@(Model.Id.HasValue ? "Edit approval route" : "Add approval route")</h2><p>Set the scope, primary reviewer and optional backup.</p></div></header>
+    <form method="post" class="company-form">
+        <input asp-for="Id" type="hidden" /><input asp-for="RowVersion" type="hidden" />
+        <div class="company-form-grid">
+            <label class="span-two">
+                <span>Applies to</span>
+                <select asp-for="DepartmentId" aria-describedby="route-scope-hint"><option value="">Company default</option>@foreach (var d in Model.Departments) { <option value="@d.Id">@d.Label</option> }</select>
+                <small id="route-scope-hint">Use the company default for all departments, or select a department to override it.</small>
+                <span asp-validation-for="DepartmentId"></span>
+            </label>
+            <label>
+                <span>Primary HR reviewer</span>
+                <select asp-for="ReviewerId" aria-describedby="route-primary-hint"><option value="">Select eligible HR…</option>@foreach (var u in Model.Reviewers) { <option value="@u.Id">@u.Label</option> }</select>
+                <small id="route-primary-hint">Receives requisitions for HR and salary review.</small>
+                <span asp-validation-for="ReviewerId"></span>
+            </label>
+            <label>
+                <span>Alternate HR reviewer <em>Optional</em></span>
+                <select asp-for="AlternateId" aria-describedby="route-alternate-hint"><option value="">No alternate</option>@foreach (var u in Model.Reviewers) { <option value="@u.Id">@u.Label</option> }</select>
+                <small id="route-alternate-hint">Used when the primary is ineligible or would review their own request.</small>
+                <span asp-validation-for="AlternateId"></span>
+            </label>
+            <label class="route-activation span-two">
+                <input asp-for="IsActive" type="checkbox" />
+                <span><strong>Active route</strong><small>Enable this route for future submissions.</small></span>
+            </label>
+        </div>
+        <footer class="route-form-actions">
+            <p>Requests already submitted keep their assigned reviewers.</p>
+            <div><button type="submit" class="dashboard-button company-primary-button">Save route</button></div>
+        </footer>
+    </form>
+</section>
+<section class="content-card">
+    <header class="company-card-header"><div><h2>Configured routes</h2><p>Review and update the routing rules for this company.</p></div><span class="route-count">@Model.Rules.Count @(Model.Rules.Count == 1 ? "route" : "routes")</span></header>
+    @if (Model.Rules.Count == 0) {
+        <div class="route-empty"><strong>No approval routes yet</strong><p>Add a company default above to start assigning HR reviewers automatically.</p></div>
+    } else {
+        <div class="company-table-wrap"><table class="company-table">
+            <thead><tr><th scope="col">Scope</th><th scope="col">Primary HR reviewer</th><th scope="col">Alternate</th><th scope="col">Version</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+            <tbody>@foreach (var r in Model.Rules) {
+                <tr>
+                    <td><strong>@(r.DepartmentId.HasValue ? Model.Departments.FirstOrDefault(d => d.Id == r.DepartmentId)?.Label ?? "Unavailable department" : "Company default")</strong></td>
+                    <td>@(Model.Reviewers.FirstOrDefault(u => u.Id == r.ReviewerUserId)?.Label ?? "Unavailable reviewer")</td>
+                    <td>@(r.AlternateUserId.HasValue ? Model.Reviewers.FirstOrDefault(u => u.Id == r.AlternateUserId)?.Label ?? "Unavailable reviewer" : "No alternate")</td>
+                    <td>v@r.Version</td>
+                    <td><span class="route-status @(r.IsActive ? "is-active" : "is-inactive")">@(r.IsActive ? "Active" : "Inactive")</span></td>
+                    <td><a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-id="@r.Id">Edit</a></td>
+                </tr>
+            }</tbody>
+        </table></div>
+    }
+</section>
+}
+</div>
