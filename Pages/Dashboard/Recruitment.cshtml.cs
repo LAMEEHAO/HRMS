@@ -26,6 +26,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public string Title => Sections.GetValueOrDefault(Section,"Recruitment");
     [BindProperty(SupportsGet=true)] public string Section { get; set; } = "job-vacancies";
     [BindProperty(SupportsGet=true)] public string? Mode { get; set; }
+    public bool IsRecordOpen => Mode != null || Input.Id.HasValue;
     [BindProperty(SupportsGet=true)] public string? Search { get; set; }
     [BindProperty(SupportsGet=true)] public int PageNumber { get; set; } = 1;
     [BindProperty(SupportsGet=true)] public long? VacancyFilter { get; set; }
@@ -462,6 +463,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 ModelState.Remove("Input.AcknowledgeDuplicate");
             }
             ModelState.AddModelError("",ex is EmployeeRuleException?ex.Message:"This record changed or conflicts with another record. Refresh and try again.");
+            if(!Input.Id.HasValue)Mode="add";
             await LoadAsync(ct);return Page();
         }
     }

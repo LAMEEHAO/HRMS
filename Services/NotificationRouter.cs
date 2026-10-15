@@ -13,6 +13,10 @@ public sealed class NotificationRouter(HrmsDbContext db, NotificationAccess acce
         switch (e.EntityType)
         {
             case nameof(JobRequisition): await RequestAsync(e, e.EntityId, ct); break;
+            case nameof(RequisitionHrRoute):
+                var route = await db.Set<RequisitionHrRoute>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == e.EntityId, ct);
+                if (route != null && e.State == route.Stage + ":" + route.Revision) await RequestAsync(e, route.RequisitionId, ct);
+                break;
             case nameof(JobRequisitionApproval):
                 var approval = await db.Set<JobRequisitionApproval>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == e.EntityId, ct);
                 if (approval != null) await RequestAsync(e, approval.RequisitionId, ct);
@@ -81,6 +85,17 @@ public sealed class NotificationRouter(HrmsDbContext db, NotificationAccess acce
     {
         var r = await db.Set<JobRequisition>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, ct);
         if (r == null || (e.EntityType == nameof(JobRequisition) && r.StatusId.ToString() != e.State)) return;
+        var hrTable = await db.Database.SqlQueryRaw<bool>("SELECT CAST(CASE WHEN OBJECT_ID('dbo.requisition_hr_routes','U') IS NULL THEN 0 ELSE 1 END AS bit) AS [Value]").SingleAsync(ct);
+        var hr = hrTable ? await db.Set<RequisitionHrRoute>().AsNoTracking().SingleOrDefaultAsync(x => x.RequisitionId == id && x.CompanyId == r.CompanyId, ct) : null;
+        if (hr != null)
+        {
+            var target = hr.Stage switch { "PENDING_HR" => hr.ReviewerUserId, "PENDING_MANAGEMENT" => hr.ManagementUserId, _ => r.CreatedBy };
+            if (target.HasValue && hr.Stage != "DRAFT") await Add(e, target.Value, r.CompanyId, "recruitment", "Requisition " + hr.Stage.Replace('_',' ').ToLowerInvariant(),
+                "Your assigned requisition has an update. Open the record for details.", "recruitment-management", nameof(JobRequisition), id,
+                hr.Stage + ":" + hr.Revision, hr.Stage is "PENDING_HR" or "PENDING_MANAGEMENT" or "RETURNED", null, true, ct,
+                key: $"hr-review:{r.CompanyId}:{id}:{hr.Revision}:{hr.Stage}:{target.Value}");
+            return;
+        }
         var status = await Code(r.StatusId, ct);
         var first = await db.Set<JobRequisitionApproval>().AsNoTracking().FirstOrDefaultAsync(x => x.RequisitionId == id && x.LevelNo == 1 && x.DeletedAt == null, ct);
         if (status == "SUBMITTED")

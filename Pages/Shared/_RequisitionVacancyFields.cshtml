@@ -1,7 +1,7 @@
 @model HrmsLogin.Pages.Dashboard.RecruitmentWorkflowModel
 @{
     var edit = Model.CanEditVacancyDetails;
-    var salaryEdit = Model.CanEditSalary && (edit || Model.CanCompleteSalary);
+    var salaryEdit = Model.UseHrReview ? Model.CanReviewHr : Model.CanEditSalary && (edit || Model.CanCompleteSalary);
 }
 <input asp-for="Input.CreationKey" type="hidden" />
 <section class="recruitment-form-section span-two">
@@ -21,11 +21,11 @@
     <div class="company-form-grid">
         <label class="span-two"><span>Description</span><textarea asp-for="Input.Vacancy.Description" rows="4" maxlength="4000" disabled="@(!edit)"></textarea><span asp-validation-for="Input.Vacancy.Description"></span></label>
         <label class="span-two"><span>Requirements</span><textarea asp-for="Input.Vacancy.Requirements" rows="4" maxlength="4000" disabled="@(!edit)"></textarea><span asp-validation-for="Input.Vacancy.Requirements"></span></label>
-        @if(Model.CanViewSalary){
-            <label><span>Salary minimum (RM) · HR only</span><input asp-for="Input.Vacancy.SalaryMinimum" type="number" min="0" step="0.01" disabled="@(!salaryEdit)" /><span asp-validation-for="Input.Vacancy.SalaryMinimum"></span></label>
-            <label><span>Salary maximum (RM) · HR only</span><input asp-for="Input.Vacancy.SalaryMaximum" type="number" min="0" step="0.01" disabled="@(!salaryEdit)" /><span asp-validation-for="Input.Vacancy.SalaryMaximum"></span></label>
+        @if(Model.ShowRequisitionSalaryFields){
+            <label><span>Proposed salary minimum (RM) · HR entry only</span><input asp-for="Input.Vacancy.SalaryMinimum" type="number" min="0" step="0.01" disabled="@(!salaryEdit)" /><span asp-validation-for="Input.Vacancy.SalaryMinimum"></span></label>
+            <label><span>Proposed salary maximum (RM) · HR entry only</span><input asp-for="Input.Vacancy.SalaryMaximum" type="number" min="0" step="0.01" disabled="@(!salaryEdit)" /><span asp-validation-for="Input.Vacancy.SalaryMaximum"></span></label>
         }
-        <p class="span-two" role="status">@(Model.SalaryComplete ? "HR salary range completed." : "Pending HR completion. Non-HR users can submit without salary values; HR must complete the range before final approval.")</p>
+        @if(!Model.UseHrReview || Model.ShowRequisitionSalaryFields){<p class="span-two" role="status">@(Model.UseHrReview ? "Proposed hiring range, not a candidate offer. HR completes it before sending for management approval; returning or rejecting does not require salary." : Model.SalaryComplete ? "HR salary range completed." : "Pending HR completion. Non-HR users can submit without salary values; HR must complete the range before final approval.")</p>}
         @if(Model.CanCompleteLegacyVacancy){<p class="span-two">This previously approved requisition has no vacancy. Complete its details here; its existing approval history will be preserved.</p>}
     </div>
 </section>

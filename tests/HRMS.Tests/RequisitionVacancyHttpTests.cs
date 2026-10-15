@@ -19,6 +19,9 @@ public sealed partial class InterviewWorkflowTests
         Actor(s.First);
         var response = await client.GetAsync(path + "?mode=add"); var html = await response.Content.ReadAsStringAsync(); Assert.True(response.StatusCode == HttpStatusCode.OK,html);
         Assert.Contains("Vacancy details",html); Assert.Contains("Job information",html);
+        Assert.DoesNotContain("data-recruitment-list",html);
+        Assert.DoesNotContain("id=\"recruitment-bulk-archive\"",html);
+        Assert.Contains("← Back to list",WebUtility.HtmlDecode(html));
         Assert.True(html.IndexOf("name=\"Input.Notes\"",StringComparison.Ordinal) < html.IndexOf("Vacancy details",StringComparison.Ordinal));
         Assert.True(html.IndexOf("Vacancy details",StringComparison.Ordinal) < html.IndexOf("Submit request",StringComparison.Ordinal));
         Assert.DoesNotContain("Select an approved requisition",html);
@@ -33,6 +36,7 @@ public sealed partial class InterviewWorkflowTests
             ["Input.Vacancy.Requirements"] = "", ["Input.Vacancy.OpeningDate"] = "2020-01-01" };
         response = await client.PostAsync(path,new FormUrlEncodedContent(values)); html = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.OK,html);
+        Assert.DoesNotContain("data-recruitment-list",html); // Invalid submissions stay in the editor.
         Assert.Contains("Enter the job requirements before submitting",html);
         Assert.Contains("input-validation-error",Element(html,"Input.Vacancy.Requirements"));
         Assert.Contains("HTTP job description preserved",html);
@@ -63,6 +67,9 @@ public sealed partial class InterviewWorkflowTests
         Assert.Contains("recruitment-workflow/requisitions",response.Headers.Location!.ToString());
         response = await client.GetAsync($"/Dashboard/hr-manager/recruitment/job-vacancies?mode=edit&id={vacancy.Id}"); html = await response.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.OK,response.StatusCode); Assert.Contains("readonly",Element(html,"Input.Title"));
+        Assert.DoesNotContain("data-recruitment-list",html);
+        Assert.DoesNotContain("id=\"recruitment-bulk-archive\"",html);
+        Assert.Contains("← Back to list",WebUtility.HtmlDecode(html));
         Assert.Contains("disabled",Element(html,"Input.SalaryMinimum"));
         Actor(s.First); // Non-HR user still has sensitive access, but salary fields/values must not render.
         response = await client.GetAsync($"/Dashboard/hr-manager/recruitment/job-vacancies?mode=edit&id={vacancy.Id}"); html = await response.Content.ReadAsStringAsync();
@@ -78,5 +85,6 @@ public sealed partial class InterviewWorkflowTests
         Assert.Equal(HttpStatusCode.Forbidden,response.StatusCode);
         Assert.Equal(1,await db.Set<JobVacancy>().CountAsync(v => v.RequisitionId == id));
         Assert.Equal("HTTP job description preserved",vacancy.Description);
+        await CheckHrReviewHttpAsync(client,db,s);
     }
 }

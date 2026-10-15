@@ -22,6 +22,9 @@ public sealed class RecruitmentWorkflowInput
     public long? SecondApproverId { get; set; }
     [StringLength(2000)] public string? ApprovalComment { get; set; }
     public string Action { get; set; } = "save";
+    [StringLength(2000)] public string? ReviewNotes { get; set; }
+    public long? NewReviewerId { get; set; }
+    [StringLength(2000)] public string? ReassignmentReason { get; set; }
     public long PlatformId { get; set; }
     [Url, StringLength(1000)] public string? Url { get; set; }
     public DateOnly PostedDate { get; set; }
@@ -67,6 +70,8 @@ public sealed partial class RecruitmentService
     {
         if (security == null) throw new EmployeeRuleException("Hiring request authorization is unavailable.");
         if (!await CombinedRequisitionReadyAsync(ct)) throw new EmployeeRuleException("The combined requisition update is pending administrator-approved database setup. Existing records are retained.");
+        if (await HrReviewReadyAsync(ct) && (!i.Id.HasValue || await db.Set<RequisitionHrRoute>().AnyAsync(x => x.RequisitionId == i.Id && x.CompanyId == Company, ct)))
+            return await HrReviewRequisitionAsync(i, ct, module);
         if (i.Action is not ("save" or "submit" or "approve" or "reject" or "cancel" or "salary" or "complete-vacancy"))
             throw new EmployeeRuleException("Choose a valid requisition action.");
         if(module is not (RecruitmentModuleSlugs.Canonical or RecruitmentModuleSlugs.Tools or "hiring-requests"))throw new EmployeeRuleException("Invalid request scope.");

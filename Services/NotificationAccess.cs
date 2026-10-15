@@ -35,7 +35,7 @@ public sealed class NotificationAccess(HrmsDbContext db, INavigationPermissionSe
             case nameof(JobRequisition):
                 var req = await db.Set<JobRequisition>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == r.EntityId && x.CompanyId == r.CompanyId && x.DeletedAt == null, ct);
                 if (req == null) return false;
-                if (r.RequiresAction && !permission.CanApprove) return false;
+                if (r.RequiresAction && !r.State.StartsWith("RETURNED:") && !permission.CanApprove) return false;
                 if (req.CreatedBy != r.UserId && req.FirstApproverId != r.UserId && req.SecondApproverId != r.UserId
                     && !await db.Set<JobVacancy>().AnyAsync(x => x.RequisitionId == req.Id && x.RecruiterUserId == r.UserId && x.DeletedAt == null, ct)) return false;
                 // The requisition page expressly permits the requester/assigned
@@ -116,7 +116,13 @@ public sealed class NotificationAccess(HrmsDbContext db, INavigationPermissionSe
         {
             case nameof(JobRequisition):
                 var req = await db.Set<JobRequisition>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == r.EntityId && x.DeletedAt == null && x.ArchivedAt == null, ct);
-                if (req == null || !await db.ReferenceValues.AnyAsync(x => x.Id == req.StatusId && x.ValueCode == "SUBMITTED", ct)) return false;
+                if (req == null) return false;
+                var hasHr = await db.Database.SqlQueryRaw<bool>("SELECT CAST(CASE WHEN OBJECT_ID('dbo.requisition_hr_routes','U') IS NULL THEN 0 ELSE 1 END AS bit) AS [Value]").SingleAsync(ct);
+                var hr = hasHr ? await db.Set<RequisitionHrRoute>().AsNoTracking().SingleOrDefaultAsync(x => x.RequisitionId == req.Id && x.CompanyId == req.CompanyId, ct) : null;
+                if (hr != null) return r.State == hr.Stage + ":" + hr.Revision && (hr.Stage switch {
+                    "PENDING_HR" => hr.ReviewerUserId == r.UserId, "PENDING_MANAGEMENT" => hr.ManagementUserId == r.UserId,
+                    "RETURNED" => req.CreatedBy == r.UserId, _ => false });
+                if (!await db.ReferenceValues.AnyAsync(x => x.Id == req.StatusId && x.ValueCode == "SUBMITTED", ct)) return false;
                 var first = await db.Set<JobRequisitionApproval>().AsNoTracking().FirstOrDefaultAsync(x => x.RequisitionId == req.Id && x.LevelNo == 1 && x.DeletedAt == null, ct);
                 return r.State == "FIRST" ? first == null && req.FirstApproverId == r.UserId
                     : r.State == "FINAL" && first?.Decision == "APPROVED" && req.SecondApproverId == r.UserId

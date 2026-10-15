@@ -35,7 +35,7 @@ public sealed partial class RecruitmentService
         if (draft == null) return (null, false);
         var details = ReadVacancyDraft(draft);
         var complete = draft.SalaryCompletedAt.HasValue && details.SalaryMinimum.HasValue && details.SalaryMaximum.HasValue;
-        if (!await security.CanViewVacancySalaryAsync(ct)) details.SalaryMinimum = details.SalaryMaximum = null;
+        if (!await CanViewRequisitionSalaryAsync(r, ct)) details.SalaryMinimum = details.SalaryMaximum = null;
         return (details, complete);
     }
 
@@ -68,15 +68,17 @@ public sealed partial class RecruitmentService
         if (string.IsNullOrWhiteSpace(i.Requirements)) Error(nameof(i.Requirements), "Enter the job requirements before submitting.");
     }
 
-    private async Task SaveRequisitionVacancyDraftAsync(JobRequisition r, RecruitmentWorkflowInput i, bool submit, CancellationToken ct)
+    private async Task SaveRequisitionVacancyDraftAsync(JobRequisition r, RecruitmentWorkflowInput i, bool submit, CancellationToken ct, bool allowSalaryEntry = true)
     {
         var draft = await db.Set<RequisitionVacancyDraft>().SingleOrDefaultAsync(d => d.RequisitionId == r.Id && d.CompanyId == Company, ct);
         var prior = draft == null ? new RequisitionVacancyInput() : ReadVacancyDraft(draft);
-        var canSalary = await security!.CanEditVacancySalaryAsync(ct);
+        var canSalary = allowSalaryEntry && await security!.CanEditVacancySalaryAsync(ct);
         if (!canSalary)
         {
             if (i.Vacancy.SalaryMinimum.HasValue || i.Vacancy.SalaryMaximum.HasValue)
-                throw new RecruitmentFieldRuleException("Input.Vacancy.SalaryMinimum", "Only authorised HR users can enter or change the salary range.");
+                throw new RecruitmentFieldRuleException("Input.Vacancy.SalaryMinimum", allowSalaryEntry
+                    ? "Only authorised HR users can enter or change the salary range."
+                    : "Salary can only be entered by the assigned HR reviewer during HR review.");
             i.Vacancy.SalaryMinimum = prior.SalaryMinimum;
             i.Vacancy.SalaryMaximum = prior.SalaryMaximum;
         }

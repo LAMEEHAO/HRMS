@@ -118,6 +118,21 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
                 NotificationUserId:target,NotificationEntityType:nameof(JobRequisition),NotificationEntityId:request.Id,
                 NotificationState:action=="submit"?"FIRST":action=="next-level"?"FINAL":"UPDATE",NotificationAction:action is "submit" or "next-level"),ct);
     }
+    public async Task HrRequisitionNoticeAsync(JobRequisition request, RequisitionHrRoute route, string action, CancellationToken ct)
+    {
+        var target = action is "submit" or "return-hr" or "reassign" ? route.ReviewerUserId
+            : action == "hr-complete" ? route.ManagementUserId : request.CreatedBy;
+        var email = await db.Users.Where(u => u.Id == target && u.IsActive && u.DeletedAt == null).Select(u => u.Email).SingleOrDefaultAsync(ct);
+        if (email == null) return;
+        var actionable = action is "submit" or "return-hr" or "reassign" or "hr-complete" or "hr-return";
+        var state = route.Stage + ":" + route.Revision;
+        await QueueAsync(request.CompanyId, null, action is "submit" or "hr-complete" ? "REQUISITION_SUBMITTED" : "REQUISITION_DECIDED",
+            $"hr-request:{request.Id}:{route.Revision}:{action}:{route.ReviewerUserId}",
+            new(email, "Requisition update · " + request.RequisitionNo,
+                $"Requisition {request.RequisitionNo} is {route.Stage.Replace('_',' ').ToLowerInvariant()}. Sign in to HRMS to review the details.",
+                NotificationUserId: target, NotificationEntityType: nameof(JobRequisition), NotificationEntityId: request.Id,
+                NotificationState: state, NotificationAction: actionable), ct);
+    }
     public async Task WelcomeAsync(long company, long application, long? userId, string? delivery, CancellationToken ct)
     {
         var user = await db.Users.SingleOrDefaultAsync(x => x.Id == userId && x.IsActive && x.DeletedAt == null, ct);

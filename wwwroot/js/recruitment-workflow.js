@@ -41,6 +41,7 @@
     const captureAction = (event) => {
         const form = event.target;
         if (!(form instanceof HTMLFormElement) || !form.matches("[data-requisition-form]")) return;
+        if (event.defaultPrevented || event.submitter?.matches?.("[data-confirm-rejection]") && form.dataset.rejectionConfirmed !== "true") return;
 
         const progress = tracker();
         if (!progress) return;

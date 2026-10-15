@@ -74,6 +74,17 @@ public sealed partial class HrmsDbContext(DbContextOptions<HrmsDbContext> option
         MapLifecycleEntity<RecruitmentStatusHistory>(builder, "application_status_history");
         MapLifecycleEntity<JobRequisition>(builder, "job_requisitions");
         MapLifecycleEntity<JobRequisitionApproval>(builder, "job_requisition_approvals");
+        MapLifecycleEntity<RequisitionHrRule>(builder, "requisition_hr_rules");
+        MapLifecycleEntity<RequisitionHrRoute>(builder, "requisition_hr_routes");
+        MapLifecycleEntity<RequisitionHrEvent>(builder, "requisition_hr_events");
+        builder.Entity<RequisitionHrRule>().HasIndex(x => new { x.CompanyId, x.DepartmentId }).IsUnique().HasFilter("[department_id] IS NOT NULL");
+        builder.Entity<RequisitionHrRule>().HasIndex(x => x.CompanyId).IsUnique().HasFilter("[department_id] IS NULL");
+        builder.Entity<RequisitionHrRoute>().HasIndex(x => x.RequisitionId).IsUnique();
+        builder.Entity<RequisitionHrRule>().Property(x => x.IsActive).HasColumnName("is_active");
+        builder.Entity<RequisitionHrRule>().HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RequisitionHrRule>().HasOne<Department>().WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RequisitionHrRoute>().HasOne<JobRequisition>().WithOne().HasForeignKey<RequisitionHrRoute>(x => x.RequisitionId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RequisitionHrEvent>().HasOne<JobRequisition>().WithMany().HasForeignKey(x => x.RequisitionId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<RequisitionVacancyDraft>(b =>
         {
             b.ToTable("requisition_vacancy_drafts", "dbo");
