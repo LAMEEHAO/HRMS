@@ -12,6 +12,13 @@ public sealed record CandidateInvitationView(string Purpose, string Name, string
     string? WorkflowStatus = null, string? CorrectionReason = null, DateTimeOffset? LinkExpiresAt = null, int SubmissionVersion = 0,
     RecruitmentInput? ApplicationInput = null, bool IsPreview = false);
 
+public sealed class CandidateSubmitResult
+{
+    public bool Success { get; init; } = true;
+    public string? NextToken { get; init; }
+    public static implicit operator bool(CandidateSubmitResult? r) => r?.Success ?? false;
+}
+
 public sealed partial class RecruitmentService
 {
     private sealed record PublicFillUpPreviewToken(long CompanyId, long FormId, long ApplicationId, long ExpiresAtUnix);
@@ -339,7 +346,7 @@ public sealed partial class RecruitmentService
             var (_, a) = await InvitationAsync(token, ct);
             companyId = a.AppliedCompanyId;
         }
-        return await db.ReferenceValues.AsNoTracking().Include(r => r.ReferenceType).Where(r => r.DeletedAt == null && r.IsActive && (r.CompanyId == null || r.CompanyId == companyId) && new[] { "EDUCATION_LEVEL", "GENDER", "RACE", "RELIGION", "NATIONALITY", "MARITAL_STATUS", "TAX_RESIDENCY", "RELATIONSHIP" }.Contains(r.ReferenceType.TypeCode)).OrderBy(r => r.SortOrder).ToListAsync(ct);
+        return await db.ReferenceValues.AsNoTracking().Include(r => r.ReferenceType).Where(r => r.DeletedAt == null && r.IsActive && (r.CompanyId == null || r.CompanyId == companyId) && new[] { "EDUCATION_LEVEL", "GENDER", "RACE", "RELIGION", "NATIONALITY", "MARITAL_STATUS", "TAX_RESIDENCY", "RELATIONSHIP", "BANK" }.Contains(r.ReferenceType.TypeCode)).OrderBy(r => r.SortOrder).ToListAsync(ct);
     }
     private async Task<(ApplicationInvitation Invitation, JobApplication Application)> InvitationAsync(string token, CancellationToken ct)
     {
@@ -438,6 +445,21 @@ public sealed partial class RecruitmentService
         }
         input.RowVersion=Convert.ToBase64String(inv.RowVersion);
         if (inv.Purpose == "FILLUP" && input.PreInterview == null) { input.PreInterview = new(); input.InformationDeclaration = false; }
+        if (inv.Purpose == "PREHIRE")
+        {
+            if (input.EmergencyContacts.Count == 0)
+            {
+                var emergency = await db.Set<ApplicantEmergencyContact>().AsNoTracking()
+                    .Where(e => e.ApplicationId == app.Id && e.DeletedAt == null)
+                    .Select(e => new EmergencyContactInput { Id = e.Id, ContactName = e.ContactName, Relationship = e.Relationship, RelationshipId = e.RelationshipId, ContactNo = e.ContactNo, Email = e.Email, IsPrimary = e.IsPrimary })
+                    .ToListAsync(ct);
+                input.EmergencyContacts = emergency.Count > 0 ? emergency : [new EmergencyContactInput { IsPrimary = true }];
+            }
+            if (string.IsNullOrWhiteSpace(input.BankAccountHolderName))
+            {
+                input.BankAccountHolderName = p.FullName;
+            }
+        }
         var offer = inv.OfferId.HasValue ? await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == inv.OfferId && o.ApplicationId == app.Id, ct) : null;
         var targetEmpTypeId = offer?.EmploymentTypeId ?? v.EmploymentTypeId;
         var employment = await db.ReferenceValues.Where(r => r.Id == targetEmpTypeId).Select(r => r.ValueName).SingleOrDefaultAsync(ct);
@@ -446,11 +468,12 @@ public sealed partial class RecruitmentService
         return new(inv.Purpose, p.FullName, v.Title, companyName, input, offer?.BasicSalary, offer?.ProposedStartDate, offer?.ExpiryDate,
             employment, documentCount, fillUp?.Status, fillUp?.CorrectionReason, inv.ExpiresAt, fillUp?.CurrentSubmissionVersion ?? 0, applicationInput);
     }
-    public Task<bool> SubmitCandidateAsync(string token, RecruitmentInput i, string operation, IDataProtectionProvider dataProtection, string? ip, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
+    public Task<CandidateSubmitResult> SubmitCandidateAsync(string token, RecruitmentInput i, string operation, IDataProtectionProvider dataProtection, string? ip, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
         var (inv, a) = await InvitationAsync(token, ct);
         Version(inv,i.RowVersion);
         publicCompany = a.AppliedCompanyId;
+        string? nextToken = null;
         try
         {
             if (inv.Purpose == "FILLUP")
@@ -493,7 +516,7 @@ public sealed partial class RecruitmentService
                     Stamp(form, false);
                     AddHistory(a.Id, null, "FILLUP_INVITED", "FILLUP_IN_PROGRESS", "Candidate saved the employee fill-up draft.");
                 }
-                audit.Record("Recruitment draft",AuditAction.Update,a.Id,"Candidate draft saved",new{companyId=Company,purpose=inv.Purpose});return true;
+                audit.Record("Recruitment draft",AuditAction.Update,a.Id,"Candidate draft saved",new{companyId=Company,purpose=inv.Purpose});return new CandidateSubmitResult { Success = true };
             }
             if (inv.Purpose == "APPLICATION")
             {
@@ -514,8 +537,9 @@ public sealed partial class RecruitmentService
                 if (operation is not ("accept" or "decline") || !i.DataConsent) throw new EmployeeRuleException("Confirm you have reviewed the offer and choose your response.");
                 var o = await db.Set<JobOffer>().SingleAsync(o => o.Id == inv.OfferId && o.ApplicationId == a.Id && o.DeletedAt == null, ct);
                 var offerOutcome = operation == "accept" ? "ACCEPTED" : "DECLINED";
-                await DecideOfferAsync(a, o, offerOutcome, i.Reason, ct);
+                var preHireToken = await DecideOfferAsync(a, o, offerOutcome, i.Reason, ct);
                 AddHistory(a.Id, o.Id, "SENT", offerOutcome, i.Reason);
+                nextToken = preHireToken;
             }
             else if (inv.Purpose == "PREHIRE")
             {
@@ -534,7 +558,63 @@ public sealed partial class RecruitmentService
                 if (!string.IsNullOrWhiteSpace(i.SocsoNo)) s.EncryptedSocsoNo = protector.Encrypt(i.SocsoNo);
                 if (!string.IsNullOrWhiteSpace(i.EisNo)) s.EncryptedEisNo = protector.Encrypt(i.EisNo);
                 if (!string.IsNullOrWhiteSpace(i.IncomeTaxNo)) s.EncryptedIncomeTaxNo = protector.Encrypt(i.IncomeTaxNo);
-                s.TaxResidencyId=i.TaxResidencyId;Stamp(s, create); AddHistory(a.Id, inv.OfferId, "ACCEPTED", "ACCEPTED", "Candidate submitted pre-employment details.");
+                s.TaxResidencyId=i.TaxResidencyId;Stamp(s, create);
+
+                var declaration = await db.Set<ApplicantDeclaration>().SingleOrDefaultAsync(d => d.ApplicationId == a.Id && d.DeletedAt == null, ct);
+                var newDec = declaration == null;
+                declaration ??= new ApplicantDeclaration { ApplicationId = a.Id };
+                if (newDec) db.Add(declaration);
+                declaration.DataConsent = i.DataConsent;
+                declaration.PrivacyNoticeVersion = "RECRUITMENT_PREHIRE_V1";
+                declaration.SubmittedIpAddress = string.IsNullOrWhiteSpace(ip) ? null : ip[..Math.Min(ip.Length, 45)];
+                declaration.SubmittedAt = Now;
+                Stamp(declaration, newDec);
+
+                if (i.EmergencyContacts.Count > 0)
+                {
+                    var retained = i.EmergencyContacts.Where(x => x.Id.HasValue && !string.IsNullOrWhiteSpace(x.ContactName)).Select(x => x.Id!.Value).ToArray();
+                    foreach (var removed in await db.Set<ApplicantEmergencyContact>().Where(x => x.ApplicationId == a.Id && x.DeletedAt == null && !retained.Contains(x.Id)).ToListAsync(ct))
+                    {
+                        removed.DeletedAt = Now;
+                        Stamp(removed, false);
+                    }
+                    var primarySet = false;
+                    foreach (var row in i.EmergencyContacts.Where(x => !string.IsNullOrWhiteSpace(x.ContactName)))
+                    {
+                        if (row.RelationshipId.HasValue) await OptionalReference(row.RelationshipId, "RELATIONSHIP", ct);
+                        var entity = row.Id.HasValue
+                            ? await db.Set<ApplicantEmergencyContact>().SingleOrDefaultAsync(x => x.Id == row.Id && x.ApplicationId == a.Id && x.DeletedAt == null, ct)
+                                ?? throw new EmployeeRuleException("An emergency contact entry is unavailable.")
+                            : new ApplicantEmergencyContact { ApplicationId = a.Id };
+                        if (!row.Id.HasValue) db.Add(entity);
+                        entity.ContactName = row.ContactName!.Trim();
+                        entity.RelationshipId = row.RelationshipId;
+                        entity.Relationship = row.RelationshipId.HasValue ? await db.ReferenceValues.Where(r => r.Id == row.RelationshipId).Select(r => r.ValueName).FirstOrDefaultAsync(ct) : row.Relationship;
+                        entity.ContactNo = row.ContactNo?.Trim();
+                        entity.Email = row.Email?.Trim();
+                        entity.IsPrimary = row.IsPrimary && !primarySet;
+                        primarySet |= entity.IsPrimary;
+                        Stamp(entity, !row.Id.HasValue);
+                    }
+                    if (!primarySet && await db.Set<ApplicantEmergencyContact>().AnyAsync(e => e.ApplicationId == a.Id && e.DeletedAt == null, ct))
+                    {
+                        var first = db.ChangeTracker.Entries<ApplicantEmergencyContact>().Select(e => e.Entity)
+                            .FirstOrDefault(e => e.ApplicationId == a.Id && e.DeletedAt == null)
+                            ?? await db.Set<ApplicantEmergencyContact>().FirstAsync(e => e.ApplicationId == a.Id && e.DeletedAt == null, ct);
+                        first.IsPrimary = true;
+                    }
+                }
+
+                if (i.BankId.HasValue)
+                {
+                    await OptionalReference(i.BankId, "BANK", ct);
+                    if (string.IsNullOrWhiteSpace(i.BankAccountNumber)) throw new EmployeeRuleException("Enter a bank account number.");
+                    if (string.IsNullOrWhiteSpace(i.BankAccountHolderName)) i.BankAccountHolderName = p.FullName;
+                    await db.SaveChangesAsync(ct);
+                    await AutoConvertPreHireToOnboardingAsync(a, inv.OfferId, i, ct);
+                }
+
+                AddHistory(a.Id, inv.OfferId, "ACCEPTED", "ACCEPTED", "Candidate submitted pre-employment details.");
             }
             else if (inv.Purpose == "FILLUP")
             {
@@ -554,12 +634,160 @@ public sealed partial class RecruitmentService
             inv.ConsumedAt = Now;
             if(inv.Purpose != "FILLUP")inv.DraftCiphertext = null;
             inv.UpdatedAt = Now;
-            return true;
+            return new CandidateSubmitResult { Success = true, NextToken = nextToken };
         }
         finally { publicCompany = null; }
     }, ct);
+
+    private async Task AutoConvertPreHireToOnboardingAsync(JobApplication a, long? offerId, RecruitmentInput i, CancellationToken ct)
+    {
+        if (a.ConvertedEmployeeId.HasValue) return;
+        var offer = offerId.HasValue
+            ? await db.Set<JobOffer>().SingleOrDefaultAsync(o => o.Id == offerId && o.ApplicationId == a.Id && o.DeletedAt == null, ct)
+            : await db.Set<JobOffer>().SingleOrDefaultAsync(o => o.ApplicationId == a.Id && o.AcceptedAt != null && o.DeletedAt == null, ct);
+        if (offer == null || !offer.ProposedStartDate.HasValue) return;
+
+        var vacancy = await db.Set<JobVacancy>().SingleOrDefaultAsync(v => v.Id == a.VacancyId && v.CompanyId == a.AppliedCompanyId && v.DeletedAt == null, ct);
+        if (vacancy == null) return;
+        var filled = await db.Set<JobApplication>().CountAsync(app => app.VacancyId == vacancy.Id && app.ConvertedEmployeeId != null && app.DeletedAt == null, ct);
+        if (filled >= vacancy.Openings) return;
+
+        var personal = await db.Set<ApplicantPersonalDetail>().SingleOrDefaultAsync(p => p.ApplicationId == a.Id && p.DeletedAt == null, ct);
+        if (personal == null || personal.EncryptedNricOrPassport == null || personal.NricOrPassportBlindIndex == null || !personal.DateOfBirth.HasValue) return;
+
+        using var scope = lifecycle.ScopedContext(a.AppliedCompanyId, offer.CreatedBy ?? 1);
+
+        var statutory = await db.Set<ApplicantStatutoryInfo>().SingleOrDefaultAsync(s => s.ApplicationId == a.Id && s.DeletedAt == null, ct);
+        var effectiveProbation = offer.ProbationMonths;
+        var statusId = await lifecycle.ReferenceAsync("EMPLOYMENT_STATUS", effectiveProbation == 0 ? "CONFIRMED" : "PROBATION", ct);
+        var effectiveEmpType = offer.EmploymentTypeId ?? vacancy.EmploymentTypeId ?? await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "EMPLOYMENT_TYPE" && r.IsActive).Select(r => r.Id).FirstOrDefaultAsync(ct);
+        var branchId = vacancy.BranchId ?? await db.BranchSites.Where(b => b.CompanyId == a.AppliedCompanyId && b.IsActive && b.DeletedAt == null).Select(b => b.Id).FirstOrDefaultAsync(ct);
+
+        var education = await db.Set<ApplicantEducation>().AsNoTracking().Where(e => e.ApplicationId == a.Id && e.DeletedAt == null).ToListAsync(ct);
+        var employment = await db.Set<ApplicantEmploymentHistory>().AsNoTracking().Where(e => e.ApplicationId == a.Id && e.DeletedAt == null).ToListAsync(ct);
+        var emergency = await db.Set<ApplicantEmergencyContact>().AsNoTracking().Where(e => e.ApplicationId == a.Id && e.DeletedAt == null).OrderByDescending(e => e.IsPrimary).ToListAsync(ct);
+        var address = string.Join(", ", new[] { personal.Address, personal.AddressCity, personal.AddressPostcode, personal.AddressState, personal.AddressCountry }.Where(v => !string.IsNullOrWhiteSpace(v)));
+
+        var creationInput = new EmployeeCreationInput
+        {
+            Employment = new NewEmployeeEmployment
+            {
+                FullName = personal.FullName,
+                PreferredName = personal.PreferredName,
+                BranchId = branchId,
+                PositionId = offer.PositionId,
+                SuperiorId = vacancy.HiringManagerId,
+                EmploymentTypeId = effectiveEmpType,
+                DateOfJoining = offer.ProposedStartDate,
+                StatusId = statusId,
+                BasicSalary = offer.BasicSalary,
+                ProbationEndDate = effectiveProbation == 0 ? null : offer.ProposedStartDate.Value.AddMonths(effectiveProbation),
+                ConfirmationDate = effectiveProbation == 0 ? offer.ProposedStartDate : null
+            },
+            Personal = new NewEmployeePersonal
+            {
+                PassportExpiryDate = personal.PassportExpiryDate,
+                WorkPassType = personal.WorkPassType,
+                WorkPassExpiryDate = personal.WorkPassExpiryDate,
+                DateOfBirth = personal.DateOfBirth,
+                GenderId = personal.GenderId,
+                RaceId = personal.RaceId,
+                ReligionId = personal.ReligionId,
+                NationalityId = personal.NationalityId,
+                MaritalStatusId = personal.MaritalStatusId
+            },
+            Contact = new NewEmployeeContact
+            {
+                PersonalEmail = personal.PersonalEmail,
+                MobileNumber = personal.MobileNo,
+                CurrentAddress = address,
+                PermanentAddress = personal.PermanentAddress ?? address,
+                PermanentSameAsCurrent = string.IsNullOrWhiteSpace(personal.PermanentAddress) || personal.PermanentAddress == address
+            },
+            Bank = new NewEmployeeBank
+            {
+                BankId = i.BankId,
+                AccountHolder = i.BankAccountHolderName ?? personal.FullName,
+                AccountNumber = i.BankAccountNumber
+            },
+            EmergencyContacts = emergency.Select(val => new NewEmployeeEmergencyContact
+            {
+                ContactName = val.ContactName,
+                RelationshipId = val.RelationshipId,
+                ContactNumber = val.ContactNo,
+                Email = val.Email
+            }).ToList(),
+            PrimaryEmergencyContact = emergency.FindIndex(val => val.IsPrimary) is var pri && pri >= 0 ? pri : 0,
+            Education = education.Select(val => new NewEmployeeEducation
+            {
+                SourceApplicantEducationId = val.Id,
+                EducationLevelId = val.EducationLevelId,
+                Institution = val.Institution,
+                FieldOfStudy = val.FieldOfStudy,
+                GradeOrCgpa = val.GradeOrCgpa,
+                StartYear = val.StartYear,
+                EndYear = val.EndYear
+            }).ToList(),
+            EmploymentHistory = employment.Select(val => new NewEmployeePreviousEmployment
+            {
+                SourceApplicantEmploymentHistoryId = val.Id,
+                CompanyName = val.CompanyName,
+                Position = val.Position,
+                StartDate = val.StartDate,
+                EndDate = val.EndDate,
+                LastSalary = val.LastSalary,
+                ReasonForLeaving = val.ReasonForLeaving
+            }).ToList(),
+            AcknowledgeDuplicate = i.AcknowledgeDuplicate,
+            DuplicateAcknowledgementToken = i.DuplicateAcknowledgementToken
+        };
+
+        var result = await employeeCreation.CreateAsync(creationInput, ct, new EmployeeCreationOptions(
+            "Candidate pre-hire self-service conversion", "PREHIRE_PORTAL",
+            new PreparedIdentity(personal.EncryptedNricOrPassport, personal.NricOrPassportBlindIndex),
+            statutory is null ? null : new PreparedStatutory(statutory.EncryptedEpfNo, statutory.EncryptedSocsoNo, statutory.EncryptedEisNo, statutory.EncryptedIncomeTaxNo, statutory.TaxResidencyId)));
+
+        var onboarding = await db.Set<OnboardingCase>().Where(val => val.ApplicationId == a.Id && val.DeletedAt == null).ToListAsync(ct);
+        var onboardingCase = onboarding.SingleOrDefault();
+        if (onboardingCase == null)
+        {
+            onboardingCase = new OnboardingCase
+            {
+                ApplicationId = a.Id,
+                OnboardingNo = await lifecycle.NumberAsync("ONBOARDING_NO", "ONB", ct),
+                AssignedHrUserId = offer.CreatedBy ?? 1,
+                StatusId = await lifecycle.ReferenceAsync("ONBOARDING_STATUS", "IN_PROGRESS", ct)
+            };
+            db.Add(onboardingCase);
+            Stamp(onboardingCase, true);
+        }
+        else
+        {
+            Stamp(onboardingCase, false);
+        }
+
+        onboardingCase.EmployeeId = result.EmployeeId;
+        onboardingCase.StartDate = offer.ProposedStartDate.Value;
+        a.ConvertedEmployeeId = result.EmployeeId;
+        a.ConvertedAt = Now;
+        await MoveApplicationAsync(a, "HIRED", null, ct);
+        Stamp(a, false);
+        Stamp(offer, false);
+        await db.SaveChangesAsync(ct);
+        await EnsureOnboardingTasksAsync(onboardingCase, ct);
+        await FulfilRequisitionAsync(vacancy.RequisitionId, ct);
+        if (filled + 1 >= vacancy.Openings)
+        {
+            vacancy.StatusId = await lifecycle.ReferenceAsync("VACANCY_STATUS", "CLOSED", ct);
+            vacancy.IsActive = false;
+            Stamp(vacancy, false);
+        }
+        audit.Record("JobApplication", AuditAction.Update, a.Id,
+            "Candidate completed pre-hire information and was automatically converted to employee and transferred to onboarding.",
+            new { employeeId = result.EmployeeId, offerId = offer.Id, companyId = a.AppliedCompanyId, vacancyId = vacancy.Id });
+    }
     private static void ClearPreHire(RecruitmentInput i)
-    { i.IdentityNumber = i.EpfNo = i.SocsoNo = i.EisNo = i.IncomeTaxNo = i.WorkPassType = null; i.DateOfBirth = i.PassportExpiryDate = i.WorkPassExpiryDate = null; i.TaxResidencyId = i.GenderId = i.RaceId = i.ReligionId = i.NationalityId = i.MaritalStatusId = null; }
+    { i.IdentityNumber = i.EpfNo = i.SocsoNo = i.EisNo = i.IncomeTaxNo = i.WorkPassType = null; i.DateOfBirth = i.PassportExpiryDate = i.WorkPassExpiryDate = null; i.TaxResidencyId = i.GenderId = i.RaceId = i.ReligionId = i.NationalityId = i.MaritalStatusId = null; i.BankId = null; i.BankAccountNumber = i.BankAccountHolderName = null; }
 
     public Task<bool> AddCandidateDocumentAsync(string token, StoredRecruitmentFile file, string? documentKind, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {

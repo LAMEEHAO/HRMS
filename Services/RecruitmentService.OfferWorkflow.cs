@@ -383,14 +383,13 @@ public sealed partial class RecruitmentService
             .ThenByDescending(w => w.Id)
             .FirstOrDefaultAsync(ct);
 
-        List<ApprovalWorkflowStep> configuredSteps = [];
-        if (workflow != null)
-        {
-            configuredSteps = await db.Set<ApprovalWorkflowStep>().AsNoTracking()
-                .Where(s => s.WorkflowDefinitionId == workflow.Id && s.DeletedAt == null)
-                .OrderBy(s => s.StepOrder)
-                .ToListAsync(ct);
-        }
+        if (workflow == null)
+            throw new EmployeeRuleException("Cannot submit job offer for approval: there is no active job offer approval workflow configured for this company. Please configure and activate an approval workflow before submitting.");
+
+        var configuredSteps = await db.Set<ApprovalWorkflowStep>().AsNoTracking()
+            .Where(s => s.WorkflowDefinitionId == workflow.Id && s.DeletedAt == null)
+            .OrderBy(s => s.StepOrder)
+            .ToListAsync(ct);
 
         // Filter steps by conditional rules (e.g., MinSalaryThreshold)
         var applicableSteps = configuredSteps
@@ -398,30 +397,8 @@ public sealed partial class RecruitmentService
             .OrderBy(s => s.StepOrder)
             .ToList();
 
-        // If no required step remains after threshold filtering (or if no custom workflow row is configured yet),
-        // use the default company-level role-based approval step ("ANY_APPROVER")
         if (!applicableSteps.Any(s => s.IsRequired))
-        {
-            if (workflow != null && configuredSteps.Count > 0)
-            {
-                // Keep required base steps that have no threshold, or fallback to first step
-                applicableSteps = configuredSteps.Where(s => !s.MinSalaryThreshold.HasValue).OrderBy(s => s.StepOrder).ToList();
-            }
-            if (applicableSteps.Count == 0)
-            {
-                applicableSteps =
-                [
-                    new ApprovalWorkflowStep
-                    {
-                        StepOrder = 1,
-                        StepName = "Authorized Company Offer Approval",
-                        ApproverSelectionMethod = "ROLE",
-                        ApproverRoleCode = "ANY_APPROVER",
-                        IsRequired = true
-                    }
-                ];
-            }
-        }
+            throw new EmployeeRuleException("Cannot submit job offer for approval: the active approval workflow has no required approval steps configured.");
 
         var preparerIds = new HashSet<long>();
         if (offer.CreatedBy.HasValue) preparerIds.Add(offer.CreatedBy.Value);
@@ -440,10 +417,7 @@ public sealed partial class RecruitmentService
         }
 
         if (taskDrafts.Count == 0)
-        {
-            var fallbackEligible = await ResolveEligibleApproversAsync(Company, "ROLE", null, "ANY_APPROVER", preparerIds, ct);
-            taskDrafts.Add((1, "Authorized Company Offer Approval", "ROLE", null, "ANY_APPROVER", true, fallbackEligible));
-        }
+            throw new EmployeeRuleException("Cannot submit job offer for approval: no eligible approver users were found for the workflow steps.");
 
         var request = new ApprovalRequest
         {

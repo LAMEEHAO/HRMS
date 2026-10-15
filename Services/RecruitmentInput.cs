@@ -67,6 +67,9 @@ public sealed class RecruitmentInput
     [StringLength(100)] public string? EisNo { get; set; }
     [StringLength(100)] public string? IncomeTaxNo { get; set; }
     public long? TaxResidencyId { get; set; }
+    public long? BankId { get; set; }
+    [StringLength(200)] public string? BankAccountHolderName { get; set; }
+    [StringLength(60)] public string? BankAccountNumber { get; set; }
     public bool DataConsent { get; set; }
     public bool InformationDeclaration { get; set; }
     // Stored inside the existing protected draft/submission JSON, not new DB columns.
@@ -142,7 +145,7 @@ public sealed class OfferWorkflowStepInput
     [Required, StringLength(40)] public string ApproverSelectionMethod { get; set; } = "ROLE";
     public long? ApproverUserId { get; set; }
     [StringLength(100)] public string? ApproverRoleCode { get; set; }
-    public bool IsRequired { get; set; } = true;
+    public bool IsRequired { get; set; }
     public decimal? MinSalaryThreshold { get; set; }
 }
 

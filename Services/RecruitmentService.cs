@@ -37,6 +37,7 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         var e=await lifecycle.EmployeeAsync(o.EmployeeId.Value,i.EmployeeVersion,ct);Version(o,i.RowVersion);
         if(o.CompletedAt!=null)throw new EmployeeRuleException("Onboarding is already completed. Maintain the employee record separately.");
         if(!e.IsActive)throw new EmployeeRuleException("Onboarding requires an active employee.");
+        await EnsureOnboardingTasksAsync(o, ct);
         switch(i.Operation)
         {
             case "bank":
@@ -63,6 +64,8 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
                 if(await db.Set<OnboardingTask>().AnyAsync(t=>t.OnboardingCaseId==o.Id&&t.IsRequired&&t.DeletedAt==null&&t.CompletedAt==null,ct))throw new EmployeeRuleException("Complete the required onboarding tasks before closing this case.");
                 if(!i.DependantsReviewed||!await db.EmployeeBankAccounts.AnyAsync(b=>b.EmployeeId==e.Id&&b.IsPrimary&&b.DeletedAt==null,ct)||!await db.EmployeeEmergencyContacts.AnyAsync(c=>c.EmployeeId==e.Id,ct))throw new EmployeeRuleException("Record a primary bank account, an emergency contact and confirm the dependants review before completing onboarding.");
                 o.StatusId=await lifecycle.ReferenceAsync("ONBOARDING_STATUS","COMPLETED",ct);o.CompletedAt=Now;
+                var finalStage=await db.Set<OnboardingStageDefinition>().Where(s=>(s.CompanyId==null||s.CompanyId==Company)&&s.IsFinalStage&&s.IsActive&&s.DeletedAt==null).FirstOrDefaultAsync(ct);
+                if(finalStage!=null)o.CurrentStageId=finalStage.Id;
                 break;
             default:throw new EmployeeRuleException("Choose a valid onboarding action.");
         }

@@ -240,12 +240,13 @@ public sealed partial class OnboardingCase
     public long? EmployeeId { get; set; }
     public string OnboardingNo { get; set; } = "";
     public DateOnly StartDate { get; set; }
+    public long? CurrentStageId { get; set; }
     public long StatusId { get; set; }
     public long AssignedHrUserId { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
-    public DateTimeOffset? UpdatedAt { get; set; }
     public long? CreatedBy { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
     public long? UpdatedBy { get; set; }
     public byte[] RowVersion { get; set; } = [];
     public DateTimeOffset? DeletedAt { get; set; }

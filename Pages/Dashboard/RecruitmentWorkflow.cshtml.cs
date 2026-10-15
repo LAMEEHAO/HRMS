@@ -291,9 +291,12 @@ public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, Recruitme
         }
         if(Section=="onboarding-tasks")
         {
-            var rows=await(from t in db.Set<OnboardingTask>().AsNoTracking() join o in db.Set<OnboardingCase>() on t.OnboardingCaseId equals o.Id join a in apps on o.ApplicationId equals a.Id
-                where t.DeletedAt==null&&o.DeletedAt==null orderby t.Id descending select new{t,o.OnboardingNo}).Skip((PageNumber-1)*100).Take(101).ToListAsync(ct);
-            Rows=rows.Select(x=>new Item(x.t.Id,x.t.TaskName,x.OnboardingNo+" · Due "+x.t.DueDate?.ToString("dd MMM yyyy"),Label(x.t.StatusId),Convert.ToBase64String(x.t.RowVersion))).ToList();
+            var rows=await(from t in db.Set<OnboardingTask>().AsNoTracking()
+                join o in db.Set<OnboardingCase>() on t.OnboardingCaseId equals o.Id
+                join a in apps on o.ApplicationId equals a.Id
+                join st in db.Set<OnboardingStageDefinition>() on t.StageDefinitionId equals st.Id into sts from st in sts.DefaultIfEmpty()
+                where t.DeletedAt==null&&o.DeletedAt==null orderby t.Id descending select new{t,o.OnboardingNo,StageName=st!=null?st.StageName:null}).Skip((PageNumber-1)*100).Take(101).ToListAsync(ct);
+            Rows=rows.Select(x=>new Item(x.t.Id,x.t.TaskName,(x.StageName!=null?x.StageName+" · ":"")+x.OnboardingNo+" · Due "+x.t.DueDate?.ToString("dd MMM yyyy"),Label(x.t.StatusId),Convert.ToBase64String(x.t.RowVersion))).ToList();
         }
         if(Section=="email-delivery")
         {

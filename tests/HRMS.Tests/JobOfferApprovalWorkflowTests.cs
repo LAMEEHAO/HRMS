@@ -437,6 +437,16 @@ public sealed class JobOfferApprovalWorkflowTests(SqlServerFixture fixture) : IC
         var s = await SeedScenarioAsync(db);
         var emailSender = new FailingEmailSender { ShouldFail = true };
 
+        var adminSvc = CreateService(db, s.CompanyA, s.DirectorApprover, canApprove: true);
+        await adminSvc.SaveOfferApprovalWorkflowAsync(new OfferWorkflowConfigInput
+        {
+            WorkflowName = "Revision Test Workflow",
+            IsActive = true,
+            Steps = [
+                new OfferWorkflowStepInput { StepOrder = 1, StepName = "HR Manager Review", ApproverSelectionMethod = "ROLE", ApproverRoleCode = "HR_MANAGER", IsRequired = true }
+            ]
+        }, default);
+
         var preparerSvc = CreateService(db, s.CompanyA, s.HrPreparer, canApprove: true, emailSender: emailSender);
         var approverSvc = CreateService(db, s.CompanyA, s.HrApprover, canApprove: true, emailSender: emailSender);
 
@@ -575,4 +585,76 @@ public sealed class JobOfferApprovalWorkflowTests(SqlServerFixture fixture) : IC
 
         Assert.True(await db.Set<JobApplication>().AnyAsync(a => a.Id == s.ApplicationId));
     }
+
+    [Fact]
+    public async Task OfferWorkflowStepInput_DefaultsToNotRequired_And_SavesOptionalStepWithoutSalaryThreshold()
+    {
+        // Verify default value of OfferWorkflowStepInput.IsRequired is false
+        var defaultStep = new OfferWorkflowStepInput();
+        Assert.False(defaultStep.IsRequired);
+        Assert.Null(defaultStep.MinSalaryThreshold);
+
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var adminSvc = CreateService(db, s.CompanyA, s.DirectorApprover);
+
+        var wfId = await adminSvc.SaveOfferApprovalWorkflowAsync(new OfferWorkflowConfigInput
+        {
+            WorkflowName = "Workflow Without Threshold And Optional Step 2",
+            IsActive = true,
+            Steps =
+            [
+                new OfferWorkflowStepInput
+                {
+                    StepOrder = 1,
+                    StepName = "HR / Department Approval",
+                    ApproverSelectionMethod = "ROLE",
+                    ApproverRoleCode = "HR_MANAGER",
+                    IsRequired = true,
+                    MinSalaryThreshold = null
+                },
+                new OfferWorkflowStepInput
+                {
+                    StepOrder = 2,
+                    StepName = "Executive / Director Approval",
+                    ApproverSelectionMethod = "ROLE",
+                    ApproverRoleCode = "SUPER_ADMIN",
+                    IsRequired = false,
+                    MinSalaryThreshold = null
+                }
+            ]
+        }, default);
+
+        var savedSteps = await db.Set<ApprovalWorkflowStep>().AsNoTracking()
+            .Where(step => step.WorkflowDefinitionId == wfId && step.DeletedAt == null)
+            .OrderBy(step => step.StepOrder)
+            .ToListAsync();
+
+        Assert.Equal(2, savedSteps.Count);
+        Assert.True(savedSteps[0].IsRequired);
+        Assert.Null(savedSteps[0].MinSalaryThreshold);
+
+        Assert.False(savedSteps[1].IsRequired);
+        Assert.Null(savedSteps[1].MinSalaryThreshold);
+    }
+
+    [Fact]
+    public async Task InactiveWorkflow_PreventsOfferSubmission_And_AllowsDraftSave()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var preparerSvc = CreateService(db, s.CompanyA, s.HrPreparer, canApprove: true);
+
+        // Verify that submitting an offer when no active workflow exists throws EmployeeRuleException with a clear message
+        var submitInput = ValidOfferInput(s, "submit", salary: 4500m);
+        var ex = await Assert.ThrowsAsync<EmployeeRuleException>(() => preparerSvc.SaveAsync("job-offers", submitInput, default));
+        Assert.Contains("there is no active job offer approval workflow", ex.Message);
+
+        // Verify that saving as a draft succeeds even when the workflow is inactive
+        var draftInput = ValidOfferInput(s, "draft", salary: 4500m);
+        var draftId = await preparerSvc.SaveAsync("job-offers", draftInput, default);
+        Assert.True(draftId > 0);
+    }
 }
+
+

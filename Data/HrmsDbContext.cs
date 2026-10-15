@@ -98,6 +98,8 @@ public sealed partial class HrmsDbContext(DbContextOptions<HrmsDbContext> option
         MapLifecycleEntity<ApplicationInterviewer>(builder, "application_interviewers");
         builder.Entity<ApplicationInterviewer>().HasQueryFilter(p => p.DeletedAt == null);
         MapLifecycleEntity<ApplicantDocument>(builder, "applicant_documents");
+        MapLifecycleEntity<OnboardingStageDefinition>(builder, "onboarding_stage_definitions");
+        MapLifecycleEntity<OnboardingTaskTemplate>(builder, "onboarding_task_templates");
         MapLifecycleEntity<OnboardingTask>(builder, "onboarding_tasks");
         MapLifecycleEntity<JobVacancy>(builder, "job_vacancies");
         MapLifecycleEntity<JobApplication>(builder, "job_applications");

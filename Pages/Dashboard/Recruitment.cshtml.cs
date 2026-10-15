@@ -43,6 +43,14 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public int OpenVacancyCount { get; private set; }
     public int ClosedVacancyCount { get; private set; }
     public int AllVacancyCount { get; private set; }
+    public List<OnboardingStageDefinition> OnboardingStages { get; private set; } = [];
+    private string? _onboardingView;
+    [BindProperty(SupportsGet = true), ValidateNever]
+    public string? OnboardingView
+    {
+        get => string.IsNullOrWhiteSpace(_onboardingView) ? "pipeline" : _onboardingView;
+        set => _onboardingView = value;
+    }
     public bool CanEditSalary { get; private set; }
     public bool CanViewSalary { get; private set; }
     public bool VacancyDetailsLocked { get; private set; }
@@ -60,6 +68,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public string? OfferPreviewHtml { get; private set; }
     public List<OfferCandidateOption> OfferCandidates { get; private set; } = [];
     public List<ApprovalWorkflowDefinition> OfferWorkflows { get; private set; } = [];
+    public bool HasActiveOfferWorkflow => OfferWorkflows.Any(w => w.IsActive);
     public List<ApprovalWorkflowStep> ActiveOfferWorkflowSteps { get; private set; } = [];
     public List<Choice> EligibleOfferApproverUsers { get; private set; } = [];
     public sealed record OfferCandidateOption(
@@ -79,6 +88,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         decimal? GradeMaxSalary);
     public bool RequireFillUpBeforeInterview => settings?.RequireFillUpBeforeInterview ?? true;
     [TempData] public string? Message { get; set; }
+    [TempData] public string? StageError { get; set; }
     [TempData] public string? BookingUrl { get; set; }
     public int Count { get; private set; }
     public List<Row> Rows { get; private set; } = [];
@@ -212,6 +222,13 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         public string? EvaluationStatus {get;set;}
         public string? BookingToken {get;set;}
         public string? BookingUrl {get;set;}
+        public long? CurrentStageId {get;set;}
+        public string? CurrentStageName {get;set;}
+        public int CompletedTasksCount {get;set;}
+        public int TotalTasksCount {get;set;}
+        public DateOnly? StartDate {get;set;}
+        public string? DepartmentName {get;set;}
+        public string? EmployeeNo {get;set;}
     }
 
     private async Task<bool> AuthorizeAsync(CancellationToken ct)
@@ -329,6 +346,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         if(Mode=="add"&&!Access.CanCreate)return Forbid();
         if(Mode=="add"&&(Section is "candidates-applicants" or "job-offers")&&!Access.CanViewSensitive)return Forbid();
         ModelState.Remove("VacancyTab");
+        ModelState.Remove("OnboardingView");
         await LoadAsync(ct);
         if(id.HasValue){if(!await LoadInputAsync(id.Value,ct))return NotFound();}
         else if(Mode is "edit" or "view" or "convert")return BadRequest();
@@ -497,6 +515,10 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         {
             if (OfferWorkflowInput.Steps != null)
             {
+                foreach (var s in OfferWorkflowInput.Steps)
+                {
+                    s.MinSalaryThreshold = null;
+                }
                 OfferWorkflowInput.Steps = OfferWorkflowInput.Steps
                     .Where(s => !string.IsNullOrWhiteSpace(s.StepName) || s.ApproverUserId.HasValue || !string.IsNullOrWhiteSpace(s.ApproverRoleCode))
                     .ToList();
@@ -565,6 +587,22 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         return RedirectToPage(new { roleDashboard = Definition.Slug, Section = "interviews", Mode = (string?)null });
     }
 
+    public async Task<IActionResult> OnPostUpdateOnboardingStageAsync(string roleDashboard, long caseId, long targetStageId, CancellationToken ct)
+    {
+        Section = "recruitment-records";
+        if (!await AuthorizeAsync(ct) || !Access.CanEdit) return Forbid();
+        try
+        {
+            await service.ChangeOnboardingStageAsync(caseId, targetStageId, ct);
+            Message = "Onboarding stage updated.";
+        }
+        catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
+        {
+            StageError = ex.Message;
+        }
+        return RedirectToPage(new { roleDashboard = Definition.Slug, Section = "recruitment-records", RecordView, OnboardingView });
+    }
+
     public async Task<IActionResult> OnPostAsync(string roleDashboard, [FromForm] string? scheduleAction, [FromForm] string? offerAction = null, CancellationToken ct = default)
     {
         if(!await AuthorizeAsync(ct))return Forbid();
@@ -599,6 +637,8 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             {
                 ModelState.Remove(key);
             }
+            ModelState.Remove("VacancyTab");
+            ModelState.Remove("OnboardingView");
 
             if(Mode=="convert")ModelState.Remove("Input.Status"); // Conversion uses the stored accepted offer, never a posted status.
             if(Section=="job-offers"&&Mode!="convert")
@@ -609,6 +649,15 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 if(!string.IsNullOrWhiteSpace(offerAction))
                 {
                     Input.OfferAction=offerAction;
+                    if (string.Equals(offerAction, "submit", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var hasActiveWf = await db.Set<ApprovalWorkflowDefinition>().AsNoTracking()
+                            .AnyAsync(w => w.CompanyId == _company && w.ProcessCode == RecruitmentService.JobOfferProcessCode && w.IsActive && w.DeletedAt == null, ct);
+                        if (!hasActiveWf)
+                        {
+                            throw new EmployeeRuleException($"Cannot submit job offer for approval: there is no active job offer approval workflow configured for {CompanyName}. Please configure and activate an approval workflow before submitting.");
+                        }
+                    }
                     Input.Status=string.Equals(offerAction,"submit",StringComparison.OrdinalIgnoreCase)?"PENDING_APPROVAL":"DRAFT";
                 }
                 else if(string.IsNullOrWhiteSpace(Input.Status))
@@ -751,7 +800,32 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             join dept in db.Departments on pos.DepartmentId equals dept.Id into depts from dept in depts.DefaultIfEmpty()
             where o.DeletedAt==null&&p.DeletedAt==null
             select new Row{Id=o.Id,ArchivedAt=o.ArchivedAt,Version=o.RowVersion,Finished=db.ReferenceValues.Any(s=>s.Id==o.StatusId&&(s.ValueCode=="REJECTED"||s.ValueCode=="DECLINED"||s.ValueCode=="EXPIRED"||s.ValueCode=="ACCEPTED"||s.ValueCode=="COMPLETED"||s.ValueCode=="CANCELLED")),Code=o.OfferNo,Name=p.FullName,Detail=(pos!=null?pos.PositionTitle:"Offer")+(dept!=null?" · "+dept.DepartmentName:""),StatusId=o.StatusId,Locked=o.AcceptedAt!=null,EmployeeId=a.ConvertedEmployeeId},
-        _=>from o in db.Set<OnboardingCase>().AsNoTracking() join e in db.Employees on o.EmployeeId equals e.Id where e.CompanyId==_company&&e.DeletedAt==null&&o.DeletedAt==null select new Row{Id=o.Id,ArchivedAt=o.ArchivedAt,Version=o.RowVersion,Finished=db.ReferenceValues.Any(s=>s.Id==s.Id&&(s.ValueCode=="REJECTED"||s.ValueCode=="EXPIRED"||s.ValueCode=="ACCEPTED"||s.ValueCode=="COMPLETED"||s.ValueCode=="CANCELLED")),Code=o.OnboardingNo,Name=e.FullName??"Employee",Detail=e.EmployeeNo??"",StatusId=o.StatusId,Locked=true,EmployeeId=e.Id}
+        _=>from o in db.Set<OnboardingCase>().AsNoTracking()
+            join e in db.Employees on o.EmployeeId equals e.Id
+            join st in db.Set<OnboardingStageDefinition>() on o.CurrentStageId equals st.Id into sts from st in sts.DefaultIfEmpty()
+            join p in db.Positions on e.PositionId equals p.Id into poss from p in poss.DefaultIfEmpty()
+            join d in db.Departments on e.DepartmentId equals d.Id into depts from d in depts.DefaultIfEmpty()
+            where e.CompanyId==_company&&e.DeletedAt==null&&o.DeletedAt==null
+            select new Row{
+                Id=o.Id,
+                ArchivedAt=o.ArchivedAt,
+                Version=o.RowVersion,
+                Finished=o.CompletedAt!=null,
+                Code=o.OnboardingNo,
+                Name=e.FullName??"Employee",
+                EmployeeNo=e.EmployeeNo,
+                Detail=(e.EmployeeNo??"")+(p!=null?" · "+p.PositionTitle:"")+(d!=null?" · "+d.DepartmentName:""),
+                PositionTitle=p!=null?p.PositionTitle:"Position not assigned",
+                DepartmentName=d!=null?d.DepartmentName:null,
+                StatusId=o.StatusId,
+                Locked=true,
+                EmployeeId=e.Id,
+                CurrentStageId=o.CurrentStageId,
+                CurrentStageName=st!=null?st.StageName:"Unassigned",
+                StartDate=o.StartDate,
+                CompletedTasksCount=db.Set<OnboardingTask>().Count(t=>t.OnboardingCaseId==o.Id&&t.CompletedAt!=null&&t.DeletedAt==null),
+                TotalTasksCount=db.Set<OnboardingTask>().Count(t=>t.OnboardingCaseId==o.Id&&t.DeletedAt==null)
+            }
     };
 
     private async Task LoadAsync(CancellationToken ct)
@@ -831,6 +905,14 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             Vacancies=await db.Set<JobVacancy>().AsNoTracking().Where(v=>v.CompanyId==_company&&v.DeletedAt==null).OrderByDescending(v=>v.Id).Select(v=>new Choice(v.Id,v.VacancyCode+" · "+v.Title)).ToListAsync(ct);
             await LoadInterviewerEmployeesAsync(ct);
             ScorecardTemplates=await db.Set<InterviewScorecardTemplate>().AsNoTracking().Where(t=>t.CompanyId==_company&&t.DeletedAt==null&&t.IsActive).OrderBy(t=>t.Name).ToListAsync(ct);
+        }
+        if(Section=="recruitment-records")
+        {
+            OnboardingStages=await db.Set<OnboardingStageDefinition>()
+                .AsNoTracking()
+                .Where(s=>(s.CompanyId==null||s.CompanyId==_company)&&s.IsActive&&s.DeletedAt==null)
+                .OrderBy(s=>s.Sequence)
+                .ToListAsync(ct);
         }
         Count=await query.CountAsync(ct);PageNumber=Math.Clamp(PageNumber,1,Math.Max(1,(Count+19)/20));
         Rows=await query.OrderByDescending(r=>r.Id).Skip((PageNumber-1)*20).Take(20).ToListAsync(ct);
@@ -1203,7 +1285,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                     ApproverUserId = s.ApproverUserId,
                     ApproverRoleCode = s.ApproverRoleCode,
                     IsRequired = s.IsRequired,
-                    MinSalaryThreshold = s.MinSalaryThreshold
+                    MinSalaryThreshold = null
                 }).ToList();
             }
         }
@@ -1212,7 +1294,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             OfferWorkflowInput.Steps =
             [
                 new OfferWorkflowStepInput { StepOrder = 1, StepName = "HR / Department Approval", ApproverSelectionMethod = "ROLE", ApproverRoleCode = "HR_MANAGER", IsRequired = true },
-                new OfferWorkflowStepInput { StepOrder = 2, StepName = "Executive / Director Approval", ApproverSelectionMethod = "ROLE", ApproverRoleCode = "SUPER_ADMIN", IsRequired = false, MinSalaryThreshold = 10000m }
+                new OfferWorkflowStepInput { StepOrder = 2, StepName = "Executive / Director Approval", ApproverSelectionMethod = "ROLE", ApproverRoleCode = "SUPER_ADMIN", IsRequired = false }
             ];
         }
 
