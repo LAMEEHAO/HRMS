@@ -10,12 +10,15 @@
     <div>
         <div class="page-title h3">Leave Setup</div>
         <div class="page-subtitle text-muted">
-            Configure company leave policies and entitlements
+            Configure @Model.CurrentCompanyName 's leave policies and entitlements
         </div>
     </div>
-    <button type="button" class="btn btn-primary" onclick="openPopup()">
-        + Add Leave Type
-    </button>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary" asp-page="/Leave/LeaveSetupAudit">View Audit Trail</a>
+        <button type="button" class="btn btn-primary" onclick="openPopup()">
+            + Add Leave Type
+        </button>
+    </div>
 </header>
 
 @if (!string.IsNullOrEmpty(Model.Message))
@@ -26,7 +29,7 @@
 }
 
 <div class="leave-table-wrapper table-responsive">
-    <table class="table leave-table table-hover">
+    <table class="leave-table table-hover">
         <thead>
             <tr>
                 <th>Leave Name</th>
@@ -80,7 +83,7 @@
                         }
                     </td>
                     <td class="text-end">
-                        <button type="button" class="approval-btn btn-edit edit-leave-btn" data-id="@leave.LeaveTypeID"
+                        <button type="button" class="approval-btn btn-edit" data-id="@leave.LeaveTypeID"
                                 data-name="@leave.Name" data-description="@leave.Description" data-days="@leave.DefaultDays"
                                 data-is-paid="@leave.IsPaid.ToString().ToLower()"
                                 data-carry-forward="@leave.CarryForwardAllowed.ToString().ToLower()"
@@ -175,7 +178,7 @@
                         <input asp-for="Input.ColorCode" id="Input_ColorCode" type="color"
                                class="form-control form-control-color" value="#7C3AED" title="Choose leave color" />
 
-                        <span id="colorCodeText">#7C3AED</span>
+                        <span id="colorCodeText" style="display: none;">#7C3AED</span>
                     </div>
 
                     <div class="form-text">
@@ -295,16 +298,16 @@
 
             // Check colors used by other standard leave types
             const usedColors = [
-                                @foreach (var leave in Model.LeaveTypes.Where(x => x.IsStandardLeave && !string.IsNullOrWhiteSpace(x.ColorCode)))
+                                            @foreach (var leave in Model.LeaveTypes.Where(x => x.IsStandardLeave && !string.IsNullOrWhiteSpace(x.ColorCode)))
                 {
                     <text>
                             {
                                 id: @leave.LeaveTypeID,
                             color: "@leave.ColorCode.ToUpperInvariant()"
-                                                                                    },
+                                                                                                                        },
                     </text>
-                                }
-                            ];
+                                            }
+                                        ];
 
             return usedColors.some(x =>
                 x.id !== currentLeaveId &&
@@ -335,7 +338,7 @@
             return true;
         }
 
-        document.querySelectorAll('.edit-leave-btn').forEach(function (button) {
+        document.querySelectorAll('.btn-edit').forEach(function (button) {
 
             button.addEventListener('click', function () {
 
@@ -429,8 +432,8 @@
                 <text>
                         "@leave.ColorCode.ToUpperInvariant()",
                 </text>
-                                    }
-                                ];
+                                                }
+                                            ];
 
     </script>
 }

@@ -5,13 +5,17 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace HrmsLogin.Data;
 
-public sealed partial class HrmsDbContext(DbContextOptions<HrmsDbContext> options,
-    Microsoft.Extensions.Options.IOptions<HrmsLogin.Options.NotificationOptions>? notificationOptions = null) : DbContext(options)
+public sealed partial class HrmsDbContext(
+    DbContextOptions<HrmsDbContext> options,
+    Microsoft.Extensions.Options.IOptions<HrmsLogin.Options.NotificationOptions>? notificationOptions =
+        null
+) : DbContext(options)
 {
     public DbSet<NotificationEvent> NotificationEvents => Set<NotificationEvent>();
     public DbSet<NotificationRecipient> NotificationRecipients => Set<NotificationRecipient>();
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
     public DbSet<NotificationDelivery> NotificationDeliveries => Set<NotificationDelivery>();
+
     //Login, Employee, Roles
     public DbSet<UserAccount> Users => Set<UserAccount>();
     public DbSet<Employee> Employees => Set<Employee>();
@@ -66,6 +70,12 @@ public sealed partial class HrmsDbContext(DbContextOptions<HrmsDbContext> option
     public DbSet<EmployeeDeduction> EmployeeDeduction { get; set; }
     public DbSet<EmployeeOvertimePay> EmployeeOvertimePay => Set<EmployeeOvertimePay>();
     public DbSet<InterviewerAvailability> InterviewerAvailabilities => Set<InterviewerAvailability>();
+    public DbSet<EmployeeBonus> EmployeeBonuses => Set<EmployeeBonus>();
+    public DbSet<PayrollErrorReport> PayrollErrorReports { get; set; } = null!;
+    public DbSet<PayrollCarryOverItem> PayrollCarryOverItems { get; set; } = null!;
+    public DbSet<ClaimApplication> ClaimApplications { get; set; } = null!;
+    public DbSet<CompanyShift> CompanyShifts { get; set; } = null!;
+    public DbSet<EmployeeEpfSetting> EmployeeEpfSettings { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -101,7 +111,10 @@ public sealed partial class HrmsDbContext(DbContextOptions<HrmsDbContext> option
         MapLifecycleEntity<OnboardingTask>(builder, "onboarding_tasks");
         MapLifecycleEntity<JobVacancy>(builder, "job_vacancies");
         MapLifecycleEntity<JobApplication>(builder, "job_applications");
-        MapLifecycleEntity<ApplicationScreeningAssessment>(builder, "application_screening_assessments");
+        MapLifecycleEntity<ApplicationScreeningAssessment>(
+            builder,
+            "application_screening_assessments"
+        );
         MapLifecycleEntity<ApplicantFillUpForm>(builder, "applicant_fill_up_forms");
         MapLifecycleEntity<ApplicantFillUpSubmission>(builder, "applicant_fill_up_submissions");
         MapLifecycleEntity<ApplicantEmergencyContact>(builder, "applicant_emergency_contacts");
@@ -125,6 +138,28 @@ public sealed partial class HrmsDbContext(DbContextOptions<HrmsDbContext> option
         MapLifecycleEntity<EmployeeSalaryHistory>(builder, "employee_salary_history");
         MapLifecycleEntity<EmployeeChangeHistory>(builder, "employee_change_history");
         MapLifecycleEntity<EmployeeExit>(builder, "employee_exits");
+
+        builder.Entity<EmployeeBonus>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+
+            entity.Property(x => x.PayPeriod).HasMaxLength(7).IsRequired();
+
+            entity.Property(x => x.Status).HasMaxLength(30).IsRequired();
+
+            entity.HasIndex(x => new
+            {
+                x.CompanyId,
+                x.EmployeeId,
+                x.PayPeriod,
+                x.Status,
+            });
+
+            // Prevent accidental reuse of a bonus across payroll runs.
+            entity.HasIndex(x => new { x.Id, x.PayrollRunID });
+        });
 
         builder.Entity<RecruitmentStoredFile>(b =>
         {
@@ -638,8 +673,14 @@ public sealed partial class HrmsDbContext(DbContextOptions<HrmsDbContext> option
                 .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_password_reset_tokens])")
                 .ValueGeneratedOnAdd();
             entity.Property(x => x.UserId).HasColumnName("user_id");
-            entity.Property(x => x.TokenHash).HasColumnName("token_hash").HasMaxLength(64)
-                .HasConversion(value => Convert.FromHexString(value), value => Convert.ToHexString(value));
+            entity
+                .Property(x => x.TokenHash)
+                .HasColumnName("token_hash")
+                .HasMaxLength(64)
+                .HasConversion(
+                    value => Convert.FromHexString(value),
+                    value => Convert.ToHexString(value)
+                );
             entity.Property(x => x.ExpiresAt).HasColumnName("expires_at");
             entity.Property(x => x.UsedAt).HasColumnName("used_at");
             entity
@@ -1081,6 +1122,8 @@ public sealed partial class HrmsDbContext(DbContextOptions<HrmsDbContext> option
             entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
         });
 
+        builder.Entity<LeaveType>().HasIndex(x => new { x.CompanyId, x.Name });
+
         builder.Entity<FormSubmissionToken>(entity =>
         {
             entity.ToTable("form_submission_tokens", "dbo");
@@ -1094,7 +1137,13 @@ public sealed partial class HrmsDbContext(DbContextOptions<HrmsDbContext> option
             entity.Property(x => x.ConsumedAt).HasColumnName("consumed_at");
             entity.Property(x => x.CreatedAt).HasColumnName("created_at");
             entity.HasIndex(x => x.TokenHash).IsUnique();
-            entity.HasIndex(x => new { x.UserId, x.CompanyId, x.Purpose, x.ExpiresAt });
+            entity.HasIndex(x => new
+            {
+                x.UserId,
+                x.CompanyId,
+                x.Purpose,
+                x.ExpiresAt,
+            });
         });
         builder
             .Entity<EmployeeSalary>()

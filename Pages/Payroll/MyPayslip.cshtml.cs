@@ -152,6 +152,37 @@ public class PayslipModel : PageModel
             .ToListAsync();
 
         // =========================================================
+        // YEAR-TO-DATE KPI TOTALS
+        // Calculate from PayrollItems so payslip generation is
+        // not required for a payroll run to count toward YTD.
+        // =========================================================
+
+        int currentYear = DateTime.Today.Year;
+
+        var ytdPayrollItems = await _context
+            .PayrollItems.Join(
+                _context.PayrollRuns,
+                item => item.PayrollRunId,
+                run => run.PayrollRunID,
+                (item, run) => new { Item = item, Run = run }
+            )
+            .Where(x =>
+                x.Item.EmployeeId == payrollEmployeeId
+                && x.Run.PayDate.HasValue
+                && x.Run.PayDate.Value.Year == currentYear
+                && (
+                    x.Run.Status == "Approved"
+                    || x.Run.Status == "Paid"
+                    || x.Run.Status == "Bank File Sent"
+                )
+            )
+            .Select(x => new { x.Item.GrossSalary, x.Item.EpfEmployee })
+            .ToListAsync();
+
+        YtdGross = ytdPayrollItems.Sum(x => x.GrossSalary);
+        YtdEpf = ytdPayrollItems.Sum(x => x.EpfEmployee);
+
+        // =========================================================
         // CONVERT DATABASE RECORDS
         // =========================================================
 
@@ -654,46 +685,40 @@ public class PayslipModel : PageModel
 
         int year = payroll.PayDate?.Year ?? DateTime.Today.Year;
 
-        // ---------------------------------------------------------
-        // 6. GET YTD PAYSLIPS
-        // ---------------------------------------------------------
+        // =========================================================
+        // 6. GET YEAR-TO-DATE PAYROLL ITEMS
+        // =========================================================
 
-        var ytdPayslips = await _context
-            .Payslips.Where(x => x.EmployeeID == employeeId)
-            .Join(
+        var ytdPayrollItems = await _context
+            .PayrollItems.Join(
                 _context.PayrollRuns,
-                p => p.PayrollRunID,
-                r => r.PayrollRunID,
-                (p, r) => new { Payslip = p, Payroll = r }
+                item => item.PayrollRunId,
+                run => run.PayrollRunID,
+                (item, run) => new { Item = item, Run = run }
             )
             .Where(x =>
-                x.Payroll.PayDate.HasValue
-                && x.Payroll.PayDate.Value.Year == year
+                x.Item.EmployeeId == employeeId
+                && x.Run.PayDate.HasValue
+                && x.Run.PayDate.Value.Year == year
                 && (
-                    x.Payroll.Status == "Approved"
-                    || x.Payroll.Status == "Paid"
-                    || x.Payroll.Status == "Bank File Sent"
+                    x.Run.Status == "Approved"
+                    || x.Run.Status == "Paid"
+                    || x.Run.Status == "Bank File Sent"
                 )
             )
+            .Select(x => new
+            {
+                x.Item.GrossSalary,
+                x.Item.EpfEmployee,
+                x.Item.Pcb,
+            })
             .ToListAsync();
 
-        // ---------------------------------------------------------
-        // YTD GROSS
-        // ---------------------------------------------------------
+        decimal ytdGross = ytdPayrollItems.Sum(x => x.GrossSalary);
 
-        decimal ytdGross = ytdPayslips.Sum(x => x.Payslip.GrossPay);
+        decimal ytdEpf = ytdPayrollItems.Sum(x => x.EpfEmployee);
 
-        // ---------------------------------------------------------
-        // YTD EPF
-        // ---------------------------------------------------------
-
-        decimal ytdEpf = ytdPayslips.Sum(x => x.Payslip.EPF_Deduction ?? 0m);
-
-        // ---------------------------------------------------------
-        // YTD PCB
-        // ---------------------------------------------------------
-
-        decimal ytdPcb = ytdPayslips.Sum(x => x.Payslip.PCB_Deduction ?? 0m);
+        decimal ytdPcb = ytdPayrollItems.Sum(x => x.Pcb);
 
         //---------------------------------------------------------
         // EPF PERCENTAGE
@@ -848,16 +873,13 @@ public class PayslipModel : PageModel
         public string EpfEmployerRate { get; set; } = "13%";
     }
 
-private static decimal GetEmployerEpfRate(
-    PayrollSetup? setup,
-    decimal epfWage)
-{
-    if (setup == null)
-        return 0.13m;
+    private static decimal GetEmployerEpfRate(PayrollSetup? setup, decimal epfWage)
+    {
+        if (setup == null)
+            return 0.13m;
 
-    return epfWage <= setup.EpfEmployerRateThreshold
-        ? setup.EpfEmployerRateBelowThreshold
-        : setup.EpfEmployerRateAboveThreshold;
-}
-
+        return epfWage <= setup.EpfEmployerRateThreshold
+            ? setup.EpfEmployerRateBelowThreshold
+            : setup.EpfEmployerRateAboveThreshold;
+    }
 }

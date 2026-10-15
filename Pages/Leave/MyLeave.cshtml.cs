@@ -106,6 +106,7 @@ public class LeaveModel : PageModel
         {
             await _leaveBalances.EnsureBalancesAsync(employee.Id, FromDate.Year);
         }
+
         // =====================================================
         // 1. VALIDATE DATES
         // =====================================================
@@ -190,7 +191,9 @@ public class LeaveModel : PageModel
         await LoadLeaveSummaryAsync(userId);
 
         var selectedLeaveType = await _context.LeaveTypes.FirstOrDefaultAsync(x =>
-            x.IsActive && x.Name == LeaveType
+            x.IsActive
+            && x.Name == LeaveType
+            && (employee == null || x.CompanyId == employee.CompanyId)
         );
 
         var currentLeaveSummary = LeaveSummaries.FirstOrDefault(s =>
@@ -316,16 +319,23 @@ public class LeaveModel : PageModel
     {
         var user = await _context.Users.FirstOrDefaultAsync(x => x.Id == userId);
 
+        long? companyId = null;
+
         if (user != null)
         {
-            var employee = await _context.Employees.FirstOrDefaultAsync(x =>
-                x.Id == user.EmployeeId
-            );
+            var employee = user.EmployeeId.HasValue
+                ? await _context.Employees.FirstOrDefaultAsync(x =>
+                    x.Id == user.EmployeeId.Value && x.DeletedAt == null
+                )
+                : null;
 
-            int currentYear = DateTime.Today.Year;
+            if (employee != null)
+            {
+                companyId = employee.CompanyId;
 
-            // Create missing balances without replacing existing balances.
-            await _leaveBalances.EnsureBalancesAsync(employee.Id, currentYear);
+                // Create missing balances without replacing existing balances.
+                await _leaveBalances.EnsureBalancesAsync(employee.Id, DateTime.Today.Year);
+            }
 
             CurrentUserName = employee?.FullName ?? user.Email;
         }
@@ -339,14 +349,13 @@ public class LeaveModel : PageModel
             .OrderByDescending(x => x.SubmittedAt)
             .ToListAsync();
 
-        // =====================================================
-        // LOAD ACTIVE LEAVE TYPES
-        // =====================================================
-
-        LeaveTypes = await _context
-            .LeaveTypes.Where(x => x.IsActive)
-            .OrderBy(x => x.Name)
-            .ToListAsync();
+        // Only active leave types belonging to this employee's company.
+        LeaveTypes = companyId.HasValue
+            ? await _context
+                .LeaveTypes.Where(x => x.CompanyId == companyId.Value && x.IsActive)
+                .OrderBy(x => x.Name)
+                .ToListAsync()
+            : new List<LeaveType>();
     }
 
     // =====================================================
@@ -381,7 +390,7 @@ public class LeaveModel : PageModel
         // =========================================================
 
         var activeLeaveTypes = await _context
-            .LeaveTypes.Where(x => x.IsActive)
+            .LeaveTypes.Where(x => x.CompanyId == employee.CompanyId && x.IsActive)
             .OrderBy(x => x.Name)
             .ToListAsync();
 
@@ -423,7 +432,7 @@ public class LeaveModel : PageModel
 
                     IsStandardLeave = type.IsStandardLeave,
 
-                    ColorCode = type.ColorCode
+                    ColorCode = type.ColorCode,
                 };
             })
             .ToList();

@@ -13,10 +13,35 @@ public sealed class WorkingCalendarService
         _context = context;
     }
 
-    public async Task EnsureDefaultScheduleAsync(long companyId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyDictionary<DayOfWeek, CompanyWorkingDay>> GetBranchScheduleAsync(
+        long companyId,
+        long? branchId,
+        CancellationToken ct = default
+    )
     {
-        var existing = await _context.CompanyWorkingDays
-            .Where(x => x.CompanyId == companyId)
+        var schedule = (await GetScheduleAsync(companyId, ct)).ToDictionary(
+            x => x.Key,
+            x => x.Value
+        );
+        if (branchId.HasValue)
+            foreach (
+                var row in await _context
+                    .CompanyWorkingDays.Where(x =>
+                        x.CompanyId == companyId && x.BranchId == branchId
+                    )
+                    .ToListAsync(ct)
+            )
+                schedule[row.DayOfWeek] = row;
+        return schedule;
+    }
+
+    public async Task EnsureDefaultScheduleAsync(
+        long companyId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var existing = await _context
+            .CompanyWorkingDays.Where(x => x.CompanyId == companyId && x.BranchId == null)
             .ToListAsync(cancellationToken);
 
         if (existing.Count == 7)
@@ -38,13 +63,15 @@ public sealed class WorkingCalendarService
             if (existing.Any(x => x.DayOfWeek == pair.Key))
                 continue;
 
-            _context.CompanyWorkingDays.Add(new CompanyWorkingDay
-            {
-                CompanyId = companyId,
-                DayOfWeek = pair.Key,
-                IsWorkingDay = pair.Value,
-                WorkingHours = 8m,
-            });
+            _context.CompanyWorkingDays.Add(
+                new CompanyWorkingDay
+                {
+                    CompanyId = companyId,
+                    DayOfWeek = pair.Key,
+                    IsWorkingDay = pair.Value,
+                    WorkingHours = 8m,
+                }
+            );
         }
 
         await _context.SaveChangesAsync(cancellationToken);
@@ -52,12 +79,13 @@ public sealed class WorkingCalendarService
 
     public async Task<IReadOnlyDictionary<DayOfWeek, CompanyWorkingDay>> GetScheduleAsync(
         long companyId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         await EnsureDefaultScheduleAsync(companyId, cancellationToken);
 
-        var rows = await _context.CompanyWorkingDays
-            .Where(x => x.CompanyId == companyId)
+        var rows = await _context
+            .CompanyWorkingDays.Where(x => x.CompanyId == companyId && x.BranchId == null)
             .ToListAsync(cancellationToken);
 
         return rows.ToDictionary(x => x.DayOfWeek);
@@ -67,24 +95,34 @@ public sealed class WorkingCalendarService
         long companyId,
         DateTime start,
         DateTime end,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        long? branchId = null
+    )
     {
         if (start.Date > end.Date)
             return 0;
 
         var schedule = await GetScheduleAsync(companyId, cancellationToken);
-        var company = await _context.Companies
-            .AsNoTracking()
+        var company = await _context
+            .Companies.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == companyId, cancellationToken);
 
-        var holidays = await GetHolidayDatesAsync(companyId, company?.State, start, end, cancellationToken);
+        var holidays = await GetHolidayDatesAsync(
+            companyId,
+            company?.State,
+            start,
+            end,
+            cancellationToken
+        );
 
         var count = 0;
         for (var date = start.Date; date <= end.Date; date = date.AddDays(1))
         {
-            if (schedule.TryGetValue(date.DayOfWeek, out var rule)
+            if (
+                schedule.TryGetValue(date.DayOfWeek, out var rule)
                 && rule.IsWorkingDay
-                && !holidays.Contains(date))
+                && !holidays.Contains(date)
+            )
             {
                 count++;
             }
@@ -97,7 +135,8 @@ public sealed class WorkingCalendarService
         long companyId,
         DateTime start,
         DateTime end,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return await CountWorkingDaysAsync(companyId, start, end, cancellationToken);
     }
@@ -107,25 +146,35 @@ public sealed class WorkingCalendarService
         string? companyState,
         DateTime start,
         DateTime end,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         var state = companyState?.Trim();
 
         // Load holidays explicitly dated in the requested range plus recurring
         // holidays. Recurring entries are expanded into the requested year.
-        var rows = await _context.PublicHolidays
-            .AsNoTracking()
-            .Where(x => x.CompanyId == companyId
-                && (x.Date >= start.Date && x.Date <= end.Date || x.IsRecurringYearly))
+        var rows = await _context
+            .PublicHolidays.AsNoTracking()
+            .Where(x =>
+                x.CompanyId == companyId
+                && (x.Date >= start.Date && x.Date <= end.Date || x.IsRecurringYearly)
+            )
             .ToListAsync(cancellationToken);
 
         var result = new HashSet<DateTime>();
 
         foreach (var holiday in rows)
         {
-            var stateMatches = string.Equals(holiday.ApplicableState, "ALL", StringComparison.OrdinalIgnoreCase)
-                || (!string.IsNullOrWhiteSpace(state)
-                    && string.Equals(holiday.ApplicableState, state, StringComparison.OrdinalIgnoreCase));
+            var stateMatches =
+                string.Equals(holiday.ApplicableState, "ALL", StringComparison.OrdinalIgnoreCase)
+                || (
+                    !string.IsNullOrWhiteSpace(state)
+                    && string.Equals(
+                        holiday.ApplicableState,
+                        state,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                );
 
             if (!stateMatches)
                 continue;
@@ -162,7 +211,8 @@ public sealed class WorkingCalendarService
         DateTime start,
         DateTime end,
         bool halfDay,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         var workingDays = await CountWorkingDaysAsync(companyId, start, end, cancellationToken);
 
@@ -172,7 +222,9 @@ public sealed class WorkingCalendarService
         if (halfDay)
         {
             if (workingDays != 1)
-                throw new InvalidOperationException("A half-day leave must fall on one working day. Weekends and public holidays do not count as leave days.");
+                throw new InvalidOperationException(
+                    "A half-day leave must fall on one working day. Weekends and public holidays do not count as leave days."
+                );
 
             return 0.5m;
         }

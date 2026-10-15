@@ -44,22 +44,24 @@
 
     <!-- ON LEAVE TODAY -->
     <div class="leave-card">
-        <div class="summary-icon icon-purple"> <svg width="27" height="27" viewBox="0 0 24 24" fill="none"
-                                                    stroke="currentColor" stroke-width="2">
-            <circle cx="9" cy="7" r="4"></circle>
-            <path d="M3 21v-2a6 6 0 0 1 12 0v2"></path>
-            <path d="M16 3.5a4 4 0 0 1 0 7"></path>
-            <path d="M18 21v-2a6 6 0 0 0-4-5.65"></path>
-        </svg> </div>
+        <div class="summary-icon icon-purple">
+            <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M3 21v-2a6 6 0 0 1 12 0v2"></path>
+                <path d="M16 3.5a4 4 0 0 1 0 7"></path>
+                <path d="M18 21v-2a6 6 0 0 0-4-5.65"></path>
+            </svg>
+        </div>
         <div class="summary-value"> @Model.Summary.OnLeaveToday </div>
         <div class="summary-title"> On Leave Today </div>
     </div> <!-- AVERAGE APPROVAL TIME -->
     <div class="leave-card">
-        <div class="summary-icon icon-blue"> <svg width="27" height="27" viewBox="0 0 24 24" fill="none"
-                                                  stroke="currentColor" stroke-width="2">
-            <polyline points="3 17 9 11 13 15 21 7"></polyline>
-            <polyline points="14 7 21 7 21 14"></polyline>
-        </svg> </div>
+        <div class="summary-icon icon-blue">
+            <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3 17 9 11 13 15 21 7"></polyline>
+                <polyline points="14 7 21 7 21 14"></polyline>
+            </svg>
+        </div>
         <div class="summary-value"> @Model.Summary.AverageApprovalTime.ToString("0.0") d </div>
         <div class="summary-title"> Avg Approval Time </div>
     </div>
@@ -130,7 +132,7 @@
                             else
                             {
                                 <span style="white-space: wrap">
-                                    @application.FromDate.ToString("dd MMM yyyy") 
+                                    @application.FromDate.ToString("dd MMM yyyy")
                                     -
                                     @application.ToDate.ToString("dd MMM yyyy")
                                 </span>
@@ -234,17 +236,51 @@
 
 
 <!-- ==================================
-         TEAM LEAVE CALENDAR
-         ================================== -->
+    TEAM LEAVE CALENDAR
+    ================================== -->
 
 <div class="card calendar-card">
 
     <div class="section-header">
-
         <h2 class="section-title">
             Team Leave Calendar — @DateTime.Today.ToString("Y")
         </h2>
+    </div>
 
+    <div class="px-3 pb-3">
+        <form method="get" class="d-flex align-items-center gap-2 flex-wrap">
+            <label for="SelectedBranchId" class="fw-semibold">
+                Branch:
+            </label>
+
+            <select id="SelectedBranchId" name="SelectedBranchId" class="form-select" style="max-width: 280px;"
+                    onchange="this.form.submit()">
+
+                <option value="">Select a branch</option>
+
+                @foreach (var branch in Model.Branches)
+                {
+                    if (Model.SelectedBranchId == branch.Id)
+                    {
+                        <option value="@branch.Id" selected>
+                            @branch.SiteName
+                        </option>
+                    }
+                    else
+                    {
+                        <option value="@branch.Id">
+                            @branch.SiteName
+                        </option>
+                    }
+                }
+            </select>
+
+            <noscript>
+                <button type="submit" class="btn btn-primary">
+                    View Calendar
+                </button>
+            </noscript>
+        </form>
     </div>
 
 

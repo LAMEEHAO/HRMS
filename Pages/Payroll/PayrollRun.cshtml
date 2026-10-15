@@ -378,6 +378,7 @@
                     }
                 </ul>
             </div>
+            
         }
 
 
@@ -416,45 +417,34 @@
                             ">
                         </label>
 
-                        <input asp-for="EditForm.Allowances" type="number" step="0.01" style="
-                        padding:8px;
-                        border:1px solid #ccc;
-                        border-radius:4px;
-                        " />
+                        <input asp-for="EditForm.Allowances" type="number" step="0.01"
+                               style="padding:8px: border:1px solid #ccc; border-radius:4px;" />
                     </div>
                     <div>
                         <label>EPF</label>
                         <span>
-                            RM @Model.Records
-                            .FirstOrDefault(x => x.Id == Model.EditForm!.RecordId)?
-                            .EpfEmployee.ToString("N2")
+                            RM @Model.Records.FirstOrDefault(x => x.Id == Model.EditForm!.RecordId)?.EpfEmployee.ToString("N2")
                         </span>
                     </div>
 
                     <div>
                         <label>SOCSO</label>
                         <span>
-                            RM @Model.Records
-                            .FirstOrDefault(x => x.Id == Model.EditForm!.RecordId)?
-                            .SocsoEmployee.ToString("N2")
+                            RM @Model.Records.FirstOrDefault(x => x.Id == Model.EditForm!.RecordId)?.SocsoEmployee.ToString("N2")
                         </span>
                     </div>
 
                     <div>
                         <label>EIS</label>
                         <span>
-                            RM @Model.Records
-                            .FirstOrDefault(x => x.Id == Model.EditForm!.RecordId)?
-                            .EisEmployee.ToString("N2")
+                            RM @Model.Records.FirstOrDefault(x => x.Id == Model.EditForm!.RecordId)?.EisEmployee.ToString("N2")
                         </span>
                     </div>
 
                     <div>
                         <label>PCB</label>
                         <span>
-                            RM @Model.Records
-                            .FirstOrDefault(x => x.Id == Model.EditForm!.RecordId)?
-                            .Pcb.ToString("N2")
+                            RM @Model.Records.FirstOrDefault(x => x.Id == Model.EditForm!.RecordId)?.Pcb.ToString("N2")
                         </span>
                     </div>
                     

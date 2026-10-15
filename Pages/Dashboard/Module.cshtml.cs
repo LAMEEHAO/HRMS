@@ -286,6 +286,11 @@ public sealed class ModuleModel(
             return RedirectToPage("/Payroll/PayrollRecords", new { roleDashboard, scope = "Full" });
         }
 
+        if (moduleSlug.Equals("bonus", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/Bonuses", new { roleDashboard, scope = "Own" });
+        }
+
         if (moduleSlug.Equals("allowance-deduction-admin", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage(
@@ -301,6 +306,11 @@ public sealed class ModuleModel(
                 new { roleDashboard, scope = "Full" }
             );
         }
+            
+        if (moduleSlug.Equals("leave-setup-audit", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Leave/LeaveSetupAudit", new { roleDashboard, scope = "full" });
+        }
 
         //If no page rendered
 
@@ -308,7 +318,12 @@ public sealed class ModuleModel(
         {
             return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "team" });
         }
-
+        if (moduleSlug.Equals("my-claims", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Payroll/MyClaims", new { roleDashboard, scope = "own" });
+        if (moduleSlug.Equals("claims-approval", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Payroll/ClaimsApproval", new { roleDashboard, scope = "Full" });
+        if (moduleSlug.Equals("payroll-carry-over", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Payroll/CarryOver", new { roleDashboard, scope = "Full" });
         var myProfileSection = ResolveMyProfileSection(moduleSlug);
         if (myProfileSection is not null)
         {

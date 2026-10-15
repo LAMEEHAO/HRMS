@@ -14,14 +14,21 @@ namespace HrmsLogin.Pages.Payroll
     {
         private readonly HrmsDbContext _context;
         private readonly PayrollCalculationService _payrollCalculationService;
+        private readonly PayrollReviewService _review;
+        private readonly PayrollCarryOverService _carry;
+        public List<PayrollErrorReport> Disputes { get; set; } = new();
 
         public PayrollRunModel(
             HrmsDbContext context,
-            PayrollCalculationService payrollCalculationService
+            PayrollCalculationService payrollCalculationService,
+            PayrollReviewService review,
+            PayrollCarryOverService carry
         )
         {
             _context = context;
             _payrollCalculationService = payrollCalculationService;
+            _review = review;
+            _carry = carry;
         }
 
         public PayrollRun? CurrentBatch { get; set; }
@@ -41,17 +48,9 @@ namespace HrmsLogin.Pages.Payroll
 
         private void ComputeConfirmationStatus()
         {
-            if (CurrentBatch == null || Records.Count == 0)
-            {
-                ConfirmedCount = 0;
-                PendingConfirmationCount = 0;
-                AllEmployeesConfirmed = false;
-                return;
-            }
-
-            ConfirmedCount = Records.Count(x => x.EmployeeConfirmed);
+            ConfirmedCount = Records.Count(x => x.EmployeeViewedAt != null); // "viewed"
             PendingConfirmationCount = Records.Count - ConfirmedCount;
-            AllEmployeesConfirmed = PendingConfirmationCount == 0;
+            AllEmployeesConfirmed = true; // employees no longer approve payroll
         }
 
         public static readonly List<string> Stages = new()
@@ -284,7 +283,7 @@ namespace HrmsLogin.Pages.Payroll
             {
                 claim.PayrollRunID = payrollRun.PayrollRunID;
             }
-
+            await _carry.ApplyAsync(payrollRun, payrollItems);
             // ============================================================
             // UPDATE PAYROLL RUN TOTALS
             // ============================================================
@@ -310,11 +309,6 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task<IActionResult> OnPostRefreshBatchAsync(int batchId)
         {
-            if (!IsHrOrAdmin())
-            {
-                return Forbid();
-            }
-
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == batchId
             );
@@ -352,17 +346,14 @@ namespace HrmsLogin.Pages.Payroll
             var refreshedCount = 0;
             var skippedConfirmedCount = 0;
             var errors = new List<string>();
-
+            var recalculated = new List<PayrollItem>();
             foreach (var item in items)
             {
-                // IMPORTANT:
-                // Confirmed employees are frozen.
-                if (item.EmployeeConfirmed)
+                if (item.IsManuallyAdjusted || item.IsExcluded)
                 {
                     skippedConfirmedCount++;
                     continue;
                 }
-
                 try
                 {
                     var result = await _payrollCalculationService.CalculateAsync(
@@ -398,11 +389,8 @@ namespace HrmsLogin.Pages.Payroll
                     item.EisEmployer = result.EisEmployer;
                     item.TotalEmployerContribution = result.TotalEmployerContribution;
 
-                    // Remain unconfirmed
-                    item.EmployeeConfirmed = false;
-                    item.EmployeeConfirmedAt = null;
-
                     refreshedCount++;
+                    recalculated.Add(item);
                 }
                 catch (Exception ex)
                 {
@@ -417,6 +405,9 @@ namespace HrmsLogin.Pages.Payroll
 
                 return RedirectToPage();
             }
+
+            // re-adds carry-overs lost by recalculation
+            await _carry.ApplyAsync(batch, recalculated);
 
             // Recalculate payroll batch totals
             UpdatePayrollRunTotals(batch, items);
@@ -434,70 +425,105 @@ namespace HrmsLogin.Pages.Payroll
         // STEP 2: VALIDATE
         // ============================================================
 
-        public async Task<IActionResult> OnPostValidateBatchAsync(int batchId)
+        public async Task<IActionResult> OnPostSendRemindersAsync(int batchId)
         {
             if (!IsHrOrAdmin())
-            {
                 return Forbid();
-            }
+            var sent = await _review.SendRemindersAsync(batchId);
+            TempData["Toast"] = sent switch
+            {
+                < 0 => "Reminders can only be sent before the bank file is generated.",
+                0 =>
+                    "No reminders sent: everyone has reviewed their payroll or was reminded recently.",
+                _ => $"Reminder sent to {sent} employee(s).",
+            };
+            return RedirectToPage();
+        }
 
-            var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
-                x.PayrollRunID == batchId
+        // Before bank file: the admin has corrected the figures (Adjust Payslip), mark it Amended.
+        // After bank file: record a carry-over (section + signed amount) for the next run.
+        public async Task<IActionResult> OnPostResolveDisputeAsync(
+            int reportId,
+            string? remarks,
+            string? section,
+            decimal? amount
+        )
+        {
+            if (!IsHrOrAdmin())
+                return Forbid();
+            var report = await _context.PayrollErrorReports.FirstOrDefaultAsync(x =>
+                x.Id == reportId && x.Status == "Pending"
             );
-
-            if (batch == null)
+            var run =
+                report == null
+                    ? null
+                    : await _context.PayrollRuns.FirstOrDefaultAsync(x =>
+                        x.PayrollRunID == report.PayrollRunId
+                    );
+            if (report == null || run == null)
+            {
+                TempData["Toast"] = "Report not found or already handled.";
                 return RedirectToPage();
+            }
 
-            if (batch.Status != "Calculated")
+            var by = User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "System";
+            if (PayrollReview.OpenStatuses.Contains(run.Status ?? ""))
             {
-                TempData["Toast"] = "Only a calculated payroll run can be validated.";
+                report.Status = "Amended";
+                report.ResolutionType = "Amended";
+            }
+            else
+            {
+                if (amount is null or 0 || string.IsNullOrWhiteSpace(section))
+                {
+                    TempData["Toast"] =
+                        "Enter the section and the amount to carry over (negative = deduct).";
+                    return RedirectToPage();
+                }
+                _context.PayrollCarryOverItems.Add(
+                    new PayrollCarryOverItem
+                    {
+                        EmployeeId = report.EmployeeId,
+                        SourceRunId = run.PayrollRunID,
+                        SourceReportId = report.Id,
+                        Section = section.Trim()[..Math.Min(30, section.Trim().Length)],
+                        Description =
+                            $"Carried over from payroll {run.PayPeriod}: "
+                            + (remarks?.Trim() ?? report.Description),
+                        Amount = amount.Value,
+                        CreatedBy = by,
+                        CreatedAt = DateTime.Now,
+                    }
+                );
+                report.Status = "CarriedOver";
+                report.ResolutionType = "CarryOver";
+            }
+            report.AdminRemarks = remarks?.Trim();
+            report.ResolvedAt = DateTime.Now;
+            report.ResolvedBy = by;
+            await _context.SaveChangesAsync(); // notifies the employee
+            TempData["Toast"] = "Report resolved.";
+            return RedirectToPage();
+        }
 
+        public async Task<IActionResult> OnPostRejectDisputeAsync(int reportId, string? remarks)
+        {
+            if (!IsHrOrAdmin())
+                return Forbid();
+            var report = await _context.PayrollErrorReports.FirstOrDefaultAsync(x =>
+                x.Id == reportId && x.Status == "Pending"
+            );
+            if (report == null || string.IsNullOrWhiteSpace(remarks))
+            {
+                TempData["Toast"] = "Remarks are required to reject a report.";
                 return RedirectToPage();
             }
-
-            CurrentBatch = batch;
-
-            Records = await _context
-                .PayrollItems.Where(x => x.PayrollRunId == batch.PayrollRunID)
-                .ToListAsync();
-
-            RunValidationCheck();
-
-            if (ValidationErrors.Any())
-            {
-                TempData["Toast"] =
-                    "Cannot validate: Please fix payroll anomalies before proceeding.";
-
-                return Page();
-            }
-
-            // ------------------------------------------------------------
-            // EVERY EMPLOYEE MUST HAVE CONFIRMED THEIR OWN PAYSLIP FIRST
-            // ------------------------------------------------------------
-
-            var pendingConfirmations = Records.Count(x => !x.EmployeeConfirmed);
-
-            if (pendingConfirmations > 0)
-            {
-                ComputeConfirmationStatus();
-
-                // Do not allow the Adjust Payslip modal to open
-                // when validation is blocked by pending confirmations.
-                EditForm = null;
-
-                TempData["Toast"] =
-                    $"Cannot validate: {pendingConfirmations} employee(s) have not yet "
-                    + "confirmed their payslip figures.";
-
-                return Page();
-            }
-
-            batch.Status = "Validated";
-
+            report.Status = "Rejected";
+            report.AdminRemarks = remarks.Trim();
+            report.ResolvedAt = DateTime.Now;
+            report.ResolvedBy =
+                User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "System";
             await _context.SaveChangesAsync();
-
-            TempData["Toast"] = "Payroll batch successfully validated and verified.";
-
             return RedirectToPage();
         }
 
@@ -701,14 +727,6 @@ namespace HrmsLogin.Pages.Payroll
                 return RedirectToPage();
             }
 
-            if (record.EmployeeConfirmed)
-            {
-                TempData["Toast"] =
-                    "This payroll record is locked because the employee has already confirmed it.";
-
-                return RedirectToPage();
-            }
-
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == record.PayrollRunId
             );
@@ -716,10 +734,10 @@ namespace HrmsLogin.Pages.Payroll
             if (batch == null)
                 return RedirectToPage();
 
-            if (batch.Status != "Calculated" && batch.Status != "Validated")
+            if (!PayrollReview.OpenStatuses.Contains(batch.Status ?? ""))
             {
-                TempData["Toast"] = "This payroll record is locked.";
-
+                TempData["Toast"] =
+                    "This payroll record is locked (bank file already generated). Use a carry-over instead.";
                 return RedirectToPage();
             }
 
@@ -780,14 +798,6 @@ namespace HrmsLogin.Pages.Payroll
                 return RedirectToPage();
             }
 
-            if (record.EmployeeConfirmed)
-            {
-                TempData["Toast"] =
-                    "This payroll record is locked because the employee has already confirmed it.";
-
-                return RedirectToPage();
-            }
-
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == record.PayrollRunId
             );
@@ -830,7 +840,22 @@ namespace HrmsLogin.Pages.Payroll
             // ========================================================
 
             record.NetSalary = record.GrossSalary - record.TotalDeductions;
-
+            record.IsManuallyAdjusted = true;
+            var reopened = batch.Status != "Calculated";
+            if (reopened)
+            {
+                batch.Status = "Calculated";
+                batch.ApprovedBy = null;
+                batch.ApprovedAt = null;
+            } // forces re-validate + re-approve
+            // final toast:
+            TempData["Toast"] =
+                $"Updated payroll record for {record.EmployeeName}."
+                + (
+                    reopened
+                        ? " The run was returned to Calculated: validate and approve it again."
+                        : ""
+                );
             // Refresh PayrollRun totals
             var items = await _context
                 .PayrollItems.Where(x => x.PayrollRunId == batch.PayrollRunID)
@@ -864,6 +889,13 @@ namespace HrmsLogin.Pages.Payroll
 
             Records = await _context
                 .PayrollItems.Where(x => x.PayrollRunId == CurrentBatch.PayrollRunID)
+                .ToListAsync();
+
+            Disputes = await _context
+                .PayrollErrorReports.AsNoTracking()
+                .Where(x => x.PayrollRunId == CurrentBatch.PayrollRunID)
+                .OrderBy(x => x.Status == "Pending" ? 0 : 1)
+                .ThenByDescending(x => x.Id)
                 .ToListAsync();
         }
 
@@ -1013,5 +1045,9 @@ namespace HrmsLogin.Pages.Payroll
         public decimal Allowances { get; set; }
 
         public decimal Deductions { get; set; }
+
+        public decimal EpfEmployee { get; set; }
+        public decimal SocsoEmployee { get; set; }
+        public decimal EisEmployee { get; set; }
     }
 }

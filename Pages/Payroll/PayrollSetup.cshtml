@@ -50,6 +50,9 @@
             EIS / SIP
         </button>
 
+        <button type="button" class="statutory-tab" data-tab="bonusTab">
+            Bonus Setup
+        </button>
     </nav>
 
 
@@ -1286,6 +1289,87 @@
 
     </div>
  
+    <div id="bonusTab" class="statutory-panel">
+        <form method="post" asp-page-handler="Save">
+            <input type="hidden" name="section" value="bonus" />
+
+            <div class="settings-section">
+                <h3>Year-End Bonus Rules</h3>
+
+                <div class="settings-grid">
+                    <div class="setting-item">
+                        <label asp-for="Input.BonusEnabled">Enable Bonus Module</label>
+                        <input asp-for="Input.BonusEnabled" type="checkbox" />
+                    </div>
+
+                    <div class="setting-item">
+                        <label asp-for="Input.BonusCalculationMethod">Calculation Method</label>
+                        <select asp-for="Input.BonusCalculationMethod">
+                            <option value="FixedAmount">Fixed Amount</option>
+                            <option value="PercentageOfSalary">Percentage of Salary</option>
+                            <option value="MonthsOfSalary">Months of Salary</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-item">
+                        <label asp-for="Input.BonusDefaultAmount">Default Fixed Amount (RM)</label>
+                        <input asp-for="Input.BonusDefaultAmount" type="number" min="0" step="0.01" />
+                    </div>
+
+                    <div class="setting-item">
+                        <label asp-for="Input.BonusPercentage">Percentage of Salary (%)</label>
+                        <input asp-for="Input.BonusPercentage" type="number" min="0" max="1000" step="0.01" />
+                    </div>
+
+                    <div class="setting-item">
+                        <label asp-for="Input.BonusSalaryMonths">Months of Salary</label>
+                        <input asp-for="Input.BonusSalaryMonths" type="number" min="0" max="24" step="0.25" />
+                    </div>
+
+                    <div class="setting-item">
+                        <label asp-for="Input.BonusMinimumServiceMonths">
+                            Minimum Service (Months)
+                        </label>
+                        <input asp-for="Input.BonusMinimumServiceMonths" type="number" min="0" max="600" />
+                    </div>
+
+                    <div class="setting-item">
+                        <label asp-for="Input.BonusProrateForIncompleteYear">
+                            Prorate Incomplete Year
+                        </label>
+                        <input asp-for="Input.BonusProrateForIncompleteYear" type="checkbox" />
+                    </div>
+
+                    <div class="setting-item">
+                        <label asp-for="Input.BonusRequireApproval">
+                            Require Approval
+                        </label>
+                        <input asp-for="Input.BonusRequireApproval" type="checkbox" />
+                    </div>
+                </div>
+
+                <p class="text-muted">
+                    Approved bonuses are included in the selected normal monthly payroll run.
+                    They are not processed as a separate payroll run.
+                </p>
+            </div>
+
+            <div class="section-save-bar">
+                <button type="submit" class="btn-primary">Save Bonus Settings</button>
+            </div>
+        </form>
+
+        <div class="settings-section">
+            <h3>Bonus Approval and Payment</h3>
+            <p>
+                Create employee bonuses, review pending approvals, and select the intended
+                payment month on the Bonus page.
+            </p>
+            <a asp-page="/Payroll/Bonuses" class="btn-primary">
+                Open Bonus Management
+            </a>
+        </div>
+    </div>
 
 </div>
 

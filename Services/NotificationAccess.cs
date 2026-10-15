@@ -1,43 +1,104 @@
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Models.EmployeeDetails;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
 
-public sealed class NotificationAccess(HrmsDbContext db, INavigationPermissionService navigation, ICompanyContextService companies)
+public sealed class NotificationAccess(
+    HrmsDbContext db,
+    INavigationPermissionService navigation,
+    ICompanyContextService companies
+)
 {
     private readonly Dictionary<(long User, long Company), ClaimsPrincipal?> principals = [];
-    private readonly Dictionary<(long User, long Company, string Module), ModuleAccess?> permissions = [];
-    public void Reset() { principals.Clear(); permissions.Clear(); }
-    public async Task<ClaimsPrincipal?> PrincipalAsync(long user, long company, CancellationToken ct)
+    private readonly Dictionary<
+        (long User, long Company, string Module),
+        ModuleAccess?
+    > permissions = [];
+
+    public void Reset()
     {
-        if (principals.TryGetValue((user, company), out var cached)) return cached;
-        var account = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == user && x.IsActive && x.DeletedAt == null, ct);
-        if (account == null || !(await companies.GetAllowedAsync(user, ct)).Any(x => x.Id == company)) return null;
-        var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, user.ToString()), new(CompanyClaims.CompanyId, company.ToString()) };
-        if (account.EmployeeId.HasValue) claims.Add(new("employee_id", account.EmployeeId.Value.ToString()));
-        return principals[(user, company)] = new ClaimsPrincipal(new ClaimsIdentity(claims, "notification-permission-check"));
+        principals.Clear();
+        permissions.Clear();
+    }
+
+    public async Task<ClaimsPrincipal?> PrincipalAsync(
+        long user,
+        long company,
+        CancellationToken ct
+    )
+    {
+        if (principals.TryGetValue((user, company), out var cached))
+            return cached;
+        var account = await db
+            .Users.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == user && x.IsActive && x.DeletedAt == null, ct);
+        if (
+            account == null
+            || !(await companies.GetAllowedAsync(user, ct)).Any(x => x.Id == company)
+        )
+            return null;
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, user.ToString()),
+            new(CompanyClaims.CompanyId, company.ToString()),
+        };
+        if (account.EmployeeId.HasValue)
+            claims.Add(new("employee_id", account.EmployeeId.Value.ToString()));
+        return principals[(user, company)] = new ClaimsPrincipal(
+            new ClaimsIdentity(claims, "notification-permission-check")
+        );
     }
 
     public async Task<bool> CanViewAsync(NotificationRecipient r, CancellationToken ct)
     {
         var principal = await PrincipalAsync(r.UserId, r.CompanyId, ct);
-        if (principal == null) return false;
+        if (principal == null)
+            return false;
         var permissionKey = (r.UserId, r.CompanyId, r.ModuleSlug);
         if (!permissions.TryGetValue(permissionKey, out var permission))
-            permissions[permissionKey] = permission = await navigation.GetModuleAccessAsync(principal, r.ModuleSlug, ct);
-        if (permission == null) return false;
-        var employeeId = await db.Users.Where(x => x.Id == r.UserId).Select(x => x.EmployeeId).SingleAsync(ct);
+            permissions[permissionKey] = permission = await navigation.GetModuleAccessAsync(
+                principal,
+                r.ModuleSlug,
+                ct
+            );
+        if (permission == null)
+            return false;
+        var employeeId = await db
+            .Users.Where(x => x.Id == r.UserId)
+            .Select(x => x.EmployeeId)
+            .SingleAsync(ct);
         long? department = null;
         switch (r.EntityType)
         {
             case nameof(JobRequisition):
-                var req = await db.Set<JobRequisition>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == r.EntityId && x.CompanyId == r.CompanyId && x.DeletedAt == null, ct);
-                if (req == null) return false;
-                if (r.RequiresAction && !permission.CanApprove) return false;
-                if (req.CreatedBy != r.UserId && req.FirstApproverId != r.UserId && req.SecondApproverId != r.UserId
-                    && !await db.Set<JobVacancy>().AnyAsync(x => x.RequisitionId == req.Id && x.RecruiterUserId == r.UserId && x.DeletedAt == null, ct)) return false;
+                var req = await db.Set<JobRequisition>()
+                    .AsNoTracking()
+                    .SingleOrDefaultAsync(
+                        x =>
+                            x.Id == r.EntityId && x.CompanyId == r.CompanyId && x.DeletedAt == null,
+                        ct
+                    );
+                if (req == null)
+                    return false;
+                if (r.RequiresAction && !permission.CanApprove)
+                    return false;
+                if (
+                    req.CreatedBy != r.UserId
+                    && req.FirstApproverId != r.UserId
+                    && req.SecondApproverId != r.UserId
+                    && !await db.Set<JobVacancy>()
+                        .AnyAsync(
+                            x =>
+                                x.RequisitionId == req.Id
+                                && x.RecruiterUserId == r.UserId
+                                && x.DeletedAt == null,
+                            ct
+                        )
+                )
+                    return false;
                 // The requisition page expressly permits the requester/assigned
                 // approvers across departments. Do not require an unrelated HR scope.
                 return permission.DataScope is "COMPANY" or "ORGANIZATION" or "DEPARTMENT";
@@ -59,59 +120,248 @@ public sealed class NotificationAccess(HrmsDbContext db, INavigationPermissionSe
                 // An active panel assignment is the narrow permission to evaluate.
                 return true;
             case nameof(OnboardingTask):
-                var task = await db.Set<OnboardingTask>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == r.EntityId && x.DeletedAt == null && x.AssignedToUserId == r.UserId, ct);
-                if (task == null || !await CaseInCompany(task.OnboardingCaseId, r.CompanyId, ct)) return false;
-                if (!permission.CanViewSensitive) return false;
-                if (r.RequiresAction && !permission.CanEdit) return false;
+                var task = await db.Set<OnboardingTask>()
+                    .AsNoTracking()
+                    .SingleOrDefaultAsync(
+                        x =>
+                            x.Id == r.EntityId
+                            && x.DeletedAt == null
+                            && x.AssignedToUserId == r.UserId,
+                        ct
+                    );
+                if (task == null || !await CaseInCompany(task.OnboardingCaseId, r.CompanyId, ct))
+                    return false;
+                if (!permission.CanViewSensitive)
+                    return false;
+                if (r.RequiresAction && !permission.CanEdit)
+                    return false;
                 // Existing onboarding service supports company-level scope only.
                 return permission.DataScope is "COMPANY" or "ORGANIZATION";
             case nameof(OnboardingCase):
-                if (!await db.Set<OnboardingCase>().AnyAsync(x => x.Id == r.EntityId && x.AssignedHrUserId == r.UserId && x.DeletedAt == null, ct)
-                    || !await CaseInCompany(r.EntityId, r.CompanyId, ct)) return false;
-                return permission.CanViewSensitive && (!r.RequiresAction || permission.CanEdit) && permission.DataScope is "COMPANY" or "ORGANIZATION";
+                if (
+                    !await db.Set<OnboardingCase>()
+                        .AnyAsync(
+                            x =>
+                                x.Id == r.EntityId
+                                && x.AssignedHrUserId == r.UserId
+                                && x.DeletedAt == null,
+                            ct
+                        ) || !await CaseInCompany(r.EntityId, r.CompanyId, ct)
+                )
+                    return false;
+                return permission.CanViewSensitive
+                    && (!r.RequiresAction || permission.CanEdit)
+                    && permission.DataScope is "COMPANY" or "ORGANIZATION";
             case nameof(LeaveApplication):
-                var leave = await db.LeaveApplications.AsNoTracking().SingleOrDefaultAsync(x => x.Id == r.EntityId, ct);
-                if (leave == null) return false;
+                var leave = await db
+                    .LeaveApplications.AsNoTracking()
+                    .SingleOrDefaultAsync(x => x.Id == r.EntityId, ct);
+                if (leave == null)
+                    return false;
                 var own = leave.UserId == r.UserId.ToString();
-                if (!own && (leave.ApproverUserId != r.UserId.ToString() || r.ModuleSlug != "leave-approval")) return false;
-                if (r.RequiresAction && !permission.CanApprove) return false;
-                return await (from u in db.Users join emp in db.Employees on u.EmployeeId equals emp.Id where u.Id.ToString() == leave.UserId && emp.CompanyId == r.CompanyId && emp.DeletedAt == null select emp.Id).AnyAsync(ct);
+                if (
+                    !own
+                    && (
+                        leave.ApproverUserId != r.UserId.ToString()
+                        || r.ModuleSlug != "leave-approval"
+                    )
+                )
+                    return false;
+                if (r.RequiresAction && !permission.CanApprove)
+                    return false;
+                return await (
+                    from u in db.Users
+                    join emp in db.Employees on u.EmployeeId equals emp.Id
+                    where
+                        u.Id.ToString() == leave.UserId
+                        && emp.CompanyId == r.CompanyId
+                        && emp.DeletedAt == null
+                    select emp.Id
+                ).AnyAsync(ct);
             case nameof(Payslip):
-                return await db.Payslips.AnyAsync(x => x.PayslipID == r.EntityId && x.EmployeeID == employeeId
-                    && db.Employees.Any(emp => emp.Id == x.EmployeeID && emp.CompanyId == r.CompanyId && emp.DeletedAt == null)
-                    && db.PayrollRuns.Any(run => run.PayrollRunID == x.PayrollRunID && run.Status == "Paid"), ct);
+                return await db.Payslips.AnyAsync(
+                    x =>
+                        x.PayslipID == r.EntityId
+                        && x.EmployeeID == employeeId
+                        && db.Employees.Any(emp =>
+                            emp.Id == x.EmployeeID
+                            && emp.CompanyId == r.CompanyId
+                            && emp.DeletedAt == null
+                        )
+                        && db.PayrollRuns.Any(run =>
+                            run.PayrollRunID == x.PayrollRunID && run.Status == "Paid"
+                        ),
+                    ct
+                );
             case nameof(PayrollRun):
-                var email = await db.Users.Where(x => x.Id == r.UserId).Select(x => x.Email).SingleAsync(ct);
-                if (!await db.PayrollRuns.AnyAsync(x => x.PayrollRunID == r.EntityId && x.CreatedBy == email, ct)) return false;
-                var runCompanies = await (from item in db.PayrollItems join emp in db.Employees on item.EmployeeId equals emp.Id
-                    where item.PayrollRunId == r.EntityId && emp.DeletedAt == null select emp.CompanyId).Distinct().Take(2).ToListAsync(ct);
-                return runCompanies.Count == 1 && runCompanies[0] == r.CompanyId && permission.DataScope is "COMPANY" or "ORGANIZATION";
+                var email = await db
+                    .Users.Where(x => x.Id == r.UserId)
+                    .Select(x => x.Email)
+                    .SingleAsync(ct);
+                if (
+                    !await db.PayrollRuns.AnyAsync(
+                        x => x.PayrollRunID == r.EntityId && x.CreatedBy == email,
+                        ct
+                    )
+                )
+                    return false;
+                var runCompanies = await (
+                    from item in db.PayrollItems
+                    join emp in db.Employees on item.EmployeeId equals emp.Id
+                    where item.PayrollRunId == r.EntityId && emp.DeletedAt == null
+                    select emp.CompanyId
+                )
+                    .Distinct()
+                    .Take(2)
+                    .ToListAsync(ct);
+                return runCompanies.Count == 1
+                    && runCompanies[0] == r.CompanyId
+                    && permission.DataScope is "COMPANY" or "ORGANIZATION";
             case nameof(AssetAssignment):
-                return await db.Set<AssetAssignment>().AnyAsync(x => x.Id == r.EntityId && x.EmployeeId == employeeId
-                    && db.Set<CompanyAsset>().Any(a => a.Id == x.AssetId && a.CompanyId == r.CompanyId && a.DeletedAt == null), ct);
+                return await db.Set<AssetAssignment>()
+                    .AnyAsync(
+                        x =>
+                            x.Id == r.EntityId
+                            && x.EmployeeId == employeeId
+                            && db.Set<CompanyAsset>()
+                                .Any(a =>
+                                    a.Id == x.AssetId
+                                    && a.CompanyId == r.CompanyId
+                                    && a.DeletedAt == null
+                                ),
+                        ct
+                    );
             case nameof(AssetMaintenance):
-                var maintenance = await db.Set<AssetMaintenance>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == r.EntityId && x.CreatedBy == r.UserId, ct);
-                if (maintenance == null) return false;
-                return permission.DataScope is "COMPANY" or "ORGANIZATION" && await db.Set<CompanyAsset>().AnyAsync(x => x.Id == maintenance.AssetId && x.CompanyId == r.CompanyId && x.DeletedAt == null, ct);
-            default: return false;
+                var maintenance = await db.Set<AssetMaintenance>()
+                    .AsNoTracking()
+                    .SingleOrDefaultAsync(x => x.Id == r.EntityId && x.CreatedBy == r.UserId, ct);
+                if (maintenance == null)
+                    return false;
+                return permission.DataScope is "COMPANY" or "ORGANIZATION"
+                    && await db.Set<CompanyAsset>()
+                        .AnyAsync(
+                            x =>
+                                x.Id == maintenance.AssetId
+                                && x.CompanyId == r.CompanyId
+                                && x.DeletedAt == null,
+                            ct
+                        );
+            case nameof(EmployeeOvertimePay):
+                var otRow = await db.Set<EmployeeOvertimePay>()
+                    .AsNoTracking()
+                    .SingleOrDefaultAsync(x => x.EmployeeOvertimeID == r.EntityId, ct);
+                return otRow != null
+                    && await ApplicationVisibleAsync(
+                        r,
+                        permission,
+                        employeeId,
+                        otRow.EmployeeID,
+                        "overtime-claim",
+                        "overtime-approval",
+                        ct
+                    );
+            case nameof(ClaimApplication):
+                var claimRow = await db.Set<ClaimApplication>()
+                    .AsNoTracking()
+                    .SingleOrDefaultAsync(x => x.Id == r.EntityId, ct);
+                return claimRow != null
+                    && await ApplicationVisibleAsync(
+                        r,
+                        permission,
+                        employeeId,
+                        claimRow.EmployeeId,
+                        "my-claims",
+                        "claims-approval",
+                        ct
+                    );
+            case nameof(PayrollErrorReport):
+                var rep = await db
+                    .PayrollErrorReports.AsNoTracking()
+                    .SingleOrDefaultAsync(x => x.Id == r.EntityId, ct);
+                return rep != null
+                    && await ApplicationVisibleAsync(
+                        r,
+                        permission,
+                        employeeId,
+                        rep.EmployeeId,
+                        "my-payroll",
+                        "payroll-run",
+                        ct
+                    );
+            case nameof(PayrollItem):
+                var pi = await db
+                    .PayrollItems.AsNoTracking()
+                    .SingleOrDefaultAsync(x => x.Id == r.EntityId, ct);
+                return pi != null
+                    && r.ModuleSlug == "my-payroll"
+                    && pi.EmployeeId == employeeId
+                    && await db.Employees.AnyAsync(
+                        x =>
+                            x.Id == pi.EmployeeId
+                            && x.CompanyId == r.CompanyId
+                            && x.DeletedAt == null,
+                        ct
+                    );
+            default:
+                return false;
         }
-        if (permission.DataScope is "COMPANY" or "ORGANIZATION") return true;
-        if (department == null || permission.DataScope is "SELF" or "TEAM" or "ASSIGNED") return false;
-        var ownDepartment = await db.Employees.Where(x => x.Id == employeeId && x.CompanyId == r.CompanyId && x.DeletedAt == null).Select(x => (long?)x.DepartmentId).SingleOrDefaultAsync(ct);
-        var rows = await db.Departments.Where(x => x.CompanyId == r.CompanyId && x.IsActive && x.DeletedAt == null).Select(x => new { x.Id, x.ParentDepartmentId }).ToListAsync(ct);
-        var allowed = new HashSet<long>(); if (ownDepartment.HasValue) allowed.Add(ownDepartment.Value);
+        if (permission.DataScope is "COMPANY" or "ORGANIZATION")
+            return true;
+        if (department == null || permission.DataScope is "SELF" or "TEAM" or "ASSIGNED")
+            return false;
+        var ownDepartment = await db
+            .Employees.Where(x =>
+                x.Id == employeeId && x.CompanyId == r.CompanyId && x.DeletedAt == null
+            )
+            .Select(x => (long?)x.DepartmentId)
+            .SingleOrDefaultAsync(ct);
+        var rows = await db
+            .Departments.Where(x => x.CompanyId == r.CompanyId && x.IsActive && x.DeletedAt == null)
+            .Select(x => new { x.Id, x.ParentDepartmentId })
+            .ToListAsync(ct);
+        var allowed = new HashSet<long>();
+        if (ownDepartment.HasValue)
+            allowed.Add(ownDepartment.Value);
         bool changed;
-        do { changed = false; foreach (var row in rows) if (row.ParentDepartmentId.HasValue && allowed.Contains(row.ParentDepartmentId.Value)) changed |= allowed.Add(row.Id); } while (changed);
+        do
+        {
+            changed = false;
+            foreach (var row in rows)
+                if (
+                    row.ParentDepartmentId.HasValue
+                    && allowed.Contains(row.ParentDepartmentId.Value)
+                )
+                    changed |= allowed.Add(row.Id);
+        } while (changed);
         return allowed.Contains(department.Value);
     }
 
-    private async Task<bool> CaseInCompany(long id, long company, CancellationToken ct) => await db.Set<OnboardingCase>().AnyAsync(x => x.Id == id && x.DeletedAt == null
-        && (db.Employees.Any(emp => emp.Id == x.EmployeeId && emp.CompanyId == company && emp.DeletedAt == null)
-            || db.Set<JobApplication>().Any(a => a.Id == x.ApplicationId && a.AppliedCompanyId == company && a.DeletedAt == null)), ct);
+    private async Task<bool> CaseInCompany(long id, long company, CancellationToken ct) =>
+        await db.Set<OnboardingCase>()
+            .AnyAsync(
+                x =>
+                    x.Id == id
+                    && x.DeletedAt == null
+                    && (
+                        db.Employees.Any(emp =>
+                            emp.Id == x.EmployeeId
+                            && emp.CompanyId == company
+                            && emp.DeletedAt == null
+                        )
+                        || db.Set<JobApplication>()
+                            .Any(a =>
+                                a.Id == x.ApplicationId
+                                && a.AppliedCompanyId == company
+                                && a.DeletedAt == null
+                            )
+                    ),
+                ct
+            );
 
     public async Task<bool> IsOpenAsync(NotificationRecipient r, CancellationToken ct)
     {
-        if (!r.RequiresAction || r.ResolvedAt != null) return false;
+        if (!r.RequiresAction || r.ResolvedAt != null)
+            return false;
         switch (r.EntityType)
         {
             case nameof(JobRequisition):
@@ -154,6 +404,32 @@ public sealed class NotificationAccess(HrmsDbContext db, INavigationPermissionSe
         }
     }
 
+    private async Task<bool> ApplicationVisibleAsync(
+        NotificationRecipient r,
+        ModuleAccess permission,
+        long? viewerEmployee,
+        long ownerEmployee,
+        string ownerModule,
+        string approverModule,
+        CancellationToken ct
+    )
+    {
+        if (
+            !await db.Employees.AnyAsync(
+                x => x.Id == ownerEmployee && x.CompanyId == r.CompanyId && x.DeletedAt == null,
+                ct
+            )
+        )
+            return false;
+        if (r.ModuleSlug == ownerModule)
+            return viewerEmployee == ownerEmployee;
+        if (r.ModuleSlug != approverModule)
+            return false;
+        if (r.RequiresAction && !permission.CanApprove)
+            return false;
+        return permission.DataScope is "COMPANY" or "ORGANIZATION";
+    }
+
     public static string RecordUrl(NotificationRecipient r, string role)
     {
         var root = "/Dashboard/" + Uri.EscapeDataString(role);
@@ -164,37 +440,89 @@ public sealed class NotificationAccess(HrmsDbContext db, INavigationPermissionSe
             nameof(ApplicationInterview) => root + "/interviews?id=" + r.EntityId,
             nameof(OnboardingTask) => root + "/recruitment-workflow/onboarding-tasks?mode=view&id=" + r.EntityId,
             nameof(OnboardingCase) => root + "/onboarding/" + r.EntityId,
-            nameof(LeaveApplication) => r.ModuleSlug == "my-leave" ? "/Leave/MyLeave" : "/Leave/LeaveApproval",
+            nameof(LeaveApplication) => r.ModuleSlug == "my-leave"
+                ? "/Leave/MyLeave"
+                : "/Leave/LeaveApproval",
             nameof(Payslip) => "/Payroll/MyPayslip",
             nameof(PayrollRun) => "/Payroll/PayrollRun?batchId=" + r.EntityId,
             nameof(AssetAssignment) => root + "/asset-management/my-assets",
             nameof(AssetMaintenance) => root + "/asset-management/asset-maintenance",
-            _ => root
+            nameof(EmployeeOvertimePay) => r.ModuleSlug == "overtime-claim"
+                ? "/Payroll/OvertimeClaim"
+                : "/Payroll/OvertimeApproval",
+            nameof(ClaimApplication) => r.ModuleSlug == "my-claims"
+                ? "/Payroll/MyClaims"
+                : "/Payroll/ClaimsApproval",
+            nameof(PayrollErrorReport) => r.ModuleSlug == "my-payroll"
+                ? "/Payroll/MyPayroll"
+                : "/Payroll/PayrollRun",
+            nameof(PayrollItem) => "/Payroll/MyPayroll",
+            _ => root,
         };
     }
-    public async Task<string> RecordUrlAsync(NotificationRecipient r, string role, CancellationToken ct)
+
+    public async Task<string> RecordUrlAsync(
+        NotificationRecipient r,
+        string role,
+        CancellationToken ct
+    )
     {
-        if (r.EntityType != nameof(JobApplication)) return RecordUrl(r, role);
+        if (r.EntityType != nameof(JobApplication))
+            return RecordUrl(r, role);
         var root = "/Dashboard/" + Uri.EscapeDataString(role) + "/recruitment/";
         var parts = r.State.Split(':');
         if (parts.Length == 2 && long.TryParse(parts[1], out var recordId))
         {
             var valid = parts[0] switch
             {
-                "job-offers" => await db.Set<JobOffer>().AnyAsync(x => x.Id == recordId && x.ApplicationId == r.EntityId && x.DeletedAt == null, ct),
-                "interviews" => await db.Set<ApplicationInterview>().AnyAsync(x => x.Id == recordId && x.ApplicationId == r.EntityId && x.DeletedAt == null, ct),
-                "decision" => await db.Set<ApplicationInterview>().AnyAsync(x => x.Id == recordId && x.ApplicationId == r.EntityId && x.DeletedAt == null, ct),
-                _ => false
+                "job-offers" => await db.Set<JobOffer>()
+                    .AnyAsync(
+                        x =>
+                            x.Id == recordId
+                            && x.ApplicationId == r.EntityId
+                            && x.DeletedAt == null,
+                        ct
+                    ),
+                "interviews" => await db.Set<ApplicationInterview>()
+                    .AnyAsync(
+                        x =>
+                            x.Id == recordId
+                            && x.ApplicationId == r.EntityId
+                            && x.DeletedAt == null,
+                        ct
+                    ),
+                "decision" => await db.Set<ApplicationInterview>()
+                    .AnyAsync(
+                        x =>
+                            x.Id == recordId
+                            && x.ApplicationId == r.EntityId
+                            && x.DeletedAt == null,
+                        ct
+                    ),
+                _ => false,
             };
             return valid ? (parts[0] is "decision" or "interviews" ? "/Dashboard/"+Uri.EscapeDataString(role)+"/interviews?id="+recordId : root + parts[0] + "?mode=view&id=" + recordId) : RecordUrl(r, role);
         }
         long? target = r.State switch
         {
-            "employee-fill-up-forms" => await db.Set<ApplicantFillUpForm>().Where(x => x.ApplicationId == r.EntityId && x.DeletedAt == null).Select(x => (long?)x.Id).FirstOrDefaultAsync(ct),
-            "job-offers" => await db.Set<JobOffer>().Where(x => x.ApplicationId == r.EntityId && x.DeletedAt == null).OrderByDescending(x => x.Id).Select(x => (long?)x.Id).FirstOrDefaultAsync(ct),
-            "interviews" => await db.Set<ApplicationInterview>().Where(x => x.ApplicationId == r.EntityId && x.DeletedAt == null).OrderByDescending(x => x.Id).Select(x => (long?)x.Id).FirstOrDefaultAsync(ct),
-            _ => null
+            "employee-fill-up-forms" => await db.Set<ApplicantFillUpForm>()
+                .Where(x => x.ApplicationId == r.EntityId && x.DeletedAt == null)
+                .Select(x => (long?)x.Id)
+                .FirstOrDefaultAsync(ct),
+            "job-offers" => await db.Set<JobOffer>()
+                .Where(x => x.ApplicationId == r.EntityId && x.DeletedAt == null)
+                .OrderByDescending(x => x.Id)
+                .Select(x => (long?)x.Id)
+                .FirstOrDefaultAsync(ct),
+            "interviews" => await db.Set<ApplicationInterview>()
+                .Where(x => x.ApplicationId == r.EntityId && x.DeletedAt == null)
+                .OrderByDescending(x => x.Id)
+                .Select(x => (long?)x.Id)
+                .FirstOrDefaultAsync(ct),
+            _ => null,
         };
-        return target.HasValue ? root + r.State + "?mode=view&id=" + target.Value : RecordUrl(r, role);
+        return target.HasValue
+            ? root + r.State + "?mode=view&id=" + target.Value
+            : RecordUrl(r, role);
     }
 }

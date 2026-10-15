@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Models.EmployeeDetails;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -20,7 +22,8 @@ public class PayrollSetupModel : PageModel
         HrmsDbContext context,
         IHrmsAuditWriter audit,
         WorkingCalendarService workingCalendar,
-        ICurrentCompanyContext companyContext)
+        ICurrentCompanyContext companyContext
+    )
     {
         _context = context;
         _audit = audit;
@@ -139,10 +142,13 @@ public class PayrollSetupModel : PageModel
         var schedule = await _workingCalendar.GetScheduleAsync(companyId);
         Input.MondayWorking = schedule.GetValueOrDefault(DayOfWeek.Monday)?.IsWorkingDay ?? true;
         Input.TuesdayWorking = schedule.GetValueOrDefault(DayOfWeek.Tuesday)?.IsWorkingDay ?? true;
-        Input.WednesdayWorking = schedule.GetValueOrDefault(DayOfWeek.Wednesday)?.IsWorkingDay ?? true;
-        Input.ThursdayWorking = schedule.GetValueOrDefault(DayOfWeek.Thursday)?.IsWorkingDay ?? true;
+        Input.WednesdayWorking =
+            schedule.GetValueOrDefault(DayOfWeek.Wednesday)?.IsWorkingDay ?? true;
+        Input.ThursdayWorking =
+            schedule.GetValueOrDefault(DayOfWeek.Thursday)?.IsWorkingDay ?? true;
         Input.FridayWorking = schedule.GetValueOrDefault(DayOfWeek.Friday)?.IsWorkingDay ?? true;
-        Input.SaturdayWorking = schedule.GetValueOrDefault(DayOfWeek.Saturday)?.IsWorkingDay ?? false;
+        Input.SaturdayWorking =
+            schedule.GetValueOrDefault(DayOfWeek.Saturday)?.IsWorkingDay ?? false;
         Input.SundayWorking = schedule.GetValueOrDefault(DayOfWeek.Sunday)?.IsWorkingDay ?? false;
 
         return Page();
@@ -231,7 +237,6 @@ public class PayrollSetupModel : PageModel
             setup.WorkingDaysPerMonth = Input.WorkingDaysPerMonth;
 
             setup.WorkingHoursPerDay = Input.WorkingHoursPerDay;
-
         }
         // =========================================================
         // EPF
@@ -288,6 +293,32 @@ public class PayrollSetupModel : PageModel
             setup.EisEmployerRate = Input.EisEmployerRate;
 
             setup.EisWageCeiling = Input.EisWageCeiling;
+        }
+        else if (section == "bonus")
+        {
+            if (
+                Input.BonusCalculationMethod
+                is not ("FixedAmount" or "PercentageOfSalary" or "MonthsOfSalary")
+            )
+            {
+                ModelState.AddModelError(
+                    "Input.BonusCalculationMethod",
+                    "Select a valid bonus calculation method."
+                );
+
+                ActiveTab = "bonusTab";
+              //  await OnPostSaveAsync(); // Use your existing page-data loader.
+                return Page();
+            }
+
+            setup.BonusEnabled = Input.BonusEnabled;
+            setup.BonusCalculationMethod = Input.BonusCalculationMethod;
+            setup.BonusDefaultAmount = Input.BonusDefaultAmount;
+            setup.BonusPercentage = Input.BonusPercentage;
+            setup.BonusSalaryMonths = Input.BonusSalaryMonths;
+            setup.BonusMinimumServiceMonths = Input.BonusMinimumServiceMonths;
+            setup.BonusProrateForIncompleteYear = Input.BonusProrateForIncompleteYear;
+            setup.BonusRequireApproval = Input.BonusRequireApproval;
         }
         // =========================================================
         // INVALID SECTION
@@ -346,9 +377,34 @@ public class PayrollSetupModel : PageModel
     }
 
     // =========================================================
-    // CONVERT SECTION TO TAB ID
+    // YEAR-END BONUS SETTINGS
     // =========================================================
 
+    public bool BonusEnabled { get; set; } = true;
+
+    [Required, MaxLength(30)]
+    public string BonusCalculationMethod { get; set; } = "MonthsOfSalary";
+
+    // Supported: FixedAmount, PercentageOfSalary, MonthsOfSalary
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal BonusDefaultAmount { get; set; } = 0m;
+
+    [Column(TypeName = "decimal(9,4)")]
+    public decimal BonusPercentage { get; set; } = 0m;
+
+    [Column(TypeName = "decimal(9,4)")]
+    public decimal BonusSalaryMonths { get; set; } = 1m;
+
+    public bool BonusProrateForIncompleteYear { get; set; } = true;
+
+    public int BonusMinimumServiceMonths { get; set; } = 3;
+
+    public bool BonusRequireApproval { get; set; } = true;
+
+    // =========================================================
+    // CONVERT SECTION TO TAB ID
+    // =========================================================
 
     private static Dictionary<string, object?> CapturePayrollSetupValues(PayrollSetup setup)
     {
@@ -584,6 +640,29 @@ public class PayrollSetupModel : PageModel
         public decimal PcbRoundingUnit { get; set; } = 0.05m;
 
         public string PcbSpecificationVersion { get; set; } = "2026";
+
+        //Bonus
+        [Required]
+        public bool BonusEnabled { get; set; } = true;
+
+        [Required, MaxLength(30)]
+        public string BonusCalculationMethod { get; set; } = "MonthsOfSalary";
+
+        [Range(typeof(decimal), "0", "999999999.99")]
+        public decimal BonusDefaultAmount { get; set; }
+
+        [Range(typeof(decimal), "0", "1000")]
+        public decimal BonusPercentage { get; set; }
+
+        [Range(typeof(decimal), "0", "24")]
+        public decimal BonusSalaryMonths { get; set; } = 1m;
+
+        [Range(0, 600)]
+        public int BonusMinimumServiceMonths { get; set; } = 3;
+
+        public bool BonusProrateForIncompleteYear { get; set; } = true;
+
+        public bool BonusRequireApproval { get; set; } = true;
     }
 
     public class PcbBracketInput

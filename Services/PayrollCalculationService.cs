@@ -178,7 +178,22 @@ public sealed class PayrollCalculationService
                 ? Math.Max(0m, grossSalary - overtimeTotal)
                 : grossSalary;
 
-        var epf = _epf.Calculate(epfWage, true, true, setup);
+        var epfSetting = await _context
+        .EmployeeEpfSettings.AsNoTracking()
+            .Where(x =>
+                x.EmployeeId == employeeId
+                && x.EffectiveFrom <= periodEnd
+                && (x.EffectiveTo == null || x.EffectiveTo >= periodStart)
+            )
+            .OrderByDescending(x => x.EffectiveFrom)
+            .FirstOrDefaultAsync(cancellationToken);
+        var epf = _epf.Calculate(
+            epfWage,
+            epfSetting?.IsMalaysianOrPr ?? true,
+            epfSetting?.AgeUnder60 ?? true,
+            setup,
+            epfSetting
+        );
         var socso = _socso.Calculate(grossSalary, setup);
         var eis = _eis.Calculate(grossSalary, setup);
 

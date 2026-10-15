@@ -12,7 +12,11 @@ namespace HrmsLogin.Pages.Recruitment;
 [AllowAnonymous, EnableRateLimiting("recruitment-public")]
 [RequestSizeLimit(6 * 1024 * 1024)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class CandidateModel(RecruitmentService service, IDataProtectionProvider protection, IRecruitmentFileStorage storage) : PageModel
+public sealed class CandidateModel(
+    RecruitmentService service,
+    IDataProtectionProvider protection,
+    IRecruitmentFileStorage storage
+) : PageModel
 {
     [BindProperty(SupportsGet = true)] public string Token { get; set; } = "";
     [BindProperty] public RecruitmentInput Input { get; set; } = new();
@@ -24,8 +28,17 @@ public sealed class CandidateModel(RecruitmentService service, IDataProtectionPr
     public string? Message { get; set; }
     public bool Finished { get; set; }
     public List<HrmsLogin.Models.ReferenceValue> References { get; set; } = [];
-    public IEnumerable<HrmsLogin.Models.ReferenceValue> Ref(string type)=>References.Where(r=>r.ReferenceType.TypeCode==type);
-    private void Headers() { Response.Headers["Referrer-Policy"] = "no-referrer"; Response.Headers["X-Robots-Tag"] = "noindex, nofollow"; Response.Headers["X-Frame-Options"] = "DENY"; }
+
+    public IEnumerable<HrmsLogin.Models.ReferenceValue> Ref(string type) =>
+        References.Where(r => r.ReferenceType.TypeCode == type);
+
+    private void Headers()
+    {
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+        Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+        Response.Headers["X-Frame-Options"] = "DENY";
+    }
+
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
         Headers();
@@ -33,6 +46,7 @@ public sealed class CandidateModel(RecruitmentService service, IDataProtectionPr
         catch (EmployeeRuleException e) { ModelState.AddModelError("", e.Message); }
         return Page();
     }
+
     public async Task<IActionResult> OnPostAsync(string operation, CancellationToken ct)
     {
         Headers();
@@ -53,22 +67,30 @@ public sealed class CandidateModel(RecruitmentService service, IDataProtectionPr
                 throw new EmployeeRuleException("Your application details and documents are already on file. Use Save draft or Submit to HR for the pre-interview questionnaire.");
             if(operation is "education" or "employment" or "referee" or "emergency")
             {
-                if(Invitation.Purpose is not ("APPLICATION" or "FILLUP"))throw new EmployeeRuleException("This action is unavailable.");
+                if (Invitation.Purpose is not ("APPLICATION" or "FILLUP"))
+                    throw new EmployeeRuleException("This action is unavailable.");
                 var atLimit = operation switch
                 {
                     "education" => Input.Education.Count >= 30,
                     "employment" => Input.Employment.Count >= 30,
                     "referee" => Input.References.Count >= 20,
                     "emergency" => Input.EmergencyContacts.Count >= 10,
-                    _ => true
+                    _ => true,
                 };
-                if(atLimit)
-                    throw new EmployeeRuleException("The repeating-section limit has been reached.");
-                if(operation=="education")Input.Education.Add(new());
-                else if(operation=="employment")Input.Employment.Add(new());
-                else if(operation=="emergency")Input.EmergencyContacts.Add(new());
-                else Input.References.Add(new());
-                ModelState.Clear();return Page();
+                if (atLimit)
+                    throw new EmployeeRuleException(
+                        "The repeating-section limit has been reached."
+                    );
+                if (operation == "education")
+                    Input.Education.Add(new());
+                else if (operation == "employment")
+                    Input.Employment.Add(new());
+                else if (operation == "emergency")
+                    Input.EmergencyContacts.Add(new());
+                else
+                    Input.References.Add(new());
+                ModelState.Clear();
+                return Page();
             }
             var uploaded = false;
             if (Invitation.Purpose is ("APPLICATION" or "FILLUP") && Cv is not null)
@@ -76,18 +98,34 @@ public sealed class CandidateModel(RecruitmentService service, IDataProtectionPr
                 if((DocumentKind??"").Trim().ToUpperInvariant() is not ("CV" or "SUPPORTING"))
                     throw new RecruitmentFieldRuleException(nameof(DocumentKind),"Choose whether this file is the current CV or a supporting document.");
                 var file = await storage.StoreAsync(Cv, ct);
-                try { await service.AddCandidateDocumentAsync(Token, file, DocumentKind, ct); }
-                catch { storage.RemoveUncommitted(file.Key); throw; }
+                try
+                {
+                    await service.AddCandidateDocumentAsync(Token, file, DocumentKind, ct);
+                }
+                catch
+                {
+                    storage.RemoveUncommitted(file.Key);
+                    throw;
+                }
                 uploaded = true;
             }
             if (operation == "upload")
             {
-                if (!uploaded) throw new EmployeeRuleException("Choose your CV or supporting document first.");
-                await service.SubmitCandidateAsync(Token, Input, "draft", protection, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
-                Invitation=await service.CandidateViewAsync(Token,protection,ct);
-                Input=Invitation.Input;
+                if (!uploaded)
+                    throw new EmployeeRuleException("Choose your CV or supporting document first.");
+                await service.SubmitCandidateAsync(
+                    Token,
+                    Input,
+                    "draft",
+                    protection,
+                    HttpContext.Connection.RemoteIpAddress?.ToString(),
+                    ct
+                );
+                Invitation = await service.CandidateViewAsync(Token, protection, ct);
+                Input = Invitation.Input;
                 ModelState.Clear();
-                Message = "Document uploaded and your draft was saved. Complete your details, then submit the application.";
+                Message =
+                    "Document uploaded and your draft was saved. Complete your details, then submit the application.";
             }
             else
             {

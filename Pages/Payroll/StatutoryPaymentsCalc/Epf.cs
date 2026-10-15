@@ -8,23 +8,18 @@ public class EpfCalculator
         decimal monthlyWage,
         bool isMalaysianOrPr,
         bool ageUnder60,
-        PayrollSetup settings)
+        PayrollSetup settings,
+        EmployeeEpfSetting? employee = null
+    )
     {
-        if (monthlyWage <= 0)
+        // Exempt employees (per-employee setting) contribute nothing.
+        if (monthlyWage <= 0 || employee?.IsExempt == true)
             return new StatutoryResult();
 
-        // -----------------------------------------------------
-        // Read EPF settings from PayrollSetup
-        // -----------------------------------------------------
-
-        decimal employeeRate =
-            settings.EpfEmployeeRate;
+        // Per-employee override wins over the company rate.
+        decimal employeeRate = employee?.EmployeeRateOverride ?? settings.EpfEmployeeRate;
 
         decimal employerRate;
-
-        // -----------------------------------------------------
-        // Malaysian / PR and below age 60
-        // -----------------------------------------------------
 
         if (isMalaysianOrPr && ageUnder60)
         {
@@ -35,37 +30,20 @@ public class EpfCalculator
         }
         else
         {
-            // Current fallback for employees outside the
-            // Malaysian/PR under-60 category.
-            employerRate =
-                settings.EpfEmployerRateAboveThreshold;
+            // Fallback for employees outside the Malaysian/PR under-60 category.
+            employerRate = settings.EpfEmployerRateAboveThreshold;
         }
 
-        // -----------------------------------------------------
-        // EPF calculation
-        //
-        // For wages at or below the configured percentage
-        // threshold, this simplified implementation uses
-        // the configured rates.
-        //
-        // Above the threshold, percentage calculation is used.
-        // -----------------------------------------------------
+        if (employee?.EmployerRateOverride is decimal employerOverride)
+            employerRate = employerOverride;
 
-        decimal employeeContribution =
-            Math.Ceiling(
-                monthlyWage * employeeRate);
-
-        decimal employerContribution =
-            Math.Ceiling(
-                monthlyWage * employerRate);
+        decimal employeeContribution = Math.Ceiling(monthlyWage * employeeRate);
+        decimal employerContribution = Math.Ceiling(monthlyWage * employerRate);
 
         return new StatutoryResult
         {
-            Employee =
-                employeeContribution,
-
-            Employer =
-                employerContribution
+            Employee = employeeContribution,
+            Employer = employerContribution,
         };
     }
 }
