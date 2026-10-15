@@ -425,6 +425,53 @@ namespace HrmsLogin.Pages.Payroll
         // STEP 2: VALIDATE
         // ============================================================
 
+        public async Task<IActionResult> OnPostValidateBatchAsync(int batchId)
+        {
+            if (!IsHrOrAdmin())
+            {
+                return Forbid();
+            }
+
+            CurrentBatch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
+                x.PayrollRunID == batchId
+            );
+
+            if (CurrentBatch == null)
+            {
+                TempData["Toast"] = "Payroll run not found.";
+                return RedirectToPage();
+            }
+
+            if (CurrentBatch.Status != "Calculated")
+            {
+                TempData["Toast"] = "Only a Calculated payroll run can be validated.";
+                return RedirectToPage();
+            }
+
+            Records = await _context.PayrollItems
+                .Where(x => x.PayrollRunId == batchId)
+                .ToListAsync();
+
+            if (Records.Count == 0)
+            {
+                TempData["Toast"] = "Cannot validate this payroll run because it has no payroll items.";
+                return RedirectToPage();
+            }
+
+            RunValidationCheck();
+            if (ValidationErrors.Count > 0)
+            {
+                TempData["Toast"] = "Payroll validation failed. Review the listed errors and correct the payroll items.";
+                return RedirectToPage();
+            }
+
+            CurrentBatch.Status = "Validated";
+            await _context.SaveChangesAsync();
+
+            TempData["Toast"] = "Payroll run validated successfully.";
+            return RedirectToPage();
+        }
+
         public async Task<IActionResult> OnPostSendRemindersAsync(int batchId)
         {
             if (!IsHrOrAdmin())
