@@ -26,8 +26,9 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
 
     public async Task EnsureBalancesAsync(long employeeId, int year, CancellationToken ct = default)
     {
-        var employee = await _context.Employees.FirstOrDefaultAsync(e =>
-            e.Id == employeeId && e.DeletedAt == null
+        var employee = await _context.Employees.FirstOrDefaultAsync(
+            e => e.Id == employeeId && e.DeletedAt == null,
+            ct
         );
 
         if (employee == null)
@@ -36,9 +37,7 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
         // Use the employee's own company.
         var companyId = employee.CompanyId;
 
-        var leaveTypes = await _context
-            .LeaveTypes.Where(lt => lt.CompanyId == companyId && lt.IsActive)
-            .ToListAsync();
+        await EnsureEmployeeBalancesAsync(employee.Id, companyId, year, ct);
     }
 
     public async Task EnsureBalancesForActiveEmployeesAsync(
@@ -55,13 +54,21 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
 
         foreach (var employeeId in employeeIds)
         {
-            await EnsureEmployeeBalancesAsync(employeeId, year, ct);
+            await EnsureEmployeeBalancesAsync(employeeId, companyId, year, ct);
         }
     }
 
-    private async Task EnsureEmployeeBalancesAsync(long employeeId, int year, CancellationToken ct)
+    private async Task EnsureEmployeeBalancesAsync(
+        long employeeId,
+        long companyId,
+        int year,
+        CancellationToken ct
+    )
     {
-        var leaveTypes = await _context.LeaveTypes.Where(t => t.IsActive).ToListAsync(ct);
+        // Only the employee's own company's leave types get balances.
+        var leaveTypes = await _context
+            .LeaveTypes.Where(t => t.CompanyId == companyId && t.IsActive)
+            .ToListAsync(ct);
 
         if (leaveTypes.Count == 0)
             return;

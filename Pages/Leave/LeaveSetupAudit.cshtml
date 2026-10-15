@@ -1,0 +1,139 @@
+@page
+@model HrmsLogin.Pages.Leave.LeaveSetupAuditModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Leave Setup Audit";
+    ViewData["CurrentModule"] = "leave-setup-audit";
+}
+
+<header class="employee-list-header d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <div class="page-title h3">Leave Setup Audit</div>
+        <div class="page-subtitle text-muted">
+            Changes to leave types, public holidays and working shifts: what changed, who changed it and when.
+        </div>
+    </div>
+    <a class="btn btn-outline-secondary" asp-page="/Leave/LeaveSetup">Back to Leave Setup</a>
+</header>
+
+<form method="get" class="d-flex flex-wrap align-items-end gap-3 mb-4">
+    <div>
+        <label class="form-label small mb-1" for="Area">Area</label>
+        <select id="Area" name="Area" class="form-select">
+            @foreach (var (value, label) in HrmsLogin.Pages.Leave.LeaveSetupAuditModel.Areas)
+            {
+                <option value="@value" selected="@(string.Equals(Model.Area ?? "", value, StringComparison.Ordinal))">@label
+                </option>
+            }
+        </select>
+    </div>
+    <div>
+        <label class="form-label small mb-1" for="From">From</label>
+        <input id="From" name="From" type="date" class="form-control" value="@Model.From?.ToString("yyyy-MM-dd")" />
+    </div>
+    <div>
+        <label class="form-label small mb-1" for="To">To</label>
+        <input id="To" name="To" type="date" class="form-control" value="@Model.To?.ToString("yyyy-MM-dd")" />
+    </div>
+    <div>
+        <label class="form-label small mb-1" for="Search">Search</label>
+        <input id="Search" name="Search" type="search" class="form-control" placeholder="e.g. Annual Leave"
+               value="@Model.Search" />
+    </div>
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary">Filter</button>
+        <a class="btn btn-outline-secondary" asp-page="/Leave/LeaveSetupAudit">Reset</a>
+    </div>
+</form>
+
+<div class="leave-table-wrapper table-responsive">
+    <table class="leave-table table-hover">
+        <thead>
+            <tr>
+                <th style="white-space:nowrap">When</th>
+                <th>Changed by</th>
+                <th>Area</th>
+                <th>Action</th>
+                <th>Details</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Rows.Count == 0)
+            {
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">No leave setup changes found.</td>
+                </tr>
+            }
+            @foreach (var row in Model.Rows)
+            {
+                <tr>
+                    <td style="white-space:nowrap">
+                        <div>@row.When.ToString("dd MMM yyyy")</div>
+                        <div class="text-muted small">@row.When.ToString("HH:mm:ss")</div>
+                    </td>
+                    <td>
+                        <div class="fw-bold">@row.ChangedBy</div>
+                        @if (!string.IsNullOrEmpty(row.ChangedByEmail))
+                        {
+                            <div class="text-muted small">@row.ChangedByEmail</div>
+                        }
+                    </td>
+                    <td>@row.Area</td>
+                    <td>
+                        <span
+                        class="badge @(row.Action == "Created" ? "bg-success" : row.Action == "Deleted" ? "bg-danger" : "bg-primary")">@row.Action</span>
+                    </td>
+                    <td>
+                        <div>@row.Description</div>
+                        @if (row.Changes.Count > 0)
+                        {
+                            <ul class="small mb-0 mt-1 ps-3">
+                                @foreach (var change in row.Changes)
+                                {
+                                    <li>
+                                        <strong>@change.Field:</strong>
+                                        @if (row.Action == "Created")
+                                        {
+                                            <span>@change.New</span>
+                                        }
+                                        else if (row.Action == "Deleted")
+                                        {
+                                            <span>@change.Old</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">@change.Old</span>
+                                            <span>→</span>
+                                            <span>@change.New</span>
+                                        }
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@if (Model.TotalPages > 1)
+{
+    <nav class="d-flex justify-content-between align-items-center mt-3">
+        <div class="text-muted small">@Model.TotalCount change(s) · page @Model.PageNumber of @Model.TotalPages</div>
+        <div class="d-flex gap-2">
+            @if (Model.PageNumber > 1)
+            {
+                <a class="btn btn-outline-secondary btn-sm" asp-page="/Leave/LeaveSetupAudit" asp-route-Area="@Model.Area"
+                   asp-route-From="@Model.From?.ToString("yyyy-MM-dd")" asp-route-To="@Model.To?.ToString("yyyy-MM-dd")"
+                   asp-route-Search="@Model.Search" asp-route-PageNumber="@(Model.PageNumber - 1)">Previous</a>
+            }
+            @if (Model.PageNumber < Model.TotalPages)
+            {
+                <a class="btn btn-outline-secondary btn-sm" asp-page="/Leave/LeaveSetupAudit" asp-route-Area="@Model.Area"
+                   asp-route-From="@Model.From?.ToString("yyyy-MM-dd")" asp-route-To="@Model.To?.ToString("yyyy-MM-dd")"
+                   asp-route-Search="@Model.Search" asp-route-PageNumber="@(Model.PageNumber + 1)">Next</a>
+            }
+        </div>
+    </nav>
+}

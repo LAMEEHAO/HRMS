@@ -12,14 +12,20 @@ public class LeaveSetupModel : PageModel
 {
     private readonly HrmsDbContext _context;
     private readonly ICurrentCompanyContext _currentCompanyContext;
+    private readonly IHrmsAuditWriter _audit;
 
     private const string UnpaidLeaveColor = "#DC2626";
     private const string OtherLeaveColor = "#2563EB";
 
-    public LeaveSetupModel(HrmsDbContext context, ICurrentCompanyContext currentCompanyContext)
+    public LeaveSetupModel(
+        HrmsDbContext context,
+        ICurrentCompanyContext currentCompanyContext,
+        IHrmsAuditWriter audit
+    )
     {
         _context = context;
         _currentCompanyContext = currentCompanyContext;
+        _audit = audit;
     }
 
     public List<LeaveType> LeaveTypes { get; set; } = new();
@@ -148,6 +154,18 @@ public class LeaveSetupModel : PageModel
 
             _context.LeaveTypes.Add(newLeave);
 
+            // Save first so the generated LeaveTypeID can be recorded in the audit trail.
+            await _context.SaveChangesAsync();
+
+            _audit.RecordChanges(
+                "LeaveType",
+                AuditAction.Create,
+                newLeave.LeaveTypeID,
+                $"Created leave type '{newLeave.Name}'",
+                "Leave Type",
+                LeaveTypeChanges(null, newLeave)
+            );
+
             Message = "Leave type created successfully.";
         }
         else
@@ -162,6 +180,8 @@ public class LeaveSetupModel : PageModel
                 return NotFound();
             }
 
+            var before = SnapshotOf(existing);
+
             existing.Name = trimmedName;
             existing.Description = Input.Description;
             existing.DefaultDays = Input.DefaultDays;
@@ -175,6 +195,15 @@ public class LeaveSetupModel : PageModel
             existing.ColorCode = Input.IsStandardLeave
                 ? Input.ColorCode?.Trim().ToUpperInvariant()
                 : null;
+
+            _audit.RecordChanges(
+                "LeaveType",
+                AuditAction.Update,
+                existing.LeaveTypeID,
+                $"Updated leave type '{existing.Name}'",
+                "Leave Type",
+                LeaveTypeChanges(before, existing)
+            );
 
             Message = "Leave type updated successfully.";
         }
@@ -203,7 +232,28 @@ public class LeaveSetupModel : PageModel
         }
 
         // Preserve historical leave application references.
+        var wasActive = leaveType.IsActive;
         leaveType.IsActive = false;
+
+        if (wasActive)
+        {
+            _audit.RecordChanges(
+                "LeaveType",
+                AuditAction.Update,
+                leaveType.LeaveTypeID,
+                $"Deactivated leave type '{leaveType.Name}'",
+                "Leave Type",
+                new List<AuditChange>
+                {
+                    new()
+                    {
+                        Field = "Active",
+                        OldValue = true,
+                        NewValue = false,
+                    },
+                }
+            );
+        }
 
         await _context.SaveChangesAsync();
 
@@ -211,6 +261,58 @@ public class LeaveSetupModel : PageModel
         Message = $"Leave type '{leaveType.Name}' has been deactivated.";
 
         return RedirectToPage();
+    }
+
+    // =========================================================
+    // AUDIT HELPERS
+    // =========================================================
+
+    private static LeaveType SnapshotOf(LeaveType x) =>
+        new()
+        {
+            LeaveTypeID = x.LeaveTypeID,
+            CompanyId = x.CompanyId,
+            Name = x.Name,
+            Description = x.Description,
+            DefaultDays = x.DefaultDays,
+            IsPaid = x.IsPaid,
+            CarryForwardAllowed = x.CarryForwardAllowed,
+            MaxCarryForwardDays = x.MaxCarryForwardDays,
+            IsActive = x.IsActive,
+            IsStandardLeave = x.IsStandardLeave,
+            ColorCode = x.ColorCode,
+        };
+
+    // before == null lists every value (create); otherwise only fields that changed.
+    private static List<AuditChange> LeaveTypeChanges(LeaveType? before, LeaveType after)
+    {
+        var changes = new List<AuditChange>();
+
+        void Add(string field, object? oldValue, object? newValue)
+        {
+            if (before != null && Equals(oldValue, newValue))
+                return;
+            changes.Add(
+                new AuditChange
+                {
+                    Field = field,
+                    OldValue = oldValue,
+                    NewValue = newValue,
+                }
+            );
+        }
+
+        Add("Name", before?.Name, after.Name);
+        Add("Description", before?.Description, after.Description);
+        Add("Default entitlement (days)", before?.DefaultDays, after.DefaultDays);
+        Add("Paid", before?.IsPaid, after.IsPaid);
+        Add("Carry forward allowed", before?.CarryForwardAllowed, after.CarryForwardAllowed);
+        Add("Max carry forward (days)", before?.MaxCarryForwardDays, after.MaxCarryForwardDays);
+        Add("Active", before?.IsActive, after.IsActive);
+        Add("Standard leave", before?.IsStandardLeave, after.IsStandardLeave);
+        Add("Colour", before?.ColorCode, after.ColorCode);
+
+        return changes;
     }
 
     public class LeaveTypeInputModel

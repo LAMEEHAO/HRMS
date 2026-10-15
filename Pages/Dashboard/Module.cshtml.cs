@@ -306,6 +306,11 @@ public sealed class ModuleModel(
                 new { roleDashboard, scope = "Full" }
             );
         }
+            
+        if (moduleSlug.Equals("leave-setup-audit", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Leave/LeaveSetupAudit", new { roleDashboard, scope = "full" });
+        }
 
         //If no page rendered
 

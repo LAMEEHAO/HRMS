@@ -81,12 +81,21 @@ public class LeaveApprovalsModel : PageModel
             SelectedBranchId = null;
         }
 
-        await LoadApprovalSummary();
+        // Applicants who belong to the current company. Everything below is limited to them.
+        var companyUserIds = await GetCompanyUserIdsAsync(companyId);
+
+        await LoadApprovalSummary(companyUserIds);
 
         await LoadLeaveCalendar(companyId, SelectedBranchId);
 
+        // -----------------------------------------------------
+        // LOAD PENDING APPLICATIONS (current company only)
+        // -----------------------------------------------------
+
         LeaveApplications = await _context
-            .LeaveApplications.Where(x => x.Status == "Pending")
+            .LeaveApplications.Where(x =>
+                x.Status == "Pending" && companyUserIds.Contains(x.UserId)
+            )
             .OrderByDescending(x => x.SubmittedAt)
             .ToListAsync();
 
@@ -95,7 +104,23 @@ public class LeaveApprovalsModel : PageModel
             .OrderBy(x => x.Name)
             .ToListAsync();
 
-        await LoadBalanceAfter();
+        // -----------------------------------------------------
+        // CALCULATE BALANCE AFTER FOR EACH APPLICATION
+        // -----------------------------------------------------
+
+        await LoadBalanceAfter(companyId);
+    }
+
+    // Account ids (as strings, matching LeaveApplication.UserId) of employees in the company.
+    private async Task<List<string>> GetCompanyUserIdsAsync(long companyId)
+    {
+        return await (
+            from account in _context.Users.AsNoTracking()
+            join employee in _context.Employees.AsNoTracking()
+                on account.EmployeeId equals (long?)employee.Id
+            where employee.CompanyId == companyId
+            select account.Id.ToString()
+        ).ToListAsync();
     }
 
     // Branch of the logged-in employee, only when that employee belongs to the given company.
@@ -135,7 +160,7 @@ public class LeaveApprovalsModel : PageModel
     // =========================================================
     // LOAD BALANCE AFTER FOR PENDING APPLICATIONS
     // =========================================================
-    private async Task LoadBalanceAfter()
+    private async Task LoadBalanceAfter(long companyId)
     {
         BalanceAfterMap.Clear();
 
@@ -148,7 +173,9 @@ public class LeaveApprovalsModel : PageModel
         var balances = await _context
             .LeaveBalances.Include(b => b.Employee)
             .Include(b => b.LeaveType)
-            .Where(b => years.Contains(b.Year))
+            .Where(b =>
+                years.Contains(b.Year) && b.Employee != null && b.Employee.CompanyId == companyId
+            )
             .ToListAsync();
 
         foreach (var application in LeaveApplications)
@@ -261,7 +288,7 @@ public class LeaveApprovalsModel : PageModel
     // LOAD APPROVAL SUMMARY
     // =========================================================
 
-    private async Task LoadApprovalSummary()
+    private async Task LoadApprovalSummary(List<string> companyUserIds)
     {
         var today = DateTime.Today;
 
@@ -271,22 +298,30 @@ public class LeaveApprovalsModel : PageModel
 
         // 1. Pending Approval Count
         var pendingApproval = await _context.LeaveApplications.CountAsync(x =>
-            x.Status == "Pending"
+            x.Status == "Pending" && companyUserIds.Contains(x.UserId)
         );
 
         // 2. Approved Applications in the Current Month (Status = "Approved" AND FromDate in current month)
         var approvedCurrMonth = await _context.LeaveApplications.CountAsync(x =>
-            x.Status == "Approved" && x.FromDate >= startOfMonth && x.FromDate < startOfNextMonth
+            x.Status == "Approved"
+            && companyUserIds.Contains(x.UserId)
+            && x.FromDate >= startOfMonth
+            && x.FromDate < startOfNextMonth
         );
 
         // 3. Employees On Leave Today
         var onLeaveToday = await _context.LeaveApplications.CountAsync(x =>
-            x.Status == "Approved" && x.FromDate.Date <= today && x.ToDate.Date >= today
+            x.Status == "Approved"
+            && companyUserIds.Contains(x.UserId)
+            && x.FromDate.Date <= today
+            && x.ToDate.Date >= today
         );
 
         // 4. Average Approval Time (in days)
         var approvedApplications = await _context
-            .LeaveApplications.Where(x => x.Status == "Approved" && x.ApprovedAt.HasValue)
+            .LeaveApplications.Where(x =>
+                x.Status == "Approved" && x.ApprovedAt.HasValue && companyUserIds.Contains(x.UserId)
+            )
             .Select(x => new { x.SubmittedAt, ApprovedAt = x.ApprovedAt ?? x.SubmittedAt })
             .ToListAsync();
 
@@ -306,6 +341,10 @@ public class LeaveApprovalsModel : PageModel
             AverageApprovalTime = averageApprovalTime,
         };
     }
+
+    // =========================================================
+    // LOAD TEAM LEAVE CALENDAR — SELECTED BRANCH OF THE CURRENT COMPANY
+    // =========================================================
 
     private async Task LoadLeaveCalendar(long companyId, long? branchId)
     {
@@ -364,8 +403,11 @@ public class LeaveApprovalsModel : PageModel
 
     public async Task<IActionResult> OnPostApproveAsync(int id)
     {
+        var companyId = _currentCompanyContext.RequireCompanyId();
+        var companyUserIds = await GetCompanyUserIdsAsync(companyId);
+
         var application = await _context.LeaveApplications.FirstOrDefaultAsync(x =>
-            x.Id == id && x.Status == "Pending"
+            x.Id == id && x.Status == "Pending" && companyUserIds.Contains(x.UserId)
         );
 
         if (application == null)
@@ -385,7 +427,7 @@ public class LeaveApprovalsModel : PageModel
         var balances = await _context
             .LeaveBalances.Include(b => b.Employee)
             .Include(b => b.LeaveType)
-            .Where(b => b.Year == year)
+            .Where(b => b.Year == year && b.Employee != null && b.Employee.CompanyId == companyId)
             .ToListAsync();
 
         // -----------------------------------------------------
@@ -515,8 +557,12 @@ public class LeaveApprovalsModel : PageModel
 
     public async Task<IActionResult> OnPostRejectAsync(int id, string? comment)
     {
+        var companyUserIds = await GetCompanyUserIdsAsync(
+            _currentCompanyContext.RequireCompanyId()
+        );
+
         var application = await _context.LeaveApplications.FirstOrDefaultAsync(x =>
-            x.Id == id && x.Status == "Pending"
+            x.Id == id && x.Status == "Pending" && companyUserIds.Contains(x.UserId)
         );
 
         if (application == null)
