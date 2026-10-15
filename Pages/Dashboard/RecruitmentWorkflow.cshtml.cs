@@ -70,9 +70,11 @@ public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, Recruitme
     public string CurrentRequisitionStatus { get; private set; } = "DRAFT";
     public int ApprovedRequisitionApprovals { get; private set; }
     public bool ShowRequisitionEditor => Section=="requisitions"&&(Input.Id.HasValue||string.Equals(Mode,"add",StringComparison.OrdinalIgnoreCase));
+    public bool IsRecordOpen => Input.Id.HasValue || ShowRequisitionEditor
+        || string.Equals(Mode,"add",StringComparison.OrdinalIgnoreCase) && Access.CanCreate && (Section is "hiring-requests" or "job-postings" or "invitations");
     public bool HasRequisitionProgress => Section=="requisitions"&&(Input.Id.HasValue||string.Equals(Mode,"add",StringComparison.OrdinalIgnoreCase));
-    public bool RequisitionProgressStopped => CurrentRequisitionStatus is "REJECTED" or "CANCELLED";
-    public int RequisitionCompletedStep => !HasRequisitionProgress?-1:CurrentRequisitionStatus switch
+    public bool RequisitionProgressStopped => CurrentRequisitionStatus is "REJECTED" or "CANCELLED" or "RETURNED";
+    public int RequisitionCompletedStep => !HasRequisitionProgress?-1:UseHrReview ? (HrActiveStep == 4 ? 4 : HrActiveStep == 0 ? -1 : HrActiveStep - 1) : CurrentRequisitionStatus switch
     {
         "DRAFT" => 0,
         "SUBMITTED" => Math.Min(2,1+ApprovedRequisitionApprovals),
@@ -80,7 +82,7 @@ public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, Recruitme
         "REJECTED" => Math.Min(2,1+ApprovedRequisitionApprovals),
         _ => -1
     };
-    public int RequisitionActiveStep => !HasRequisitionProgress?-1:CurrentRequisitionStatus switch
+    public int RequisitionActiveStep => !HasRequisitionProgress?-1:UseHrReview ? HrActiveStep : CurrentRequisitionStatus switch
     {
         "DRAFT" => 0,
         "SUBMITTED" => Math.Min(3,2+ApprovedRequisitionApprovals),
@@ -91,7 +93,7 @@ public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, Recruitme
     };
     public string RequisitionProgressText => !HasRequisitionProgress
         ? "Select Review on a requisition to see its live approval progress."
-        : CurrentRequisitionStatus switch
+        : UseHrReview ? HrProgressText : CurrentRequisitionStatus switch
         {
             "DRAFT" => "Draft · complete the request details and submit it for approval.",
             "SUBMITTED" when ApprovedRequisitionApprovals==0 => "Submitted · waiting for the assigned first approver.",
@@ -159,9 +161,9 @@ public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, Recruitme
             ModelState.Remove(nameof(RecordView));
             if (Section is "requisitions" or "hiring-requests")
             {
-                if (Input.Action is "approve" or "reject" or "cancel" or "salary" or "complete-vacancy")
-                    foreach (var key in ModelState.Keys.Where(k => k.StartsWith("Input.") && !k.StartsWith("Input.Vacancy.") && k is not ("Input.Id" or "Input.RowVersion" or "Input.Action" or "Input.ApprovalComment")).ToArray()) ModelState.Remove(key);
-                if (Input.Action is "approve" or "reject" or "cancel")
+                if (Input.Action is "approve" or "reject" or "cancel" or "salary" or "complete-vacancy" or "hr-save" or "hr-complete" or "hr-return" or "return-hr" or "reassign")
+                    foreach (var key in ModelState.Keys.Where(k => k.StartsWith("Input.") && !k.StartsWith("Input.Vacancy.") && k is not ("Input.Id" or "Input.RowVersion" or "Input.Action" or "Input.ApprovalComment" or "Input.ReviewNotes" or "Input.NewReviewerId" or "Input.ReassignmentReason")).ToArray()) ModelState.Remove(key);
+                if (Input.Action is "approve" or "reject" or "cancel" or "hr-return" or "return-hr" or "reassign")
                     foreach (var key in ModelState.Keys.Where(k => k.StartsWith("Input.Vacancy.")).ToArray()) ModelState.Remove(key);
                 if (Input.Action == "save")
                     foreach (var key in new[] { "Input.PositionId", "Input.ReasonId" })
@@ -190,10 +192,20 @@ public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, Recruitme
             db.ChangeTracker.Clear();
             ModelState.AddModelError(e is RecruitmentFieldRuleException field ? field.Field : "", e is EmployeeRuleException ? e.Message : "This record changed. Refresh before trying again.");
             var posted = Input;
-            if(Section=="requisitions"&&!Input.Id.HasValue)Mode="add";
+            if(!Input.Id.HasValue && (Section is "requisitions" or "hiring-requests" or "job-postings" or "invitations"))Mode="add";
             await LoadAsync(ct);FinishPage();
             if(Input.Id.HasValue&&Section=="requisitions")await EditAsync(Input.Id.Value,ct);
-            Input = posted;
+            if (posted.Action == "reassign" && posted.Id.HasValue && Section == "requisitions")
+            {
+                // The separate administrator form posts only its own fields. Keep
+                // the reloaded request details visible after a validation failure.
+                Input.Action = posted.Action;
+                Input.RowVersion = posted.RowVersion;
+                Input.NewReviewerId = posted.NewReviewerId;
+                Input.ReassignmentReason = posted.ReassignmentReason;
+            }
+            else Input = posted;
+            if (Section is "requisitions" or "hiring-requests" && !Input.Id.HasValue) await LoadHrReviewAsync(ct);
             return Page();
         }
     }
@@ -215,6 +227,7 @@ public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, Recruitme
         }
         if((Section is "hiring-requests" or "requisitions"))
         {
+            await LoadHrReviewAsync(ct);
             CanEditSalary = await security.CanEditVacancySalaryAsync(ct);
             CanViewSalary = await security.CanViewVacancySalaryAsync(ct);
             HiringManagers = await db.Employees.AsNoTracking().Where(e => e.CompanyId == company && e.IsActive && e.DeletedAt == null).OrderBy(e => e.FullName).Select(e => new RecruitmentModel.Choice(e.Id, e.FullName ?? e.EmployeeNo ?? "Employee")).ToListAsync(ct);
@@ -223,23 +236,24 @@ public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, Recruitme
             CanEditRequisition=!Input.Id.HasValue;
             var baseQuery=VisibleRequisitions(db.Set<JobRequisition>().AsNoTracking().Where(r=>r.CompanyId==company&&r.DeletedAt==null),departments);
             NormalizeArchiveView();
-            ArchiveActiveCount=await baseQuery.CountAsync(r=>r.ArchivedAt==null&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&(s.ValueCode=="DRAFT"||s.ValueCode=="SUBMITTED"||s.ValueCode=="APPROVED")),ct);
+            ArchiveActiveCount=await baseQuery.CountAsync(r=>r.ArchivedAt==null&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&(s.ValueCode=="DRAFT"||s.ValueCode=="RETURNED"||s.ValueCode=="SUBMITTED"||s.ValueCode=="APPROVED")),ct);
             ArchiveHistoryCount=await baseQuery.CountAsync(r=>r.ArchivedAt==null&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&(s.ValueCode=="FULFILLED"||s.ValueCode=="REJECTED"||s.ValueCode=="CANCELLED")),ct);
             ArchiveArchivedCount=await baseQuery.CountAsync(r=>r.ArchivedAt!=null,ct);ArchiveAllCount=await baseQuery.CountAsync(ct);
-            baseQuery=RecordView switch{"archived"=>baseQuery.Where(r=>r.ArchivedAt!=null),"history"=>baseQuery.Where(r=>r.ArchivedAt==null&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&(s.ValueCode=="FULFILLED"||s.ValueCode=="REJECTED"||s.ValueCode=="CANCELLED"))),"all"=>baseQuery,_=>baseQuery.Where(r=>r.ArchivedAt==null&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&(s.ValueCode=="DRAFT"||s.ValueCode=="SUBMITTED"||s.ValueCode=="APPROVED")))};
+            baseQuery=RecordView switch{"archived"=>baseQuery.Where(r=>r.ArchivedAt!=null),"history"=>baseQuery.Where(r=>r.ArchivedAt==null&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&(s.ValueCode=="FULFILLED"||s.ValueCode=="REJECTED"||s.ValueCode=="CANCELLED"))),"all"=>baseQuery,_=>baseQuery.Where(r=>r.ArchivedAt==null&&db.ReferenceValues.Any(s=>s.Id==r.StatusId&&(s.ValueCode=="DRAFT"||s.ValueCode=="RETURNED"||s.ValueCode=="SUBMITTED"||s.ValueCode=="APPROVED")))};
 
             var statusIds=References.Where(r=>r.ReferenceType.TypeCode=="REQUISITION_STATUS").ToDictionary(r=>r.ValueCode,r=>r.Id);
             var draftId=statusIds.GetValueOrDefault("DRAFT");
             var submittedId=statusIds.GetValueOrDefault("SUBMITTED");
             var approvedId=statusIds.GetValueOrDefault("APPROVED");
             var fulfilledId=statusIds.GetValueOrDefault("FULFILLED");
+            var returnedId=statusIds.GetValueOrDefault("RETURNED");
 
-            ActiveRequisitionCount=await baseQuery.CountAsync(r=>r.StatusId==draftId||r.StatusId==submittedId||r.StatusId==approvedId,ct);
+            ActiveRequisitionCount=await baseQuery.CountAsync(r=>r.StatusId==draftId||r.StatusId==returnedId||r.StatusId==submittedId||r.StatusId==approvedId,ct);
             FulfilledRequisitionCount=await baseQuery.CountAsync(r=>r.StatusId==fulfilledId,ct);
             AllRequisitionCount=await baseQuery.CountAsync(ct);
 
             if(RecordView=="active"&&string.Equals(Tab,"active",StringComparison.OrdinalIgnoreCase))
-                baseQuery=baseQuery.Where(r=>r.StatusId==draftId||r.StatusId==submittedId||r.StatusId==approvedId);
+                baseQuery=baseQuery.Where(r=>r.StatusId==draftId||r.StatusId==returnedId||r.StatusId==submittedId||r.StatusId==approvedId);
             else if(RecordView=="history"&&string.Equals(Tab,"fulfilled",StringComparison.OrdinalIgnoreCase))
                 baseQuery=baseQuery.Where(r=>r.StatusId==fulfilledId);
 
@@ -266,10 +280,14 @@ public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, Recruitme
                 .GroupBy(v=>v.RequisitionId)
                 .ToDictionaryAsync(g=>g.Key,g=>g.First().VacancyId,ct);
 
+            var hrRoutes = await service.HrReviewReadyAsync(ct) ? await db.Set<RequisitionHrRoute>().AsNoTracking().Where(x=>x.CompanyId==company&&requestIds.Contains(x.RequisitionId)).ToDictionaryAsync(x=>x.RequisitionId,ct) : new Dictionary<long,RequisitionHrRoute>();
+            var hrNames = new Dictionary<long,string>();
+            foreach (var id in hrRoutes.Values.Where(x=>x.ReviewerUserId.HasValue).Select(x=>x.ReviewerUserId!.Value).Distinct()) hrNames[id]=await service.ReviewerNameAsync(id,ct);
             Rows=rows.Select(r=>
             {
                 var status=References.FirstOrDefault(x=>x.Id==r.StatusId)?.ValueCode??"";
                 var display=status=="SUBMITTED"?(approvalCounts.GetValueOrDefault(r.Id)>0?(pendingHr.Contains(r.Id)?"Pending HR completion":"Pending final approval"):"Pending first approval"):Label(r.StatusId);
+                if(hrRoutes.TryGetValue(r.Id,out var hr)) display=hr.Stage switch {"PENDING_HR"=>"Pending HR review — "+hrNames.GetValueOrDefault(hr.ReviewerUserId??0,"Unavailable"),"PENDING_MANAGEMENT"=>"Pending management approval","RETURNED"=>"Returned for changes",_=>display};
                 var vacId=vacancyMap.GetValueOrDefault(r.Id);
                 return new Item(r.Id,r.RequisitionNo,$"{r.Headcount} opening(s) · Target {r.TargetStartDate?.ToString("dd MMM yyyy")??"not set"} · {r.Justification}",display,Convert.ToBase64String(r.RowVersion),VacancyId:vacId!=0?(long?)vacId:null);
             }).ToList();
@@ -365,6 +383,7 @@ public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, Recruitme
             ApprovedOpeningCount=r.Headcount;
             AllocatedOpeningCount=await db.Set<JobVacancy>().Where(v=>v.RequisitionId==r.Id&&v.DeletedAt==null
                 &&!db.ReferenceValues.Any(s=>s.Id==v.StatusId&&s.ValueCode=="CANCELLED")).SumAsync(v=>(int?)v.Openings,ct)??0;
+            await LoadHrReviewAsync(ct,r);
         }
         if(Section=="job-postings")
         {var p=await db.Set<JobPosting>().AsNoTracking().SingleAsync(p=>p.Id==id,ct);Input.VacancyId=p.VacancyId;Input.PlatformId=p.PlatformId;Input.Url=p.AdUrl;Input.PostedDate=p.PostedDate;Input.ExpiryDate=p.ExpiryDate;Input.Notes=p.Notes;

@@ -21,6 +21,11 @@ var notificationsOnly = args.Contains("--notifications-only", StringComparer.Ord
 var recruitmentArchiveOnly = args.Contains("--recruitment-archive-only", StringComparer.OrdinalIgnoreCase);
 var interviewOnly = args.Contains("--interview-only", StringComparer.OrdinalIgnoreCase);
 var combinedRequisitionOnly = args.Contains("--combined-requisition-only", StringComparer.OrdinalIgnoreCase);
+var hrReviewOnly = args.Contains("--hr-review-only", StringComparer.OrdinalIgnoreCase);
+if (hrReviewOnly && !verifyOnly && !args.Contains("--approved-hr-review-schema"))
+    throw new InvalidOperationException("HR review schema requires explicit approval and --approved-hr-review-schema.");
+if (hrReviewOnly && (combinedRequisitionOnly || interviewOnly || recruitmentOnly || sharedDocumentsOnly || systemNameRetirementOnly || assetIconOnly || notificationsOnly || recruitmentArchiveOnly))
+    throw new InvalidOperationException("HR review setup must run on its own.");
 if (combinedRequisitionOnly && !args.Contains("--verify-only") && !args.Contains("--approved-combined-requisition-schema"))
     throw new InvalidOperationException("Combined requisition schema requires explicit approval and --approved-combined-requisition-schema.");
 if (combinedRequisitionOnly && (interviewOnly || recruitmentOnly || sharedDocumentsOnly || systemNameRetirementOnly || assetIconOnly || notificationsOnly || recruitmentArchiveOnly))
@@ -144,15 +149,21 @@ if (combinedRequisitionOnly)
     verificationScripts = ["Database/098_VerifyCombinedRequisitionVacancy.sql"];
 }
 var scripts = verifyOnly ? verificationScripts : setupScripts.Concat(verificationScripts);
+if (hrReviewOnly) scripts = verifyOnly ? ["Database/100_VerifyRequisitionHrReview.sql"] : ["Database/099_RequisitionHrReview.sql", "Database/100_VerifyRequisitionHrReview.sql"];
 if (recruitmentOnly) scripts = scripts.Where(path => int.TryParse(Path.GetFileName(path)[..3], out var number) && number >= 55 && number is not (85 or 86 or 87 or 88 or 89 or 90));
 if (sharedDocumentsOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("083_") || Path.GetFileName(path).StartsWith("084_"));
 if (systemNameRetirementOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("085_") || Path.GetFileName(path).StartsWith("086_"));
 if (assetIconOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("087_") || Path.GetFileName(path).StartsWith("088_"));
 if (notificationsOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("089_") || Path.GetFileName(path).StartsWith("090_"));
 if (recruitmentArchiveOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("091_") || Path.GetFileName(path).StartsWith("092_"));
-if (rehearsal && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly && !notificationsOnly && !recruitmentArchiveOnly && !interviewOnly && !combinedRequisitionOnly)
+if (rehearsal && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly && !notificationsOnly && !recruitmentArchiveOnly && !interviewOnly && !combinedRequisitionOnly && !hrReviewOnly)
     throw new InvalidOperationException("Rehearsal requires a scoped setup option.");
-await using var rehearsalTransaction = rehearsal || systemNameRetirementOnly || assetIconOnly || notificationsOnly || recruitmentArchiveOnly || interviewOnly || combinedRequisitionOnly ? (SqlTransaction)await connection.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+await using var rehearsalTransaction = rehearsal || systemNameRetirementOnly || assetIconOnly || notificationsOnly || recruitmentArchiveOnly || interviewOnly || combinedRequisitionOnly || hrReviewOnly ? (SqlTransaction)await connection.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+if (hrReviewOnly && !verifyOnly)
+{
+    await using var approve = new SqlCommand("EXEC sys.sp_set_session_context @key=N'HRMS_HrReviewApproved',@value=1", connection, rehearsalTransaction);
+    await approve.ExecuteNonQueryAsync();
+}
 if(interviewOnly&&!verifyOnly)
 {
     await using var approve=new SqlCommand("EXEC sys.sp_set_session_context @key=N'HRMS_InterviewSchemaApproved',@value=1",connection,rehearsalTransaction);
@@ -165,21 +176,22 @@ if (combinedRequisitionOnly && !verifyOnly)
 }
 var protectedSettings = systemNameRetirementOnly
     ? await CaptureRetirementProtectedRowsAsync(connection, rehearsalTransaction!) : null;
-var archiveProtectedRows = recruitmentArchiveOnly || interviewOnly || combinedRequisitionOnly
+var archiveProtectedRows = recruitmentArchiveOnly || interviewOnly || combinedRequisitionOnly || hrReviewOnly
     ? await CaptureArchiveProtectedRowsAsync(connection, rehearsalTransaction!) : null;
-if(interviewOnly)
+if(interviewOnly || hrReviewOnly)
 {
-    // Preserve every original column and row in the additional interview dependencies.
+    // Preserve every original column and row in the additional workflow dependencies.
     // New reference values may be inserted, but existing reference values cannot change.
-    foreach(var table in new[]{"application_interviewers","reference_values"})
+    foreach(var table in interviewOnly ? new[]{"application_interviewers","reference_values"} : new[]{"reference_values","requisition_vacancy_drafts"})
     {
         await using var metadata=new SqlCommand("SELECT name FROM sys.columns WHERE object_id=OBJECT_ID(@table) ORDER BY column_id",connection,rehearsalTransaction);
         metadata.Parameters.AddWithValue("@table","dbo."+table);
         var names=new List<string>();await using(var rows=await metadata.ExecuteReaderAsync())while(await rows.ReadAsync())names.Add("["+rows.GetString(0).Replace("]","]]")+"]");
-        if(names.Count==0)throw new InvalidOperationException("Missing interview dependency: "+table);
-        await using var maximum=new SqlCommand($"SELECT COALESCE(MAX(id),0) FROM dbo.[{table}]",connection,rehearsalTransaction);
+        if(names.Count==0)throw new InvalidOperationException("Missing workflow dependency: "+table);
+        var keyColumn = table == "requisition_vacancy_drafts" ? "requisition_id" : "id";
+        await using var maximum=new SqlCommand($"SELECT COALESCE(MAX([{keyColumn}]),0) FROM dbo.[{table}]",connection,rehearsalTransaction);
         var max=Convert.ToInt64(await maximum.ExecuteScalarAsync());
-        var query=$"SELECT {string.Join(',',names)} FROM dbo.[{table}] WHERE id<={max} ORDER BY id FOR JSON PATH,INCLUDE_NULL_VALUES";
+        var query=$"SELECT {string.Join(',',names)} FROM dbo.[{table}] WHERE [{keyColumn}]<={max} ORDER BY [{keyColumn}] FOR JSON PATH,INCLUDE_NULL_VALUES";
         archiveProtectedRows!.Add((query,await HashRowsAsync(connection,rehearsalTransaction!,query)));
     }
 }
@@ -232,6 +244,13 @@ if (archiveProtectedRows is not null)
             throw new InvalidOperationException("Migration changed existing recruitment, document, employee, account or permission data; rolling back.");
     Console.WriteLine($"Verified all original columns/rows in {archiveProtectedRows.Count} recruitment and dependent tables are unchanged (values not logged).");
 }
+if (hrReviewOnly)
+{
+    await using var routingStatus = new SqlCommand("SELECT (SELECT COUNT(*) FROM dbo.requisition_hr_rules WHERE is_active=1 AND deleted_at IS NULL), (SELECT COUNT(*) FROM dbo.requisition_hr_routes)", connection, rehearsalTransaction);
+    await using var routingRows = await routingStatus.ExecuteReaderAsync();
+    await routingRows.ReadAsync();
+    Console.WriteLine($"HR routing active rules={routingRows.GetInt32(0)}, new workflow requests={routingRows.GetInt32(1)}.");
+}
 if (rehearsalTransaction is not null)
 {
     if (rehearsal)
@@ -242,7 +261,7 @@ if (rehearsalTransaction is not null)
     else await rehearsalTransaction.CommitAsync();
 }
 
-if (!verifyOnly && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly && !notificationsOnly && !recruitmentArchiveOnly && !interviewOnly && !combinedRequisitionOnly)
+if (!verifyOnly && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly && !notificationsOnly && !recruitmentArchiveOnly && !interviewOnly && !combinedRequisitionOnly && !hrReviewOnly)
 {
     var services = new ServiceCollection();
     services.AddLogging();

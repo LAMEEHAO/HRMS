@@ -2,6 +2,8 @@
 @model HrmsLogin.Pages.Dashboard.InterviewsModel
 @using HrmsLogin.Services
 @using HrmsLogin.Pages.Dashboard
+@using HrmsLogin.Models
+<link rel="stylesheet" href="~/css/recruitment-history.css" asp-append-version="true"/>
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = Model.Mode=="edit" ? "Reschedule interview" : Model.Mode=="add" ? "Schedule interview" : Model.Id.HasValue ? "Interview details" : "My interviews";
@@ -321,7 +323,9 @@
 </div>
 @if(Model.Questionnaire!=null){<details open><summary>Pre-interview questionnaire</summary>@await Html.PartialAsync("_PreInterviewReview",Model.Questionnaire)</details>}else{<p>No submitted pre-interview questionnaire is available.</p>}
 @if(Model.QuestionnaireIssue!=null){<p class="field-validation-error">@Model.QuestionnaireIssue</p>}
-<details><summary>Round schedule history</summary>@foreach(var round in Model.RoundHistory){<p>Round @round.RoundNo · @Model.Local(round.ScheduledStart) · @Model.Code(round.StatusId).Replace('_',' ')</p>}</details>
+<details class="recruitment-history-disclosure"><summary>Round schedule history</summary>
+@await Html.PartialAsync("_RecruitmentHistoryTimeline",Model.RoundHistory.Select(r=>new RecruitmentHistoryEntry($"Round {r.RoundNo}",Model.Local(r.ScheduledStart)){OccurredAt=r.ScheduledStart,ToStatus=Model.Code(r.StatusId)}).ToList())
+</details>
 <div class="company-form-actions" style="margin-top:1.25rem; display:flex; justify-content:flex-end;">
     <button type="button" class="dashboard-button company-primary-button" data-switch-tab="scorecard">Continue to Your Scorecard &rarr;</button>
 </div>
@@ -406,7 +410,7 @@ var c=Model.Criteria[n];
 @foreach(var r in InterviewScorecards.Read<InterviewRating>(f.ScoresJson)){<div class="interview-evidence"><strong>@(Model.Criteria.FirstOrDefault(c=>c.Key==r.Key)?.Name??r.Key) · @(r.Score.HasValue?$"{r.Score} / 5":r.NotAssessed?"Not assessed":"Not rated")</strong><p>@r.Evidence</p></div>}
 <dl><dt>Strengths</dt><dd>@f.Strengths</dd><dt>Concerns</dt><dd>@f.Concerns</dd><dt>Comments</dt><dd>@f.Comments</dd></dl></article>}
 @if(Model.Reviews.Count==0){<p>No submitted evaluations are available.</p>}
-@if(Model.OriginalSubmissions.Count>0){<details><summary>Preserved original submissions</summary>@foreach(var f in Model.OriginalSubmissions){<article class="interview-review"><h3>Revision @f.Revision · @Model.Local(f.SubmittedAt!.Value)</h3><p>@InterviewScorecards.Recommendation(Model.Code(f.RecommendationId)) · @(f.WeightedScore?.ToString("0.00")??f.OverallScore?.ToString()??"Not assessed")</p>@foreach(var r in InterviewScorecards.Read<InterviewRating>(f.ScoresJson)){<p><strong>@(Model.Criteria.FirstOrDefault(c=>c.Key==r.Key)?.Name??r.Key): @(r.Score?.ToString()??"Not assessed")</strong><br/>@r.Evidence</p>}<p>@f.Strengths</p><p>@f.Concerns</p><p>@f.Comments</p></article>}</details>}
+@if(Model.OriginalSubmissions.Count>0){<details class="recruitment-history-disclosure"><summary>Preserved original submissions</summary>@foreach(var f in Model.OriginalSubmissions){<article class="interview-review"><h3>Revision @f.Revision · @Model.Local(f.SubmittedAt!.Value)</h3><p>@InterviewScorecards.Recommendation(Model.Code(f.RecommendationId)) · @(f.WeightedScore?.ToString("0.00")??f.OverallScore?.ToString()??"Not assessed")</p>@foreach(var r in InterviewScorecards.Read<InterviewRating>(f.ScoresJson)){<p><strong>@(Model.Criteria.FirstOrDefault(c=>c.Key==r.Key)?.Name??r.Key): @(r.Score?.ToString()??"Not assessed")</strong><br/>@r.Evidence</p>}<p>@f.Strengths</p><p>@f.Concerns</p><p>@f.Comments</p></article>}</details>}
 @if(isOneToOne && Model.CanCoordinate && interview.FeedbackLockedAt == null && Model.Panel.Any(p => p.Submitted)){
     <details style="margin-top:0.75rem;"><summary style="cursor:pointer;font-size:0.88rem;color:var(--text-muted,#64748b);">Need to unlock scorecard for correction?</summary>
     <form method="post" asp-page-handler="Manage" class="interview-manage" data-interview-form style="margin-top:0.75rem;"><input name="version" value="@InterviewsModel.Version(interview.RowVersion)" type="hidden"/>
@@ -430,7 +434,10 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
 @if(Model.Code(interview.StatusId) is not ("CANCELLED" or "NO_SHOW")){<button name="Decision.Action" value="OFFER" class="dashboard-button company-primary-button">Approve &amp; Prepare Offer</button>}
 <button name="Decision.Action" value="NEXT_ROUND" class="dashboard-button company-cancel-button">Next round</button><button name="Decision.Action" value="HOLD" class="dashboard-button company-cancel-button">Hold</button><button name="Decision.Action" value="REJECT" class="dashboard-button company-cancel-button">Reject</button>}
 </div></form>}
-@if(Model.CanReview){<details><summary>Decision and correction history</summary>@foreach(var d in Model.Decisions){<p><strong>@Model.Label(d.DecisionId)</strong> · @Model.Local(d.DecidedAt)<br/>@d.Reason</p>}@foreach(var e in Model.Events){<p><strong>@e.Action.Replace('_',' ')</strong> · @Model.Local(e.CreatedAt)<br/>@e.Reason</p>}</details>}
+@if(Model.CanReview){<details class="recruitment-history-disclosure"><summary>Decision and correction history</summary>
+@await Html.PartialAsync("_RecruitmentHistoryTimeline",Model.Decisions.Select(d=>new RecruitmentHistoryEntry("Interview decision",Model.Local(d.DecidedAt)){OccurredAt=d.DecidedAt,ToStatus=Model.Label(d.DecisionId),Note=d.Reason})
+    .Concat(Model.Events.Select(e=>new RecruitmentHistoryEntry(RecruitmentHistoryEntry.Label(e.Action),Model.Local(e.CreatedAt)){OccurredAt=e.CreatedAt,Note=e.Reason})).ToList())
+</details>}
 </div></section>}
 </div>
 }

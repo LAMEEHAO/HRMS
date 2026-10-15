@@ -93,7 +93,10 @@ public sealed class NotificationTests(SqlServerFixture fixture) : IClassFixture<
         await services.Processor.ProcessAsync(default);
         Assert.Single(await db.NotificationRecipients.Where(x => x.EntityId == req.Id && x.UserId == s.Requester).ToListAsync());
         Assert.False(await services.Access.IsOpenAsync(final, default));
-        Assert.Empty(services.Mail.Messages); // Legacy requisition email outbox remains sole sender.
+        // Other tests share this fixture and can leave delayed fake-email retries.
+        // This requisition must use only the existing recruitment email outbox.
+        Assert.False(await db.NotificationDeliveries.AnyAsync(d => d.Channel == "EMAIL"
+            && db.NotificationRecipients.Any(n => n.Id == d.RecipientId && n.EntityType == nameof(JobRequisition) && n.EntityId == req.Id)));
     }
 
     [Fact]
@@ -105,7 +108,8 @@ public sealed class NotificationTests(SqlServerFixture fixture) : IClassFixture<
         var services = Services(db); await services.Processor.ProcessAsync(default);
         var notice = await db.NotificationRecipients.SingleAsync(x => x.EntityId == req.Id && x.UserId == s.Requester);
         Assert.Equal("Requisition approved", notice.Title); Assert.False(notice.RequiresAction);
-        Assert.Empty(services.Mail.Messages);
+        Assert.False(await db.NotificationDeliveries.AnyAsync(d => d.Channel == "EMAIL"
+            && db.NotificationRecipients.Any(n => n.Id == d.RecipientId && n.EntityType == nameof(JobRequisition) && n.EntityId == req.Id)));
     }
 
     [Fact]
