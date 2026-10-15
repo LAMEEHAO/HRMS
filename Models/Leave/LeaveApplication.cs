@@ -47,5 +47,4 @@ public class LeaveApplication
 
     [MaxLength(1000)]
     public string? ApproverComment { get; set; }
-    public long? BranchId { get; set; }
 }

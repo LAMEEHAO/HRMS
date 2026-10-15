@@ -62,32 +62,17 @@ public class LeaveApprovalsModel : PageModel
     {
         var companyId = _currentCompanyContext.RequireCompanyId();
 
-        var approvedLeave = await (
-            from leave in _context.LeaveApplications
-            join user in _context.Users on leave.UserId equals user.Id.ToString()
-            where user.CompanyId == companyId && leave.Status == "Approved"
-            select leave
-        ).ToListAsync();
+        // Only active branches of the current company can be selected.
+        Branches = await _context
+            .BranchSites.AsNoTracking()
+            .Where(b => b.CompanyId == companyId && b.IsActive && b.DeletedAt == null)
+            .OrderBy(b => b.SiteName)
+            .ToListAsync();
+
         // Default to the logged-in employee's own branch on first load.
         if (!SelectedBranchId.HasValue)
         {
-            var accountIdText = User.FindFirst(
-                System.Security.Claims.ClaimTypes.NameIdentifier
-            )?.Value;
-
-            if (long.TryParse(accountIdText, out var accountId))
-            {
-                SelectedBranchId = await (
-                    from account in _context.Users.AsNoTracking()
-                    join employee in _context.Employees.AsNoTracking()
-                        on account.EmployeeId equals (long?)employee.Id
-                    where
-                        account.Id == accountId
-                        && employee.CompanyId == companyId
-                        && employee.DeletedAt == null
-                    select employee.BranchId
-                ).FirstOrDefaultAsync();
-            }
+            SelectedBranchId = await GetLoggedInEmployeeBranchIdAsync(companyId);
         }
 
         // Reject a branch ID that is not in the current company's branch list.
@@ -98,9 +83,8 @@ public class LeaveApprovalsModel : PageModel
 
         await LoadApprovalSummary();
 
-        await LoadLeaveCalendar();
+        await LoadLeaveCalendar(companyId, SelectedBranchId);
 
-        // Keep your existing pending-request behavior unchanged.
         LeaveApplications = await _context
             .LeaveApplications.Where(x => x.Status == "Pending")
             .OrderByDescending(x => x.SubmittedAt)
@@ -112,6 +96,26 @@ public class LeaveApprovalsModel : PageModel
             .ToListAsync();
 
         await LoadBalanceAfter();
+    }
+
+    // Branch of the logged-in employee, only when that employee belongs to the given company.
+    private async Task<long?> GetLoggedInEmployeeBranchIdAsync(long companyId)
+    {
+        var accountIdText = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+
+        if (!long.TryParse(accountIdText, out var accountId))
+            return null;
+
+        return await (
+            from account in _context.Users.AsNoTracking()
+            join employee in _context.Employees.AsNoTracking()
+                on account.EmployeeId equals (long?)employee.Id
+            where
+                account.Id == accountId
+                && employee.CompanyId == companyId
+                && employee.DeletedAt == null
+            select (long?)employee.BranchId
+        ).FirstOrDefaultAsync();
     }
 
     private async Task EnsureBalancesForApplicantAsync(LeaveApplication application)
@@ -303,15 +307,32 @@ public class LeaveApprovalsModel : PageModel
         };
     }
 
-    // =========================================================
-    // LOAD TEAM LEAVE CALENDAR — SAME BRANCH AS LOGGED-IN EMPLOYEE
-    // =========================================================
-    private async Task LoadLeaveCalendar()
+    private async Task LoadLeaveCalendar(long companyId, long? branchId)
     {
         LeaveEntries = new List<LeaveEntry>();
 
+        // No branch selected: show nothing rather than every company's leave.
+        if (!branchId.HasValue)
+            return;
+
+        // Accounts linked to active employees of this company AND this branch.
+        var branchUserIds = await (
+            from account in _context.Users.AsNoTracking()
+            join employee in _context.Employees.AsNoTracking()
+                on account.EmployeeId equals (long?)employee.Id
+            where
+                employee.CompanyId == companyId
+                && employee.BranchId == branchId.Value
+                && employee.DeletedAt == null
+            select account.Id.ToString()
+        ).ToListAsync();
+
+        if (branchUserIds.Count == 0)
+            return;
+
         var approvedLeaves = await _context
-            .LeaveApplications.Where(x => x.Status == "Approved")
+            .LeaveApplications.AsNoTracking()
+            .Where(x => x.Status == "Approved" && branchUserIds.Contains(x.UserId))
             .OrderBy(x => x.FromDate)
             .ToListAsync();
 
