@@ -14,9 +14,9 @@ test('workflow forms provide a non-submitting return link alongside bottom actio
 test('standard recruitment and fill-up footers use the same filter-preserving return URL', () => {
   const view = read('Pages/Dashboard/Recruitment.cshtml');
   assert.doesNotMatch(view, /class="recruitment-back-navigation"/);
-  const footers = [...view.matchAll(/<footer class="recruitment-form-footer">([\s\S]*?)<\/footer>/g)];
+  const footers = [...view.matchAll(/<footer class="recruitment-form-footer(?:\s[^\n]*?)?">([\s\S]*?)<\/footer>/g)];
   assert.equal(footers.length, 2);
   for (const [, footer] of footers)
-    assert.match(footer, /^<a class="[^"]*recruitment-return-link" href="@listUrl">← Back to list<\/a>/);
+    assert.match(footer, /^\s*<a class="[^"]*recruitment-return-link" href="@listUrl">← Back to list<\/a>/);
   assert.match(read('wwwroot/css/recruitment-workflow.css'), /\.recruitment-page \.recruitment-return-link\s*\{[^}]*flex-basis: 100%/);
 });

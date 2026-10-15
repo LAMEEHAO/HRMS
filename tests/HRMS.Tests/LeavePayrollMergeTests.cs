@@ -42,7 +42,6 @@ public sealed class LeavePayrollMergeTests(SqlServerFixture fixture)
             ),
         };
 
-    [Fact]
     private static HolidayCalendarModel CalendarModel(
         HrmsLogin.Data.HrmsDbContext db,
         long companyId,
@@ -320,6 +319,70 @@ public sealed class LeavePayrollMergeTests(SqlServerFixture fixture)
         Assert.True(model.CanDeleteTestRuns);
         Assert.IsType<RedirectToPageResult>(await model.OnPostDeleteTestRunAsync(run.PayrollRunID));
         Assert.False(await db.PayrollRuns.AnyAsync(r => r.PayrollRunID == run.PayrollRunID));
+    }
+
+    [Fact]
+    public async Task ClaimsAndCarryOverRespectCompanyScopeIncludingForgedPostIds()
+    {
+        await using var db = fixture.NewContext();
+        var company = Company(); var other = Company();
+        db.Companies.AddRange(company, other);
+        await db.SaveChangesAsync();
+        var local = new Employee { CompanyId = company.Id, FullName = "Local", IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
+        var foreign = new Employee { CompanyId = other.Id, FullName = "Other", IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
+        db.Employees.AddRange(local, foreign);
+        await db.SaveChangesAsync();
+        var uid = await fixture.AddUserAsync($"claims-{Guid.NewGuid():N}@example.invalid");
+        var account = await db.Users.SingleAsync(x => x.Id == uid);
+        account.EmployeeId = foreign.Id;
+        var ownClaim = new ClaimApplication { EmployeeId = local.Id, UserId = uid + 1, ClaimType = "Travel", Description = "Local", Amount = 10, ClaimDate = DateTime.Today };
+        var foreignClaim = new ClaimApplication { EmployeeId = foreign.Id, UserId = uid, ClaimType = "Travel", Description = "Other", Amount = 20, ClaimDate = DateTime.Today };
+        var localCarry = new PayrollCarryOverItem { EmployeeId = local.Id, Section = "Claim", Description = "Local", Amount = 10 };
+        var foreignCarry = new PayrollCarryOverItem { EmployeeId = foreign.Id, Section = "Claim", Description = "Other", Amount = 20 };
+        db.ClaimApplications.AddRange(ownClaim, foreignClaim);
+        db.PayrollCarryOverItems.AddRange(localCarry, foreignCarry);
+        await db.SaveChangesAsync();
+        var http = Context();
+        ((ClaimsIdentity)http.User.Identity!).AddClaim(new Claim(ClaimTypes.NameIdentifier, uid.ToString()));
+        var scope = new CompanyScope(company.Id);
+        var approvals = new ClaimsApprovalModel(db, scope) { PageContext = new PageContext { HttpContext = http }, TempData = new TempDataDictionary(http, new EmptyTempData()) };
+        await approvals.OnGetAsync();
+        Assert.Equal(new[] { ownClaim.Id }, approvals.Claims.Select(x => x.Id));
+        await approvals.OnPostApproveAsync(foreignClaim.Id, "forged");
+        Assert.Equal("Pending", foreignClaim.Status);
+        await approvals.OnPostApproveAsync(ownClaim.Id, "checked");
+        Assert.Equal("Approved", ownClaim.Status);
+        Assert.Single(await db.PayrollCarryOverItems.Where(x => x.ClaimId == ownClaim.Id).ToListAsync());
+        await approvals.OnPostApproveAsync(ownClaim.Id, "retry");
+        Assert.Single(await db.PayrollCarryOverItems.Where(x => x.ClaimId == ownClaim.Id).ToListAsync());
+        var carry = new CarryOverModel(db, scope) { PageContext = new PageContext { HttpContext = http }, TempData = new TempDataDictionary(http, new EmptyTempData()) };
+        await carry.OnGetAsync();
+        Assert.DoesNotContain(carry.Items, x => x.EmployeeId == foreign.Id);
+        await carry.OnPostCancelAsync(foreignCarry.Id);
+        Assert.Equal("Pending", foreignCarry.Status);
+        await carry.OnPostAddAsync(foreign.Id, "Claim", "forged", 10);
+        Assert.Single(await db.PayrollCarryOverItems.Where(x => x.EmployeeId == foreign.Id).ToListAsync());
+        await carry.OnPostCancelAsync(localCarry.Id);
+        Assert.Equal("Cancelled", localCarry.Status);
+        var mine = new MyClaimsModel(db, scope) { PageContext = new PageContext { HttpContext = http }, TempData = new TempDataDictionary(http, new EmptyTempData()) };
+        await mine.OnGetAsync();
+        Assert.Empty(mine.Claims);
+        await mine.OnPostCancelAsync(foreignClaim.Id);
+        Assert.Equal("Pending", foreignClaim.Status);
+        Assert.IsType<ForbidResult>(await mine.OnPostSubmitAsync("Travel", DateTime.Today, 10, "Wrong company"));
+    }
+
+    [Fact]
+    public async Task WorkingDayCountHonoursBranchOverrides()
+    {
+        await using var db = fixture.NewContext();
+        var company = Company(); db.Companies.Add(company); await db.SaveChangesAsync();
+        db.CompanyWorkingDays.Add(new CompanyWorkingDay { CompanyId = company.Id, BranchId = 123, DayOfWeek = DayOfWeek.Monday, IsWorkingDay = false, WorkingHours = 0 });
+        await db.SaveChangesAsync();
+        var service = new WorkingCalendarService(db);
+        var monday = new DateTime(2026, 10, 19);
+        Assert.Equal(1, await service.CountWorkingDaysAsync(company.Id, monday, monday));
+        Assert.Equal(0, await service.CountWorkingDaysAsync(company.Id, monday, monday, branchId: 123));
     }
 
     private sealed class TestEnvironment : IWebHostEnvironment
