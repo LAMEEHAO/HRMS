@@ -444,30 +444,35 @@
             <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
             <input type="hidden" name="year" value="@Model.SelectedYear" /> <input type="hidden" name="month"
                                                                                    value="@Model.SelectedMonth" />
-            <div class="working-days-list"> @foreach (var workingDay in Model.WorkingDays) { var rowId =
-                $"working-day-{workingDay.Id}"; var hoursId = $"WorkingHours_{workingDay.Id}";
-                <div class="working-day-row" id="@rowId">
-                    <div class="working-day-name">
-                        <span class="working-day-label"> @workingDay.DayOfWeek </span>
+            <div class="working-days-list">
+                @foreach (var workingDay in Model.WorkingDays)
+                {
+                    var rowId = $"working-day-{workingDay.Id}"; var hoursId = $"WorkingHours_{workingDay.Id}";
+                    <div class="working-day-row" id="@rowId">
+                        <div class="working-day-name">
+                            <span class="working-day-label"> @workingDay.DayOfWeek </span>
+                        </div>
+                        <div class="working-day-switch-area">
+                            <label class="switch">
+                                <input type="checkbox" name="WorkingDayIds" value="@workingDay.Id" class="working-day-checkbox"
+                                       data-hours-id="@hoursId" @(workingDay.IsWorkingDay ? "checked" : "") />
+                                <span class="slider"></span>
+                            </label>
+                            <span class="working-day-status"> @(workingDay.IsWorkingDay ? "Working day" : "Non-working day")
+                            </span>
+                        </div>
+                        <div class="working-hours-area">
+                            <label for="@hoursId">Hours</label>
+                            <input type="number" id="@hoursId" name="@hoursId" value="@workingDay.WorkingHours.ToString("0.##")"
+                                   min="0" max="24" step="0.5" class="working-hours-input" @(workingDay.IsWorkingDay ? "" :
+                                   "disabled") />
+                            <span class="hours-label">hrs</span>
+                        </div>
                     </div>
-                    <div class="working-day-switch-area"> <label class="switch">
-                        <input type="checkbox" name="WorkingDayIds" value="@workingDay.Id" class="working-day-checkbox"
-                               data-hours-id="@hoursId" @(workingDay.IsWorkingDay ? "checked" : "") />
-                        <span class="slider"></span> </label>
-                        <span class="working-day-status"> @(workingDay.IsWorkingDay ? "Working day" : "Non-working day")
-                        </span>
-                    </div>
-                    <div class="working-hours-area">
-                        <label for="@hoursId">Hours</label>
-                        <input type="number" id="@hoursId" name="@hoursId" value="@workingDay.WorkingHours.ToString("0.##")"
-                               min="0" max="24" step="0.5" class="working-hours-input" @(workingDay.IsWorkingDay ? "" :
-                               "disabled") /> <span class="hours-label">hrs</span>
-                    </div>
-                </div>
-            }
-        </div>
-    </form>
-</div>
+                }
+            </div>
+        </form>
+    </div>
 }
 
 @if (Model.IsCalendarTab)
@@ -482,15 +487,11 @@
 
             <a class="month-button" asp-page="./HolidayCalendar" asp-route-companyId="@Model.SelectedCompanyId"
                asp-route-month="@previousMonth.Month" asp-route-year="@previousMonth.Year" asp-route-tab="calendar">
-
                 ‹
-
             </a>
 
             <!-- TITLE -->
-
             <div class="calendar-title">
-
                 <h2>
                     @Model.MonthYear
                 </h2>
@@ -502,18 +503,14 @@
             </div>
 
             <!-- NEXT -->
-
             <a class="month-button" asp-page="./HolidayCalendar" asp-route-companyId="@Model.SelectedCompanyId"
                asp-route-month="@nextMonth.Month" asp-route-year="@nextMonth.Year" asp-route-tab="calendar">
-
                 ›
-
             </a>
 
         </div>
 
         <!-- CURRENT MONTH -->
-
         @if (Model.SelectedMonth != today.Month ||
              Model.SelectedYear != today.Year)
         {
@@ -521,16 +518,12 @@
 
                 <a class="today-button" asp-page="./HolidayCalendar" asp-route-companyId="@Model.SelectedCompanyId"
                    asp-route-month="@today.Month" asp-route-year="@today.Year" asp-route-tab="calendar">
-
                     Go to Current Month
-
                 </a>
 
             </div>
         }
-
         <!-- WEEKDAYS -->
-
         <div class="calendar-weekdays">
 
             <div>MON</div>
