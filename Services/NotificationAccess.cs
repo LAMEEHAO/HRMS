@@ -27,7 +27,7 @@ public sealed class NotificationAccess(HrmsDbContext db, INavigationPermissionSe
         var permissionKey = (r.UserId, r.CompanyId, r.ModuleSlug);
         if (!permissions.TryGetValue(permissionKey, out var permission))
             permissions[permissionKey] = permission = await navigation.GetModuleAccessAsync(principal, r.ModuleSlug, ct);
-        if (permission == null) return false;
+        if (permission == null && r.EntityType != nameof(ApplicationInterview)) return false;
         var employeeId = await db.Users.Where(x => x.Id == r.UserId).Select(x => x.EmployeeId).SingleAsync(ct);
         long? department = null;
         switch (r.EntityType)

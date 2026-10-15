@@ -509,3 +509,131 @@
     }
 }
 
+/* --- 3-Tab Full-Width Interview Workspace (Candidate Dossier · Scorecard · Decision) --- */
+.interview-detail-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.85rem;
+    background: var(--surface-muted, #f8fafc);
+    padding: 0.55rem;
+    border-radius: 14px;
+    border: 1px solid var(--border-color, #e2e8f0);
+}
+
+.interview-tab-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted, #64748b);
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    font: inherit;
+    min-width: 0;
+}
+
+.interview-tab-btn:hover {
+    background: rgba(255, 255, 255, 0.7);
+    color: var(--text-color, #1e293b);
+}
+
+.interview-tab-btn.is-active {
+    background: var(--card-bg, #ffffff);
+    color: var(--text-color, #0f172a);
+    border-color: var(--border-color, #cbd5e1);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+.interview-tab-btn .tab-step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    color: #475569;
+    font-size: 0.82rem;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.interview-tab-btn.is-active .tab-step-num {
+    background: var(--accent-color, #0f172a);
+    color: #ffffff;
+}
+
+.interview-tab-btn .tab-label-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+    flex: 1;
+}
+
+.interview-tab-btn .tab-label-wrap strong {
+    font-size: 0.94rem;
+    font-weight: 600;
+    color: inherit;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.interview-tab-btn .tab-label-wrap small {
+    font-size: 0.78rem;
+    color: var(--text-muted, #64748b);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.interview-tab-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.22rem 0.55rem;
+    border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.interview-tab-badge.tab-badge-primary {
+    background: #e0f2fe;
+    color: #0369a1;
+}
+
+.interview-tab-badge.tab-badge-success {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.interview-tab-badge.tab-badge-muted {
+    background: #f1f5f9;
+    color: #64748b;
+}
+
+.interview-tab-panel {
+    display: none;
+    gap: 1.4rem;
+    min-width: 0;
+}
+
+.interview-tab-panel.is-active {
+    display: grid;
+}
+
+.interview-tab-panel > section.content-card {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+@media (max-width: 860px) {
+    .interview-detail-tabs {
+        grid-template-columns: 1fr;
+    }
+}
+

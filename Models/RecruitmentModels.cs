@@ -87,6 +87,18 @@ public sealed partial class JobOffer
     public DateTimeOffset? ApprovedAt { get; set; }
     public bool SalaryOverride { get; set; }
     public string? OverrideReason { get; set; }
+    public long? EmploymentTypeId { get; set; }
+    public string SalaryFrequency { get; set; } = "MONTHLY";
+    public int ProbationMonths { get; set; } = 3;
+    public DateOnly? ContractEndDate { get; set; }
+    public string OfferTemplateCode { get; set; } = "STANDARD_PERMANENT";
+    public string? SpecialTerms { get; set; }
+    public long? SubmittedBy { get; set; }
+    public DateTimeOffset? SubmittedAt { get; set; }
+    public string? ReturnedReason { get; set; }
+    public long? SentBy { get; set; }
+    public DateTimeOffset? SentAt { get; set; }
+    public string? TermsHash { get; set; }
     public long Id { get; set; }
     public long ApplicationId { get; set; }
     public string OfferNo { get; set; } = "";
@@ -107,6 +119,120 @@ public sealed partial class JobOffer
     public DateTimeOffset? DeletedAt { get; set; }
 }
 
+public sealed class ApprovalWorkflowDefinition
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public string ProcessCode { get; set; } = "JOB_OFFER";
+    public string WorkflowName { get; set; } = "";
+    public int VersionNo { get; set; } = 1;
+    public bool IsActive { get; set; } = true;
+    public DateOnly? EffectiveFrom { get; set; }
+    public DateOnly? EffectiveTo { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public long? CreatedBy { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
+    public long? UpdatedBy { get; set; }
+    public DateTimeOffset? DeletedAt { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
+
+public sealed class ApprovalWorkflowStep
+{
+    public long Id { get; set; }
+    public long WorkflowDefinitionId { get; set; }
+    public int StepOrder { get; set; } = 1;
+    public string StepName { get; set; } = "";
+    public string ApproverSelectionMethod { get; set; } = "ROLE";
+    public long? ApproverUserId { get; set; }
+    public string? ApproverRoleCode { get; set; }
+    public bool IsRequired { get; set; } = true;
+    public decimal? MinSalaryThreshold { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public long? CreatedBy { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
+    public long? UpdatedBy { get; set; }
+    public DateTimeOffset? DeletedAt { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
+
+public sealed class ApprovalRequest
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public string ProcessCode { get; set; } = "JOB_OFFER";
+    public long EntityId { get; set; }
+    public long ApplicationId { get; set; }
+    public long? WorkflowDefinitionId { get; set; }
+    public string WorkflowNameSnapshot { get; set; } = "";
+    public int WorkflowVersionSnapshot { get; set; } = 1;
+    public string Status { get; set; } = "PENDING";
+    public int CurrentStepOrder { get; set; } = 1;
+    public long SubmittedByUserId { get; set; }
+    public DateTimeOffset SubmittedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+    public string TermsHashSnapshot { get; set; } = "";
+    public string? CancellationReason { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public long? CreatedBy { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
+    public long? UpdatedBy { get; set; }
+    public DateTimeOffset? DeletedAt { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
+
+public sealed class ApprovalTask
+{
+    public long Id { get; set; }
+    public long ApprovalRequestId { get; set; }
+    public long OfferId { get; set; }
+    public int StepOrder { get; set; } = 1;
+    public string StepName { get; set; } = "";
+    public string ApproverSelectionMethod { get; set; } = "ROLE";
+    public long? AssignedUserId { get; set; }
+    public string? AssignedRoleCode { get; set; }
+    public bool IsRequired { get; set; } = true;
+    public string Status { get; set; } = "PENDING";
+    public long? DecidedByUserId { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+    public string? DecisionComment { get; set; }
+    public long? ReassignedFromUserId { get; set; }
+    public long? ReassignedByUserId { get; set; }
+    public DateTimeOffset? ReassignedAt { get; set; }
+    public string? ReassignReason { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public long? CreatedBy { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
+    public long? UpdatedBy { get; set; }
+    public DateTimeOffset? DeletedAt { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
+
+public sealed class JobOfferDocumentVersion
+{
+    public long Id { get; set; }
+    public long OfferId { get; set; }
+    public long ApplicationId { get; set; }
+    public int VersionNo { get; set; } = 1;
+    public string TemplateCode { get; set; } = "STANDARD_PERMANENT";
+    public string OfferNo { get; set; } = "";
+    public string Subject { get; set; } = "";
+    public string DocumentHtml { get; set; } = "";
+    public string TermsSnapshotJson { get; set; } = "";
+    public long? ApprovalRequestId { get; set; }
+    public long? GeneratedByUserId { get; set; }
+    public DateTimeOffset GeneratedAt { get; set; }
+    public string? SentToEmail { get; set; }
+    public long? EmailOutboxId { get; set; }
+    public DateTimeOffset? SentAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public long? CreatedBy { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
+    public long? UpdatedBy { get; set; }
+    public DateTimeOffset? DeletedAt { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
+
 public sealed partial class OnboardingCase
 {
     public long Id { get; set; }
@@ -114,12 +240,13 @@ public sealed partial class OnboardingCase
     public long? EmployeeId { get; set; }
     public string OnboardingNo { get; set; } = "";
     public DateOnly StartDate { get; set; }
+    public long? CurrentStageId { get; set; }
     public long StatusId { get; set; }
     public long AssignedHrUserId { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
-    public DateTimeOffset? UpdatedAt { get; set; }
     public long? CreatedBy { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
     public long? UpdatedBy { get; set; }
     public byte[] RowVersion { get; set; } = [];
     public DateTimeOffset? DeletedAt { get; set; }

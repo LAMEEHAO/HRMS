@@ -19,7 +19,7 @@ public static class InterviewMapping
         b.Entity<InterviewEvent>().HasOne<UserAccount>().WithMany().HasForeignKey(x=>x.CreatedBy).OnDelete(DeleteBehavior.Restrict);
         b.Entity<ApplicationInterview>().Property(x => x.InterviewMode).HasMaxLength(20);
         b.Entity<ApplicationInterview>().Property(x => x.SchedulingNotes).HasMaxLength(2000);
-        b.Entity<ApplicationInterview>().HasIndex(x => new { x.ApplicationId, x.RoundNo }).IsUnique().HasFilter("[deleted_at] IS NULL");
+        b.Entity<ApplicationInterview>().HasIndex(x => new { x.ApplicationId, x.RoundNo }).IsUnique().HasFilter("[deleted_at] IS NULL AND [cancelled_at] IS NULL");
         b.Entity<ApplicationInterviewer>().Property(x => x.WaiverReason).HasMaxLength(2000);
         b.Entity<ApplicationInterviewer>().HasIndex(x => new { x.InterviewId, x.InterviewerEmployeeId }).IsUnique().HasFilter("[deleted_at] IS NULL AND [interviewer_employee_id] IS NOT NULL");
         b.Entity<InterviewFeedback>().Property(x => x.WeightedScore).HasPrecision(5, 3);

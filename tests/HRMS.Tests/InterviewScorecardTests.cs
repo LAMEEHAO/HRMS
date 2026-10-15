@@ -58,6 +58,6 @@ public sealed class InterviewScorecardTests
         Assert.Contains(InterviewScorecards.ValidateTemplate(input),e=>e.Field=="Criteria[1].Anchors");
     }
     [Theory]
-    [InlineData("STRONG_HIRE","Strong Yes")][InlineData("HIRE","Yes")][InlineData("HOLD","Neutral")][InlineData("NO_HIRE","No")][InlineData("STRONG_NO_HIRE","Strong No")]
+    [InlineData("STRONG_HIRE","Strong Yes (Hire)")][InlineData("HIRE","Yes (Hire / Proceed)")][InlineData("HOLD","Hold / Neutral")][InlineData("NO_HIRE","No (Reject)")][InlineData("STRONG_NO_HIRE","Strong No (Reject)")][InlineData("FURTHER_INTERVIEW","Further Interview Required")]
     public void Recommendations_preserve_existing_reference_codes(string code,string expected)=>Assert.Equal(expected,InterviewScorecards.Recommendation(code));
 }

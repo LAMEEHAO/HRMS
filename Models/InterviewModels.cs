@@ -12,10 +12,13 @@ public sealed partial class ApplicationInterview
     public long? InterviewerEmployeeId { get; set; }
     public DateTimeOffset? SlotBookedAt { get; set; }
     public string? CandidateIpAddress { get; set; }
+    public DateTimeOffset? CancelledAt { get; set; }
 }
 
 public sealed class InterviewerAvailability
 {
+    public static readonly int[] AllowedSlotDurations = [15, 30, 45, 60, 90, 120];
+
     public long Id { get; set; }
     public long CompanyId { get; set; }
     public long EmployeeId { get; set; }
@@ -23,6 +26,7 @@ public sealed class InterviewerAvailability
     public DateOnly Date { get; set; }
     public TimeOnly StartTime { get; set; }
     public TimeOnly EndTime { get; set; }
+    public int SlotDurationMinutes { get; set; } = 30;
     public bool IsRecurring { get; set; }
     public int? DayOfWeek { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
@@ -39,6 +43,7 @@ public sealed class InterviewerAvailabilityInput
     public DateOnly Date { get; set; }
     public TimeOnly StartTime { get; set; }
     public TimeOnly EndTime { get; set; }
+    public int SlotDurationMinutes { get; set; } = 30;
     public bool IsRecurring { get; set; }
     public int? DayOfWeek { get; set; }
 }
@@ -49,6 +54,7 @@ public sealed class InterviewerSlotView
     public DateOnly Date { get; set; }
     public TimeOnly StartTime { get; set; }
     public TimeOnly EndTime { get; set; }
+    public int DurationMinutes => Math.Max(1, (int)Math.Round((EndTime - StartTime).TotalMinutes));
     public DateTimeOffset StartTimeOffset { get; set; }
     public DateTimeOffset EndTimeOffset { get; set; }
     public bool IsBooked { get; set; }
@@ -83,7 +89,7 @@ public sealed class MonthlyCalendarView
 }
 
 public sealed record CandidateBookingDateGroup(DateOnly Date, string DayFormatted, List<CandidateBookingSlotItem> Slots);
-public sealed record CandidateBookingSlotItem(TimeOnly StartTime, TimeOnly EndTime, string Label);
+public sealed record CandidateBookingSlotItem(TimeOnly StartTime, TimeOnly EndTime, string Label, int DurationMinutes = 30);
 
 public sealed class CandidateBookingPortalView
 {

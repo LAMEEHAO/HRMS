@@ -98,6 +98,8 @@ public sealed partial class HrmsDbContext(DbContextOptions<HrmsDbContext> option
         MapLifecycleEntity<ApplicationInterviewer>(builder, "application_interviewers");
         builder.Entity<ApplicationInterviewer>().HasQueryFilter(p => p.DeletedAt == null);
         MapLifecycleEntity<ApplicantDocument>(builder, "applicant_documents");
+        MapLifecycleEntity<OnboardingStageDefinition>(builder, "onboarding_stage_definitions");
+        MapLifecycleEntity<OnboardingTaskTemplate>(builder, "onboarding_task_templates");
         MapLifecycleEntity<OnboardingTask>(builder, "onboarding_tasks");
         MapLifecycleEntity<JobVacancy>(builder, "job_vacancies");
         MapLifecycleEntity<JobApplication>(builder, "job_applications");
@@ -106,6 +108,11 @@ public sealed partial class HrmsDbContext(DbContextOptions<HrmsDbContext> option
         MapLifecycleEntity<ApplicantFillUpSubmission>(builder, "applicant_fill_up_submissions");
         MapLifecycleEntity<ApplicantEmergencyContact>(builder, "applicant_emergency_contacts");
         MapLifecycleEntity<JobOffer>(builder, "job_offers");
+        MapLifecycleEntity<ApprovalWorkflowDefinition>(builder, "approval_workflow_definitions");
+        MapLifecycleEntity<ApprovalWorkflowStep>(builder, "approval_workflow_steps");
+        MapLifecycleEntity<ApprovalRequest>(builder, "approval_requests");
+        MapLifecycleEntity<ApprovalTask>(builder, "approval_tasks");
+        MapLifecycleEntity<JobOfferDocumentVersion>(builder, "job_offer_document_versions");
         MapLifecycleEntity<OnboardingCase>(builder, "onboarding_cases");
         MapLifecycleEntity<ApplicantPersonalDetail>(builder, "applicant_personal_details");
         MapLifecycleEntity<ApplicantStatutoryInfo>(builder, "applicant_statutory_info");

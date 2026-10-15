@@ -66,7 +66,7 @@ public static class InterviewScorecards
     public static List<T> Read<T>(string? json) => string.IsNullOrWhiteSpace(json) ? [] : JsonSerializer.Deserialize<List<T>>(json) ?? [];
     public static string Recommendation(string code) => code switch
     {
-        "STRONG_HIRE" => "Strong Yes", "HIRE" => "Yes", "HOLD" => "Neutral", "NO_HIRE" => "No", "STRONG_NO_HIRE" => "Strong No", _ => code.Replace('_', ' ')
+        "STRONG_HIRE" => "Strong Yes (Hire)", "HIRE" => "Yes (Hire / Proceed)", "FURTHER_INTERVIEW" => "Further Interview Required", "HOLD" => "Hold / Neutral", "NO_HIRE" => "No (Reject)", "STRONG_NO_HIRE" => "Strong No (Reject)", _ => code.Replace('_', ' ')
     };
     public static IEnumerable<(string Field, string Message)> ValidateTemplate(InterviewTemplateInput input)
     {

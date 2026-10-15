@@ -61,8 +61,17 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
     public async Task<ModuleAccess> InterviewAccessAsync(CancellationToken ct)
     {
         var user = http.HttpContext?.User ?? throw new EmployeeRuleException("Sign in before continuing.");
-        return await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Canonical, ct)
-            ?? throw new EmployeeRuleException("You do not have access to interviews.");
+        var moduleAccess = await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Canonical, ct);
+        if (moduleAccess != null) return moduleAccess;
+
+        var employee = await EmployeeIdAsync(ct);
+        if (employee.HasValue)
+        {
+            return new ModuleAccess(0, "MY_INTERVIEWS", "My Interviews", "interviews", "Recruitment",
+                CanCreate: false, CanEdit: false, CanDelete: false, CanApprove: false, CanExport: false, CanViewSensitive: false,
+                DataScope: "ASSIGNED", IsSystemAccount: false);
+        }
+        throw new EmployeeRuleException("You do not have access to interviews.");
     }
     public async Task<bool> IsInterviewCoordinatorAsync(CancellationToken ct)
     {

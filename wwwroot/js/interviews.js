@@ -1,5 +1,41 @@
 (() => {
     const initialize = () => {
+        const tabBar = document.querySelector('[data-interview-tabs]');
+        if (tabBar && !tabBar.dataset.interviewBound) {
+            tabBar.dataset.interviewBound = 'true';
+            const activateTab = (targetName) => {
+                if (!targetName) return;
+                document.querySelectorAll('[data-tab-target]').forEach(btn => {
+                    const active = btn.dataset.tabTarget === targetName;
+                    btn.classList.toggle('is-active', active);
+                    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+                });
+                document.querySelectorAll('[data-tab-panel]').forEach(panel => {
+                    const active = panel.dataset.tabPanel === targetName;
+                    panel.classList.toggle('is-active', active);
+                });
+                try {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('Tab', targetName);
+                    window.history.replaceState({}, '', url.toString());
+                } catch {}
+            };
+            tabBar.addEventListener('click', event => {
+                const btn = event.target.closest('[data-tab-target]');
+                if (btn) activateTab(btn.dataset.tabTarget);
+            });
+            document.querySelectorAll('[data-switch-tab]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    activateTab(btn.dataset.switchTab);
+                    tabBar.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                });
+            });
+            if (document.querySelector('[data-tab-panel="scorecard"] .input-validation-error')) {
+                activateTab('scorecard');
+            } else if (document.querySelector('[data-tab-panel="decision"] .input-validation-error')) {
+                activateTab('decision');
+            }
+        }
         document.querySelectorAll('[data-next-round="true"]:not([data-interview-bound])').forEach(select=>{
             select.dataset.interviewBound='true';
             select.addEventListener('change',()=>{select.form.querySelector('[name="Schedule.RoundNo"]').value=select.selectedOptions[0]?.dataset.round||'1';});
@@ -71,12 +107,18 @@
             form.dataset.interviewBound = 'true';
             const startTimeInput = document.getElementById('availStartTime');
             const endTimeInput = document.getElementById('availEndTime');
+            const durationSelect = document.getElementById('availSlotDuration');
+            const previewHeading = document.getElementById('slotPreviewHeading');
             const previewContainer = document.getElementById('slotPreviewPills');
             
             const updatePreview = () => {
                 if (!startTimeInput || !endTimeInput || !previewContainer) return;
                 const startVal = startTimeInput.value;
                 const endVal = endTimeInput.value;
+                const duration = Math.max(15, parseInt(durationSelect?.value || '30', 10) || 30);
+                if (previewHeading) {
+                    previewHeading.textContent = `Partitioned ${duration}-min slots preview:`;
+                }
                 previewContainer.innerHTML = '';
                 if (!startVal || !endVal) return;
                 
@@ -91,11 +133,11 @@
                 }
                 
                 let count = 0;
-                while (startMinutes + 30 <= endMinutes) {
+                while (startMinutes + duration <= endMinutes) {
                     count++;
                     const sH = String(Math.floor(startMinutes / 60)).padStart(2, '0');
                     const sM = String(startMinutes % 60).padStart(2, '0');
-                    const nextMinutes = startMinutes + 30;
+                    const nextMinutes = startMinutes + duration;
                     const eH = String(Math.floor(nextMinutes / 60)).padStart(2, '0');
                     const eM = String(nextMinutes % 60).padStart(2, '0');
                     
@@ -107,12 +149,13 @@
                     startMinutes = nextMinutes;
                 }
                 if (count === 0) {
-                    previewContainer.innerHTML = '<span style="color:#b62323;">Window must be at least 30 minutes</span>';
+                    previewContainer.innerHTML = `<span style="color:#b62323;">Window must be at least ${duration} minutes</span>`;
                 }
             };
             
             startTimeInput?.addEventListener('input', updatePreview);
             endTimeInput?.addEventListener('input', updatePreview);
+            durationSelect?.addEventListener('change', updatePreview);
             updatePreview();
         }
         // Injected CSS helper for immediate styling fidelity (even with cached stylesheets)
@@ -526,7 +569,8 @@
 
                             const time = document.createElement('span');
                             time.className = 'cal-booked-time';
-                            time.textContent = s.end ? `${s.start} – ${s.end} (30 mins)` : s.start;
+                            const durLabel = s.durationMinutes ? `${s.durationMinutes} mins` : 'Booked';
+                            time.textContent = s.end ? `${s.start} – ${s.end} (${durLabel})` : s.start;
                             info.appendChild(time);
 
                             const cand = document.createElement('span');
@@ -570,7 +614,7 @@
                             const span = document.createElement('span');
                             span.textContent = s.end ? `${s.start} – ${s.end}` : s.start;
                             const small = document.createElement('small');
-                            small.textContent = 'Available · 30m';
+                            small.textContent = `Available · ${s.durationMinutes || 30}m`;
                             chip.appendChild(span);
                             chip.appendChild(small);
                             modalAvailableGrid.appendChild(chip);

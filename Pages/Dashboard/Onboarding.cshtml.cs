@@ -15,6 +15,11 @@ public sealed class OnboardingModel(HrmsDbContext db,RecruitmentService service,
     public List<EmployeeBankAccount> Banks {get;private set;}=[];
     public List<EmployeeEmergencyContact> Contacts {get;private set;}=[];
     public List<EmployeeDependent> Dependants {get;private set;}=[];
+    public List<OnboardingStageDefinition> Stages {get;private set;}=[];
+    public OnboardingStageDefinition? CurrentStage => Stages.FirstOrDefault(s => s.Id == Case.CurrentStageId);
+    public OnboardingStageDefinition? NextStage => Stages.FirstOrDefault(s => s.Sequence == (CurrentStage?.Sequence ?? 0) + 1);
+    public OnboardingStageDefinition? PreviousStage => Stages.Where(s => s.Sequence < (CurrentStage?.Sequence ?? 0)).OrderByDescending(s => s.Sequence).FirstOrDefault();
+    public DateTimeOffset? WelcomeAboardSentAt { get; private set; }
     public List<OnboardingTask> Tasks {get;private set;}=[];
     public List<RecruitmentModel.Choice> TaskUsers {get;private set;}=[];
     public List<ReferenceValue> References {get;private set;}=[];
@@ -22,6 +27,12 @@ public sealed class OnboardingModel(HrmsDbContext db,RecruitmentService service,
     [BindProperty] public OnboardingInput Input {get;set;}=new();
     [BindProperty] public RecruitmentWorkflowInput TaskInput {get;set;}=new();
     [TempData] public string? Message {get;set;}
+    public List<string> PendingRequiredTasksInCurrentStage()
+    {
+        if (!Case.CurrentStageId.HasValue) return [];
+        return Tasks.Where(t => t.StageDefinitionId == Case.CurrentStageId && t.IsRequired && t.CompletedAt == null)
+                    .Select(t => t.TaskName).ToList();
+    }
     private async Task<bool> LoadAsync(long id,CancellationToken ct)
     {
         if(User.GetCompanyId() is not {} company)return false;
@@ -37,8 +48,14 @@ public sealed class OnboardingModel(HrmsDbContext db,RecruitmentService service,
         Banks=await db.EmployeeBankAccounts.AsNoTracking().Where(b=>b.EmployeeId==Employee.Id&&b.DeletedAt==null).ToListAsync(ct);
         Contacts=await db.EmployeeEmergencyContacts.AsNoTracking().Where(c=>c.EmployeeId==Employee.Id).ToListAsync(ct);
         Dependants=await db.EmployeeDependents.AsNoTracking().Where(d=>d.EmployeeId==Employee.Id&&d.DeletedAt==null).ToListAsync(ct);
-        Tasks=await db.Set<OnboardingTask>().AsNoTracking().Where(t=>t.OnboardingCaseId==Case.Id&&t.DeletedAt==null).OrderBy(t=>t.CompletedAt!=null).ThenBy(t=>t.DueDate).ThenBy(t=>t.Id).ToListAsync(ct);
+        Stages=await db.Set<OnboardingStageDefinition>().AsNoTracking().Where(s=>(s.CompanyId==null||s.CompanyId==company)&&s.IsActive&&s.DeletedAt==null).OrderBy(s=>s.Sequence).ToListAsync(ct);
+        Tasks=await db.Set<OnboardingTask>().AsNoTracking().Where(t=>t.OnboardingCaseId==Case.Id&&t.DeletedAt==null).OrderBy(t=>t.Sequence).ThenBy(t=>t.CompletedAt!=null).ThenBy(t=>t.DueDate).ThenBy(t=>t.Id).ToListAsync(ct);
         References=await db.ReferenceValues.AsNoTracking().Include(r=>r.ReferenceType).Where(r=>(r.ReferenceType.TypeCode=="BANK"||r.ReferenceType.TypeCode=="RELATIONSHIP"||r.ReferenceType.TypeCode=="ONBOARDING_TASK_STATUS")&&(r.CompanyId==null||r.CompanyId==company)&&r.IsActive&&r.DeletedAt==null).ToListAsync(ct);
+        WelcomeAboardSentAt=await db.Set<RecruitmentEmail>()
+            .Where(m=>(m.ApplicationId==Case.ApplicationId||m.DeduplicationKey.StartsWith($"welcome-aboard:{Case.Id}:"))&&m.TemplateCode=="WELCOME_ABOARD"&&m.DeletedAt==null)
+            .OrderByDescending(m=>m.CreatedAt)
+            .Select(m=>(DateTimeOffset?)m.CreatedAt)
+            .FirstOrDefaultAsync(ct);
         if(CanEdit)
         {
             var users=await db.Users.AsNoTracking().Where(u=>u.IsActive&&u.DeletedAt==null).Select(u=>new RecruitmentModel.Choice(u.Id,u.Email)).ToListAsync(ct);
@@ -81,5 +98,48 @@ public sealed class OnboardingModel(HrmsDbContext db,RecruitmentService service,
         }
     }
 
+    public async Task<IActionResult> OnPostChangeStageAsync(long id, long targetStageId, CancellationToken ct)
+    {
+        if (!await LoadAsync(id, ct) || !CanEdit) return Forbid();
+        try
+        {
+            await service.ChangeOnboardingStageAsync(id, targetStageId, ct);
+            Message = "Onboarding stage updated.";
+            return RedirectToPage(new { roleDashboard = Definition.Slug, id });
+        }
+        catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : "Failed to update stage. Refresh and try again.");
+            return Page();
+        }
+    }
+
+    public async Task<IActionResult> OnPostSendWelcomeAboardAsync(long id, CancellationToken ct)
+    {
+        if (!await LoadAsync(id, ct) || !CanEdit) return Forbid();
+        try
+        {
+            await service.SendWelcomeAboardPackAsync(id, ct);
+            Message = "Welcome Aboard email pack sent successfully to the new hire.";
+            return RedirectToPage(new { roleDashboard = Definition.Slug, id });
+        }
+        catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : "Failed to send Welcome Aboard email. Refresh and try again.");
+            return Page();
+        }
+    }
+
     public string TaskStatus(long? statusId)=>References.FirstOrDefault(r=>r.Id==statusId)?.ValueName??"Pending";
+    public string StageState(OnboardingStageDefinition stage)
+    {
+        if (Case.CompletedAt != null && stage.IsFinalStage) return "completed";
+        if (Case.CurrentStageId == stage.Id) return "active";
+        if (Case.CurrentStageId.HasValue && Stages.Any(s => s.Id == Case.CurrentStageId && s.Sequence > stage.Sequence)) return "completed";
+        return "upcoming";
+    }
+    public List<OnboardingTask> TasksForStage(long stageId) => Tasks.Where(t => t.StageDefinitionId == stageId).ToList();
+    public List<OnboardingTask> UnassignedTasks() => Tasks.Where(t => !t.StageDefinitionId.HasValue).ToList();
 }

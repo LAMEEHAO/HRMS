@@ -6,7 +6,7 @@ namespace HrmsLogin.Services;
 
 public sealed class RecruitmentWorkflowInput
 {
-    public Guid CreationKey { get; set; }
+    public Guid CreationKey { get; set; } = Guid.NewGuid();
     public RequisitionVacancyInput Vacancy { get; set; } = new();
     public long? Id { get; set; }
     public string? RowVersion { get; set; }
@@ -252,7 +252,7 @@ public sealed partial class RecruitmentService
         await security!.RequireInterviewCoordinatorAsync(ct);
         var a = await ApplicationAsync(i.ApplicationId, ct); Version(a, i.RowVersion);
         if (await CodeAsync(a.StatusId, ct) != "INTERVIEW") throw new EmployeeRuleException("Decisions require the Interview stage.");
-        var interview = await db.Set<ApplicationInterview>().Where(x => x.ApplicationId == a.Id && x.DeletedAt == null).OrderByDescending(x => x.RoundNo).FirstOrDefaultAsync(ct)
+        var interview = await db.Set<ApplicationInterview>().Where(x => x.ApplicationId == a.Id && x.DeletedAt == null).OrderByDescending(x => x.RoundNo).ThenByDescending(x => x.Id).FirstOrDefaultAsync(ct)
             ?? throw new EmployeeRuleException("Schedule an interview first.");
         if(await BlindInterviewAsync(a.Id,ct)!=null)throw new EmployeeRuleException("Complete your independent evaluation before making a hiring decision.");
         InterviewReason(i.Notes);
@@ -266,11 +266,51 @@ public sealed partial class RecruitmentService
         var interviewStatus=await CodeAsync(interview.StatusId,ct);
         var exceptionRound=interviewStatus is "CANCELLED" or "NO_SHOW";
         if(exceptionRound&&i.Action is not ("NEXT_ROUND" or "REJECT" or "HOLD"))throw new EmployeeRuleException("A cancelled or no-show round permits Next round, Hold or Reject with a reason; it cannot proceed directly to an offer.");
-        if(!exceptionRound&&interviewStatus!="COMPLETED")throw new EmployeeRuleException("Complete the latest interview first.");
         if(await db.Set<ApplicationDecision>().AnyAsync(d=>d.InterviewId==interview.Id&&d.DeletedAt==null&&db.ReferenceValues.Any(r=>r.Id==d.DecisionId&&r.ValueCode=="NEXT_ROUND"),ct))
             throw new EmployeeRuleException("The next round was already requested. Schedule and complete it before recording another decision.");
-        if(!exceptionRound&&(!await AllInterviewEvaluationsResolvedAsync(interview.Id,ct)||interview.EvaluationsReleasedAt==null))throw new EmployeeRuleException("Resolve every required evaluation and release the round before deciding.");
+        if(!exceptionRound)
+        {
+            if(!await AllInterviewEvaluationsResolvedAsync(interview.Id,ct))
+                throw new EmployeeRuleException("Resolve every required evaluation before deciding.");
+            var activePanelCount=await db.Set<ApplicationInterviewer>().CountAsync(p=>p.InterviewId==interview.Id&&p.DeletedAt==null&&p.WaivedAt==null,ct);
+            if(interview.EvaluationsReleasedAt==null)
+            {
+                if(activePanelCount<=1)
+                {
+                    interview.EvaluationsReleasedAt=Now;
+                    interview.EvaluationsReleasedBy=Actor;
+                }
+                else throw new EmployeeRuleException("Resolve every required evaluation and release the round before deciding.");
+            }
+            if(interviewStatus!="COMPLETED")
+            {
+                if(interviewStatus is "SCHEDULED" or "RESCHEDULED"&&interview.ScheduledStart<=Now)
+                {
+                    interview.StatusId=await lifecycle.ReferenceAsync("INTERVIEW_STATUS","COMPLETED",ct);
+                    interview.OutcomeId??=await db.ReferenceValues.Where(r=>r.ReferenceType.TypeCode=="INTERVIEW_OUTCOME"&&r.ValueCode=="COMPLETED"&&r.DeletedAt==null).Select(r=>(long?)r.Id).FirstOrDefaultAsync(ct);
+                    interview.DecisionDueDate??=RecruitmentRules.DecisionDue(await TodayAsync(ct),settings==null?3:await settings.NumberAsync(Company,"RECRUITMENT_DECISION_DAYS",3,1,30,ct));
+                }
+                else throw new EmployeeRuleException("Complete the latest interview first.");
+            }
+        }
         if (i.Action is not ("OFFER" or "REJECT" or "HOLD" or "NEXT_ROUND") || string.IsNullOrWhiteSpace(i.Notes)) throw new EmployeeRuleException("Select a decision and enter its reason.");
+        // Rule 1: Optional company policy requiring the vacancy's HiringManagerId to endorse/recommend Hire before proceeding to Offer.
+        if (i.Action == "OFFER" && settings != null && await settings.NumberAsync(Company, "RECRUITMENT_REQUIRE_HIRING_MANAGER_ENDORSEMENT", 0, 0, 1, ct) == 1)
+        {
+            var hiringManagerId = await db.Set<JobVacancy>().Where(v => v.Id == a.VacancyId && v.CompanyId == Company).Select(v => v.HiringManagerId).FirstOrDefaultAsync(ct);
+            if (hiringManagerId.HasValue)
+            {
+                var hmApproved = await (from f in db.Set<InterviewFeedback>()
+                                        join iRound in db.Set<ApplicationInterview>() on f.InterviewId equals iRound.Id
+                                        join rv in db.ReferenceValues on f.RecommendationId equals rv.Id
+                                        where iRound.ApplicationId == a.Id && iRound.DeletedAt == null
+                                        && f.InterviewerEmployeeId == hiringManagerId.Value && f.DeletedAt == null && f.SubmittedAt != null
+                                        && (rv.ValueCode == "HIRE" || rv.ValueCode == "STRONG_HIRE")
+                                        select f.Id).AnyAsync(ct);
+                if (!hmApproved)
+                    throw new EmployeeRuleException("Company policy requires the vacancy's Hiring Manager to submit a Hire recommendation before proceeding to an offer.");
+            }
+        }
         var d = new ApplicationDecision { ApplicationId = a.Id, InterviewId = interview.Id, DecisionId = await RefAsync("HIRING_DECISION", i.Action, ct), Reason = i.Notes,
             DecidedByUserId = security.Actor, DecidedAt = Now }; db.Add(d); Stamp(d, true);
         if(i.Action=="HOLD")interview.OnHoldAt=Now;else interview.FeedbackLockedAt=Now;
@@ -294,9 +334,126 @@ public sealed partial class RecruitmentService
             ?? throw new EmployeeRuleException("Onboarding task unavailable.");
         Version(t, i.RowVersion);
         if (i.AssignedUserId.HasValue && !await security.UserAssignedAsync(i.AssignedUserId.Value, ct)) throw new EmployeeRuleException("Choose a user assigned to this company.");
+        var previousAssignee = t.AssignedToUserId;
         t.AssignedToUserId = i.AssignedUserId; t.DueDate = i.TargetDate?.ToDateTime(TimeOnly.MinValue);
         t.StatusId = await RefAsync("ONBOARDING_TASK_STATUS", i.Action == "complete" ? "COMPLETED" : "IN_PROGRESS", ct);
         t.CompletedAt = i.Action == "complete" ? Now : null; Stamp(t, false);
+        await db.SaveChangesAsync(ct);
+        await RefreshOnboardingCaseStageAsync(t.OnboardingCaseId, ct);
+
+        if (messaging != null && i.AssignedUserId.HasValue && i.AssignedUserId != previousAssignee)
+        {
+            var empName = await (from c in db.Set<OnboardingCase>()
+                                 join e in db.Employees on c.EmployeeId equals e.Id
+                                 where c.Id == t.OnboardingCaseId
+                                 select e.FullName).FirstOrDefaultAsync(ct) ?? "Employee";
+            await messaging.OnboardingTaskAssignedNoticeAsync(Company, t, empName, i.AssignedUserId.Value, ct);
+        }
+
         audit.Record("Onboarding task", AuditAction.Update, t.Id, "Onboarding task updated", new { companyId = Company, t.StatusId }); return true;
     }, ct);
+
+    public Task<bool> ChangeOnboardingStageAsync(long caseId, long targetStageId, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
+    {
+        await security!.RequireAsync("edit", ct);
+        var o = await db.Set<OnboardingCase>().SingleOrDefaultAsync(c => c.Id == caseId && c.DeletedAt == null
+            && db.Employees.Any(e => e.Id == c.EmployeeId && e.CompanyId == Company && e.DeletedAt == null), ct)
+            ?? throw new EmployeeRuleException("Onboarding case unavailable.");
+
+        var stages = await db.Set<OnboardingStageDefinition>()
+            .Where(s => (s.CompanyId == null || s.CompanyId == Company) && s.IsActive && s.DeletedAt == null)
+            .OrderBy(s => s.Sequence)
+            .ToListAsync(ct);
+
+        var targetStage = stages.SingleOrDefault(s => s.Id == targetStageId)
+            ?? throw new EmployeeRuleException("Target onboarding stage unavailable.");
+
+        var currentStage = stages.SingleOrDefault(s => s.Id == o.CurrentStageId);
+
+        // Task Gating Check: If advancing forward or completing, verify all required tasks in intervening stages are completed
+        if (currentStage == null || targetStage.Sequence > currentStage.Sequence || targetStage.IsFinalStage)
+        {
+            var stagesToCheck = targetStage.IsFinalStage
+                ? stages.Where(s => !s.IsFinalStage).ToList()
+                : stages.Where(s => currentStage == null || (s.Sequence >= currentStage.Sequence && s.Sequence < targetStage.Sequence)).ToList();
+
+            var stageIdsToCheck = stagesToCheck.Select(s => s.Id).ToList();
+
+            var incompleteTasks = await (from t in db.Set<OnboardingTask>()
+                                         where t.OnboardingCaseId == o.Id && t.DeletedAt == null && t.IsRequired && t.CompletedAt == null
+                                               && t.StageDefinitionId.HasValue && stageIdsToCheck.Contains(t.StageDefinitionId.Value)
+                                         select t.TaskName).ToListAsync(ct);
+
+            if (incompleteTasks.Count > 0)
+            {
+                throw new EmployeeRuleException($"Cannot advance to '{targetStage.StageName}'. Incomplete required task(s): {string.Join(", ", incompleteTasks)}.");
+            }
+        }
+
+        if (targetStage.IsFinalStage)
+        {
+            o.StatusId = await RefAsync("ONBOARDING_STATUS", "COMPLETED", ct);
+            o.CompletedAt = Now;
+        }
+        else if (o.CompletedAt != null)
+        {
+            o.CompletedAt = null;
+            o.StatusId = await RefAsync("ONBOARDING_STATUS", "IN_PROGRESS", ct);
+        }
+
+        o.CurrentStageId = targetStage.Id;
+        Stamp(o, false);
+        await db.SaveChangesAsync(ct);
+        audit.Record("Onboarding", AuditAction.Update, o.Id, $"Onboarding stage updated to {targetStage.StageName}",
+            new { companyId = Company, targetStageId, stageName = targetStage.StageName });
+        return true;
+    }, ct);
+
+    public Task<bool> SendWelcomeAboardPackAsync(long caseId, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
+    {
+        await security!.RequireAsync("edit", ct);
+        var o = await db.Set<OnboardingCase>().SingleOrDefaultAsync(c => c.Id == caseId && c.DeletedAt == null
+            && db.Employees.Any(e => e.Id == c.EmployeeId && e.CompanyId == Company && e.DeletedAt == null), ct)
+            ?? throw new EmployeeRuleException("Onboarding case unavailable.");
+
+        if (messaging == null) throw new EmployeeRuleException("Messaging service unavailable.");
+        await messaging.SendWelcomeAboardAsync(Company, o, ct);
+        audit.Record("Onboarding", AuditAction.Update, o.Id, "Welcome Aboard email pack sent", new { companyId = Company, caseId = o.Id });
+        return true;
+    }, ct);
+
+    public async Task RefreshOnboardingCaseStageAsync(long onboardingCaseId, CancellationToken ct)
+    {
+        var o = await db.Set<OnboardingCase>().SingleOrDefaultAsync(c => c.Id == onboardingCaseId && c.DeletedAt == null, ct);
+        if (o == null || o.CompletedAt != null) return;
+
+        var stages = await db.Set<OnboardingStageDefinition>()
+            .Where(s => (s.CompanyId == null || s.CompanyId == Company) && s.IsActive && s.DeletedAt == null)
+            .OrderBy(s => s.Sequence)
+            .ToListAsync(ct);
+        if (stages.Count == 0) return;
+
+        var tasks = await db.Set<OnboardingTask>()
+            .Where(t => t.OnboardingCaseId == o.Id && t.DeletedAt == null)
+            .ToListAsync(ct);
+
+        OnboardingStageDefinition? activeStage = null;
+        foreach (var s in stages.Where(s => !s.IsFinalStage))
+        {
+            var stageTasks = tasks.Where(t => t.StageDefinitionId == s.Id).ToList();
+            var hasIncompleteRequired = stageTasks.Any(t => t.IsRequired && t.CompletedAt == null);
+            if (hasIncompleteRequired || stageTasks.Count == 0)
+            {
+                activeStage = s;
+                break;
+            }
+        }
+
+        activeStage ??= stages.LastOrDefault(s => !s.IsFinalStage) ?? stages[0];
+        if (o.CurrentStageId != activeStage.Id)
+        {
+            o.CurrentStageId = activeStage.Id;
+            Stamp(o, false);
+        }
+    }
 }

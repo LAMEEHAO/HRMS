@@ -168,6 +168,18 @@
                             </div>
                         </details>
                     }
+                    @if (!isSystemAccount && !string.IsNullOrWhiteSpace(User.FindFirstValue("employee_id")) && !definition.Groups.SelectMany(g => g.Items).Any(i => i.Slug == RecruitmentModuleSlugs.Canonical))
+                    {
+                        <a class="sidebar-dashboard-link workspace-page-link @(currentModule == "interview-schedules" ? "active" : "")"
+                           asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@definition.Slug"
+                           data-nav-search="Workspace My Interviews Interview Schedules">
+                            <span class="nav-icon">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v3M16 2v3M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/></svg>
+                            </span>
+                            <span class="nav-label">My Interviews</span>
+                            <span class="sr-only">Interview Schedules</span>
+                        </a>
+                    }
                 }
             </nav>
 

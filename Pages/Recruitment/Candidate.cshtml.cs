@@ -29,7 +29,19 @@ public sealed class CandidateModel(RecruitmentService service, IDataProtectionPr
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
         Headers();
-        try { Invitation = await service.CandidateViewAsync(Token, protection, ct); Input = Invitation.Input; References = await service.CandidateReferencesAsync(Token, protection, ct); }
+        try
+        {
+            Invitation = await service.CandidateViewAsync(Token, protection, ct);
+            Input = Invitation.Input;
+            References = await service.CandidateReferencesAsync(Token, protection, ct);
+            if (Invitation.Purpose == "PREHIRE")
+            {
+                if (Input.EmergencyContacts.Count == 0)
+                    Input.EmergencyContacts.Add(new EmergencyContactInput { IsPrimary = true });
+                if (string.IsNullOrWhiteSpace(Input.BankAccountHolderName))
+                    Input.BankAccountHolderName = Invitation.Name;
+            }
+        }
         catch (EmployeeRuleException e) { ModelState.AddModelError("", e.Message); }
         return Page();
     }
@@ -48,12 +60,12 @@ public sealed class CandidateModel(RecruitmentService service, IDataProtectionPr
             References = await service.CandidateReferencesAsync(Token, protection, ct);
             // Status belongs to HR's shared model, not to any public form.
             ModelState.Remove("Input.Status");
-            if (Invitation.Purpose is "APPLICATION" or "FILLUP") RecruitmentPublicValidation.IgnoreUnusedRows(Input, ModelState);
+            if (Invitation.Purpose is "APPLICATION" or "FILLUP" or "PREHIRE") RecruitmentPublicValidation.IgnoreUnusedRows(Input, ModelState);
             if (Invitation.Purpose == "FILLUP" && (operation is not ("draft" or "submit") || Cv != null))
                 throw new EmployeeRuleException("Your application details and documents are already on file. Use Save draft or Submit to HR for the pre-interview questionnaire.");
             if(operation is "education" or "employment" or "referee" or "emergency")
             {
-                if(Invitation.Purpose is not ("APPLICATION" or "FILLUP"))throw new EmployeeRuleException("This action is unavailable.");
+                if(Invitation.Purpose is not ("APPLICATION" or "FILLUP" or "PREHIRE"))throw new EmployeeRuleException("This action is unavailable.");
                 var atLimit = operation switch
                 {
                     "education" => Input.Education.Count >= 30,
@@ -97,8 +109,17 @@ public sealed class CandidateModel(RecruitmentService service, IDataProtectionPr
                 }
                 RecruitmentPublicValidation.NormalizeBindingErrors(ModelState);
                 if (operation != "draft" && !ModelState.IsValid) return Page();
-                await service.SubmitCandidateAsync(Token, Input, operation, protection, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
-                Finished = operation != "draft"; Message = Finished ? "Thank you. Your response has been recorded. You may close this page." : "Draft saved. You can return using this private link before it expires.";
+                var result = await service.SubmitCandidateAsync(Token, Input, operation, protection, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
+                if (operation == "accept" && !string.IsNullOrWhiteSpace(result.NextToken))
+                {
+                    return RedirectToPage("/Recruitment/Candidate", new { token = result.NextToken });
+                }
+                Finished = operation != "draft";
+                Message = Finished
+                    ? (Invitation.Purpose == "PREHIRE"
+                        ? "Thank you! Your pre-employment details have been submitted and your onboarding is now officially in progress. HR will be in touch with your welcome details."
+                        : "Thank you. Your response has been recorded. You may close this page.")
+                    : "Draft saved. You can return using this private link before it expires.";
                 if(!Finished){var current=await service.CandidateViewAsync(Token,protection,ct);Input.RowVersion=current.Input.RowVersion;ModelState.Remove("Input.RowVersion");}
             }
         }

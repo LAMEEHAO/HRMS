@@ -22,6 +22,8 @@ public static class RecruitmentPublicValidation
             "InformationDeclaration" => "Information declaration", "EmergencyContacts" => "Emergency contacts",
             "EducationLevelId" => "Education level", "RelationshipId" => "Relationship", "ContactNo" => "Phone number",
             "SourceId" => "Application source", "ConsentObtained" => "Referee consent",
+            "BankId" => "Bank", "BankAccountNumber" => "Bank account number", "BankAccountHolderName" => "Account holder name",
+            "IdentityNumber" => "NRIC / passport number", "DateOfBirth" => "Date of birth",
             _ => Regex.Replace(field.EndsWith("Id") ? field[..^2] : field, @"(?<=[a-z])([A-Z])", " $1")
         };
         if (!row.Success) return label;

@@ -34,8 +34,21 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
 {
     // UTC fallback retained for standalone verification tools; production code calls TodayAsync.
     public static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
-    public long CompanyId => company.RequireCompanyId();
-    public long? Actor => long.TryParse(http.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
+    private readonly AsyncLocal<long?> _companyOverride = new();
+    private readonly AsyncLocal<long?> _actorOverride = new();
+    public long CompanyId => _companyOverride.Value ?? company.RequireCompanyId();
+    public long? Actor => _actorOverride.Value ?? (long.TryParse(http.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null);
+
+    public IDisposable ScopedContext(long companyId, long? actor = null)
+    {
+        var prevCo = _companyOverride.Value;
+        var prevAc = _actorOverride.Value;
+        _companyOverride.Value = companyId;
+        _actorOverride.Value = actor ?? prevAc;
+        return new Scope(() => { _companyOverride.Value = prevCo; _actorOverride.Value = prevAc; });
+    }
+    private sealed class Scope(Action dispose) : IDisposable { public void Dispose() => dispose(); }
+
     public Task<DateOnly> TodayAsync(CancellationToken cancellationToken = default) =>
         companyTime?.GetTodayAsync(cancellationToken) ?? Task.FromResult(Today);
     public static bool ActiveStatus(string code) => code is "PROBATION" or "CONFIRMED" or "NOTICE";

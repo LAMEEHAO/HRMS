@@ -149,7 +149,9 @@ public sealed partial class RecruitmentService
         if(await db.Employees.CountAsync(e=>i.InterviewerIds.Contains(e.Id)&&e.CompanyId==Company&&e.IsActive&&e.DeletedAt==null,ct)!=i.InterviewerIds.Count)
             throw new EmployeeRuleException("Every interviewer must be an active employee in this company.");
         var other=db.Set<ApplicationInterview>().Where(x=>x.Id!=i.Id&&x.DeletedAt==null);
-        if(await other.AnyAsync(x=>x.ApplicationId==a.Id&&x.RoundNo==i.RoundNo,ct))throw new EmployeeRuleException("This interview round already exists.");
+        // Rule 2: A cancelled interview is retained as history; only non-cancelled appointments occupy the round slot.
+        if(await other.AnyAsync(x=>x.ApplicationId==a.Id&&x.RoundNo==i.RoundNo&&x.CancelledAt==null&&!db.ReferenceValues.Any(r=>r.Id==x.StatusId&&r.ValueCode=="CANCELLED"),ct))
+            throw new EmployeeRuleException("This interview round already has an active or completed appointment.");
         if(i.Status is "SCHEDULED" or "RESCHEDULED")
         {
             var busy=other.Where(x=>x.ScheduledStart<i.ScheduledEnd&&x.ScheduledEnd>i.ScheduledStart
@@ -165,9 +167,9 @@ public sealed partial class RecruitmentService
     }
     private async Task SaveInterviewersAsync(ApplicationInterview interview,RecruitmentInput i,CancellationToken ct)
     {
-        var current=await db.Set<ApplicationInterviewer>().Where(x=>x.InterviewId==interview.Id).ToListAsync(ct);
+        var current=await db.Set<ApplicationInterviewer>().Where(x=>x.InterviewId==interview.Id&&x.DeletedAt==null).ToListAsync(ct);
         var panelChanged=i.Id.HasValue&&(!current.Select(x=>x.InterviewerEmployeeId??0).ToHashSet().SetEquals(i.InterviewerIds)
-            ||current.SingleOrDefault(x=>x.IsLeadInterviewer)?.InterviewerEmployeeId!=i.LeadInterviewerId);
+            ||current.FirstOrDefault(x=>x.IsLeadInterviewer)?.InterviewerEmployeeId!=i.LeadInterviewerId);
         if(panelChanged)
         {
             await security!.RequireInterviewCoordinatorAsync(ct);InterviewReason(i.Reason);
@@ -187,8 +189,9 @@ public sealed partial class RecruitmentService
             else db.Add(new ApplicationInterviewer{InterviewId=interview.Id,InterviewerEmployeeId=id,IsLeadInterviewer=id==i.LeadInterviewerId,CreatedAt=Now,CreatedBy=Actor});
         }
     }
-    private async Task DecideOfferAsync(JobApplication a,JobOffer o,string decision,string? reason,CancellationToken ct)
+    private async Task<string?> DecideOfferAsync(JobApplication a,JobOffer o,string decision,string? reason,CancellationToken ct)
     {
+        string? preHireToken = null;
         if(decision=="ACCEPTED"&&!publicCompany.HasValue&&security!=null)await security.RequireAsync("approve",ct);
         if(decision=="EXPIRED"&&o.ExpiryDate>=await TodayAsync(ct))throw new EmployeeRuleException("An offer cannot be marked expired before its expiry date.");
         if(await CodeAsync(o.StatusId,ct)!="SENT"||await CodeAsync(a.StatusId,ct)!="OFFER")
@@ -201,20 +204,32 @@ public sealed partial class RecruitmentService
             var vacancy=await db.Set<JobVacancy>().SingleAsync(v=>v.Id==a.VacancyId&&v.CompanyId==Company&&v.DeletedAt==null,ct);
             if(await ReservedOpeningsAsync(vacancy.Id,ct)>=vacancy.Openings)throw new EmployeeRuleException("All vacancy openings have been committed.");
             o.AcceptedAt=Now;
+            audit.Record("Job offer",AuditAction.Update,o.Id,"Offer accepted",new{companyId=Company,applicationId=a.Id,offerNo=o.OfferNo});
         }
         else
         {
-            if(decision=="REJECTED"&&string.IsNullOrWhiteSpace(reason))throw new EmployeeRuleException("Enter a reason for declining the offer.");
-            o.RejectedAt=decision=="REJECTED"?Now:null;o.RejectionReason=reason;
-            await MoveApplicationAsync(a,"REJECTED",reason??"Offer expired",ct);
+            // Keep the application in the OFFER stage when an offer is declined or expires so HR can determine the next action.
+            if(decision is "REJECTED" or "DECLINED"&&string.IsNullOrWhiteSpace(reason))throw new EmployeeRuleException("Enter a reason for declining the offer.");
+            o.RejectedAt=decision is "REJECTED" or "DECLINED"?Now:null;
+            o.RejectionReason=reason?.Trim() ?? (decision=="EXPIRED"?"Offer expired":null);
+            foreach(var inv in await db.Set<ApplicationInvitation>().Where(x=>x.ApplicationId==a.Id&&x.OfferId==o.Id&&x.ConsumedAt==null&&x.RevokedAt==null).ToListAsync(ct))
+            {
+                inv.RevokedAt=Now;
+                inv.UpdatedAt=Now;
+            }
+            audit.Record("Job offer",AuditAction.Update,o.Id,$"Offer {decision.ToLowerInvariant()}",new{companyId=Company,applicationId=a.Id,offerNo=o.OfferNo,reason=o.RejectionReason});
         }
         o.StatusId=await RefAsync("OFFER_STATUS",decision,ct);Stamp(o,false);Stamp(a,false);
-        if(decision=="ACCEPTED"&&messaging!=null)await messaging.PreHireAsync(Company,a,o,ct);
+        if(decision=="ACCEPTED"&&messaging!=null)preHireToken=await messaging.PreHireAsync(Company,a,o,ct);
         if(messaging!=null)await messaging.RecruiterNoticeAsync(Company,a,"OFFER_RESPONSE_RECEIVED",$"offer-response:{o.Id}:{decision}","The candidate's offer response is "+decision+". Review the application in HRMS.",ct);
+        return preHireToken;
     }
     private async Task EnsureOnboardingTasksAsync(OnboardingCase o,CancellationToken ct)
     {
         var pending=await RefAsync("ONBOARDING_TASK_STATUS","PENDING",ct);
+        var completedStatus = await RefAsync("ONBOARDING_TASK_STATUS", "COMPLETED", ct);
+        var hasBank = o.EmployeeId.HasValue && await db.EmployeeBankAccounts.AnyAsync(b => b.EmployeeId == o.EmployeeId && b.DeletedAt == null, ct);
+        var hasEmergency = o.EmployeeId.HasValue && await db.EmployeeEmergencyContacts.AnyAsync(c => c.EmployeeId == o.EmployeeId, ct);
         var today=await TodayAsync(ct);
         var itUsers=await db.UserRoles.Where(r=>r.User.IsActive&&r.User.DeletedAt==null&&r.Role.IsActive&&r.Role.DeletedAt==null
             &&new[]{"IT_ADMIN","IT_SUPPORT","SYSTEM_DEVELOPER"}.Contains(r.Role.RoleCode)&&r.ValidFrom<=today&&(r.ValidUntil==null||r.ValidUntil>=today))
@@ -222,12 +237,72 @@ public sealed partial class RecruitmentService
         long? itUser=null;
         if(security!=null)foreach(var user in itUsers)if(await security.UserAssignedAsync(user,ct)){itUser=user;break;}
         var login=await db.Users.Where(u=>u.EmployeeId==o.EmployeeId&&u.DeletedAt==null).Select(u=>u.Email).SingleOrDefaultAsync(ct);
-        foreach(var (code,name) in new[]{("MAILBOX","Create company mailbox"),("ASSETS","Issue equipment / review asset needs"),
-            ("BANK","Collect bank details"),("EMERGENCY","Collect emergency contacts"),("DEPENDANTS","Review dependants"),
-            ("ORIENTATION","Orientation / induction"),("CONTRACT","Sign employment contract")})
-            if(!await db.Set<OnboardingTask>().AnyAsync(t=>t.OnboardingCaseId==o.Id&&t.TaskCode==code,ct))
-                db.Add(new OnboardingTask{OnboardingCaseId=o.Id,TaskCode=code,TaskName=name,Description=code=="MAILBOX"?"Create the company mailbox for "+login+". Confirm completion with IT; HRMS does not provision mailboxes.":null,IsRequired=true,StatusId=pending,
-                    AssignedToUserId=code=="MAILBOX"?itUser:o.AssignedHrUserId,DueDate=o.StartDate.ToDateTime(TimeOnly.MinValue),CreatedAt=Now,CreatedBy=Actor});
+
+        var stages = await db.Set<OnboardingStageDefinition>()
+            .Where(s => (s.CompanyId == null || s.CompanyId == Company) && s.IsActive && s.DeletedAt == null)
+            .OrderBy(s => s.Sequence)
+            .ToListAsync(ct);
+
+        if (!o.CurrentStageId.HasValue && stages.Count > 0)
+        {
+            o.CurrentStageId = stages.FirstOrDefault(s => !s.IsFinalStage)?.Id ?? stages[0].Id;
+        }
+
+        var templates = await db.Set<OnboardingTaskTemplate>()
+            .Where(t => (t.CompanyId == null || t.CompanyId == Company) && t.IsActive && t.DeletedAt == null)
+            .OrderBy(t => t.Sequence)
+            .ToListAsync(ct);
+
+        if (templates.Count > 0)
+        {
+            foreach (var tmpl in templates)
+            {
+                if (!await db.Set<OnboardingTask>().AnyAsync(t => t.OnboardingCaseId == o.Id && t.TaskCode == tmpl.TaskCode && t.DeletedAt == null, ct))
+                {
+                    var isIt = tmpl.OwnerRole == "IT" || tmpl.TaskCode == "MAILBOX";
+                    var desc = tmpl.Description;
+                    if (tmpl.TaskCode == "MAILBOX")
+                        desc = "Create the company mailbox for " + login + ". Confirm completion with IT; HRMS does not provision mailboxes.";
+
+                    var isAutoCompleted = (tmpl.TaskCode == "BANK" && hasBank) || (tmpl.TaskCode == "EMERGENCY" && hasEmergency);
+                    var taskStatus = isAutoCompleted ? completedStatus : pending;
+                    var taskCompletedAt = isAutoCompleted ? (DateTimeOffset?)Now : null;
+
+                    db.Add(new OnboardingTask
+                    {
+                        OnboardingCaseId = o.Id,
+                        StageDefinitionId = tmpl.StageDefinitionId,
+                        TaskCode = tmpl.TaskCode,
+                        TaskName = tmpl.TaskName,
+                        Description = desc,
+                        Category = tmpl.Category,
+                        Sequence = tmpl.Sequence,
+                        IsRequired = tmpl.IsRequired,
+                        StatusId = taskStatus,
+                        CompletedAt = taskCompletedAt,
+                        AssignedToUserId = isIt ? itUser : o.AssignedHrUserId,
+                        DueDate = o.StartDate.AddDays(tmpl.RelativeDueDays).ToDateTime(TimeOnly.MinValue),
+                        CreatedAt = Now,
+                        CreatedBy = Actor
+                    });
+                }
+            }
+        }
+        else
+        {
+            foreach(var (code,name) in new[]{("MAILBOX","Create company mailbox"),("ASSETS","Issue equipment / review asset needs"),
+                ("BANK","Collect bank details"),("EMERGENCY","Collect emergency contacts"),("DEPENDANTS","Review dependants"),
+                ("ORIENTATION","Orientation / induction"),("CONTRACT","Sign employment contract")})
+                if(!await db.Set<OnboardingTask>().AnyAsync(t=>t.OnboardingCaseId==o.Id&&t.TaskCode==code,ct))
+                {
+                    var isAutoCompleted = (code == "BANK" && hasBank) || (code == "EMERGENCY" && hasEmergency);
+                    var taskStatus = isAutoCompleted ? completedStatus : pending;
+                    var taskCompletedAt = isAutoCompleted ? (DateTimeOffset?)Now : null;
+                    db.Add(new OnboardingTask{OnboardingCaseId=o.Id,TaskCode=code,TaskName=name,Description=code=="MAILBOX"?"Create the company mailbox for "+login+". Confirm completion with IT; HRMS does not provision mailboxes.":null,IsRequired=true,StatusId=taskStatus,
+                        CompletedAt=taskCompletedAt,
+                        AssignedToUserId=code=="MAILBOX"?itUser:o.AssignedHrUserId,DueDate=o.StartDate.ToDateTime(TimeOnly.MinValue),CreatedAt=Now,CreatedBy=Actor});
+                }
+        }
     }
     private async Task FulfilRequisitionAsync(long? id,CancellationToken ct)
     {
