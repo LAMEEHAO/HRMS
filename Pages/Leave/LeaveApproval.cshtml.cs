@@ -488,8 +488,9 @@ public class LeaveApprovalsModel : PageModel
         decimal requestedDays;
         try
         {
-            requestedDays = await _workingCalendar.CalculateLeaveDaysAsync(
+            requestedDays = await _workingCalendar.CalculateEmployeeLeaveDaysAsync(
                 applicantEmployee.CompanyId,
+                applicantEmployee.Id,
                 application.FromDate,
                 application.ToDate,
                 application.Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase),
@@ -504,8 +505,8 @@ public class LeaveApprovalsModel : PageModel
 
         if (requestedDays <= 0)
         {
-            TempData["Error"] =
-                "This leave contains no company working days because weekends and public holidays are excluded.";
+            TempData["Error"] = TempData["Error"] =
+                "This leave contains no working days in the employee's assigned schedule. Rest days and applicable public holidays are excluded.";
             return RedirectToPage();
         }
 
