@@ -20,10 +20,11 @@ public sealed class OnboardingStagesAndTemplatesTests(SqlServerFixture fixture) 
 
     private sealed class HostEnvironment : IWebHostEnvironment
     {
+        private readonly string _dir = Path.Combine(Path.GetTempPath(), "hrms_tests_" + Guid.NewGuid().ToString("N"));
         public string EnvironmentName { get; set; } = "Development";
         public string ApplicationName { get; set; } = "HRMS.Tests";
-        public string ContentRootPath { get; set; } = Path.GetTempPath();
-        public string WebRootPath { get; set; } = Path.GetTempPath();
+        public string ContentRootPath { get => _dir; set { } }
+        public string WebRootPath { get => _dir; set { } }
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
         public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
     }
@@ -70,7 +71,7 @@ public sealed class OnboardingStagesAndTemplatesTests(SqlServerFixture fixture) 
         db.Companies.Add(company);
         await db.SaveChangesAsync();
 
-        var refTypeCodes = new[] { "ONBOARDING_STATUS", "ONBOARDING_TASK_STATUS", "BANK", "RELATIONSHIP" };
+        var refTypeCodes = new[] { "ONBOARDING_STATUS", "ONBOARDING_TASK_STATUS", "BANK", "RELATIONSHIP", "APPLICATION_STATUS", "OFFER_STATUS", "VACANCY_STATUS", "EMPLOYMENT_STATUS", "EMPLOYMENT_TYPE" };
         var refs = new Dictionary<string, long>();
         foreach (var code in refTypeCodes)
         {
@@ -88,6 +89,11 @@ public sealed class OnboardingStagesAndTemplatesTests(SqlServerFixture fixture) 
                 "ONBOARDING_TASK_STATUS" => new[] { "PENDING", "IN_PROGRESS", "COMPLETED" },
                 "BANK" => new[] { "MAYBANK", "CIMB" },
                 "RELATIONSHIP" => new[] { "SPOUSE", "PARENT" },
+                "APPLICATION_STATUS" => new[] { "READY_FOR_INTERVIEW", "INTERVIEW", "OFFER", "REJECTED", "WITHDRAWN", "HIRED" },
+                "OFFER_STATUS" => new[] { "DRAFT", "PENDING_APPROVAL", "APPROVED", "SENT", "ACCEPTED", "DECLINED", "EXPIRED" },
+                "VACANCY_STATUS" => new[] { "OPEN", "CLOSED" },
+                "EMPLOYMENT_STATUS" => new[] { "PROBATION", "CONFIRMED" },
+                "EMPLOYMENT_TYPE" => new[] { "PERMANENT", "CONTRACT" },
                 _ => []
             };
 
@@ -696,5 +702,96 @@ public sealed class OnboardingStagesAndTemplatesTests(SqlServerFixture fixture) 
 
         obCase = await db.Set<OnboardingCase>().SingleAsync(c => c.Id == s.CaseId);
         Assert.True(obCase.DependantsReviewed);
+    }
+
+    [Fact]
+    public async Task ConvertAsync_RejectsDuplicateCompanyLoginEmailUsedByAnotherUserInHrms()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var svc = CreateService(db, s, s.HrUserId);
+
+        var existingUserEmail = $"existing.user.{Guid.NewGuid():N}@company.test";
+        db.Users.Add(new UserAccount
+        {
+            Email = existingUserEmail.ToLowerInvariant(),
+            PasswordHash = "dummy",
+            IsActive = true,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        var vacancy = new JobVacancy
+        {
+            CompanyId = s.CompanyId,
+            PositionId = 1,
+            VacancyCode = $"VAC_{Guid.NewGuid():N}",
+            Title = "Software Engineer",
+            Openings = 5,
+            StatusId = s.Ref["VACANCY_STATUS:OPEN"],
+            OpeningDate = DateOnly.FromDateTime(DateTime.UtcNow),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(vacancy);
+        await db.SaveChangesAsync();
+
+        var app = new JobApplication
+        {
+            VacancyId = vacancy.Id,
+            AppliedCompanyId = s.CompanyId,
+            ApplicationNo = $"APP_{Guid.NewGuid():N}",
+            StatusId = s.Ref["APPLICATION_STATUS:OFFER"],
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(app);
+        await db.SaveChangesAsync();
+
+        var personal = new ApplicantPersonalDetail
+        {
+            ApplicationId = app.Id,
+            FullName = "Jane Candidate",
+            PersonalEmail = "jane.personal@example.test",
+            MobileNo = "0123456789",
+            Address = "123 Test Street",
+            EncryptedNricOrPassport = [1, 2, 3],
+            NricOrPassportBlindIndex = [4, 5, 6],
+            DateOfBirth = new DateOnly(1995, 1, 1),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(personal);
+        db.Add(new ApplicantDeclaration
+        {
+            ApplicationId = app.Id,
+            DataConsent = true,
+            SubmittedAt = DateTimeOffset.UtcNow,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        var offer = new JobOffer
+        {
+            ApplicationId = app.Id,
+            StatusId = s.Ref["OFFER_STATUS:ACCEPTED"],
+            AcceptedAt = DateTimeOffset.UtcNow,
+            ProposedStartDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)),
+            BasicSalary = 5000m,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(offer);
+        await db.SaveChangesAsync();
+
+        var input = new RecruitmentInput
+        {
+            Id = offer.Id,
+            RowVersion = Convert.ToBase64String(offer.RowVersion),
+            LoginEmail = existingUserEmail,
+            UserGroupId = 1
+        };
+
+        var ex = await Assert.ThrowsAsync<EmployeeRuleException>(() => svc.ConvertAsync(input, default));
+        Assert.Contains("already in use by another user in HRMS", ex.Message, StringComparison.OrdinalIgnoreCase);
+
+        // Blank email check
+        input.LoginEmail = "";
+        var exBlank = await Assert.ThrowsAsync<EmployeeRuleException>(() => svc.ConvertAsync(input, default));
+        Assert.Contains("Enter a company email address", exBlank.Message, StringComparison.OrdinalIgnoreCase);
     }
 }

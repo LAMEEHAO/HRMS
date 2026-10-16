@@ -672,6 +672,18 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         var address = string.Join(", ", new[] { personal.Address, personal.AddressCity, personal.AddressPostcode, personal.AddressState, personal.AddressCountry }.Where(value => !string.IsNullOrWhiteSpace(value)));
         var effectiveEmpType = i.EmploymentTypeId > 0 ? i.EmploymentTypeId : (offer.EmploymentTypeId ?? vacancy.EmploymentTypeId ?? 0);
 
+        if (string.IsNullOrWhiteSpace(i.LoginEmail))
+            throw new EmployeeRuleException("Enter a company email address for the employee.");
+        var loginEmail = i.LoginEmail.Trim();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(loginEmail, @"^[^@\s]+@[^@\s]+\.[^@\s]+$") || loginEmail.Length > 320)
+            throw new EmployeeRuleException("Enter a valid company email address (at most 320 characters).");
+        var normalizedLoginEmail = loginEmail.ToLowerInvariant();
+        if (await db.Users.AnyAsync(u => u.Email == normalizedLoginEmail, ct))
+            throw new EmployeeRuleException($"The company email '{loginEmail}' is already in use by another user in HRMS. Please enter a different email address.");
+        if (!i.UserGroupId.HasValue || i.UserGroupId <= 0)
+            throw new EmployeeRuleException("Select an HRMS User Group for the new employee.");
+        i.LoginEmail = normalizedLoginEmail;
+
         var creationInput = new EmployeeCreationInput
         {
             Employment = new NewEmployeeEmployment

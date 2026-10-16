@@ -40,247 +40,68 @@
     }
 </div>
 
-<section class="content-card onboarding-progress-card">
+<section class="content-card">
     <header class="company-card-header">
         <div>
-            <span>Pipeline Progression</span>
-            <h2>Onboarding Stages & Tasks</h2>
+            <span>Onboarding progress</span>
+            <h2>Tasks</h2>
         </div>
-        <small>@Model.Tasks.Count(t=>t.CompletedAt!=null) of @Model.Tasks.Count tasks completed</small>
+        <small>@Model.Tasks.Count(t=>t.CompletedAt!=null) of @Model.Tasks.Count completed</small>
     </header>
-
-    @{
-        var pendingRequired = Model.PendingRequiredTasksInCurrentStage();
-    }
-
-    @if(pendingRequired.Count > 0)
-    {
-        <div class="onboarding-gating-alert">
-            <div class="gating-alert-icon">⚠️</div>
-            <div class="gating-alert-content">
-                <strong>Stage Progression Gated</strong>
-                <p>All required tasks in the current stage (<strong>@(Model.CurrentStage?.StageName ?? "Current stage")</strong>) must be marked completed before advancing to the next stage:</p>
-                <ul class="gating-task-list">
-                    @foreach(var tname in pendingRequired)
-                    {
-                        <li><span class="task-required-pill">Required</span> @tname</li>
-                    }
-                </ul>
-            </div>
-        </div>
-    }
-
-    <div class="onboarding-progression-toolbar">
-        <div class="current-stage-info">
-            <span>Current Stage:</span>
-            <strong class="current-stage-name">@(Model.CurrentStage?.StageName ?? "Stage " + Model.Case.CurrentStageId)</strong>
-            @if (Model.Case.CompletedAt != null)
-            {
-                <span class="stage-tag tag-completed">✓ Completed on @Model.Case.CompletedAt.Value.ToString("dd MMM yyyy")</span>
-            }
-        </div>
-        @if (Model.CanManageStage)
+    <div class="company-form recruitment-task-list">
+        @foreach(var task in Model.Tasks)
         {
-            <div class="stage-toolbar-actions">
-                @if (Model.PreviousStage != null)
-                {
-                    <form method="post" asp-page-handler="ChangeStage" asp-route-id="@Model.Case.Id" style="display:inline;">
-                        <input type="hidden" name="targetStageId" value="@Model.PreviousStage.Id" />
-                        <button type="submit" class="dashboard-button company-cancel-button" onclick="return confirm('Return to previous stage: @Model.PreviousStage.StageName?');">
-                            &larr; Return to @Model.PreviousStage.StageName
-                        </button>
-                    </form>
-                }
-                @if (Model.CanEdit && Model.NextStage != null)
-                {
-                    <form method="post" asp-page-handler="ChangeStage" asp-route-id="@Model.Case.Id" style="display:inline;">
-                        <input type="hidden" name="targetStageId" value="@Model.NextStage.Id" />
-                        <button type="submit" class="dashboard-button company-primary-button @(pendingRequired.Count > 0 ? "button-gated" : "")" @(pendingRequired.Count > 0 ? "disabled title='Complete all required tasks first'" : "")>
-                            Advance to @Model.NextStage.StageName &rarr;
-                        </button>
-                    </form>
-                }
-                else if (Model.CanEdit && Model.CurrentStage?.IsFinalStage == true && Model.Case.CompletedAt == null)
-                {
-                    <form method="post" asp-page-handler="ChangeStage" asp-route-id="@Model.Case.Id" style="display:inline;">
-                        <input type="hidden" name="targetStageId" value="@Model.CurrentStage.Id" />
-                        <button type="submit" class="dashboard-button company-primary-button @(pendingRequired.Count > 0 ? "button-gated" : "")" @(pendingRequired.Count > 0 ? "disabled title='Complete all required tasks first'" : "")>
-                            ✓ Finalize & Complete Onboarding
-                        </button>
-                    </form>
-                }
-            </div>
-        }
-    </div>
-
-    @if(Model.Stages.Count > 0)
-    {
-        <div class="onboarding-stage-stepper">
-            @for(int i = 0; i < Model.Stages.Count; i++)
-            {
-                var stage = Model.Stages[i];
-                var state = Model.StageState(stage);
-                var isLast = i == Model.Stages.Count - 1;
-                <div class="onboarding-stage-step @state">
-                    <div class="onboarding-step-indicator">
-                        @if(state == "completed")
+            <article class="recruitment-task-card @(task.CompletedAt != null ? "task-card-completed" : "")">
+                <div class="recruitment-task-info">
+                    <div class="task-badges">
+                        @if(!string.IsNullOrWhiteSpace(task.Category))
                         {
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                            <span class="task-category-pill category-@task.Category.ToLowerInvariant()">@task.Category</span>
                         }
-                        else
+                        @if(task.IsRequired)
                         {
-                            <span>@(i + 1)</span>
+                            <span class="task-required-pill">Required</span>
                         }
                     </div>
-                    <div class="onboarding-step-content">
-                        <strong>@stage.StageName</strong>
-                        <span class="stage-badge stage-badge-@state">@(state == "active" ? "Active" : state == "completed" ? "Completed" : "Upcoming")</span>
-                    </div>
-                    @if(!isLast)
+                    <strong>@task.TaskName</strong>
+                    @if(!string.IsNullOrWhiteSpace(task.Description))
                     {
-                        <div class="onboarding-step-line"></div>
+                        <p>@task.Description</p>
                     }
+                    <small>@Model.TaskStatus(task.StatusId) · @(task.DueDate.HasValue ? $"Due {task.DueDate:dd MMM yyyy}" : "No due date")</small>
                 </div>
-            }
-        </div>
-    }
-
-    <div class="onboarding-stages-container">
-        @foreach(var stage in Model.Stages.Where(s => !s.IsFinalStage))
-        {
-            var stageTasks = Model.TasksForStage(stage.Id);
-            var stageCompleted = stageTasks.Count > 0 && stageTasks.All(t => t.CompletedAt != null);
-            var isCurrent = Model.Case.CurrentStageId == stage.Id;
-            <div class="onboarding-stage-group @(isCurrent ? "current-stage-group" : stageCompleted ? "completed-stage-group" : "")">
-                <div class="onboarding-stage-group-header">
-                    <div class="onboarding-stage-title-wrap">
-                        <span class="stage-tag @(isCurrent ? "tag-active" : stageCompleted ? "tag-completed" : "tag-upcoming")">Stage @stage.Sequence</span>
-                        <h3>@stage.StageName</h3>
-                        @if(!string.IsNullOrWhiteSpace(stage.Description))
-                        {
-                            <p class="stage-description">@stage.Description</p>
-                        }
-                    </div>
-                    <span class="stage-progress-badge">@stageTasks.Count(t => t.CompletedAt != null) / @stageTasks.Count completed</span>
-                </div>
-                <div class="company-form recruitment-task-list">
-                    @foreach(var task in stageTasks)
-                    {
-                        <article class="recruitment-task-card @(task.CompletedAt != null ? "task-card-completed" : "")">
-                            <div class="recruitment-task-info">
-                                <div class="task-badges">
-                                    @if(!string.IsNullOrWhiteSpace(task.Category))
+                @if(Model.CanEdit && task.CompletedAt == null)
+                {
+                    <form method="post" asp-page-handler="Task" class="company-form">
+                        <input type="hidden" name="TaskInput.Id" value="@task.Id"/>
+                        <input type="hidden" name="TaskInput.RowVersion" value="@Convert.ToBase64String(task.RowVersion)"/>
+                        <div class="company-form-grid">
+                            <label>
+                                <span>Assigned user</span>
+                                <select name="TaskInput.AssignedUserId">
+                                    <option value="">Unassigned</option>
+                                    @foreach(var user in Model.TaskUsers)
                                     {
-                                        <span class="task-category-pill category-@task.Category.ToLowerInvariant()">@task.Category</span>
+                                        <option value="@user.Id" selected="@(user.Id == task.AssignedToUserId ? "selected" : null)">@user.Label</option>
                                     }
-                                    @if(task.IsRequired)
-                                    {
-                                        <span class="task-required-pill">Required</span>
-                                    }
-                                </div>
-                                <strong>@task.TaskName</strong>
-                                @if(!string.IsNullOrWhiteSpace(task.Description))
-                                {
-                                    <p>@task.Description</p>
-                                }
-                                <small>@Model.TaskStatus(task.StatusId) · @(task.DueDate.HasValue ? $"Due {task.DueDate:dd MMM yyyy}" : "No due date")</small>
-                            </div>
-                            @if(Model.CanEdit && task.CompletedAt == null)
-                            {
-                                <form method="post" asp-page-handler="Task" class="company-form">
-                                    <input type="hidden" name="TaskInput.Id" value="@task.Id"/>
-                                    <input type="hidden" name="TaskInput.RowVersion" value="@Convert.ToBase64String(task.RowVersion)"/>
-                                    <div class="company-form-grid">
-                                        <label>
-                                            <span>Assigned user</span>
-                                            <select name="TaskInput.AssignedUserId">
-                                                <option value="">Unassigned</option>
-                                                @foreach(var user in Model.TaskUsers)
-                                                {
-                                                    <option value="@user.Id" selected="@(user.Id == task.AssignedToUserId ? "selected" : null)">@user.Label</option>
-                                                }
-                                            </select>
-                                        </label>
-                                        <label>
-                                            <span>Due date</span>
-                                            <input name="TaskInput.TargetDate" type="date" value="@task.DueDate?.ToString("yyyy-MM-dd")"/>
-                                        </label>
-                                    </div>
-                                    <footer>
-                                        <button name="TaskInput.Action" value="progress" class="dashboard-button company-cancel-button">Update task</button>
-                                        <button name="TaskInput.Action" value="complete" class="dashboard-button company-primary-button">Complete task</button>
-                                    </footer>
-                                </form>
-                            }
-                        </article>
-                    }
-                    @if(stageTasks.Count == 0)
-                    {
-                        <div class="company-empty-state small">No tasks assigned to this stage.</div>
-                    }
-                </div>
-            </div>
-        }
-
-        @{
-            var unassigned = Model.UnassignedTasks();
-            if(unassigned.Count > 0)
-            {
-                <div class="onboarding-stage-group">
-                    <div class="onboarding-stage-group-header">
-                        <div class="onboarding-stage-title-wrap">
-                            <span class="stage-tag tag-upcoming">Additional</span>
-                            <h3>General Tasks</h3>
+                                </select>
+                            </label>
+                            <label>
+                                <span>Due date</span>
+                                <input name="TaskInput.TargetDate" type="date" value="@task.DueDate?.ToString("yyyy-MM-dd")"/>
+                            </label>
                         </div>
-                        <span class="stage-progress-badge">@unassigned.Count(t => t.CompletedAt != null) / @unassigned.Count completed</span>
-                    </div>
-                    <div class="company-form recruitment-task-list">
-                        @foreach(var task in unassigned)
-                        {
-                            <article class="recruitment-task-card @(task.CompletedAt != null ? "task-card-completed" : "")">
-                                <div class="recruitment-task-info">
-                                    <div class="task-badges">
-                                        @if(task.IsRequired)
-                                        {
-                                            <span class="task-required-pill">Required</span>
-                                        }
-                                    </div>
-                                    <strong>@task.TaskName</strong>
-                                    <p>@task.Description</p>
-                                    <small>@Model.TaskStatus(task.StatusId) · @(task.DueDate.HasValue ? $"Due {task.DueDate:dd MMM yyyy}" : "No due date")</small>
-                                </div>
-                                @if(Model.CanEdit && task.CompletedAt == null)
-                                {
-                                    <form method="post" asp-page-handler="Task" class="company-form">
-                                        <input type="hidden" name="TaskInput.Id" value="@task.Id"/>
-                                        <input type="hidden" name="TaskInput.RowVersion" value="@Convert.ToBase64String(task.RowVersion)"/>
-                                        <div class="company-form-grid">
-                                            <label>
-                                                <span>Assigned user</span>
-                                                <select name="TaskInput.AssignedUserId">
-                                                    <option value="">Unassigned</option>
-                                                    @foreach(var user in Model.TaskUsers)
-                                                    {
-                                                        <option value="@user.Id" selected="@(user.Id == task.AssignedToUserId ? "selected" : null)">@user.Label</option>
-                                                    }
-                                                </select>
-                                            </label>
-                                            <label>
-                                                <span>Due date</span>
-                                                <input name="TaskInput.TargetDate" type="date" value="@task.DueDate?.ToString("yyyy-MM-dd")"/>
-                                            </label>
-                                        </div>
-                                        <footer>
-                                            <button name="TaskInput.Action" value="progress" class="dashboard-button company-cancel-button">Update task</button>
-                                            <button name="TaskInput.Action" value="complete" class="dashboard-button company-primary-button">Complete task</button>
-                                        </footer>
-                                    </form>
-                                }
-                            </article>
-                        }
-                    </div>
-                </div>
-            }
+                        <footer>
+                            <button name="TaskInput.Action" value="progress" class="dashboard-button company-cancel-button">Update task</button>
+                            <button name="TaskInput.Action" value="complete" class="dashboard-button company-primary-button">Complete task</button>
+                        </footer>
+                    </form>
+                }
+            </article>
+        }
+        @if(Model.Tasks.Count == 0)
+        {
+            <div class="company-empty-state">No onboarding tasks were created for this case.</div>
         }
     </div>
 </section>

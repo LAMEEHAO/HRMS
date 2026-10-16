@@ -782,6 +782,18 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             }
             if (Mode == "convert")
             {
+                if (string.IsNullOrWhiteSpace(Input.LoginEmail))
+                    throw new EmployeeRuleException("Enter a company email address for the employee.");
+                var trimmedEmail = Input.LoginEmail.Trim();
+                if (!System.Text.RegularExpressions.Regex.IsMatch(trimmedEmail, @"^[^@\s]+@[^@\s]+\.[^@\s]+$") || trimmedEmail.Length > 320)
+                    throw new EmployeeRuleException("Enter a valid company email address (at most 320 characters).");
+                var normalizedEmail = trimmedEmail.ToLowerInvariant();
+                if (await db.Users.AnyAsync(u => u.Email == normalizedEmail, ct))
+                    throw new EmployeeRuleException($"The company email '{trimmedEmail}' is already in use by another user in HRMS. Please enter a different email address.");
+                if (!Input.UserGroupId.HasValue || Input.UserGroupId <= 0)
+                    throw new EmployeeRuleException("Select an HRMS User Group for the employee.");
+
+                Input.LoginEmail = normalizedEmail;
                 var result = await service.ConvertAsync(Input, ct);
                 TempData["SuccessMessage"] = $"Employee {result.EmployeeNo} created. Company email ({result.LoginEmail}) instructions were sent to their personal email, the HRMS setup link was sent to {result.LoginEmail}, and all candidate records were transferred to Onboarding.";
                 TempData["WarningMessage"] = result.Warning;
