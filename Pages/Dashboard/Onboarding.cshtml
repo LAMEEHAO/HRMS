@@ -40,71 +40,6 @@
     }
 </div>
 
-<section class="content-card">
-    <header class="company-card-header">
-        <div>
-            <span>Onboarding progress</span>
-            <h2>Tasks</h2>
-        </div>
-        <small>@Model.Tasks.Count(t=>t.CompletedAt!=null) of @Model.Tasks.Count completed</small>
-    </header>
-    <div class="company-form recruitment-task-list">
-        @foreach(var task in Model.Tasks)
-        {
-            <article class="recruitment-task-card @(task.CompletedAt != null ? "task-card-completed" : "")">
-                <div class="recruitment-task-info">
-                    <div class="task-badges">
-                        @if(!string.IsNullOrWhiteSpace(task.Category))
-                        {
-                            <span class="task-category-pill category-@task.Category.ToLowerInvariant()">@task.Category</span>
-                        }
-                        @if(task.IsRequired)
-                        {
-                            <span class="task-required-pill">Required</span>
-                        }
-                    </div>
-                    <strong>@task.TaskName</strong>
-                    @if(!string.IsNullOrWhiteSpace(task.Description))
-                    {
-                        <p>@task.Description</p>
-                    }
-                    <small>@Model.TaskStatus(task.StatusId) · @(task.DueDate.HasValue ? $"Due {task.DueDate:dd MMM yyyy}" : "No due date")</small>
-                </div>
-                @if(Model.CanEdit && task.CompletedAt == null)
-                {
-                    <form method="post" asp-page-handler="Task" class="company-form">
-                        <input type="hidden" name="TaskInput.Id" value="@task.Id"/>
-                        <input type="hidden" name="TaskInput.RowVersion" value="@Convert.ToBase64String(task.RowVersion)"/>
-                        <div class="company-form-grid">
-                            <label>
-                                <span>Assigned user</span>
-                                <select name="TaskInput.AssignedUserId">
-                                    <option value="">Unassigned</option>
-                                    @foreach(var user in Model.TaskUsers)
-                                    {
-                                        <option value="@user.Id" selected="@(user.Id == task.AssignedToUserId ? "selected" : null)">@user.Label</option>
-                                    }
-                                </select>
-                            </label>
-                            <label>
-                                <span>Due date</span>
-                                <input name="TaskInput.TargetDate" type="date" value="@task.DueDate?.ToString("yyyy-MM-dd")"/>
-                            </label>
-                        </div>
-                        <footer>
-                            <button name="TaskInput.Action" value="progress" class="dashboard-button company-cancel-button">Update task</button>
-                            <button name="TaskInput.Action" value="complete" class="dashboard-button company-primary-button">Complete task</button>
-                        </footer>
-                    </form>
-                }
-            </article>
-        }
-        @if(Model.Tasks.Count == 0)
-        {
-            <div class="company-empty-state">No onboarding tasks were created for this case.</div>
-        }
-    </div>
-</section>
 <section class="content-card"><header class="company-card-header"><h2>Onboarding information</h2></header>
 <div class="company-form"><div asp-validation-summary="All" class="company-validation-summary"></div>
 <h3>Bank account</h3>
@@ -126,5 +61,5 @@
 <form method="post" data-smooth-submit><input asp-for="Input.Id" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/><input asp-for="Input.EmployeeVersion" type="hidden"/><input name="Input.Operation" value="dependant" type="hidden"/>
 <div class="company-form-grid"><label><span>Dependant name</span><input asp-for="Input.DependantName"/></label><label><span>Date of birth</span><input asp-for="Input.DateOfBirth" type="date"/></label><label><span>Relationship</span><select asp-for="Input.RelationshipId"><option value="">Select relationship</option>@foreach(var r in Model.References.Where(r=>r.ReferenceType.TypeCode=="RELATIONSHIP")){<option value="@r.Id">@r.ValueName</option>}</select></label></div><footer><button class="dashboard-button company-primary-button">Add dependant</button></footer></form>
 <hr/><form method="post" data-smooth-submit><input asp-for="Input.Id" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/><input asp-for="Input.EmployeeVersion" type="hidden"/><input name="Input.Operation" value="complete" type="hidden"/>
-<label class="recruitment-check"><input asp-for="Input.DependantsReviewed"/><span>I reviewed dependants with the employee, including confirming when there are none.</span></label><footer><button class="dashboard-button company-primary-button">Complete onboarding</button></footer></form>}
+<label class="recruitment-check"><input asp-for="Input.DependantsReviewed"/><span>I reviewed dependants with the employee, including confirming when there are none.</span></label><footer><button class="dashboard-button company-primary-button">Complete onboarding</button><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role" asp-route-mode="details" asp-route-id="@Model.Employee.Id">Employee profile →</a></footer></form>}
 </div></section></div>

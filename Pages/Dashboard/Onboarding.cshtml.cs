@@ -52,12 +52,6 @@ public sealed class OnboardingModel(HrmsDbContext db,RecruitmentService service,
         Dependants=await db.EmployeeDependents.AsNoTracking().Where(d=>d.EmployeeId==Employee.Id&&d.DeletedAt==null).ToListAsync(ct);
         Stages=await db.Set<OnboardingStageDefinition>().AsNoTracking().Where(s=>(s.CompanyId==null||s.CompanyId==company)&&s.IsActive&&s.DeletedAt==null).OrderBy(s=>s.Sequence).ToListAsync(ct);
         Tasks=await db.Set<OnboardingTask>().AsNoTracking().Where(t=>t.OnboardingCaseId==Case.Id&&t.DeletedAt==null).OrderBy(t=>t.Sequence).ThenBy(t=>t.CompletedAt!=null).ThenBy(t=>t.DueDate).ThenBy(t=>t.Id).ToListAsync(ct);
-        if(CanEdit && (Tasks.Count == 0 || (!Case.CurrentStageId.HasValue && Stages.Count > 0)))
-        {
-            await service.EnsureOnboardingCaseReadyAsync(Case.Id, ct);
-            Case=(await db.Set<OnboardingCase>().AsNoTracking().SingleOrDefaultAsync(o=>o.Id==id&&o.DeletedAt==null,ct))!;
-            Tasks=await db.Set<OnboardingTask>().AsNoTracking().Where(t=>t.OnboardingCaseId==Case.Id&&t.DeletedAt==null).OrderBy(t=>t.Sequence).ThenBy(t=>t.CompletedAt!=null).ThenBy(t=>t.DueDate).ThenBy(t=>t.Id).ToListAsync(ct);
-        }
         References=await db.ReferenceValues.AsNoTracking().Include(r=>r.ReferenceType).Where(r=>(r.ReferenceType.TypeCode=="BANK"||r.ReferenceType.TypeCode=="RELATIONSHIP"||r.ReferenceType.TypeCode=="ONBOARDING_TASK_STATUS")&&(r.CompanyId==null||r.CompanyId==company)&&r.IsActive&&r.DeletedAt==null).ToListAsync(ct);
         WelcomeAboardSentAt=await db.Set<RecruitmentEmail>()
             .Where(m=>(m.ApplicationId==Case.ApplicationId||m.DeduplicationKey.StartsWith($"welcome-aboard:{Case.Id}:"))&&m.TemplateCode=="WELCOME_ABOARD"&&m.DeletedAt==null)
