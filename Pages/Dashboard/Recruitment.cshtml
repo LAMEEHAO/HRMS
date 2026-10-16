@@ -54,10 +54,11 @@
 <label><span>Supervisor (blank only for the company leader)</span><select asp-for="Input.SuperiorId"><option value="">Select…</option>@foreach(var choice in Model.Employees){<option value="@choice.Id">@choice.Label</option>}</select></label>
 <label><span>Employment type</span><select asp-for="Input.EmploymentTypeId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("EMPLOYMENT_TYPE")){<option value="@choice.Id">@choice.ValueName</option>}</select></label>
 <label><span>Probation length in months (0–24)</span><input asp-for="Input.ProbationMonths" type="number"/><span asp-validation-for="Input.ProbationMonths"></span></label>
-<label><span>Login email</span><input asp-for="Input.LoginEmail" type="email" autocomplete="off"/><span asp-validation-for="Input.LoginEmail"></span></label>
-<label><span>User group</span><select asp-for="Input.UserGroupId"><option value="">Select…</option>@foreach(var group in Model.UserGroups){<option value="@group.Id">@group.Name</option>}</select><span asp-validation-for="Input.UserGroupId"></span></label>
+<label><span>New Company Email (HRMS Login Email) *</span><input asp-for="Input.LoginEmail" type="email" autocomplete="off" placeholder="employee@company.com"/><small>Sent to the candidate's personal email; the HRMS password setup link will be sent to this company email.</small><span asp-validation-for="Input.LoginEmail"></span></label>
+<label><span>HRMS User Group *</span><select asp-for="Input.UserGroupId"><option value="">Select…</option>@foreach(var group in Model.UserGroups){<option value="@group.Id">@group.Name</option>}</select><span asp-validation-for="Input.UserGroupId"></span></label>
+<label class="span-two"><span>Company Email Login Steps / Temporary Password (sent to candidate's personal email)</span><textarea asp-for="Input.CompanyEmailLoginInstructions" rows="3" maxlength="2000" placeholder="1. Go to https://mail.company.com&#10;2. Sign in with your new company email and temporary password..."></textarea><span asp-validation-for="Input.CompanyEmailLoginInstructions"></span></label>
 <label class="recruitment-check span-two"><input asp-for="Input.AcknowledgeDuplicate"/><span>I reviewed the possible rehire / duplicate-identity warning.</span></label>
-<p class="span-two">The accepted offer supplies the employee name, position, start date and salary. The same validated workflow as Add Employee creates the employee and login. Personal, statutory and background records are copied without decrypting sensitive values.</p>
+<p class="span-two">Converting transfers all candidate pre-employment information (personal, address, bank, EPF/SOCSO/EIS/tax, emergency contacts, family/dependants, education, and employment history) into HRMS, emails the company email login steps to the candidate's personal email, emails the HRMS account setup link to their new company email, and opens their Onboarding case.</p>
 }else if(Model.Section=="job-vacancies"){
 @if(Model.VacancyDetailsLocked){
 <input asp-for="Input.HiringManagerId" type="hidden"/><input asp-for="Input.VacancyBranchId" type="hidden"/><input asp-for="Input.VacancyEmploymentTypeId" type="hidden"/>
@@ -1089,7 +1090,7 @@ var candidateStages = new (string Code, string Label, string Subtitle, string Cs
     <div class="onboarding-pipeline-stats">
         <span class="onboarding-stat-chip"><strong>@Model.Count</strong> Total in Onboarding</span>
         @foreach(var stage in Model.OnboardingStages){
-            var inStage = Model.Rows.Count(r => r.CurrentStageId == stage.Id || (!r.CurrentStageId.HasValue && stage.Sequence == 1) || (stage.IsFinalStage && r.Finished));
+            var inStage = Model.Rows.Count(r => stage.IsFinalStage ? (r.Finished || r.CurrentStageId == stage.Id) : (!r.Finished && (r.CurrentStageId == stage.Id || (!r.CurrentStageId.HasValue && stage.Sequence == 1))));
             <span class="onboarding-stat-chip">@stage.StageName: <strong>@inStage</strong></span>
         }
     </div>
@@ -1103,7 +1104,7 @@ var candidateStages = new (string Code, string Label, string Subtitle, string Cs
 @if(Model.Section == "recruitment-records" && Model.OnboardingView != "table"){
 <div class="onboarding-kanban-grid">
     @foreach(var stage in Model.OnboardingStages){
-        var stageRows = Model.Rows.Where(r => r.CurrentStageId == stage.Id || (!r.CurrentStageId.HasValue && stage.Sequence == 1) || (stage.IsFinalStage && r.Finished)).ToList();
+        var stageRows = Model.Rows.Where(r => stage.IsFinalStage ? (r.Finished || r.CurrentStageId == stage.Id) : (!r.Finished && (r.CurrentStageId == stage.Id || (!r.CurrentStageId.HasValue && stage.Sequence == 1)))).ToList();
         <section class="onboarding-kanban-column">
             <header class="onboarding-kanban-col-head">
                 <div class="onboarding-kanban-col-title">

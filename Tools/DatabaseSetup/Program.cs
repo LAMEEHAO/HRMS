@@ -137,6 +137,14 @@ setupScripts = setupScripts.Append("Database/089_Notifications.sql").ToArray();
 verificationScripts = verificationScripts.Append("Database/090_VerifyNotifications.sql").ToArray();
 setupScripts = setupScripts.Append("Database/091_RecruitmentArchiveAndEmailReuse.sql").ToArray();
 verificationScripts = verificationScripts.Append("Database/092_VerifyRecruitmentArchiveAndEmailReuse.sql").ToArray();
+setupScripts = setupScripts.Append("Database/099_JobOfferApprovalWorkflow.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/100_VerifyJobOfferApprovalWorkflow.sql").ToArray();
+setupScripts = setupScripts.Append("Database/101_OnboardingStagesAndTemplates.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/102_VerifyOnboardingStagesAndTemplates.sql").ToArray();
+setupScripts = setupScripts.Append("Database/103_RecruitmentFormFieldsSetup.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/104_VerifyRecruitmentFormFieldsSetup.sql").ToArray();
+setupScripts = setupScripts.Append("Database/105_ThreeStepPreHireAndOnboardingWorkflow.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/106_VerifyThreeStepPreHireAndOnboardingWorkflow.sql").ToArray();
 // Interview changes are deliberately opt-in; normal setup must not deploy them implicitly.
 if(interviewOnly)
 {

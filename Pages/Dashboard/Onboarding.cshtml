@@ -79,7 +79,7 @@
                 <span class="stage-tag tag-completed">✓ Completed on @Model.Case.CompletedAt.Value.ToString("dd MMM yyyy")</span>
             }
         </div>
-        @if (Model.CanEdit)
+        @if (Model.CanManageStage)
         {
             <div class="stage-toolbar-actions">
                 @if (Model.PreviousStage != null)
@@ -91,7 +91,7 @@
                         </button>
                     </form>
                 }
-                @if (Model.NextStage != null)
+                @if (Model.CanEdit && Model.NextStage != null)
                 {
                     <form method="post" asp-page-handler="ChangeStage" asp-route-id="@Model.Case.Id" style="display:inline;">
                         <input type="hidden" name="targetStageId" value="@Model.NextStage.Id" />
@@ -100,7 +100,7 @@
                         </button>
                     </form>
                 }
-                else if (Model.CurrentStage?.IsFinalStage == true && Model.Case.CompletedAt == null)
+                else if (Model.CanEdit && Model.CurrentStage?.IsFinalStage == true && Model.Case.CompletedAt == null)
                 {
                     <form method="post" asp-page-handler="ChangeStage" asp-route-id="@Model.Case.Id" style="display:inline;">
                         <input type="hidden" name="targetStageId" value="@Model.CurrentStage.Id" />

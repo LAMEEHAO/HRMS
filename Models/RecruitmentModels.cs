@@ -243,6 +243,7 @@ public sealed partial class OnboardingCase
     public long? CurrentStageId { get; set; }
     public long StatusId { get; set; }
     public long AssignedHrUserId { get; set; }
+    public bool DependantsReviewed { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public long? CreatedBy { get; set; }
@@ -304,6 +305,22 @@ public sealed class ApplicantEmergencyContact
     public DateTimeOffset? DeletedAt { get; set; }
 }
 
+public sealed class ApplicantDependent
+{
+    public long Id { get; set; }
+    public long ApplicationId { get; set; }
+    public string FullName { get; set; } = "";
+    public long? RelationshipId { get; set; }
+    public DateOnly? DateOfBirth { get; set; }
+    public byte[]? EncryptedIcOrPassport { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
+    public long? CreatedBy { get; set; }
+    public long? UpdatedBy { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+    public DateTimeOffset? DeletedAt { get; set; }
+}
+
 public sealed partial class ApplicantFillUpForm
 {
     public long Id { get; set; }
@@ -351,6 +368,11 @@ public sealed class ApplicantStatutoryInfo
     public byte[]? EncryptedEisNo { get; set; }
     public byte[]? EncryptedIncomeTaxNo { get; set; }
     public long? TaxResidencyId { get; set; }
+    public long? BankId { get; set; }
+    public string? AccountHolderName { get; set; }
+    public byte[]? EncryptedBankAccountNo { get; set; }
+    public string? BankAccountNoLast4 { get; set; }
+    public DateTimeOffset? PrehireSubmittedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
     public long? CreatedBy { get; set; }

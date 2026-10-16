@@ -780,12 +780,15 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 if(zone.IsInvalidTime(start)||zone.IsInvalidTime(end)||zone.IsAmbiguousTime(start)||zone.IsAmbiguousTime(end))throw new EmployeeRuleException("Choose an unambiguous company-local interview time.");
                 Input.ScheduledStart=new DateTimeOffset(start,zone.GetUtcOffset(start));Input.ScheduledEnd=new DateTimeOffset(end,zone.GetUtcOffset(end));
             }
-            if(Mode=="convert")
+            if (Mode == "convert")
             {
-                var result=await service.ConvertAsync(Input,ct);
-                TempData["SuccessMessage"]=$"Employee created from the accepted offer. Login {result.LoginEmail} was created and onboarding is linked.";
-                TempData["WarningMessage"]=result.Warning;
-                return RedirectToPage("/Dashboard/EmployeeList",new{roleDashboard=Definition.Slug,mode="details",id=result.EmployeeId});
+                var result = await service.ConvertAsync(Input, ct);
+                TempData["SuccessMessage"] = $"Employee {result.EmployeeNo} created. Company email ({result.LoginEmail}) instructions were sent to their personal email, the HRMS setup link was sent to {result.LoginEmail}, and all candidate records were transferred to Onboarding.";
+                TempData["WarningMessage"] = result.Warning;
+                var obCaseId = await db.Set<OnboardingCase>().AsNoTracking().Where(c => c.EmployeeId == result.EmployeeId && c.DeletedAt == null).Select(c => (long?)c.Id).FirstOrDefaultAsync(ct);
+                if (obCaseId.HasValue)
+                    return RedirectToPage("/Dashboard/Onboarding", new { roleDashboard = Definition.Slug, id = obCaseId.Value });
+                return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard = Definition.Slug, mode = "details", id = result.EmployeeId });
             }
             var saved=await service.SaveAsync(Section,Input,ct);
             Message=Section=="job-offers"&&Input.Status=="PENDING_APPROVAL"
@@ -869,7 +872,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             join pos in db.Positions on o.PositionId equals pos.Id into poss from pos in poss.DefaultIfEmpty()
             join dept in db.Departments on pos.DepartmentId equals dept.Id into depts from dept in depts.DefaultIfEmpty()
             where o.DeletedAt==null&&p.DeletedAt==null
-            select new Row{Id=o.Id,ArchivedAt=o.ArchivedAt,Version=o.RowVersion,Finished=db.ReferenceValues.Any(s=>s.Id==o.StatusId&&(s.ValueCode=="REJECTED"||s.ValueCode=="DECLINED"||s.ValueCode=="EXPIRED"||s.ValueCode=="ACCEPTED"||s.ValueCode=="COMPLETED"||s.ValueCode=="CANCELLED")),Code=o.OfferNo,Name=p.FullName,Detail=(pos!=null?pos.PositionTitle:"Offer")+(dept!=null?" · "+dept.DepartmentName:""),StatusId=o.StatusId,Locked=o.AcceptedAt!=null,EmployeeId=a.ConvertedEmployeeId},
+            select new Row{Id=o.Id,ArchivedAt=o.ArchivedAt,Version=o.RowVersion,Finished=db.ReferenceValues.Any(s=>s.Id==o.StatusId&&(s.ValueCode=="REJECTED"||s.ValueCode=="DECLINED"||s.ValueCode=="EXPIRED"||(s.ValueCode=="ACCEPTED"&&a.ConvertedEmployeeId!=null)||s.ValueCode=="COMPLETED"||s.ValueCode=="CANCELLED")),Code=o.OfferNo,Name=p.FullName,Detail=(pos!=null?pos.PositionTitle:"Offer")+(dept!=null?" · "+dept.DepartmentName:""),StatusId=o.StatusId,Locked=o.AcceptedAt!=null,EmployeeId=a.ConvertedEmployeeId},
         _=>from o in db.Set<OnboardingCase>().AsNoTracking()
             join e in db.Employees on o.EmployeeId equals e.Id
             join st in db.Set<OnboardingStageDefinition>() on o.CurrentStageId equals st.Id into sts from st in sts.DefaultIfEmpty()
@@ -937,8 +940,8 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         References=await db.ReferenceValues.AsNoTracking().Include(r=>r.ReferenceType).Where(r=>(r.CompanyId==null||r.CompanyId==_company)&&r.DeletedAt==null&&r.IsActive).OrderBy(r=>r.SortOrder).ToListAsync(ct);
         var query=Query();
         NormalizeRecordView();
-        await ArchiveCountsAsync(query,ct);
-        query=RecordViewQuery(query,RecordView);
+        var isOnboardingPipeline = Section == "recruitment-records" && OnboardingView != "table" && RecordView == "active";
+        query = isOnboardingPipeline ? query.Where(x => x.ArchivedAt == null) : RecordViewQuery(query, RecordView);
         if(!string.IsNullOrWhiteSpace(Search))query=query.Where(r=>r.Code.Contains(Search)||r.Name.Contains(Search)||(Access.CanViewSensitive&&r.Email!=null&&r.Email.Contains(Search))||(Access.CanViewSensitive&&r.Mobile!=null&&r.Mobile.Contains(Search))||(r.VacancyTitle!=null&&r.VacancyTitle.Contains(Search))||(r.RequisitionNo!=null&&r.RequisitionNo.Contains(Search))||(r.InterviewerName!=null&&r.InterviewerName.Contains(Search)));
         if(Section=="job-vacancies")
         {
@@ -1012,8 +1015,11 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 .OrderBy(s=>s.Sequence)
                 .ToListAsync(ct);
         }
-        Count=await query.CountAsync(ct);PageNumber=Math.Clamp(PageNumber,1,Math.Max(1,(Count+19)/20));
-        Rows=await query.OrderByDescending(r=>r.Id).Skip((PageNumber-1)*20).Take(20).ToListAsync(ct);
+        Count = await query.CountAsync(ct);
+        PageNumber = Math.Clamp(PageNumber, 1, Math.Max(1, (Count + 19) / 20));
+        Rows = Section == "recruitment-records" && OnboardingView != "table"
+            ? await query.OrderByDescending(r => r.Id).ToListAsync(ct)
+            : await query.OrderByDescending(r => r.Id).Skip((PageNumber - 1) * 20).Take(20).ToListAsync(ct);
         if(CanManageArchives && archive!=null)
         {
             var eligibility=await archive.EligibilityBatchAsync(Section,Rows.Where(x=>x.ArchivedAt==null).Select(x=>x.Id).ToArray(),ct);

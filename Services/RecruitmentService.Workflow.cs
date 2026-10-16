@@ -338,11 +338,25 @@ public sealed partial class RecruitmentService
             && db.Set<OnboardingCase>().Any(o => o.Id == t.OnboardingCaseId && o.DeletedAt == null && o.ArchivedAt == null && o.CompletedAt == null && db.Employees.Any(e => e.Id == o.EmployeeId && e.CompanyId == Company && e.DeletedAt == null)), ct)
             ?? throw new EmployeeRuleException("Onboarding task unavailable.");
         Version(t, i.RowVersion);
-        if (i.AssignedUserId.HasValue && !await security.UserAssignedAsync(i.AssignedUserId.Value, ct)) throw new EmployeeRuleException("Choose a user assigned to this company.");
+        if (i.AssignedUserId.HasValue && !await security.UserAssignedAsync(i.AssignedUserId.Value, ct))
+            throw new EmployeeRuleException("Choose a user assigned to this company.");
         var previousAssignee = t.AssignedToUserId;
-        t.AssignedToUserId = i.AssignedUserId; t.DueDate = i.TargetDate?.ToDateTime(TimeOnly.MinValue);
+        t.AssignedToUserId = i.AssignedUserId;
+        t.DueDate = i.TargetDate?.ToDateTime(TimeOnly.MinValue);
         t.StatusId = await RefAsync("ONBOARDING_TASK_STATUS", i.Action == "complete" ? "COMPLETED" : "IN_PROGRESS", ct);
-        t.CompletedAt = i.Action == "complete" ? Now : null; Stamp(t, false);
+        t.CompletedAt = i.Action == "complete" ? Now : null;
+        Stamp(t, false);
+
+        if (i.Action == "complete" && t.TaskCode == "DEPENDANTS")
+        {
+            var obCase = await db.Set<OnboardingCase>().SingleOrDefaultAsync(c => c.Id == t.OnboardingCaseId && c.DeletedAt == null, ct);
+            if (obCase != null && !obCase.DependantsReviewed)
+            {
+                obCase.DependantsReviewed = true;
+                Stamp(obCase, false);
+            }
+        }
+
         await db.SaveChangesAsync(ct);
         await RefreshOnboardingCaseStageAsync(t.OnboardingCaseId, ct);
 
@@ -355,7 +369,8 @@ public sealed partial class RecruitmentService
             await messaging.OnboardingTaskAssignedNoticeAsync(Company, t, empName, i.AssignedUserId.Value, ct);
         }
 
-        audit.Record("Onboarding task", AuditAction.Update, t.Id, "Onboarding task updated", new { companyId = Company, t.StatusId }); return true;
+        audit.Record("Onboarding task", AuditAction.Update, t.Id, "Onboarding task updated", new { companyId = Company, t.StatusId });
+        return true;
     }, ct);
 
     public Task<bool> ChangeOnboardingStageAsync(long caseId, long targetStageId, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
@@ -375,19 +390,27 @@ public sealed partial class RecruitmentService
 
         var currentStage = stages.SingleOrDefault(s => s.Id == o.CurrentStageId);
 
-        // Task Gating Check: If advancing forward or completing, verify all required tasks in intervening stages are completed
         if (currentStage == null || targetStage.Sequence > currentStage.Sequence || targetStage.IsFinalStage)
         {
-            var stagesToCheck = targetStage.IsFinalStage
-                ? stages.Where(s => !s.IsFinalStage).ToList()
-                : stages.Where(s => currentStage == null || (s.Sequence >= currentStage.Sequence && s.Sequence < targetStage.Sequence)).ToList();
+            List<string> incompleteTasks;
+            if (targetStage.IsFinalStage)
+            {
+                incompleteTasks = await (from t in db.Set<OnboardingTask>()
+                                         where t.OnboardingCaseId == o.Id && t.DeletedAt == null && t.IsRequired && t.CompletedAt == null
+                                         select t.TaskName).ToListAsync(ct);
+            }
+            else
+            {
+                var stageIdsToCheck = stages
+                    .Where(s => currentStage == null || (s.Sequence >= currentStage.Sequence && s.Sequence < targetStage.Sequence))
+                    .Select(s => s.Id)
+                    .ToList();
 
-            var stageIdsToCheck = stagesToCheck.Select(s => s.Id).ToList();
-
-            var incompleteTasks = await (from t in db.Set<OnboardingTask>()
+                incompleteTasks = await (from t in db.Set<OnboardingTask>()
                                          where t.OnboardingCaseId == o.Id && t.DeletedAt == null && t.IsRequired && t.CompletedAt == null
                                                && t.StageDefinitionId.HasValue && stageIdsToCheck.Contains(t.StageDefinitionId.Value)
                                          select t.TaskName).ToListAsync(ct);
+            }
 
             if (incompleteTasks.Count > 0)
             {
@@ -397,6 +420,16 @@ public sealed partial class RecruitmentService
 
         if (targetStage.IsFinalStage)
         {
+            if (o.EmployeeId.HasValue)
+            {
+                var hasBank = await db.EmployeeBankAccounts.AnyAsync(b => b.EmployeeId == o.EmployeeId.Value && b.IsPrimary && b.DeletedAt == null, ct);
+                var hasEmergency = await db.EmployeeEmergencyContacts.AnyAsync(c => c.EmployeeId == o.EmployeeId.Value, ct);
+                var dependantsTaskDone = o.DependantsReviewed || await db.Set<OnboardingTask>().AnyAsync(t => t.OnboardingCaseId == o.Id && t.TaskCode == "DEPENDANTS" && t.CompletedAt != null && t.DeletedAt == null, ct);
+                if (!hasBank || !hasEmergency || !dependantsTaskDone)
+                {
+                    throw new EmployeeRuleException("Record a primary bank account, an emergency contact and confirm the dependants review before completing onboarding.");
+                }
+            }
             o.StatusId = await RefAsync("ONBOARDING_STATUS", "COMPLETED", ct);
             o.CompletedAt = Now;
         }
@@ -447,7 +480,7 @@ public sealed partial class RecruitmentService
         {
             var stageTasks = tasks.Where(t => t.StageDefinitionId == s.Id).ToList();
             var hasIncompleteRequired = stageTasks.Any(t => t.IsRequired && t.CompletedAt == null);
-            if (hasIncompleteRequired || stageTasks.Count == 0)
+            if (hasIncompleteRequired)
             {
                 activeStage = s;
                 break;

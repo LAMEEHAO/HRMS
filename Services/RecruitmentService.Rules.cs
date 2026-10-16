@@ -232,19 +232,31 @@ public sealed partial class RecruitmentService
         if(messaging!=null)await messaging.RecruiterNoticeAsync(Company,a,"OFFER_RESPONSE_RECEIVED",$"offer-response:{o.Id}:{decision}","The candidate's offer response is "+decision+". Review the application in HRMS.",ct);
         return preHireToken;
     }
-    private async Task EnsureOnboardingTasksAsync(OnboardingCase o,CancellationToken ct)
+    public Task<bool> EnsureOnboardingCaseReadyAsync(long caseId, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
-        var pending=await RefAsync("ONBOARDING_TASK_STATUS","PENDING",ct);
+        var o = await db.Set<OnboardingCase>().SingleOrDefaultAsync(c => c.Id == caseId && c.DeletedAt == null, ct);
+        if (o == null || !o.EmployeeId.HasValue) return false;
+        await EnsureOnboardingTasksAsync(o, ct);
+        await db.SaveChangesAsync(ct);
+        return true;
+    }, ct);
+
+    private async Task EnsureOnboardingTasksAsync(OnboardingCase o, CancellationToken ct)
+    {
+        var pending = await RefAsync("ONBOARDING_TASK_STATUS", "PENDING", ct);
         var completedStatus = await RefAsync("ONBOARDING_TASK_STATUS", "COMPLETED", ct);
         var hasBank = o.EmployeeId.HasValue && await db.EmployeeBankAccounts.AnyAsync(b => b.EmployeeId == o.EmployeeId && b.DeletedAt == null, ct);
         var hasEmergency = o.EmployeeId.HasValue && await db.EmployeeEmergencyContacts.AnyAsync(c => c.EmployeeId == o.EmployeeId, ct);
-        var today=await TodayAsync(ct);
-        var itUsers=await db.UserRoles.Where(r=>r.User.IsActive&&r.User.DeletedAt==null&&r.Role.IsActive&&r.Role.DeletedAt==null
-            &&new[]{"IT_ADMIN","IT_SUPPORT","SYSTEM_DEVELOPER"}.Contains(r.Role.RoleCode)&&r.ValidFrom<=today&&(r.ValidUntil==null||r.ValidUntil>=today))
-            .Select(r=>r.UserId).Distinct().OrderBy(id=>id).ToListAsync(ct);
-        long? itUser=null;
-        if(security!=null)foreach(var user in itUsers)if(await security.UserAssignedAsync(user,ct,Company)){itUser=user;break;}
-        var login=await db.Users.Where(u=>u.EmployeeId==o.EmployeeId&&u.DeletedAt==null).Select(u=>u.Email).SingleOrDefaultAsync(ct);
+        var login = await db.Users.Where(u => u.EmployeeId == o.EmployeeId && u.DeletedAt == null).Select(u => u.Email).SingleOrDefaultAsync(ct);
+        var hasLogin = !string.IsNullOrWhiteSpace(login);
+        var hasDependantsReviewed = o.DependantsReviewed || (o.EmployeeId.HasValue && await db.EmployeeDependents.AnyAsync(d => d.EmployeeId == o.EmployeeId && d.DeletedAt == null, ct));
+
+        var today = await TodayAsync(ct);
+        var itUsers = await db.UserRoles.Where(r => r.User.IsActive && r.User.DeletedAt == null && r.Role.IsActive && r.Role.DeletedAt == null
+            && new[] { "IT_ADMIN", "IT_SUPPORT", "SYSTEM_DEVELOPER" }.Contains(r.Role.RoleCode) && r.ValidFrom <= today && (r.ValidUntil == null || r.ValidUntil >= today))
+            .Select(r => r.UserId).Distinct().OrderBy(id => id).ToListAsync(ct);
+        long? itUser = null;
+        if (security != null) foreach (var user in itUsers) if (await security.UserAssignedAsync(user, ct, Company)) { itUser = user; break; }
 
         var stages = await db.Set<OnboardingStageDefinition>()
             .Where(s => (s.CompanyId == null || s.CompanyId == Company) && s.IsActive && s.DeletedAt == null)
@@ -261,6 +273,12 @@ public sealed partial class RecruitmentService
             .OrderBy(t => t.Sequence)
             .ToListAsync(ct);
 
+        bool IsTaskAutoCompleted(string code) =>
+            (code == "MAILBOX" && hasLogin)
+            || (code == "BANK" && hasBank)
+            || (code == "EMERGENCY" && hasEmergency)
+            || (code == "DEPENDANTS" && hasDependantsReviewed);
+
         if (templates.Count > 0)
         {
             foreach (var tmpl in templates)
@@ -270,9 +288,9 @@ public sealed partial class RecruitmentService
                     var isIt = tmpl.OwnerRole == "IT" || tmpl.TaskCode == "MAILBOX";
                     var desc = tmpl.Description;
                     if (tmpl.TaskCode == "MAILBOX")
-                        desc = "Create the company mailbox for " + login + ". Confirm completion with IT; HRMS does not provision mailboxes.";
+                        desc = "Company mailbox and HRMS login for " + (login ?? "the new hire") + ".";
 
-                    var isAutoCompleted = (tmpl.TaskCode == "BANK" && hasBank) || (tmpl.TaskCode == "EMERGENCY" && hasEmergency);
+                    var isAutoCompleted = IsTaskAutoCompleted(tmpl.TaskCode);
                     var taskStatus = isAutoCompleted ? completedStatus : pending;
                     var taskCompletedAt = isAutoCompleted ? (DateTimeOffset?)Now : null;
 
@@ -281,7 +299,7 @@ public sealed partial class RecruitmentService
                         OnboardingCaseId = o.Id,
                         StageDefinitionId = tmpl.StageDefinitionId,
                         TaskCode = tmpl.TaskCode,
-                        TaskName = tmpl.TaskName,
+                        TaskName = tmpl.TaskCode == "ORIENTATION" ? "Orientation & onboarding tasks" : tmpl.TaskName,
                         Description = desc,
                         Category = tmpl.Category,
                         Sequence = tmpl.Sequence,
@@ -298,18 +316,45 @@ public sealed partial class RecruitmentService
         }
         else
         {
-            foreach(var (code,name) in new[]{("MAILBOX","Create company mailbox"),("ASSETS","Issue equipment / review asset needs"),
-                ("BANK","Collect bank details"),("EMERGENCY","Collect emergency contacts"),("DEPENDANTS","Review dependants"),
-                ("ORIENTATION","Orientation / induction"),("CONTRACT","Sign employment contract")})
-                if(!await db.Set<OnboardingTask>().AnyAsync(t=>t.OnboardingCaseId==o.Id&&t.TaskCode==code,ct))
+            var preStageId = stages.FirstOrDefault(s => s.StageCode == "PRE_BOARDING" || s.Sequence == 1)?.Id;
+            var dayOneStageId = stages.FirstOrDefault(s => s.StageCode == "DAY_ONE" || s.Sequence == 2)?.Id ?? preStageId;
+            var oriStageId = stages.FirstOrDefault(s => s.StageCode == "ORIENTATION" || s.Sequence == 3)?.Id ?? dayOneStageId;
+
+            foreach (var (code, name, stageId, cat, seq) in new[]
+            {
+                ("MAILBOX", "Create company mailbox", preStageId, "IT", 1),
+                ("ASSETS", "Issue equipment / review asset needs", preStageId, "IT", 2),
+                ("CONTRACT", "Sign employment contract", preStageId, "HR", 3),
+                ("BANK", "Collect bank details", dayOneStageId, "Finance", 1),
+                ("EMERGENCY", "Collect emergency contacts", dayOneStageId, "HR", 2),
+                ("DEPENDANTS", "Review dependants", dayOneStageId, "HR", 3),
+                ("ORIENTATION", "Orientation & onboarding tasks", oriStageId, "HR", 1)
+            })
+            {
+                if (!await db.Set<OnboardingTask>().AnyAsync(t => t.OnboardingCaseId == o.Id && t.TaskCode == code && t.DeletedAt == null, ct))
                 {
-                    var isAutoCompleted = (code == "BANK" && hasBank) || (code == "EMERGENCY" && hasEmergency);
+                    var isAutoCompleted = IsTaskAutoCompleted(code);
                     var taskStatus = isAutoCompleted ? completedStatus : pending;
                     var taskCompletedAt = isAutoCompleted ? (DateTimeOffset?)Now : null;
-                    db.Add(new OnboardingTask{OnboardingCaseId=o.Id,TaskCode=code,TaskName=name,Description=code=="MAILBOX"?"Create the company mailbox for "+login+". Confirm completion with IT; HRMS does not provision mailboxes.":null,IsRequired=true,StatusId=taskStatus,
-                        CompletedAt=taskCompletedAt,
-                        AssignedToUserId=code=="MAILBOX"?itUser:o.AssignedHrUserId,DueDate=o.StartDate.ToDateTime(TimeOnly.MinValue),CreatedAt=Now,CreatedBy=Actor});
+                    db.Add(new OnboardingTask
+                    {
+                        OnboardingCaseId = o.Id,
+                        StageDefinitionId = stageId,
+                        TaskCode = code,
+                        TaskName = name,
+                        Category = cat,
+                        Sequence = seq,
+                        Description = code == "MAILBOX" ? "Company mailbox and HRMS login for " + (login ?? "the new hire") + "." : null,
+                        IsRequired = true,
+                        StatusId = taskStatus,
+                        CompletedAt = taskCompletedAt,
+                        AssignedToUserId = code == "MAILBOX" ? itUser : o.AssignedHrUserId,
+                        DueDate = o.StartDate.ToDateTime(TimeOnly.MinValue),
+                        CreatedAt = Now,
+                        CreatedBy = Actor
+                    });
                 }
+            }
         }
     }
     private async Task FulfilRequisitionAsync(long? id,CancellationToken ct)

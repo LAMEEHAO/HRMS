@@ -131,6 +131,7 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<ApplicantFillUpForm>(builder, "applicant_fill_up_forms");
         MapLifecycleEntity<ApplicantFillUpSubmission>(builder, "applicant_fill_up_submissions");
         MapLifecycleEntity<ApplicantEmergencyContact>(builder, "applicant_emergency_contacts");
+        MapLifecycleEntity<ApplicantDependent>(builder, "applicant_dependents");
         MapLifecycleEntity<JobOffer>(builder, "job_offers");
         MapLifecycleEntity<ApprovalWorkflowDefinition>(builder, "approval_workflow_definitions");
         MapLifecycleEntity<ApprovalWorkflowStep>(builder, "approval_workflow_steps");
