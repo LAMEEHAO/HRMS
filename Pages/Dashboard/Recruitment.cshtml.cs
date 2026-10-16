@@ -47,13 +47,8 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public int ClosedVacancyCount { get; private set; }
     public int AllVacancyCount { get; private set; }
     public List<OnboardingStageDefinition> OnboardingStages { get; private set; } = [];
-    private string? _onboardingView;
     [BindProperty(SupportsGet = true), ValidateNever]
-    public string? OnboardingView
-    {
-        get => string.IsNullOrWhiteSpace(_onboardingView) ? "pipeline" : _onboardingView;
-        set => _onboardingView = value;
-    }
+    public string? OnboardingView { get; set; }
     public bool CanEditSalary { get; private set; }
     public bool CanViewSalary { get; private set; }
     public decimal? SelectedGradeMinSalary { get; private set; }
@@ -952,8 +947,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         References=await db.ReferenceValues.AsNoTracking().Include(r=>r.ReferenceType).Where(r=>(r.CompanyId==null||r.CompanyId==_company)&&r.DeletedAt==null&&r.IsActive).OrderBy(r=>r.SortOrder).ToListAsync(ct);
         var query=Query();
         NormalizeRecordView();
-        var isOnboardingPipeline = Section == "recruitment-records" && OnboardingView != "table" && RecordView == "active";
-        query = isOnboardingPipeline ? query.Where(x => x.ArchivedAt == null) : RecordViewQuery(query, RecordView);
+        query = RecordViewQuery(query, RecordView);
         if(!string.IsNullOrWhiteSpace(Search))query=query.Where(r=>r.Code.Contains(Search)||r.Name.Contains(Search)||(Access.CanViewSensitive&&r.Email!=null&&r.Email.Contains(Search))||(Access.CanViewSensitive&&r.Mobile!=null&&r.Mobile.Contains(Search))||(r.VacancyTitle!=null&&r.VacancyTitle.Contains(Search))||(r.RequisitionNo!=null&&r.RequisitionNo.Contains(Search))||(r.InterviewerName!=null&&r.InterviewerName.Contains(Search)));
         if(Section=="job-vacancies")
         {
@@ -1019,19 +1013,9 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             await LoadInterviewerEmployeesAsync(ct);
             ScorecardTemplates=await db.Set<InterviewScorecardTemplate>().AsNoTracking().Where(t=>t.CompanyId==_company&&t.DeletedAt==null&&t.IsActive).OrderBy(t=>t.Name).ToListAsync(ct);
         }
-        if(Section=="recruitment-records")
-        {
-            OnboardingStages=await db.Set<OnboardingStageDefinition>()
-                .AsNoTracking()
-                .Where(s=>(s.CompanyId==null||s.CompanyId==_company)&&s.IsActive&&s.DeletedAt==null)
-                .OrderBy(s=>s.Sequence)
-                .ToListAsync(ct);
-        }
         Count = await query.CountAsync(ct);
         PageNumber = Math.Clamp(PageNumber, 1, Math.Max(1, (Count + 19) / 20));
-        Rows = Section == "recruitment-records" && OnboardingView != "table"
-            ? await query.OrderByDescending(r => r.Id).ToListAsync(ct)
-            : await query.OrderByDescending(r => r.Id).Skip((PageNumber - 1) * 20).Take(20).ToListAsync(ct);
+        Rows = await query.OrderByDescending(r => r.Id).Skip((PageNumber - 1) * 20).Take(20).ToListAsync(ct);
         if(CanManageArchives && archive!=null)
         {
             var eligibility=await archive.EligibilityBatchAsync(Section,Rows.Where(x=>x.ArchivedAt==null).Select(x=>x.Id).ToArray(),ct);
