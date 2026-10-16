@@ -215,8 +215,8 @@ public sealed partial class RecruitmentService
                     var slotStartOffset = new DateTimeOffset(localDt, zone.GetUtcOffset(localDt));
                     var slotEndOffset = slotStartOffset.AddMinutes(duration);
 
-                    // Skip slots that are in the past or within 1 hour
-                    if (slotStartOffset <= DateTimeOffset.UtcNow.AddHours(1)) continue;
+                    // Skip slots that are already in the past
+                    if (slotStartOffset <= DateTimeOffset.UtcNow) continue;
 
                     // Double-booking check against confirmed interviews
                     if (busyInterviews.Any(i => i.ScheduledStart < slotEndOffset && i.ScheduledEnd > slotStartOffset)) continue;
@@ -294,6 +294,9 @@ public sealed partial class RecruitmentService
                 var localEnd = localStart.AddMinutes(slotDurationMinutes);
                 var slotStartOffset = new DateTimeOffset(localStart, zone.GetUtcOffset(localStart)).ToUniversalTime();
                 var slotEndOffset = new DateTimeOffset(localEnd, zone.GetUtcOffset(localEnd)).ToUniversalTime();
+
+                if (slotStartOffset <= DateTimeOffset.UtcNow)
+                    throw new EmployeeRuleException("This time slot has already passed. Please select an upcoming slot.");
                 
                 // Double-booking check:
                 var clash = await (from other in db.Set<ApplicationInterview>()

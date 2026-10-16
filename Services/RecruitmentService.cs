@@ -391,10 +391,18 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         var oldStatus=i.Id.HasValue?await CodeAsync(e.StatusId,ct):"";
         if(oldStatus is "CANCELLED" or "NO_SHOW" or "COMPLETED")throw new EmployeeRuleException("This historical interview is read-only. Use its review actions or schedule a new round.");
         if(i.Status is "COMPLETED" or "NO_SHOW"&&e.ScheduledStart>Now)throw new EmployeeRuleException("An interview cannot complete or record a no-show before it starts.");
-        var rescheduled=i.Id.HasValue&&oldStatus!="PENDING_SLOT_SELECTION"&&i.Status!="PENDING_SLOT_SELECTION"&&(e.ScheduledStart!=i.ScheduledStart||e.ScheduledEnd!=i.ScheduledEnd);
-        if(i.Id.HasValue&&(rescheduled||i.Status is "CANCELLED" or "NO_SHOW"))InterviewReason(i.Reason);
-        if(rescheduled&&await db.Set<InterviewFeedback>().AnyAsync(f=>f.InterviewId==e.Id&&f.DeletedAt==null,ct))throw new EmployeeRuleException("An interview with evaluations cannot be rescheduled. Preserve this round and arrange another.");
-        if(rescheduled&&i.Status=="SCHEDULED")i.Status="RESCHEDULED";
+        // If an existing interview was in PENDING_SLOT_SELECTION and a specific date/time is now being saved manually:
+        if (i.Id.HasValue && oldStatus == "PENDING_SLOT_SELECTION" && (i.Status == "PENDING_SLOT_SELECTION" || string.IsNullOrWhiteSpace(i.Status)))
+        {
+            i.Status = "SCHEDULED";
+        }
+
+        var timeChanged = i.Id.HasValue && (e.ScheduledStart != i.ScheduledStart || e.ScheduledEnd != i.ScheduledEnd);
+        var rescheduled = i.Id.HasValue && (timeChanged || i.Status == "RESCHEDULED") && oldStatus != "PENDING_SLOT_SELECTION";
+        if (rescheduled && i.Status == "SCHEDULED") i.Status = "RESCHEDULED";
+        if (rescheduled && string.IsNullOrWhiteSpace(i.Reason)) i.Reason = "Interview rescheduled by coordinator.";
+        if (i.Id.HasValue && (rescheduled || i.Status is "CANCELLED" or "NO_SHOW")) InterviewReason(i.Reason);
+        if (rescheduled && await db.Set<InterviewFeedback>().AnyAsync(f => f.InterviewId == e.Id && f.DeletedAt == null, ct)) throw new EmployeeRuleException("An interview with evaluations cannot be rescheduled. Preserve this round and arrange another.");
         i.InterviewMode=string.IsNullOrWhiteSpace(i.InterviewMode)?(string.IsNullOrWhiteSpace(i.MeetingUrl)?"ONSITE":"VIRTUAL"):i.InterviewMode;
         if(i.InterviewMode is not ("ONSITE" or "VIRTUAL"))throw new EmployeeRuleException("Choose virtual or on-site mode.");
         if(i.Status!="PENDING_SLOT_SELECTION"&&(i.InterviewMode=="VIRTUAL"&&string.IsNullOrWhiteSpace(i.MeetingUrl)||i.InterviewMode=="ONSITE"&&string.IsNullOrWhiteSpace(i.Location)))throw new EmployeeRuleException("Enter an HTTPS meeting link for virtual interviews or a location for on-site interviews.");

@@ -378,5 +378,159 @@ public sealed class InterviewSelfSchedulingTests(SqlServerFixture fixture) : ICl
         Assert.Equal("/Dashboard/Interviews", redirect2.PageName);
         Assert.Equal(true, redirect2.RouteValues?["Mine"]);
     }
+
+    [Fact]
+    public async Task Today_upcoming_slots_are_visible_and_bookable_in_candidate_portal()
+    {
+        await using var db = fixture.NewContext();
+        var s = await Seed(db);
+        var interviewerServices = Services(db, s, s.Interviewer);
+        var hrServices = Services(db, s, s.Hr);
+
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Kuala_Lumpur");
+        var nowLocal = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone);
+        var today = DateOnly.FromDateTime(nowLocal.DateTime);
+
+        var startLocal = TimeOnly.FromTimeSpan(nowLocal.AddMinutes(15).TimeOfDay);
+        var endLocal = startLocal.AddMinutes(60);
+        if (endLocal > startLocal)
+        {
+            await interviewerServices.Service.SaveInterviewerAvailabilityAsync(new InterviewerAvailabilityInput
+            {
+                Date = today,
+                StartTime = startLocal,
+                EndTime = endLocal,
+                IsRecurring = false
+            }, default);
+
+            var interview = new ApplicationInterview
+            {
+                ApplicationId = s.Application,
+                RoundNo = 1,
+                StatusId = s.Ref["INTERVIEW_STATUS:PENDING_SLOT_SELECTION"],
+                ScheduledStart = DateTimeOffset.UtcNow.AddDays(5),
+                ScheduledEnd = DateTimeOffset.UtcNow.AddDays(5).AddMinutes(30),
+                InterviewMode = "VIRTUAL",
+                InterviewerEmployeeId = s.Interviewer
+            };
+            db.Add(interview);
+            await db.SaveChangesAsync();
+            db.Add(new ApplicationInterviewer { InterviewId = interview.Id, InterviewerEmployeeId = s.Interviewer, IsLeadInterviewer = true });
+            await db.SaveChangesAsync();
+
+            var token = await hrServices.Service.CreateInterviewBookingTokenAsync(interview.Id, protection, default);
+            var view = await hrServices.Service.GetCandidateBookingViewAsync(token, protection, default);
+
+            var todayGroup = view.AvailableDateGroups.FirstOrDefault(g => g.Date == today);
+            Assert.NotNull(todayGroup);
+            Assert.NotEmpty(todayGroup.Slots);
+
+            // Candidate books today's slot
+            var firstSlot = todayGroup.Slots[0];
+            var bookedView = await hrServices.Service.BookInterviewSlotAsync(token, today, firstSlot.StartTime, "127.0.0.1", protection, default);
+            Assert.Equal("SCHEDULED", bookedView.Status);
+        }
+    }
+
+    [Fact]
+    public async Task Manual_schedule_from_pending_slot_selection_transitions_to_scheduled_and_queues_email()
+    {
+        await using var db = fixture.NewContext();
+        var s = await Seed(db);
+        var hrServices = Services(db, s, s.Hr);
+
+        var interview = new ApplicationInterview
+        {
+            ApplicationId = s.Application,
+            RoundNo = 1,
+            StatusId = s.Ref["INTERVIEW_STATUS:PENDING_SLOT_SELECTION"],
+            ScheduledStart = DateTimeOffset.UtcNow.AddDays(7),
+            ScheduledEnd = DateTimeOffset.UtcNow.AddDays(7).AddMinutes(30),
+            InterviewMode = "VIRTUAL",
+            InterviewerEmployeeId = s.Interviewer,
+            MeetingUrl = "https://zoom.us/j/123456789"
+        };
+        db.Add(interview);
+        await db.SaveChangesAsync();
+        db.Add(new ApplicationInterviewer { InterviewId = interview.Id, InterviewerEmployeeId = s.Interviewer, IsLeadInterviewer = true });
+        await db.SaveChangesAsync();
+
+        var round = await db.Set<ApplicationInterview>().SingleAsync(i => i.Id == interview.Id);
+        var input = new RecruitmentInput
+        {
+            Id = interview.Id,
+            ApplicationId = s.Application,
+            RoundNo = 1,
+            RowVersion = Convert.ToBase64String(round.RowVersion),
+            Status = "PENDING_SLOT_SELECTION", // Left as pending in form
+            ScheduledStart = DateTimeOffset.UtcNow.AddDays(3),
+            ScheduledEnd = DateTimeOffset.UtcNow.AddDays(3).AddMinutes(45),
+            InterviewMode = "VIRTUAL",
+            MeetingUrl = "https://zoom.us/j/123456789",
+            InterviewerIds = [s.Interviewer],
+            LeadInterviewerId = s.Interviewer
+        };
+
+        var savedId = await hrServices.Service.SaveAsync("interviews", input, default);
+        var updated = await db.Set<ApplicationInterview>().SingleAsync(i => i.Id == savedId);
+        Assert.Equal(s.Ref["INTERVIEW_STATUS:SCHEDULED"], updated.StatusId);
+
+        // Verify email was queued for candidate
+        var emails = await db.Set<RecruitmentEmail>().Where(e => e.ApplicationId == s.Application && e.TemplateCode == "INTERVIEW").ToListAsync();
+        Assert.NotEmpty(emails);
+    }
+
+    [Fact]
+    public async Task Manual_reschedule_updates_status_to_rescheduled_and_queues_reschedule_email()
+    {
+        await using var db = fixture.NewContext();
+        var s = await Seed(db);
+        var hrServices = Services(db, s, s.Hr);
+
+        var interview = new ApplicationInterview
+        {
+            ApplicationId = s.Application,
+            RoundNo = 1,
+            StatusId = s.Ref["INTERVIEW_STATUS:SCHEDULED"],
+            ScheduledStart = DateTimeOffset.UtcNow.AddDays(3),
+            ScheduledEnd = DateTimeOffset.UtcNow.AddDays(3).AddMinutes(30),
+            InterviewMode = "VIRTUAL",
+            InterviewerEmployeeId = s.Interviewer,
+            MeetingUrl = "https://zoom.us/j/123456789"
+        };
+        db.Add(interview);
+        await db.SaveChangesAsync();
+        db.Add(new ApplicationInterviewer { InterviewId = interview.Id, InterviewerEmployeeId = s.Interviewer, IsLeadInterviewer = true });
+        await db.SaveChangesAsync();
+
+        var round = await db.Set<ApplicationInterview>().SingleAsync(i => i.Id == interview.Id);
+        var input = new RecruitmentInput
+        {
+            Id = interview.Id,
+            ApplicationId = s.Application,
+            RoundNo = 1,
+            RowVersion = Convert.ToBase64String(round.RowVersion),
+            Status = "SCHEDULED", // Kept as scheduled in form, but time changed
+            ScheduledStart = DateTimeOffset.UtcNow.AddDays(4),
+            ScheduledEnd = DateTimeOffset.UtcNow.AddDays(4).AddMinutes(30),
+            InterviewMode = "VIRTUAL",
+            MeetingUrl = "https://zoom.us/j/123456789",
+            InterviewerIds = [s.Interviewer],
+            LeadInterviewerId = s.Interviewer,
+            Reason = "" // Left empty to test fallback reason
+        };
+
+        var savedId = await hrServices.Service.SaveAsync("interviews", input, default);
+        var updated = await db.Set<ApplicationInterview>().SingleAsync(i => i.Id == savedId);
+        Assert.Equal(s.Ref["INTERVIEW_STATUS:RESCHEDULED"], updated.StatusId);
+
+        // Verify event was recorded
+        var events = await db.Set<InterviewEvent>().Where(e => e.InterviewId == savedId).ToListAsync();
+        Assert.Contains(events, e => e.Action == "RESCHEDULED");
+
+        // Verify email was queued
+        var emails = await db.Set<RecruitmentEmail>().Where(e => e.ApplicationId == s.Application && e.TemplateCode == "INTERVIEW").ToListAsync();
+        Assert.NotEmpty(emails);
+    }
 }
 
