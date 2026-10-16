@@ -36,7 +36,24 @@
         </p>
     </div>
 </div>
+<form method="get" asp-page="./HolidayCalendar" style="margin-bottom:16px;">
+    <input type="hidden" name="year" value="@Model.SelectedYear" />
+    <input type="hidden" name="month" value="@Model.SelectedMonth" />
+    <input type="hidden" name="tab" value="calendar" />
 
+    <label for="employeeId">View employee working days</label>
+
+    <select id="employeeId" name="employeeId" onchange="this.form.submit()">
+        <option value="">Select an employee</option>
+
+        @foreach (var employee in Model.Employees)
+        {
+            <option value="@employee.Id" selected="@(Model.SelectedEmployeeId == employee.Id)">
+                @employee.FullName
+            </option>
+        }
+    </select>
+</form>
 <!-- ===================================================== -->
 <!-- STATUS MESSAGE -->
 <!-- ===================================================== -->
@@ -453,10 +470,10 @@
         </form>
 
         <script type="application/json" id="shiftData">@Json.Serialize(Model.ShiftDays.Select(d => new
-                                        {
-                                                            day = (int)d.Day,
-                                                            name = d.Day.ToString(),
-                                                            shifts = d.Shifts.Select(x => new { name = x.Name, start = x.Start, end = x.End, breakMinutes = x.BreakMinutes })
+                                                                                                {
+                                                                                                                                                day = (int)d.Day,
+                                                                                                                                                name = d.Day.ToString(),
+                                                                                                                                                shifts = d.Shifts.Select(x => new { name = x.Name, start = x.Start, end = x.End, breakMinutes = x.BreakMinutes })
             }))</script>
         </div>
 
@@ -647,14 +664,15 @@
                         .ToList();
 
                     var workingDay = Model.WorkingDays
-                        .FirstOrDefault(w =>
-                            w.DayOfWeek == currentDate.DayOfWeek);
+           .FirstOrDefault(w => w.DayOfWeek == currentDate.DayOfWeek);
 
-                    var isWorkingDay =
-                        workingDay?.IsWorkingDay ?? false;
+                    var isWorkingDay = Model.SelectedEmployeeId.HasValue
+                        ? Model.EmployeeWorkingDates.Contains(currentDate.Date)
+                        : (workingDay?.IsWorkingDay ?? false);
 
-                    var isToday =
-                        currentDate.Date == today.Date;
+                    Model.EmployeeShiftLabels.TryGetValue(currentDate.Date, out var shiftLabel);
+
+                    var isToday = currentDate.Date == today.Date;
 
                     <div class="calendar-day
                         @(isToday ? "today" : "")
@@ -675,12 +693,14 @@
 
                         <!-- WORKING DAY INDICATOR -->
 
-                        @if (isWorkingDay && workingDay != null)
+                        @if (isWorkingDay)
                         {
-                            <div class="working-day-indicator">
-
+                            <div class="working-day-indicator" title="@shiftLabel">
                                 <i class="bi bi-check2-circle"></i>
-
+                                @if (!string.IsNullOrEmpty(shiftLabel))
+                                {
+                                    <small>@shiftLabel</small>
+                                }
                             </div>
                         }
 
@@ -1108,7 +1128,7 @@
                     </text>
             }
 
-                        });
+                                                    });
 
 
         // =========================================================

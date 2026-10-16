@@ -206,6 +206,94 @@ public sealed class WorkingCalendarService
         return result;
     }
 
+    public async Task<int> CountEmployeeWorkingDaysAsync(
+        long companyId,
+        long employeeId,
+        DateTime start,
+        DateTime end,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (start.Date > end.Date)
+            return 0;
+
+        var company = await _context
+            .Companies.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == companyId, cancellationToken);
+
+        if (company == null)
+            throw new InvalidOperationException("The company was not found.");
+
+        var holidays = await GetHolidayDatesAsync(
+            companyId,
+            company.State,
+            start,
+            end,
+            cancellationToken
+        );
+
+        var shiftService = new ShiftScheduleService(_context);
+        var count = 0;
+
+        for (var date = start.Date; date <= end.Date; date = date.AddDays(1))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // Public holidays are excluded from ordinary working-day counts.
+            if (holidays.Contains(date.Date))
+                continue;
+
+            var resolved = await shiftService.ResolveForEmployeeAsync(
+                companyId,
+                employeeId,
+                DateOnly.FromDateTime(date),
+                cancellationToken
+            );
+
+            if (resolved.IsWorkingDay)
+                count++;
+        }
+
+        return count;
+    }
+
+    public async Task<decimal> CalculateEmployeeLeaveDaysAsync(
+        long companyId,
+        long employeeId,
+        DateTime from,
+        DateTime to,
+        bool isHalfDay,
+        CancellationToken ct = default
+    )
+    {
+        var shiftService = new ShiftScheduleService(_context); // or inject it
+
+        decimal total = 0m;
+
+        for (var date = from.Date; date <= to.Date; date = date.AddDays(1))
+        {
+            var resolved = await shiftService.ResolveForEmployeeAsync(
+                companyId,
+                employeeId,
+                DateOnly.FromDateTime(date),
+                ct
+            );
+
+            if (!resolved.IsWorkingDay)
+                continue; // rest day per the employee's real schedule
+
+            // keep your existing public-holiday check here, e.g.
+            // if (await IsPublicHolidayForEmployeeAsync(companyId, employeeId, date, ct)) continue;
+
+            total += 1m;
+        }
+
+        if (isHalfDay)
+            return total > 0 && from.Date == to.Date ? 0.5m : 0m;
+
+        return total;
+    }
+
     public async Task<decimal> CalculateLeaveDaysAsync(
         long companyId,
         DateTime start,

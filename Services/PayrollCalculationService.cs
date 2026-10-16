@@ -179,7 +179,7 @@ public sealed class PayrollCalculationService
                 : grossSalary;
 
         var epfSetting = await _context
-        .EmployeeEpfSettings.AsNoTracking()
+            .EmployeeEpfSettings.AsNoTracking()
             .Where(x =>
                 x.EmployeeId == employeeId
                 && x.EffectiveFrom <= periodEnd
@@ -259,8 +259,9 @@ public sealed class PayrollCalculationService
             if (!companyId.HasValue)
                 return 0m;
 
-            var workingDays = await _workingCalendar.CountWorkingDaysAsync(
+            var workingDays = await _workingCalendar.CountEmployeeWorkingDaysAsync(
                 companyId.Value,
+                employeeId,
                 start,
                 end,
                 cancellationToken
@@ -303,8 +304,9 @@ public sealed class PayrollCalculationService
             if (!companyId.HasValue)
                 return 0m;
 
-            var workingDays = await _workingCalendar.CountWorkingDaysAsync(
+            var workingDays = await _workingCalendar.CountEmployeeWorkingDaysAsync(
                 companyId.Value,
+                employeeId,
                 start,
                 end,
                 cancellationToken
@@ -347,15 +349,15 @@ public sealed class PayrollCalculationService
                 .FirstOrDefaultAsync(cancellationToken);
 
             days = companyId.HasValue
-                ? await _workingCalendar.CountWorkingDaysAsync(
+                ? await _workingCalendar.CountEmployeeWorkingDaysAsync(
                     companyId.Value,
+                    employeeId,
                     periodStart,
                     periodEnd,
                     cancellationToken
                 )
                 : setup.WorkingDaysPerMonth;
         }
-
         if (days <= 0)
             days = 26m;
 
@@ -431,8 +433,9 @@ public sealed class PayrollCalculationService
             if (overlapStart > overlapEnd)
                 continue;
 
-            var workingDays = await _workingCalendar.CountWorkingDaysAsync(
+            var workingDays = await _workingCalendar.CountEmployeeWorkingDaysAsync(
                 employee.CompanyId,
+                employeeId,
                 overlapStart,
                 overlapEnd,
                 cancellationToken
@@ -451,8 +454,9 @@ public sealed class PayrollCalculationService
             }
             else
             {
-                var fullWorkingDays = await _workingCalendar.CountWorkingDaysAsync(
+                var fullWorkingDays = await _workingCalendar.CountEmployeeWorkingDaysAsync(
                     employee.CompanyId,
+                    employeeId,
                     application.FromDate.Date,
                     application.ToDate.Date,
                     cancellationToken
@@ -502,15 +506,15 @@ public sealed class PayrollCalculationService
                     .FirstOrDefaultAsync(cancellationToken);
 
                 divisor = companyId.HasValue
-                    ? await _workingCalendar.CountWorkingDaysAsync(
+                    ? await _workingCalendar.CountEmployeeWorkingDaysAsync(
                         companyId.Value,
+                        employeeId,
                         periodStart,
                         periodEnd,
                         cancellationToken
                     )
                     : setup.WorkingDaysPerMonth;
                 break;
-
             default:
                 divisor = (periodEnd.Date - periodStart.Date).Days + 1;
                 break;

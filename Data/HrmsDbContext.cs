@@ -1211,6 +1211,47 @@ public sealed partial class HrmsDbContext(
             .HasForeignKey(x => x.EmployeeID)
             .HasPrincipalKey(x => x.Id)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<ShiftAssignment>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity.HasIndex(x => new
+            {
+                x.CompanyId,
+                x.EmployeeId,
+                x.DayOfWeek,
+                x.IsActive,
+            });
+
+            entity.HasIndex(x => new
+            {
+                x.CompanyId,
+                x.DepartmentId,
+                x.DayOfWeek,
+                x.IsActive,
+            });
+
+            entity.Property(x => x.Name).HasMaxLength(100).IsRequired();
+        });
+
+        builder.Entity<ShiftRosterEntry>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity
+                .HasIndex(x => new
+                {
+                    x.CompanyId,
+                    x.EmployeeId,
+                    x.WorkDate,
+                })
+                .IsUnique();
+
+            entity.Property(x => x.ShiftName).HasMaxLength(100);
+
+            entity.Property(x => x.Notes).HasMaxLength(500);
+        });
     }
 
     private static void MapLifecycleEntity<TEntity>(ModelBuilder builder, string table)

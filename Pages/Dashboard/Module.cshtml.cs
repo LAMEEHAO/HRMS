@@ -98,10 +98,7 @@ public sealed class ModuleModel(
             );
 
         if (moduleSlug.Equals("my-interviews", StringComparison.OrdinalIgnoreCase))
-            return RedirectToPage(
-                "/Dashboard/MyInterviews",
-                new { roleDashboard }
-            );
+            return RedirectToPage("/Dashboard/MyInterviews", new { roleDashboard });
 
         // Access comes from the user's groups in role_module_permissions only; no
         // role code is hardcoded here, so custom user groups work like built-in ones.
@@ -241,7 +238,10 @@ public sealed class ModuleModel(
         {
             return RedirectToPage("/Leave/LeaveRecord", new { roleDashboard, scope = "full" });
         }
-
+        if (moduleSlug.Equals("shift-setup", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Leave/ShiftSetup", new { roleDashboard, scope = "full" });
+        }
         //Payroll
         if (moduleSlug.Equals("my-payslip", StringComparison.OrdinalIgnoreCase))
         {
@@ -306,7 +306,7 @@ public sealed class ModuleModel(
                 new { roleDashboard, scope = "Full" }
             );
         }
-            
+
         if (moduleSlug.Equals("leave-setup-audit", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Leave/LeaveSetupAudit", new { roleDashboard, scope = "full" });

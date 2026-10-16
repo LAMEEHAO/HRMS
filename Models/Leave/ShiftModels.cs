@@ -1,27 +1,26 @@
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace HrmsLogin.Models;
 
+[Table("ShiftAssignments")]
 public class ShiftAssignment
 {
     public long Id { get; set; }
 
     public long CompanyId { get; set; }
 
-    // Null means this assignment is not restricted to a branch.
     public long? BranchId { get; set; }
 
-    // Department-level assignment.
     public long? DepartmentId { get; set; }
 
-    // Employee-level assignment takes priority over department assignment.
     public long? EmployeeId { get; set; }
 
     [Required]
     [MaxLength(100)]
     public string Name { get; set; } = string.Empty;
 
-    // Weekly schedule. Use 0 = Sunday through 6 = Saturday.
+    // Sunday = 0, Monday = 1, ..., Saturday = 6.
     public int DayOfWeek { get; set; }
 
     public bool IsWorkingDay { get; set; } = true;
@@ -39,6 +38,7 @@ public class ShiftAssignment
     public bool IsActive { get; set; } = true;
 }
 
+[Table("ShiftRosterEntries")]
 public class ShiftRosterEntry
 {
     public long Id { get; set; }
@@ -49,6 +49,7 @@ public class ShiftRosterEntry
 
     public DateOnly WorkDate { get; set; }
 
+    // Explicitly record rest days; do not infer them from missing shifts.
     public bool IsRestDay { get; set; }
 
     [MaxLength(100)]

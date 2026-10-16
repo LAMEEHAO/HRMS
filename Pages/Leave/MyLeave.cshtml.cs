@@ -126,8 +126,9 @@ public class LeaveModel : PageModel
         {
             try
             {
-                days = await _workingCalendar.CalculateLeaveDaysAsync(
+                days = await _workingCalendar.CalculateEmployeeLeaveDaysAsync(
                     employee.CompanyId,
+                    employee.Id,
                     FromDate,
                     ToDate,
                     Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase),
@@ -138,7 +139,7 @@ public class LeaveModel : PageModel
                 {
                     ModelState.AddModelError(
                         "",
-                        "The selected date range contains no company working days. Weekends and public holidays do not count as leave days."
+                        "The selected date range contains no working days for your assigned schedule. Rest days and applicable public holidays do not count as leave days."
                     );
                 }
             }
