@@ -73,19 +73,42 @@ public static class RecruitmentPublicValidation
     private static bool HasEmergencyDetails(EmergencyContactInput row) => !string.IsNullOrWhiteSpace(row.ContactName)
         || row.RelationshipId.HasValue || !string.IsNullOrWhiteSpace(row.ContactNo) || !string.IsNullOrWhiteSpace(row.Email);
 
-    public static void ValidateStart(PublicApplicationInput input, ModelStateDictionary state)
+    public static void ValidateStart(PublicApplicationInput input, ModelStateDictionary state, FormConfigSchema? formConfig = null)
     {
-        ValidateContact(input.ToRecruitmentInput(), state);
+        ValidateContact(input.ToRecruitmentInput(), state, formConfig);
     }
 
-    private static void ValidateContact(RecruitmentInput input, ModelStateDictionary state)
+    private static void ValidateContact(RecruitmentInput input, ModelStateDictionary state, FormConfigSchema? formConfig = null)
     {
-        Require(state, "Input.FullName", !string.IsNullOrWhiteSpace(input.FullName), "Enter your full name.");
-        Require(state, "Input.PersonalEmail", !string.IsNullOrWhiteSpace(input.PersonalEmail) && new EmailAddressAttribute().IsValid(input.PersonalEmail), "Enter a valid personal email address.");
-        Require(state, "Input.MobileNo", ValidPhone(input.MobileNo), "Enter a valid mobile number (6–50 digits, spaces, +, -, or parentheses).");
+        var nameLabel = formConfig?.Label("FullName", "full name") ?? "full name";
+        Require(state, "Input.FullName", !string.IsNullOrWhiteSpace(input.FullName), $"Enter your {nameLabel.ToLowerInvariant()}.");
+        var emailLabel = formConfig?.Label("PersonalEmail", "personal email") ?? "personal email";
+        Require(state, "Input.PersonalEmail", !string.IsNullOrWhiteSpace(input.PersonalEmail) && new EmailAddressAttribute().IsValid(input.PersonalEmail), $"Enter a valid {emailLabel.ToLowerInvariant()} address.");
+
+        var mobileVisible = formConfig?.IsVisible("MobileNo", true) ?? true;
+        var mobileRequired = formConfig?.IsRequired("MobileNo", true) ?? true;
+        if (mobileVisible && mobileRequired)
+            Require(state, "Input.MobileNo", ValidPhone(input.MobileNo), "Enter a valid mobile number (6–50 digits, spaces, +, -, or parentheses).");
+        else if (mobileVisible && !string.IsNullOrWhiteSpace(input.MobileNo))
+            Require(state, "Input.MobileNo", ValidPhone(input.MobileNo), "Enter a valid mobile number (6–50 digits, spaces, +, -, or parentheses).");
+
+        if (formConfig?.IsVisible("ExpectedSalary", true) == true && formConfig.IsRequired("ExpectedSalary"))
+            Require(state, "Input.ExpectedSalary", input.ExpectedSalary.HasValue && input.ExpectedSalary >= 0, "Enter your expected salary.");
+        else
+            Require(state, "Input.ExpectedSalary", input.ExpectedSalary is null or >= 0, "Expected salary cannot be negative.");
+
+        if (formConfig?.IsVisible("NoticePeriodDays", true) == true && formConfig.IsRequired("NoticePeriodDays"))
+            Require(state, "Input.NoticePeriodDays", input.NoticePeriodDays.HasValue && input.NoticePeriodDays >= 0, "Enter your notice period in days.");
+        else
+            Require(state, "Input.NoticePeriodDays", input.NoticePeriodDays is null or >= 0, "Notice period cannot be negative.");
+
+        if (formConfig?.IsVisible("SourceId", true) == true && formConfig.IsRequired("SourceId"))
+            Require(state, "Input.SourceId", input.SourceId.HasValue && input.SourceId > 0, "Please select how you heard about this role.");
+
+        if (formConfig?.IsVisible("CoverNote", true) == true && formConfig.IsRequired("CoverNote"))
+            Require(state, "Input.CoverNote", !string.IsNullOrWhiteSpace(input.CoverNote), "Please enter a cover note.");
+
         Require(state, "Input.DataConsent", input.DataConsent, "Confirm the recruitment privacy consent.");
-        Require(state, "Input.ExpectedSalary", input.ExpectedSalary is null or >= 0, "Expected salary cannot be negative.");
-        Require(state, "Input.NoticePeriodDays", input.NoticePeriodDays is null or >= 0, "Notice period cannot be negative.");
     }
 
     public static void ValidateSubmission(RecruitmentInput input, bool fillUp, ModelStateDictionary state)

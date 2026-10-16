@@ -85,15 +85,42 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
             if(deadline<invitation.ExpiresAt)invitation.ExpiresAt=deadline;
         }
         db.Add(invitation);
-        await QueueAsync(company, app.Id, purpose, "invite:" + Convert.ToHexString(invitation.TokenHash), new(person.PersonalEmail,
-            purpose == "OFFER" ? "Your employment offer" : purpose == "PREHIRE" ? "Complete your pre-employment details"
-                : purpose == "FILLUP" ? "Complete your pre-interview questionnaire" : "Complete your job application",
-            $"Hello {person.FullName},\n\nPlease use your private link to {(purpose == "OFFER" ? "review and respond to your offer"
-                : purpose == "FILLUP" ? "complete or correct your pre-interview questionnaire (your application details are already on file)" : "complete your details")}:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message."), ct);
+        string subject;
+        string body;
+        if (purpose == "OFFER")
+        {
+            var targetPosId = offer?.PositionId;
+            var positionTitle = targetPosId.HasValue
+                ? await db.Positions.Where(p => p.Id == targetPosId.Value).Select(p => p.PositionTitle).FirstOrDefaultAsync(ct)
+                : await (from v in db.Set<JobVacancy>() where v.Id == app.VacancyId join pos in db.Positions on v.PositionId equals pos.Id select pos.PositionTitle).FirstOrDefaultAsync(ct);
+            positionTitle ??= "Position";
+            var companyName = await db.Companies.Where(c => c.Id == company).Select(c => c.CompanyName).FirstOrDefaultAsync(ct) ?? "the company";
+            subject = $"Employment Offer · {positionTitle} at {companyName}";
+            body = $"Hello {person.FullName},\n\nWe are pleased to extend an employment offer for the position of {positionTitle} at {companyName}.\n\nPlease use your private link to review and respond to your offer:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message.";
+        }
+        else
+        {
+            subject = purpose == "PREHIRE" ? "Complete your pre-employment details"
+                : purpose == "FILLUP" ? "Complete your pre-interview questionnaire" : "Complete your job application";
+            body = $"Hello {person.FullName},\n\nPlease use your private link to {(purpose == "FILLUP" ? "complete or correct your pre-interview questionnaire (your application details are already on file)" : "complete your details")}:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message.";
+        }
+        await QueueAsync(company, app.Id, purpose, "invite:" + Convert.ToHexString(invitation.TokenHash), new(person.PersonalEmail, subject, body), ct);
         return token;
     }
     public async Task OfferAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => _ = await InviteAsync(company, a, "OFFER", o, ct);
     public async Task<string> PreHireAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => await InviteAsync(company, a, "PREHIRE", o, ct);
+
+    public async Task FillUpSubmittedAsync(long company, JobApplication app, int version, CancellationToken ct)
+    {
+        var p = await db.Set<ApplicantPersonalDetail>().SingleOrDefaultAsync(p => p.ApplicationId == app.Id && p.DeletedAt == null, ct);
+        if (p != null && !string.IsNullOrWhiteSpace(p.PersonalEmail))
+        {
+            var companyName = await db.Companies.Where(c => c.Id == company).Select(c => c.CompanyName).FirstOrDefaultAsync(ct) ?? "the company";
+            await QueueAsync(company, app.Id, "FILLUP_RECEIVED", $"fillup-received:{app.Id}:{version}",
+                new(p.PersonalEmail, "Thank you for completing your information",
+                    $"Dear {p.FullName},\n\nThank you for completing and submitting your employee fill-up form for application {app.ApplicationNo} with {companyName}.\n\nOur recruitment team has received your information and will be in touch with the next steps.\n\nBest regards,\nRecruitment Team\n{companyName}"), ct);
+        }
+    }
 
     public async Task OfferApprovalNoticeAsync(long company, JobApplication app, JobOffer offer, ApprovalRequest request, ApprovalTask task, IReadOnlyCollection<long> approverUserIds, CancellationToken ct)
     {

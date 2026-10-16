@@ -9,11 +9,16 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
     IHttpContextAccessor http, ICurrentCompanyContext company, ICompanyContextService companies)
 {
     public sealed record Approver(long Id,string Email);
+    public long? CompanyId => company.CompanyId;
     public long Company => company.RequireCompanyId();
     public long Actor => long.TryParse(http.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
         ? id : throw new EmployeeRuleException("Sign in before continuing.");
-    public async Task<bool> UserAssignedAsync(long id, CancellationToken ct) =>
-        (await companies.GetAllowedAsync(id, ct)).Any(c => c.Id == Company);
+    public async Task<bool> UserAssignedAsync(long id, CancellationToken ct, long? targetCompanyId = null)
+    {
+        var targetCompany = targetCompanyId ?? company.CompanyId;
+        if (!targetCompany.HasValue) return false;
+        return (await companies.GetAllowedAsync(id, ct)).Any(c => c.Id == targetCompany.Value);
+    }
     public async Task<bool> CanApproveRequestsAsync(long id,CancellationToken ct)
     {
         if(!await UserAssignedAsync(id,ct))return false;

@@ -50,7 +50,7 @@
             }
             @if (purpose == "OFFER")
             {
-                <section><h2>Hello @invitation.Name</h2><dl><dt>Position</dt><dd>@invitation.Vacancy</dd><dt>Employment type</dt><dd>@invitation.EmploymentType</dd><dt>Monthly basic salary</dt><dd>RM @invitation.Salary?.ToString("N2")</dd><dt>Proposed start</dt><dd>@invitation.StartDate?.ToString("dd MMM yyyy")</dd><dt>Respond by</dt><dd>@invitation.OfferExpiry?.ToString("dd MMM yyyy")</dd></dl><p>Please contact HR for the full contract terms or any questions before responding.</p><label asp-for="Input.Reason">Reason (required if declining)</label><textarea asp-for="Input.Reason" rows="3"></textarea><span asp-validation-for="Input.Reason"></span></section>
+                <section><h2>Hello @invitation.Name</h2><dl><dt>@(Model.FormConfig?.Label("Position", "Position") ?? "Position")</dt><dd>@invitation.Vacancy</dd><dt>@(Model.FormConfig?.Label("EmploymentType", "Employment type") ?? "Employment type")</dt><dd>@invitation.EmploymentType</dd><dt>@(Model.FormConfig?.Label("Salary", "Monthly basic salary") ?? "Monthly basic salary")</dt><dd>RM @invitation.Salary?.ToString("N2")</dd><dt>@(Model.FormConfig?.Label("StartDate", "Proposed start") ?? "Proposed start")</dt><dd>@invitation.StartDate?.ToString("dd MMM yyyy")</dd><dt>@(Model.FormConfig?.Label("OfferExpiry", "Respond by") ?? "Respond by")</dt><dd>@invitation.OfferExpiry?.ToString("dd MMM yyyy")</dd></dl><p>Please contact HR for the full contract terms or any questions before responding.</p><label asp-for="Input.Reason">@(Model.FormConfig?.Label("DeclineReason", "Reason (required if declining)") ?? "Reason (required if declining)")</label><textarea asp-for="Input.Reason" rows="3"></textarea><span asp-validation-for="Input.Reason"></span></section>
             }
             else if (purpose == "PREHIRE")
             {
@@ -58,25 +58,42 @@
                     <h2>Identity and statutory information</h2>
                     <p>These details are collected only after you have accepted the offer. They are encrypted in HRMS.</p>
                     <div class="fields">
-                        <div><label asp-for="Input.IdentityNumber">NRIC / passport number *</label><input asp-for="Input.IdentityNumber" autocomplete="off" /><span asp-validation-for="Input.IdentityNumber"></span></div>
-                        <div><label asp-for="Input.DateOfBirth">Date of birth *</label><input asp-for="Input.DateOfBirth" type="date" /><span asp-validation-for="Input.DateOfBirth"></span></div>
-                        <div><label asp-for="Input.PassportExpiryDate">Passport expiry</label><input asp-for="Input.PassportExpiryDate" type="date" /><span asp-validation-for="Input.PassportExpiryDate"></span></div>
-                        <div><label asp-for="Input.WorkPassType">Work pass type</label><input asp-for="Input.WorkPassType" /><span asp-validation-for="Input.WorkPassType"></span></div>
-                        <div><label asp-for="Input.WorkPassExpiryDate">Work pass expiry</label><input asp-for="Input.WorkPassExpiryDate" type="date" /><span asp-validation-for="Input.WorkPassExpiryDate"></span></div>
-                        <div><label asp-for="Input.EpfNo">EPF number</label><input asp-for="Input.EpfNo" autocomplete="off" /><span asp-validation-for="Input.EpfNo"></span></div>
-                        <div><label asp-for="Input.SocsoNo">SOCSO number</label><input asp-for="Input.SocsoNo" autocomplete="off" /><span asp-validation-for="Input.SocsoNo"></span></div>
-                        <div><label asp-for="Input.EisNo">EIS number</label><input asp-for="Input.EisNo" autocomplete="off" /><span asp-validation-for="Input.EisNo"></span></div>
-                        <div><label asp-for="Input.IncomeTaxNo">Income tax number</label><input asp-for="Input.IncomeTaxNo" autocomplete="off" /><span asp-validation-for="Input.IncomeTaxNo"></span></div>
+                        <div><label asp-for="Input.IdentityNumber">@(Model.FormConfig?.Label("IdentityNumber", "NRIC / passport number") ?? "NRIC / passport number") *</label><input asp-for="Input.IdentityNumber" autocomplete="off" /><span asp-validation-for="Input.IdentityNumber"></span></div>
+                        <div><label asp-for="Input.DateOfBirth">@(Model.FormConfig?.Label("DateOfBirth", "Date of birth") ?? "Date of birth") *</label><input asp-for="Input.DateOfBirth" type="date" /><span asp-validation-for="Input.DateOfBirth"></span></div>
+                        @if(Model.FormConfig?.IsVisible("PassportExpiryDate", true) ?? true){
+                            <div><label asp-for="Input.PassportExpiryDate">@(Model.FormConfig?.Label("PassportExpiryDate", "Passport expiry") ?? "Passport expiry") @((Model.FormConfig?.IsRequired("PassportExpiryDate") ?? false) ? "*" : "")</label><input asp-for="Input.PassportExpiryDate" type="date" /><span asp-validation-for="Input.PassportExpiryDate"></span></div>
+                        }
+                        @if(Model.FormConfig?.IsVisible("WorkPassType", true) ?? true){
+                            <div><label asp-for="Input.WorkPassType">@(Model.FormConfig?.Label("WorkPassType", "Work pass type") ?? "Work pass type") @((Model.FormConfig?.IsRequired("WorkPassType") ?? false) ? "*" : "")</label><input asp-for="Input.WorkPassType" /><span asp-validation-for="Input.WorkPassType"></span></div>
+                        }
+                        @if(Model.FormConfig?.IsVisible("WorkPassExpiryDate", true) ?? true){
+                            <div><label asp-for="Input.WorkPassExpiryDate">@(Model.FormConfig?.Label("WorkPassExpiryDate", "Work pass expiry") ?? "Work pass expiry") @((Model.FormConfig?.IsRequired("WorkPassExpiryDate") ?? false) ? "*" : "")</label><input asp-for="Input.WorkPassExpiryDate" type="date" /><span asp-validation-for="Input.WorkPassExpiryDate"></span></div>
+                        }
+                        @if(Model.FormConfig?.IsVisible("EpfNo", true) ?? true){
+                            <div><label asp-for="Input.EpfNo">@(Model.FormConfig?.Label("EpfNo", "EPF number") ?? "EPF number") @((Model.FormConfig?.IsRequired("EpfNo") ?? false) ? "*" : "")</label><input asp-for="Input.EpfNo" autocomplete="off" /><span asp-validation-for="Input.EpfNo"></span></div>
+                        }
+                        @if(Model.FormConfig?.IsVisible("SocsoNo", true) ?? true){
+                            <div><label asp-for="Input.SocsoNo">@(Model.FormConfig?.Label("SocsoNo", "SOCSO number") ?? "SOCSO number") @((Model.FormConfig?.IsRequired("SocsoNo") ?? false) ? "*" : "")</label><input asp-for="Input.SocsoNo" autocomplete="off" /><span asp-validation-for="Input.SocsoNo"></span></div>
+                        }
+                        @if(Model.FormConfig?.IsVisible("EisNo", true) ?? true){
+                            <div><label asp-for="Input.EisNo">@(Model.FormConfig?.Label("EisNo", "EIS number") ?? "EIS number") @((Model.FormConfig?.IsRequired("EisNo") ?? false) ? "*" : "")</label><input asp-for="Input.EisNo" autocomplete="off" /><span asp-validation-for="Input.EisNo"></span></div>
+                        }
+                        @if(Model.FormConfig?.IsVisible("IncomeTaxNo", true) ?? true){
+                            <div><label asp-for="Input.IncomeTaxNo">@(Model.FormConfig?.Label("IncomeTaxNo", "Income tax number") ?? "Income tax number") @((Model.FormConfig?.IsRequired("IncomeTaxNo") ?? false) ? "*" : "")</label><input asp-for="Input.IncomeTaxNo" autocomplete="off" /><span asp-validation-for="Input.IncomeTaxNo"></span></div>
+                        }
                         @foreach (var field in new[] { ("GenderId", "Gender", "GENDER", Model.Input.GenderId), ("RaceId", "Race", "RACE", Model.Input.RaceId), ("ReligionId", "Religion", "RELIGION", Model.Input.ReligionId), ("NationalityId", "Nationality", "NATIONALITY", Model.Input.NationalityId), ("MaritalStatusId", "Marital status", "MARITAL_STATUS", Model.Input.MaritalStatusId), ("TaxResidencyId", "Tax residency", "TAX_RESIDENCY", Model.Input.TaxResidencyId) }) {
-                            <div>
-                                <label for="Input_@field.Item1">@field.Item2 (optional)</label>
-                                <select id="Input_@field.Item1" name="Input.@field.Item1">
-                                    <option value="">Choose…</option>
-                                    @foreach (var r in Model.Ref(field.Item3)) {
-                                        <option value="@r.Id" selected="@(r.Id == field.Item4)">@r.ValueName</option>
-                                    }
-                                </select>
-                            </div>
+                            if (Model.FormConfig?.IsVisible(field.Item1, true) ?? true) {
+                                var req = Model.FormConfig?.IsRequired(field.Item1) ?? false;
+                                <div>
+                                    <label for="Input_@field.Item1">@(Model.FormConfig?.Label(field.Item1, field.Item2) ?? field.Item2) @(req ? "*" : "(optional)")</label>
+                                    <select id="Input_@field.Item1" name="Input.@field.Item1">
+                                        <option value="">Choose…</option>
+                                        @foreach (var r in Model.Ref(field.Item3)) {
+                                            <option value="@r.Id" selected="@(r.Id == field.Item4)">@r.ValueName</option>
+                                        }
+                                    </select>
+                                </div>
+                            }
                         }
                     </div>
                 </section>
@@ -85,7 +102,7 @@
                     <p>Enter your bank account for salary disbursement. This information is encrypted in HRMS.</p>
                     <div class="fields">
                         <div>
-                            <label asp-for="Input.BankId">Bank *</label>
+                            <label asp-for="Input.BankId">@(Model.FormConfig?.Label("BankId", "Bank") ?? "Bank") *</label>
                             <select asp-for="Input.BankId">
                                 <option value="">Choose…</option>
                                 @foreach (var b in Model.Ref("BANK")) {
@@ -95,12 +112,12 @@
                             <span asp-validation-for="Input.BankId"></span>
                         </div>
                         <div>
-                            <label asp-for="Input.BankAccountNumber">Bank account number *</label>
+                            <label asp-for="Input.BankAccountNumber">@(Model.FormConfig?.Label("BankAccountNumber", "Bank account number") ?? "Bank account number") *</label>
                             <input asp-for="Input.BankAccountNumber" autocomplete="off" />
                             <span asp-validation-for="Input.BankAccountNumber"></span>
                         </div>
                         <div>
-                            <label asp-for="Input.BankAccountHolderName">Account holder name *</label>
+                            <label asp-for="Input.BankAccountHolderName">@(Model.FormConfig?.Label("BankAccountHolderName", "Account holder name") ?? "Account holder name") *</label>
                             <input asp-for="Input.BankAccountHolderName" autocomplete="name" />
                             <span asp-validation-for="Input.BankAccountHolderName"></span>
                         </div>

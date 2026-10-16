@@ -11,7 +11,7 @@ namespace HrmsLogin.Services;
 public sealed record PublicVacancyView(long VacancyId, string Company, string VacancyCode, string Title,
     string Position, string Department, string? Site, string? EmploymentType, string? Description,
     string? Requirements, DateOnly OpeningDate, DateOnly? ClosingDate, int Openings,
-    IReadOnlyList<ReferenceValue> Sources, bool IsPreview = false);
+    IReadOnlyList<ReferenceValue> Sources, bool IsPreview = false, long CompanyId = 0);
 
 public sealed partial class RecruitmentService
 {
@@ -57,7 +57,7 @@ public sealed partial class RecruitmentService
                 .Where(r=>r.ReferenceType.TypeCode=="APPLICATION_SOURCE"&&r.IsActive&&r.DeletedAt==null&&(r.CompanyId==null||r.CompanyId==payload.CompanyId))
                 .OrderByDescending(r=>r.CompanyId).ThenBy(r=>r.SortOrder).ToListAsync(ct);
             return new(vacancy.Id,detail.Company,vacancy.VacancyCode,vacancy.Title,detail.Position,detail.Department,site,employment,
-                vacancy.Description,vacancy.Requirements,vacancy.OpeningDate,vacancy.ClosingDate,vacancy.Openings,sources,payload.IsPreview);
+                vacancy.Description,vacancy.Requirements,vacancy.OpeningDate,vacancy.ClosingDate,vacancy.Openings,sources,payload.IsPreview, CompanyId: payload.CompanyId);
         }
         finally{publicCompany=null;}
     }

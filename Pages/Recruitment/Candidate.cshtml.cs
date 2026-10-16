@@ -15,7 +15,8 @@ namespace HrmsLogin.Pages.Recruitment;
 public sealed class CandidateModel(
     RecruitmentService service,
     IDataProtectionProvider protection,
-    IRecruitmentFileStorage storage
+    IRecruitmentFileStorage storage,
+    IRecruitmentFormConfigService? formConfigService = null
 ) : PageModel
 {
     [BindProperty(SupportsGet = true)] public string Token { get; set; } = "";
@@ -25,6 +26,7 @@ public sealed class CandidateModel(
     // responses must not inherit implicit required validation for this field.
     [BindProperty] public string? DocumentKind { get; set; } = "CV";
     public CandidateInvitationView? Invitation { get; set; }
+    public FormConfigSchema? FormConfig { get; private set; }
     public string? Message { get; set; }
     public bool Finished { get; set; }
     public List<HrmsLogin.Models.ReferenceValue> References { get; set; } = [];
@@ -47,6 +49,10 @@ public sealed class CandidateModel(
             Invitation = await service.CandidateViewAsync(Token, protection, ct);
             Input = Invitation.Input;
             References = await service.CandidateReferencesAsync(Token, protection, ct);
+            var formCode = Invitation.Purpose == "OFFER" ? "offer" : Invitation.Purpose == "PREHIRE" ? "prehire" : "fillup";
+            FormConfig = formConfigService != null
+                ? await formConfigService.GetFormConfigAsync(Invitation.CompanyId, formCode, ct)
+                : RecruitmentFormConfigService.GetDefaultSchema(formCode);
             if (Invitation.Purpose == "PREHIRE")
             {
                 if (Input.EmergencyContacts.Count == 0)
@@ -65,6 +71,10 @@ public sealed class CandidateModel(
         try
         {
             Invitation = await service.CandidateViewAsync(Token, protection, ct);
+            var formCode = Invitation.Purpose == "OFFER" ? "offer" : Invitation.Purpose == "PREHIRE" ? "prehire" : "fillup";
+            FormConfig = formConfigService != null
+                ? await formConfigService.GetFormConfigAsync(Invitation.CompanyId, formCode, ct)
+                : RecruitmentFormConfigService.GetDefaultSchema(formCode);
             if (Invitation.IsPreview)
             {
                 Response.StatusCode=StatusCodes.Status403Forbidden;

@@ -46,7 +46,7 @@ var isStopped=isCurrent&&Model.RequisitionProgressStopped;
 <div class="company-form-grid">
 @if((Model.Section is "hiring-requests" or "requisitions")){
 <div class="recruitment-section-heading span-two"><span>Request details</span><p>The department is derived from the selected position. Submitted requests are locked.</p></div>
-<label><span>Position / Department</span><select asp-for="Input.PositionId" disabled="@(!Model.CanEditRequisition)"><option value="">Select…</option>@foreach(var c in Model.Positions){<option value="@c.Id">@c.Label</option>}</select><span asp-validation-for="Input.PositionId"></span></label>
+<label><span>Position / Department</span><select asp-for="Input.PositionId" disabled="@(!Model.CanEditRequisition)" data-position-select><option value="">Select…</option>@foreach(var c in Model.Positions){<option value="@c.Id" data-min-salary="@(c.MinSalary?.ToString(System.Globalization.CultureInfo.InvariantCulture))" data-max-salary="@(c.MaxSalary?.ToString(System.Globalization.CultureInfo.InvariantCulture))">@c.Label</option>}</select><span asp-validation-for="Input.PositionId"></span></label>
 <label><span>Requested headcount</span><input asp-for="Input.Headcount" type="number" min="1" max="10000" disabled="@(!Model.CanEditRequisition)"/><span asp-validation-for="Input.Headcount"></span></label>
 <label><span>Reason</span><select asp-for="Input.ReasonId" disabled="@(!Model.CanEditRequisition)"><option value="">Select…</option>@foreach(var c in Model.Ref("REQUISITION_REASON")){<option value="@c.Id">@c.ValueName</option>}</select><span asp-validation-for="Input.ReasonId"></span></label>
 <label><span>Target start date</span><input asp-for="Input.TargetDate" type="date" disabled="@(!Model.CanEditRequisition)"/><span asp-validation-for="Input.TargetDate"></span></label>
@@ -204,4 +204,20 @@ else{
     </div>
 </dialog>
 }
+<script>
+(()=>{
+  const posSelect = document.querySelector('[data-position-select]');
+  if (!posSelect) return;
+  const updateHints = () => {
+    const opt = posSelect.selectedOptions[0];
+    const minSalary = opt?.dataset.minSalary;
+    const maxSalary = opt?.dataset.maxSalary;
+    const minHint = document.querySelector('.grade-min-salary-hint');
+    const maxHint = document.querySelector('.grade-max-salary-hint');
+    if (minHint) minHint.textContent = minSalary ? `Grade min: RM ${Number(minSalary).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}` : 'Grade min: —';
+    if (maxHint) maxHint.textContent = maxSalary ? `Grade max: RM ${Number(maxSalary).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}` : 'Grade max: —';
+  };
+  posSelect.addEventListener('change', updateHints);
+})();
+</script>
 @section Scripts{<script src="~/js/requisition-rejection.js" asp-append-version="true"></script><script src="~/js/recruitment-archive.js" asp-append-version="true"></script><script src="~/js/recruitment-workflow.js" asp-append-version="true"></script><script src="~/js/requisition-hr-routing.js" asp-append-version="true"></script>}

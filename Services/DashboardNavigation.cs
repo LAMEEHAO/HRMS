@@ -148,6 +148,7 @@ public static class RecruitmentModuleSlugs
 {
     public const string Canonical = "recruitment-management";
     public const string Tools = "recruitment-tools";
+    public const string FormFields = "form-fields-setup";
     public const string DefaultSection = "job-vacancies";
 
     private static readonly IReadOnlySet<string> ToolSections = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -157,7 +158,7 @@ public static class RecruitmentModuleSlugs
 
     private static readonly IReadOnlySet<string> Sections = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "job-vacancies", "candidates-applicants", "interviews", "job-offers", "recruitment-records"
+        "job-vacancies", "candidates-applicants", "employee-fill-up-forms", "interviews", "job-offers", "recruitment-records", "form-fields"
     };
 
     public static bool IsSection(string? slug) => slug is not null && Sections.Contains(slug);
@@ -165,9 +166,9 @@ public static class RecruitmentModuleSlugs
 
     public static bool TryResolveSection(string? slug, out string section)
     {
-        if (slug is not null && Sections.Contains(slug))
+        if (slug is not null && (Sections.Contains(slug) || slug.Equals(FormFields, StringComparison.OrdinalIgnoreCase)))
         {
-            section = slug.ToLowerInvariant();
+            section = slug.Equals(FormFields, StringComparison.OrdinalIgnoreCase) ? "form-fields" : slug.ToLowerInvariant();
             return true;
         }
 

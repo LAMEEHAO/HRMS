@@ -177,6 +177,7 @@ builder.Services.AddScoped<IHrmsAuditWriter, HrmsAuditWriter>();
 builder.Services.AddScoped<EmployeeLifecycleService>();
 builder.Services.AddScoped<HrSetupWriteService>();
 builder.Services.AddScoped<RecruitmentService>();
+builder.Services.AddScoped<IRecruitmentFormConfigService, RecruitmentFormConfigService>();
 builder.Services.AddScoped<RecruitmentArchiveService>();
 builder.Services.AddScoped<RecruitmentSecurity>();
 builder.Services.AddScoped<RecruitmentSettings>();

@@ -246,7 +246,7 @@ public sealed partial class RecruitmentService
         var position = await PositionAsync(r.PositionId.Value, ct);
         if (position.DepartmentId != r.DepartmentId) throw new EmployeeRuleException("The position's department changed. Return the request for correction.");
         await ValidateRefAsync(r.ReasonId.Value, "REQUISITION_REASON", ct);
-        await ValidateRequisitionVacancyAsync(details, true, ct);
+        await ValidateRequisitionVacancyAsync(details, true, ct, r.PositionId);
         if (!details.SalaryMinimum.HasValue || !details.SalaryMaximum.HasValue) throw new RecruitmentFieldRuleException("Input.Vacancy.SalaryMinimum", "Complete both proposed salary amounts before sending for approval.");
     }
 
@@ -255,7 +255,7 @@ public sealed partial class RecruitmentService
         var draft = await db.Set<RequisitionVacancyDraft>().SingleAsync(d => d.RequisitionId == r.Id && d.CompanyId == Company, ct);
         var details = ReadVacancyDraft(draft);
         details.SalaryMinimum = i.Vacancy.SalaryMinimum; details.SalaryMaximum = i.Vacancy.SalaryMaximum;
-        await ValidateRequisitionVacancyAsync(details, complete, ct);
+        await ValidateRequisitionVacancyAsync(details, complete, ct, r.PositionId);
         if (i.ReviewNotes?.Length > 2000) throw new RecruitmentFieldRuleException("Input.ReviewNotes", "Use at most 2,000 characters for HR notes.");
         if (complete) await ValidateHrApprovedRequestAsync(r, details, ct);
         draft.DetailsCiphertext = protector.Encrypt(JsonSerializer.Serialize(details))!;

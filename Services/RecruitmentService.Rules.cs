@@ -70,6 +70,14 @@ public sealed partial class RecruitmentService
         if(i.VacancyBranchId.HasValue&&!await db.BranchSites.AnyAsync(b=>b.Id==i.VacancyBranchId&&b.CompanyId==Company&&b.IsActive&&b.DeletedAt==null,ct))
             throw new EmployeeRuleException("Select a branch in this company.");
         if(i.SalaryMinimum<0||i.SalaryMaximum<0||i.SalaryMaximum<i.SalaryMinimum)throw new EmployeeRuleException("Review the vacancy salary range.");
+        var band = await db.CompanyJobGrades.AsNoTracking().FirstOrDefaultAsync(g => g.CompanyId == Company && g.JobGradeId == p.JobGradeId && g.IsActive && g.DeletedAt == null, ct);
+        if (band != null)
+        {
+            if (i.SalaryMinimum.HasValue && i.SalaryMinimum.Value < band.MinimumSalary)
+                throw new RecruitmentFieldRuleException("Input.SalaryMinimum", $"Proposed salary minimum cannot be less than the job grade minimum of RM {band.MinimumSalary:N2}.");
+            if (i.SalaryMaximum.HasValue && i.SalaryMaximum.Value > band.MaximumSalary)
+                throw new RecruitmentFieldRuleException("Input.SalaryMaximum", $"Proposed salary maximum cannot exceed the job grade maximum of RM {band.MaximumSalary:N2}.");
+        }
         if(i.Id.HasValue&&v.RequisitionId!=i.RequisitionId)throw new EmployeeRuleException("An existing vacancy cannot change its hiring request.");
         if(!i.RequisitionId.HasValue)
         {
@@ -235,7 +243,7 @@ public sealed partial class RecruitmentService
             &&new[]{"IT_ADMIN","IT_SUPPORT","SYSTEM_DEVELOPER"}.Contains(r.Role.RoleCode)&&r.ValidFrom<=today&&(r.ValidUntil==null||r.ValidUntil>=today))
             .Select(r=>r.UserId).Distinct().OrderBy(id=>id).ToListAsync(ct);
         long? itUser=null;
-        if(security!=null)foreach(var user in itUsers)if(await security.UserAssignedAsync(user,ct)){itUser=user;break;}
+        if(security!=null)foreach(var user in itUsers)if(await security.UserAssignedAsync(user,ct,Company)){itUser=user;break;}
         var login=await db.Users.Where(u=>u.EmployeeId==o.EmployeeId&&u.DeletedAt==null).Select(u=>u.Email).SingleOrDefaultAsync(ct);
 
         var stages = await db.Set<OnboardingStageDefinition>()

@@ -55,6 +55,8 @@ public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, Recruitme
     public bool HasVacancyDraft { get; private set; }
     public string? SchemaIssue { get; private set; }
     public bool SalaryComplete { get; private set; }
+    public decimal? SelectedGradeMinSalary { get; private set; }
+    public decimal? SelectedGradeMaxSalary { get; private set; }
     public bool CanEditVacancyDetails => CanEditRequisition || CanCompleteLegacyVacancy;
     public List<ReferenceValue> References { get; set; } = [];
     public List<InterviewFeedback> Feedback { get; set; } = [];
@@ -291,7 +293,11 @@ public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, Recruitme
                 var vacId=vacancyMap.GetValueOrDefault(r.Id);
                 return new Item(r.Id,r.RequisitionNo,$"{r.Headcount} opening(s) · Target {r.TargetStartDate?.ToString("dd MMM yyyy")??"not set"} · {r.Justification}",display,Convert.ToBase64String(r.RowVersion),VacancyId:vacId!=0?(long?)vacId:null);
             }).ToList();
-            Positions=await db.Positions.Where(p=>p.CompanyId==company&&p.IsActive&&p.DeletedAt==null&&departments.Contains(p.DepartmentId)).Select(p=>new RecruitmentModel.Choice(p.Id,p.PositionTitle)).ToListAsync(ct);
+            Positions = await (from p in db.Positions.AsNoTracking()
+                               join g in db.CompanyJobGrades.AsNoTracking() on new { Company = company, Grade = p.JobGradeId } equals new { Company = g.CompanyId, Grade = g.JobGradeId } into grs
+                               from g in grs.Where(x => x.DeletedAt == null).DefaultIfEmpty()
+                               where p.CompanyId == company && p.IsActive && p.DeletedAt == null && departments.Contains(p.DepartmentId)
+                               select new RecruitmentModel.Choice(p.Id, p.PositionTitle, g != null ? (decimal?)g.MinimumSalary : null, g != null ? (decimal?)g.MaximumSalary : null)).ToListAsync(ct);
             var superAdmin=await security.DefaultSuperAdminApproverAsync(ct,security.Actor);
             if(superAdmin!=null){Input.SecondApproverId=superAdmin.Id;SecondApproverEmail=superAdmin.Email;}
         }
@@ -351,8 +357,17 @@ public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, Recruitme
             Input.PositionId=r.PositionId??0;Input.Headcount=r.Headcount;Input.ReasonId=r.ReasonId??0;Input.Notes=r.Justification;Input.TargetDate=r.TargetStartDate;Input.FirstApproverId=r.FirstApproverId;Input.SecondApproverId=r.SecondApproverId;
             if(!Positions.Any(p=>p.Id==r.PositionId))
             {
-                var pos=await db.Positions.Where(p=>p.Id==r.PositionId&&p.CompanyId==security.Company).Select(p=>new RecruitmentModel.Choice(p.Id,p.PositionTitle)).SingleOrDefaultAsync(ct);
+                var pos = await (from p in db.Positions.AsNoTracking()
+                                 join g in db.CompanyJobGrades.AsNoTracking() on new { Company = security.Company, Grade = p.JobGradeId } equals new { Company = g.CompanyId, Grade = g.JobGradeId } into grs
+                                 from g in grs.Where(x => x.DeletedAt == null).DefaultIfEmpty()
+                                 where p.Id == r.PositionId && p.CompanyId == security.Company
+                                 select new RecruitmentModel.Choice(p.Id, p.PositionTitle, g != null ? (decimal?)g.MinimumSalary : null, g != null ? (decimal?)g.MaximumSalary : null)).SingleOrDefaultAsync(ct);
                 if(pos!=null)Positions.Add(pos);
+            }
+            if(r.PositionId.HasValue)
+            {
+                var grade=await(from p in db.Positions join g in db.CompanyJobGrades on p.JobGradeId equals g.JobGradeId where p.Id==r.PositionId.Value&&g.CompanyId==security.Company&&g.DeletedAt==null select new{Min=(decimal?)g.MinimumSalary,Max=(decimal?)g.MaximumSalary}).FirstOrDefaultAsync(ct);
+                if(grade!=null){SelectedGradeMinSalary=grade.Min;SelectedGradeMaxSalary=grade.Max;}
             }
             if(r.FirstApproverId.HasValue&&!Users.Any(u=>u.Id==r.FirstApproverId.Value))
             {

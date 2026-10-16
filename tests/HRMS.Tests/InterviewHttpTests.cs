@@ -95,6 +95,8 @@ public sealed partial class InterviewWorkflowTests
         builder.Services.AddSingleton(PersonalDataProtector.CreateForStandaloneVerifier(protection,new HostEnvironment()));
         builder.Services.AddScoped<RecruitmentService>(sp=>new(sp.GetRequiredService<HrmsDbContext>(),sp.GetRequiredService<EmployeeLifecycleService>(),sp.GetRequiredService<IHrmsAuditWriter>(),sp.GetRequiredService<PersonalDataProtector>(),null!,sp.GetRequiredService<RecruitmentSecurity>(),sp.GetRequiredService<RecruitmentMessaging>(),sp.GetRequiredService<RecruitmentSettings>(),sp.GetRequiredService<ICompanyTimeService>()));
         builder.Services.AddScoped<RecruitmentArchiveService>();
+        builder.Services.AddMemoryCache();
+        builder.Services.AddScoped<IRecruitmentFormConfigService, RecruitmentFormConfigService>();
         await using var host=builder.Build();host.UseStaticFiles();host.UseRouting();host.UseRateLimiter();host.UseAuthentication();host.UseMiddleware<DatabaseNavigationAccessMiddleware>();host.UseAuthorization();host.MapRazorPages();await host.StartAsync().WaitAsync(TimeSpan.FromSeconds(45));
         try
         {

@@ -391,13 +391,13 @@ public sealed partial class RecruitmentService
             .OrderBy(s => s.StepOrder)
             .ToListAsync(ct);
 
-        // Filter steps by conditional rules (e.g., MinSalaryThreshold)
+        // Filter steps by conditional rules (e.g., MinSalaryThreshold and IsRequired)
         var applicableSteps = configuredSteps
-            .Where(s => !s.MinSalaryThreshold.HasValue || offer.BasicSalary >= s.MinSalaryThreshold.Value)
+            .Where(s => s.IsRequired && (!s.MinSalaryThreshold.HasValue || offer.BasicSalary >= s.MinSalaryThreshold.Value))
             .OrderBy(s => s.StepOrder)
             .ToList();
 
-        if (!applicableSteps.Any(s => s.IsRequired))
+        if (applicableSteps.Count == 0)
             throw new EmployeeRuleException("Cannot submit job offer for approval: the active approval workflow has no required approval steps configured.");
 
         var preparerIds = new HashSet<long>();
@@ -564,7 +564,7 @@ public sealed partial class RecruitmentService
                 Stamp(activeTask, false);
 
                 var nextTask = tasks
-                    .Where(t => t.StepOrder > activeTask.StepOrder && t.Status == "QUEUED")
+                    .Where(t => t.StepOrder > activeTask.StepOrder && t.Status == "QUEUED" && t.IsRequired)
                     .OrderBy(t => t.StepOrder)
                     .FirstOrDefault();
 

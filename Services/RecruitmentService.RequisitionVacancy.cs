@@ -39,7 +39,7 @@ public sealed partial class RecruitmentService
         return (details, complete);
     }
 
-    private async Task ValidateRequisitionVacancyAsync(RequisitionVacancyInput i, bool submit, CancellationToken ct)
+    private async Task ValidateRequisitionVacancyAsync(RequisitionVacancyInput i, bool submit, CancellationToken ct, long? positionId = null)
     {
         static void Error(string name, string message) => throw new RecruitmentFieldRuleException("Input.Vacancy." + name, message);
         if (i.Title?.Length > 200) Error(nameof(i.Title), "Use at most 200 characters for the vacancy title.");
@@ -61,6 +61,23 @@ public sealed partial class RecruitmentService
         if (i.SalaryMaximum < 0 || i.SalaryMaximum > 999999999999m) Error(nameof(i.SalaryMaximum), "Enter a non-negative salary within the supported range.");
         if (i.SalaryMinimum.HasValue && i.SalaryMaximum.HasValue && i.SalaryMaximum < i.SalaryMinimum)
             Error(nameof(i.SalaryMaximum), "Maximum salary must be at least the minimum salary.");
+
+        if (positionId.HasValue && positionId.Value > 0)
+        {
+            var pos = await db.Positions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == positionId.Value && p.CompanyId == Company && p.DeletedAt == null, ct);
+            if (pos != null)
+            {
+                var band = await db.CompanyJobGrades.AsNoTracking().FirstOrDefaultAsync(g => g.CompanyId == Company && g.JobGradeId == pos.JobGradeId && g.IsActive && g.DeletedAt == null, ct);
+                if (band != null)
+                {
+                    if (i.SalaryMinimum.HasValue && i.SalaryMinimum.Value < band.MinimumSalary)
+                        Error(nameof(i.SalaryMinimum), $"Proposed salary minimum cannot be less than the job grade minimum of RM {band.MinimumSalary:N2}.");
+                    if (i.SalaryMaximum.HasValue && i.SalaryMaximum.Value > band.MaximumSalary)
+                        Error(nameof(i.SalaryMaximum), $"Proposed salary maximum cannot exceed the job grade maximum of RM {band.MaximumSalary:N2}.");
+                }
+            }
+        }
+
         if (!submit) return;
         if (string.IsNullOrWhiteSpace(i.Title)) Error(nameof(i.Title), "Enter a vacancy title before submitting.");
         if (!i.OpeningDate.HasValue) Error(nameof(i.OpeningDate), "Enter the proposed opening date before submitting.");
@@ -82,7 +99,7 @@ public sealed partial class RecruitmentService
             i.Vacancy.SalaryMinimum = prior.SalaryMinimum;
             i.Vacancy.SalaryMaximum = prior.SalaryMaximum;
         }
-        await ValidateRequisitionVacancyAsync(i.Vacancy, submit, ct);
+        await ValidateRequisitionVacancyAsync(i.Vacancy, submit, ct, r.PositionId);
         if (draft == null)
         {
             draft = new() { RequisitionId = r.Id, CompanyId = Company, CreatedBy = Actor!.Value,
@@ -111,7 +128,7 @@ public sealed partial class RecruitmentService
         var details = ReadVacancyDraft(draft);
         details.SalaryMinimum = i.Vacancy.SalaryMinimum;
         details.SalaryMaximum = i.Vacancy.SalaryMaximum;
-        await ValidateRequisitionVacancyAsync(details, true, ct);
+        await ValidateRequisitionVacancyAsync(details, true, ct, r.PositionId);
         if (!details.SalaryMinimum.HasValue || !details.SalaryMaximum.HasValue)
             throw new RecruitmentFieldRuleException("Input.Vacancy.SalaryMinimum", "HR must complete both salary minimum and maximum before final approval.");
         draft.DetailsCiphertext = protector.Encrypt(JsonSerializer.Serialize(details))!;
@@ -126,7 +143,7 @@ public sealed partial class RecruitmentService
         if (await db.Set<JobVacancy>().AnyAsync(v => v.RequisitionId == r.Id, ct))
             throw new EmployeeRuleException("This requisition already has a vacancy. Existing records were preserved.");
         var details = ReadVacancyDraft(draft);
-        await ValidateRequisitionVacancyAsync(details, true, ct);
+        await ValidateRequisitionVacancyAsync(details, true, ct, r.PositionId);
         if (!draft.SalaryCompletedAt.HasValue || !details.SalaryMinimum.HasValue || !details.SalaryMaximum.HasValue)
             throw new EmployeeRuleException("Pending HR completion: a valid salary range is required before final approval.");
         await VacancyAsync(new() { RequisitionId = r.Id, PositionId = r.PositionId ?? 0, Title = details.Title!, Openings = r.Headcount,

@@ -246,7 +246,7 @@ public sealed class InterviewSelfSchedulingTests(SqlServerFixture fixture) : ICl
         var s = await Seed(db);
         var services = Services(db, s, s.Interviewer);
 
-        var oct15 = new DateOnly(2026, 10, 15);
+        var oct15 = new DateOnly(2030, 10, 15);
         await services.Service.SaveInterviewerAvailabilityAsync(new InterviewerAvailabilityInput
         {
             Date = oct15,
@@ -257,7 +257,7 @@ public sealed class InterviewSelfSchedulingTests(SqlServerFixture fixture) : ICl
         }, default);
 
         // Also declare a 60-minute slot block on Oct 16 (14:00 to 16:00 -> 2 slots of 60m)
-        var oct16 = new DateOnly(2026, 10, 16);
+        var oct16 = new DateOnly(2030, 10, 16);
         await services.Service.SaveInterviewerAvailabilityAsync(new InterviewerAvailabilityInput
         {
             Date = oct16,
@@ -268,7 +268,7 @@ public sealed class InterviewSelfSchedulingTests(SqlServerFixture fixture) : ICl
         }, default);
 
         // Schedule a 1-hour interview on Oct 15 from 14:00 to 15:00 (+08:00) over the 30-min availability block
-        var startOct15 = new DateTimeOffset(2026, 10, 15, 14, 0, 0, TimeSpan.FromHours(8)).ToUniversalTime();
+        var startOct15 = new DateTimeOffset(2030, 10, 15, 14, 0, 0, TimeSpan.FromHours(8)).ToUniversalTime();
         var endOct15 = startOct15.AddHours(1);
         db.Add(new ApplicationInterview
         {
@@ -282,7 +282,7 @@ public sealed class InterviewSelfSchedulingTests(SqlServerFixture fixture) : ICl
         });
         await db.SaveChangesAsync();
 
-        var calendar = await services.Service.GetInterviewerMonthlyCalendarAsync(s.Interviewer, 2026, 10, default);
+        var calendar = await services.Service.GetInterviewerMonthlyCalendarAsync(s.Interviewer, 2030, 10, default);
 
         var oct16Cell = calendar.Days.Single(d => d.Date == oct16);
         Assert.Equal(2, oct16Cell.OpenSlotsCount);
@@ -294,12 +294,12 @@ public sealed class InterviewSelfSchedulingTests(SqlServerFixture fixture) : ICl
         Assert.Equal(2, oct15BookedCell.OpenSlotsCount);
         Assert.Equal(3, oct15BookedCell.Slots.Count);
 
-        Assert.Equal(2026, calendar.Year);
+        Assert.Equal(2030, calendar.Year);
         Assert.Equal(10, calendar.Month);
-        Assert.Equal("October 2026", calendar.MonthName);
-        Assert.Equal(2026, calendar.PrevYear);
+        Assert.Equal("October 2030", calendar.MonthName);
+        Assert.Equal(2030, calendar.PrevYear);
         Assert.Equal(9, calendar.PrevMonth);
-        Assert.Equal(2026, calendar.NextYear);
+        Assert.Equal(2030, calendar.NextYear);
         Assert.Equal(11, calendar.NextMonth);
 
         // Days must start on Monday and end on Sunday

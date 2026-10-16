@@ -126,7 +126,7 @@ public sealed partial class RecruitmentService
                 if (approvedDraft != null)
                 {
                     var details = ReadVacancyDraft(approvedDraft);
-                    await ValidateRequisitionVacancyAsync(details, true, ct);
+                    await ValidateRequisitionVacancyAsync(details, true, ct, r.PositionId);
                     if (!approvedDraft.SalaryCompletedAt.HasValue || !details.SalaryMinimum.HasValue || !details.SalaryMaximum.HasValue)
                         throw new EmployeeRuleException("Pending HR completion: authorised HR must complete the salary range before final approval.");
                 }
