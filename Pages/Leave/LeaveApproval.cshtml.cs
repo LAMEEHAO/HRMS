@@ -433,34 +433,13 @@ public class LeaveApprovalsModel : PageModel
         // -----------------------------------------------------
         // FIND APPLICANT'S BALANCE
         // -----------------------------------------------------
-        var applicantEmployeeId = await _context
-            .Users.Where(u => u.Id.ToString() == application.UserId)
-            .Select(u => u.EmployeeId)
-            .FirstOrDefaultAsync();
 
-        if (!applicantEmployeeId.HasValue)
-        {
-            TempData["Error"] = "Unable to determine the employee for this leave application.";
-            return RedirectToPage();
-        }
+        var balance = FindMatchingBalance(balances, application);
 
-        var applicantEmployee = await _context.Employees.FirstOrDefaultAsync(e =>
-            e.Id == applicantEmployeeId.Value
+        var isUnpaidLeave = application.LeaveType.Equals(
+            "Unpaid Leave",
+            StringComparison.OrdinalIgnoreCase
         );
-        var leaveType = await _context.LeaveTypes.FirstOrDefaultAsync(t =>
-            t.CompanyId == companyId && t.IsActive && t.Name == application.LeaveType
-        );
-
-        var isUnpaidLeave = leaveType != null && !leaveType.IsPaid;
-
-        var balance =
-            leaveType == null
-                ? null
-                : await _context.LeaveBalances.FirstOrDefaultAsync(b =>
-                    b.EmployeeID == applicantEmployee.Id
-                    && b.LeaveTypeID == leaveType.LeaveTypeID
-                    && b.Year == application.FromDate.Year
-                );
 
         // Unpaid leave does not consume a paid leave entitlement.
         // Paid leave still requires a balance record.
@@ -484,6 +463,21 @@ public class LeaveApprovalsModel : PageModel
         // REQUESTED DAYS
         // -----------------------------------------------------
 
+        var applicantEmployeeId = await _context
+            .Users.Where(u => u.Id.ToString() == application.UserId)
+            .Select(u => u.EmployeeId)
+            .FirstOrDefaultAsync();
+
+        if (!applicantEmployeeId.HasValue)
+        {
+            TempData["Error"] = "Unable to determine the employee for this leave application.";
+            return RedirectToPage();
+        }
+
+        var applicantEmployee = await _context.Employees.FirstOrDefaultAsync(e =>
+            e.Id == applicantEmployeeId.Value
+        );
+
         if (applicantEmployee == null)
         {
             TempData["Error"] =
@@ -494,8 +488,7 @@ public class LeaveApprovalsModel : PageModel
         decimal requestedDays;
         try
         {
-            requestedDays = await _workingCalendar.CalculateEmployeeLeaveDaysAsync(
-                applicantEmployee.CompanyId,
+            requestedDays = await _workingCalendar.CalculateLeaveDaysForEmployeeAsync(
                 applicantEmployee.Id,
                 application.FromDate,
                 application.ToDate,
@@ -511,13 +504,13 @@ public class LeaveApprovalsModel : PageModel
 
         if (requestedDays <= 0)
         {
-            TempData["Error"] = TempData["Error"] =
-                "This leave contains no working days in the employee's assigned schedule. Rest days and applicable public holidays are excluded.";
+            TempData["Error"] =
+                "This leave contains no working days for the employee's shift because rest days and public holidays are excluded.";
             return RedirectToPage();
         }
 
         // Refresh the stored Days value before approval so the balance and
-        // payroll always use the current company working calendar.
+        // payroll always use the employee's current shift / working calendar.
         application.Days = requestedDays;
 
         // -----------------------------------------------------
@@ -549,16 +542,11 @@ public class LeaveApprovalsModel : PageModel
         // -----------------------------------------------------
         // SAVE
         // -----------------------------------------------------
-        var usedBefore = balance?.UsedDays;
-        if (!isUnpaidLeave && balance != null)
-            balance.UsedDays = (balance.UsedDays ?? 0) + requestedDays;
 
-        TempData["Error"] =
-            $"BalanceID={balance?.BalanceID}, Emp={balance?.EmployeeID}, Type={balance?.LeaveTypeID}, "
-            + $"Year={balance?.Year}, Unpaid={isUnpaidLeave}, Req={requestedDays}, "
-            + $"Used {usedBefore}->{balance?.UsedDays}, "
-            + $"State={(balance == null ? "none" : _context.Entry(balance).State.ToString())}";
         await _context.SaveChangesAsync();
+
+        TempData["Success"] =
+            $"Leave application for {application.EmployeeName} approved successfully.";
 
         return RedirectToPage();
     }

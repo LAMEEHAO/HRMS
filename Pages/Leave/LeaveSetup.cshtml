@@ -1,4 +1,5 @@
 @page
+@using HrmsLogin.Models
 @model HrmsLogin.Pages.Leave.LeaveSetup.LeaveSetupModel
 @{
     Layout = "_DashboardLayout";
@@ -35,6 +36,7 @@
                 <th>Leave Name</th>
                 <th>Default Entitlement</th>
                 <th>Paid / Unpaid</th>
+                <th>Salary Proration</th>
                 <th>Carry Forward</th>
                 <th>Status</th>
                 <th class="text-end">Actions</th>
@@ -58,6 +60,20 @@
                         {
 
                             <span class="badge bg-warning text-dark">Unpaid</span>
+                        }
+                    </td>
+                    <td>
+                        @if (leave.IsPaid)
+                        {
+                            <span class="text-muted">—</span>
+                        }
+                        else
+                        {
+                            <span>@LeaveProrationBasis.Label(leave.ProrationBasis)</span>
+                            @if (LeaveProrationBasis.Normalize(leave.ProrationBasis) == LeaveProrationBasis.FixedDays)
+                            {
+                                <span class="text-muted small">(@leave.ProrationFixedDays days)</span>
+                            }
                         }
                     </td>
                     <td>
@@ -89,7 +105,9 @@
                                 data-carry-forward="@leave.CarryForwardAllowed.ToString().ToLower()"
                                 data-max-carry-forward="@leave.MaxCarryForwardDays"
                                 data-is-active="@leave.IsActive.ToString().ToLower()"
-                                data-is-standard="@leave.IsStandardLeave.ToString().ToLower()" data-color="@leave.ColorCode">
+                                data-is-standard="@leave.IsStandardLeave.ToString().ToLower()" data-color="@leave.ColorCode"
+                                data-proration-basis="@LeaveProrationBasis.Normalize(leave.ProrationBasis)"
+                                data-proration-days="@leave.ProrationFixedDays">
                             Edit
                         </button>
                         <form method="post" asp-page-handler="Delete" class="d-inline"
@@ -150,6 +168,32 @@
                 <div class="form-check form-switch mb-3">
                     <input asp-for="Input.IsPaid" class="form-check-input" type="checkbox" id="Input_IsPaid" checked>
                     <label class="form-check-label" for="Input_IsPaid">Paid Leave</label>
+                </div>
+
+                <!--salary proration (unpaid leave only)-->
+                <div id="prorationDiv" class="mb-3 p-3 border rounded" style="display:none;">
+                    <div class="form-group mb-2">
+                        <label asp-for="Input.ProrationBasis" class="form-label">Salary Deduction Basis</label>
+                        <select asp-for="Input.ProrationBasis" id="Input_ProrationBasis" class="form-select"
+                                onchange="toggleProration()">
+                            <option value="PayrollDefault">Payroll default (follow Payroll Setup)</option>
+                            <option value="WorkingDays">Working days (employee's shift, excl. rest days &amp; holidays)
+                            </option>
+                            <option value="FixedDays">Fixed days</option>
+                            <option value="CalendarDays">Calendar days (all days in the month)</option>
+                        </select>
+                        <div class="form-text">
+                            Daily rate = monthly salary &divide; the days above. Each day of this leave is deducted at
+                            that
+                            daily rate. Rest days / holidays inside the leave follow the employee's department shift.
+                        </div>
+                    </div>
+                    <div class="form-group" id="prorationFixedDaysDiv" style="display:none;">
+                        <label asp-for="Input.ProrationFixedDays" class="form-label">Fixed Days Per Month</label>
+                        <input asp-for="Input.ProrationFixedDays" id="Input_ProrationFixedDays" type="number" min="1"
+                               max="31" class="form-control" placeholder="e.g. 26" />
+                        <span asp-validation-for="Input.ProrationFixedDays" class="text-danger"></span>
+                    </div>
                 </div>
 
                 <!--set as standard leave toggle-->
@@ -228,7 +272,9 @@
             maxCf = 0,
             isActive = true,
             isStandardLeave = false,
-            colorCode = '#7C3AED'
+            colorCode = '#7C3AED',
+            prorationBasis = 'PayrollDefault',
+            prorationDays = ''
         ) {
             document.getElementById('popupTitle').innerText =
                 id === 0 ? "Add Leave Type" : "Edit Leave Type";
@@ -254,8 +300,12 @@
             document.getElementById('colorCodeText').innerText =
                 (colorCode || '#7C3AED').toUpperCase();
 
+            document.getElementById('Input_ProrationBasis').value = prorationBasis || 'PayrollDefault';
+            document.getElementById('Input_ProrationFixedDays').value = prorationDays || '';
+
             toggleCarryForward();
             toggleStandardLeave();
+            toggleProration();
 
             document.getElementById('leavePopup').style.display = 'flex';
         }
@@ -274,6 +324,13 @@
             if (!isStandard) {
                 document.getElementById('Input_ColorCode').value = '';
             }
+        }
+        // Proration only applies to unpaid leave; the fixed-days box only to the "Fixed days" basis.
+        function toggleProration() {
+            const unpaid = !document.getElementById('Input_IsPaid').checked;
+            document.getElementById('prorationDiv').style.display = unpaid ? 'block' : 'none';
+            const fixed = document.getElementById('Input_ProrationBasis').value === 'FixedDays';
+            document.getElementById('prorationFixedDaysDiv').style.display = unpaid && fixed ? 'block' : 'none';
         }
         function toggleCarryForward() {
             var isChecked = document.getElementById('Input_CarryForwardAllowed').checked;
@@ -298,16 +355,16 @@
 
             // Check colors used by other standard leave types
             const usedColors = [
-                                            @foreach (var leave in Model.LeaveTypes.Where(x => x.IsStandardLeave && !string.IsNullOrWhiteSpace(x.ColorCode)))
+                                                @foreach (var leave in Model.LeaveTypes.Where(x => x.IsStandardLeave && !string.IsNullOrWhiteSpace(x.ColorCode)))
                 {
                     <text>
                             {
                                 id: @leave.LeaveTypeID,
                             color: "@leave.ColorCode.ToUpperInvariant()"
-                                                                                                                        },
+                                                                                                                                    },
                     </text>
-                                            }
-                                        ];
+                                                }
+                                            ];
 
             return usedColors.some(x =>
                 x.id !== currentLeaveId &&
@@ -367,6 +424,12 @@
                 const colorCode =
                     this.dataset.color || '#7C3AED';
 
+                const prorationBasis =
+                    this.dataset.prorationBasis || 'PayrollDefault';
+
+                const prorationDays =
+                    this.dataset.prorationDays || '';
+
                 openPopup(
                     id,
                     name,
@@ -377,10 +440,14 @@
                     maxCarryForward,
                     isActive,
                     isStandardLeave,
-                    colorCode
+                    colorCode,
+                    prorationBasis,
+                    prorationDays
                 );
             });
         });
+
+        document.getElementById('Input_IsPaid').addEventListener('change', toggleProration);
 
         document.getElementById('Input_ColorCode')
             .addEventListener('input', function () {
@@ -432,8 +499,8 @@
                 <text>
                         "@leave.ColorCode.ToUpperInvariant()",
                 </text>
-                                                }
-                                            ];
+                                                    }
+                                                ];
 
     </script>
 }

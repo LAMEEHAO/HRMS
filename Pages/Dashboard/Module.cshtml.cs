@@ -234,14 +234,16 @@ public sealed class ModuleModel(
             return RedirectToPage("/Leave/LeaveSetup", new { roleDashboard, scope = "full" });
         }
 
+        if (moduleSlug.Equals("department-shifts", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Leave/DepartmentShifts", new { roleDashboard, scope = "full" });
+        }
+
         if (moduleSlug.Equals("leave-records", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Leave/LeaveRecord", new { roleDashboard, scope = "full" });
         }
-        if (moduleSlug.Equals("shift-setup", StringComparison.OrdinalIgnoreCase))
-        {
-            return RedirectToPage("/Leave/ShiftSetup", new { roleDashboard, scope = "full" });
-        }
+
         //Payroll
         if (moduleSlug.Equals("my-payslip", StringComparison.OrdinalIgnoreCase))
         {

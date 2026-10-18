@@ -57,8 +57,6 @@ public sealed partial class HrmsDbContext(
     public DbSet<LeaveBalance> LeaveBalances => Set<LeaveBalance>();
     public DbSet<PublicHoliday> PublicHolidays => Set<PublicHoliday>();
     public DbSet<CompanyWorkingDay> CompanyWorkingDays => Set<CompanyWorkingDay>();
-    public DbSet<ShiftAssignment> ShiftAssignments => Set<ShiftAssignment>();
-    public DbSet<ShiftRosterEntry> ShiftRosterEntries => Set<ShiftRosterEntry>();
 
     //Payroll
     public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
@@ -71,13 +69,15 @@ public sealed partial class HrmsDbContext(
     public DbSet<EmployeeAllowance> EmployeeAllowance { get; set; }
     public DbSet<EmployeeDeduction> EmployeeDeduction { get; set; }
     public DbSet<EmployeeOvertimePay> EmployeeOvertimePay => Set<EmployeeOvertimePay>();
-    public DbSet<InterviewerAvailability> InterviewerAvailabilities =>
-        Set<InterviewerAvailability>();
+    public DbSet<InterviewerAvailability> InterviewerAvailabilities => Set<InterviewerAvailability>();
     public DbSet<EmployeeBonus> EmployeeBonuses => Set<EmployeeBonus>();
     public DbSet<PayrollErrorReport> PayrollErrorReports { get; set; } = null!;
     public DbSet<PayrollCarryOverItem> PayrollCarryOverItems { get; set; } = null!;
     public DbSet<ClaimApplication> ClaimApplications { get; set; } = null!;
     public DbSet<CompanyShift> CompanyShifts { get; set; } = null!;
+    public DbSet<DepartmentShift> DepartmentShifts => Set<DepartmentShift>();
+    public DbSet<DepartmentShiftDay> DepartmentShiftDays => Set<DepartmentShiftDay>();
+    public DbSet<DepartmentShiftDepartment> DepartmentShiftDepartments => Set<DepartmentShiftDepartment>();
     public DbSet<EmployeeEpfSetting> EmployeeEpfSettings { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -90,42 +90,14 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<RequisitionHrRule>(builder, "requisition_hr_rules");
         MapLifecycleEntity<RequisitionHrRoute>(builder, "requisition_hr_routes");
         MapLifecycleEntity<RequisitionHrEvent>(builder, "requisition_hr_events");
-        builder
-            .Entity<RequisitionHrRule>()
-            .HasIndex(x => new { x.CompanyId, x.DepartmentId })
-            .IsUnique()
-            .HasFilter("[department_id] IS NOT NULL");
-        builder
-            .Entity<RequisitionHrRule>()
-            .HasIndex(x => x.CompanyId)
-            .IsUnique()
-            .HasFilter("[department_id] IS NULL");
+        builder.Entity<RequisitionHrRule>().HasIndex(x => new { x.CompanyId, x.DepartmentId }).IsUnique().HasFilter("[department_id] IS NOT NULL");
+        builder.Entity<RequisitionHrRule>().HasIndex(x => x.CompanyId).IsUnique().HasFilter("[department_id] IS NULL");
         builder.Entity<RequisitionHrRoute>().HasIndex(x => x.RequisitionId).IsUnique();
         builder.Entity<RequisitionHrRule>().Property(x => x.IsActive).HasColumnName("is_active");
-        builder
-            .Entity<RequisitionHrRule>()
-            .HasOne<Company>()
-            .WithMany()
-            .HasForeignKey(x => x.CompanyId)
-            .OnDelete(DeleteBehavior.Restrict);
-        builder
-            .Entity<RequisitionHrRule>()
-            .HasOne<Department>()
-            .WithMany()
-            .HasForeignKey(x => x.DepartmentId)
-            .OnDelete(DeleteBehavior.Restrict);
-        builder
-            .Entity<RequisitionHrRoute>()
-            .HasOne<JobRequisition>()
-            .WithOne()
-            .HasForeignKey<RequisitionHrRoute>(x => x.RequisitionId)
-            .OnDelete(DeleteBehavior.Restrict);
-        builder
-            .Entity<RequisitionHrEvent>()
-            .HasOne<JobRequisition>()
-            .WithMany()
-            .HasForeignKey(x => x.RequisitionId)
-            .OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RequisitionHrRule>().HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RequisitionHrRule>().HasOne<Department>().WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RequisitionHrRoute>().HasOne<JobRequisition>().WithOne().HasForeignKey<RequisitionHrRoute>(x => x.RequisitionId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RequisitionHrEvent>().HasOne<JobRequisition>().WithMany().HasForeignKey(x => x.RequisitionId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<RequisitionVacancyDraft>(b =>
         {
             b.ToTable("requisition_vacancy_drafts", "dbo");
@@ -139,18 +111,8 @@ public sealed partial class HrmsDbContext(
             b.Property(x => x.SalaryCompletedAt).HasColumnName("salary_completed_at");
             b.Property(x => x.UpdatedAt).HasColumnName("updated_at");
             b.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
-            b.HasIndex(x => new
-                {
-                    x.CompanyId,
-                    x.CreatedBy,
-                    x.CreationKey,
-                })
-                .IsUnique()
-                .HasDatabaseName("UX_requisition_vacancy_creation");
-            b.HasOne<JobRequisition>()
-                .WithOne()
-                .HasForeignKey<RequisitionVacancyDraft>(x => x.RequisitionId)
-                .OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => new { x.CompanyId, x.CreatedBy, x.CreationKey }).IsUnique().HasDatabaseName("UX_requisition_vacancy_creation");
+            b.HasOne<JobRequisition>().WithOne().HasForeignKey<RequisitionVacancyDraft>(x => x.RequisitionId).OnDelete(DeleteBehavior.Restrict);
         });
         MapLifecycleEntity<JobPosting>(builder, "job_postings");
         MapLifecycleEntity<InterviewFeedback>(builder, "interview_feedback");
@@ -1183,6 +1145,15 @@ public sealed partial class HrmsDbContext(
 
         builder.Entity<LeaveType>().HasIndex(x => new { x.CompanyId, x.Name });
 
+        builder.Entity<DepartmentShift>(entity =>
+        {
+            entity.HasMany(x => x.Days).WithOne().HasForeignKey(x => x.ShiftId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(x => x.Departments).WithOne().HasForeignKey(x => x.ShiftId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(x => new { x.CompanyId, x.Name });
+        });
+        builder.Entity<DepartmentShiftDay>().HasIndex(x => new { x.ShiftId, x.DayOfWeek }).IsUnique();
+        builder.Entity<DepartmentShiftDepartment>().HasIndex(x => new { x.CompanyId, x.DepartmentId }).IsUnique();
+
         builder.Entity<FormSubmissionToken>(entity =>
         {
             entity.ToTable("form_submission_tokens", "dbo");
@@ -1211,47 +1182,6 @@ public sealed partial class HrmsDbContext(
             .HasForeignKey(x => x.EmployeeID)
             .HasPrincipalKey(x => x.Id)
             .OnDelete(DeleteBehavior.Restrict);
-
-        builder.Entity<ShiftAssignment>(entity =>
-        {
-            entity.HasKey(x => x.Id);
-
-            entity.HasIndex(x => new
-            {
-                x.CompanyId,
-                x.EmployeeId,
-                x.DayOfWeek,
-                x.IsActive,
-            });
-
-            entity.HasIndex(x => new
-            {
-                x.CompanyId,
-                x.DepartmentId,
-                x.DayOfWeek,
-                x.IsActive,
-            });
-
-            entity.Property(x => x.Name).HasMaxLength(100).IsRequired();
-        });
-
-        builder.Entity<ShiftRosterEntry>(entity =>
-        {
-            entity.HasKey(x => x.Id);
-
-            entity
-                .HasIndex(x => new
-                {
-                    x.CompanyId,
-                    x.EmployeeId,
-                    x.WorkDate,
-                })
-                .IsUnique();
-
-            entity.Property(x => x.ShiftName).HasMaxLength(100);
-
-            entity.Property(x => x.Notes).HasMaxLength(500);
-        });
     }
 
     private static void MapLifecycleEntity<TEntity>(ModelBuilder builder, string table)

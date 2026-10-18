@@ -19,9 +19,18 @@ public class LeaveSetupAuditModel : PageModel
 {
     private const int PageSize = 25;
 
-    private static readonly string[] AuditedEntityTypes = ["LeaveType", "PublicHoliday", "WorkingShift"];
+    private static readonly string[] AuditedEntityTypes =
+    [
+        "LeaveType",
+        "PublicHoliday",
+        "WorkingShift",
+        "DepartmentShift",
+    ];
 
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+    };
 
     private readonly HrmsDbContext _context;
     private readonly ICurrentCompanyContext _companyContext;
@@ -55,7 +64,13 @@ public class LeaveSetupAuditModel : PageModel
     public int TotalPages => Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
 
     public static IReadOnlyList<(string Value, string Label)> Areas { get; } =
-        [("", "All areas"), ("LeaveType", "Leave types"), ("PublicHoliday", "Public holidays"), ("WorkingShift", "Working shifts")];
+    [
+        ("", "All areas"),
+        ("LeaveType", "Leave types"),
+        ("PublicHoliday", "Public holidays"),
+        ("WorkingShift", "Working shifts"),
+        ("DepartmentShift", "Department shifts"),
+    ];
 
     public async Task OnGetAsync()
     {
@@ -78,7 +93,10 @@ public class LeaveSetupAuditModel : PageModel
         if (To.HasValue)
         {
             var toExclusive = To.Value.Date.AddDays(1);
-            var toOffset = new DateTimeOffset(toExclusive, TimeZoneInfo.Local.GetUtcOffset(toExclusive));
+            var toOffset = new DateTimeOffset(
+                toExclusive,
+                TimeZoneInfo.Local.GetUtcOffset(toExclusive)
+            );
             query = query.Where(a => a.CreatedAt < toOffset);
         }
 
@@ -102,7 +120,10 @@ public class LeaveSetupAuditModel : PageModel
             .ToListAsync();
 
         // Resolve who made each change (account email + employee name when linked).
-        var userIds = logs.Where(l => l.UserId.HasValue).Select(l => l.UserId!.Value).Distinct().ToList();
+        var userIds = logs.Where(l => l.UserId.HasValue)
+            .Select(l => l.UserId!.Value)
+            .Distinct()
+            .ToList();
         var people = await (
             from account in _context.Users.AsNoTracking()
             join emp in _context.Employees.AsNoTracking()
@@ -110,7 +131,12 @@ public class LeaveSetupAuditModel : PageModel
                 into employees
             from employee in employees.DefaultIfEmpty()
             where userIds.Contains(account.Id)
-            select new { account.Id, account.Email, FullName = employee != null ? employee.FullName : null }
+            select new
+            {
+                account.Id,
+                account.Email,
+                FullName = employee != null ? employee.FullName : null,
+            }
         ).ToDictionaryAsync(x => x.Id);
 
         Rows = logs.Select(log =>
@@ -119,7 +145,10 @@ public class LeaveSetupAuditModel : PageModel
                 return new AuditRow
                 {
                     When = log.CreatedAt.ToLocalTime(),
-                    ChangedBy = person?.FullName ?? person?.Email ?? (log.UserId.HasValue ? $"User #{log.UserId}" : "System"),
+                    ChangedBy =
+                        person?.FullName
+                        ?? person?.Email
+                        ?? (log.UserId.HasValue ? $"User #{log.UserId}" : "System"),
                     ChangedByEmail = person?.FullName != null ? person.Email : null,
                     Area = AreaLabel(log.EntityType),
                     Action = ActionLabel(log.ActionTypeId),
@@ -136,6 +165,7 @@ public class LeaveSetupAuditModel : PageModel
             "LeaveType" => "Leave type",
             "PublicHoliday" => "Public holiday",
             "WorkingShift" => "Working shifts",
+            "DepartmentShift" => "Department shifts",
             _ => entityType,
         };
 
@@ -156,7 +186,12 @@ public class LeaveSetupAuditModel : PageModel
         try
         {
             var meta = JsonSerializer.Deserialize<Metadata>(json, JsonOptions);
-            return meta?.Changes?.Select(c => new ChangeRow(c.Field ?? "", Show(c.OldValue), Show(c.NewValue))).ToList()
+            return meta?.Changes?.Select(c => new ChangeRow(
+                        c.Field ?? "",
+                        Show(c.OldValue),
+                        Show(c.NewValue)
+                    ))
+                    .ToList()
                 ?? new();
         }
         catch (JsonException)
@@ -172,7 +207,9 @@ public class LeaveSetupAuditModel : PageModel
 
         return value.Value.ValueKind switch
         {
-            JsonValueKind.String => string.IsNullOrWhiteSpace(value.Value.GetString()) ? "—" : value.Value.GetString()!,
+            JsonValueKind.String => string.IsNullOrWhiteSpace(value.Value.GetString())
+                ? "—"
+                : value.Value.GetString()!,
             JsonValueKind.True => "Yes",
             JsonValueKind.False => "No",
             _ => value.Value.GetRawText(),

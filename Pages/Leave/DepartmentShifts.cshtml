@@ -1,0 +1,296 @@
+@page
+@using System.Text.Json
+@using HrmsLogin.Models
+@model HrmsLogin.Pages.Leave.DepartmentShiftsModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Department Shifts";
+    ViewData["CurrentModule"] = "department-shifts";
+    var dayNames = HrmsLogin.Pages.Leave.DepartmentShiftsModel.WeekOrder;
+}
+
+<header class="employee-list-header d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <div class="page-title h3">Department Shifts</div>
+        <div class="page-subtitle text-muted">
+            Set the working days, rest days and holiday rules for each department of @Model.CurrentCompanyName
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary" asp-page="/Leave/LeaveSetupAudit">View Audit Trail</a>
+        <button type="button" class="btn btn-primary" onclick="openShiftPopup()">+ Add Shift</button>
+    </div>
+</header>
+
+@if (!string.IsNullOrEmpty(Model.Message))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger")">@Model.Message</div>
+}
+
+<div class="alert alert-info small">
+    Employees in a department follow that department's shift when leave days are counted and when unpaid leave is
+    deducted from salary. Departments without a shift use the company working calendar.
+    A <strong>rest day</strong> or <strong>holiday</strong> that falls <em>between</em> two working days of an unpaid leave
+    is deducted at the factor set on the shift (0 = not deducted, 1 = a full day, 0.5 = half a day).
+</div>
+
+<div class="leave-table-wrapper table-responsive">
+    <table class="leave-table table-hover">
+        <thead>
+            <tr>
+                <th>Shift</th>
+                <th>Departments</th>
+                <th>Week pattern</th>
+                <th>Holidays</th>
+                <th>Deduction inside unpaid leave</th>
+                <th>Status</th>
+                <th class="text-end">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Shifts.Count == 0)
+            {
+                <tr><td colspan="7" class="text-center text-muted py-4">No shifts yet. Click “Add Shift” to create one.</td></tr>
+            }
+            @foreach (var row in Model.Shifts)
+            {
+                var shift = row.Shift;
+                var json = JsonSerializer.Serialize(new
+                {
+                    id = shift.Id,
+                    name = shift.Name,
+                    description = shift.Description,
+                    observe = shift.ObservePublicHolidays,
+                    restDed = shift.RestDayDeductionDays,
+                    holDed = shift.HolidayDeductionDays,
+                    active = shift.IsActive,
+                    departmentIds = row.DepartmentIds,
+                    days = shift.Days.Select(d => new { day = (int)d.DayOfWeek, working = d.IsWorkingDay, hours = d.WorkingHours }),
+                });
+                <tr>
+                    <td>
+                        <div class="fw-bold">@shift.Name</div>
+                        <div class="text-muted small">@shift.Description</div>
+                    </td>
+                    <td>
+                        @if (row.DepartmentNames.Count == 0)
+                        {
+                            <span class="text-muted">—</span>
+                        }
+                        else
+                        {
+                            @string.Join(", ", row.DepartmentNames)
+                        }
+                    </td>
+                    <td class="small">@row.WorkingSummary</td>
+                    <td>@(shift.ObservePublicHolidays ? "Observed" : "Not observed")</td>
+                    <td class="small">
+                        Rest day: @shift.RestDayDeductionDays.ToString("0.##") day<br />
+                        Holiday: @shift.HolidayDeductionDays.ToString("0.##") day
+                    </td>
+                    <td>
+                        @if (shift.IsActive)
+                        {
+                            <span class="badge bg-primary">Active</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary">Inactive</span>
+                        }
+                    </td>
+                    <td class="text-end">
+                        <button type="button" class="approval-btn btn-edit-shift" data-shift="@json">Edit</button>
+                        @if (shift.IsActive)
+                        {
+                            <form method="post" asp-page-handler="Delete" class="d-inline"
+                                  onsubmit="return confirm('Deactivate this shift? Its departments will go back to the company working calendar.');">
+                                <input type="hidden" name="id" value="@shift.Id" />
+                                <button type="submit" class="approval-btn btn-delete">Deactivate</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<!-- ========================================================= -->
+<!-- ADD / EDIT SHIFT POPUP -->
+<!-- ========================================================= -->
+<div id="shiftPopup" class="employee-popup-overlay"
+     style="display:none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1050; justify-content: center; align-items: center; overflow-y: auto;">
+    <div class="employee-popup bg-white p-4 rounded shadow-lg" style="width: 100%; max-width: 680px; max-height: 92vh; overflow-y: auto;">
+        <div class="employee-popup-header d-flex justify-content-between align-items-center mb-3">
+            <h2 id="shiftPopupTitle">Add Shift</h2>
+            <button type="button" class="btn close-btn" onclick="closeShiftPopup()"> x </button>
+        </div>
+
+        <form method="post" asp-page-handler="Save" id="shiftForm">
+            <input type="hidden" name="Input.Id" id="Input_Id" value="0" />
+
+            <div class="form-group mb-3">
+                <label class="form-label" for="Input_Name">Shift Name</label>
+                <input name="Input.Name" id="Input_Name" class="form-control" maxlength="100"
+                       placeholder="e.g. Office Hours (Mon–Fri)" required />
+            </div>
+
+            <div class="form-group mb-3">
+                <label class="form-label" for="Input_Description">Description (Optional)</label>
+                <input name="Input.Description" id="Input_Description" class="form-control" maxlength="500" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Weekly pattern</label>
+                <table class="table table-sm align-middle mb-1">
+                    <thead><tr><th>Day</th><th>Type</th><th>Working hours</th></tr></thead>
+                    <tbody>
+                        @for (var i = 0; i < dayNames.Length; i++)
+                        {
+                            <tr>
+                                <td>
+                                    @dayNames[i]
+                                    <input type="hidden" name="Input.Days[@i].DayOfWeek" value="@((int)dayNames[i])" />
+                                </td>
+                                <td>
+                                    <select name="Input.Days[@i].IsWorkingDay" class="form-select form-select-sm day-type"
+                                            data-day="@((int)dayNames[i])">
+                                        <option value="true">Working day</option>
+                                        <option value="false">Rest day</option>
+                                    </select>
+                                </td>
+                                <td>
+                                    <input name="Input.Days[@i].WorkingHours" class="form-control form-control-sm day-hours"
+                                           data-day="@((int)dayNames[i])" type="number" step="0.25" min="0" max="24" value="8" />
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="form-check form-switch mb-3">
+                <input class="form-check-input" type="checkbox" name="Input.ObservePublicHolidays" id="Input_ObservePublicHolidays" value="true" checked />
+                <label class="form-check-label" for="Input_ObservePublicHolidays">Observe public holidays</label>
+                <input type="hidden" name="Input.ObservePublicHolidays" value="false" />
+                <div class="form-text">Public holidays from Holiday Calendar are treated as holidays for this shift.</div>
+            </div>
+
+            <div class="row mb-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="Input_RestDayDeductionDays">Rest day deduction (days)</label>
+                    <input name="Input.RestDayDeductionDays" id="Input_RestDayDeductionDays" class="form-control"
+                           type="number" step="0.25" min="0" max="1" value="0" />
+                    <div class="form-text">Salary days deducted for each rest day between two unpaid-leave working days.</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="Input_HolidayDeductionDays">Holiday deduction (days)</label>
+                    <input name="Input.HolidayDeductionDays" id="Input_HolidayDeductionDays" class="form-control"
+                           type="number" step="0.25" min="0" max="1" value="0" />
+                    <div class="form-text">Salary days deducted for each holiday between two unpaid-leave working days.</div>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Applies to departments</label>
+                <div class="border rounded p-2" style="max-height: 180px; overflow-y: auto;">
+                    @if (Model.Departments.Count == 0)
+                    {
+                        <span class="text-muted small">No active departments found for this company.</span>
+                    }
+                    @foreach (var dept in Model.Departments)
+                    {
+                        <div class="form-check">
+                            <input class="form-check-input dept-check" type="checkbox" name="Input.DepartmentIds"
+                                   value="@dept.Id" id="dept_@dept.Id" data-shift-id="@dept.ShiftId" />
+                            <label class="form-check-label" for="dept_@dept.Id">
+                                @dept.Name
+                                @if (dept.ShiftName != null)
+                                {
+                                    <span class="text-muted small dept-note" data-shift-id="@dept.ShiftId">(currently: @dept.ShiftName)</span>
+                                }
+                            </label>
+                        </div>
+                    }
+                </div>
+                <div class="form-text">A department can only follow one shift. Departments already in another active shift are disabled &mdash; remove them from that shift first.</div>
+            </div>
+
+            <div class="form-check form-switch mb-4">
+                <input class="form-check-input" type="checkbox" name="Input.IsActive" id="Input_IsActive" value="true" checked />
+                <label class="form-check-label" for="Input_IsActive">Active</label>
+                <input type="hidden" name="Input.IsActive" value="false" />
+            </div>
+
+            <div class="employee-popup-actions d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-secondary" onclick="closeShiftPopup()">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="shiftSaveButton">Save Shift</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const defaultWeek = [1, 2, 3, 4, 5, 6, 0].map(d => ({ day: d, working: d >= 1 && d <= 5, hours: 8 }));
+
+        function syncHours() {
+            document.querySelectorAll('.day-type').forEach(function (sel) {
+                const hours = document.querySelector('.day-hours[data-day="' + sel.dataset.day + '"]');
+                const working = sel.value === 'true';
+                hours.disabled = !working;
+                if (!working) hours.value = 0;
+                else if (parseFloat(hours.value) === 0) hours.value = 8;
+            });
+        }
+
+        function openShiftPopup(shift) {
+            const s = shift || {
+                id: 0, name: '', description: '', observe: true, restDed: 0, holDed: 0,
+                active: true, departmentIds: [], days: defaultWeek
+            };
+            document.getElementById('shiftPopupTitle').innerText = s.id === 0 ? 'Add Shift' : 'Edit Shift';
+            document.getElementById('shiftSaveButton').innerText = s.id === 0 ? 'Add Shift' : 'Update Shift';
+            document.getElementById('Input_Id').value = s.id;
+            document.getElementById('Input_Name').value = s.name || '';
+            document.getElementById('Input_Description').value = s.description || '';
+            document.getElementById('Input_ObservePublicHolidays').checked = !!s.observe;
+            document.getElementById('Input_RestDayDeductionDays').value = s.restDed;
+            document.getElementById('Input_HolidayDeductionDays').value = s.holDed;
+            document.getElementById('Input_IsActive').checked = !!s.active;
+
+            (s.days.length ? s.days : defaultWeek).forEach(function (d) {
+                const sel = document.querySelector('.day-type[data-day="' + d.day + '"]');
+                const hours = document.querySelector('.day-hours[data-day="' + d.day + '"]');
+                if (!sel) return;
+                sel.value = d.working ? 'true' : 'false';
+                hours.value = d.working ? d.hours : 0;
+            });
+            syncHours();
+
+            document.querySelectorAll('.dept-check').forEach(function (cb) {
+                const owner = cb.dataset.shiftId ? parseInt(cb.dataset.shiftId) : 0;
+                cb.checked = s.departmentIds.includes(parseInt(cb.value));
+                cb.disabled = owner !== 0 && owner !== s.id; // belongs to a different active shift
+            });
+
+            document.getElementById('shiftPopup').style.display = 'flex';
+        }
+
+        function closeShiftPopup() {
+            document.getElementById('shiftPopup').style.display = 'none';
+        }
+
+        document.querySelectorAll('.btn-edit-shift').forEach(function (button) {
+            button.addEventListener('click', function () {
+                openShiftPopup(JSON.parse(this.dataset.shift));
+            });
+        });
+        document.querySelectorAll('.day-type').forEach(function (sel) {
+            sel.addEventListener('change', syncHours);
+        });
+        document.getElementById('shiftPopup').addEventListener('click', function (event) {
+            if (event.target === this) closeShiftPopup();
+        });
+    </script>
+}
