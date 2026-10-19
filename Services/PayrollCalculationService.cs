@@ -152,22 +152,16 @@ public sealed class PayrollCalculationService
             overtimeTotal += claim.Amount;
         }
 
-        var unpaidLeaveDays = await GetApprovedUnpaidLeaveDaysAsync(
-            employeeId,
-            periodStart,
-            periodEnd,
-            cancellationToken
-        );
-
-        var unpaidLeaveDeduction = await CalculateUnpaidLeaveDeductionAsync(
+        var unpaidLeave = await CalculateUnpaidLeaveAsync(
             employeeId,
             salary.BasicSalary,
-            unpaidLeaveDays,
             periodStart,
             periodEnd,
             setup,
             cancellationToken
         );
+        var unpaidLeaveDays = unpaidLeave.Days;
+        var unpaidLeaveDeduction = unpaidLeave.Amount;
 
         // Unpaid leave reduces the current month's payable wage. OT and
         // allowances are then added as earnings for the period.
@@ -179,7 +173,7 @@ public sealed class PayrollCalculationService
                 : grossSalary;
 
         var epfSetting = await _context
-        .EmployeeEpfSettings.AsNoTracking()
+            .EmployeeEpfSettings.AsNoTracking()
             .Where(x =>
                 x.EmployeeId == employeeId
                 && x.EffectiveFrom <= periodEnd
@@ -251,16 +245,8 @@ public sealed class PayrollCalculationService
     {
         if (allowance.Frequency.Trim().Equals("daily", StringComparison.OrdinalIgnoreCase))
         {
-            var companyId = await _context
-                .Employees.Where(x => x.Id == employeeId)
-                .Select(x => (long?)x.CompanyId)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (!companyId.HasValue)
-                return 0m;
-
-            var workingDays = await _workingCalendar.CountWorkingDaysAsync(
-                companyId.Value,
+            var workingDays = await _workingCalendar.CountWorkingDaysForEmployeeAsync(
+                employeeId,
                 start,
                 end,
                 cancellationToken
@@ -295,16 +281,8 @@ public sealed class PayrollCalculationService
     {
         if (frequency.Trim().Equals("daily", StringComparison.OrdinalIgnoreCase))
         {
-            var companyId = await _context
-                .Employees.Where(x => x.Id == employeeId)
-                .Select(x => (long?)x.CompanyId)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (!companyId.HasValue)
-                return 0m;
-
-            var workingDays = await _workingCalendar.CountWorkingDaysAsync(
-                companyId.Value,
+            var workingDays = await _workingCalendar.CountWorkingDaysForEmployeeAsync(
+                employeeId,
                 start,
                 end,
                 cancellationToken
@@ -341,19 +319,12 @@ public sealed class PayrollCalculationService
         }
         else
         {
-            var companyId = await _context
-                .Employees.Where(x => x.Id == employeeId)
-                .Select(x => (long?)x.CompanyId)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            days = companyId.HasValue
-                ? await _workingCalendar.CountWorkingDaysAsync(
-                    companyId.Value,
-                    periodStart,
-                    periodEnd,
-                    cancellationToken
-                )
-                : setup.WorkingDaysPerMonth;
+            days = await _workingCalendar.CountWorkingDaysForEmployeeAsync(
+                employeeId,
+                periodStart,
+                periodEnd,
+                cancellationToken
+            );
         }
 
         if (days <= 0)
@@ -378,19 +349,32 @@ public sealed class PayrollCalculationService
         };
     }
 
-    private async Task<decimal> GetApprovedUnpaidLeaveDaysAsync(
+    private sealed record UnpaidLeaveResult(decimal Days, decimal Amount);
+
+    /// <summary>
+    /// Unpaid leave deduction. Each approved unpaid application is prorated by its own leave
+    /// type's basis (working / fixed / calendar days, or the Payroll Setup default), and the
+    /// number of days deducted follows the employee's department shift: rest days and holidays
+    /// sandwiched inside the leave are deducted at the shift's configured factor.
+    /// </summary>
+    private async Task<UnpaidLeaveResult> CalculateUnpaidLeaveAsync(
         long employeeId,
+        decimal monthlySalary,
         DateTime periodStart,
         DateTime periodEnd,
+        PayrollSetup setup,
         CancellationToken cancellationToken
     )
     {
+        if (monthlySalary <= 0)
+            return new UnpaidLeaveResult(0m, 0m);
+
         var employee = await _context
             .Employees.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == employeeId, cancellationToken);
 
         if (employee == null)
-            return 0m;
+            return new UnpaidLeaveResult(0m, 0m);
 
         var userIds = await _context
             .Users.Where(x => x.EmployeeId == employeeId)
@@ -398,7 +382,7 @@ public sealed class PayrollCalculationService
             .ToListAsync(cancellationToken);
 
         if (userIds.Count == 0)
-            return 0m;
+            return new UnpaidLeaveResult(0m, 0m);
 
         var applications = await _context
             .LeaveApplications.Where(x =>
@@ -410,116 +394,132 @@ public sealed class PayrollCalculationService
             .ToListAsync(cancellationToken);
 
         if (applications.Count == 0)
-            return 0m;
+            return new UnpaidLeaveResult(0m, 0m);
 
-        var unpaidTypeNames = await _context
-            .LeaveTypes.Where(x => !x.IsPaid)
-            .Select(x => x.Name)
-            .ToListAsync(cancellationToken);
+        var unpaidTypes = (
+            await _context
+                .LeaveTypes.AsNoTracking()
+                .Where(x => x.CompanyId == employee.CompanyId && !x.IsPaid)
+                .ToListAsync(cancellationToken)
+        )
+            .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
-        decimal total = 0m;
+        var pattern = await _workingCalendar.ResolveEmployeePatternAsync(
+            employee.CompanyId,
+            employee.Id,
+            employee.DepartmentId,
+            cancellationToken
+        );
 
-        foreach (var application in applications.Where(x => unpaidTypeNames.Contains(x.LeaveType)))
+        // The divisor depends only on the basis, so work it out once per distinct basis.
+        var divisors = new Dictionary<(string Basis, int? Fixed), decimal>();
+        decimal totalDays = 0m;
+        decimal totalAmount = 0m;
+
+        foreach (var application in applications)
         {
-            var overlapStart =
-                application.FromDate.Date < periodStart.Date
-                    ? periodStart.Date
-                    : application.FromDate.Date;
-            var overlapEnd =
-                application.ToDate.Date > periodEnd.Date ? periodEnd.Date : application.ToDate.Date;
-
-            if (overlapStart > overlapEnd)
+            if (!unpaidTypes.TryGetValue(application.LeaveType, out var leaveType))
                 continue;
 
-            var workingDays = await _workingCalendar.CountWorkingDaysAsync(
-                employee.CompanyId,
-                overlapStart,
-                overlapEnd,
-                cancellationToken
-            );
-
-            if (workingDays <= 0)
-                continue;
-
-            // LeaveApplication.Days is already expressed in working days.
-            // For a partial-period payroll, scale only when the application
-            // crosses the payroll boundary; full-period applications use the
-            // stored working-day total.
-            if (overlapStart == application.FromDate.Date && overlapEnd == application.ToDate.Date)
+            decimal days;
+            if (application.Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase))
             {
-                total += application.Days;
+                // A half day sits on a single working day, so it either falls in the period or not.
+                var onDay = application.FromDate.Date;
+                days = onDay >= periodStart.Date && onDay <= periodEnd.Date ? 0.5m : 0m;
             }
             else
             {
-                var fullWorkingDays = await _workingCalendar.CountWorkingDaysAsync(
-                    employee.CompanyId,
-                    application.FromDate.Date,
-                    application.ToDate.Date,
+                days = await _workingCalendar.CountDeductibleLeaveDaysAsync(
+                    pattern,
+                    application.FromDate,
+                    application.ToDate,
+                    periodStart,
+                    periodEnd,
                     cancellationToken
                 );
-
-                if (fullWorkingDays > 0)
-                    total += application.Days * workingDays / fullWorkingDays;
             }
+
+            if (days <= 0)
+                continue;
+
+            var basis = LeaveProrationBasis.Normalize(leaveType.ProrationBasis);
+            var key = (basis, leaveType.ProrationFixedDays);
+            if (!divisors.TryGetValue(key, out var divisor))
+            {
+                divisor = await ResolveUnpaidLeaveDivisorAsync(
+                    basis,
+                    leaveType.ProrationFixedDays,
+                    pattern,
+                    periodStart,
+                    periodEnd,
+                    setup,
+                    cancellationToken
+                );
+                divisors[key] = divisor;
+            }
+
+            if (divisor <= 0)
+                continue;
+
+            totalDays += days;
+            totalAmount += monthlySalary / divisor * days;
         }
 
-        return Math.Round(total, 2, MidpointRounding.AwayFromZero);
+        return new UnpaidLeaveResult(
+            Math.Round(totalDays, 2, MidpointRounding.AwayFromZero),
+            RoundMoney(totalAmount)
+        );
     }
 
-    private async Task<decimal> CalculateUnpaidLeaveDeductionAsync(
-        long employeeId,
-        decimal monthlySalary,
-        decimal unpaidLeaveDays,
+    private async Task<decimal> ResolveUnpaidLeaveDivisorAsync(
+        string basis,
+        int? leaveTypeFixedDays,
+        WorkingCalendarService.WorkPattern pattern,
         DateTime periodStart,
         DateTime periodEnd,
         PayrollSetup setup,
         CancellationToken cancellationToken
     )
     {
-        if (monthlySalary <= 0 || unpaidLeaveDays <= 0)
-            return 0m;
+        var calendarDays = (periodEnd.Date - periodStart.Date).Days + 1;
 
-        decimal divisor;
-
-        switch (setup.UnpaidLeaveBasis)
+        switch (basis)
         {
-            case "StatutoryIncompleteMonth":
-            case "CalendarDays":
-                // Employment Act 1955 s.18A: monthly wages / number of days
-                // in the wage period. For a monthly wage period this is the
-                // calendar-day count of the month.
-                divisor = (periodEnd.Date - periodStart.Date).Days + 1;
-                break;
+            case LeaveProrationBasis.CalendarDays:
+                return calendarDays;
 
-            case "Fixed":
-                divisor = setup.UnpaidLeaveFixedDays.GetValueOrDefault(26);
-                break;
+            case LeaveProrationBasis.FixedDays:
+                return leaveTypeFixedDays is > 0 ? leaveTypeFixedDays.Value : 26;
 
-            case "WorkingDays":
-                var companyId = await _context
-                    .Employees.Where(x => x.Id == employeeId)
-                    .Select(x => (long?)x.CompanyId)
-                    .FirstOrDefaultAsync(cancellationToken);
-
-                divisor = companyId.HasValue
-                    ? await _workingCalendar.CountWorkingDaysAsync(
-                        companyId.Value,
-                        periodStart,
-                        periodEnd,
-                        cancellationToken
-                    )
-                    : setup.WorkingDaysPerMonth;
-                break;
+            case LeaveProrationBasis.WorkingDays:
+                return await _workingCalendar.CountWorkingDaysAsync(
+                    pattern,
+                    periodStart,
+                    periodEnd,
+                    cancellationToken
+                );
 
             default:
-                divisor = (periodEnd.Date - periodStart.Date).Days + 1;
-                break;
+                // Payroll default: follow Payroll Setup -> Unpaid leave basis.
+                switch (setup.UnpaidLeaveBasis)
+                {
+                    case "Fixed":
+                        return setup.UnpaidLeaveFixedDays.GetValueOrDefault(26);
+                    case "WorkingDays":
+                        return await _workingCalendar.CountWorkingDaysAsync(
+                            pattern,
+                            periodStart,
+                            periodEnd,
+                            cancellationToken
+                        );
+                    default:
+                        // StatutoryIncompleteMonth / CalendarDays: Employment Act 1955 s.18A,
+                        // monthly wages / days in the wage period.
+                        return calendarDays;
+                }
         }
-
-        if (divisor <= 0)
-            return 0m;
-
-        return RoundMoney(monthlySalary / divisor * unpaidLeaveDays);
     }
 
     private async Task<EmployeeSalary?> GetEffectiveSalaryAsync(

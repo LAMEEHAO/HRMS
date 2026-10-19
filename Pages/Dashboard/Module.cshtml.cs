@@ -75,10 +75,7 @@ public sealed class ModuleModel(
             );
 
         if (moduleSlug.Equals("my-interviews", StringComparison.OrdinalIgnoreCase))
-            return RedirectToPage(
-                "/Dashboard/MyInterviews",
-                new { roleDashboard }
-            );
+            return RedirectToPage("/Dashboard/MyInterviews", new { roleDashboard });
 
         // Recruitment stages and setup pages have dedicated stage modules.
         // Canonicalize legacy bookmarks and route stage modules to their dedicated pages.
@@ -225,6 +222,11 @@ public sealed class ModuleModel(
             return RedirectToPage("/Leave/LeaveSetup", new { roleDashboard, scope = "full" });
         }
 
+        if (moduleSlug.Equals("department-shifts", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Leave/DepartmentShifts", new { roleDashboard, scope = "full" });
+        }
+
         if (moduleSlug.Equals("leave-records", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Leave/LeaveRecord", new { roleDashboard, scope = "full" });
@@ -294,7 +296,7 @@ public sealed class ModuleModel(
                 new { roleDashboard, scope = "Full" }
             );
         }
-            
+
         if (moduleSlug.Equals("leave-setup-audit", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Leave/LeaveSetupAudit", new { roleDashboard, scope = "full" });

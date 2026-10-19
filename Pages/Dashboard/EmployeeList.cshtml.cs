@@ -21,7 +21,8 @@ public sealed class EmployeeListModel(
     AddEmployeeAccessService addEmployeeAccess,
     AccountAdministrationService accountAdministration,
     PersonalDataProtector personalDataProtector,
-    ExistingEmployeeLoginService? existingLogins = null) : PageModel
+    ExistingEmployeeLoginService? existingLogins,
+    ShiftAssignmentService shiftAssignments) : PageModel
 {
     public bool SensitiveRevealed { get; private set; }
     public string ProtectedValue(byte[]? ciphertext) => ciphertext is not { Length: > 0 }
@@ -58,6 +59,13 @@ public sealed class EmployeeListModel(
     public int IntegrityAffectedEmployees => IntegrityIssues.Select(issue => issue.EmployeeId).Distinct().Count();
     public bool CanChangeAssignment { get; private set; }
     public bool CanExit { get; private set; }
+    /// <summary>May give an employee a general shift (needs edit rights on the Shifts page).</summary>
+    public bool CanAssignShift { get; private set; }
+    /// <summary>Active shifts that are not tied to a department or an employee.</summary>
+    public IReadOnlyList<DepartmentShift> AssignableShifts { get; private set; } = [];
+    /// <summary>Employee-level shift of each listed employee that has one.</summary>
+    public IReadOnlyDictionary<long, ShiftAssignmentService.EmployeeShiftInfo> EmployeeShifts { get; private set; }
+        = new Dictionary<long, ShiftAssignmentService.EmployeeShiftInfo>();
     public IReadOnlyList<AssignmentHistoryRow> AssignmentHistory { get; private set; } = [];
     public sealed record AssignmentHistoryRow(DateOnly From, DateOnly? To, string Branch, string Department, string Position, string Grade, string? Remarks);
     [BindProperty(SupportsGet = true)] public bool ConfirmationDue { get; set; }
@@ -501,6 +509,27 @@ public sealed class EmployeeListModel(
         return RedirectToDirectory(roleDashboard, scope);
     }
 
+    // Gives the employee one of the general shifts (not tied to a department or an employee),
+    // or removes it again when no shift is chosen.
+    public async Task<IActionResult> OnPostAssignShiftAsync(
+        string roleDashboard,
+        string? scope,
+        long id,
+        long? shiftId,
+        CancellationToken cancellationToken)
+    {
+        var accessResult = await ValidateAccessAsync(roleDashboard, scope, cancellationToken);
+        if (accessResult is not null) return accessResult;
+        if (!CanAssignShift || IsTeamScope) return Forbid();
+
+        var result = shiftId is > 0
+            ? await shiftAssignments.AssignAsync(_companyId, id, shiftId.Value, cancellationToken)
+            : await shiftAssignments.UnassignAsync(_companyId, id, cancellationToken);
+        if (result.Success) SuccessMessage = result.Message;
+        else ErrorMessage = result.Message;
+        return RedirectToDirectory(roleDashboard, scope);
+    }
+
     public async Task<IActionResult> OnPostSetCompanyLeaderAsync(
         string roleDashboard,
         string? scope,
@@ -655,6 +684,9 @@ public sealed class EmployeeListModel(
 
         CanChangeAssignment = (await navigation.GetModuleAccessAsync(User, RetiredModuleSlugs.EmploymentManagementSlug, cancellationToken))?.CanEdit == true;
         CanExit = (await navigation.GetModuleAccessAsync(User, RetiredModuleSlugs.EmployeeExitSlug, cancellationToken))?.CanEdit == true;
+        CanAssignShift = !IsTeamScope
+            && ((await navigation.GetModuleAccessAsync(User, "department-shifts", cancellationToken))?.CanEdit == true
+                || (!navigation.IsDatabaseDriven && roleCode is "SUPER_ADMIN" or "HR_MANAGER"));
         AccessLabel = IsTeamScope ? "Full reporting team / View" : CanCreate || CanEdit ? "View / Manage" : "Technical support / View";
         return null;
     }
@@ -769,6 +801,12 @@ public sealed class EmployeeListModel(
                 .Skip((PageNumber - 1) * _pageSize)
                 .Take(_pageSize))
             .ToListAsync(cancellationToken);
+
+        // Shift column / "Assign shift" action of the row menu.
+        EmployeeShifts = await shiftAssignments.GetEmployeeShiftsAsync(
+            _companyId, Employees.Select(value => value.Id).ToList(), cancellationToken);
+        if (CanAssignShift)
+            AssignableShifts = await shiftAssignments.GetAssignableShiftsAsync(_companyId, cancellationToken);
     }
 
     private async Task LoadReferenceDataAsync(CancellationToken cancellationToken)

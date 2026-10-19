@@ -19,7 +19,8 @@ public sealed class DepartmentModel(
     IDepartmentSchemaService departmentSchema,
     ISystemParameterService systemParameters,
     HrSetupWriteService setupWriter,
-    ICompanyTimeService companyTime) : PageModel
+    ICompanyTimeService companyTime
+) : PageModel
 {
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private SystemParameterRuntimeValues _runtimeParameters = SystemParameterRuntimeValues.Defaults;
@@ -75,10 +76,12 @@ public sealed class DepartmentModel(
         string roleDashboard,
         string? mode,
         long? id,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
-        if (accessResult is not null) return accessResult;
+        if (accessResult is not null)
+            return accessResult;
 
         await departmentSchema.EnsureReadyAsync(cancellationToken);
         await LoadRuntimeParametersAsync(cancellationToken);
@@ -88,26 +91,40 @@ public sealed class DepartmentModel(
         SelectedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
         if (SelectedMode == "add")
         {
-            if (!CanCreate) return Forbid();
-            var companyId = CompanyFilter
-                ?? Companies.FirstOrDefault(company => company.Id == _runtimeParameters.DefaultCompanyId && company.IsActive)?.Id
+            if (!CanCreate)
+                return Forbid();
+            var companyId =
+                CompanyFilter
+                ?? Companies
+                    .FirstOrDefault(company =>
+                        company.Id == _runtimeParameters.DefaultCompanyId && company.IsActive
+                    )
+                    ?.Id
                 ?? Companies.FirstOrDefault(company => company.IsActive)?.Id
                 ?? 0;
             Input = new DepartmentInput
             {
                 IsActive = true,
-                EffectiveDate = await companyTime.GetTodayForCompanyAsync(companyId, cancellationToken),
+                EffectiveDate = await companyTime.GetTodayForCompanyAsync(
+                    companyId,
+                    cancellationToken
+                ),
                 CompanyId = companyId,
-                BranchId = BranchFilter
-                    ?? Branches.FirstOrDefault(branch => branch.CompanyId == companyId && branch.IsActive)?.Id
-                    ?? 0
+                BranchId =
+                    BranchFilter
+                    ?? Branches
+                        .FirstOrDefault(branch => branch.CompanyId == companyId && branch.IsActive)
+                        ?.Id
+                    ?? 0,
             };
         }
         else if (SelectedMode is "edit" or "details")
         {
-            if (SelectedMode == "edit" && !CanEdit) return Forbid();
+            if (SelectedMode == "edit" && !CanEdit)
+                return Forbid();
             SelectedDepartment = await FindDepartmentAsync(id, cancellationToken);
-            if (SelectedDepartment is null) return NotFound();
+            if (SelectedDepartment is null)
+                return NotFound();
             Input = DepartmentInput.From(SelectedDepartment);
         }
         else
@@ -118,13 +135,19 @@ public sealed class DepartmentModel(
         return Page();
     }
 
-    public async Task<IActionResult> OnPostSaveAsync(string roleDashboard, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnPostSaveAsync(
+        string roleDashboard,
+        CancellationToken cancellationToken
+    )
     {
         var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
-        if (accessResult is not null) return accessResult;
-        if (Input.Id.HasValue ? !CanEdit : !CanCreate) return Forbid();
+        if (accessResult is not null)
+            return accessResult;
+        if (Input.Id.HasValue ? !CanEdit : !CanCreate)
+            return Forbid();
 
-        if (_companyId.HasValue) Input.CompanyId = _companyId.Value;
+        if (_companyId.HasValue)
+            Input.CompanyId = _companyId.Value;
 
         await departmentSchema.EnsureReadyAsync(cancellationToken);
         await LoadRuntimeParametersAsync(cancellationToken);
@@ -136,7 +159,8 @@ public sealed class DepartmentModel(
             SelectedMode = Input.Id.HasValue ? "edit" : "add";
             await LoadReferenceDataAsync(cancellationToken);
             await LoadListAsync(cancellationToken);
-            if (Input.Id.HasValue) SelectedDepartment = await FindDepartmentAsync(Input.Id, cancellationToken);
+            if (Input.Id.HasValue)
+                SelectedDepartment = await FindDepartmentAsync(Input.Id, cancellationToken);
             return Page();
         }
 
@@ -147,20 +171,14 @@ public sealed class DepartmentModel(
 
         if (isNew)
         {
-            var nextId = await db.Database
-                .SqlQueryRaw<long>("SELECT NEXT VALUE FOR dbo.seq_departments AS [Value]")
-                .SingleAsync(cancellationToken);
-            department = new Department
-            {
-                Id = nextId,
-                CreatedAt = now,
-                CreatedBy = userId
-            };
+            department = new Department { CreatedAt = now, CreatedBy = userId };
+
             db.Departments.Add(department);
         }
         else
         {
-            department = await FindDepartmentAsync(Input.Id, cancellationToken)
+            department =
+                await FindDepartmentAsync(Input.Id, cancellationToken)
                 ?? throw new InvalidOperationException("Department no longer exists.");
             if (!TrySetSubmittedRowVersion(department))
             {
@@ -188,7 +206,10 @@ public sealed class DepartmentModel(
         }
         catch (DbUpdateConcurrencyException)
         {
-            ModelState.AddModelError(string.Empty, "This department was updated by another user. Refresh and try again.");
+            ModelState.AddModelError(
+                string.Empty,
+                "This department was updated by another user. Refresh and try again."
+            );
             await LoadReferenceDataAsync(cancellationToken);
             await LoadListAsync(cancellationToken);
             SelectedMode = "edit";
@@ -197,7 +218,10 @@ public sealed class DepartmentModel(
         }
         catch (DbUpdateException exception) when (IsDuplicateDepartmentCode(exception))
         {
-            ModelState.AddModelError("Input.DepartmentCode", "This Department Code already exists for the selected company.");
+            ModelState.AddModelError(
+                "Input.DepartmentCode",
+                "This Department Code already exists for the selected company."
+            );
             await LoadReferenceDataAsync(cancellationToken);
             await LoadListAsync(cancellationToken);
             SelectedMode = isNew ? "add" : "edit";
@@ -215,22 +239,31 @@ public sealed class DepartmentModel(
         string roleDashboard,
         long departmentId,
         string? rowVersion,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
-        if (accessResult is not null) return accessResult;
-        if (!CanEdit) return Forbid();
+        if (accessResult is not null)
+            return accessResult;
+        if (!CanEdit)
+            return Forbid();
 
         await departmentSchema.EnsureReadyAsync(cancellationToken);
         var department = await FindDepartmentAsync(departmentId, cancellationToken);
-        if (department is null) return NotFound();
+        if (department is null)
+            return NotFound();
 
-        if (string.IsNullOrWhiteSpace(rowVersion)) { ErrorMessage = "Refresh this record before changing its status."; return RedirectToPage("/Dashboard/Department", new { roleDashboard }); }
+        if (string.IsNullOrWhiteSpace(rowVersion))
+        {
+            ErrorMessage = "Refresh this record before changing its status.";
+            return RedirectToPage("/Dashboard/Department", new { roleDashboard });
+        }
         if (!string.IsNullOrWhiteSpace(rowVersion))
         {
             try
             {
-                db.Entry(department).Property(value => value.RowVersion).OriginalValue = Convert.FromBase64String(rowVersion);
+                db.Entry(department).Property(value => value.RowVersion).OriginalValue =
+                    Convert.FromBase64String(rowVersion);
             }
             catch (FormatException)
             {
@@ -246,7 +279,8 @@ public sealed class DepartmentModel(
         try
         {
             await setupWriter.SaveAsync(cancellationToken);
-            SuccessMessage = $"{department.DepartmentName} is now {(department.IsActive ? "active" : "inactive")}.";
+            SuccessMessage =
+                $"{department.DepartmentName} is now {(department.IsActive ? "active" : "inactive")}.";
         }
         catch (EmployeeRuleException ex)
         {
@@ -264,47 +298,64 @@ public sealed class DepartmentModel(
 
     private async Task<IActionResult?> ValidateDashboardAccessAsync(
         string roleDashboard,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         _roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        Definition = (await navigation.GetDefinitionAsync(User, cancellationToken))
+        Definition =
+            (await navigation.GetDefinitionAsync(User, cancellationToken))
             ?? catalog.FindByRoleCode(_roleCode)!;
-        if (Definition is null) return Forbid();
+        if (Definition is null)
+            return Forbid();
 
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
             return LocalRedirect(dashboardResolver.Resolve(_roleCode));
 
         if (navigation.IsDatabaseDriven)
         {
-            var access = await navigation.GetModuleAccessAsync(User, "department", cancellationToken);
-            if (access is null) return Forbid();
+            var access = await navigation.GetModuleAccessAsync(
+                User,
+                "department",
+                cancellationToken
+            );
+            if (access is null)
+                return Forbid();
             CanCreate = access.CanCreate;
             CanEdit = access.CanEdit;
         }
         else
         {
-            if (_roleCode is not ("SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER" or "MANAGER_SUPERVISOR")) return Forbid();
+            if (
+                _roleCode
+                is not ("SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER" or "MANAGER_SUPERVISOR")
+            )
+                return Forbid();
             CanCreate = CanEdit = _roleCode is "SUPER_ADMIN" or "HR_MANAGER";
         }
 
         IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER" && !CanManage;
         IsOwnDepartmentOnly = _roleCode == "MANAGER_SUPERVISOR";
-        AccessLabel = CanManage
-            ? "View / Manage"
-            : IsSupportOnly
-                ? "Technical support / View"
-                : IsOwnDepartmentOnly ? "Own department / View" : "View only";
+        AccessLabel =
+            CanManage ? "View / Manage"
+            : IsSupportOnly ? "Technical support / View"
+            : IsOwnDepartmentOnly ? "Own department / View"
+            : "View only";
 
         _companyId = User.GetCompanyId();
-        if (!_companyId.HasValue) return Forbid();
-        if (_companyId.HasValue) CompanyFilter = _companyId.Value;
+        if (!_companyId.HasValue)
+            return Forbid();
+        if (_companyId.HasValue)
+            CompanyFilter = _companyId.Value;
 
         if (IsOwnDepartmentOnly)
         {
             var employeeId = GetAuthenticatedEmployeeId();
             _ownDepartmentId = employeeId.HasValue
-                ? await db.Employees.AsNoTracking()
-                    .Where(employee => employee.Id == employeeId.Value && employee.DeletedAt == null)
+                ? await db
+                    .Employees.AsNoTracking()
+                    .Where(employee =>
+                        employee.Id == employeeId.Value && employee.DeletedAt == null
+                    )
                     .Select(employee => (long?)employee.DepartmentId)
                     .SingleOrDefaultAsync(cancellationToken)
                 : null;
@@ -315,36 +366,48 @@ public sealed class DepartmentModel(
 
     private async Task LoadReferenceDataAsync(CancellationToken cancellationToken)
     {
-        Companies = await db.Companies.AsNoTracking()
-            .Where(company => company.DeletedAt == null
-                && (_companyId == null || company.Id == _companyId))
+        Companies = await db
+            .Companies.AsNoTracking()
+            .Where(company =>
+                company.DeletedAt == null && (_companyId == null || company.Id == _companyId)
+            )
             .OrderByDescending(company => company.IsActive)
             .ThenBy(company => company.CompanyName)
             .ToListAsync(cancellationToken);
 
-        Branches = await db.BranchSites.AsNoTracking()
-            .Where(branch => branch.DeletedAt == null
-                && (_companyId == null || branch.CompanyId == _companyId))
+        Branches = await db
+            .BranchSites.AsNoTracking()
+            .Where(branch =>
+                branch.DeletedAt == null && (_companyId == null || branch.CompanyId == _companyId)
+            )
             .OrderByDescending(branch => branch.IsActive)
             .ThenBy(branch => branch.SiteName)
             .ToListAsync(cancellationToken);
 
-        ParentDepartments = await db.Departments.AsNoTracking()
-            .Where(department => department.DeletedAt == null
-                && (_companyId == null || department.CompanyId == _companyId))
+        ParentDepartments = await db
+            .Departments.AsNoTracking()
+            .Where(department =>
+                department.DeletedAt == null
+                && (_companyId == null || department.CompanyId == _companyId)
+            )
             .OrderBy(department => department.DepartmentName)
             .ToListAsync(cancellationToken);
 
-        DepartmentHeads = await db.Employees.AsNoTracking()
-            .Where(employee => employee.DeletedAt == null && employee.IsActive
-                && (_companyId == null || employee.CompanyId == _companyId))
+        DepartmentHeads = await db
+            .Employees.AsNoTracking()
+            .Where(employee =>
+                employee.DeletedAt == null
+                && employee.IsActive
+                && (_companyId == null || employee.CompanyId == _companyId)
+            )
             .OrderBy(employee => employee.FullName)
             .ToListAsync(cancellationToken);
     }
 
     private IQueryable<Department> ApplyRoleScope(IQueryable<Department> query)
     {
-        if (_companyId.HasValue) query = query.Where(department => department.CompanyId == _companyId.Value);
+        if (_companyId.HasValue)
+            query = query.Where(department => department.CompanyId == _companyId.Value);
         if (IsOwnDepartmentOnly)
         {
             query = _ownDepartmentId.HasValue
@@ -357,15 +420,20 @@ public sealed class DepartmentModel(
 
     private async Task LoadListAsync(CancellationToken cancellationToken)
     {
-        var allDepartments = ApplyRoleScope(db.Departments.AsNoTracking()
-            .Include(department => department.Company)
-            .Include(department => department.Branch)
-            .Include(department => department.ParentDepartment)
-            .Include(department => department.DepartmentHead)
-            .Where(department => department.DeletedAt == null));
+        var allDepartments = ApplyRoleScope(
+            db.Departments.AsNoTracking()
+                .Include(department => department.Company)
+                .Include(department => department.Branch)
+                .Include(department => department.ParentDepartment)
+                .Include(department => department.DepartmentHead)
+                .Where(department => department.DeletedAt == null)
+        );
 
         TotalDepartments = await allDepartments.CountAsync(cancellationToken);
-        ActiveDepartments = await allDepartments.CountAsync(department => department.IsActive, cancellationToken);
+        ActiveDepartments = await allDepartments.CountAsync(
+            department => department.IsActive,
+            cancellationToken
+        );
         InactiveDepartments = TotalDepartments - ActiveDepartments;
 
         var query = allDepartments;
@@ -376,9 +444,16 @@ public sealed class DepartmentModel(
             query = query.Where(department =>
                 EF.Functions.Like(department.DepartmentCode, pattern)
                 || EF.Functions.Like(department.DepartmentName, pattern)
-                || (department.Description != null && EF.Functions.Like(department.Description, pattern))
+                || (
+                    department.Description != null
+                    && EF.Functions.Like(department.Description, pattern)
+                )
                 || EF.Functions.Like(department.Company.CompanyName, pattern)
-                || (department.Branch != null && EF.Functions.Like(department.Branch.SiteName, pattern)));
+                || (
+                    department.Branch != null
+                    && EF.Functions.Like(department.Branch.SiteName, pattern)
+                )
+            );
         }
 
         if (string.Equals(Status, "active", StringComparison.OrdinalIgnoreCase))
@@ -412,56 +487,92 @@ public sealed class DepartmentModel(
 
     private Task<Department?> FindDepartmentAsync(long? id, CancellationToken cancellationToken)
     {
-        if (!id.HasValue) return Task.FromResult<Department?>(null);
-        return ApplyRoleScope(db.Departments
-                .Include(department => department.Company)
-                .Include(department => department.Branch)
-                .Include(department => department.ParentDepartment)
-                .Include(department => department.DepartmentHead)
-                .Where(department => department.DeletedAt == null))
+        if (!id.HasValue)
+            return Task.FromResult<Department?>(null);
+        return ApplyRoleScope(
+                db.Departments.Include(department => department.Company)
+                    .Include(department => department.Branch)
+                    .Include(department => department.ParentDepartment)
+                    .Include(department => department.DepartmentHead)
+                    .Where(department => department.DeletedAt == null)
+            )
             .FirstOrDefaultAsync(department => department.Id == id.Value, cancellationToken);
     }
 
     private async Task ValidateBusinessRulesAsync(CancellationToken cancellationToken)
     {
-        var company = await db.Companies.AsNoTracking()
-            .FirstOrDefaultAsync(value => (!_companyId.HasValue || value.Id == _companyId.Value)
-                && value.Id == Input.CompanyId && value.DeletedAt == null, cancellationToken);
+        var company = await db
+            .Companies.AsNoTracking()
+            .FirstOrDefaultAsync(
+                value =>
+                    (!_companyId.HasValue || value.Id == _companyId.Value)
+                    && value.Id == Input.CompanyId
+                    && value.DeletedAt == null,
+                cancellationToken
+            );
         if (company is null)
             ModelState.AddModelError("Input.CompanyId", "Select an existing company.");
         else if (!company.IsActive && !Input.Id.HasValue)
-            ModelState.AddModelError("Input.CompanyId", "New departments can only be added to an active company.");
+            ModelState.AddModelError(
+                "Input.CompanyId",
+                "New departments can only be added to an active company."
+            );
 
-        var branchIsValid = await db.BranchSites.AsNoTracking().AnyAsync(branch =>
-            branch.Id == Input.BranchId
-            && branch.CompanyId == Input.CompanyId
-            && branch.DeletedAt == null
-            && (branch.IsActive || Input.Id.HasValue), cancellationToken);
+        var branchIsValid = await db
+            .BranchSites.AsNoTracking()
+            .AnyAsync(
+                branch =>
+                    branch.Id == Input.BranchId
+                    && branch.CompanyId == Input.CompanyId
+                    && branch.DeletedAt == null
+                    && (branch.IsActive || Input.Id.HasValue),
+                cancellationToken
+            );
         if (!branchIsValid)
-            ModelState.AddModelError("Input.BranchId", "Select a branch / site that belongs to the selected company.");
+            ModelState.AddModelError(
+                "Input.BranchId",
+                "Select a branch / site that belongs to the selected company."
+            );
 
-        if (await db.Departments.AnyAsync(department =>
-                department.DeletedAt == null
-                && department.CompanyId == Input.CompanyId
-                && department.DepartmentCode == Input.DepartmentCode
-                && department.Id != Input.Id,
-                cancellationToken))
+        if (
+            await db.Departments.AnyAsync(
+                department =>
+                    department.DeletedAt == null
+                    && department.CompanyId == Input.CompanyId
+                    && department.DepartmentCode == Input.DepartmentCode
+                    && department.Id != Input.Id,
+                cancellationToken
+            )
+        )
         {
-            ModelState.AddModelError("Input.DepartmentCode", "This Department Code already exists for the selected company.");
+            ModelState.AddModelError(
+                "Input.DepartmentCode",
+                "This Department Code already exists for the selected company."
+            );
         }
 
         if (Input.ParentDepartmentId.HasValue)
         {
-            var hierarchy = await db.Departments.AsNoTracking()
-                .Where(department => department.DeletedAt == null
+            var hierarchy = await db
+                .Departments.AsNoTracking()
+                .Where(department =>
+                    department.DeletedAt == null
                     && department.CompanyId == Input.CompanyId
-                    && department.BranchId == Input.BranchId)
+                    && department.BranchId == Input.BranchId
+                )
                 .Select(department => new { department.Id, department.ParentDepartmentId })
-                .ToDictionaryAsync(department => department.Id, department => department.ParentDepartmentId, cancellationToken);
+                .ToDictionaryAsync(
+                    department => department.Id,
+                    department => department.ParentDepartmentId,
+                    cancellationToken
+                );
 
             if (!hierarchy.ContainsKey(Input.ParentDepartmentId.Value))
             {
-                ModelState.AddModelError("Input.ParentDepartmentId", "Select a department from the same company and branch / site.");
+                ModelState.AddModelError(
+                    "Input.ParentDepartmentId",
+                    "Select a department from the same company and branch / site."
+                );
             }
             else
             {
@@ -471,7 +582,10 @@ public sealed class DepartmentModel(
                 {
                     if (Input.Id.HasValue && cursor.Value == Input.Id.Value)
                     {
-                        ModelState.AddModelError("Input.ParentDepartmentId", "A department hierarchy cannot contain a cycle.");
+                        ModelState.AddModelError(
+                            "Input.ParentDepartmentId",
+                            "A department hierarchy cannot contain a cycle."
+                        );
                         break;
                     }
                     cursor = hierarchy.GetValueOrDefault(cursor.Value);
@@ -481,15 +595,22 @@ public sealed class DepartmentModel(
 
         if (Input.DepartmentHeadId.HasValue)
         {
-            var validHead = await db.Employees.AsNoTracking().AnyAsync(employee =>
-                employee.Id == Input.DepartmentHeadId.Value
-                && employee.CompanyId == Input.CompanyId
-                && employee.BranchId == Input.BranchId
-                && employee.IsActive
-                && employee.DeletedAt == null,
-                cancellationToken);
+            var validHead = await db
+                .Employees.AsNoTracking()
+                .AnyAsync(
+                    employee =>
+                        employee.Id == Input.DepartmentHeadId.Value
+                        && employee.CompanyId == Input.CompanyId
+                        && employee.BranchId == Input.BranchId
+                        && employee.IsActive
+                        && employee.DeletedAt == null,
+                    cancellationToken
+                );
             if (!validHead)
-                ModelState.AddModelError("Input.DepartmentHeadId", "Select an active employee from the chosen company and branch / site.");
+                ModelState.AddModelError(
+                    "Input.DepartmentHeadId",
+                    "Select an active employee from the chosen company and branch / site."
+                );
         }
     }
 
@@ -497,7 +618,9 @@ public sealed class DepartmentModel(
     {
         Input.DepartmentCode = Input.DepartmentCode?.Trim().ToUpperInvariant() ?? string.Empty;
         Input.DepartmentName = Input.DepartmentName?.Trim() ?? string.Empty;
-        Input.Description = string.IsNullOrWhiteSpace(Input.Description) ? null : Input.Description.Trim();
+        Input.Description = string.IsNullOrWhiteSpace(Input.Description)
+            ? null
+            : Input.Description.Trim();
     }
 
     private void ApplyInput(Department department)
@@ -515,15 +638,23 @@ public sealed class DepartmentModel(
 
     private bool TrySetSubmittedRowVersion(Department department)
     {
-        if (string.IsNullOrWhiteSpace(Input.RowVersion)) { ModelState.AddModelError(string.Empty, "Refresh this record before saving."); return false; }
+        if (string.IsNullOrWhiteSpace(Input.RowVersion))
+        {
+            ModelState.AddModelError(string.Empty, "Refresh this record before saving.");
+            return false;
+        }
         try
         {
-            db.Entry(department).Property(value => value.RowVersion).OriginalValue = Convert.FromBase64String(Input.RowVersion);
+            db.Entry(department).Property(value => value.RowVersion).OriginalValue =
+                Convert.FromBase64String(Input.RowVersion);
             return true;
         }
         catch (FormatException)
         {
-            ModelState.AddModelError(string.Empty, "The department record is out of date. Refresh and try again.");
+            ModelState.AddModelError(
+                string.Empty,
+                "The department record is out of date. Refresh and try again."
+            );
             return false;
         }
     }
@@ -535,8 +666,14 @@ public sealed class DepartmentModel(
         long.TryParse(User.FindFirstValue("employee_id"), out var value) ? value : null;
 
     private static bool IsDuplicateDepartmentCode(DbUpdateException exception) =>
-        exception.InnerException?.Message.Contains("UQ_departments_company_code", StringComparison.OrdinalIgnoreCase) == true
-        || exception.InnerException?.Message.Contains("duplicate", StringComparison.OrdinalIgnoreCase) == true;
+        exception.InnerException?.Message.Contains(
+            "UQ_departments_company_code",
+            StringComparison.OrdinalIgnoreCase
+        ) == true
+        || exception.InnerException?.Message.Contains(
+            "duplicate",
+            StringComparison.OrdinalIgnoreCase
+        ) == true;
 
     public sealed class DepartmentInput
     {
@@ -544,7 +681,10 @@ public sealed class DepartmentModel(
 
         [Required(ErrorMessage = "Department Code is required.")]
         [StringLength(50)]
-        [RegularExpression("^[A-Za-z0-9][A-Za-z0-9-]*$", ErrorMessage = "Use letters, numbers and hyphens only.")]
+        [RegularExpression(
+            "^[A-Za-z0-9][A-Za-z0-9-]*$",
+            ErrorMessage = "Use letters, numbers and hyphens only."
+        )]
         public string DepartmentCode { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Department Name is required.")]
@@ -569,19 +709,20 @@ public sealed class DepartmentModel(
         public bool IsActive { get; set; } = true;
         public string? RowVersion { get; set; }
 
-        public static DepartmentInput From(Department department) => new()
-        {
-            Id = department.Id,
-            DepartmentCode = department.DepartmentCode,
-            DepartmentName = department.DepartmentName,
-            CompanyId = department.CompanyId,
-            BranchId = department.BranchId ?? 0,
-            ParentDepartmentId = department.ParentDepartmentId,
-            DepartmentHeadId = department.DepartmentHeadId,
-            Description = department.Description,
-            EffectiveDate = department.EffectiveDate,
-            IsActive = department.IsActive,
-            RowVersion = Convert.ToBase64String(department.RowVersion)
-        };
+        public static DepartmentInput From(Department department) =>
+            new()
+            {
+                Id = department.Id,
+                DepartmentCode = department.DepartmentCode,
+                DepartmentName = department.DepartmentName,
+                CompanyId = department.CompanyId,
+                BranchId = department.BranchId ?? 0,
+                ParentDepartmentId = department.ParentDepartmentId,
+                DepartmentHeadId = department.DepartmentHeadId,
+                Description = department.Description,
+                EffectiveDate = department.EffectiveDate,
+                IsActive = department.IsActive,
+                RowVersion = Convert.ToBase64String(department.RowVersion),
+            };
     }
 }

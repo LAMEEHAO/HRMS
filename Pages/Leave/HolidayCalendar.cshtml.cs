@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
@@ -15,17 +16,61 @@ public class HolidayCalendarModel : PageModel
     private readonly HrmsDbContext _context;
     private readonly ICurrentCompanyContext _companyContext;
     private readonly IHrmsAuditWriter _audit;
+    private readonly INavigationPermissionService? _navigation;
+    private readonly WorkingCalendarService _calendarService;
 
+    // navigation and calendarService are optional so existing callers that build the page
+    // with three arguments keep working; DI supplies both at runtime.
     public HolidayCalendarModel(
         HrmsDbContext context,
         ICurrentCompanyContext companyContext,
-        IHrmsAuditWriter audit
+        IHrmsAuditWriter audit,
+        INavigationPermissionService? navigation = null,
+        WorkingCalendarService? calendarService = null
     )
     {
         _context = context;
         _companyContext = companyContext;
         _audit = audit;
+        _navigation = navigation;
+        _calendarService = calendarService ?? new WorkingCalendarService(context);
     }
+
+    // =========================================================
+    // EMPLOYEE VIEW (highlights the days that follow the employee's shift)
+    // =========================================================
+
+    public sealed class EmployeeOption
+    {
+        public long Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string Department { get; set; } = string.Empty;
+    }
+
+    /// <summary>Employees the signed-in user may pick in the calendar's "Working days for" list.</summary>
+    public List<EmployeeOption> EmployeeOptions { get; private set; } = new();
+
+    /// <summary>False when the user's data scope for this page is SELF or TEAM.</summary>
+    public bool CanPickEmployee { get; private set; } = true;
+
+    /// <summary>The employee whose pattern is highlighted; null means the company default calendar.</summary>
+    public long? SelectedEmployeeId { get; private set; }
+
+    /// <summary>Value for the employeeId query string: 0 keeps "company default" selected.</summary>
+    public long RouteEmployeeId => SelectedEmployeeId ?? 0;
+
+    public string? SelectedEmployeeName { get; private set; }
+
+    /// <summary>Weekly pattern used to highlight the calendar (shift, else company calendar).</summary>
+    public WorkingCalendarService.WorkPattern ViewPattern { get; private set; } = new();
+
+    /// <summary>Public holidays (for the viewed month) that are a day off under ViewPattern.</summary>
+    public HashSet<DateTime> ViewHolidayDates { get; private set; } = new();
+
+    public string PatternSourceText =>
+        SelectedEmployeeName == null
+            ? "Company default calendar"
+            : $"{SelectedEmployeeName} · {ViewPattern.Source}";
 
     // =========================================================
     // DATA
@@ -113,7 +158,13 @@ public class HolidayCalendarModel : PageModel
     // GET
     // =========================================================
 
-    public async Task OnGetAsync(int? year, int? month, long? companyId, string? tab)
+    public async Task OnGetAsync(
+        int? year,
+        int? month,
+        long? companyId,
+        string? tab,
+        long? employeeId = null
+    )
     {
         ActiveTab = string.Equals(tab, "settings", StringComparison.OrdinalIgnoreCase)
             ? "settings"
@@ -142,6 +193,107 @@ public class HolidayCalendarModel : PageModel
         SelectedCompanyId = activeCompanyId;
 
         await LoadCompanyCalendar();
+        await LoadEmployeeViewAsync(employeeId, Companies[0].State);
+    }
+
+    // =========================================================
+    // EMPLOYEE VIEW
+    // =========================================================
+
+    private async Task LoadEmployeeViewAsync(long? requestedEmployeeId, string? companyState)
+    {
+        var access =
+            _navigation == null
+                ? null
+                : await _navigation.GetModuleAccessAsync(User, "holiday-calendar");
+        CanPickEmployee = access == null || access.DataScope is "COMPANY" or "ORGANIZATION";
+
+        long? ownEmployeeId = null;
+        if (long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            ownEmployeeId = await _context
+                .Users.Where(u => u.Id == userId)
+                .Select(u => u.EmployeeId)
+                .FirstOrDefaultAsync();
+        }
+
+        var query = _context
+            .Employees.AsNoTracking()
+            .Where(e => e.CompanyId == SelectedCompanyId && e.DeletedAt == null && e.IsActive);
+        if (!CanPickEmployee)
+            query = ownEmployeeId.HasValue
+                ? query.Where(e => e.Id == ownEmployeeId.Value)
+                : query.Where(e => false);
+
+        var rows = await query
+            .OrderBy(e => e.FullName)
+            .Select(e => new
+            {
+                e.Id,
+                e.FullName,
+                e.DepartmentId,
+            })
+            .ToListAsync();
+
+        var departmentIds = rows.Select(e => e.DepartmentId).Distinct().ToList();
+        var departmentNames = await _context
+            .Departments.AsNoTracking()
+            .Where(d => departmentIds.Contains(d.Id))
+            .ToDictionaryAsync(d => d.Id, d => d.DepartmentName);
+
+        EmployeeOptions = rows.Select(e => new EmployeeOption
+            {
+                Id = e.Id,
+                Name = string.IsNullOrWhiteSpace(e.FullName) ? $"Employee #{e.Id}" : e.FullName!,
+                Department = departmentNames.GetValueOrDefault(e.DepartmentId, string.Empty),
+            })
+            .ToList();
+
+        // No employeeId in the URL: open on the signed-in user's own pattern when they have one.
+        // employeeId=0 is the explicit "company default calendar" choice.
+        var chosen = requestedEmployeeId switch
+        {
+            null => ownEmployeeId,
+            0 => null,
+            _ => requestedEmployeeId,
+        };
+        var selected = chosen.HasValue ? rows.FirstOrDefault(e => e.Id == chosen.Value) : null;
+
+        WorkingCalendarService.WorkPattern? pattern = null;
+        if (selected != null)
+        {
+            SelectedEmployeeId = selected.Id;
+            SelectedEmployeeName = EmployeeOptions.First(x => x.Id == selected.Id).Name;
+            pattern = await _calendarService.ResolveEmployeeShiftPatternAsync(
+                SelectedCompanyId,
+                selected.Id,
+                selected.DepartmentId
+            );
+        }
+
+        // No employee, or a department without a shift: use the company default calendar that
+        // LoadCompanyCalendar already read (read-only, nothing is written).
+        ViewPattern =
+            pattern
+            ?? new WorkingCalendarService.WorkPattern
+            {
+                CompanyId = SelectedCompanyId,
+                Source = "Company working calendar",
+                WorkingDays = WorkingDays.ToDictionary(w => w.DayOfWeek, w => w.IsWorkingDay),
+                WorkingHours = WorkingDays.ToDictionary(w => w.DayOfWeek, w => w.WorkingHours),
+                ObservePublicHolidays = true,
+            };
+
+        if (ViewPattern.ObservePublicHolidays)
+        {
+            var monthStart = new DateTime(SelectedYear, SelectedMonth, 1);
+            ViewHolidayDates = await _calendarService.GetHolidayDatesAsync(
+                SelectedCompanyId,
+                companyState,
+                monthStart,
+                monthStart.AddMonths(1).AddDays(-1)
+            );
+        }
     }
 
     // =========================================================

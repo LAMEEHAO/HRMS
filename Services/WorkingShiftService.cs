@@ -12,26 +12,57 @@ public sealed class WorkingShiftService(HrmsDbContext db)
     public static string? Validate(IReadOnlyList<ShiftInput> shifts, out decimal hours)
     {
         hours = 0m;
-        var spans = new List<(int S, int E)>();
-        foreach (var s in shifts)
+
+        var spans = new List<(int Index, int Start, int End)>();
+
+        for (var i = 0; i < shifts.Count; i++)
         {
-            if (string.IsNullOrWhiteSpace(s.Name) || s.Name.Length > 60)
+            var shift = shifts[i];
+
+            if (string.IsNullOrWhiteSpace(shift.Name) || shift.Name.Length > 60)
                 return "Each shift needs a name (max 60 characters).";
-            var start = (int)s.Start.ToTimeSpan().TotalMinutes;
-            var end = (int)s.End.ToTimeSpan().TotalMinutes;
-            if (end == start)
-                return $"Shift '{s.Name}' must have different start and end times.";
+
+            var start = (int)shift.Start.ToTimeSpan().TotalMinutes;
+            var end = (int)shift.End.ToTimeSpan().TotalMinutes;
+
+            if (start == end)
+                return $"Shift '{shift.Name}' must have different start and end times.";
+
             if (end < start)
-                end += 1440; // overnight shift
-            if (s.BreakMinutes < 0 || s.BreakMinutes >= end - start)
-                return $"Shift '{s.Name}' has an invalid break.";
-            spans.Add((start, end));
-            hours += (end - start - s.BreakMinutes) / 60m;
+                end += 1440;
+
+            if (shift.BreakMinutes < 0 || shift.BreakMinutes >= end - start)
+                return $"Shift '{shift.Name}' has an invalid break.";
+
+            spans.Add((i, start, end));
+
+            hours += (end - start - shift.BreakMinutes) / 60m;
         }
-        var ordered = spans.OrderBy(x => x.S).ToList();
-        for (var i = 1; i < ordered.Count; i++)
-            if (ordered[i].S < ordered[i - 1].E)
-                return "Shifts on the same day cannot overlap.";
+
+        // Compare shifts across midnight as well as within the same day.
+        for (var i = 0; i < spans.Count; i++)
+        {
+            for (var j = i + 1; j < spans.Count; j++)
+            {
+                var a = spans[i];
+                var b = spans[j];
+
+                // Test the second shift on its normal day and the following day.
+                for (var offset = 0; offset <= 1440; offset += 1440)
+                {
+                    var bStart = b.Start + offset;
+                    var bEnd = b.End + offset;
+
+                    if (a.Start < bEnd && bStart < a.End)
+                        return $"Shifts '{shifts[a.Index].Name}' and "
+                            + $"'{shifts[b.Index].Name}' overlap.";
+                }
+            }
+        }
+
+        if (hours > 24m)
+            return "A day cannot have more than 24 paid hours of shifts.";
+
         hours = decimal.Round(hours, 2);
         return null;
     }

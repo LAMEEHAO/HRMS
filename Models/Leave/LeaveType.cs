@@ -30,4 +30,14 @@ public class LeaveType
 
     [MaxLength(7)]
     public string? ColorCode { get; set; }
+
+    /// <summary>
+    /// How salary is prorated when this (unpaid) leave is taken. One of LeaveProrationBasis:
+    /// PayrollDefault, WorkingDays, FixedDays, CalendarDays.
+    /// </summary>
+    [MaxLength(30)]
+    public string ProrationBasis { get; set; } = LeaveProrationBasis.PayrollDefault;
+
+    /// <summary>Divisor used when ProrationBasis is FixedDays.</summary>
+    public int? ProrationFixedDays { get; set; }
 }

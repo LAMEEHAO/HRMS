@@ -30,6 +30,7 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         ["/Leave/HolidayCalendar"] = "holiday-calendar",
         ["/Payroll/PayrollRecords"] = "payroll-records",
         ["/Leave/LeaveSetupAudit"] = "leave-setup-audit",
+        ["/Leave/DepartmentShifts"] = "department-shifts",
     };
 
     public async Task InvokeAsync(HttpContext context, INavigationPermissionService navigation)
@@ -103,6 +104,31 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
                     "add" => access.CanCreate,
                     "delete" => access.CanDelete,
                     "edit" or "saveshifts" => access.CanEdit,
+                    _ => false,
+                };
+                if (!allowed)
+                {
+                    await context.ForbidAsync();
+                    return;
+                }
+            }
+
+            if (
+                string.Equals(
+                    protectedPage,
+                    "/Leave/DepartmentShifts",
+                    StringComparison.OrdinalIgnoreCase
+                ) && HttpMethods.IsPost(context.Request.Method)
+            )
+            {
+                var handler =
+                    context.Request.RouteValues["handler"]?.ToString()
+                    ?? context.Request.Query["handler"].ToString();
+                // Save creates a new shift (Id = 0) or edits one, so either right is enough.
+                var allowed = handler.ToLowerInvariant() switch
+                {
+                    "save" => access.CanCreate || access.CanEdit,
+                    "delete" => access.CanDelete,
                     _ => false,
                 };
                 if (!allowed)

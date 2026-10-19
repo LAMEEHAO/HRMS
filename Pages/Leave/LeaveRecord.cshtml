@@ -45,10 +45,7 @@
                     Year
                 </label>
 
-                <select
-                    asp-for="SelectedYear"
-                    id="SelectedYear"
-                    class="leave-record-select">
+                <select asp-for="SelectedYear" id="SelectedYear" class="leave-record-select">
 
                     @foreach (var year in Model.AvailableYears)
                     {
@@ -68,10 +65,7 @@
                     Month
                 </label>
 
-                <select
-                    asp-for="SelectedMonth"
-                    id="SelectedMonth"
-                    class="leave-record-select">
+                <select asp-for="SelectedMonth" id="SelectedMonth" class="leave-record-select">
 
                     <option value="0">
                         All Months
@@ -132,17 +126,13 @@
 
             <div class="filter-actions">
 
-                <button
-                    type="submit"
-                    class="leave-record-filter-button">
+                <button type="submit" class="leave-record-filter-button">
 
                     Apply Filter
 
                 </button>
 
-                <a
-                    asp-page="/Leave/LeaveRecord"
-                    class="leave-record-reset-button">
+                <a asp-page="/Leave/LeaveRecord" class="leave-record-reset-button">
 
                     Reset
 
@@ -390,7 +380,8 @@
                                             Approved
                                         </span>
                                     }
-                                    else{
+                                    else
+                                    {
                                         <span class="status-badge status-rejected">
                                             Rejected
                                         </span>
@@ -436,9 +427,7 @@
                     {
                         <tr>
 
-                            <td
-                                colspan="7"
-                                class="leave-record-empty">
+                            <td colspan="7" class="leave-record-empty">
 
                                 <div class="empty-state">
 
