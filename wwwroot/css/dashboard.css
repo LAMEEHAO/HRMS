@@ -3225,19 +3225,41 @@ summary {
   border-color: var(--dash-blue);
   box-shadow: 0 0 0 3px rgba(var(--dash-accent-rgb), 0.09);
 }
+/* Container wrapper */
 .company-search-field {
-  position: relative;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 100%;
 }
+
+/* SVG Icon Styling */
 .company-search-field svg {
-  width: 16px;
-  height: 16px;
-  position: absolute;
-  left: 11px;
-  top: 11px;
-  fill: none;
-  stroke: var(--dash-muted);
-  stroke-width: 1.7;
+    position: absolute;
+    left: 12px;
+    width: 18px;
+    height: 18px;
+    stroke: #64748b; /* Icon color */
+    stroke-width: 2;
+    fill: none;
+    pointer-events: none; /* Allows clicking straight through the icon into the input */
 }
+
+/* Input Field Styling */
+.company-search-field input {
+    width: 100%;
+    /* Add padding on the left to ensure text starts AFTER the icon + spacing */
+    padding-left: 38px !important; 
+    padding-right: 12px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
 .company-filter-button {
   height: 38px;
   padding: 0 14px;

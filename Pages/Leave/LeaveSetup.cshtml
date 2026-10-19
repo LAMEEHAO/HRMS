@@ -304,11 +304,11 @@
             if (reservedColors.includes(normalizedColor)) return true;
 
             const usedColors = [
-                    @foreach (var leave in Model.LeaveTypes.Where(x => x.IsStandardLeave && !string.IsNullOrWhiteSpace(x.ColorCode)))
+                        @foreach (var leave in Model.LeaveTypes.Where(x => x.IsStandardLeave && !string.IsNullOrWhiteSpace(x.ColorCode)))
                 {
                     <text>{id: @leave.LeaveTypeID, color: "@leave.ColorCode.ToUpperInvariant()" },</text>
-                    }
-                ];
+                        }
+                    ];
 
             return usedColors.some(x =>
                 x.id !== currentLeaveId && x.color === normalizedColor
