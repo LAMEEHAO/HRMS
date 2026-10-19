@@ -80,6 +80,8 @@ public sealed partial class HrmsDbContext(
     public DbSet<DepartmentShiftDay> DepartmentShiftDays => Set<DepartmentShiftDay>();
     public DbSet<DepartmentShiftDepartment> DepartmentShiftDepartments =>
         Set<DepartmentShiftDepartment>();
+    public DbSet<DepartmentShiftEmployee> DepartmentShiftEmployees =>
+        Set<DepartmentShiftEmployee>();
     public DbSet<EmployeeEpfSetting> EmployeeEpfSettings { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -1183,12 +1185,7 @@ public sealed partial class HrmsDbContext(
             entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
         });
 
-        // Leave types are company specific: a name must be unique within a company, but may repeat across companies.
-        builder
-            .Entity<LeaveType>()
-            .HasIndex(x => new { x.CompanyId, x.Name })
-            .IsUnique()
-            .HasDatabaseName("UX_LeaveTypes_CompanyId_Name");
+        builder.Entity<LeaveType>().HasIndex(x => new { x.CompanyId, x.Name });
 
         builder.Entity<DepartmentShift>(entity =>
         {
@@ -1202,6 +1199,11 @@ public sealed partial class HrmsDbContext(
                 .WithOne()
                 .HasForeignKey(x => x.ShiftId)
                 .OnDelete(DeleteBehavior.Cascade);
+            entity
+                .HasMany(x => x.Employees)
+                .WithOne()
+                .HasForeignKey(x => x.ShiftId)
+                .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(x => new { x.CompanyId, x.Name });
         });
         builder
@@ -1211,6 +1213,10 @@ public sealed partial class HrmsDbContext(
         builder
             .Entity<DepartmentShiftDepartment>()
             .HasIndex(x => new { x.CompanyId, x.DepartmentId })
+            .IsUnique();
+        builder
+            .Entity<DepartmentShiftEmployee>()
+            .HasIndex(x => new { x.CompanyId, x.EmployeeId })
             .IsUnique();
 
         builder.Entity<FormSubmissionToken>(entity =>

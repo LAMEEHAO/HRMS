@@ -4,21 +4,668 @@
 @model HrmsLogin.Pages.Leave.DepartmentShiftsModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Department Shifts";
+    ViewData["Title"] = "Shifts";
     ViewData["CurrentModule"] = "department-shifts";
     var dayNames = HrmsLogin.Pages.Leave.DepartmentShiftsModel.WeekOrder;
+    var employeesJson = JsonSerializer.Serialize(Model.Employees.Select(e => new
+    {
+        id = e.Id,
+        name = e.Name,
+        branchId = e.BranchId,
+        branch = e.BranchName,
+        department = e.DepartmentName,
+        shiftId = e.ShiftId,
+        shiftName = e.ShiftName,
+    }));
 }
+
+<style>
+    /*
+ * Department Shifts page stylesheet
+ * File: DepartmentShifts.css
+ * Purpose: Layout, table, modal, form, and responsive styling.
+ * Keeps the existing HRMS colour palette and class names.
+ */
+
+    /* =========================================================
+   1. PAGE HEADER
+   ========================================================= */
+
+    .employee-list-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start !important;
+        flex-wrap: wrap;
+        gap: 1rem;
+        padding-bottom: 1rem;
+        margin-bottom: 1.25rem !important;
+        border-bottom: 1px solid #e5e7eb;
+    }
+
+    .employee-list-header>div:first-child {
+        min-width: 260px;
+        flex: 1 1 480px;
+    }
+
+    .employee-list-header .page-title {
+        margin: 0 0 0.35rem;
+        color: #111827;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+    }
+
+    .employee-list-header .page-subtitle {
+        max-width: 850px;
+        line-height: 1.55;
+    }
+
+    .employee-list-header>.d-flex {
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    .employee-list-header .btn {
+        white-space: nowrap;
+        border-radius: 8px;
+    }
+
+    /* =========================================================
+   2. ALERTS AND INFORMATION
+   ========================================================= */
+
+    .alert {
+        border-radius: 10px;
+        line-height: 1.55;
+    }
+
+    /* Fix wrapping for the shift information alert */
+    .alert-info.small {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
+        white-space: normal;
+        overflow-wrap: break-word;
+        word-wrap: break-word;
+        line-height: 1.7;
+    }
+
+    .alert-info.small strong {
+        display: inline;
+        white-space: normal;
+    }
+
+    /* =========================================================
+   3. ASSIGNMENT FILTER
+   ========================================================= */
+
+    .shift-filter {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.65rem;
+        margin: 0 0 0.85rem;
+        padding: 0.85rem 1rem;
+        background: #f8fafc;
+        border: 1px solid #e5e7eb;
+        border-radius: 10px;
+    }
+
+    .shift-filter label {
+        margin: 0;
+        color: #374151;
+        font-weight: 600;
+    }
+
+    .shift-filter select {
+        min-width: 220px;
+        max-width: 100%;
+        padding: 0.55rem 0.75rem;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        background: #fff;
+        color: #111827;
+    }
+
+    #shiftCount {
+        margin-left: auto;
+        font-size: 0.82rem;
+    }
+
+    /* =========================================================
+   4. SHIFTS TABLE
+   ========================================================= */
+
+    .leave-table-wrapper {
+        width: 100%;
+        overflow-x: auto;
+        border: 1px solid #e5e7eb;
+        border-radius: 12px;
+        background: #fff;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.035);
+    }
+
+    .leave-table {
+        width: 100%;
+        min-width: 980px;
+        margin: 0;
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+
+    .leave-table thead th {
+        padding: 0.9rem 0.85rem;
+        background: #f8fafc;
+        color: #374151;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.035em;
+        text-transform: uppercase;
+        white-space: nowrap;
+        border-bottom: 1px solid #e5e7eb;
+        vertical-align: middle;
+        text-align: left;
+    }
+
+    .leave-table tbody td {
+        padding: 0.95rem 0.85rem;
+        color: #374151;
+        border-bottom: 1px solid #eef2f7;
+        vertical-align: top;
+        line-height: 1.5;
+    }
+
+    .leave-table tbody tr:last-child td {
+        border-bottom: 0;
+    }
+
+    .leave-table tbody tr.shift-row {
+        transition: background 0.15s ease;
+    }
+
+    .leave-table tbody tr.shift-row:hover {
+        background: #f8fafc;
+    }
+
+    .leave-table tbody td:first-child {
+        min-width: 170px;
+    }
+
+    .leave-table tbody td:first-child .fw-bold {
+        color: #111827;
+        font-size: 0.95rem;
+        overflow-wrap: anywhere;
+    }
+
+    .leave-table tbody td:nth-child(2) {
+        min-width: 175px;
+        max-width: 260px;
+        overflow-wrap: anywhere;
+    }
+
+    .leave-table tbody td:nth-child(3) {
+        min-width: 145px;
+    }
+
+    .leave-table tbody td:nth-child(4) {
+        min-width: 110px;
+    }
+
+    .leave-table tbody td:nth-child(5) {
+        min-width: 190px;
+        white-space: normal;
+    }
+
+    .leave-table tbody td:nth-child(6) {
+        min-width: 90px;
+    }
+
+    .leave-table tbody td:last-child {
+        min-width: 145px;
+        white-space: nowrap;
+        vertical-align: middle;
+    }
+
+    /* =========================================================
+   5. ASSIGNMENT BADGES
+   ========================================================= */
+
+    .assign-badge {
+        display: inline-block;
+        padding: 0.25rem 0.65rem;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.5;
+        white-space: nowrap;
+    }
+
+    .assign-badge.department {
+        background: rgba(37, 99, 235, 0.14);
+        color: #1d4ed8;
+    }
+
+    .assign-badge.employee {
+        background: rgba(124, 58, 237, 0.14);
+        color: #6d28d9;
+    }
+
+    .assign-badge.none {
+        background: rgba(107, 114, 128, 0.18);
+        color: #4b5563;
+    }
+
+    /* =========================================================
+   6. TABLE ACTION BUTTONS
+   ========================================================= */
+
+    .approval-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 32px;
+        padding: 0.35rem 0.7rem;
+        border: 1px solid #cbd5e1;
+        border-radius: 7px;
+        background: #fff;
+        color: #374151;
+        font-size: 0.82rem;
+        font-weight: 600;
+        text-decoration: none;
+        transition:
+            background 0.15s ease,
+            border-color 0.15s ease,
+            color 0.15s ease;
+    }
+
+    .approval-btn:hover {
+        border-color: #a5b4fc;
+        background: #eef2ff;
+        color: #3730a3;
+    }
+
+    .approval-btn.btn-delete {
+        margin-left: 0.25rem;
+        border-color: #fecaca;
+        color: #b91c1c;
+    }
+
+    .approval-btn.btn-delete:hover {
+        background: #fef2f2;
+        border-color: #fca5a5;
+        color: #991b1b;
+    }
+
+    .leave-table .badge {
+        padding: 0.4rem 0.6rem;
+        border-radius: 999px;
+        font-weight: 600;
+    }
+
+    /* =========================================================
+   7. POPUP OVERLAYS
+   ========================================================= */
+
+    .employee-popup-overlay {
+        box-sizing: border-box;
+        padding: 1.25rem;
+        backdrop-filter: blur(2px);
+    }
+
+    .employee-popup {
+        box-sizing: border-box;
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        border-radius: 14px !important;
+        box-shadow: 0 24px 70px rgba(15, 23, 42, 0.25) !important;
+        color: #1f2937;
+    }
+
+    #chooserPopup .employee-popup {
+        max-width: 500px !important;
+    }
+
+    #shiftPopup .employee-popup {
+        max-width: 780px !important;
+        max-height: calc(100vh - 2.5rem) !important;
+        overflow-y: auto;
+        padding: 1.5rem !important;
+    }
+
+    .employee-popup-header,
+    #chooserPopup .employee-popup>.d-flex:first-child {
+        gap: 1rem;
+        padding-bottom: 0.8rem;
+        border-bottom: 1px solid #e5e7eb;
+    }
+
+    #shiftPopupTitle,
+    #chooserPopup h2 {
+        color: #111827;
+        font-weight: 700;
+    }
+
+    .close-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        border-radius: 8px;
+        color: #6b7280;
+        font-size: 1.1rem;
+    }
+
+    .close-btn:hover {
+        background: #f3f4f6;
+        color: #111827;
+    }
+
+    /* =========================================================
+   8. ADD SHIFT CHOOSER
+   ========================================================= */
+
+    .assign-choice-grid {
+        display: grid;
+        gap: 0.75rem;
+        margin: 1rem 0 1.25rem;
+    }
+
+    .assign-choice {
+        width: 100%;
+        padding: 1rem 1.1rem;
+        border: 1px solid #e5e7eb;
+        border-radius: 10px;
+        background: transparent;
+        color: inherit;
+        text-align: left;
+        cursor: pointer;
+        transition:
+            border-color 0.15s ease,
+            background 0.15s ease,
+            transform 0.15s ease;
+    }
+
+    .assign-choice:hover {
+        border-color: #818cf8;
+        background: #f5f7ff;
+        transform: translateY(-1px);
+    }
+
+    .assign-choice strong {
+        display: block;
+        margin-bottom: 0.25rem;
+        color: #1f2937;
+        font-size: 0.96rem;
+    }
+
+    .assign-choice span {
+        display: block;
+        color: #6b7280;
+        font-size: 0.82rem;
+        line-height: 1.45;
+    }
+
+    /* =========================================================
+   9. SHIFT FORM CONTROLS
+   ========================================================= */
+
+    #shiftForm .form-label {
+        display: block;
+        margin-bottom: 0.4rem;
+        color: #374151;
+        font-size: 0.88rem;
+        font-weight: 600;
+    }
+
+    #shiftForm .form-control,
+    #shiftForm .form-select {
+        min-height: 40px;
+        border-color: #cbd5e1;
+        border-radius: 8px;
+        box-shadow: none;
+    }
+
+    #shiftForm .form-control:focus,
+    #shiftForm .form-select:focus {
+        border-color: #818cf8;
+        box-shadow: 0 0 0 0.2rem rgba(79, 70, 229, 0.12);
+    }
+
+    #shiftForm .form-text {
+        margin-top: 0.4rem;
+        color: #6b7280;
+        font-size: 0.78rem;
+        line-height: 1.5;
+    }
+
+    #shiftForm .form-group {
+        margin-bottom: 1.15rem !important;
+    }
+
+    #shiftForm .form-check {
+        padding-top: 0.15rem;
+        padding-bottom: 0.15rem;
+    }
+
+    #shiftForm .form-check-label {
+        color: #374151;
+        font-weight: 500;
+    }
+
+    #shiftForm .form-check-input:checked {
+        background-color: #4f46e5;
+        border-color: #4f46e5;
+    }
+
+    /* =========================================================
+   10. WEEKLY PATTERN TABLE
+   ========================================================= */
+
+    #shiftForm .table {
+        width: 100%;
+        min-width: 540px;
+        margin-top: 0.5rem;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        overflow: hidden;
+    }
+
+    #shiftForm .table thead th {
+        padding: 0.65rem 0.55rem;
+        background: #f8fafc;
+        color: #4b5563;
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.025em;
+        border-bottom: 1px solid #e5e7eb;
+    }
+
+    #shiftForm .table tbody td {
+        padding: 0.55rem;
+        vertical-align: middle;
+        border-color: #eef2f7;
+    }
+
+    #shiftForm .table tbody td:first-child {
+        min-width: 85px;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    #shiftForm .table .form-select,
+    #shiftForm .table .form-control {
+        min-width: 95px;
+        min-height: 34px;
+        padding: 0.3rem 0.4rem;
+        font-size: 0.8rem;
+    }
+
+    #shiftForm .table .day-type {
+        min-width: 125px;
+    }
+
+    .shift-hours {
+        display: inline-block;
+        min-width: 75px;
+        color: #4b5563;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    .shift-hours.invalid {
+        color: #b91c1c;
+        font-weight: 700;
+    }
+
+    /* =========================================================
+   11. ASSIGNMENT PANELS
+   ========================================================= */
+
+    #panelDepartment,
+    #panelEmployee,
+    #panelNone {
+        padding: 1rem;
+        border: 1px solid #e5e7eb;
+        border-radius: 10px;
+        background: #fafbff;
+    }
+
+    #panelDepartment>.border {
+        border-color: #e5e7eb !important;
+        border-radius: 8px !important;
+        background: #fff;
+    }
+
+    #panelDepartment .form-check {
+        margin: 0.15rem 0;
+        padding: 0.4rem 0.4rem 0.4rem 1.8rem;
+        border-radius: 6px;
+    }
+
+    #panelDepartment .form-check:hover {
+        background: #f8fafc;
+    }
+
+    #panelDepartment .form-check-label {
+        line-height: 1.4;
+    }
+
+    #panelDepartment .form-check-input:disabled+.form-check-label {
+        opacity: 0.55;
+    }
+
+    #panelEmployee .row {
+        align-items: end;
+    }
+
+    #panelNone {
+        line-height: 1.55;
+    }
+
+    /* =========================================================
+   12. FORM FOOTER BUTTONS
+   ========================================================= */
+
+    .employee-popup-actions {
+        display: flex;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        padding-top: 1rem;
+        border-top: 1px solid #e5e7eb;
+    }
+
+    .employee-popup-actions .btn,
+    #chooserPopup .employee-popup .btn {
+        min-height: 39px;
+        padding: 0.5rem 1rem;
+        border-radius: 8px;
+        font-weight: 600;
+    }
+
+    /* =========================================================
+   13. RESPONSIVE LAYOUT
+   ========================================================= */
+
+    @@media
+    (max-width: 767.98px) {
+        .employee-list-header {
+            align-items: stretch !important;
+        }
+
+        .employee-list-header>.d-flex {
+            width: 100%;
+        }
+
+        .employee-list-header>.d-flex .btn {
+            flex: 1 1 auto;
+        }
+
+        .shift-filter {
+            align-items: stretch;
+        }
+
+        .shift-filter label,
+        .shift-filter select {
+            width: 100%;
+        }
+
+        #shiftCount {
+            width: 100%;
+            margin-left: 0;
+        }
+
+        .employee-popup-overlay {
+            padding: 0.6rem;
+            align-items: flex-start !important;
+        }
+
+        #chooserPopup .employee-popup,
+        #shiftPopup .employee-popup {
+            width: 100% !important;
+            max-height: calc(100vh - 1.2rem) !important;
+            margin: auto 0;
+            padding: 1rem !important;
+        }
+
+        #shiftForm .row>[class*="col-"] {
+            margin-bottom: 0.75rem;
+        }
+
+        #shiftForm .table {
+            min-width: 540px;
+        }
+
+        .employee-popup-actions {
+            position: sticky;
+            bottom: -1rem;
+            padding: 0.85rem 0 0.25rem;
+            background: #fff;
+        }
+    }
+
+    /* Respect reduced-motion preferences */
+    @@media (prefers-reduced-motion: reduce) {
+
+        .approval-btn,
+        .assign-choice {
+            transition: none;
+        }
+    }
+</style>
 
 <header class="employee-list-header d-flex justify-content-between align-items-center mb-4">
     <div>
-        <div class="page-title h3">Department Shifts</div>
+        <div class="page-title h3">Shifts</div>
         <div class="page-subtitle text-muted">
-            Set the working days, rest days and holiday rules for each department of @Model.CurrentCompanyName
+            Set working times, rest days and holiday rules, and assign shifts by department or to a specific employee of
+            @Model.CurrentCompanyName
         </div>
     </div>
     <div class="d-flex gap-2">
         <a class="btn btn-outline-secondary" asp-page="/Leave/LeaveSetupAudit">View Audit Trail</a>
-        <button type="button" class="btn btn-primary" onclick="openShiftPopup()">+ Add Shift</button>
+        <button type="button" class="btn btn-primary" onclick="openChooser()">+ Add Shift</button>
     </div>
 </header>
 
@@ -28,11 +675,25 @@
 }
 
 <div class="alert alert-info small">
-    Employees in a department follow that department's shift when leave days are counted and when unpaid leave is
-    deducted from salary. Departments without a shift use the company working calendar.
-    A <strong>rest day</strong> or <strong>holiday</strong> that falls <em>between</em> two working days of an unpaid
-    leave
-    is deducted at the factor set on the shift (0 = not deducted, 1 = a full day, 0.5 = half a day).
+    A shift is assigned <strong> by department</strong> (every employee of the department), to a
+    <strong>specific employee</strong>, or to <strong>none</strong> (a general shift you can give to individual
+    employees from the Employee List). An employee's own shift wins over their department's shift; without either,
+    the
+    company working calendar applies.
+    Working hours are calculated from each day's start and end time. A <strong>rest day</strong> or
+    <strong>holiday</strong> between two working days of an unpaid leave is deducted at the factor set on the shift
+    (0 = not deducted, 1 = a full day, 0.5 = half a day).
+</div>
+
+<div class="shift-filter">
+    <label for="assignmentFilter" class="fw-semibold">Assigned by</label>
+    <select id="assignmentFilter">
+        <option value="">All shifts</option>
+        <option value="Department">By department</option>
+        <option value="Employee">By employee</option>
+        <option value="None">None</option>
+    </select>
+    <span class="text-muted small" id="shiftCount"></span>
 </div>
 
 <div class="leave-table-wrapper table-responsive">
@@ -40,7 +701,7 @@
         <thead>
             <tr>
                 <th>Shift</th>
-                <th>Departments</th>
+                <th>Assigned by</th>
                 <th>Week pattern</th>
                 <th>Holidays</th>
                 <th>Deduction inside unpaid leave</th>
@@ -48,10 +709,10 @@
                 <th class="text-end">Actions</th>
             </tr>
         </thead>
-        <tbody>
+        <tbody id="shiftRows">
             @if (Model.Shifts.Count == 0)
             {
-                <tr>
+                <tr id="noShiftsRow">
                     <td colspan="7" class="text-center text-muted py-4">No shifts yet. Click “Add Shift” to create one.</td>
                 </tr>
             }
@@ -63,172 +724,244 @@
                     id = shift.Id,
                     name = shift.Name,
                     description = shift.Description,
+                    type = row.AssignmentType,
                     observe = shift.ObservePublicHolidays,
                     restDed = shift.RestDayDeductionDays,
                     holDed = shift.HolidayDeductionDays,
                     active = shift.IsActive,
                     departmentIds = row.DepartmentIds,
+                    employeeId = row.AssignmentType == ShiftAssignmentType.Employee ? row.EmployeeId : null,
                     days = shift.Days.Select(d => new
                     {
                         day = (int)d.DayOfWeek,
                         working = d.IsWorkingDay,
-                        hours = d.WorkingHours
+                        start = ShiftTime.Format(d.StartTime),
+                        end = ShiftTime.Format(d.EndTime),
+                        hours = d.WorkingHours,
                     }),
                 });
-                <tr>
+                <tr class="shift-row" data-assignment="@row.AssignmentType">
                     <td>
                         <div class="fw-bold">@shift.Name</div>
                         <div class="text-muted small">@shift.Description</div>
                     </td>
                     <td>
-                        @if (row.DepartmentNames.Count == 0)
-                        {
-                            <span class="text-muted">—</span>
-                        }
-                        else
-                        {
-                            @string.Join(", ", row.DepartmentNames)
-                        }
-                    </td>
-                    <td class="small">@row.WorkingSummary</td>
-                    <td>@(shift.ObservePublicHolidays ? "Observed" : "Not observed")</td>
-                    <td class="small">
-                        Rest day: @shift.RestDayDeductionDays.ToString("0.##") day<br />
-                        Holiday: @shift.HolidayDeductionDays.ToString("0.##") day
-                    </td>
-                    <td>
-                        @if (shift.IsActive)
-                        {
-                            <span class="badge bg-primary">Active</span>
-                        }
-                        else
-                        {
-                            <span class="badge bg-secondary">Inactive</span>
-                        }
-                    </td>
-                    <td class="text-end">
-                        <button type="button" class="approval-btn btn-edit-shift" data-shift="@json">Edit</button>
-                        @if (shift.IsActive)
-                        {
-                            <form method="post" asp-page-handler="Delete" class="d-inline"
-                                  onsubmit="return confirm('Deactivate this shift? Its departments will go back to the company working calendar.');">
-                                <input type="hidden" name="id" value="@shift.Id" />
-                                <button type="submit" class="approval-btn btn-delete">Deactivate</button>
-                            </form>
-                        }
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
-</div>
-
-<!-- ========================================================= -->
-<!-- ADD / EDIT SHIFT POPUP -->
-<!-- ========================================================= -->
-<div id="shiftPopup" class="employee-popup-overlay"
-     style="display:none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1050; justify-content: center; align-items: center; overflow-y: auto;">
-    <div class="employee-popup bg-white p-4 rounded shadow-lg"
-         style="width: 100%; max-width: 680px; max-height: 92vh; overflow-y: auto;">
-        <div class="employee-popup-header d-flex justify-content-between align-items-center mb-3">
-            <h2 id="shiftPopupTitle">Add Shift</h2>
-            <button type="button" class="btn close-btn" onclick="closeShiftPopup()"> x </button>
-        </div>
-
-        <form method="post" asp-page-handler="Save" id="shiftForm">
-            <input type="hidden" name="Input.Id" id="Input_Id" value="0" />
-
-            <div class="form-group mb-3">
-                <label class="form-label" for="Input_Name">Shift Name</label>
-                <input name="Input.Name" id="Input_Name" class="form-control" maxlength="100"
-                       placeholder="e.g. Office Hours (Mon–Fri)" required />
-            </div>
-
-            <div class="form-group mb-3">
-                <label class="form-label" for="Input_Description">Description (Optional)</label>
-                <input name="Input.Description" id="Input_Description" class="form-control" maxlength="500" />
-            </div>
-
-            <div class="mb-3">
-                <label class="form-label">Weekly pattern</label>
-                <table class="table table-sm align-middle mb-1">
-                    <thead>
-                        <tr>
-                            <th>Day</th>
-                            <th>Type</th>
-                            <th>Working hours</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @for (var i = 0; i < dayNames.Length; i++)
-                        {
-                            <tr>
-                                <td>
-                                    @dayNames[i]
-                                    <input type="hidden" name="Input.Days[@i].DayOfWeek" value="@((int)dayNames[i])" />
-                                </td>
-                                <td>
-                                    <select name="Input.Days[@i].IsWorkingDay" class="form-select form-select-sm day-type"
-                                            data-day="@((int)dayNames[i])">
-                                        <option value="true">Working day</option>
-                                        <option value="false">Rest day</option>
-                                    </select>
-                                </td>
-                                <td>
-                                    <input name="Input.Days[@i].WorkingHours" class="form-control form-control-sm day-hours"
-                                           data-day="@((int)dayNames[i])" type="number" step="0.25" min="0" max="24"
-                                           value="8" />
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-
-            <div class="form-check form-switch mb-3">
-                <input class="form-check-input" type="checkbox" name="Input.ObservePublicHolidays"
-                       id="Input_ObservePublicHolidays" value="true" checked />
-                <label class="form-check-label" for="Input_ObservePublicHolidays">Observe public holidays</label>
-                <input type="hidden" name="Input.ObservePublicHolidays" value="false" />
-                <div class="form-text">Public holidays from Holiday Calendar are treated as holidays for this shift.
-                </div>
-            </div>
-
-            <div class="row mb-3">
-                <div class="col-md-6">
-                    <label class="form-label" for="Input_RestDayDeductionDays">Rest day deduction (days)</label>
-                    <input name="Input.RestDayDeductionDays" id="Input_RestDayDeductionDays" class="form-control"
-                           type="number" step="0.25" min="0" max="1" value="0" />
-                    <div class="form-text">Salary days deducted for each rest day between two unpaid-leave working days.
-                    </div>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label" for="Input_HolidayDeductionDays">Holiday deduction (days)</label>
-                    <input name="Input.HolidayDeductionDays" id="Input_HolidayDeductionDays" class="form-control"
-                           type="number" step="0.25" min="0" max="1" value="0" />
-                    <div class="form-text">Salary days deducted for each holiday between two unpaid-leave working days.
-                    </div>
-                </div>
-            </div>
-
-            <div class="mb-3">
-                <label class="form-label">Applies to departments</label>
-                <div class="border rounded p-2" style="max-height: 180px; overflow-y: auto;">
-                    @if (Model.Departments.Count == 0)
-                    {
-                        <span class="text-muted small">No active departments found for this company.</span>
-                    }
-                    @foreach (var dept in Model.Departments)
-                    {
-                        <div class="form-check">
-                            <input class="form-check-input dept-check" type="checkbox" name="Input.DepartmentIds"
-                                   value="@dept.Id" id="dept_@dept.Id" data-shift-id="@dept.ShiftId" />
-                            <label class="form-check-label" for="dept_@dept.Id">
-                                @dept.Name
-                                @if (dept.ShiftName != null)
+                        <span
+                        class="assign-badge @row.AssignmentType.ToLowerInvariant()">@ShiftAssignmentType.Label(row.AssignmentType)</span>
+                        <div class="small mt-1">
+                            @if (row.AssignmentType == ShiftAssignmentType.Department)
+                            {
+                                @(row.DepartmentNames.Count == 0 ? "No departments" : string.Join(", ", row.DepartmentNames))
+                            }
+                            else if (row.AssignmentType == ShiftAssignmentType.Employee)
+                            {
+                                @(row.EmployeeNames.Count == 0 ? "No employee" : string.Join(", ", row.EmployeeNames))
+                            }
+                            else if (row.EmployeeNames.Count > 0)
+                            {
+                                <span class="text-muted">Given to @row.EmployeeNames.Count employee(s) from the Employee
+                                    List</span>
+                                }
+                            else
                                 {
-                                    <span class="text-muted small dept-note" data-shift-id="@dept.ShiftId">(currently:
-                                        @dept.ShiftName)</span>
+                                    <span class="text-muted">Not assigned to anyone yet</span>
+                                }
+                            </div>
+                        </td>
+                        <td class="small">@row.WorkingSummary</td>
+                        <td>@(shift.ObservePublicHolidays ? "Observed" : "Not observed")</td>
+                        <td class="small">
+                            Rest day: @shift.RestDayDeductionDays.ToString("0.##") day<br />
+                            Holiday: @shift.HolidayDeductionDays.ToString("0.##") day
+                        </td>
+                        <td>
+                            @if (shift.IsActive)
+                            {
+                                <span class="badge bg-primary">Active</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary">Inactive</span>
+                            }
+                        </td>
+                        <td class="text-end">
+                            <button type="button" class="approval-btn btn-edit-shift" data-shift="@json">Edit</button>
+                            @if (shift.IsActive)
+                            {
+                                <form method="post" asp-page-handler="Delete" class="d-inline"
+                                      onsubmit="return confirm('Deactivate this shift? Its departments and employees will go back to the next applicable shift or the company working calendar.');">
+                                    <input type="hidden" name="id" value="@shift.Id" />
+                                    <button type="submit" class="approval-btn btn-delete">Deactivate</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                <tr id="noMatchRow" style="display:none;">
+                    <td colspan="7" class="text-center text-muted py-4">No shifts match this assignment type.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- STEP 1: HOW SHOULD THE NEW SHIFT BE ASSIGNED? -->
+    <!-- ========================================================= -->
+    <div id="chooserPopup" class="employee-popup-overlay"
+         style="display:none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1050; justify-content: center; align-items: center;">
+        <div class="employee-popup bg-white p-4 rounded shadow-lg" style="width: 100%; max-width: 480px;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h4 mb-0">Add Shift</h2>
+                <button type="button" class="btn close-btn" onclick="closeChooser()"> x </button>
+            </div>
+            <p class="text-muted">How do you want to assign this shift?</p>
+            <div class="assign-choice-grid">
+                <button type="button" class="assign-choice" onclick="startShift('Department')">
+                    <strong>By department</strong>
+                    <span>Every employee in the departments you pick follows this shift.</span>
+                </button>
+                <button type="button" class="assign-choice" onclick="startShift('Employee')">
+                    <strong>By employee</strong>
+                    <span>Give the shift to one specific employee. Pick them from the list or filter by branch first.</span>
+                </button>
+                <button type="button" class="assign-choice" onclick="startShift('None')">
+                    <strong>None</strong>
+                    <span>Create a general shift now. Assign it to individual employees later from the Employee List.</span>
+                </button>
+            </div>
+            <div class="d-flex justify-content-end">
+                <button type="button" class="btn btn-secondary" onclick="closeChooser()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- STEP 2: ADD / EDIT SHIFT -->
+    <!-- ========================================================= -->
+    <div id="shiftPopup" class="employee-popup-overlay"
+         style="display:none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1050; justify-content: center; align-items: center; overflow-y: auto;">
+        <div class="employee-popup bg-white p-4 rounded shadow-lg"
+             style="width: 100%; max-width: 720px; max-height: 92vh; overflow-y: auto;">
+            <div class="employee-popup-header d-flex justify-content-between align-items-center mb-3">
+                <h2 id="shiftPopupTitle">Add Shift</h2>
+                <button type="button" class="btn close-btn" onclick="closeShiftPopup()">x</button>
+            </div>
+
+            <form method="post" asp-page-handler="Save" id="shiftForm">
+                <input type="hidden" name="Input.Id" id="Input_Id" value="0" />
+
+                <div class="form-group mb-3">
+                    <label class="form-label" for="Input_Name">Shift Name</label>
+                    <input name="Input.Name" id="Input_Name" class="form-control" maxlength="100"
+                           placeholder="e.g. Office Hours (Mon–Fri)" required />
+                </div>
+
+                <div class="form-group mb-3">
+                    <label class="form-label" for="Input_Description">Description (Optional)</label>
+                    <input name="Input.Description" id="Input_Description" class="form-control" maxlength="500" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Weekly pattern</label>
+                    <table class="table table-sm align-middle mb-1">
+                        <thead>
+                            <tr>
+                                <th>Day</th>
+                                <th>Type</th>
+                                <th>Start</th>
+                                <th>End</th>
+                                <th>Hours</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for (var i = 0; i < dayNames.Length; i++)
+                            {
+                                <tr>
+                                    <td>
+                                        @dayNames[i]
+                                        <input type="hidden" name="Input.Days[@i].DayOfWeek" value="@((int)dayNames[i])" />
+                                    </td>
+                                    <td>
+                                        <select name="Input.Days[@i].IsWorkingDay" class="form-select form-select-sm day-type"
+                                                data-day="@((int)dayNames[i])">
+                                            <option value="true">Working day</option>
+                                            <option value="false">Rest day</option>
+                                        </select>
+                                    </td>
+                                    <td>
+                                        <input name="Input.Days[@i].StartTime" class="form-control form-control-sm day-start"
+                                               data-day="@((int)dayNames[i])" type="time" value="09:00" />
+                                    </td>
+                                    <td>
+                                        <input name="Input.Days[@i].EndTime" class="form-control form-control-sm day-end"
+                                               data-day="@((int)dayNames[i])" type="time" value="18:00" />
+                                    </td>
+                                    <td>
+                                        <span class="shift-hours" data-day="@((int)dayNames[i])">—</span>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    <div class="form-text">
+                        Hours are calculated from the start and end time. An end time earlier than the
+                        start (for example 22:00 to 06:00) means the shift finishes the next day.
+                    </div>
+                </div>
+
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" name="Input.ObservePublicHolidays"
+                           id="Input_ObservePublicHolidays" value="true" checked />
+                    <label class="form-check-label" for="Input_ObservePublicHolidays">Observe public holidays</label>
+                    <input type="hidden" name="Input.ObservePublicHolidays" value="false" />
+                    <div class="form-text">Public holidays from Holiday Calendar are treated as holidays for this shift.
+                    </div>
+                </div>
+
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="Input_RestDayDeductionDays">Rest day deduction (days)</label>
+                        <input name="Input.RestDayDeductionDays" id="Input_RestDayDeductionDays" class="form-control"
+                               type="number" step="0.25" min="0" max="1" value="0" />
+                        <div class="form-text">Salary days deducted for each rest day between two unpaid-leave working days.
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="Input_HolidayDeductionDays">Holiday deduction (days)</label>
+                        <input name="Input.HolidayDeductionDays" id="Input_HolidayDeductionDays" class="form-control"
+                               type="number" step="0.25" min="0" max="1" value="0" />
+                        <div class="form-text">Salary days deducted for each holiday between two unpaid-leave working days.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ASSIGNMENT -->
+                <div class="mb-3">
+                    <label class="form-label" for="Input_AssignmentType">Assigned by</label>
+                    <select name="Input.AssignmentType" id="Input_AssignmentType" class="form-select">
+                        <option value="Department">By department</option>
+                        <option value="Employee">By employee</option>
+                        <option value="None">None</option>
+                    </select>
+                </div>
+
+                <div id="panelDepartment" class="mb-3">
+                    <label class="form-label">Applies to departments</label>
+                    <div class="border rounded p-2" style="max-height: 180px; overflow-y: auto;">
+                        @if (Model.Departments.Count == 0)
+                        {
+                            <span class="text-muted small">No active departments found for this company.</span>
+                        }
+                        @foreach (var dept in Model.Departments)
+                        {
+                            <div class="form-check">
+                                <input class="form-check-input dept-check" type="checkbox" name="Input.DepartmentIds"
+                                       value="@dept.Id" id="dept_@dept.Id" data-shift-id="@dept.ShiftId" />
+                                <label class="form-check-label" for="dept_@dept.Id">
+                                    @dept.Name
+                                    @if (dept.ShiftName != null)
+                                    {
+                                        <span class="text-muted small">(currently: @dept.ShiftName)</span>
                                     }
                                 </label>
                             </div>
@@ -238,82 +971,195 @@
                         shift are disabled &mdash; remove them from that shift first.</div>
                     </div>
 
-                    <div class="form-check form-switch mb-4">
-                        <input class="form-check-input" type="checkbox" name="Input.IsActive" id="Input_IsActive" value="true"
-                               checked />
-                        <label class="form-check-label" for="Input_IsActive">Active</label>
-                        <input type="hidden" name="Input.IsActive" value="false" />
-                    </div>
+                    <div id="panelEmployee" class="mb-3" style="display:none;">
+                        <div class="row g-2">
+                            <div class="col-md-5">
+                                <label class="form-label" for="employeeBranchFilter">Filter by branch</label>
+                                <select id="employeeBranchFilter" class="form-select">
+                                    <option value="">All branches</option>
+                                    @foreach (var branch in Model.Branches)
+                                    {
+                                        <option value="@branch.Id">@branch.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-7">
+                                <label class="form-label" for="Input_EmployeeId">Employee</label>
+                                <select name="Input.EmployeeId" id="Input_EmployeeId" class="form-select"></select>
+                            </div>
+                        </div>
+                        <div class="form-text">An employee can only have one dedicated shift. Employees who already have one are
+                            disabled &mdash; change it in that shift first.</div>
+                        </div>
 
-                    <div class="employee-popup-actions d-flex justify-content-end gap-2">
-                        <button type="button" class="btn btn-secondary" onclick="closeShiftPopup()">Cancel</button>
-                        <button type="submit" class="btn btn-primary" id="shiftSaveButton">Save Shift</button>
-                    </div>
-                </form>
+                        <div id="panelNone" class="mb-3 text-muted small" style="display:none;">
+                            This shift is not tied to a department or an employee. After saving, give it to individual employees
+                            from the Employee List (row menu &rarr; Assign shift).
+                        </div>
+
+                        <div class="form-check form-switch mb-4">
+                            <input class="form-check-input" type="checkbox" name="Input.IsActive" id="Input_IsActive" value="true"
+                                   checked />
+                            <label class="form-check-label" for="Input_IsActive">Active</label>
+                            <input type="hidden" name="Input.IsActive" value="false" />
+                        </div>
+
+                        <div class="employee-popup-actions d-flex justify-content-end gap-2">
+                            <button type="button" class="btn btn-secondary" onclick="closeShiftPopup()">Cancel</button>
+                            <button type="submit" class="btn btn-primary" id="shiftSaveButton">Save Shift</button>
+                        </div>
+                    </form>
+                </div>
             </div>
-        </div>
 
-        @section Scripts {
-            <script>
-                const defaultWeek = [1, 2, 3, 4, 5, 6, 0].map(d => ({ day: d, working: d >= 1 && d <= 5, hours: 8 }));
+            @section Scripts {
+                <script>
+                    const employees = @Html.Raw(employeesJson);
+                    const defaultWeek = [1, 2, 3, 4, 5, 6, 0].map(d => ({
+                        day: d, working: d >= 1 && d <= 5, start: '09:00', end: '18:00'
+                    }));
+                    let editingShiftId = 0;
 
-                function syncHours() {
-                    document.querySelectorAll('.day-type').forEach(function (sel) {
-                        const hours = document.querySelector('.day-hours[data-day="' + sel.dataset.day + '"]');
-                        const working = sel.value === 'true';
-                        hours.disabled = !working;
-                        if (!working) hours.value = 0;
-                        else if (parseFloat(hours.value) === 0) hours.value = 8;
+                    function applyShiftFilter() {
+                        const wanted = document.getElementById('assignmentFilter').value;
+                        let visible = 0;
+                        document.querySelectorAll('tr.shift-row').forEach(function (row) {
+                            const show = !wanted || row.dataset.assignment === wanted;
+                            row.style.display = show ? '' : 'none';
+                            if (show) visible++;
+                        });
+                        const total = document.querySelectorAll('tr.shift-row').length;
+                        document.getElementById('noMatchRow').style.display = total > 0 && visible === 0 ? '' : 'none';
+                        document.getElementById('shiftCount').innerText = total > 0 ? visible + ' of ' + total + ' shift(s)' : '';
+                    }
+
+                    function minutes(value) {
+                        const m = /^(\d{1,2}):(\d{2})/.exec(value || '');
+                        return m ? parseInt(m[1]) * 60 + parseInt(m[2]) : null;
+                    }
+
+                    function refreshHours() {
+                        document.querySelectorAll('.day-type').forEach(function (sel) {
+                            const day = sel.dataset.day;
+                            const start = document.querySelector('.day-start[data-day="' + day + '"]');
+                            const end = document.querySelector('.day-end[data-day="' + day + '"]');
+                            const label = document.querySelector('.shift-hours[data-day="' + day + '"]');
+                            const working = sel.value === 'true';
+                            start.disabled = !working;
+                            end.disabled = !working;
+                            label.classList.remove('invalid');
+                            if (!working) { label.textContent = 'Rest day'; return; }
+                            const s = minutes(start.value), e = minutes(end.value);
+                            if (s === null || e === null) { label.textContent = '—'; return; }
+                            let diff = e - s;
+                            if (diff < 0) diff += 24 * 60;
+                            if (diff === 0) { label.textContent = 'Invalid'; label.classList.add('invalid'); return; }
+                            const hours = Math.round(diff / 60 * 100) / 100;
+                            label.textContent = hours + ' h' + (e <= s ? ' (+1 day)' : '');
+                        });
+                    }
+
+                    function showAssignmentPanel() {
+                        const type = document.getElementById('Input_AssignmentType').value;
+                        document.getElementById('panelDepartment').style.display = type === 'Department' ? '' : 'none';
+                        document.getElementById('panelEmployee').style.display = type === 'Employee' ? '' : 'none';
+                        document.getElementById('panelNone').style.display = type === 'None' ? '' : 'none';
+                    }
+
+                    function fillEmployees(selectedId) {
+                        const branch = document.getElementById('employeeBranchFilter').value;
+                        const select = document.getElementById('Input_EmployeeId');
+                        select.innerHTML = '';
+                        const placeholder = document.createElement('option');
+                        placeholder.value = '';
+                        placeholder.textContent = 'Select an employee';
+                        select.appendChild(placeholder);
+
+                        employees
+                            .filter(e => !branch || String(e.branchId) === branch || e.id === selectedId)
+                            .forEach(function (e) {
+                                const option = document.createElement('option');
+                                option.value = e.id;
+                                const taken = e.shiftId && e.shiftId !== editingShiftId;
+                                option.textContent = e.name + (e.department ? ' — ' + e.department : '') +
+                                    (e.branch ? ' (' + e.branch + ')' : '') +
+                                    (taken ? ' — has shift: ' + e.shiftName : '');
+                                option.disabled = !!taken;
+                                if (e.id === selectedId) option.selected = true;
+                                select.appendChild(option);
+                            });
+                    }
+
+                    function openChooser() { document.getElementById('chooserPopup').style.display = 'flex'; }
+                    function closeChooser() { document.getElementById('chooserPopup').style.display = 'none'; }
+                    function startShift(type) {
+                        closeChooser();
+                        openShiftPopup(null, type);
+                    }
+
+                    function openShiftPopup(shift, presetType) {
+                        const s = shift || {
+                            id: 0, name: '', description: '', type: presetType || 'Department', observe: true,
+                            restDed: 0, holDed: 0, active: true, departmentIds: [], employeeId: null, days: defaultWeek
+                        };
+                        editingShiftId = s.id;
+                        document.getElementById('shiftPopupTitle').innerText = s.id === 0 ? 'Add Shift' : 'Edit Shift';
+                        document.getElementById('shiftSaveButton').innerText = s.id === 0 ? 'Add Shift' : 'Update Shift';
+                        document.getElementById('Input_Id').value = s.id;
+                        document.getElementById('Input_Name').value = s.name || '';
+                        document.getElementById('Input_Description').value = s.description || '';
+                        document.getElementById('Input_ObservePublicHolidays').checked = !!s.observe;
+                        document.getElementById('Input_RestDayDeductionDays').value = s.restDed;
+                        document.getElementById('Input_HolidayDeductionDays').value = s.holDed;
+                        document.getElementById('Input_IsActive').checked = !!s.active;
+                        document.getElementById('Input_AssignmentType').value = s.type;
+
+                        (s.days.length ? s.days : defaultWeek).forEach(function (d) {
+                            const sel = document.querySelector('.day-type[data-day="' + d.day + '"]');
+                            if (!sel) return;
+                            sel.value = d.working ? 'true' : 'false';
+                            document.querySelector('.day-start[data-day="' + d.day + '"]').value = d.start || '09:00';
+                            document.querySelector('.day-end[data-day="' + d.day + '"]').value = d.end || '18:00';
+                        });
+                        refreshHours();
+
+                        document.querySelectorAll('.dept-check').forEach(function (cb) {
+                            const owner = cb.dataset.shiftId ? parseInt(cb.dataset.shiftId) : 0;
+                            cb.checked = s.departmentIds.includes(parseInt(cb.value));
+                            cb.disabled = owner !== 0 && owner !== s.id;
+                        });
+
+                        const chosen = employees.find(e => e.id === s.employeeId);
+                        document.getElementById('employeeBranchFilter').value = chosen ? String(chosen.branchId) : '';
+                        fillEmployees(s.employeeId);
+
+                        showAssignmentPanel();
+                        document.getElementById('shiftPopup').style.display = 'flex';
+                    }
+
+                    function closeShiftPopup() {
+                        document.getElementById('shiftPopup').style.display = 'none';
+                    }
+
+                    document.querySelectorAll('.btn-edit-shift').forEach(function (button) {
+                        button.addEventListener('click', function () {
+                            openShiftPopup(JSON.parse(this.dataset.shift));
+                        });
                     });
-                }
 
-                function openShiftPopup(shift) {
-                    const s = shift || {
-                        id: 0, name: '', description: '', observe: true, restDed: 0, holDed: 0,
-                        active: true, departmentIds: [], days: defaultWeek
-                    };
-                    document.getElementById('shiftPopupTitle').innerText = s.id === 0 ? 'Add Shift' : 'Edit Shift';
-                    document.getElementById('shiftSaveButton').innerText = s.id === 0 ? 'Add Shift' : 'Update Shift';
-                    document.getElementById('Input_Id').value = s.id;
-                    document.getElementById('Input_Name').value = s.name || '';
-                    document.getElementById('Input_Description').value = s.description || '';
-                    document.getElementById('Input_ObservePublicHolidays').checked = !!s.observe;
-                    document.getElementById('Input_RestDayDeductionDays').value = s.restDed;
-                    document.getElementById('Input_HolidayDeductionDays').value = s.holDed;
-                    document.getElementById('Input_IsActive').checked = !!s.active;
-
-                    (s.days.length ? s.days : defaultWeek).forEach(function (d) {
-                        const sel = document.querySelector('.day-type[data-day="' + d.day + '"]');
-                        const hours = document.querySelector('.day-hours[data-day="' + d.day + '"]');
-                        if (!sel) return;
-                        sel.value = d.working ? 'true' : 'false';
-                        hours.value = d.working ? d.hours : 0;
-                    });
-                    syncHours();
-
-                    document.querySelectorAll('.dept-check').forEach(function (cb) {
-                        const owner = cb.dataset.shiftId ? parseInt(cb.dataset.shiftId) : 0;
-                        cb.checked = s.departmentIds.includes(parseInt(cb.value));
-                        cb.disabled = owner !== 0 && owner !== s.id; // belongs to a different active shift
+                    document.querySelectorAll('.day-type, .day-start, .day-end').forEach(function (el) {
+                        el.addEventListener('change', refreshHours);
                     });
 
-                    document.getElementById('shiftPopup').style.display = 'flex';
-                }
+                    document.getElementById('Input_AssignmentType').addEventListener('change', showAssignmentPanel);
+                    document.getElementById('employeeBranchFilter').addEventListener('change', () => fillEmployees(null));
+                    document.getElementById('assignmentFilter').addEventListener('change', applyShiftFilter);
 
-                function closeShiftPopup() {
-                    document.getElementById('shiftPopup').style.display = 'none';
-                }
-
-                document.querySelectorAll('.btn-edit-shift').forEach(function (button) {
-                    button.addEventListener('click', function () {
-                        openShiftPopup(JSON.parse(this.dataset.shift));
+                    // Window background click dismissal handler for popups
+                    window.addEventListener('click', function (e) {
+                        if (e.target.classList.contains('employee-popup-overlay')) {
+                            e.target.style.display = 'none';
+                        }
                     });
-                });
-                document.querySelectorAll('.day-type').forEach(function (sel) {
-                    sel.addEventListener('change', syncHours);
-                });
-                document.getElementById('shiftPopup').addEventListener('click', function (event) {
-                    if (event.target === this) closeShiftPopup();
-                });
-            </script>
-        }
+                </script>
+            }

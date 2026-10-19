@@ -84,6 +84,14 @@ public class LeaveModel : PageModel
             + $" · Rest: {(rest.Count == 0 ? "none" : string.Join(", ", rest.Select(Short)))}"
             + (pattern.ObservePublicHolidays ? " · Public holidays observed" : "");
 
+        // Show the working time when every working day has the same start and end.
+        var distinctTimes = working
+            .Select(d => pattern.WorkingTimes.TryGetValue(d, out var t) ? t : null)
+            .Distinct()
+            .ToList();
+        if (distinctTimes.Count == 1 && distinctTimes[0] != null)
+            ShiftSummary += $" · {distinctTimes[0]}";
+
         // Holidays for this year and next, so the form can preview days without a round trip.
         var holidays = new List<string>();
         if (pattern.ObservePublicHolidays)

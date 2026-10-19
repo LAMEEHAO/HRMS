@@ -1,37 +1,51 @@
+using System.Threading.RateLimiting;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Options;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.HttpOverrides;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
-using Microsoft.EntityFrameworkCore;
-using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 
 // dotnet watch already observes appsettings and restarts the process. Disabling the
 // host's duplicate physical-file watchers avoids a long macOS startup scan of this
 // repository while preserving normal configuration reload behavior outside watch.
-if (string.Equals(Environment.GetEnvironmentVariable("DOTNET_WATCH"), "1", StringComparison.OrdinalIgnoreCase))
+if (
+    string.Equals(
+        Environment.GetEnvironmentVariable("DOTNET_WATCH"),
+        "1",
+        StringComparison.OrdinalIgnoreCase
+    )
+)
     Environment.SetEnvironmentVariable("DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE", "false");
 
-var seedSystemDeveloper = args.Contains("--seed-system-developer", StringComparer.OrdinalIgnoreCase);
-var seedRoleDemoAccounts = args.Contains("--seed-role-demo-accounts", StringComparer.OrdinalIgnoreCase);
+var seedSystemDeveloper = args.Contains(
+    "--seed-system-developer",
+    StringComparer.OrdinalIgnoreCase
+);
+var seedRoleDemoAccounts = args.Contains(
+    "--seed-role-demo-accounts",
+    StringComparer.OrdinalIgnoreCase
+);
 
 if (seedSystemDeveloper || seedRoleDemoAccounts)
 {
     Console.WriteLine("Starting HRMS demo account setup...");
 
     var seedConfiguration = new ConfigurationManager();
-    var seedEnvironment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production";
+    var seedEnvironment =
+        Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production";
     seedConfiguration.SetBasePath(Directory.GetCurrentDirectory());
     seedConfiguration.AddJsonFile("appsettings.json", optional: false);
     seedConfiguration.AddJsonFile($"appsettings.{seedEnvironment}.json", optional: true);
     seedConfiguration.AddEnvironmentVariables();
 
-    var seedConnectionString = seedConfiguration.GetConnectionString("HRMS")
+    var seedConnectionString =
+        seedConfiguration.GetConnectionString("HRMS")
         ?? throw new InvalidOperationException("Connection string 'HRMS' is not configured.");
 
     var seedOptions = new DbContextOptionsBuilder<HrmsDbContext>()
@@ -53,31 +67,39 @@ if (seedSystemDeveloper || seedRoleDemoAccounts)
 }
 
 var builder = WebApplication.CreateBuilder(args);
+
 // Public recruitment and reset URLs carry secrets. Avoid framework request-start URL logging.
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 
-var connectionString = builder.Configuration.GetConnectionString("HRMS")
+var connectionString =
+    builder.Configuration.GetConnectionString("HRMS")
     ?? throw new InvalidOperationException("Connection string 'HRMS' is not configured.");
 
 builder.Services.AddDbContext<HrmsDbContext>(options =>
-    options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure(3)));
+    options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure(3))
+);
 
 builder.Services.Configure<AuthenticationOptions>(
-    builder.Configuration.GetSection(AuthenticationOptions.SectionName));
+    builder.Configuration.GetSection(AuthenticationOptions.SectionName)
+);
 builder.Services.Configure<NavigationOptions>(
-    builder.Configuration.GetSection(NavigationOptions.SectionName));
+    builder.Configuration.GetSection(NavigationOptions.SectionName)
+);
 
-builder.Services.AddDataProtection()
+builder
+    .Services.AddDataProtection()
     .SetApplicationName("HQHRMS")
     .SetDefaultKeyLifetime(TimeSpan.FromDays(90))
     .AddKeyManagementOptions(options =>
     {
         options.XmlRepository = new SqlDataProtectionKeyRepository(
             connectionString,
-            Path.Combine(builder.Environment.ContentRootPath, ".data-protection"));
+            Path.Combine(builder.Environment.ContentRootPath, ".data-protection")
+        );
     });
 
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+builder
+    .Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
         options.LoginPath = "/Login";
@@ -99,9 +121,15 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    foreach (var proxy in builder.Configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
+    foreach (
+        var proxy in builder
+            .Configuration.GetSection("ForwardedHeaders:KnownProxies")
+            .Get<string[]>()
+            ?? []
+    )
     {
-        if (System.Net.IPAddress.TryParse(proxy, out var address)) options.KnownProxies.Add(address);
+        if (System.Net.IPAddress.TryParse(proxy, out var address))
+            options.KnownProxies.Add(address);
     }
 });
 
@@ -110,7 +138,8 @@ builder.Services.AddSignalR();
 builder.Services.Configure<NotificationOptions>(options =>
 {
     builder.Configuration.GetSection("Notifications").Bind(options);
-    if (string.IsNullOrWhiteSpace(options.PublicBaseUrl)) options.PublicBaseUrl = builder.Configuration["Recruitment:PublicBaseUrl"] ?? "";
+    if (string.IsNullOrWhiteSpace(options.PublicBaseUrl))
+        options.PublicBaseUrl = builder.Configuration["Recruitment:PublicBaseUrl"] ?? "";
 });
 builder.Services.AddScoped<NotificationAccess>();
 builder.Services.AddScoped<NotificationRouter>();
@@ -122,26 +151,66 @@ builder.Services.AddRateLimiter(options =>
 {
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
     {
-        if(!context.Request.Path.StartsWithSegments("/Recruitment",StringComparison.OrdinalIgnoreCase))return RateLimitPartition.GetNoLimiter("other");
-        var token=context.Request.Query["token"].ToString();
-        return RateLimitPartition.GetFixedWindowLimiter(Convert.ToHexString(RecruitmentMessaging.Hash(token)),_=>new FixedWindowRateLimiterOptions{PermitLimit=60,Window=TimeSpan.FromMinutes(1),QueueLimit=0});
+        if (
+            !context.Request.Path.StartsWithSegments(
+                "/Recruitment",
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
+            return RateLimitPartition.GetNoLimiter("other");
+        var token = context.Request.Query["token"].ToString();
+        return RateLimitPartition.GetFixedWindowLimiter(
+            Convert.ToHexString(RecruitmentMessaging.Hash(token)),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            }
+        );
     });
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("recruitment-public", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
-        { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy(
+        "recruitment-public",
+        context =>
+            RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 30,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                }
+            )
+    );
     // Forgot Password / Reset Password: submissions per client IP and page. Page views are not
     // limited. The per-email limit lives in PasswordResetThrottle.
-    options.AddPolicy("password-reset", context => HttpMethods.IsPost(context.Request.Method)
-        ? RateLimitPartition.GetFixedWindowLimiter(
-            "password-reset:" + context.Request.Path.Value?.ToLowerInvariant() + ":" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(15), QueueLimit = 0 })
-        : RateLimitPartition.GetNoLimiter("password-reset-read"));
+    options.AddPolicy(
+        "password-reset",
+        context =>
+            HttpMethods.IsPost(context.Request.Method)
+                ? RateLimitPartition.GetFixedWindowLimiter(
+                    "password-reset:"
+                        + context.Request.Path.Value?.ToLowerInvariant()
+                        + ":"
+                        + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 10,
+                        Window = TimeSpan.FromMinutes(15),
+                        QueueLimit = 0,
+                    }
+                )
+                : RateLimitPartition.GetNoLimiter("password-reset-read")
+    );
 });
 builder.Services.AddRazorPages(options =>
 {
     options.Conventions.AddPageRoute("/Dashboard/Notifications", "/Dashboard/notifications");
-    options.Conventions.AddPageRoute("/Dashboard/MyInterviews", "/Dashboard/{roleDashboard}/my-interviews");
+    options.Conventions.AddPageRoute(
+        "/Dashboard/MyInterviews",
+        "/Dashboard/{roleDashboard}/my-interviews"
+    );
     options.Conventions.AllowAnonymousToPage("/Login");
     options.Conventions.AllowAnonymousToPage("/ForgotPassword");
     options.Conventions.AllowAnonymousToPage("/ResetPassword");
@@ -161,8 +230,10 @@ builder.Services.AddScoped<ICompanyContextService, CompanyContextService>();
 builder.Services.AddScoped<ICurrentCompanyContext, CurrentCompanyContext>();
 builder.Services.AddScoped<ICompanyTimeService, CompanyTimeService>();
 builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
-if (string.IsNullOrWhiteSpace(builder.Configuration["Recruitment:Smtp:Host"])) builder.Services.AddScoped<IHrmsEmailSender, NotConfiguredEmailSender>();
-else builder.Services.AddScoped<IHrmsEmailSender, SmtpHrmsEmailSender>();
+if (string.IsNullOrWhiteSpace(builder.Configuration["Recruitment:Smtp:Host"]))
+    builder.Services.AddScoped<IHrmsEmailSender, NotConfiguredEmailSender>();
+else
+    builder.Services.AddScoped<IHrmsEmailSender, SmtpHrmsEmailSender>();
 builder.Services.AddScoped<PasswordLinkService>();
 builder.Services.AddSingleton<PasswordResetThrottle>();
 builder.Services.AddScoped<ISystemThemeService, SystemThemeService>();
@@ -215,17 +286,23 @@ builder.Services.AddScoped<SystemAccountGuard>();
 builder.Services.AddScoped<UserGroupGrantService>();
 builder.Services.AddScoped<PasswordChangeService>();
 builder.Services.AddScoped<AccountAdministrationService>();
+
 // The new-user temporary password is a sensitive, encrypted global System Parameter.
 // Existing user-secret/environment configuration is migrated once for compatibility.
 builder.Services.AddScoped<DatabaseOnboardingPasswordProvider>();
-builder.Services.AddScoped<IOnboardingPasswordProvider>(services => services.GetRequiredService<DatabaseOnboardingPasswordProvider>());
-builder.Services.AddScoped<IManageableOnboardingPasswordProvider>(services => services.GetRequiredService<DatabaseOnboardingPasswordProvider>());
+builder.Services.AddScoped<IOnboardingPasswordProvider>(services =>
+    services.GetRequiredService<DatabaseOnboardingPasswordProvider>()
+);
+builder.Services.AddScoped<IManageableOnboardingPasswordProvider>(services =>
+    services.GetRequiredService<DatabaseOnboardingPasswordProvider>()
+);
 
 builder.Services.AddScoped<PayrollCalculationService>();
 builder.Services.AddScoped<WorkingCalendarService>();
 builder.Services.AddScoped<PayrollReviewService>();
 builder.Services.AddScoped<PayrollCarryOverService>();
 builder.Services.AddScoped<WorkingShiftService>();
+builder.Services.AddScoped<ShiftAssignmentService>();
 
 var app = builder.Build();
 
@@ -242,19 +319,30 @@ if (!app.Environment.IsDevelopment())
 
 // The password links carry a secret token in the URL: never leak it to another site
 // through the Referer header.
-app.Use(async (context, next) =>
-{
-    if (context.Request.Path.StartsWithSegments("/ForgotPassword", StringComparison.OrdinalIgnoreCase)
-        || context.Request.Path.StartsWithSegments("/ResetPassword", StringComparison.OrdinalIgnoreCase))
+app.Use(
+    async (context, next) =>
     {
-        context.Response.Headers["Referrer-Policy"] = "no-referrer";
+        if (
+            context.Request.Path.StartsWithSegments(
+                "/ForgotPassword",
+                StringComparison.OrdinalIgnoreCase
+            )
+            || context.Request.Path.StartsWithSegments(
+                "/ResetPassword",
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
+        {
+            context.Response.Headers["Referrer-Policy"] = "no-referrer";
+        }
+        await next();
     }
-    await next();
-});
+);
 app.UseStaticFiles();
 app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
+
 // Before the company guard, so neither company selection nor any dashboard URL or
 // page handler can be reached while the account must change its password.
 app.UseMiddleware<MustChangePasswordMiddleware>();
@@ -263,6 +351,9 @@ app.UseMiddleware<DatabaseNavigationAccessMiddleware>();
 app.UseAuthorization();
 app.MapRazorPages();
 app.MapGet("/", () => Results.Redirect("/Login"));
-app.MapHub<NotificationHub>("/notifications/hub", options => options.CloseOnAuthenticationExpiration = true);
+app.MapHub<NotificationHub>(
+    "/notifications/hub",
+    options => options.CloseOnAuthenticationExpiration = true
+);
 
 app.Run();

@@ -264,8 +264,9 @@ public class HolidayCalendarModel : PageModel
         {
             SelectedEmployeeId = selected.Id;
             SelectedEmployeeName = EmployeeOptions.First(x => x.Id == selected.Id).Name;
-            pattern = await _calendarService.GetDepartmentShiftPatternAsync(
+            pattern = await _calendarService.ResolveEmployeeShiftPatternAsync(
                 SelectedCompanyId,
+                selected.Id,
                 selected.DepartmentId
             );
         }

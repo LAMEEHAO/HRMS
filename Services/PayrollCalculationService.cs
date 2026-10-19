@@ -405,8 +405,9 @@ public sealed class PayrollCalculationService
             .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
-        var pattern = await _workingCalendar.GetDepartmentPatternAsync(
+        var pattern = await _workingCalendar.ResolveEmployeePatternAsync(
             employee.CompanyId,
+            employee.Id,
             employee.DepartmentId,
             cancellationToken
         );

@@ -10,10 +10,12 @@ using Microsoft.EntityFrameworkCore;
 namespace HrmsLogin.Pages.Leave;
 
 /// <summary>
-/// Create work shifts for departments. A shift says which weekdays are working days and which
-/// are rest days, whether public holidays are observed, and how many days of salary are deducted
-/// for a rest day / holiday that falls inside an unpaid leave. Every employee in an assigned
-/// department follows the shift for leave-day counting and payroll proration.
+/// Shift setup. A shift says which weekdays are working days (with a start and end time, from
+/// which the working hours are calculated) and which are rest days, whether public holidays are
+/// observed, and how many days of salary are deducted for a rest day / holiday that falls inside
+/// an unpaid leave. A shift is assigned by department, to one specific employee, or to nobody
+/// ("None": a general shift that can be given to individual employees from the Employee List).
+/// Most specific wins: employee shift, then department shift, then the company calendar.
 /// </summary>
 [Authorize]
 public class DepartmentShiftsModel : PageModel
@@ -36,6 +38,8 @@ public class DepartmentShiftsModel : PageModel
     public string CurrentCompanyName { get; set; } = string.Empty;
     public List<ShiftRow> Shifts { get; set; } = new();
     public List<DepartmentOption> Departments { get; set; } = new();
+    public List<BranchOption> Branches { get; set; } = new();
+    public List<EmployeeOption> Employees { get; set; } = new();
 
     [TempData]
     public string Message { get; set; } = string.Empty;
@@ -77,6 +81,7 @@ public class DepartmentShiftsModel : PageModel
             .DepartmentShifts.AsNoTracking()
             .Include(x => x.Days)
             .Include(x => x.Departments)
+            .Include(x => x.Employees)
             .Where(x => x.CompanyId == companyId)
             .OrderByDescending(x => x.IsActive)
             .ThenBy(x => x.Name)
@@ -89,31 +94,105 @@ public class DepartmentShiftsModel : PageModel
             .Select(x => new { x.Id, x.DepartmentName })
             .ToListAsync();
 
-        var assignedTo = shifts
+        var branches = await _context
+            .BranchSites.AsNoTracking()
+            .Where(b => b.CompanyId == companyId && b.IsActive && b.DeletedAt == null)
+            .OrderBy(b => b.SiteName)
+            .Select(b => new { b.Id, b.SiteName })
+            .ToListAsync();
+        Branches = branches.Select(b => new BranchOption { Id = b.Id, Name = b.SiteName }).ToList();
+
+        var branchNames = branches.ToDictionary(b => b.Id, b => b.SiteName);
+        var employees = await _context
+            .Employees.AsNoTracking()
+            .Where(e => e.CompanyId == companyId && e.DeletedAt == null && e.IsActive)
+            .OrderBy(e => e.FullName)
+            .Select(e => new
+            {
+                e.Id,
+                e.FullName,
+                e.BranchId,
+                e.DepartmentId,
+            })
+            .ToListAsync();
+
+        var departmentNames = departments.ToDictionary(x => x.Id, x => x.DepartmentName);
+
+        // Active shifts that already hold each department / employee.
+        var departmentOwner = shifts
             .Where(x => x.IsActive)
             .SelectMany(x => x.Departments.Select(d => (d.DepartmentId, x.Id, x.Name)))
             .ToDictionary(x => x.DepartmentId, x => (ShiftId: x.Id, ShiftName: x.Name));
+        var employeeOwner = shifts
+            .Where(x => x.IsActive)
+            .SelectMany(x =>
+                x.Employees.Select(e => (e.EmployeeId, x.Id, x.Name, x.AssignmentType))
+            )
+            .ToDictionary(
+                x => x.EmployeeId,
+                x => (ShiftId: x.Id, ShiftName: x.Name, Type: x.AssignmentType)
+            );
 
         Departments = departments
             .Select(d => new DepartmentOption
             {
                 Id = d.Id,
                 Name = d.DepartmentName,
-                ShiftId = assignedTo.TryGetValue(d.Id, out var a) ? a.ShiftId : null,
-                ShiftName = assignedTo.TryGetValue(d.Id, out var b) ? b.ShiftName : null,
+                ShiftId = departmentOwner.TryGetValue(d.Id, out var a) ? a.ShiftId : null,
+                ShiftName = departmentOwner.TryGetValue(d.Id, out var b) ? b.ShiftName : null,
             })
             .ToList();
 
-        var names = departments.ToDictionary(x => x.Id, x => x.DepartmentName);
+        Employees = employees
+            .Select(e => new EmployeeOption
+            {
+                Id = e.Id,
+                Name = string.IsNullOrWhiteSpace(e.FullName) ? $"Employee #{e.Id}" : e.FullName!,
+                BranchId = e.BranchId,
+                BranchName = branchNames.GetValueOrDefault(e.BranchId, string.Empty),
+                DepartmentName = departmentNames.GetValueOrDefault(e.DepartmentId, string.Empty),
+                // Only a dedicated employee shift blocks the choice; a general shift given from
+                // the Employee List is simply replaced.
+                ShiftId =
+                    employeeOwner.TryGetValue(e.Id, out var s)
+                    && s.Type == ShiftAssignmentType.Employee
+                        ? s.ShiftId
+                        : null,
+                ShiftName =
+                    employeeOwner.TryGetValue(e.Id, out var t)
+                    && t.Type == ShiftAssignmentType.Employee
+                        ? t.ShiftName
+                        : null,
+            })
+            .ToList();
+
+        var employeeLookup = Employees.ToDictionary(x => x.Id);
         Shifts = shifts
             .Select(x => new ShiftRow
             {
                 Shift = x,
+                AssignmentType = ShiftAssignmentType.Normalize(x.AssignmentType),
                 DepartmentNames = x
-                    .Departments.Select(d => names.GetValueOrDefault(d.DepartmentId, "(removed)"))
+                    .Departments.Select(d =>
+                        departmentNames.GetValueOrDefault(d.DepartmentId, "(removed)")
+                    )
                     .OrderBy(n => n)
                     .ToList(),
                 DepartmentIds = x.Departments.Select(d => d.DepartmentId).ToList(),
+                EmployeeNames = x
+                    .Employees.Select(e =>
+                        employeeLookup.TryGetValue(e.EmployeeId, out var emp)
+                            ? emp.Name
+                                + (
+                                    string.IsNullOrEmpty(emp.BranchName)
+                                        ? ""
+                                        : $" ({emp.BranchName})"
+                                )
+                            : "(inactive employee)"
+                    )
+                    .OrderBy(n => n)
+                    .ToList(),
+                EmployeeId = x.Employees.Select(e => (long?)e.EmployeeId).FirstOrDefault(),
                 WorkingSummary = Summarise(x),
             })
             .ToList();
@@ -126,15 +205,44 @@ public class DepartmentShiftsModel : PageModel
             .Where(d => shift.Days.Any(x => x.DayOfWeek == d && x.IsWorkingDay))
             .ToList();
         var rest = WeekOrder.Where(d => !working.Contains(d)).ToList();
+
+        // One shared time range is shown once; otherwise the times are left to the edit form.
+        var times = working
+            .Select(d => shift.Days.First(x => x.DayOfWeek == d))
+            .Select(x =>
+                x.StartTime.HasValue && x.EndTime.HasValue
+                    ? $"{ShiftTime.Format(x.StartTime)}–{ShiftTime.Format(x.EndTime)} ({x.WorkingHours:0.##}h)"
+                    : $"{x.WorkingHours:0.##}h"
+            )
+            .Distinct()
+            .ToList();
+        var timeText =
+            times.Count == 1 ? $" · {times[0]}"
+            : times.Count > 1 ? " · Times vary by day"
+            : "";
+
         return $"Working: {(working.Count == 0 ? "none" : string.Join(", ", working.Select(Short)))}"
-            + $" · Rest: {(rest.Count == 0 ? "none" : string.Join(", ", rest.Select(Short)))}";
+            + $" · Rest: {(rest.Count == 0 ? "none" : string.Join(", ", rest.Select(Short)))}"
+            + timeText;
     }
 
+    // =========================================================
     // CREATE OR UPDATE
+    // =========================================================
+
+    private sealed record ParsedDay(
+        DayOfWeek Day,
+        bool IsWorking,
+        TimeSpan? Start,
+        TimeSpan? End,
+        decimal Hours
+    );
+
     public async Task<IActionResult> OnPostSaveAsync()
     {
         var companyId = GetCompanyId();
         var name = Input.Name?.Trim() ?? string.Empty;
+        var type = ShiftAssignmentType.Normalize(Input.AssignmentType);
         Input.DepartmentIds ??= new();
         Input.Days ??= new();
 
@@ -148,8 +256,8 @@ public class DepartmentShiftsModel : PageModel
         )
             ModelState.AddModelError("Input.Name", $"A shift named '{name}' already exists.");
 
-        // Exactly seven distinct weekdays, hours within range.
-        var days = new Dictionary<DayOfWeek, ShiftDayInput>();
+        // ---- weekly pattern: exactly seven weekdays; working days need a start and end time ----
+        var submitted = new Dictionary<DayOfWeek, ShiftDayInput>();
         foreach (var day in Input.Days)
         {
             if (day.DayOfWeek < 0 || day.DayOfWeek > 6)
@@ -157,19 +265,37 @@ public class DepartmentShiftsModel : PageModel
                 ModelState.AddModelError("", "A shift referred to an invalid weekday.");
                 break;
             }
-            days[(DayOfWeek)day.DayOfWeek] = day;
+            submitted[(DayOfWeek)day.DayOfWeek] = day;
         }
+
+        var days = new Dictionary<DayOfWeek, ParsedDay>();
         foreach (var d in Enum.GetValues<DayOfWeek>())
         {
-            if (!days.TryGetValue(d, out var input))
+            if (!submitted.TryGetValue(d, out var input) || !input.IsWorkingDay)
             {
-                days[d] = new ShiftDayInput { DayOfWeek = (int)d, IsWorkingDay = false };
+                days[d] = new ParsedDay(d, false, null, null, 0m);
                 continue;
             }
-            if (input.IsWorkingDay && (input.WorkingHours <= 0 || input.WorkingHours > 24))
-                ModelState.AddModelError("", $"{d}: working hours must be between 0 and 24.");
+
+            if (
+                !ShiftTime.TryParse(input.StartTime, out var start)
+                || !ShiftTime.TryParse(input.EndTime, out var end)
+            )
+            {
+                ModelState.AddModelError("", $"{d}: enter a start time and an end time.");
+                days[d] = new ParsedDay(d, true, null, null, 0m);
+                continue;
+            }
+
+            var hours = ShiftTime.Hours(start, end);
+            if (hours <= 0)
+                ModelState.AddModelError(
+                    "",
+                    $"{d}: the end time must be different from the start time."
+                );
+            days[d] = new ParsedDay(d, true, start, end, hours);
         }
-        if (!days.Values.Any(x => x.IsWorkingDay))
+        if (!days.Values.Any(x => x.IsWorking))
             ModelState.AddModelError("", "A shift needs at least one working day.");
 
         if (
@@ -183,10 +309,12 @@ public class DepartmentShiftsModel : PageModel
                 "Rest day / holiday deduction must be between 0 and 1 day."
             );
 
-        // Departments must belong to this company, and can only be in one shift.
-        var departmentIds = Input.DepartmentIds.Distinct().ToList();
-        if (!Input.IsActive)
-            departmentIds.Clear(); // an inactive shift applies to nobody
+        // ---- assignment: departments / one employee / nobody. An inactive shift applies to nobody ----
+        var departmentIds =
+            type == ShiftAssignmentType.Department && Input.IsActive
+                ? Input.DepartmentIds.Distinct().ToList()
+                : new List<long>();
+
         var validDepartments = await _context
             .Departments.Where(x => x.CompanyId == companyId && departmentIds.Contains(x.Id))
             .Select(x => new { x.Id, x.DepartmentName })
@@ -197,7 +325,7 @@ public class DepartmentShiftsModel : PageModel
                 "One or more selected departments do not belong to this company."
             );
 
-        var taken = await _context
+        var departmentConflicts = await _context
             .DepartmentShiftDepartments.Where(a =>
                 a.CompanyId == companyId
                 && a.ShiftId != Input.Id
@@ -210,13 +338,77 @@ public class DepartmentShiftsModel : PageModel
                 (a, s) => new { a.DepartmentId, s.Name }
             )
             .ToListAsync();
-        foreach (var conflict in taken)
+        foreach (var conflict in departmentConflicts)
         {
             var dept = validDepartments.FirstOrDefault(x => x.Id == conflict.DepartmentId);
             ModelState.AddModelError(
                 "",
                 $"{dept?.DepartmentName ?? "A department"} is already assigned to shift '{conflict.Name}'. A department can only have one shift."
             );
+        }
+
+        long? employeeId = null;
+        string? employeeName = null;
+        List<DepartmentShiftEmployee> replacedGeneralAssignments = new();
+        if (type == ShiftAssignmentType.Employee && Input.IsActive)
+        {
+            if (!Input.EmployeeId.HasValue || Input.EmployeeId.Value <= 0)
+            {
+                ModelState.AddModelError("", "Select the employee this shift is for.");
+            }
+            else
+            {
+                var employee = await _context
+                    .Employees.AsNoTracking()
+                    .Where(x =>
+                        x.Id == Input.EmployeeId.Value
+                        && x.CompanyId == companyId
+                        && x.DeletedAt == null
+                        && x.IsActive
+                    )
+                    .Select(x => new { x.Id, x.FullName })
+                    .FirstOrDefaultAsync();
+
+                if (employee == null)
+                {
+                    ModelState.AddModelError(
+                        "",
+                        "The selected employee does not belong to this company."
+                    );
+                }
+                else
+                {
+                    employeeId = employee.Id;
+                    employeeName = employee.FullName;
+
+                    var current = await (
+                        from a in _context.DepartmentShiftEmployees
+                        join s in _context.DepartmentShifts on a.ShiftId equals s.Id
+                        where
+                            a.CompanyId == companyId
+                            && a.EmployeeId == employee.Id
+                            && a.ShiftId != Input.Id
+                            && s.IsActive
+                        select new
+                        {
+                            Assignment = a,
+                            ShiftName = s.Name,
+                            s.AssignmentType,
+                        }
+                    ).ToListAsync();
+
+                    foreach (var other in current)
+                    {
+                        if (other.AssignmentType == ShiftAssignmentType.Employee)
+                            ModelState.AddModelError(
+                                "",
+                                $"{employee.FullName} already has the dedicated shift '{other.ShiftName}'. An employee can only have one shift."
+                            );
+                        else
+                            replacedGeneralAssignments.Add(other.Assignment); // a general shift is replaced
+                    }
+                }
+            }
         }
 
         if (!ModelState.IsValid)
@@ -239,6 +431,7 @@ public class DepartmentShiftsModel : PageModel
         DepartmentShift shift;
         List<AuditChange> changes;
         var isCreate = Input.Id == 0;
+        var previousType = ShiftAssignmentType.None;
 
         if (isCreate)
         {
@@ -252,15 +445,26 @@ public class DepartmentShiftsModel : PageModel
                 await _context
                     .DepartmentShifts.Include(x => x.Days)
                     .Include(x => x.Departments)
+                    .Include(x => x.Employees)
                     .FirstOrDefaultAsync(x => x.Id == Input.Id && x.CompanyId == companyId)
                 ?? throw new InvalidOperationException("Shift not found.");
-            changes = DescribeChanges(shift, name, days, departmentIds);
+            previousType = ShiftAssignmentType.Normalize(shift.AssignmentType);
+            changes = await DescribeChangesAsync(
+                shift,
+                name,
+                type,
+                days,
+                departmentIds,
+                employeeId,
+                companyId
+            );
         }
 
         shift.Name = name;
         shift.Description = string.IsNullOrWhiteSpace(Input.Description)
             ? null
             : Input.Description.Trim();
+        shift.AssignmentType = type;
         shift.ObservePublicHolidays = Input.ObservePublicHolidays;
         shift.RestDayDeductionDays = decimal.Round(Input.RestDayDeductionDays, 2);
         shift.HolidayDeductionDays = decimal.Round(Input.HolidayDeductionDays, 2);
@@ -273,11 +477,13 @@ public class DepartmentShiftsModel : PageModel
             var row = shift.Days.FirstOrDefault(x => x.DayOfWeek == d);
             if (row == null)
                 shift.Days.Add(row = new DepartmentShiftDay { DayOfWeek = d });
-            row.IsWorkingDay = days[d].IsWorkingDay;
-            row.WorkingHours = days[d].IsWorkingDay ? decimal.Round(days[d].WorkingHours, 2) : 0m;
+            row.IsWorkingDay = days[d].IsWorking;
+            row.StartTime = days[d].Start;
+            row.EndTime = days[d].End;
+            row.WorkingHours = days[d].Hours; // calculated from the start and end time
         }
 
-        // Department assignments: drop the ones no longer selected, add the new ones.
+        // Departments: drop the ones no longer selected, add the new ones.
         foreach (
             var gone in shift
                 .Departments.Where(x => !departmentIds.Contains(x.DepartmentId))
@@ -285,33 +491,67 @@ public class DepartmentShiftsModel : PageModel
         )
             shift.Departments.Remove(gone);
         foreach (
-            var id in departmentIds.Where(depId =>
+            var depId in departmentIds.Where(depId =>
                 shift.Departments.All(x => x.DepartmentId != depId)
             )
         )
             shift.Departments.Add(
-                new DepartmentShiftDepartment { CompanyId = companyId, DepartmentId = id }
+                new DepartmentShiftDepartment { CompanyId = companyId, DepartmentId = depId }
             );
+
+        // Employees. Employee shift: exactly the chosen employee. General (None) shift: keep the
+        // employees given this shift from the Employee List, unless it used to be an employee
+        // shift. Department shift or inactive shift: nobody.
+        var keepEmployees = new List<long>();
+        if (Input.IsActive)
+        {
+            if (type == ShiftAssignmentType.Employee && employeeId.HasValue)
+                keepEmployees.Add(employeeId.Value);
+            else if (type == ShiftAssignmentType.None && previousType == ShiftAssignmentType.None)
+                keepEmployees.AddRange(shift.Employees.Select(x => x.EmployeeId));
+        }
 
         try
         {
+            // An employee's general shift is replaced by the dedicated one: free the slot first.
+            if (replacedGeneralAssignments.Count > 0)
+            {
+                _context.DepartmentShiftEmployees.RemoveRange(replacedGeneralAssignments);
+                await _context.SaveChangesAsync();
+            }
+
+            foreach (
+                var gone in shift
+                    .Employees.Where(x => !keepEmployees.Contains(x.EmployeeId))
+                    .ToList()
+            )
+                shift.Employees.Remove(gone);
+            foreach (
+                var empId in keepEmployees.Where(empId =>
+                    shift.Employees.All(x => x.EmployeeId != empId)
+                )
+            )
+                shift.Employees.Add(
+                    new DepartmentShiftEmployee { CompanyId = companyId, EmployeeId = empId }
+                );
+
             // Save first so a new shift has its Id for the audit trail.
             await _context.SaveChangesAsync();
 
             if (isCreate)
                 changes = DescribeCreate(
                     shift,
+                    type,
                     days,
-                    validDepartments.Select(x => x.DepartmentName)
+                    validDepartments.Select(x => x.DepartmentName),
+                    employeeName
                 );
 
             _audit.RecordChanges(
                 "DepartmentShift",
                 isCreate ? AuditAction.Create : AuditAction.Update,
                 shift.Id,
-                isCreate
-                    ? $"Created department shift '{shift.Name}'"
-                    : $"Updated department shift '{shift.Name}'",
+                isCreate ? $"Created shift '{shift.Name}'" : $"Updated shift '{shift.Name}'",
                 "Department Shift",
                 changes
             );
@@ -321,7 +561,7 @@ public class DepartmentShiftsModel : PageModel
         {
             IsSuccess = false;
             Message =
-                "The shift could not be saved. A department may already belong to another shift.";
+                "The shift could not be saved. A department or employee may already belong to another shift.";
             return RedirectToPage();
         }
 
@@ -330,13 +570,15 @@ public class DepartmentShiftsModel : PageModel
         return RedirectToPage();
     }
 
-    // DEACTIVATE: the shift stops applying and its departments go back to the company working calendar.
+    // DEACTIVATE: the shift stops applying and its departments / employees go back to the
+    // department shift or company working calendar.
     public async Task<IActionResult> OnPostDeleteAsync(long id)
     {
         var companyId = GetCompanyId();
-        var shift = await _context.DepartmentShifts.FirstOrDefaultAsync(x =>
-            x.Id == id && x.CompanyId == companyId
-        );
+        var shift = await _context
+            .DepartmentShifts.Include(x => x.Departments)
+            .Include(x => x.Employees)
+            .FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == companyId);
 
         if (shift == null)
         {
@@ -346,19 +588,19 @@ public class DepartmentShiftsModel : PageModel
         }
 
         var wasActive = shift.IsActive;
+        var releasedDepartments = shift.Departments.Count;
+        var releasedEmployees = shift.Employees.Count;
         shift.IsActive = false;
         shift.UpdatedAt = DateTime.UtcNow;
-        var released = await _context
-            .DepartmentShiftDepartments.Where(x => x.ShiftId == shift.Id)
-            .ToListAsync();
-        _context.DepartmentShiftDepartments.RemoveRange(released);
+        _context.DepartmentShiftDepartments.RemoveRange(shift.Departments);
+        _context.DepartmentShiftEmployees.RemoveRange(shift.Employees);
 
         if (wasActive)
             _audit.RecordChanges(
                 "DepartmentShift",
                 AuditAction.Update,
                 shift.Id,
-                $"Deactivated department shift '{shift.Name}'",
+                $"Deactivated shift '{shift.Name}'",
                 "Department Shift",
                 new List<AuditChange>
                 {
@@ -371,7 +613,13 @@ public class DepartmentShiftsModel : PageModel
                     new()
                     {
                         Field = "Departments released",
-                        OldValue = released.Count,
+                        OldValue = releasedDepartments,
+                        NewValue = 0,
+                    },
+                    new()
+                    {
+                        Field = "Employees released",
+                        OldValue = releasedEmployees,
                         NewValue = 0,
                     },
                 }
@@ -380,7 +628,7 @@ public class DepartmentShiftsModel : PageModel
         await _context.SaveChangesAsync();
         IsSuccess = true;
         Message =
-            $"Shift '{shift.Name}' has been deactivated. Its departments now follow the company working calendar.";
+            $"Shift '{shift.Name}' has been deactivated. Its departments and employees now follow the next applicable shift or the company working calendar.";
         return RedirectToPage();
     }
 
@@ -388,43 +636,62 @@ public class DepartmentShiftsModel : PageModel
     // AUDIT HELPERS
     // =========================================================
 
-    private static string DayText(bool working, decimal hours) =>
-        working ? $"Working ({hours:0.##}h)" : "Rest day";
+    private static string DayText(bool working, TimeSpan? start, TimeSpan? end, decimal hours) =>
+        !working ? "Rest day"
+        : start.HasValue && end.HasValue
+            ? $"Working {ShiftTime.Format(start)}–{ShiftTime.Format(end)} ({hours:0.##}h)"
+        : $"Working ({hours:0.##}h)";
 
     private static List<AuditChange> DescribeCreate(
         DepartmentShift shift,
-        Dictionary<DayOfWeek, ShiftDayInput> days,
-        IEnumerable<string> departmentNames
+        string type,
+        Dictionary<DayOfWeek, ParsedDay> days,
+        IEnumerable<string> departmentNames,
+        string? employeeName
     )
     {
         var list = new List<AuditChange>
         {
             new() { Field = "Name", NewValue = shift.Name },
+            new() { Field = "Assignment", NewValue = ShiftAssignmentType.Label(type) },
             new() { Field = "Observe public holidays", NewValue = shift.ObservePublicHolidays },
             new() { Field = "Rest day deduction (days)", NewValue = shift.RestDayDeductionDays },
             new() { Field = "Holiday deduction (days)", NewValue = shift.HolidayDeductionDays },
-            new()
-            {
-                Field = "Departments",
-                NewValue = string.Join(", ", departmentNames.OrderBy(x => x)),
-            },
         };
+        if (type == ShiftAssignmentType.Department)
+            list.Add(
+                new AuditChange
+                {
+                    Field = "Departments",
+                    NewValue = string.Join(", ", departmentNames.OrderBy(x => x)),
+                }
+            );
+        if (type == ShiftAssignmentType.Employee)
+            list.Add(new AuditChange { Field = "Employee", NewValue = employeeName });
         foreach (var d in WeekOrder)
             list.Add(
                 new AuditChange
                 {
                     Field = d.ToString(),
-                    NewValue = DayText(days[d].IsWorkingDay, days[d].WorkingHours),
+                    NewValue = DayText(
+                        days[d].IsWorking,
+                        days[d].Start,
+                        days[d].End,
+                        days[d].Hours
+                    ),
                 }
             );
         return list;
     }
 
-    private List<AuditChange> DescribeChanges(
+    private async Task<List<AuditChange>> DescribeChangesAsync(
         DepartmentShift before,
         string newName,
-        Dictionary<DayOfWeek, ShiftDayInput> days,
-        List<long> newDepartmentIds
+        string newType,
+        Dictionary<DayOfWeek, ParsedDay> days,
+        List<long> newDepartmentIds,
+        long? newEmployeeId,
+        long companyId
     )
     {
         var changes = new List<AuditChange>();
@@ -442,6 +709,11 @@ public class DepartmentShiftsModel : PageModel
         }
 
         Add("Name", before.Name, newName);
+        Add(
+            "Assignment",
+            ShiftAssignmentType.Label(before.AssignmentType),
+            ShiftAssignmentType.Label(newType)
+        );
         Add("Observe public holidays", before.ObservePublicHolidays, Input.ObservePublicHolidays);
         Add(
             "Rest day deduction (days)",
@@ -460,14 +732,38 @@ public class DepartmentShiftsModel : PageModel
             var neu = days[d];
             Add(
                 d.ToString(),
-                DayText(old?.IsWorkingDay ?? false, old?.WorkingHours ?? 0),
-                DayText(neu.IsWorkingDay, neu.WorkingHours)
+                DayText(
+                    old?.IsWorkingDay ?? false,
+                    old?.StartTime,
+                    old?.EndTime,
+                    old?.WorkingHours ?? 0
+                ),
+                DayText(neu.IsWorking, neu.Start, neu.End, neu.Hours)
             );
         }
+
         var oldIds = before.Departments.Select(x => x.DepartmentId).OrderBy(x => x).ToList();
         var newIds = newDepartmentIds.OrderBy(x => x).ToList();
         if (!oldIds.SequenceEqual(newIds))
             Add("Departments", $"{oldIds.Count} department(s)", $"{newIds.Count} department(s)");
+
+        if (before.AssignmentType == ShiftAssignmentType.Employee || newEmployeeId.HasValue)
+        {
+            var oldEmployeeId = before.Employees.Select(x => (long?)x.EmployeeId).FirstOrDefault();
+            if (oldEmployeeId != newEmployeeId)
+            {
+                var ids = new[] { oldEmployeeId, newEmployeeId }
+                    .Where(x => x.HasValue)
+                    .Select(x => x!.Value)
+                    .ToList();
+                var names = await _context
+                    .Employees.AsNoTracking()
+                    .Where(e => e.CompanyId == companyId && ids.Contains(e.Id))
+                    .ToDictionaryAsync(e => e.Id, e => e.FullName);
+                string? Name(long? id) => id.HasValue ? names.GetValueOrDefault(id.Value) : null;
+                Add("Employee", Name(oldEmployeeId), Name(newEmployeeId));
+            }
+        }
         return changes;
     }
 
@@ -478,8 +774,11 @@ public class DepartmentShiftsModel : PageModel
     public sealed class ShiftRow
     {
         public DepartmentShift Shift { get; set; } = null!;
+        public string AssignmentType { get; set; } = ShiftAssignmentType.None;
         public List<string> DepartmentNames { get; set; } = new();
         public List<long> DepartmentIds { get; set; } = new();
+        public List<string> EmployeeNames { get; set; } = new();
+        public long? EmployeeId { get; set; }
         public string WorkingSummary { get; set; } = string.Empty;
     }
 
@@ -487,6 +786,23 @@ public class DepartmentShiftsModel : PageModel
     {
         public long Id { get; set; }
         public string Name { get; set; } = string.Empty;
+        public long? ShiftId { get; set; }
+        public string? ShiftName { get; set; }
+    }
+
+    public sealed class BranchOption
+    {
+        public long Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+
+    public sealed class EmployeeOption
+    {
+        public long Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public long BranchId { get; set; }
+        public string BranchName { get; set; } = string.Empty;
+        public string DepartmentName { get; set; } = string.Empty;
         public long? ShiftId { get; set; }
         public string? ShiftName { get; set; }
     }
@@ -502,13 +818,22 @@ public class DepartmentShiftsModel : PageModel
         [MaxLength(500)]
         public string? Description { get; set; }
 
+        /// <summary>Department, Employee or None (see ShiftAssignmentType).</summary>
+        public string AssignmentType { get; set; } = ShiftAssignmentType.Department;
+
         public bool ObservePublicHolidays { get; set; } = true;
+
         public decimal RestDayDeductionDays { get; set; }
+
         public decimal HolidayDeductionDays { get; set; }
 
         public bool IsActive { get; set; } = true;
 
         public List<long> DepartmentIds { get; set; } = new();
+
+        /// <summary>The employee of an Employee shift.</summary>
+        public long? EmployeeId { get; set; }
+
         public List<ShiftDayInput> Days { get; set; } = new();
     }
 
@@ -516,6 +841,9 @@ public class DepartmentShiftsModel : PageModel
     {
         public int DayOfWeek { get; set; }
         public bool IsWorkingDay { get; set; }
-        public decimal WorkingHours { get; set; } = 8m;
+
+        /// <summary>"HH:mm" from the time inputs.</summary>
+        public string? StartTime { get; set; }
+        public string? EndTime { get; set; }
     }
 }

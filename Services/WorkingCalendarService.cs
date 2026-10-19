@@ -207,12 +207,13 @@ public sealed class WorkingCalendarService
     }
 
     // =========================================================
-    // EMPLOYEE WORK PATTERN (department shift, else company calendar)
+    // EMPLOYEE WORK PATTERN (employee shift, else department shift, else company calendar)
     // =========================================================
 
     /// <summary>
-    /// The weekly pattern that applies to one employee: the active shift assigned to the
-    /// employee's department, otherwise the company default working calendar.
+    /// The weekly pattern that applies to one employee, most specific first: the active shift
+    /// assigned to the employee, then the active shift assigned to the employee's department,
+    /// otherwise the company default working calendar.
     /// </summary>
     public sealed class WorkPattern
     {
@@ -223,6 +224,10 @@ public sealed class WorkingCalendarService
             new Dictionary<DayOfWeek, bool>();
         public IReadOnlyDictionary<DayOfWeek, decimal> WorkingHours { get; init; } =
             new Dictionary<DayOfWeek, decimal>();
+
+        /// <summary>"09:00–18:00" for working days that have a start and end time.</summary>
+        public IReadOnlyDictionary<DayOfWeek, string> WorkingTimes { get; init; } =
+            new Dictionary<DayOfWeek, string>();
         public bool ObservePublicHolidays { get; init; } = true;
         public decimal RestDayDeductionDays { get; init; }
         public decimal HolidayDeductionDays { get; init; }
@@ -245,19 +250,63 @@ public sealed class WorkingCalendarService
         if (employee == null)
             throw new InvalidOperationException($"Employee {employeeId} was not found.");
 
-        return await GetDepartmentPatternAsync(employee.CompanyId, employee.DepartmentId, ct);
+        return await ResolveEmployeePatternAsync(
+            employee.CompanyId,
+            employeeId,
+            employee.DepartmentId,
+            ct
+        );
+    }
+
+    /// <summary>Employee shift, else department shift, else the company working calendar.</summary>
+    public async Task<WorkPattern> ResolveEmployeePatternAsync(
+        long companyId,
+        long employeeId,
+        long departmentId,
+        CancellationToken ct = default
+    ) =>
+        await ResolveEmployeeShiftPatternAsync(companyId, employeeId, departmentId, ct)
+        ?? await GetCompanyPatternAsync(companyId, ct);
+
+    /// <summary>
+    /// The shift that applies to the employee (their own shift first, then their department's),
+    /// or null when neither exists. Read-only: never touches the company calendar rows.
+    /// </summary>
+    public async Task<WorkPattern?> ResolveEmployeeShiftPatternAsync(
+        long companyId,
+        long employeeId,
+        long departmentId,
+        CancellationToken ct = default
+    )
+    {
+        var own = await _context
+            .DepartmentShifts.AsNoTracking()
+            .Include(x => x.Days)
+            .Where(x =>
+                x.CompanyId == companyId
+                && x.IsActive
+                && _context.DepartmentShiftEmployees.Any(a =>
+                    a.ShiftId == x.Id && a.CompanyId == companyId && a.EmployeeId == employeeId
+                )
+            )
+            .FirstOrDefaultAsync(ct);
+
+        if (own != null)
+            return BuildPattern(own, "Employee shift");
+
+        return await GetDepartmentShiftPatternAsync(companyId, departmentId, ct);
     }
 
     public async Task<WorkPattern> GetDepartmentPatternAsync(
         long companyId,
         long departmentId,
         CancellationToken ct = default
-    )
-    {
-        var shiftPattern = await GetDepartmentShiftPatternAsync(companyId, departmentId, ct);
-        if (shiftPattern != null)
-            return shiftPattern;
+    ) =>
+        await GetDepartmentShiftPatternAsync(companyId, departmentId, ct)
+        ?? await GetCompanyPatternAsync(companyId, ct);
 
+    private async Task<WorkPattern> GetCompanyPatternAsync(long companyId, CancellationToken ct)
+    {
         var schedule = await GetScheduleAsync(companyId, ct);
         return new WorkPattern
         {
@@ -299,32 +348,34 @@ public sealed class WorkingCalendarService
             )
             .FirstOrDefaultAsync(ct);
 
-        if (shift != null)
+        return shift == null ? null : BuildPattern(shift, "Department shift");
+    }
+
+    private static WorkPattern BuildPattern(DepartmentShift shift, string sourcePrefix)
+    {
+        // A weekday missing from the shift is treated as a rest day.
+        DepartmentShiftDay? Day(DayOfWeek d) => shift.Days.FirstOrDefault(x => x.DayOfWeek == d);
+
+        var days = Enum.GetValues<DayOfWeek>();
+        return new WorkPattern
         {
-            // A weekday missing from the shift is treated as a rest day.
-            var days = Enum.GetValues<DayOfWeek>()
+            CompanyId = shift.CompanyId,
+            ShiftId = shift.Id,
+            Source = $"{sourcePrefix}: {shift.Name}",
+            WorkingDays = days.ToDictionary(d => d, d => Day(d)?.IsWorkingDay ?? false),
+            WorkingHours = days.ToDictionary(d => d, d => Day(d)?.WorkingHours ?? 0m),
+            WorkingTimes = days.Where(d =>
+                    Day(d) is { IsWorkingDay: true, StartTime: not null, EndTime: not null }
+                )
                 .ToDictionary(
                     d => d,
-                    d => shift.Days.FirstOrDefault(x => x.DayOfWeek == d)?.IsWorkingDay ?? false
-                );
-            return new WorkPattern
-            {
-                CompanyId = companyId,
-                ShiftId = shift.Id,
-                Source = $"Department shift: {shift.Name}",
-                WorkingDays = days,
-                WorkingHours = Enum.GetValues<DayOfWeek>()
-                    .ToDictionary(
-                        d => d,
-                        d => shift.Days.FirstOrDefault(x => x.DayOfWeek == d)?.WorkingHours ?? 0m
-                    ),
-                ObservePublicHolidays = shift.ObservePublicHolidays,
-                RestDayDeductionDays = shift.RestDayDeductionDays,
-                HolidayDeductionDays = shift.HolidayDeductionDays,
-            };
-        }
-
-        return null;
+                    d =>
+                        $"{ShiftTime.Format(Day(d)!.StartTime)}–{ShiftTime.Format(Day(d)!.EndTime)}"
+                ),
+            ObservePublicHolidays = shift.ObservePublicHolidays,
+            RestDayDeductionDays = shift.RestDayDeductionDays,
+            HolidayDeductionDays = shift.HolidayDeductionDays,
+        };
     }
 
     private async Task<HashSet<DateTime>> GetPatternHolidaysAsync(
