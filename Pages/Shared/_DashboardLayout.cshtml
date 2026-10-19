@@ -108,6 +108,10 @@
             </div>
 
             <nav id="hrms-sidebar-navigation" class="sidebar-navigation" data-sidebar-navigation>
+                @if (Context.RequestServices.GetService<EmergencyAccessService>() is { } emergency && await emergency.CanOpenAsync(Context.RequestAborted))
+                {
+                    <a class="sidebar-dashboard-link" href="/Dashboard/EmergencyAccess">Emergency access</a>
+                }
                 @if (definition is not null)
                 {
                     <a class="sidebar-dashboard-link @(string.IsNullOrWhiteSpace(currentModule) ? "active" : "")"

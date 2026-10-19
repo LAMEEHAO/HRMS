@@ -1,0 +1,24 @@
+/* DO NOT run with placeholders. Separately authorized provisioning by a security
+   custodian using the migration identity. Two verified real individuals, existing
+   linked staff/logins, company membership and access transition must be approved.
+   Apply one row per individual; never share an account, password or TOTP seed. */
+SET XACT_ABORT ON;
+DECLARE @UserId bigint=NULL, @IndependentAuthorizer bigint=NULL, @CompanyId bigint=NULL;
+DECLARE @CanOperate bit=0, @CanApprove bit=0, @Tasks int=1;
+IF @UserId IS NULL OR @IndependentAuthorizer IS NULL OR @CompanyId IS NULL
+ OR @UserId=@IndependentAuthorizer OR (@CanOperate=0 AND @CanApprove=0)
+ THROW 51162,'Complete the independently approved eligibility record first.',1;
+IF NOT EXISTS(SELECT 1 FROM dbo.users a JOIN dbo.users b ON b.id=@IndependentAuthorizer
+ WHERE a.id=@UserId AND a.employee_id IS NOT NULL AND b.employee_id IS NOT NULL
+ AND a.employee_id<>b.employee_id AND a.is_active=1 AND b.is_active=1
+ AND a.deleted_at IS NULL AND b.deleted_at IS NULL)
+ THROW 51163,'Two distinct active individuals with verified staff links are required.',1;
+BEGIN TRANSACTION;
+INSERT dbo.emergency_access_grants(UserId,CompanyId,ApprovedByUserId,CanOperate,CanApprove,Tasks,IsActive,ValidFrom,ValidUntil)
+VALUES(@UserId,@CompanyId,@IndependentAuthorizer,@CanOperate,@CanApprove,@Tasks,1,SYSUTCDATETIME(),DATEADD(day,30,SYSUTCDATETIME()));
+INSERT dbo.audit_logs(user_id,company_id,entity_type,entity_id,action_description,metadata_json,created_at)
+SELECT @IndependentAuthorizer,@CompanyId,N'EmergencyAccess',@UserId,N'Independent emergency eligibility provisioned',
+ (SELECT @UserId AS targetUserId,@IndependentAuthorizer AS authenticatedUserId,u.employee_id AS employeeId,
+ @Tasks AS allowedTasks,@CanOperate AS canOperate,@CanApprove AS canApprove FOR JSON PATH,WITHOUT_ARRAY_WRAPPER),SYSUTCDATETIME()
+FROM dbo.users u WHERE u.id=@IndependentAuthorizer;
+COMMIT;

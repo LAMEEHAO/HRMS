@@ -1,0 +1,16 @@
+@page
+@model HrmsLogin.Pages.Dashboard.EmergencyTasksModel
+@using HrmsLogin.Models
+@{ Layout="_EmergencyLayout"; ViewData["Title"]="Emergency recovery tools"; }
+<section class="emergency-notice"><strong>Restricted emergency mode</strong><p>Expires @Model.Session?.ExpiresAt.ToString("u") UTC. No automatic extension. All actions are individually attributed and audited. End the session to return to normal work.</p></section>
+<div asp-validation-summary="All" class="emergency-notice" role="alert"></div>
+@if (Model.Message != null) { <p class="emergency-notice" role="status">@Model.Message</p> }
+@if (Model.Diagnostics != null) { <section class="content-card emergency-card"><h2>Redacted diagnostics</h2><pre>@System.Text.Json.JsonSerializer.Serialize(Model.Diagnostics, new System.Text.Json.JsonSerializerOptions { WriteIndented = true })</pre></section> }
+@if (Model.Session != null && (Model.Session.Tasks & (EmergencyTask.UnlockAccount | EmergencyTask.RevokeSessions)) != 0) {
+<section class="content-card emergency-card"><h2>Recover an ordinary staff account</h2><p>Use a verified user ID from the incident ticket. Administrators, approvers, yourself, the session approver and other-company staff are excluded. No account discovery or password reset is provided.</p>
+<form method="post"><label>Target user ID<input type="number" name="targetId" min="1" required /></label>
+@if (Model.Session.Tasks.HasFlag(EmergencyTask.UnlockAccount)) { <button class="dashboard-button" name="operation" value="unlock">Unlock account</button> }
+@if (Model.Session.Tasks.HasFlag(EmergencyTask.RevokeSessions)) { <button class="dashboard-button" name="operation" value="revoke">Revoke login sessions</button> }
+</form></section>
+}
+<form method="post" asp-page="/Dashboard/EmergencyAccess" asp-page-handler="Terminate"><input name="id" type="hidden" value="@Model.Session?.Id" /><button class="dashboard-button primary">End emergency session</button></form>

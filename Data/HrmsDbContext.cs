@@ -83,6 +83,7 @@ public sealed partial class HrmsDbContext(
     {
         builder.ConfigureAssets();
         builder.ConfigureNotifications();
+        builder.ConfigureEmergencyAccess();
         MapLifecycleEntity<RecruitmentStatusHistory>(builder, "application_status_history");
         MapLifecycleEntity<JobRequisition>(builder, "job_requisitions");
         MapLifecycleEntity<JobRequisitionApproval>(builder, "job_requisition_approvals");

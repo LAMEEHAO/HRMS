@@ -1,0 +1,58 @@
+@page
+@model HrmsLogin.Pages.Dashboard.EmergencyAccessModel
+@using HrmsLogin.Models
+@using System.Security.Claims
+@{ Layout = "_EmergencyLayout"; ViewData["Title"] = "Emergency access"; var actor = User.FindFirstValue(ClaimTypes.NameIdentifier); }
+<div asp-validation-summary="All" class="emergency-notice" role="alert"></div>
+@if (Model.Message != null) { <p class="emergency-notice" role="status">@Model.Message</p> }
+@if (!Model.Enabled) {
+    <section class="content-card emergency-card"><h2>Emergency access is disabled</h2><p>No emergency privileges are available. Contact your incident coordinator for the approved recovery procedure.</p></section>
+} else if (Model.Status is { } status) {
+    <section class="emergency-notice"><strong>Independent approval is mandatory.</strong><p>If no approver is available, this service cannot bypass approval. Use the separately authorized infrastructure recovery procedure. Payroll, approvals, permissions, passwords and MFA resets are not recovery tools.</p></section>
+    @if (!Model.Active && !status.MfaConfirmed) {
+        <section class="content-card emergency-card"><h2>Set up your authenticator</h2><p>Only explicitly authorized individuals can enroll. Your personal account remains unchanged.</p>
+        <form method="post" asp-page-handler="Enroll"><label>Current password<input type="password" name="password" autocomplete="current-password" required /></label><button class="dashboard-button" type="submit">Create setup secret</button></form>
+        @if (Model.SetupSecret != null) { <p>Add this secret manually in your authenticator as “HRMS emergency — @actor”. Do not share it.</p><code class="emergency-secret">@Model.SetupSecret</code> }
+        <form method="post" asp-page-handler="Confirm"><partial name="_EmergencyFactors" /><button class="dashboard-button primary" type="submit">Confirm authenticator</button></form></section>
+    }
+    @if (!Model.Active && status.CanOperate && status.MfaConfirmed) {
+        <section class="content-card emergency-card"><h2>Request a recovery session</h2><p>Company-scoped approval; 15 minutes from activation. You will re-authenticate again after approval.</p>
+        <form method="post" asp-page-handler="Request">
+            <label>Incident and recovery reason<textarea name="reason" minlength="10" maxlength="1000" rows="3" required aria-describedby="reason-hint"></textarea></label>
+            <p class="emergency-hint" id="reason-hint">Include the incident ticket and task purpose. Never include passwords, tokens or private employee details.</p>
+            <label>Minimum tasks needed<select name="tasks" required><option value="">Select recovery scope…</option>
+            @foreach (var task in Enumerable.Range(1, 7).Select(n => (EmergencyTask)n).Where(t => status.Tasks.HasFlag(t))) {
+                <option value="@((int)task)">@task</option>
+            }
+            </select></label><partial name="_EmergencyFactors" /><button class="dashboard-button primary" type="submit">Request independent approval</button>
+        </form></section>
+    }
+    <section class="content-card emergency-card"><h2>Sessions and requests</h2><p>Your individual user ID: @actor. Company isolation and eligibility are checked on every action.</p>
+    @if (status.Sessions.Count == 0) { <p>No requests to review.</p> }
+    @foreach (var session in status.Sessions) {
+        var own = session.UserId.ToString() == actor;
+        <article class="emergency-session"><header><strong>@session.State</strong><span>User @session.UserId · Employee @(session.EmployeeId?.ToString() ?? "not linked")</span></header>
+        <p>@session.Reason</p><dl><dt>Session</dt><dd>@session.Id</dd><dt>Scope</dt><dd>@session.Tasks</dd><dt>Approver</dt><dd>@(session.ApproverUserId?.ToString() ?? "Awaiting independent approval")</dd><dt>Expires (UTC)</dt><dd>@session.ExpiresAt.ToString("u")</dd></dl>
+        <a href="?audit=@session.Id">View audit events</a>
+        @if (!Model.Active && !own && status.CanApprove && status.MfaConfirmed && session.State == "PENDING") {
+            <form method="post" asp-page-handler="Decision"><input name="id" type="hidden" value="@session.Id" /><partial name="_EmergencyFactors" />
+            <button class="dashboard-button primary" name="approve" value="true">Approve recovery tasks</button><button class="dashboard-button" name="approve" value="false">Reject request</button></form>
+        }
+        @if (!Model.Active && own && session.State == "APPROVED") {
+            <form method="post" asp-page-handler="Activate"><input name="id" type="hidden" value="@session.Id" /><partial name="_EmergencyFactors" /><button class="dashboard-button primary">Activate for 15 minutes</button></form>
+        }
+        @if (own && session.State == "ACTIVE") { <a class="dashboard-button primary" href="/Dashboard/EmergencyTasks">Open approved recovery tools</a> }
+        @if ((own || status.CanApprove && !Model.Active) && (session.State is "PENDING" or "APPROVED" or "ACTIVE")) {
+            <form method="post" asp-page-handler="Terminate"><input name="id" type="hidden" value="@session.Id" />
+            @if (!own) { <partial name="_EmergencyFactors" /> }
+            <button class="dashboard-button">@(own ? "End / cancel session" : "Revoke session")</button></form>
+        }</article>
+    }
+    </section>
+    @if (Model.Events.Count > 0) {
+        <section class="content-card emergency-card"><h2>Session audit</h2><ol class="emergency-history">
+        @foreach (var e in Model.Events) { <li><time>@e.At.ToString("u")</time><strong>@e.Outcome</strong><span>User @e.Actor</span><pre>@e.Metadata</pre></li> }
+        </ol></section>
+    }
+}
+@if (!Model.Active) { <p><a class="dashboard-button" href="/">Return to normal workspace</a></p> }
