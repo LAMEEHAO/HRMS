@@ -1,0 +1,28 @@
+@using HrmsLogin.Services
+@model (List<PipelineStageItem> Stages, string RoleDashboard)
+
+@if (Model.Stages != null && Model.Stages.Any())
+{
+    <nav class="recruitment-pipeline-strip" aria-label="Recruitment pipeline stages">
+        @foreach (var stage in Model.Stages)
+        {
+            var targetPage = stage.StageCode switch
+            {
+                "requisitions" => "/Dashboard/RecruitmentRequisitions",
+                "vacancies" => "/Dashboard/RecruitmentVacancies",
+                "candidates" => "/Dashboard/RecruitmentCandidates",
+                "interviews" => "/Dashboard/RecruitmentInterviews",
+                "offers" => "/Dashboard/RecruitmentOffers",
+                "onboarding" => "/Dashboard/RecruitmentOnboarding",
+                _ => "/Dashboard/RecruitmentOverview"
+            };
+
+            <a class="pipeline-stage-card @(stage.IsCurrent ? "active" : "")"
+               href="@Url.Page(targetPage, new { roleDashboard = Model.RoleDashboard })"
+               aria-current="@(stage.IsCurrent ? "page" : null)">
+                <span class="stage-name">@stage.StageName</span>
+                <span class="stage-count">@stage.Count</span>
+            </a>
+        }
+    </nav>
+}

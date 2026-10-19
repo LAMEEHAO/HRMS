@@ -140,16 +140,143 @@ public static class RetiredModuleSlugs
 }
 
 /// <summary>
-/// Recruitment is one product page with five in-page workflow tabs. The legacy
-/// slugs remain accepted for bookmarks, but authorization and sidebar state use
-/// the single surviving module record.
+/// Recruitment module slugs: stage modules, setup modules, and legacy redirects.
+/// RecruitmentModuleSlugs is the single place that maps old slugs to new ones.
 /// </summary>
 public static class RecruitmentModuleSlugs
 {
+    // Stage modules
+    public const string Overview = "recruitment-overview";
+    public const string Requisitions = "recruitment-requisitions";
+    public const string Vacancies = "recruitment-vacancies";
+    public const string Candidates = "recruitment-candidates";
+    public const string Interviews = "recruitment-interviews";
+    public const string Offers = "recruitment-offers";
+    public const string Onboarding = "recruitment-onboarding";
+    public const string Setup = "recruitment-setup";
+
+    // Setup hub child modules
+    public const string FormFields = "form-fields-setup";
+    public const string RequisitionApprovalSetup = "requisition-approval-setup";
+    public const string OfferApprovalSetup = "offer-approval-setup";
+    public const string InterviewTemplatesSetup = "interview-templates-setup";
+    public const string OnboardingStagesSetup = "onboarding-stages-setup";
+    public const string RecruitmentReferenceLists = "recruitment-reference-lists";
+    public const string RecruitmentEmailDelivery = "recruitment-email-delivery";
+
+    // Legacy modules (retired, redirect to new stage modules)
     public const string Canonical = "recruitment-management";
     public const string Tools = "recruitment-tools";
-    public const string FormFields = "form-fields-setup";
+    public const string LegacyManagement = "recruitment-management";
+    public const string LegacyTools = "recruitment-tools";
+
     public const string DefaultSection = "job-vacancies";
+
+    public static readonly IReadOnlySet<string> AllStageSlugs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        Overview, Requisitions, Vacancies, Candidates, Interviews, Offers, Onboarding, Setup,
+        FormFields, RequisitionApprovalSetup, OfferApprovalSetup, InterviewTemplatesSetup,
+        OnboardingStagesSetup, RecruitmentReferenceLists, RecruitmentEmailDelivery
+    };
+
+    public static readonly IReadOnlySet<string> LegacySlugs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        Canonical, Tools, "job-vacancies", "candidates-applicants", "employee-fill-up-forms",
+        "interviews", "job-offers", "recruitment-records", "form-fields",
+        "job-postings", "invitations", "email-delivery", "interview-templates", "onboarding"
+    };
+
+    public static bool IsStageSlug(string? slug) => slug is not null && AllStageSlugs.Contains(slug);
+    public static bool IsLegacySlug(string? slug) => slug is not null && LegacySlugs.Contains(slug);
+
+    public static bool TryResolveRedirect(string? slug, string? section, out string targetPage, out object? routeValues)
+    {
+        routeValues = null;
+        var s = (section ?? slug)?.Trim().ToLowerInvariant();
+
+        switch (s)
+        {
+            case "recruitment-overview":
+                targetPage = "/Dashboard/RecruitmentOverview";
+                return true;
+            case "requisitions":
+            case "recruitment-requisitions":
+                targetPage = "/Dashboard/RecruitmentRequisitions";
+                return true;
+            case "job-vacancies":
+            case "recruitment-vacancies":
+                targetPage = "/Dashboard/RecruitmentVacancies";
+                return true;
+            case "job-postings":
+                targetPage = "/Dashboard/RecruitmentVacancies";
+                routeValues = new { tab = "postings" };
+                return true;
+            case "invitations":
+                targetPage = "/Dashboard/RecruitmentVacancies";
+                routeValues = new { tab = "invitations" };
+                return true;
+            case "candidates-applicants":
+            case "recruitment-candidates":
+                targetPage = "/Dashboard/RecruitmentCandidates";
+                return true;
+            case "employee-fill-up-forms":
+                targetPage = "/Dashboard/RecruitmentCandidates";
+                routeValues = new { filter = "fill-up-pending" };
+                return true;
+            case "recruitment-records":
+                targetPage = "/Dashboard/RecruitmentCandidates";
+                routeValues = new { filter = "archived" };
+                return true;
+            case "interviews":
+            case "recruitment-interviews":
+                targetPage = "/Dashboard/RecruitmentInterviews";
+                return true;
+            case "interview-templates":
+            case "interview-templates-setup":
+                targetPage = "/Dashboard/InterviewTemplatesSetup";
+                return true;
+            case "job-offers":
+            case "recruitment-offers":
+                targetPage = "/Dashboard/RecruitmentOffers";
+                return true;
+            case "onboarding":
+            case "recruitment-onboarding":
+                targetPage = "/Dashboard/RecruitmentOnboarding";
+                return true;
+            case "recruitment-setup":
+                targetPage = "/Dashboard/RecruitmentSetup";
+                return true;
+            case "form-fields":
+            case "form-fields-setup":
+                targetPage = "/Dashboard/FormFieldsSetup";
+                return true;
+            case "requisition-approval-setup":
+                targetPage = "/Dashboard/RequisitionApprovalSetup";
+                return true;
+            case "offer-approval-setup":
+                targetPage = "/Dashboard/OfferApprovalSetup";
+                return true;
+            case "onboarding-stages-setup":
+                targetPage = "/Dashboard/OnboardingStagesSetup";
+                return true;
+            case "recruitment-reference-lists":
+                targetPage = "/Dashboard/RecruitmentReferenceLists";
+                return true;
+            case "email-delivery":
+            case "recruitment-email-delivery":
+                targetPage = "/Dashboard/RecruitmentEmailDelivery";
+                return true;
+            case "recruitment-tools":
+                targetPage = "/Dashboard/RecruitmentVacancies";
+                return true;
+            case "recruitment-management":
+                targetPage = "/Dashboard/RecruitmentOverview";
+                return true;
+            default:
+                targetPage = "/Dashboard/RecruitmentOverview";
+                return false;
+        }
+    }
 
     private static readonly IReadOnlySet<string> ToolSections = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {

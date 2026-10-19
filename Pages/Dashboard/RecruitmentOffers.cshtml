@@ -1,0 +1,148 @@
+@page "/Dashboard/RecruitmentOffers"
+@model HrmsLogin.Pages.Dashboard.RecruitmentOffersModel
+@using HrmsLogin.Services
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Job Offers";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "recruitment-offers";
+    var role = Model.Definition.Slug;
+
+    var chips = new List<(string Label, string Value, int? Count, bool IsActive)>
+    {
+        ("All", "", null, string.IsNullOrEmpty(Model.Filter)),
+        ("Needs action", "needs-action", null, Model.Filter == "needs-action"),
+        ("Pending approval", "pending-approval", null, Model.Filter == "pending-approval"),
+        ("Approved", "approved", null, Model.Filter == "approved"),
+        ("Sent", "sent", null, Model.Filter == "sent"),
+        ("Accepted", "accepted", null, Model.Filter == "accepted"),
+        ("Declined", "declined", null, Model.Filter == "declined"),
+        ("Archived", "archived", null, Model.Filter == "archived")
+    };
+    var baseUrl = Url.Page("/Dashboard/RecruitmentOffers", new { roleDashboard = role });
+}
+
+<link rel="stylesheet" href="~/css/recruitment-shared.css" asp-append-version="true" />
+
+<div class="dashboard-enter">
+    <header class="page-heading">
+        <div>
+            <span class="page-kicker">Recruitment Pipeline</span>
+            <h1>Job Offers</h1>
+            <p>Offer preparation, multi-step approval workflow progress, formal letters, candidate response, and employee onboarding conversion.</p>
+        </div>
+        <div class="header-actions" style="display: flex; gap: 8px;">
+            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/OfferApprovalSetup", new { roleDashboard = role })">
+                Approval workflow setup ⚙
+            </a>
+            @if (Model.CanPrepareOffer)
+            {
+                <a class="dashboard-button primary" href="@Url.Page("/Dashboard/Recruitment", new { roleDashboard = role, section = "job-offers", mode = "add" })">
+                    + Prepare offer
+                </a>
+            }
+        </div>
+    </header>
+
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <div class="company-alert success" style="margin-bottom: 20px;">@Model.Message</div>
+    }
+
+    @await Html.PartialAsync("_StagePipelineStrip", (Model.PipelineStages, role))
+
+    <div style="margin-bottom: 20px;">
+        @await Html.PartialAsync("_StageFilterChips", (chips, baseUrl))
+    </div>
+
+    <section class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+            <div style="font-weight: 600; font-size: 1.05rem;">
+                Job Offers (@Model.Offers.Count)
+            </div>
+            <form method="get" style="display: flex; gap: 8px;">
+                <input type="hidden" name="roleDashboard" value="@role" />
+                <input type="hidden" name="filter" value="@Model.Filter" />
+                <input type="search" name="search" value="@Model.Search" placeholder="Search offer # or candidate..." class="dashboard-input" style="padding: 6px 12px; font-size: 0.9rem;" />
+                <button type="submit" class="dashboard-button secondary small">Search</button>
+            </form>
+        </div>
+
+        <div class="table-scroll-wrapper" style="overflow-x: auto;">
+            <table class="recruitment-table" style="width: 100%; border-collapse: collapse; min-width: 850px;">
+                <thead>
+                    <tr style="border-bottom: 1px solid var(--dash-border, #e1e6f0); text-align: left; background: var(--dash-subtle, #f8fafc);">
+                        <th style="padding: 12px;">Offer</th>
+                        <th style="padding: 12px;">Candidate / Position</th>
+                        <th style="padding: 12px;">Basic Salary</th>
+                        <th style="padding: 12px;">Approval Progress</th>
+                        <th style="padding: 12px;">Stage</th>
+                        <th style="padding: 12px;">Next step</th>
+                        <th style="padding: 12px;">Status</th>
+                        <th style="padding: 12px; text-align: right;">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Offers.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="8" style="padding: 32px; text-align: center; color: var(--dash-muted, #677287);">
+                                No job offers found matching the selected filter.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var o in Model.Offers)
+                        {
+                            var pill = RecruitmentStatusRegistry.Resolve(o.StatusCode, "Offers");
+                            <tr style="border-bottom: 1px solid var(--dash-border-subtle, #f1f3f7);">
+                                <td style="padding: 12px; font-weight: 600;">
+                                    <a href="@Url.Page("/Dashboard/Recruitment", new { roleDashboard = role, section = "job-offers", mode = "view", id = o.Id })">
+                                        @o.OfferNo
+                                    </a>
+                                    <div style="font-size: 0.8rem; color: var(--dash-muted, #677287); font-weight: normal;">
+                                        Date: @o.OfferDate.ToString("d MMM yyyy")
+                                    </div>
+                                </td>
+                                <td style="padding: 12px;">
+                                    <div style="font-weight: 500;">@o.CandidateName</div>
+                                    <small style="color: var(--dash-muted, #677287);">@o.PositionTitle</small>
+                                </td>
+                                <td style="padding: 12px; font-weight: 600;">
+                                    @o.BasicSalary.ToString("C")
+                                </td>
+                                <td style="padding: 12px; font-size: 0.85rem;">
+                                    <div>@o.ApprovalProgress</div>
+                                </td>
+                                <td style="padding: 12px; font-size: 0.9rem;">
+                                    <span style="font-weight: 500;">@o.Stage</span>
+                                </td>
+                                <td style="padding: 12px; font-size: 0.85rem; color: var(--dash-muted, #475569);">
+                                    @o.NextStep
+                                </td>
+                                <td style="padding: 12px;">
+                                    @await Html.PartialAsync("_StatusPill", pill)
+                                </td>
+                                <td style="padding: 12px; text-align: right;">
+                                    @if (o.CanConvert)
+                                    {
+                                        <a class="dashboard-button small primary" href="@Url.Page("/Dashboard/Recruitment", new { roleDashboard = role, section = "job-offers", mode = "convert", id = o.Id })">
+                                            Convert to employee
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <a class="dashboard-button small secondary" href="@Url.Page("/Dashboard/Recruitment", new { roleDashboard = role, section = "job-offers", mode = "view", id = o.Id })">
+                                            Manage
+                                        </a>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>

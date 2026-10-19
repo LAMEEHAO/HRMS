@@ -37,6 +37,8 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         var e = await lifecycle.EmployeeAsync(o.EmployeeId.Value, i.EmployeeVersion, ct); Version(o, i.RowVersion);
         if (o.CompletedAt != null) throw new EmployeeRuleException("Onboarding is already completed. Maintain the employee record separately.");
         if (!e.IsActive) throw new EmployeeRuleException("Onboarding requires an active employee.");
+        await EnsureOnboardingTasksAsync(o, ct);
+        await db.SaveChangesAsync(ct);
 
         var completedTaskStatusId = await RefAsync("ONBOARDING_TASK_STATUS", "COMPLETED", ct);
         async Task CompleteTaskByCodeAsync(string code)
@@ -112,6 +114,8 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
                     await CompleteTaskByCodeAsync("DEPENDANTS");
                     await db.SaveChangesAsync(ct);
                 }
+                if (await db.Set<OnboardingTask>().AnyAsync(t => t.OnboardingCaseId == o.Id && t.IsRequired && t.DeletedAt == null && t.CompletedAt == null, ct))
+                    throw new EmployeeRuleException("Complete the required onboarding tasks before closing this case.");
                 if (!o.DependantsReviewed)
                     throw new EmployeeRuleException("Review dependants before completing onboarding.");
                 if (!await db.EmployeeBankAccounts.AnyAsync(b => b.EmployeeId == e.Id && b.IsPrimary && b.DeletedAt == null, ct))
@@ -788,6 +792,9 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         Stamp(application, false);
         Stamp(offer, false);
         await db.SaveChangesAsync(ct);
+        await EnsureOnboardingTasksAsync(onboardingCase, ct);
+        await db.SaveChangesAsync(ct);
+        await RefreshOnboardingCaseStageAsync(onboardingCase.Id, ct);
 
         if (messaging != null && result.UserId.HasValue)
         {

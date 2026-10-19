@@ -180,6 +180,7 @@ builder.Services.AddScoped<RecruitmentService>();
 builder.Services.AddScoped<IRecruitmentFormConfigService, RecruitmentFormConfigService>();
 builder.Services.AddScoped<RecruitmentArchiveService>();
 builder.Services.AddScoped<RecruitmentSecurity>();
+builder.Services.AddScoped<RecruitmentPipelineService>();
 builder.Services.AddScoped<RecruitmentSettings>();
 builder.Services.AddSingleton<RecruitmentOutboxSignal>();
 builder.Services.AddScoped<RecruitmentMessaging>();

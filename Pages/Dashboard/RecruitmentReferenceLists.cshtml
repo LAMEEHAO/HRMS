@@ -1,0 +1,165 @@
+@page "/Dashboard/RecruitmentReferenceLists"
+@model HrmsLogin.Pages.Dashboard.RecruitmentReferenceListsModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Recruitment Reference Lists";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "recruitment-reference-lists";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/recruitment-shared.css" asp-append-version="true" />
+
+<div class="dashboard-enter">
+    <header class="page-heading">
+        <div>
+            <span class="page-kicker">Recruitment Setup</span>
+            <h1>Recruitment Reference Lists</h1>
+            <p>Manage candidate sources, vacancy statuses, offer statuses, and interview category reference data.</p>
+        </div>
+        <div class="header-actions">
+            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentSetup", new { roleDashboard = role })">
+                Back to setup hub
+            </a>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <div class="system-feedback-banner is-success" role="alert" style="margin-bottom: 20px;">
+            <span>@Model.Message</span>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div class="system-feedback-banner is-danger" role="alert" style="margin-bottom: 20px;">
+            <span>@Model.ErrorMessage</span>
+        </div>
+    }
+
+    <!-- Type Selection Filter Chips -->
+    <div class="recruitment-filter-chips" style="margin-bottom: 20px;">
+        @foreach (var type in Model.AvailableTypes)
+        {
+            var isCurrent = string.Equals(Model.SelectedTypeCode, type.TypeCode, StringComparison.OrdinalIgnoreCase);
+            <a class="filter-chip @(isCurrent ? "active" : "")"
+               href="@Url.Page("/Dashboard/RecruitmentReferenceLists", new { roleDashboard = role, SelectedTypeCode = type.TypeCode })">
+                <span>@type.Name</span>
+            </a>
+        }
+    </div>
+
+    <div class="recruitment-grid" style="display: grid; grid-template-columns: 2fr 1fr; gap: 24px;">
+        <section class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
+            <div class="dash-card-header" style="margin-bottom: 16px;">
+                <div>
+                    <h2 style="font-size: 1.25rem; font-weight: 700; margin: 0;">Values for @Model.SelectedTypeCode</h2>
+                    <p class="dash-card-subhead" style="color: var(--dash-muted, #677287); margin: 4px 0 0;">Active reference options in recruitment drop-downs.</p>
+                </div>
+            </div>
+
+            <div class="table-scroll-wrapper">
+                <table class="recruitment-table" style="width: 100%; border-collapse: collapse;">
+                    <thead>
+                        <tr style="border-bottom: 2px solid var(--dash-border, #e1e6f0); text-align: left; background: var(--dash-surface-soft, #f8fafc);">
+                            <th style="padding: 10px 12px; width: 60px;">Sort</th>
+                            <th style="padding: 10px 12px;">Code</th>
+                            <th style="padding: 10px 12px;">Display Name</th>
+                            <th style="padding: 10px 12px;">Status</th>
+                            <th style="padding: 10px 12px; text-align: right;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Values.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="5" style="padding: 24px; text-align: center; color: var(--dash-muted, #677287);">
+                                    No custom values found for this category.
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var val in Model.Values)
+                            {
+                                <tr style="border-bottom: 1px solid var(--dash-border-subtle, #f1f3f7);">
+                                    <td style="padding: 12px;">@val.SortOrder</td>
+                                    <td style="padding: 12px;"><code>@val.ValueCode</code></td>
+                                    <td style="padding: 12px;">
+                                        <strong>@val.ValueName</strong>
+                                        @if (!string.IsNullOrEmpty(val.Description))
+                                        {
+                                            <div style="font-size: 0.8rem; color: var(--dash-muted, #677287);">@val.Description</div>
+                                        }
+                                    </td>
+                                    <td style="padding: 12px;">
+                                        @if (val.IsActive)
+                                        {
+                                            <span class="status-pill status-pill-success">Active</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="status-pill status-pill-neutral">Inactive</span>
+                                        }
+                                    </td>
+                                    <td style="padding: 12px; text-align: right;">
+                                        <a class="dashboard-button small secondary" href="@Url.Page("/Dashboard/RecruitmentReferenceLists", new { roleDashboard = role, SelectedTypeCode = Model.SelectedTypeCode, id = val.Id })">Edit</a>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
+            <div class="dash-card-header" style="margin-bottom: 16px;">
+                <h2 style="font-size: 1.25rem; font-weight: 700; margin: 0;">@(Model.ValueId.HasValue ? "Edit Value" : "New Value")</h2>
+            </div>
+
+            <form method="post" asp-page-handler="Save" asp-route-roleDashboard="@role" class="company-form">
+                <input type="hidden" name="SelectedTypeCode" value="@Model.SelectedTypeCode" />
+                <input type="hidden" asp-for="ValueId" />
+
+                <div style="display: flex; flex-direction: column; gap: 14px;">
+                    <label>
+                        <span style="font-weight: 600; font-size: 0.85rem; display: block; margin-bottom: 4px;">Value Code</span>
+                        <input asp-for="ValueCode" required maxlength="50" placeholder="e.g. LINKEDIN" class="company-text-input" style="width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1);" />
+                    </label>
+
+                    <label>
+                        <span style="font-weight: 600; font-size: 0.85rem; display: block; margin-bottom: 4px;">Display Name</span>
+                        <input asp-for="ValueName" required maxlength="150" placeholder="e.g. LinkedIn Jobs" class="company-text-input" style="width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1);" />
+                    </label>
+
+                    <label>
+                        <span style="font-weight: 600; font-size: 0.85rem; display: block; margin-bottom: 4px;">Sort Order</span>
+                        <input asp-for="SortOrder" type="number" min="1" max="999" class="company-text-input" style="width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1);" />
+                    </label>
+
+                    <label>
+                        <span style="font-weight: 600; font-size: 0.85rem; display: block; margin-bottom: 4px;">Description (optional)</span>
+                        <textarea asp-for="ValueDescription" rows="3" class="company-text-input" style="width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1);"></textarea>
+                    </label>
+
+                    <label class="recruitment-check" style="display: flex; align-items: center; gap: 8px;">
+                        <input asp-for="IsActive" type="checkbox" />
+                        <span>Active for recruitment selection</span>
+                    </label>
+
+                    @if (Model.Access.CanEdit)
+                    {
+                        <div style="display: flex; gap: 10px; margin-top: 10px;">
+                            <button type="submit" class="dashboard-button primary">Save value</button>
+                            @if (Model.ValueId.HasValue)
+                            {
+                                <a href="@Url.Page("/Dashboard/RecruitmentReferenceLists", new { roleDashboard = role, SelectedTypeCode = Model.SelectedTypeCode })" class="dashboard-button secondary">Cancel</a>
+                            }
+                        </div>
+                    }
+                </div>
+            </form>
+        </section>
+    </div>
+</div>

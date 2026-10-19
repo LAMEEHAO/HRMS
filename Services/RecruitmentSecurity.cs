@@ -27,7 +27,9 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
         var claims=new List<Claim>{new(ClaimTypes.NameIdentifier,id.ToString()),new(CompanyClaims.CompanyId,Company.ToString())};
         if(employee.HasValue)claims.Add(new("employee_id",employee.Value.ToString()));
         var principal=new ClaimsPrincipal(new ClaimsIdentity(claims,"permission-check"));
-        return (await navigation.GetModuleAccessAsync(principal,RecruitmentModuleSlugs.Tools,ct))?.CanApprove==true
+        return (await navigation.GetModuleAccessAsync(principal,RecruitmentModuleSlugs.Requisitions,ct))?.CanApprove==true
+            ||(await navigation.GetModuleAccessAsync(principal,RecruitmentModuleSlugs.Offers,ct))?.CanApprove==true
+            ||(await navigation.GetModuleAccessAsync(principal,RecruitmentModuleSlugs.Tools,ct))?.CanApprove==true
             ||(await navigation.GetModuleAccessAsync(principal,RecruitmentModuleSlugs.Canonical,ct))?.CanApprove==true;
     }
     public async Task<Approver?> DefaultSuperAdminApproverAsync(CancellationToken ct,long? excludeUserId=null)
@@ -55,9 +57,21 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
     public async Task<ModuleAccess> AccessAsync(string module, CancellationToken ct)
     {
         var user = http.HttpContext?.User ?? throw new EmployeeRuleException("Sign in before continuing.");
-        var access = await navigation.GetModuleAccessAsync(user, module, ct)
-            ?? throw new EmployeeRuleException("You do not have access to this recruitment page.");
-        if ((module is RecruitmentModuleSlugs.Canonical or RecruitmentModuleSlugs.Tools)
+        var access = await navigation.GetModuleAccessAsync(user, module, ct);
+        if (access == null && module == RecruitmentModuleSlugs.Tools)
+        {
+            access = await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.InterviewTemplatesSetup, ct)
+                ?? await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Vacancies, ct);
+        }
+        if (access == null && module == RecruitmentModuleSlugs.Canonical)
+        {
+            access = await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Overview, ct)
+                ?? await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Candidates, ct);
+        }
+        if (access == null)
+            throw new EmployeeRuleException("You do not have access to this recruitment page.");
+
+        if ((RecruitmentModuleSlugs.IsStageSlug(module) || module is RecruitmentModuleSlugs.Canonical or RecruitmentModuleSlugs.Tools)
             && (access.DataScope is "SELF" or "TEAM" or "ASSIGNED"))
             throw new EmployeeRuleException("This page requires company recruitment access.");
         return access;
@@ -67,7 +81,8 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
     public async Task<ModuleAccess> InterviewAccessAsync(CancellationToken ct)
     {
         var user = http.HttpContext?.User ?? throw new EmployeeRuleException("Sign in before continuing.");
-        var moduleAccess = await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Canonical, ct);
+        var moduleAccess = await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Interviews, ct)
+            ?? await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Canonical, ct);
         if (moduleAccess != null) return moduleAccess;
 
         var employee = await EmployeeIdAsync(ct);
@@ -101,7 +116,8 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
          select (long?)e.Id).SingleOrDefaultAsync(ct);
     public async Task<bool> CanEditVacancySalaryAsync(CancellationToken ct)
     {
-        var access = await navigation.GetModuleAccessAsync(http.HttpContext!.User, RecruitmentModuleSlugs.Canonical, ct);
+        var access = await navigation.GetModuleAccessAsync(http.HttpContext!.User, RecruitmentModuleSlugs.Vacancies, ct)
+            ?? await navigation.GetModuleAccessAsync(http.HttpContext!.User, RecruitmentModuleSlugs.Canonical, ct);
         return access?.CanEdit == true && await CanViewVacancySalaryAsync(ct);
     }
     public async Task<bool> EligibleHrReviewerAsync(long id, CancellationToken ct)
@@ -117,12 +133,14 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
             && r.ValidFrom <= today && (r.ValidUntil == null || r.ValidUntil >= today), ct)) return false;
         var principal = new ClaimsPrincipal(new ClaimsIdentity([new(ClaimTypes.NameIdentifier, id.ToString()),
             new(CompanyClaims.CompanyId, Company.ToString()), new("employee_id", employee.Value.ToString())], "permission-check"));
-        var access = await navigation.GetModuleAccessAsync(principal, RecruitmentModuleSlugs.Canonical, ct);
+        var access = await navigation.GetModuleAccessAsync(principal, RecruitmentModuleSlugs.Requisitions, ct)
+            ?? await navigation.GetModuleAccessAsync(principal, RecruitmentModuleSlugs.Canonical, ct);
         return access is { CanApprove: true, CanEdit: true, CanViewSensitive: true } && access.DataScope is "COMPANY" or "ORGANIZATION";
     }
     public async Task<bool> CanViewVacancySalaryAsync(CancellationToken ct)
     {
-        var access = await navigation.GetModuleAccessAsync(http.HttpContext!.User, RecruitmentModuleSlugs.Canonical, ct);
+        var access = await navigation.GetModuleAccessAsync(http.HttpContext!.User, RecruitmentModuleSlugs.Vacancies, ct)
+            ?? await navigation.GetModuleAccessAsync(http.HttpContext!.User, RecruitmentModuleSlugs.Canonical, ct);
         if (access?.CanViewSensitive != true || access.DataScope is "SELF" or "TEAM" or "ASSIGNED" || !await UserAssignedAsync(Actor, ct)) return false;
         var zone = await db.Companies.Where(c => c.Id == Company).Select(c => c.Timezone).SingleAsync(ct);
         TimeZoneInfo timeZone;
@@ -134,12 +152,13 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
             && r.User.IsActive && r.User.DeletedAt == null && r.Role.IsActive && r.Role.DeletedAt == null
             && r.ValidFrom <= today && (r.ValidUntil == null || r.ValidUntil >= today), ct);
     }
-    public async Task<HashSet<long>> DepartmentsAsync(CancellationToken ct, string module = RecruitmentModuleSlugs.Canonical)
+    public async Task<HashSet<long>> DepartmentsAsync(CancellationToken ct, string module = RecruitmentModuleSlugs.Vacancies)
     {
         var full = await navigation.GetModuleAccessAsync(http.HttpContext!.User, module, ct);
-        var recruitment = module is RecruitmentModuleSlugs.Canonical or RecruitmentModuleSlugs.Tools
+        var recruitment = (RecruitmentModuleSlugs.IsStageSlug(module) || module is RecruitmentModuleSlugs.Canonical or RecruitmentModuleSlugs.Tools)
             ? full
-            : await navigation.GetModuleAccessAsync(http.HttpContext!.User, RecruitmentModuleSlugs.Canonical, ct);
+            : await navigation.GetModuleAccessAsync(http.HttpContext!.User, RecruitmentModuleSlugs.Vacancies, ct)
+                ?? await navigation.GetModuleAccessAsync(http.HttpContext!.User, RecruitmentModuleSlugs.Canonical, ct);
         var rows = await db.Departments.Where(d => d.CompanyId == Company && d.IsActive && d.DeletedAt == null)
             .Select(d => new { d.Id, d.ParentDepartmentId }).ToListAsync(ct);
         if (full?.DataScope == "COMPANY" || recruitment?.DataScope == "COMPANY") return rows.Select(d => d.Id).ToHashSet();

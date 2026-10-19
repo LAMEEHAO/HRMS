@@ -114,6 +114,21 @@ public sealed class AccessRightSetupService(
                     || (p.CompanyId == activeCompanyId && companyIds.Contains(p.ModuleId))))
             .ToDictionaryAsync(p => p.ModuleId, cancellationToken);
 
+        var allActions = await db.ModuleActions.AsNoTracking()
+            .Where(a => a.IsActive && a.DeletedAt == null)
+            .OrderBy(a => a.SortOrder)
+            .ThenBy(a => a.Id)
+            .ToListAsync(cancellationToken);
+
+        var existingActionGrants = (await db.RoleModuleActionPermissions.AsNoTracking()
+            .Where(p => p.RoleId == groupId
+                && ((p.CompanyId == null) || (p.CompanyId == activeCompanyId)))
+            .ToListAsync(cancellationToken))
+            .GroupBy(p => p.ModuleActionId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(p => p.CompanyId.HasValue).First());
+
         var companyId = companyContext.CompanyId;
         var memberCount = await db.UserRoles.CountAsync(ur => ur.RoleId == groupId
             && db.Users.Any(user => user.Id == ur.UserId
@@ -153,6 +168,18 @@ public sealed class AccessRightSetupService(
                     }
                     : new ModulePermissionFlags();
 
+                var actions = allActions
+                    .Where(a => a.ModuleId == m.Id)
+                    .Select(a => new AccessRightActionItem
+                    {
+                        ActionId = a.Id,
+                        ActionCode = a.ActionCode,
+                        Label = a.Label,
+                        Description = a.Description,
+                        IsAllowed = existingActionGrants.TryGetValue(a.Id, out var ap) && ap.IsAllowed
+                    })
+                    .ToList();
+
                 rows.Add(new AccessRightRow
                 {
                     ModuleId = m.Id,
@@ -172,7 +199,8 @@ public sealed class AccessRightSetupService(
                     SupportsApprove = m.SupportsApprove,
                     SupportsExport = m.SupportsExport,
                     IsSensitive = m.IsSensitive,
-                    Flags = flags
+                    Flags = flags,
+                    Actions = actions
                 });
 
                 Walk(m.Id, depth + 1, ancestorDisabled || !m.IsActive);
@@ -318,6 +346,73 @@ public sealed class AccessRightSetupService(
             changes.Add($"{row.ModuleCode}: {before} -> {desired}");
         }
 
+        var existingActionGrantsList = await db.RoleModuleActionPermissions
+            .Where(p => p.RoleId == groupId
+                && ((p.CompanyId == null) || (p.CompanyId == activeCompanyId)))
+            .ToListAsync(cancellationToken);
+
+        var allActions = await db.ModuleActions.AsNoTracking()
+            .Where(a => a.IsActive && a.DeletedAt == null)
+            .ToListAsync(cancellationToken);
+
+        foreach (var (moduleId, row) in rowByModule)
+        {
+            var desired = desiredByModule[moduleId];
+            postedByModule.TryGetValue(moduleId, out var posted);
+            var postedAllowedActionIds = (posted?.AllowedActionIds ?? []).ToHashSet();
+            var moduleActions = allActions.Where(a => a.ModuleId == moduleId).ToList();
+
+            foreach (var action in moduleActions)
+            {
+                var shouldAllow = desired.CanView && postedAllowedActionIds.Contains(action.Id);
+                var targetCompanyId = row.WorkspaceScope == ModuleSetupConstants.ScopeSystem ? null : (long?)activeCompanyId;
+                var matchingGrants = existingActionGrantsList.Where(p => p.ModuleActionId == action.Id).ToList();
+                var existingGrant = matchingGrants.FirstOrDefault(p => p.CompanyId == targetCompanyId)
+                    ?? matchingGrants.FirstOrDefault();
+
+                if (shouldAllow)
+                {
+                    if (existingGrant is null)
+                    {
+                        var newGrant = new RoleModuleActionPermission
+                        {
+                            CompanyId = targetCompanyId,
+                            RoleId = groupId,
+                            ModuleActionId = action.Id,
+                            IsAllowed = true,
+                            CreatedAt = DateTimeOffset.UtcNow,
+                            CreatedBy = actingUserId
+                        };
+                        db.RoleModuleActionPermissions.Add(newGrant);
+                        existingActionGrantsList.Add(newGrant);
+                        added++;
+                        changes.Add($"{row.ModuleCode} action {action.ActionCode}: none -> granted");
+                    }
+                    else if (!existingGrant.IsAllowed)
+                    {
+                        existingGrant.IsAllowed = true;
+                        existingGrant.UpdatedAt = DateTimeOffset.UtcNow;
+                        existingGrant.UpdatedBy = actingUserId;
+                        updated++;
+                        changes.Add($"{row.ModuleCode} action {action.ActionCode}: revoked -> granted");
+                    }
+                }
+                else
+                {
+                    if (matchingGrants.Count > 0)
+                    {
+                        foreach (var g in matchingGrants)
+                        {
+                            db.RoleModuleActionPermissions.Remove(g);
+                            existingActionGrantsList.Remove(g);
+                        }
+                        removed += matchingGrants.Count;
+                        changes.Add($"{row.ModuleCode} action {action.ActionCode}: granted -> none");
+                    }
+                }
+            }
+        }
+
         if (added == 0 && updated == 0 && removed == 0)
         {
             return AccessRightSaveResult.Ok(0, 0, 0, [], "No changes to save.");
@@ -363,7 +458,7 @@ public sealed class AccessRightSetupService(
         if (source is null) return AccessRightSaveResult.Fail("The group to copy from no longer exists.");
 
         var posted = source.Rows
-            .Where(r => r.Flags.GrantsAnything)
+            .Where(r => r.Flags.GrantsAnything || r.Actions.Any(a => a.IsAllowed))
             .Select(r => new AccessRightPostedRow
             {
                 ModuleId = r.ModuleId,
@@ -373,7 +468,8 @@ public sealed class AccessRightSetupService(
                 CanDelete = r.Flags.CanDelete,
                 CanApprove = r.Flags.CanApprove,
                 CanExport = r.Flags.CanExport,
-                CanViewSensitive = r.Flags.CanViewSensitive
+                CanViewSensitive = r.Flags.CanViewSensitive,
+                AllowedActionIds = r.Actions.Where(a => a.IsAllowed).Select(a => a.ActionId).ToList()
             })
             .ToList();
 

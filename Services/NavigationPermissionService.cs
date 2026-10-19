@@ -26,7 +26,11 @@ public sealed record ModuleAccess(
     bool CanExport,
     bool CanViewSensitive,
     string DataScope = "COMPANY",
-    bool IsSystemAccount = false);
+    bool IsSystemAccount = false)
+{
+    public IReadOnlySet<string> AllowedActions { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    public bool CanDo(string actionCode) => IsSystemAccount || AllowedActions.Contains(actionCode);
+}
 
 /// <summary>
 /// Lets Access Right Setup drop the cached menus the moment it changes a grant.
@@ -482,6 +486,47 @@ public sealed class NavigationPermissionService(
                 rights.TryAdd(module.Id, new Rights());
         }
 
+        var allowedActionsByModule = new Dictionary<long, HashSet<string>>();
+        if (isSystemAccount)
+        {
+            var allActions = await db.ModuleActions
+                .AsNoTracking()
+                .Where(a => a.IsActive && a.DeletedAt == null)
+                .Select(a => new { a.ModuleId, a.ActionCode })
+                .ToListAsync(cancellationToken);
+            foreach (var a in allActions)
+            {
+                if (!allowedActionsByModule.TryGetValue(a.ModuleId, out var set))
+                {
+                    set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    allowedActionsByModule[a.ModuleId] = set;
+                }
+                set.Add(a.ActionCode);
+            }
+        }
+        else if (roleIds.Count > 0)
+        {
+            var actionGrants = await (
+                from p in db.RoleModuleActionPermissions.AsNoTracking()
+                join a in db.ModuleActions.AsNoTracking() on p.ModuleActionId equals a.Id
+                where roleIds.Contains(p.RoleId)
+                   && p.IsAllowed
+                   && a.IsActive && a.DeletedAt == null
+                   && (p.CompanyId == null || p.CompanyId == companyId)
+                select new { a.ModuleId, a.ActionCode }
+            ).ToListAsync(cancellationToken);
+
+            foreach (var g in actionGrants)
+            {
+                if (!allowedActionsByModule.TryGetValue(g.ModuleId, out var set))
+                {
+                    set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    allowedActionsByModule[g.ModuleId] = set;
+                }
+                set.Add(g.ActionCode);
+            }
+        }
+
         var childrenOf = modules
             .Where(x => x.ParentModuleId.HasValue)
             .GroupBy(x => x.ParentModuleId!.Value)
@@ -501,7 +546,7 @@ public sealed class NavigationPermissionService(
         foreach (var group in topLevel)
         {
             var items = new List<DashboardNavItem>();
-            Flatten(group, items, group.ModuleName, childrenOf, rights, access, depth: 0);
+            Flatten(group, items, group.ModuleName, childrenOf, rights, access, allowedActionsByModule, depth: 0);
 
             // Groups are containers only. Do not manufacture an Overview page for
             // them; an empty group stays out of navigation until it has a visible page.
@@ -523,7 +568,7 @@ public sealed class NavigationPermissionService(
                      .ThenBy(x => x.Id))
         {
             var routeSlug = page.RouteSlug!;
-            var pageAccess = BuildAccess(page, rights[page.Id], "Workspace");
+            var pageAccess = BuildAccess(page, rights[page.Id], "Workspace", allowedActionsByModule.GetValueOrDefault(page.Id));
             access.TryAdd(routeSlug, pageAccess);
             if (!page.ModuleCode.Equals("DASHBOARD", StringComparison.OrdinalIgnoreCase)
                 && !routeSlug.Equals("dashboard", StringComparison.OrdinalIgnoreCase))
@@ -535,12 +580,19 @@ public sealed class NavigationPermissionService(
             }
         }
 
+        // Ensure all permitted modules with a route slug (including sub-page and setup modules)
+        // are accessible via GetModuleAccessAsync.
+        foreach (var m in modules.Where(m => !string.IsNullOrWhiteSpace(m.RouteSlug) && rights.ContainsKey(m.Id)))
+        {
+            access.TryAdd(m.RouteSlug!, BuildAccess(m, rights[m.Id], string.Empty, allowedActionsByModule.GetValueOrDefault(m.Id)));
+        }
+
         // Same rights, keyed by module id, for modules the slug dictionary cannot hold
         // (GROUP rows and pages without a route slug). Built from the same `rights`
         // union, so it never grants more than the sidebar/route guard computation.
         var accessById = modules
             .Where(module => rights.ContainsKey(module.Id))
-            .ToDictionary(module => module.Id, module => BuildAccess(module, rights[module.Id], string.Empty));
+            .ToDictionary(module => module.Id, module => BuildAccess(module, rights[module.Id], string.Empty, allowedActionsByModule.GetValueOrDefault(module.Id)));
 
         return new NavigationSnapshot(topLevelItems, groups, access, configured, accessById);
     }
@@ -558,6 +610,7 @@ public sealed class NavigationPermissionService(
         Dictionary<long, List<ModuleRow>> childrenOf,
         Dictionary<long, Rights> rights,
         Dictionary<string, ModuleAccess> access,
+        Dictionary<long, HashSet<string>> allowedActionsByModule,
         int depth)
     {
         if (depth > 6) return; // cycle guard; the real tree is at most 4 deep
@@ -570,14 +623,14 @@ public sealed class NavigationPermissionService(
             if (string.IsNullOrWhiteSpace(child.RouteSlug)) continue;
 
             items.Add(new DashboardNavItem(child.ModuleName, child.RouteSlug, AccessNote(child, childRights)));
-            access.TryAdd(child.RouteSlug, BuildAccess(child, childRights, groupTitle));
+            access.TryAdd(child.RouteSlug, BuildAccess(child, childRights, groupTitle, allowedActionsByModule.GetValueOrDefault(child.Id)));
         }
 
         foreach (var child in children)
         {
             if (child.ModuleType != "GROUP") continue;
             var nested = new List<DashboardNavItem>();
-            Flatten(child, nested, groupTitle, childrenOf, rights, access, depth + 1);
+            Flatten(child, nested, groupTitle, childrenOf, rights, access, allowedActionsByModule, depth + 1);
             if (!nested.Any(x => !x.IsSection)) continue;
 
             // My Profile already presents these SELF pages as tabs. Keep every
@@ -599,7 +652,11 @@ public sealed class NavigationPermissionService(
         }
     }
 
-    private static ModuleAccess BuildAccess(ModuleRow module, Rights rights, string groupTitle) =>
+    private static ModuleAccess BuildAccess(
+        ModuleRow module,
+        Rights rights,
+        string groupTitle,
+        IReadOnlySet<string>? allowedActions = null) =>
         new(module.Id,
             module.ModuleCode,
             module.ModuleName,
@@ -612,7 +669,10 @@ public sealed class NavigationPermissionService(
             rights.Export && module.SupportsExport,
             rights.Sensitive && module.IsSensitive,
             module.DataScope,
-            rights.SystemAccount);
+            rights.SystemAccount)
+        {
+            AllowedActions = allowedActions ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        };
 
     /// <summary>
     /// The small grey label under each sidebar link. The hard-coded catalog used
