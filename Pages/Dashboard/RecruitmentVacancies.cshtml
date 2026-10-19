@@ -11,6 +11,7 @@
     var chips = new List<(string Label, string Value, int? Count, bool IsActive)>
     {
         ("All", "", null, string.IsNullOrEmpty(Model.Filter)),
+        ("Draft", "draft", null, Model.Filter == "draft"),
         ("Open", "open", null, Model.Filter == "open"),
         ("Closed", "closed", null, Model.Filter == "closed"),
         ("Archived", "archived", null, Model.Filter == "archived")

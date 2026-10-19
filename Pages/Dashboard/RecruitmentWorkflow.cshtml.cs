@@ -125,6 +125,11 @@ public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, Recruitme
         try
         {
             await AuthorizeAsync(ct);
+            if (!id.HasValue && !string.Equals(Mode, "add", StringComparison.OrdinalIgnoreCase) && RecruitmentModuleSlugs.TryResolveRedirect(null, Section, out var stagePage, out var stageVals))
+            {
+                var dict = new RouteValueDictionary(stageVals) { ["roleDashboard"] = Definition.Slug };
+                return RedirectToPage(stagePage, dict);
+            }
             if (Section is "requisitions" or "hiring-requests" && !await service.CombinedRequisitionReadyAsync(ct))
             { SchemaIssue = "The combined requisition update is waiting for administrator-approved database setup. Existing records are preserved."; return Page(); }
             if(Section=="decisions")return RedirectToPage("/Dashboard/Recruitment",new{roleDashboard=Definition.Slug,section="candidates-applicants",mode=id.HasValue?"view":null,id});
@@ -181,8 +186,12 @@ public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, Recruitme
                 default:return BadRequest();
             }
             Message="Changes saved. Any emails are queued for delivery.";
-            if(Section=="decisions"&&Input.Action is "OFFER" or "NEXT_ROUND")return RedirectToPage("/Dashboard/Recruitment",new{roleDashboard=Definition.Slug,section=Input.Action=="OFFER"?"job-offers":"interviews",mode="add",applicationId=Input.ApplicationId});
-            if(Section=="requisitions"&&savedRequisitionId.HasValue)return RedirectToPage(new{roleDashboard=Definition.Slug,Section,id=savedRequisitionId.Value,Tab});
+            if(Section=="requisitions"&&savedRequisitionId.HasValue&&Input.Action is not ("cancel" or "reject"))return RedirectToPage(new{roleDashboard=Definition.Slug,Section,id=savedRequisitionId.Value,Tab});
+            if(RecruitmentModuleSlugs.TryResolveRedirect(null,Section,out var postPage,out var postVals))
+            {
+                var dict=new RouteValueDictionary(postVals){["roleDashboard"]=Definition.Slug};
+                return RedirectToPage(postPage,dict);
+            }
             return RedirectToPage(new{roleDashboard=Definition.Slug,Section,Tab});
         }
         catch(Exception e)when(e is EmployeeRuleException or DbUpdateException)

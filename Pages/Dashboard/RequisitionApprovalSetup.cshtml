@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="~/css/requisition-approval-setup.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/recruitment-ui.css" asp-append-version="true" />
 <div class="company-page setup-page requisition-setup recruitment-page">
-<header class="page-heading company-page-heading"><div><span class="page-kicker">Current company · @Model.CompanyName</span><h1>Requisition Approval Setup</h1><p>Department overrides take precedence over the company default. Changes apply to future submissions only.</p></div><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentWorkflow" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="requisitions">Requisitions</a></header>
+<header class="page-heading company-page-heading"><div><span class="page-kicker">Current company · @Model.CompanyName</span><h1>Requisition Approval Setup</h1><p>Department overrides take precedence over the company default. Changes apply to future submissions only.</p></div><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentRequisitions" asp-route-roleDashboard="@Model.Definition.Slug">Requisitions</a></header>
 @if(Model.Message!=null){<div class="company-alert success" role="status">@Model.Message</div>}
 <div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
 @if(!Model.Ready){<div class="company-alert warning" role="alert">Automatic HR review is awaiting administrator-approved database setup. Existing requests remain unchanged.</div>}

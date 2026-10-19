@@ -182,13 +182,17 @@ public sealed class RecruitmentVacanciesModel(
             else
             {
                 query = query.Where(x => x.ArchivedAt == null);
-                if (filter == "open")
+                if (filter == "draft")
+                {
+                    query = query.Where(x => x.StatusCode == "DRAFT");
+                }
+                else if (filter == "open")
                 {
                     query = query.Where(x => x.StatusCode == "OPEN");
                 }
                 else if (filter == "closed")
                 {
-                    query = query.Where(x => x.StatusCode == "CLOSED");
+                    query = query.Where(x => x.StatusCode == "CLOSED" || x.StatusCode == "CANCELLED");
                 }
             }
 

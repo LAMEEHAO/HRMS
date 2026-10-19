@@ -344,6 +344,11 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     {
         if(Section=="interviews"&&(id.HasValue||Mode=="edit"))return RedirectToPage("/Dashboard/Interviews",new{roleDashboard,Id=id,Mode,ApplicationId=applicationId,Search,Status=StatusFilter,VacancyId=VacancyFilter,PageNumber,IncludeArchived=RecordView is "all" or "archived"});
         if(!await AuthorizeAsync(ct))return Forbid();
+        if(Mode == null && !id.HasValue && RecruitmentModuleSlugs.TryResolveRedirect(null, Section, out var newPage, out var rValues))
+        {
+            var dict = new RouteValueDictionary(rValues) { ["roleDashboard"] = Definition.Slug };
+            return RedirectToPage(newPage, dict);
+        }
         if (Section == "job-vacancies" && Mode == "add")
             return RedirectToPage("/Dashboard/RecruitmentWorkflow", new { roleDashboard = Definition.Slug, section = "requisitions", id = requisitionId, mode = requisitionId.HasValue ? null : "add" });
         if(id.HasValue&&Section is "candidates-applicants" or "employee-fill-up-forms")
