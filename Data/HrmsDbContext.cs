@@ -1183,7 +1183,12 @@ public sealed partial class HrmsDbContext(
             entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
         });
 
-        builder.Entity<LeaveType>().HasIndex(x => new { x.CompanyId, x.Name });
+        // Leave types are company specific: a name must be unique within a company, but may repeat across companies.
+        builder
+            .Entity<LeaveType>()
+            .HasIndex(x => new { x.CompanyId, x.Name })
+            .IsUnique()
+            .HasDatabaseName("UX_LeaveTypes_CompanyId_Name");
 
         builder.Entity<DepartmentShift>(entity =>
         {

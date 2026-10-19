@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
@@ -14,16 +15,102 @@ public class LeaveModel : PageModel
     private readonly HrmsDbContext _context;
     private readonly WorkingCalendarService _workingCalendar;
     private readonly ILeaveBalanceService _leaveBalances;
+    private readonly ICurrentCompanyContext _currentCompany;
 
     public LeaveModel(
         HrmsDbContext context,
         WorkingCalendarService workingCalendar,
-        ILeaveBalanceService leaveBalances
+        ILeaveBalanceService leaveBalances,
+        ICurrentCompanyContext currentCompany
     )
     {
         _context = context;
         _workingCalendar = workingCalendar;
         _leaveBalances = leaveBalances;
+        _currentCompany = currentCompany;
+    }
+
+    // =====================================================
+    // CURRENT EMPLOYEE (always inside the current company)
+    // =====================================================
+
+    // The signed-in account's employee, only when that employee belongs to the company currently
+    // selected. Everything on this page (applications, balances, leave types, shift) is limited
+    // to that company.
+    private async Task<Employee?> GetCurrentEmployeeAsync(UserAccount? user)
+    {
+        if (user?.EmployeeId == null)
+            return null;
+
+        var companyId = _currentCompany.RequireCompanyId();
+
+        return await _context.Employees.FirstOrDefaultAsync(x =>
+            x.Id == user.EmployeeId.Value && x.CompanyId == companyId && x.DeletedAt == null
+        );
+    }
+
+    // =====================================================
+    // SHIFT (drives how leave days are counted and deducted)
+    // =====================================================
+
+    public string ShiftName { get; private set; } = "";
+
+    public string ShiftSummary { get; private set; } = "";
+
+    // JSON for the apply-leave form: working weekdays, holiday dates and rest day/holiday factors.
+    public string ShiftJson { get; private set; } = "null";
+
+    private async Task LoadShiftAsync(Employee employee)
+    {
+        var pattern = await _workingCalendar.GetEmployeePatternAsync(employee.Id);
+
+        var weekOrder = new[]
+        {
+            DayOfWeek.Monday,
+            DayOfWeek.Tuesday,
+            DayOfWeek.Wednesday,
+            DayOfWeek.Thursday,
+            DayOfWeek.Friday,
+            DayOfWeek.Saturday,
+            DayOfWeek.Sunday,
+        };
+        string Short(DayOfWeek d) => d.ToString()[..3];
+        var working = weekOrder.Where(pattern.IsWorkingWeekday).ToList();
+        var rest = weekOrder.Where(d => !pattern.IsWorkingWeekday(d)).ToList();
+
+        ShiftName = pattern.Source;
+        ShiftSummary =
+            $"Working: {(working.Count == 0 ? "none" : string.Join(", ", working.Select(Short)))}"
+            + $" · Rest: {(rest.Count == 0 ? "none" : string.Join(", ", rest.Select(Short)))}"
+            + (pattern.ObservePublicHolidays ? " · Public holidays observed" : "");
+
+        // Holidays for this year and next, so the form can preview days without a round trip.
+        var holidays = new List<string>();
+        if (pattern.ObservePublicHolidays)
+        {
+            var state = await _context
+                .Companies.AsNoTracking()
+                .Where(c => c.Id == employee.CompanyId)
+                .Select(c => c.State)
+                .FirstOrDefaultAsync();
+            var dates = await _workingCalendar.GetHolidayDatesAsync(
+                employee.CompanyId,
+                state,
+                new DateTime(DateTime.Today.Year, 1, 1),
+                new DateTime(DateTime.Today.Year + 1, 12, 31)
+            );
+            holidays = dates.OrderBy(d => d).Select(d => d.ToString("yyyy-MM-dd")).ToList();
+        }
+
+        ShiftJson = JsonSerializer.Serialize(
+            new
+            {
+                working = working.Select(d => (int)d).ToArray(),
+                holidays,
+                restFactor = pattern.RestDayDeductionDays,
+                holidayFactor = pattern.HolidayDeductionDays,
+            }
+        );
     }
 
     // =====================================================
@@ -95,11 +182,14 @@ public class LeaveModel : PageModel
             return Unauthorized();
         }
 
-        var employee = await _context.Employees.FirstOrDefaultAsync(x => x.Id == user.EmployeeId);
+        var employee = await GetCurrentEmployeeAsync(user);
 
         if (employee == null)
         {
-            ModelState.AddModelError("", "Your employee record could not be found.");
+            ModelState.AddModelError(
+                "",
+                "Your employee record could not be found in the current company."
+            );
         }
 
         if (employee != null && user != null)
@@ -293,6 +383,8 @@ public class LeaveModel : PageModel
 
             Days = days,
 
+            CompanyId = employee?.CompanyId,
+
             Reason = Reason.Trim(),
 
             Status = "Pending",
@@ -323,11 +415,7 @@ public class LeaveModel : PageModel
 
         if (user != null)
         {
-            var employee = user.EmployeeId.HasValue
-                ? await _context.Employees.FirstOrDefaultAsync(x =>
-                    x.Id == user.EmployeeId.Value && x.DeletedAt == null
-                )
-                : null;
+            var employee = await GetCurrentEmployeeAsync(user);
 
             if (employee != null)
             {
@@ -335,6 +423,8 @@ public class LeaveModel : PageModel
 
                 // Create missing balances without replacing existing balances.
                 await _leaveBalances.EnsureBalancesAsync(employee.Id, DateTime.Today.Year);
+
+                await LoadShiftAsync(employee);
             }
 
             CurrentUserName = employee?.FullName ?? user.Email;
@@ -344,10 +434,17 @@ public class LeaveModel : PageModel
 
         var userIdText = userId.ToString();
 
-        MyLeaveApplications = await _context
-            .LeaveApplications.Where(x => x.UserId == userIdText)
-            .OrderByDescending(x => x.SubmittedAt)
-            .ToListAsync();
+        // Only leave applied for in the employee's current company. Rows saved before the
+        // company was recorded (CompanyId null) belong to the employee's current company.
+        MyLeaveApplications = companyId.HasValue
+            ? await _context
+                .LeaveApplications.Where(x =>
+                    x.UserId == userIdText
+                    && (x.CompanyId == null || x.CompanyId == companyId.Value)
+                )
+                .OrderByDescending(x => x.SubmittedAt)
+                .ToListAsync()
+            : new List<LeaveApplication>();
 
         // Only active leave types belonging to this employee's company.
         LeaveTypes = companyId.HasValue
@@ -373,7 +470,7 @@ public class LeaveModel : PageModel
             return;
         }
 
-        var employee = await _context.Employees.FirstOrDefaultAsync(x => x.Id == user.EmployeeId);
+        var employee = await GetCurrentEmployeeAsync(user);
 
         if (employee == null)
         {

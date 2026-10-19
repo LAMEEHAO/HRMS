@@ -70,7 +70,8 @@ public class DepartmentShiftsModel : PageModel
             await _context
                 .Companies.Where(c => c.Id == companyId)
                 .Select(c => c.CompanyName)
-                .FirstOrDefaultAsync() ?? "Current Company";
+                .FirstOrDefaultAsync()
+            ?? "Current Company";
 
         var shifts = await _context
             .DepartmentShifts.AsNoTracking()
@@ -82,8 +83,7 @@ public class DepartmentShiftsModel : PageModel
             .ToListAsync();
 
         var departments = await _context
-            .Departments
-            .AsNoTracking()
+            .Departments.AsNoTracking()
             .Where(x => x.CompanyId == companyId && x.IsActive && x.DeletedAt == null)
             .OrderBy(x => x.DepartmentName)
             .Select(x => new { x.Id, x.DepartmentName })
@@ -143,9 +143,7 @@ public class DepartmentShiftsModel : PageModel
 
         if (
             await _context.DepartmentShifts.AnyAsync(x =>
-                x.CompanyId == companyId
-                && x.Id != Input.Id
-                && x.Name.ToLower() == name.ToLower()
+                x.CompanyId == companyId && x.Id != Input.Id && x.Name.ToLower() == name.ToLower()
             )
         )
             ModelState.AddModelError("Input.Name", $"A shift named '{name}' already exists.");
@@ -180,23 +178,30 @@ public class DepartmentShiftsModel : PageModel
             || Input.HolidayDeductionDays < 0
             || Input.HolidayDeductionDays > 1
         )
-            ModelState.AddModelError("", "Rest day / holiday deduction must be between 0 and 1 day.");
+            ModelState.AddModelError(
+                "",
+                "Rest day / holiday deduction must be between 0 and 1 day."
+            );
 
         // Departments must belong to this company, and can only be in one shift.
         var departmentIds = Input.DepartmentIds.Distinct().ToList();
         if (!Input.IsActive)
             departmentIds.Clear(); // an inactive shift applies to nobody
         var validDepartments = await _context
-            .Departments
-            .Where(x => x.CompanyId == companyId && departmentIds.Contains(x.Id))
+            .Departments.Where(x => x.CompanyId == companyId && departmentIds.Contains(x.Id))
             .Select(x => new { x.Id, x.DepartmentName })
             .ToListAsync();
         if (validDepartments.Count != departmentIds.Count)
-            ModelState.AddModelError("", "One or more selected departments do not belong to this company.");
+            ModelState.AddModelError(
+                "",
+                "One or more selected departments do not belong to this company."
+            );
 
         var taken = await _context
             .DepartmentShiftDepartments.Where(a =>
-                a.CompanyId == companyId && a.ShiftId != Input.Id && departmentIds.Contains(a.DepartmentId)
+                a.CompanyId == companyId
+                && a.ShiftId != Input.Id
+                && departmentIds.Contains(a.DepartmentId)
             )
             .Join(
                 _context.DepartmentShifts.Where(s => s.IsActive),
@@ -223,9 +228,10 @@ public class DepartmentShiftsModel : PageModel
                 .Where(m => !string.IsNullOrWhiteSpace(m))
                 .Distinct()
                 .ToList();
-            Message = errors.Count > 0
-                ? string.Join(" ", errors)
-                : "Please check your inputs and try again.";
+            Message =
+                errors.Count > 0
+                    ? string.Join(" ", errors)
+                    : "Please check your inputs and try again.";
             await LoadAsync();
             return Page();
         }
@@ -242,16 +248,19 @@ public class DepartmentShiftsModel : PageModel
         }
         else
         {
-            shift = await _context
-                .DepartmentShifts.Include(x => x.Days)
-                .Include(x => x.Departments)
-                .FirstOrDefaultAsync(x => x.Id == Input.Id && x.CompanyId == companyId)
+            shift =
+                await _context
+                    .DepartmentShifts.Include(x => x.Days)
+                    .Include(x => x.Departments)
+                    .FirstOrDefaultAsync(x => x.Id == Input.Id && x.CompanyId == companyId)
                 ?? throw new InvalidOperationException("Shift not found.");
             changes = DescribeChanges(shift, name, days, departmentIds);
         }
 
         shift.Name = name;
-        shift.Description = string.IsNullOrWhiteSpace(Input.Description) ? null : Input.Description.Trim();
+        shift.Description = string.IsNullOrWhiteSpace(Input.Description)
+            ? null
+            : Input.Description.Trim();
         shift.ObservePublicHolidays = Input.ObservePublicHolidays;
         shift.RestDayDeductionDays = decimal.Round(Input.RestDayDeductionDays, 2);
         shift.HolidayDeductionDays = decimal.Round(Input.HolidayDeductionDays, 2);
@@ -269,10 +278,20 @@ public class DepartmentShiftsModel : PageModel
         }
 
         // Department assignments: drop the ones no longer selected, add the new ones.
-        foreach (var gone in shift.Departments.Where(x => !departmentIds.Contains(x.DepartmentId)).ToList())
+        foreach (
+            var gone in shift
+                .Departments.Where(x => !departmentIds.Contains(x.DepartmentId))
+                .ToList()
+        )
             shift.Departments.Remove(gone);
-        foreach (var id in departmentIds.Where(depId => shift.Departments.All(x => x.DepartmentId != depId)))
-            shift.Departments.Add(new DepartmentShiftDepartment { CompanyId = companyId, DepartmentId = id });
+        foreach (
+            var id in departmentIds.Where(depId =>
+                shift.Departments.All(x => x.DepartmentId != depId)
+            )
+        )
+            shift.Departments.Add(
+                new DepartmentShiftDepartment { CompanyId = companyId, DepartmentId = id }
+            );
 
         try
         {
@@ -280,13 +299,19 @@ public class DepartmentShiftsModel : PageModel
             await _context.SaveChangesAsync();
 
             if (isCreate)
-                changes = DescribeCreate(shift, days, validDepartments.Select(x => x.DepartmentName));
+                changes = DescribeCreate(
+                    shift,
+                    days,
+                    validDepartments.Select(x => x.DepartmentName)
+                );
 
             _audit.RecordChanges(
                 "DepartmentShift",
                 isCreate ? AuditAction.Create : AuditAction.Update,
                 shift.Id,
-                isCreate ? $"Created department shift '{shift.Name}'" : $"Updated department shift '{shift.Name}'",
+                isCreate
+                    ? $"Created department shift '{shift.Name}'"
+                    : $"Updated department shift '{shift.Name}'",
                 "Department Shift",
                 changes
             );
@@ -295,7 +320,8 @@ public class DepartmentShiftsModel : PageModel
         catch (DbUpdateException)
         {
             IsSuccess = false;
-            Message = "The shift could not be saved. A department may already belong to another shift.";
+            Message =
+                "The shift could not be saved. A department may already belong to another shift.";
             return RedirectToPage();
         }
 
@@ -308,7 +334,9 @@ public class DepartmentShiftsModel : PageModel
     public async Task<IActionResult> OnPostDeleteAsync(long id)
     {
         var companyId = GetCompanyId();
-        var shift = await _context.DepartmentShifts.FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == companyId);
+        var shift = await _context.DepartmentShifts.FirstOrDefaultAsync(x =>
+            x.Id == id && x.CompanyId == companyId
+        );
 
         if (shift == null)
         {
@@ -360,7 +388,8 @@ public class DepartmentShiftsModel : PageModel
     // AUDIT HELPERS
     // =========================================================
 
-    private static string DayText(bool working, decimal hours) => working ? $"Working ({hours:0.##}h)" : "Rest day";
+    private static string DayText(bool working, decimal hours) =>
+        working ? $"Working ({hours:0.##}h)" : "Rest day";
 
     private static List<AuditChange> DescribeCreate(
         DepartmentShift shift,
@@ -374,10 +403,20 @@ public class DepartmentShiftsModel : PageModel
             new() { Field = "Observe public holidays", NewValue = shift.ObservePublicHolidays },
             new() { Field = "Rest day deduction (days)", NewValue = shift.RestDayDeductionDays },
             new() { Field = "Holiday deduction (days)", NewValue = shift.HolidayDeductionDays },
-            new() { Field = "Departments", NewValue = string.Join(", ", departmentNames.OrderBy(x => x)) },
+            new()
+            {
+                Field = "Departments",
+                NewValue = string.Join(", ", departmentNames.OrderBy(x => x)),
+            },
         };
         foreach (var d in WeekOrder)
-            list.Add(new AuditChange { Field = d.ToString(), NewValue = DayText(days[d].IsWorkingDay, days[d].WorkingHours) });
+            list.Add(
+                new AuditChange
+                {
+                    Field = d.ToString(),
+                    NewValue = DayText(days[d].IsWorkingDay, days[d].WorkingHours),
+                }
+            );
         return list;
     }
 
@@ -392,13 +431,28 @@ public class DepartmentShiftsModel : PageModel
         void Add(string field, object? o, object? n)
         {
             if (!Equals(o, n))
-                changes.Add(new AuditChange { Field = field, OldValue = o, NewValue = n });
+                changes.Add(
+                    new AuditChange
+                    {
+                        Field = field,
+                        OldValue = o,
+                        NewValue = n,
+                    }
+                );
         }
 
         Add("Name", before.Name, newName);
         Add("Observe public holidays", before.ObservePublicHolidays, Input.ObservePublicHolidays);
-        Add("Rest day deduction (days)", before.RestDayDeductionDays, decimal.Round(Input.RestDayDeductionDays, 2));
-        Add("Holiday deduction (days)", before.HolidayDeductionDays, decimal.Round(Input.HolidayDeductionDays, 2));
+        Add(
+            "Rest day deduction (days)",
+            before.RestDayDeductionDays,
+            decimal.Round(Input.RestDayDeductionDays, 2)
+        );
+        Add(
+            "Holiday deduction (days)",
+            before.HolidayDeductionDays,
+            decimal.Round(Input.HolidayDeductionDays, 2)
+        );
         Add("Active", before.IsActive, Input.IsActive);
         foreach (var d in WeekOrder)
         {
