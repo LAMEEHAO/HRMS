@@ -1,0 +1,36 @@
+using HrmsLogin.Models;
+
+namespace HrmsLogin.Services;
+
+/// <summary>Read-only directory organisation, applied after company/team authorization.</summary>
+public static class EmployeeDirectoryFilters
+{
+    private static readonly string[] EndedStatuses = ["RESIGNED", "TERMINATED", "ENDED", "RETIRED", "DECEASED", "INACTIVE"];
+
+    public static string NormalizeView(string? value) => value?.Trim().ToLowerInvariant() switch
+    {
+        "all" => "all", "former" => "former", _ => "current"
+    };
+
+    public static string NormalizeLogin(string? value) => value?.Trim().ToLowerInvariant() switch
+    {
+        "with-account" => "with-account", "no-account" => "no-account", "disabled" => "disabled", _ => "all"
+    };
+
+    public static IQueryable<Employee> ApplyView(IQueryable<Employee> query, string? view) => NormalizeView(view) switch
+    {
+        "current" => query.Where(e => e.IsActive && (e.EmploymentStatus == null || !EndedStatuses.Contains(e.EmploymentStatus.ValueCode))),
+        "former" => query.Where(e => !e.IsActive || (e.EmploymentStatus != null && EndedStatuses.Contains(e.EmploymentStatus.ValueCode))),
+        _ => query
+    };
+
+    public static IQueryable<Employee> ApplyLogin(IQueryable<Employee> query, IQueryable<UserAccount> users, string? login) => NormalizeLogin(login) switch
+    {
+        "with-account" => query.Where(e => users.Any(u => u.EmployeeId == e.Id && u.DeletedAt == null)),
+        "no-account" => query.Where(e => !users.Any(u => u.EmployeeId == e.Id && u.DeletedAt == null)),
+        // Use the same preferred account as the profile card: active first, then ID.
+        "disabled" => query.Where(e => users.Where(u => u.EmployeeId == e.Id && u.DeletedAt == null)
+            .OrderByDescending(u => u.IsActive).ThenBy(u => u.Id).Select(u => (bool?)(!u.IsActive || u.LockedAt != null)).FirstOrDefault() == true),
+        _ => query
+    };
+}

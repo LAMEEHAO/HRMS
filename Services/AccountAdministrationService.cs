@@ -46,6 +46,7 @@ public sealed class AccountAdministrationService(
         var codes = await db.UserRoles.AsNoTracking()
             .Where(value => value.UserId == actorId && value.ValidFrom <= today
                 && (value.ValidUntil == null || value.ValidUntil >= today)
+                && value.User.IsActive && value.User.DeletedAt == null && value.User.LockedAt == null
                 && value.Role.IsActive && value.Role.DeletedAt == null)
             .Select(value => value.Role.RoleCode)
             .ToListAsync(cancellationToken);
