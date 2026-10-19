@@ -15,14 +15,25 @@
 <form method="post"><input type="hidden" asp-for="Token"/><input type="hidden" asp-for="Input.PrivacyNoticeVersion" value="RECRUITMENT_V1"/>
 <section><fieldset disabled="@vacancy.IsPreview" class="public-form-fields">
 <h2>Start your application</h2><p>Enter your contact information to continue directly to your application. Each application keeps its own CV and history. The same email can be used for a different vacancy, but not twice for this vacancy.</p><div class="fields">
-<div><label asp-for="Input.FullName">Full name *</label><input asp-for="Input.FullName" autocomplete="name"/><span asp-validation-for="Input.FullName"></span></div>
-<div><label asp-for="Input.PersonalEmail">Personal email *</label><input asp-for="Input.PersonalEmail" type="email" autocomplete="email"/><span asp-validation-for="Input.PersonalEmail"></span></div>
-<div><label asp-for="Input.MobileNo">Mobile number *</label><input asp-for="Input.MobileNo" type="tel" autocomplete="tel"/><span asp-validation-for="Input.MobileNo"></span></div>
-<div><label asp-for="Input.SourceId">How did you hear about this role?</label><select asp-for="Input.SourceId"><option value="">Choose…</option>@foreach(var source in vacancy.Sources){<option value="@source.Id">@source.ValueName</option>}</select><span asp-validation-for="Input.SourceId"></span></div>
-<div><label asp-for="Input.ExpectedSalary">Expected monthly salary (RM)</label><input asp-for="Input.ExpectedSalary" type="number" min="0" step="0.01"/><span asp-validation-for="Input.ExpectedSalary"></span></div>
-<div><label asp-for="Input.NoticePeriodDays">Notice period (days)</label><input asp-for="Input.NoticePeriodDays" type="number" min="0"/><span asp-validation-for="Input.NoticePeriodDays"></span></div>
-</div><label asp-for="Input.CoverNote">Cover note</label><textarea asp-for="Input.CoverNote" rows="5" maxlength="2000"></textarea><span asp-validation-for="Input.CoverNote"></span>
-<label class="consent"><input asp-for="Input.DataConsent"/><span>I consent to this company using my information for recruitment. Identity, statutory and bank details are not collected at this stage.</span></label><span asp-validation-for="Input.DataConsent"></span>
+<div><label asp-for="Input.FullName">@(Model.FormConfig?.Label("FullName", "Full name") ?? "Full name") *</label><input asp-for="Input.FullName" autocomplete="name"/><span asp-validation-for="Input.FullName"></span></div>
+<div><label asp-for="Input.PersonalEmail">@(Model.FormConfig?.Label("PersonalEmail", "Personal email") ?? "Personal email") *</label><input asp-for="Input.PersonalEmail" type="email" autocomplete="email"/><span asp-validation-for="Input.PersonalEmail"></span></div>
+@if(Model.FormConfig?.IsVisible("MobileNo", true) ?? true){
+<div><label asp-for="Input.MobileNo">@(Model.FormConfig?.Label("MobileNo", "Mobile number") ?? "Mobile number") @((Model.FormConfig?.IsRequired("MobileNo", true) ?? true) ? "*" : "")</label><input asp-for="Input.MobileNo" type="tel" autocomplete="tel"/><span asp-validation-for="Input.MobileNo"></span></div>
+}
+@if(Model.FormConfig?.IsVisible("SourceId", true) ?? true){
+<div><label asp-for="Input.SourceId">@(Model.FormConfig?.Label("SourceId", "How did you hear about this role?") ?? "How did you hear about this role?") @((Model.FormConfig?.IsRequired("SourceId") ?? false) ? "*" : "")</label><select asp-for="Input.SourceId"><option value="">Choose…</option>@foreach(var source in vacancy.Sources){<option value="@source.Id">@source.ValueName</option>}</select><span asp-validation-for="Input.SourceId"></span></div>
+}
+@if(Model.FormConfig?.IsVisible("ExpectedSalary", true) ?? true){
+<div><label asp-for="Input.ExpectedSalary">@(Model.FormConfig?.Label("ExpectedSalary", "Expected monthly salary (RM)") ?? "Expected monthly salary (RM)") @((Model.FormConfig?.IsRequired("ExpectedSalary") ?? false) ? "*" : "")</label><input asp-for="Input.ExpectedSalary" type="number" min="0" step="0.01"/><span asp-validation-for="Input.ExpectedSalary"></span></div>
+}
+@if(Model.FormConfig?.IsVisible("NoticePeriodDays", true) ?? true){
+<div><label asp-for="Input.NoticePeriodDays">@(Model.FormConfig?.Label("NoticePeriodDays", "Notice period (days)") ?? "Notice period (days)") @((Model.FormConfig?.IsRequired("NoticePeriodDays") ?? false) ? "*" : "")</label><input asp-for="Input.NoticePeriodDays" type="number" min="0"/><span asp-validation-for="Input.NoticePeriodDays"></span></div>
+}
+</div>
+@if(Model.FormConfig?.IsVisible("CoverNote", true) ?? true){
+<label asp-for="Input.CoverNote">@(Model.FormConfig?.Label("CoverNote", "Cover note") ?? "Cover note") @((Model.FormConfig?.IsRequired("CoverNote") ?? false) ? "*" : "")</label><textarea asp-for="Input.CoverNote" rows="5" maxlength="2000"></textarea><span asp-validation-for="Input.CoverNote"></span>
+}
+<label class="consent"><input asp-for="Input.DataConsent"/><span>@(Model.FormConfig?.Label("DataConsent", "I consent to this company using my information for recruitment. Identity, statutory and bank details are not collected at this stage.") ?? "I consent to this company using my information for recruitment. Identity, statutory and bank details are not collected at this stage.")</span></label><span asp-validation-for="Input.DataConsent"></span>
 </fieldset>
 @if(vacancy.IsPreview){<nav class="actions preview-navigation" aria-label="Application preview pages"><a class="primary" asp-page="/Recruitment/Candidate" asp-route-token="@Model.Token">Next page →</a></nav>}
 else{<div class="actions"><button class="primary" type="submit">Continue application</button></div>}</section></form>}

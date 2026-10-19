@@ -1,0 +1,63 @@
+@page "/Dashboard/RecruitmentSetup"
+@model HrmsLogin.Pages.Dashboard.RecruitmentSetupModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Recruitment Setup";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "recruitment-setup";
+}
+
+<link rel="stylesheet" href="~/css/recruitment-shared.css" asp-append-version="true" />
+
+<div class="dashboard-enter">
+    <header class="page-heading">
+        <div>
+            <span class="page-kicker">Recruitment</span>
+            <h1>Recruitment Setup Hub</h1>
+            <p>Central configuration for recruitment forms, approval chains, interview templates, reference lists, and delivery monitors.</p>
+        </div>
+        <div class="header-actions">
+            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentOverview", new { roleDashboard = Model.Definition.Slug })">
+                Back to overview
+            </a>
+        </div>
+    </header>
+
+    <div class="setup-cards-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px;">
+        @foreach (var card in Model.Cards)
+        {
+            <div class="dash-card setup-card" style="display: flex; flex-direction: column; justify-content: space-between; padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff); transition: transform 0.15s ease, box-shadow 0.15s ease;">
+                <div>
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
+                        <h2 style="font-size: 1.15rem; font-weight: 700; margin: 0;">@card.Title</h2>
+                        @if (!card.IsAllowed)
+                        {
+                            <span class="status-pill status-pill-neutral">No access</span>
+                        }
+                        else
+                        {
+                            <span class="status-pill status-pill-success">Active</span>
+                        }
+                    </div>
+                    <p style="color: var(--dash-muted, #677287); font-size: 0.9rem; line-height: 1.5; margin: 0 0 20px 0;">
+                        @card.Description
+                    </p>
+                </div>
+                <div>
+                    @if (card.IsAllowed)
+                    {
+                        <a class="dashboard-button primary" href="@card.Url" style="width: 100%; text-align: center;">
+                            Configure
+                        </a>
+                    }
+                    else
+                    {
+                        <button type="button" class="dashboard-button secondary" disabled style="width: 100%; opacity: 0.6; cursor: not-allowed;">
+                            Restricted
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+</div>

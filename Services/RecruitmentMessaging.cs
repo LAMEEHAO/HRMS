@@ -85,15 +85,42 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
             if(deadline<invitation.ExpiresAt)invitation.ExpiresAt=deadline;
         }
         db.Add(invitation);
-        await QueueAsync(company, app.Id, purpose, "invite:" + Convert.ToHexString(invitation.TokenHash), new(person.PersonalEmail,
-            purpose == "OFFER" ? "Your employment offer" : purpose == "PREHIRE" ? "Complete your pre-employment details"
-                : purpose == "FILLUP" ? "Complete your pre-interview questionnaire" : "Complete your job application",
-            $"Hello {person.FullName},\n\nPlease use your private link to {(purpose == "OFFER" ? "review and respond to your offer"
-                : purpose == "FILLUP" ? "complete or correct your pre-interview questionnaire (your application details are already on file)" : "complete your details")}:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message."), ct);
+        string subject;
+        string body;
+        if (purpose == "OFFER")
+        {
+            var targetPosId = offer?.PositionId;
+            var positionTitle = targetPosId.HasValue
+                ? await db.Positions.Where(p => p.Id == targetPosId.Value).Select(p => p.PositionTitle).FirstOrDefaultAsync(ct)
+                : await (from v in db.Set<JobVacancy>() where v.Id == app.VacancyId join pos in db.Positions on v.PositionId equals pos.Id select pos.PositionTitle).FirstOrDefaultAsync(ct);
+            positionTitle ??= "Position";
+            var companyName = await db.Companies.Where(c => c.Id == company).Select(c => c.CompanyName).FirstOrDefaultAsync(ct) ?? "the company";
+            subject = $"Employment Offer · {positionTitle} at {companyName}";
+            body = $"Hello {person.FullName},\n\nWe are pleased to extend an employment offer for the position of {positionTitle} at {companyName}.\n\nPlease use your private link to review and respond to your offer:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message.";
+        }
+        else
+        {
+            subject = purpose == "PREHIRE" ? "Complete your pre-employment details"
+                : purpose == "FILLUP" ? "Complete your pre-interview questionnaire" : "Complete your job application";
+            body = $"Hello {person.FullName},\n\nPlease use your private link to {(purpose == "FILLUP" ? "complete or correct your pre-interview questionnaire (your application details are already on file)" : "complete your details")}:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message.";
+        }
+        await QueueAsync(company, app.Id, purpose, "invite:" + Convert.ToHexString(invitation.TokenHash), new(person.PersonalEmail, subject, body), ct);
         return token;
     }
     public async Task OfferAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => _ = await InviteAsync(company, a, "OFFER", o, ct);
     public async Task<string> PreHireAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => await InviteAsync(company, a, "PREHIRE", o, ct);
+
+    public async Task FillUpSubmittedAsync(long company, JobApplication app, int version, CancellationToken ct)
+    {
+        var p = await db.Set<ApplicantPersonalDetail>().SingleOrDefaultAsync(p => p.ApplicationId == app.Id && p.DeletedAt == null, ct);
+        if (p != null && !string.IsNullOrWhiteSpace(p.PersonalEmail))
+        {
+            var companyName = await db.Companies.Where(c => c.Id == company).Select(c => c.CompanyName).FirstOrDefaultAsync(ct) ?? "the company";
+            await QueueAsync(company, app.Id, "FILLUP_RECEIVED", $"fillup-received:{app.Id}:{version}",
+                new(p.PersonalEmail, "Thank you for completing your information",
+                    $"Dear {p.FullName},\n\nThank you for completing and submitting your employee fill-up form for application {app.ApplicationNo} with {companyName}.\n\nOur recruitment team has received your information and will be in touch with the next steps.\n\nBest regards,\nRecruitment Team\n{companyName}"), ct);
+        }
+    }
 
     public async Task OfferApprovalNoticeAsync(long company, JobApplication app, JobOffer offer, ApprovalRequest request, ApprovalTask task, IReadOnlyCollection<long> approverUserIds, CancellationToken ct)
     {
@@ -186,15 +213,20 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         var positionTitle = await db.Positions.Where(p => p.Id == offer.PositionId).Select(p => p.PositionTitle).FirstOrDefaultAsync(ct) ?? "Position";
         var companyName = await db.Companies.Where(c => c.Id == company).Select(c => c.CompanyName).FirstOrDefaultAsync(ct) ?? "Company";
         var subject = $"Employment Offer · {positionTitle} at {companyName} ({offer.OfferNo})";
+        var probationText = offer.ProbationMonths == 0 ? "No probation" : $"{offer.ProbationMonths} month(s)";
+        var salaryText = $"RM {offer.BasicSalary:N2} ({offer.SalaryFrequency.ToLowerInvariant()})";
         var body =
             $"Dear {person.FullName},\n\n" +
             $"We are pleased to extend an offer of employment for the position of {positionTitle} at {companyName} (Reference: {offer.OfferNo}).\n\n" +
             $"Key Offer Summary:\n" +
             $"- Position: {positionTitle}\n" +
             $"- Employing Company: {companyName}\n" +
+            $"- Basic Salary: {salaryText}\n" +
+            $"- Probation Period: {probationText}\n" +
             $"- Proposed Start Date: {offer.ProposedStartDate?.ToString("dd MMM yyyy") ?? "TBD"}\n" +
             $"- Offer Expiry Date: {offer.ExpiryDate?.ToString("dd MMM yyyy") ?? "TBD"}\n\n" +
-            $"Please review your full offer letter and record your response using your secure link:\n{templateUrl}\n\n" +
+            $"Please review your full offer letter and record your acceptance or decline using your secure link:\n{templateUrl}\n\n" +
+            $"Upon accepting the offer, you will be prompted to complete your pre-employment onboarding form.\n\n" +
             $"This private link expires on {invitation.ExpiresAt:dd MMM yyyy}. Please do not forward it.\n\n" +
             $"Best regards,\nHR & Recruitment Team\n{companyName}";
 
@@ -295,6 +327,31 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
                 NotificationUserId: target, NotificationEntityType: nameof(JobRequisition), NotificationEntityId: request.Id,
                 NotificationState: state, NotificationAction: actionable), ct);
     }
+
+    public async Task CompanyEmailIssuedAsync(long company, long applicationId, string candidateName, string? personalEmail, string companyLoginEmail, string? loginInstructions, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(personalEmail)) return;
+        var companyName = await db.Companies.Where(c => c.Id == company).Select(c => c.CompanyName).FirstOrDefaultAsync(ct) ?? "Our Company";
+        var stepsText = !string.IsNullOrWhiteSpace(loginInstructions)
+            ? loginInstructions.Trim()
+            : "1. Open your company email portal (Webmail / Microsoft 365 / Google Workspace).\n2. Sign in using your new Company Email address above and the initial credentials provided by IT/HR.\n3. Complete any required security/MFA prompt.";
+
+        var subject = $"Your New Company Email Account & Login Steps · {companyName}";
+        var body =
+            $"Dear {candidateName},\n\n" +
+            $"Welcome to {companyName}! HR has processed your pre-employment information and created your official company email account.\n\n" +
+            $"Your Company Email Account:\n" +
+            $"- Company Email: {companyLoginEmail}\n\n" +
+            $"Steps to Log In to Your Company Email:\n" +
+            $"{stepsText}\n\n" +
+            $"Next Step — Activate Your HRMS Account:\n" +
+            $"Once you have signed in to your company email ({companyLoginEmail}), please check your inbox for the message titled \"Welcome — set up your HRMS login\" to set your HRMS password and access your employee portal.\n\n" +
+            $"Best regards,\nHR & IT Team\n{companyName}";
+
+        await QueueAsync(company, applicationId, "COMPANY_EMAIL_ISSUED", $"company-email-issued:{applicationId}:{companyLoginEmail.ToLowerInvariant()}",
+            new RecruitmentMail(personalEmail.Trim(), subject, body), ct);
+    }
+
     public async Task WelcomeAsync(long company, long application, long? userId, string? delivery, CancellationToken ct)
     {
         var user = await db.Users.SingleOrDefaultAsync(x => x.Id == userId && x.IsActive && x.DeletedAt == null, ct);
@@ -556,6 +613,17 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
                     var deliveryNow=DateTimeOffset.UtcNow;
                     if(!await db.Set<ApplicationInvitation>().AnyAsync(i=>i.TokenHash==tokenHash&&i.DeletedAt==null&&i.RevokedAt==null&&i.ConsumedAt==null&&i.ExpiresAt>deliveryNow,ct))
                     {row.Status="CANCELLED";row.UpdatedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync(ct);continue;}
+                }
+                if (row.DeduplicationKey.StartsWith("offer-send:"))
+                {
+                    var deliveryNow = DateTimeOffset.UtcNow;
+                    if (!await db.Set<ApplicationInvitation>().AnyAsync(i => i.ApplicationId == row.ApplicationId && i.Purpose == "OFFER" && i.DeletedAt == null && i.RevokedAt == null && i.ConsumedAt == null && i.ExpiresAt > deliveryNow, ct))
+                    {
+                        row.Status = "CANCELLED";
+                        row.UpdatedAt = DateTimeOffset.UtcNow;
+                        await db.SaveChangesAsync(ct);
+                        continue;
+                    }
                 }
                 var protector = scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>().CreateProtector("Recruitment.Email.v1");
                 var mail = JsonSerializer.Deserialize<RecruitmentMail>(protector.Unprotect(row.Payload))!;

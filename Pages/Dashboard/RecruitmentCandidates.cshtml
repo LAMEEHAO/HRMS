@@ -1,0 +1,127 @@
+@page "/Dashboard/RecruitmentCandidates"
+@model HrmsLogin.Pages.Dashboard.RecruitmentCandidatesModel
+@using HrmsLogin.Services
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Candidates & Applicants";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "recruitment-candidates";
+    var role = Model.Definition.Slug;
+
+    var chips = new List<(string Label, string Value, int? Count, bool IsActive)>
+    {
+        ("All", "", null, string.IsNullOrEmpty(Model.Filter)),
+        ("Needs action", "needs-action", null, Model.Filter == "needs-action"),
+        ("Screening", "screening", null, Model.Filter == "screening"),
+        ("Fill-up pending", "fill-up-pending", null, Model.Filter == "fill-up-pending"),
+        ("Interview", "interview", null, Model.Filter == "interview"),
+        ("Offer", "offer", null, Model.Filter == "offer"),
+        ("Archived", "archived", null, Model.Filter == "archived")
+    };
+    var baseUrl = Url.Page("/Dashboard/RecruitmentCandidates", new { roleDashboard = role });
+}
+
+<link rel="stylesheet" href="~/css/recruitment-shared.css" asp-append-version="true" />
+
+<div class="dashboard-enter">
+    <header class="page-heading">
+        <div>
+            <span class="page-kicker">Recruitment Pipeline</span>
+            <h1>Candidates &amp; Applicants</h1>
+            <p>Candidate profiles, screening assessments, employee fill-up progress, and hiring decisions.</p>
+        </div>
+        <div class="header-actions">
+            @if (Model.Access.CanCreate)
+            {
+                <a class="dashboard-button primary" href="@Url.Page("/Dashboard/Recruitment", new { roleDashboard = role, section = "candidates-applicants", mode = "add" })">
+                    + Add applicant
+                </a>
+            }
+        </div>
+    </header>
+
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <div class="company-alert success" style="margin-bottom: 20px;">@Model.Message</div>
+    }
+
+    @await Html.PartialAsync("_StagePipelineStrip", (Model.PipelineStages, role))
+
+    <div style="margin-bottom: 20px;">
+        @await Html.PartialAsync("_StageFilterChips", (chips, baseUrl))
+    </div>
+
+    <section class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+            <div style="font-weight: 600; font-size: 1.05rem;">
+                Candidates (@Model.Candidates.Count)
+            </div>
+            <form method="get" style="display: flex; gap: 8px;">
+                <input type="hidden" name="roleDashboard" value="@role" />
+                <input type="hidden" name="filter" value="@Model.Filter" />
+                <input type="search" name="search" value="@Model.Search" placeholder="Search candidate or position..." class="dashboard-input" style="padding: 6px 12px; font-size: 0.9rem;" />
+                <button type="submit" class="dashboard-button secondary small">Search</button>
+            </form>
+        </div>
+
+        <div class="table-scroll-wrapper" style="overflow-x: auto;">
+            <table class="recruitment-table" style="width: 100%; border-collapse: collapse; min-width: 800px;">
+                <thead>
+                    <tr style="border-bottom: 1px solid var(--dash-border, #e1e6f0); text-align: left; background: var(--dash-subtle, #f8fafc);">
+                        <th style="padding: 12px;">Candidate</th>
+                        <th style="padding: 12px;">Vacancy / Position</th>
+                        <th style="padding: 12px;">Stage</th>
+                        <th style="padding: 12px;">Next step</th>
+                        <th style="padding: 12px;">Status</th>
+                        <th style="padding: 12px; text-align: right;">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Candidates.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="6" style="padding: 32px; text-align: center; color: var(--dash-muted, #677287);">
+                                No candidates found matching the selected filter.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var c in Model.Candidates)
+                        {
+                            var pill = RecruitmentStatusRegistry.Resolve(c.StatusCode, "Candidates");
+                            <tr style="border-bottom: 1px solid var(--dash-border-subtle, #f1f3f7);">
+                                <td style="padding: 12px; font-weight: 600;">
+                                    <a href="@Url.Page("/Dashboard/Recruitment", new { roleDashboard = role, section = "candidates-applicants", mode = "view", id = c.Id })">
+                                        @c.FullName
+                                    </a>
+                                    <div style="font-size: 0.8rem; color: var(--dash-muted, #677287); font-weight: normal;">
+                                        @c.ApplicationNo
+                                    </div>
+                                </td>
+                                <td style="padding: 12px;">
+                                    <div>@c.PositionTitle</div>
+                                    <small style="color: var(--dash-muted, #677287);">@c.VacancyTitle</small>
+                                </td>
+                                <td style="padding: 12px; font-size: 0.9rem;">
+                                    <span style="font-weight: 500;">@c.Stage</span>
+                                </td>
+                                <td style="padding: 12px; font-size: 0.85rem; color: var(--dash-muted, #475569);">
+                                    @c.NextStep
+                                </td>
+                                <td style="padding: 12px;">
+                                    @await Html.PartialAsync("_StatusPill", pill)
+                                </td>
+                                <td style="padding: 12px; text-align: right;">
+                                    <a class="dashboard-button small secondary" href="@Url.Page("/Dashboard/Recruitment", new { roleDashboard = role, section = "candidates-applicants", mode = "view", id = c.Id })">
+                                        View dossier
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>

@@ -115,7 +115,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         Access = await security.InterviewAccessAsync(ct);
         Definition = (await navigation.GetDefinitionAsync(User, ct)) ?? throw new EmployeeRuleException("Dashboard unavailable.");
         Coordinator = await security.IsInterviewCoordinatorAsync(ct);
-        var tools = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.Tools, ct);
+        var tools = await navigation.GetRecruitmentAccessAsync(User, RecruitmentModuleSlugs.InterviewTemplatesSetup, ct);
         CanManageTemplates = tools?.CanApprove == true && (tools.CanCreate || tools.CanEdit) && tools.DataScope is "COMPANY" or "ORGANIZATION";
         Zone = await clock.GetTimeZoneAsync(ct);
         Response.Headers.CacheControl = "no-store";
@@ -185,10 +185,24 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
                 &&db.Set<JobApplication>().Any(a=>a.Id==i.ApplicationId&&a.AppliedCompanyId==security.Company),ct);
             if(existing!=null)
             {
+                var oldCode = await db.ReferenceValues.Where(r => r.Id == existing.StatusId).Select(r => r.ValueCode).FirstOrDefaultAsync(ct) ?? "";
                 // Minute-resolution controls must not silently reschedule historical seconds.
                 if(existing.ScheduledStart.UtcTicks/TimeSpan.TicksPerMinute==Schedule.ScheduledStart.UtcTicks/TimeSpan.TicksPerMinute)Schedule.ScheduledStart=existing.ScheduledStart;
                 if(existing.ScheduledEnd.UtcTicks/TimeSpan.TicksPerMinute==Schedule.ScheduledEnd.UtcTicks/TimeSpan.TicksPerMinute)Schedule.ScheduledEnd=existing.ScheduledEnd;
+
+                if (oldCode == "PENDING_SLOT_SELECTION" && (Schedule.Status == "PENDING_SLOT_SELECTION" || string.IsNullOrWhiteSpace(Schedule.Status)))
+                {
+                    Schedule.Status = "SCHEDULED";
+                }
+                else if (oldCode is "SCHEDULED" or "RESCHEDULED" && (existing.ScheduledStart != Schedule.ScheduledStart || existing.ScheduledEnd != Schedule.ScheduledEnd))
+                {
+                    Schedule.Status = "RESCHEDULED";
+                }
             }
+        }
+        if (Schedule.Status == "RESCHEDULED" && string.IsNullOrWhiteSpace(Schedule.Reason))
+        {
+            Schedule.Reason = "Interview rescheduled by coordinator.";
         }
         Id = await service.SaveAsync("interviews", Schedule, ct); Mode = "view";
         Message = "Interview saved. Appointment messages are queued for delivery.";

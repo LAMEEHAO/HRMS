@@ -57,15 +57,17 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
             moduleSlug = RetiredModuleSlugs.EmploymentManagementSlug;
         if (RetiredModuleSlugs.IsEmployeeExit(moduleSlug))
             moduleSlug = RetiredModuleSlugs.EmployeeExitSlug;
-        // All recruitment stages are tabs inside one product page. Old module
-        // bookmarks are authorized against the consolidated page permission.
+        // Retained bookmarks must use their destination stage's rights, not the retired
+        // combined module. Dedicated form handlers enforce the same stage capability.
         if (RecruitmentModuleSlugs.IsSection(moduleSlug))
-            moduleSlug = RecruitmentModuleSlugs.Canonical;
+            moduleSlug = RecruitmentStageAccess.ForSection(moduleSlug!);
         if (
             string.Equals(moduleSlug, "hiring-requests", StringComparison.OrdinalIgnoreCase)
             || string.Equals(moduleSlug, "my-interviews", StringComparison.OrdinalIgnoreCase)
         )
-            moduleSlug = RecruitmentModuleSlugs.Canonical;
+            moduleSlug = RecruitmentStageAccess.ForSection(moduleSlug!);
+        if (moduleSlug == RecruitmentModuleSlugs.Canonical) moduleSlug = RecruitmentModuleSlugs.Overview;
+        if (moduleSlug == RecruitmentModuleSlugs.Tools) moduleSlug = RecruitmentModuleSlugs.Vacancies;
 
         if (
             navigation.IsDatabaseDriven
@@ -73,7 +75,7 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
             && !string.IsNullOrWhiteSpace(moduleSlug)
         )
         {
-            var access = await navigation.GetModuleAccessAsync(
+            var access = await navigation.GetRecruitmentAccessAsync(
                 context.User,
                 moduleSlug!,
                 context.RequestAborted

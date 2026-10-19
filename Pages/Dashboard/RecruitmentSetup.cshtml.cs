@@ -1,0 +1,107 @@
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+
+namespace HrmsLogin.Pages.Dashboard;
+
+[Authorize]
+public sealed class RecruitmentSetupModel(
+    INavigationPermissionService navigation,
+    RecruitmentSecurity security) : PageModel
+{
+    public RoleDashboardDefinition Definition { get; private set; } = null!;
+    public ModuleAccess Access { get; private set; } = null!;
+
+    public sealed record SetupCard(
+        string Code,
+        string Title,
+        string Description,
+        string Slug,
+        string Url,
+        bool IsAllowed,
+        string? Icon = null);
+
+    public List<SetupCard> Cards { get; private set; } = [];
+
+    public async Task<IActionResult> OnGetAsync(string? roleDashboard, CancellationToken ct)
+    {
+        Definition = (await navigation.GetDefinitionAsync(User, ct))!;
+        if (Definition == null) return Forbid();
+
+        if (string.IsNullOrWhiteSpace(roleDashboard) || !string.Equals(roleDashboard, Definition.Slug, StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage(new { roleDashboard = Definition.Slug });
+        }
+
+        Access = (await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.Setup, ct))!;
+        if (Access == null) return Forbid();
+
+        var formFields = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.FormFields, ct);
+        var reqApproval = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.RequisitionApprovalSetup, ct);
+        var offApproval = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.OfferApprovalSetup, ct);
+        var intTemplates = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.InterviewTemplatesSetup, ct);
+        var onbStages = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.OnboardingStagesSetup, ct);
+        var refLists = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.RecruitmentReferenceLists, ct);
+        var emailDelivery = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.RecruitmentEmailDelivery, ct);
+
+        Cards =
+        [
+            new SetupCard(
+                "FORM_FIELDS",
+                "Form fields setup",
+                "Configure field display labels, visibility and mandatory requirements for recruitment forms.",
+                RecruitmentModuleSlugs.FormFields,
+                Url.Page("/Dashboard/FormFieldsSetup", new { roleDashboard = Definition.Slug })!,
+                formFields != null),
+            new SetupCard(
+                "REQ_APPROVAL",
+                "Requisition approval flow",
+                "Configure departmental HR review rules, designated reviewers, and automatic routing rules.",
+                RecruitmentModuleSlugs.RequisitionApprovalSetup,
+                Url.Page("/Dashboard/RequisitionApprovalSetup", new { roleDashboard = Definition.Slug })!,
+                reqApproval != null),
+            new SetupCard(
+                "OFFER_APPROVAL",
+                "Offer approval flow",
+                "Manage multi-step job offer approval chains, reviewer limits, and thresholds.",
+                RecruitmentModuleSlugs.OfferApprovalSetup,
+                Url.Page("/Dashboard/OfferApprovalSetup", new { roleDashboard = Definition.Slug })!,
+                offApproval != null),
+            new SetupCard(
+                "INTERVIEW_TEMPLATES",
+                "Interview templates & scorecards",
+                "Design standardized evaluation criteria, scoring rubrics, and scorecard templates per position.",
+                RecruitmentModuleSlugs.InterviewTemplatesSetup,
+                Url.Page("/Dashboard/InterviewTemplatesSetup", new { roleDashboard = Definition.Slug })!,
+                intTemplates != null),
+            new SetupCard(
+                "ONBOARDING_STAGES",
+                "Onboarding stages & templates",
+                "Configure onboarding workflow stages, timeline targets, and task checklists for new hires.",
+                RecruitmentModuleSlugs.OnboardingStagesSetup,
+                Url.Page("/Dashboard/OnboardingStagesSetup", new { roleDashboard = Definition.Slug })!,
+                onbStages != null),
+            new SetupCard(
+                "REFERENCE_LISTS",
+                "Recruitment reference lists",
+                "Manage recruitment candidate sources, vacancy statuses, and interview category reference data.",
+                RecruitmentModuleSlugs.RecruitmentReferenceLists,
+                Url.Page("/Dashboard/RecruitmentReferenceLists", new { roleDashboard = Definition.Slug })!,
+                refLists != null)
+        ];
+
+        if (emailDelivery != null)
+        {
+            Cards.Add(new SetupCard(
+                "EMAIL_DELIVERY",
+                "Email delivery status",
+                "Monitor recruitment notifications, SMTP queue health, and delivery failure diagnostics.",
+                RecruitmentModuleSlugs.RecruitmentEmailDelivery,
+                Url.Page("/Dashboard/RecruitmentEmailDelivery", new { roleDashboard = Definition.Slug })!,
+                true));
+        }
+
+        return Page();
+    }
+}

@@ -1,0 +1,115 @@
+@page "/Dashboard/RecruitmentEmailDelivery"
+@model HrmsLogin.Pages.Dashboard.RecruitmentEmailDeliveryModel
+@using HrmsLogin.Services
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Email Delivery Status";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "recruitment-email-delivery";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/recruitment-shared.css" asp-append-version="true" />
+
+<div class="dashboard-enter">
+    <header class="page-heading">
+        <div>
+            <span class="page-kicker">Recruitment Setup</span>
+            <h1>Email Delivery Status</h1>
+            <p>Monitor outgoing recruitment notifications, verification emails, interview invites, and SMTP delivery attempts.</p>
+        </div>
+        <div class="header-actions">
+            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentSetup", new { roleDashboard = role })">
+                Back to setup hub
+            </a>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <div class="system-feedback-banner is-success" role="alert" style="margin-bottom: 20px;">
+            <span>@Model.Message</span>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div class="system-feedback-banner is-danger" role="alert" style="margin-bottom: 20px;">
+            <span>@Model.ErrorMessage</span>
+        </div>
+    }
+
+    <section class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
+        <div class="dash-card-header" style="margin-bottom: 16px;">
+            <div>
+                <h2 style="font-size: 1.25rem; font-weight: 700; margin: 0;">Recent Email Queue Entries</h2>
+                <p class="dash-card-subhead" style="color: var(--dash-muted, #677287); margin: 4px 0 0;">Last 100 queued and delivered messages.</p>
+            </div>
+        </div>
+
+        <div class="table-scroll-wrapper">
+            <table class="recruitment-table" style="width: 100%; border-collapse: collapse;">
+                <thead>
+                    <tr style="border-bottom: 2px solid var(--dash-border, #e1e6f0); text-align: left; background: var(--dash-surface-soft, #f8fafc);">
+                        <th style="padding: 10px 12px;">ID</th>
+                        <th style="padding: 10px 12px;">Recipient</th>
+                        <th style="padding: 10px 12px;">Template / Subject</th>
+                        <th style="padding: 10px 12px;">Status</th>
+                        <th style="padding: 10px 12px;">Attempts</th>
+                        <th style="padding: 10px 12px;">Created</th>
+                        <th style="padding: 10px 12px; text-align: right;">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Rows.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="7" style="padding: 24px; text-align: center; color: var(--dash-muted, #677287);">
+                                No queued or sent emails found in this company.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var row in Model.Rows)
+                        {
+                            var pill = RecruitmentStatusRegistry.Resolve(row.Status, "Setup");
+                            <tr style="border-bottom: 1px solid var(--dash-border-subtle, #f1f3f7);">
+                                <td style="padding: 12px;">#@row.Id</td>
+                                <td style="padding: 12px;">
+                                    <strong>@row.RecipientEmail</strong>
+                                    @if (row.ApplicationId.HasValue)
+                                    {
+                                        <div style="font-size: 0.8rem; color: var(--dash-muted, #677287);">App #@row.ApplicationId.Value</div>
+                                    }
+                                </td>
+                                <td style="padding: 12px;">
+                                    <div>@row.Subject</div>
+                                    <small style="color: var(--dash-muted, #677287); font-family: monospace;">@row.TemplateCode</small>
+                                    @if (!string.IsNullOrEmpty(row.LastError))
+                                    {
+                                        <div style="font-size: 0.8rem; color: #b91c1c; margin-top: 2px;">Error: @row.LastError</div>
+                                    }
+                                </td>
+                                <td style="padding: 12px;">
+                                    @await Html.PartialAsync("_StatusPill", pill)
+                                </td>
+                                <td style="padding: 12px;">@row.Attempts</td>
+                                <td style="padding: 12px; font-size: 0.85rem;">@row.CreatedAt.ToString("g")</td>
+                                <td style="padding: 12px; text-align: right;">
+                                    @if (Model.CanManageDelivery && row.Status is "FAILED" or "QUEUED" or "PENDING")
+                                    {
+                                        <form method="post" asp-page-handler="Retry" asp-route-roleDashboard="@role" style="display: inline;">
+                                            <input type="hidden" name="id" value="@row.Id" />
+                                            <input type="hidden" name="rowVersion" value="@row.RowVersion" />
+                                            <button type="submit" class="dashboard-button small secondary">Retry</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>

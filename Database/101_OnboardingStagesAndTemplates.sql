@@ -114,7 +114,7 @@ SELECT @stageOrientation = id FROM dbo.onboarding_stage_definitions WHERE compan
 IF @stageOrientation IS NULL
 BEGIN
     INSERT INTO dbo.onboarding_stage_definitions (company_id, stage_code, stage_name, description, sequence, is_final_stage, is_active, created_at)
-    VALUES (NULL, 'ORIENTATION', N'Induction & Orientation', N'Company induction, departmental briefing, and culture orientation.', 3, 0, 1, SYSDATETIMEOFFSET());
+    VALUES (NULL, 'ORIENTATION', N'Orientation & Onboarding Tasks', N'Company orientation, departmental induction, and remaining onboarding checklist tasks.', 3, 0, 1, SYSDATETIMEOFFSET());
     SELECT @stageOrientation = id FROM dbo.onboarding_stage_definitions WHERE company_id IS NULL AND stage_code = 'ORIENTATION' AND deleted_at IS NULL;
 END
 
@@ -156,7 +156,7 @@ IF NOT EXISTS (SELECT 1 FROM dbo.onboarding_task_templates WHERE stage_definitio
 -- Stage 3: Orientation
 IF NOT EXISTS (SELECT 1 FROM dbo.onboarding_task_templates WHERE stage_definition_id = @stageOrientation AND task_code = 'ORIENTATION')
     INSERT INTO dbo.onboarding_task_templates (company_id, stage_definition_id, task_code, task_name, description, category, owner_role, is_required, relative_due_days, sequence, is_active, created_at)
-    VALUES (NULL, @stageOrientation, 'ORIENTATION', N'Orientation / induction', N'Conduct company policies induction, health & safety briefing, and team introduction.', N'HR', N'HR', 1, 7, 1, 1, SYSDATETIMEOFFSET());
+    VALUES (NULL, @stageOrientation, 'ORIENTATION', N'Orientation & onboarding tasks', N'Conduct company policies induction, departmental orientation, and complete remaining onboarding tasks.', N'HR', N'HR', 1, 7, 1, 1, SYSDATETIMEOFFSET());
 
 -- 8. Backfill existing records (using dynamic SQL to prevent deferred column compilation errors)
 EXEC(N'UPDATE target

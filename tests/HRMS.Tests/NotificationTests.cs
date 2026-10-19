@@ -72,6 +72,21 @@ public sealed class NotificationTests(SqlServerFixture fixture) : IClassFixture<
         Assert.False(await db.NotificationEvents.AnyAsync(x => x.EntityType == nameof(JobRequisition) && x.EntityId == id));
     }
 
+    [Theory]
+    [InlineData(RecruitmentModuleSlugs.Requisitions, true)]
+    [InlineData(RecruitmentModuleSlugs.Offers, false)]
+    public async Task Historical_requisition_notifications_use_the_new_requisition_grant(string module, bool expected)
+    {
+        await using var db = fixture.NewContext(); var s = await Seed(db);
+        var req = Request(s); db.Add(req); await db.SaveChangesAsync();
+        var access = Services(db, new TestNavigation { OnlyModule = module }).Access;
+        var notification = new NotificationRecipient { UserId = s.First, CompanyId = s.Company,
+            ModuleSlug = RecruitmentModuleSlugs.Canonical, EntityType = nameof(JobRequisition),
+            EntityId = req.Id, State = "FIRST", RequiresAction = true };
+        Assert.Equal(expected, await access.CanViewAsync(notification, default));
+        Assert.Equal(RecruitmentModuleSlugs.Canonical, notification.ModuleSlug);
+    }
+
     [Fact]
     public async Task RequisitionIsStrictlyFirstThenFinalThenRequesterAndReadDoesNotResolve()
     {
@@ -360,12 +375,13 @@ public sealed class NotificationTests(SqlServerFixture fixture) : IClassFixture<
         public bool Sensitive { get; set; } = true;
         public bool Edit { get; set; } = true;
         public bool Approve { get; set; } = true;
+        public string? OnlyModule { get; set; }
         public bool IsDatabaseDriven => true;
         public IReadOnlyList<string> SystemRoleCodes => [];
         public bool IsSystemRoleCode(string? code) => false;
         public Task<bool> IsSystemAccountAsync(ClaimsPrincipal u, CancellationToken ct = default) => Task.FromResult(false);
         public Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal u, CancellationToken ct = default) => Task.FromResult(new RoleDashboardCatalog().FindByRoleCode("HR_MANAGER"));
-        public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal u, string? slug, CancellationToken ct = default) => Task.FromResult<ModuleAccess?>(Allowed ? new ModuleAccess(1, "TEST", "Test", slug!, "Test", true, Edit, false, Approve, false, Sensitive) : null);
+        public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal u, string? slug, CancellationToken ct = default) => Task.FromResult<ModuleAccess?>(Allowed && (OnlyModule == null || slug == OnlyModule) ? new ModuleAccess(1, "TEST", "Test", slug!, "Test", true, Edit, false, Approve, false, Sensitive) : null);
         public Task<IReadOnlyDictionary<long, ModuleAccess>?> GetEffectiveAccessByModuleIdAsync(ClaimsPrincipal u, CancellationToken ct = default) => Task.FromResult<IReadOnlyDictionary<long, ModuleAccess>?>(null);
     }
     public sealed class FakeHub : IHubContext<NotificationHub>, IHubClients, IGroupManager, IClientProxy

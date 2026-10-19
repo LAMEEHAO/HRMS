@@ -1,8 +1,12 @@
 @model HrmsLogin.Pages.Recruitment.CandidateModel
-@{ var application = Model.Invitation!.ApplicationInput!; Model.Input.PreInterview ??= new(); }
+@{
+    var application = Model.Invitation!.ApplicationInput!;
+    Model.Input.PreInterview ??= new();
+    var cfg = Model.FormConfig;
+}
 <section class="questionnaire-intro">
     <h2>Let's prepare for your interview</h2>
-    <p>Your application and CV are already on file. Answer the six short questions below with a few relevant sentences; use examples from employment, study, volunteering or personal projects. The interview planning fields are optional.</p>
+    <p>Your application and CV are already on file. Answer the questions below with a few relevant sentences; use examples from employment, study, volunteering or personal projects.</p>
     <p>Do not include identity, bank, statutory, medical or confidential employer information. Contact HR if your application details need correcting.</p>
     <details class="application-on-file"><summary>Application details already on file</summary>
         <dl><dt>Name</dt><dd>@application.FullName</dd><dt>Email</dt><dd>@application.PersonalEmail</dd><dt>Mobile</dt><dd>@application.MobileNo</dd><dt>Expected monthly salary</dt><dd>@(application.ExpectedSalary?.ToString("N2") ?? "Not provided")</dd><dt>Notice period</dt><dd>@(application.NoticePeriodDays?.ToString() ?? "Not provided") days</dd><dt>Documents</dt><dd>@Model.Invitation.DocumentCount already uploaded</dd></dl>
@@ -11,22 +15,126 @@
         @if (application.References.Count > 0) { <p>@application.References.Count professional reference(s) already on file.</p> }
     </details>
 </section>
-<nav class="candidate-nav" aria-label="Questionnaire sections"><a href="#motivation">Motivation</a><a href="#experience">Experience</a><a href="#examples">Examples</a><a href="#role-skills">Skills</a><a href="#interview-planning">Interview planning</a><a href="#declaration">Declaration</a></nav>
-<section id="motivation"><h2>1 · Motivation</h2><label asp-for="Input.PreInterview.Motivation">Why are you interested in this role and company? *</label><textarea asp-for="Input.PreInterview.Motivation" rows="4" maxlength="1500"></textarea><span asp-validation-for="Input.PreInterview.Motivation"></span></section>
-<section id="experience"><h2>2 · Relevant experience</h2><label asp-for="Input.PreInterview.RelevantExperience">Which experience best prepares you for this position, and why? *</label><p>Explain how it relates to this role, rather than entering your employment history again.</p><textarea asp-for="Input.PreInterview.RelevantExperience" rows="4" maxlength="1500"></textarea><span asp-validation-for="Input.PreInterview.RelevantExperience"></span></section>
-<section id="examples"><h2>3 · Examples to discuss</h2><p>Briefly describe the situation, what you did, and the result.</p>
-    <label asp-for="Input.PreInterview.Achievement">Describe an achievement and your personal contribution. *</label><textarea asp-for="Input.PreInterview.Achievement" rows="4" maxlength="1500"></textarea><span asp-validation-for="Input.PreInterview.Achievement"></span>
-    <label asp-for="Input.PreInterview.ProblemSolving">Describe a difficult problem and how you approached it. *</label><textarea asp-for="Input.PreInterview.ProblemSolving" rows="4" maxlength="1500"></textarea><span asp-validation-for="Input.PreInterview.ProblemSolving"></span>
-    <label asp-for="Input.PreInterview.Teamwork">Give an example of working with others to achieve a result. *</label><textarea asp-for="Input.PreInterview.Teamwork" rows="4" maxlength="1500"></textarea><span asp-validation-for="Input.PreInterview.Teamwork"></span>
-</section>
-<section id="role-skills"><h2>4 · Skills in practice</h2>
-    <label asp-for="Input.PreInterview.SkillsAndTools">Which role-relevant tools or skills have you used, and how did you apply them? *</label><textarea asp-for="Input.PreInterview.SkillsAndTools" rows="4" maxlength="1500"></textarea><span asp-validation-for="Input.PreInterview.SkillsAndTools"></span>
-    <label asp-for="Input.PreInterview.DevelopmentGoals">Which skills would you like to improve? (optional)</label><textarea asp-for="Input.PreInterview.DevelopmentGoals" rows="3" maxlength="1000"></textarea><span asp-validation-for="Input.PreInterview.DevelopmentGoals"></span>
-</section>
-<section id="interview-planning"><h2>5 · Interview planning (optional)</h2><p>These answers help HR arrange the interview; they are not a request to repeat your salary, notice period or CV.</p>
-    <label asp-for="Input.PreInterview.WorkRequirements">Any questions or considerations about the location, schedule, on-site or travel requirements listed for this vacancy?</label><textarea asp-for="Input.PreInterview.WorkRequirements" rows="3" maxlength="1000"></textarea><span asp-validation-for="Input.PreInterview.WorkRequirements"></span>
-    <label asp-for="Input.PreInterview.InterviewAvailability">Preferred interview dates and times (include your time zone)</label><textarea asp-for="Input.PreInterview.InterviewAvailability" rows="3" maxlength="1000"></textarea><span asp-validation-for="Input.PreInterview.InterviewAvailability"></span>
-    <label asp-for="Input.PreInterview.InterviewArrangements">Any arrangements needed to participate in the interview?</label><p>Describe the arrangement needed, not a diagnosis or medical history.</p><textarea asp-for="Input.PreInterview.InterviewArrangements" rows="3" maxlength="1000"></textarea><span asp-validation-for="Input.PreInterview.InterviewArrangements"></span>
-    <label asp-for="Input.PreInterview.PortfolioUrl">Portfolio or relevant work sample link</label><input asp-for="Input.PreInterview.PortfolioUrl" type="url" maxlength="1000" placeholder="https://"/><span asp-validation-for="Input.PreInterview.PortfolioUrl"></span>
-    <label asp-for="Input.PreInterview.CandidateQuestions">What would you like to ask the interview panel?</label><textarea asp-for="Input.PreInterview.CandidateQuestions" rows="4" maxlength="1500"></textarea><span asp-validation-for="Input.PreInterview.CandidateQuestions"></span>
-</section>
+<nav class="candidate-nav" aria-label="Questionnaire sections">
+    @if (cfg?.IsVisible("Motivation", true) ?? true) { <a href="#motivation">Motivation</a> }
+    @if (cfg?.IsVisible("RelevantExperience", true) ?? true) { <a href="#experience">Experience</a> }
+    @if ((cfg?.IsVisible("Achievement", true) ?? true) || (cfg?.IsVisible("ProblemSolving", true) ?? true) || (cfg?.IsVisible("Teamwork", true) ?? true)) { <a href="#examples">Examples</a> }
+    @if ((cfg?.IsVisible("SkillsAndTools", true) ?? true) || (cfg?.IsVisible("DevelopmentGoals", true) ?? true)) { <a href="#role-skills">Skills</a> }
+    @if ((cfg?.IsVisible("WorkRequirements", true) ?? true) || (cfg?.IsVisible("InterviewAvailability", true) ?? true) || (cfg?.IsVisible("InterviewArrangements", true) ?? true) || (cfg?.IsVisible("PortfolioUrl", true) ?? true) || (cfg?.IsVisible("CandidateQuestions", true) ?? true)) { <a href="#interview-planning">Interview planning</a> }
+    <a href="#declaration">Declaration</a>
+</nav>
+
+@if (cfg?.IsVisible("Motivation", true) ?? true)
+{
+    <section id="motivation">
+        <h2>1 · Motivation</h2>
+        <label asp-for="Input.PreInterview.Motivation">@(cfg?.Label("Motivation", "Why are you interested in this role and company?") ?? "Why are you interested in this role and company?") @((cfg?.IsRequired("Motivation", true) ?? true) ? "*" : "(optional)")</label>
+        @if (!string.IsNullOrWhiteSpace(cfg?.Help("Motivation"))) { <p class="help-text">@cfg.Help("Motivation")</p> }
+        <textarea asp-for="Input.PreInterview.Motivation" rows="4" maxlength="1500"></textarea>
+        <span asp-validation-for="Input.PreInterview.Motivation"></span>
+    </section>
+}
+
+@if (cfg?.IsVisible("RelevantExperience", true) ?? true)
+{
+    <section id="experience">
+        <h2>2 · Relevant experience</h2>
+        <label asp-for="Input.PreInterview.RelevantExperience">@(cfg?.Label("RelevantExperience", "Which experience best prepares you for this position, and why?") ?? "Which experience best prepares you for this position, and why?") @((cfg?.IsRequired("RelevantExperience", true) ?? true) ? "*" : "(optional)")</label>
+        @if (!string.IsNullOrWhiteSpace(cfg?.Help("RelevantExperience"))) { <p class="help-text">@cfg.Help("RelevantExperience")</p> } else { <p>Explain how it relates to this role, rather than entering your employment history again.</p> }
+        <textarea asp-for="Input.PreInterview.RelevantExperience" rows="4" maxlength="1500"></textarea>
+        <span asp-validation-for="Input.PreInterview.RelevantExperience"></span>
+    </section>
+}
+
+@if ((cfg?.IsVisible("Achievement", true) ?? true) || (cfg?.IsVisible("ProblemSolving", true) ?? true) || (cfg?.IsVisible("Teamwork", true) ?? true))
+{
+    <section id="examples">
+        <h2>3 · Examples to discuss</h2>
+        <p>Briefly describe the situation, what you did, and the result.</p>
+        @if (cfg?.IsVisible("Achievement", true) ?? true)
+        {
+            <label asp-for="Input.PreInterview.Achievement">@(cfg?.Label("Achievement", "Describe an achievement and your personal contribution.") ?? "Describe an achievement and your personal contribution.") @((cfg?.IsRequired("Achievement", true) ?? true) ? "*" : "(optional)")</label>
+            @if (!string.IsNullOrWhiteSpace(cfg?.Help("Achievement"))) { <p class="help-text">@cfg.Help("Achievement")</p> }
+            <textarea asp-for="Input.PreInterview.Achievement" rows="4" maxlength="1500"></textarea>
+            <span asp-validation-for="Input.PreInterview.Achievement"></span>
+        }
+        @if (cfg?.IsVisible("ProblemSolving", true) ?? true)
+        {
+            <label asp-for="Input.PreInterview.ProblemSolving">@(cfg?.Label("ProblemSolving", "Describe a difficult problem and how you approached it.") ?? "Describe a difficult problem and how you approached it.") @((cfg?.IsRequired("ProblemSolving", true) ?? true) ? "*" : "(optional)")</label>
+            @if (!string.IsNullOrWhiteSpace(cfg?.Help("ProblemSolving"))) { <p class="help-text">@cfg.Help("ProblemSolving")</p> }
+            <textarea asp-for="Input.PreInterview.ProblemSolving" rows="4" maxlength="1500"></textarea>
+            <span asp-validation-for="Input.PreInterview.ProblemSolving"></span>
+        }
+        @if (cfg?.IsVisible("Teamwork", true) ?? true)
+        {
+            <label asp-for="Input.PreInterview.Teamwork">@(cfg?.Label("Teamwork", "Give an example of working with others to achieve a result.") ?? "Give an example of working with others to achieve a result.") @((cfg?.IsRequired("Teamwork", true) ?? true) ? "*" : "(optional)")</label>
+            @if (!string.IsNullOrWhiteSpace(cfg?.Help("Teamwork"))) { <p class="help-text">@cfg.Help("Teamwork")</p> }
+            <textarea asp-for="Input.PreInterview.Teamwork" rows="4" maxlength="1500"></textarea>
+            <span asp-validation-for="Input.PreInterview.Teamwork"></span>
+        }
+    </section>
+}
+
+@if ((cfg?.IsVisible("SkillsAndTools", true) ?? true) || (cfg?.IsVisible("DevelopmentGoals", true) ?? true))
+{
+    <section id="role-skills">
+        <h2>4 · Skills in practice</h2>
+        @if (cfg?.IsVisible("SkillsAndTools", true) ?? true)
+        {
+            <label asp-for="Input.PreInterview.SkillsAndTools">@(cfg?.Label("SkillsAndTools", "Which role-relevant tools or skills have you used, and how did you apply them?") ?? "Which role-relevant tools or skills have you used, and how did you apply them?") @((cfg?.IsRequired("SkillsAndTools", true) ?? true) ? "*" : "(optional)")</label>
+            @if (!string.IsNullOrWhiteSpace(cfg?.Help("SkillsAndTools"))) { <p class="help-text">@cfg.Help("SkillsAndTools")</p> }
+            <textarea asp-for="Input.PreInterview.SkillsAndTools" rows="4" maxlength="1500"></textarea>
+            <span asp-validation-for="Input.PreInterview.SkillsAndTools"></span>
+        }
+        @if (cfg?.IsVisible("DevelopmentGoals", true) ?? true)
+        {
+            <label asp-for="Input.PreInterview.DevelopmentGoals">@(cfg?.Label("DevelopmentGoals", "Which skills would you like to improve?") ?? "Which skills would you like to improve?") @((cfg?.IsRequired("DevelopmentGoals", false) ?? false) ? "*" : "(optional)")</label>
+            @if (!string.IsNullOrWhiteSpace(cfg?.Help("DevelopmentGoals"))) { <p class="help-text">@cfg.Help("DevelopmentGoals")</p> }
+            <textarea asp-for="Input.PreInterview.DevelopmentGoals" rows="3" maxlength="1000"></textarea>
+            <span asp-validation-for="Input.PreInterview.DevelopmentGoals"></span>
+        }
+    </section>
+}
+
+@if ((cfg?.IsVisible("WorkRequirements", true) ?? true) || (cfg?.IsVisible("InterviewAvailability", true) ?? true) || (cfg?.IsVisible("InterviewArrangements", true) ?? true) || (cfg?.IsVisible("PortfolioUrl", true) ?? true) || (cfg?.IsVisible("CandidateQuestions", true) ?? true))
+{
+    <section id="interview-planning">
+        <h2>5 · Interview planning</h2>
+        <p>These answers help HR arrange the interview; they are not a request to repeat your salary, notice period or CV.</p>
+        @if (cfg?.IsVisible("WorkRequirements", true) ?? true)
+        {
+            <label asp-for="Input.PreInterview.WorkRequirements">@(cfg?.Label("WorkRequirements", "Any questions or considerations about the location, schedule, on-site or travel requirements listed for this vacancy?") ?? "Any questions or considerations about the location, schedule, on-site or travel requirements listed for this vacancy?") @((cfg?.IsRequired("WorkRequirements", false) ?? false) ? "*" : "(optional)")</label>
+            @if (!string.IsNullOrWhiteSpace(cfg?.Help("WorkRequirements"))) { <p class="help-text">@cfg.Help("WorkRequirements")</p> }
+            <textarea asp-for="Input.PreInterview.WorkRequirements" rows="3" maxlength="1000"></textarea>
+            <span asp-validation-for="Input.PreInterview.WorkRequirements"></span>
+        }
+        @if (cfg?.IsVisible("InterviewAvailability", true) ?? true)
+        {
+            <label asp-for="Input.PreInterview.InterviewAvailability">@(cfg?.Label("InterviewAvailability", "Preferred interview dates and times (include your time zone)") ?? "Preferred interview dates and times (include your time zone)") @((cfg?.IsRequired("InterviewAvailability", false) ?? false) ? "*" : "(optional)")</label>
+            @if (!string.IsNullOrWhiteSpace(cfg?.Help("InterviewAvailability"))) { <p class="help-text">@cfg.Help("InterviewAvailability")</p> }
+            <textarea asp-for="Input.PreInterview.InterviewAvailability" rows="3" maxlength="1000"></textarea>
+            <span asp-validation-for="Input.PreInterview.InterviewAvailability"></span>
+        }
+        @if (cfg?.IsVisible("InterviewArrangements", true) ?? true)
+        {
+            <label asp-for="Input.PreInterview.InterviewArrangements">@(cfg?.Label("InterviewArrangements", "Any arrangements needed to participate in the interview?") ?? "Any arrangements needed to participate in the interview?") @((cfg?.IsRequired("InterviewArrangements", false) ?? false) ? "*" : "(optional)")</label>
+            @if (!string.IsNullOrWhiteSpace(cfg?.Help("InterviewArrangements"))) { <p class="help-text">@cfg.Help("InterviewArrangements")</p> } else { <p>Describe the arrangement needed, not a diagnosis or medical history.</p> }
+            <textarea asp-for="Input.PreInterview.InterviewArrangements" rows="3" maxlength="1000"></textarea>
+            <span asp-validation-for="Input.PreInterview.InterviewArrangements"></span>
+        }
+        @if (cfg?.IsVisible("PortfolioUrl", true) ?? true)
+        {
+            <label asp-for="Input.PreInterview.PortfolioUrl">@(cfg?.Label("PortfolioUrl", "Portfolio or relevant work sample link") ?? "Portfolio or relevant work sample link") @((cfg?.IsRequired("PortfolioUrl", false) ?? false) ? "*" : "(optional)")</label>
+            @if (!string.IsNullOrWhiteSpace(cfg?.Help("PortfolioUrl"))) { <p class="help-text">@cfg.Help("PortfolioUrl")</p> }
+            <input asp-for="Input.PreInterview.PortfolioUrl" type="url" maxlength="1000" placeholder="https://" />
+            <span asp-validation-for="Input.PreInterview.PortfolioUrl"></span>
+        }
+        @if (cfg?.IsVisible("CandidateQuestions", true) ?? true)
+        {
+            <label asp-for="Input.PreInterview.CandidateQuestions">@(cfg?.Label("CandidateQuestions", "What would you like to ask the interview panel?") ?? "What would you like to ask the interview panel?") @((cfg?.IsRequired("CandidateQuestions", false) ?? false) ? "*" : "(optional)")</label>
+            @if (!string.IsNullOrWhiteSpace(cfg?.Help("CandidateQuestions"))) { <p class="help-text">@cfg.Help("CandidateQuestions")</p> }
+            <textarea asp-for="Input.PreInterview.CandidateQuestions" rows="4" maxlength="1500"></textarea>
+            <span asp-validation-for="Input.PreInterview.CandidateQuestions"></span>
+        }
+    </section>
+}

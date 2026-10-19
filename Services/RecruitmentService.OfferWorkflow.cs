@@ -213,7 +213,12 @@ public sealed partial class RecruitmentService
     public Task<long> SaveOfferApprovalWorkflowAsync(OfferWorkflowConfigInput input, CancellationToken ct)
         => lifecycle.TransactionAsync(async () =>
         {
-            if (security != null) await security.RequireAsync("approve", ct);
+            if (security != null)
+            {
+                var access = await security.AccessAsync(RecruitmentModuleSlugs.OfferApprovalSetup, ct);
+                if (access.RouteSlug == RecruitmentModuleSlugs.Canonical ? !access.CanApprove : !access.CanEdit)
+                    throw new EmployeeRuleException("Offer approval setup editing permission is required.");
+            }
             if (string.IsNullOrWhiteSpace(input.WorkflowName) || input.WorkflowName.Trim().Length > 200)
                 throw new EmployeeRuleException("Enter a workflow name up to 200 characters.");
             if (input.EffectiveFrom.HasValue && input.EffectiveTo.HasValue && input.EffectiveTo < input.EffectiveFrom)
@@ -391,13 +396,13 @@ public sealed partial class RecruitmentService
             .OrderBy(s => s.StepOrder)
             .ToListAsync(ct);
 
-        // Filter steps by conditional rules (e.g., MinSalaryThreshold)
+        // Filter steps by conditional rules (e.g., MinSalaryThreshold and IsRequired)
         var applicableSteps = configuredSteps
-            .Where(s => !s.MinSalaryThreshold.HasValue || offer.BasicSalary >= s.MinSalaryThreshold.Value)
+            .Where(s => s.IsRequired && (!s.MinSalaryThreshold.HasValue || offer.BasicSalary >= s.MinSalaryThreshold.Value))
             .OrderBy(s => s.StepOrder)
             .ToList();
 
-        if (!applicableSteps.Any(s => s.IsRequired))
+        if (applicableSteps.Count == 0)
             throw new EmployeeRuleException("Cannot submit job offer for approval: the active approval workflow has no required approval steps configured.");
 
         var preparerIds = new HashSet<long>();
@@ -493,8 +498,8 @@ public sealed partial class RecruitmentService
         => lifecycle.TransactionAsync(async () =>
         {
             if (security == null) throw new EmployeeRuleException("Offer approval requires authorization.");
-            await security.RequireAsync("approve", ct);
-            await security.RequireAsync("sensitive", ct);
+            await security.RequireAsync("approve", ct, RecruitmentModuleSlugs.Offers);
+            await security.RequireAsync("sensitive", ct, RecruitmentModuleSlugs.Offers);
 
             var offer = await db.Set<JobOffer>().SingleOrDefaultAsync(o => o.Id == input.OfferId && o.DeletedAt == null && o.ArchivedAt == null, ct)
                 ?? throw new EmployeeRuleException("Job offer is unavailable.");
@@ -564,7 +569,7 @@ public sealed partial class RecruitmentService
                 Stamp(activeTask, false);
 
                 var nextTask = tasks
-                    .Where(t => t.StepOrder > activeTask.StepOrder && t.Status == "QUEUED")
+                    .Where(t => t.StepOrder > activeTask.StepOrder && t.Status == "QUEUED" && t.IsRequired)
                     .OrderBy(t => t.StepOrder)
                     .FirstOrDefault();
 
@@ -698,8 +703,8 @@ public sealed partial class RecruitmentService
         => lifecycle.TransactionAsync(async () =>
         {
             if (security == null) throw new EmployeeRuleException("Reassignment requires authorization.");
-            await security.RequireAsync("approve", ct);
-            await security.RequireAsync("sensitive", ct);
+            await security.RequireAsync("approve", ct, RecruitmentModuleSlugs.Offers);
+            await security.RequireAsync("sensitive", ct, RecruitmentModuleSlugs.Offers);
             InterviewReason(input.Reason);
 
             var offer = await db.Set<JobOffer>().SingleOrDefaultAsync(o => o.Id == input.OfferId && o.DeletedAt == null && o.ArchivedAt == null, ct)
@@ -755,8 +760,8 @@ public sealed partial class RecruitmentService
         {
             if (security != null)
             {
-                await security.RequireAsync("edit", ct);
-                await security.RequireAsync("sensitive", ct);
+                await security.RequireAsync("edit", ct, RecruitmentModuleSlugs.Offers);
+                await security.RequireAsync("sensitive", ct, RecruitmentModuleSlugs.Offers);
             }
 
             var offer = await db.Set<JobOffer>().SingleOrDefaultAsync(o => o.Id == offerId && o.DeletedAt == null && o.ArchivedAt == null, ct)

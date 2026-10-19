@@ -1,0 +1,119 @@
+@page "/Dashboard/OfferApprovalSetup"
+@model HrmsLogin.Pages.Dashboard.OfferApprovalSetupModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Offer Approval Setup";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "offer-approval-setup";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/recruitment-shared.css" asp-append-version="true" />
+
+<div class="dashboard-enter">
+    <header class="page-heading">
+        <div>
+            <span class="page-kicker">Recruitment Setup</span>
+            <h1>Offer Approval Flow</h1>
+            <p>Configure sequential multi-step approval workflows for candidate job offers. In-flight requests retain their active configuration.</p>
+        </div>
+        <div class="header-actions">
+            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentSetup", new { roleDashboard = role })">
+                Back to setup hub
+            </a>
+            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentOffers", new { roleDashboard = role })">
+                Back to offers
+            </a>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <div class="system-feedback-banner is-success" role="alert" style="margin-bottom: 20px;">
+            <span>@Model.Message</span>
+        </div>
+    }
+
+    <div asp-validation-summary="All" class="company-validation-summary" role="alert" tabindex="-1"></div>
+
+    <div class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
+        <form method="post" asp-page-handler="Save" asp-route-roleDashboard="@role" class="company-form">
+            <input asp-for="OfferWorkflowInput.Id" type="hidden" />
+
+            <div class="company-form-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 24px;">
+                <label>
+                    <span style="font-weight: 600; display: block; margin-bottom: 4px;">Workflow Name</span>
+                    <input asp-for="OfferWorkflowInput.WorkflowName" maxlength="200" required class="company-text-input" style="width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1);" />
+                </label>
+                <label class="recruitment-check" style="align-self: end; padding-bottom: 10px;">
+                    <input asp-for="OfferWorkflowInput.IsActive" type="checkbox" />
+                    <span style="margin-left: 6px;">Active workflow for @Model.CompanyName</span>
+                </label>
+                <label>
+                    <span style="font-weight: 600; display: block; margin-bottom: 4px;">Effective From (optional)</span>
+                    <input asp-for="OfferWorkflowInput.EffectiveFrom" type="date" class="company-text-input" style="width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1);" />
+                </label>
+                <label>
+                    <span style="font-weight: 600; display: block; margin-bottom: 4px;">Effective To (optional)</span>
+                    <input asp-for="OfferWorkflowInput.EffectiveTo" type="date" class="company-text-input" style="width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1);" />
+                </label>
+            </div>
+
+            <h3 style="margin: 24px 0 8px; font-size: 1.15rem; font-weight: 700;">Sequential Approval Steps</h3>
+            <p style="margin: 0 0 16px; font-size: 0.88rem; color: var(--dash-muted, #64748b);">
+                Configure sequential steps (Specific User or Role-Based). Changes automatically increment versioning so existing in-flight offers complete under their created route.
+            </p>
+
+            @for (var idx = 0; idx < Model.OfferWorkflowInput.Steps.Count; idx++)
+            {
+                <div class="company-form-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; padding: 16px; margin-bottom: 12px; border: 1px solid var(--dash-border, #e2e8f0); border-radius: 12px; background: var(--dash-surface-soft, #f8fafc);">
+                    <input type="hidden" name="OfferWorkflowInput.Steps[@idx].StepOrder" value="@(idx + 1)" />
+                    <label>
+                        <span style="font-weight: 600; display: block; margin-bottom: 4px;">Step @(idx + 1) Name</span>
+                        <input name="OfferWorkflowInput.Steps[@idx].StepName" value="@Model.OfferWorkflowInput.Steps[idx].StepName" maxlength="200" placeholder="e.g. HR Manager / Director Approval" class="company-text-input" style="width: 100%; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1);" />
+                    </label>
+                    <label>
+                        <span style="font-weight: 600; display: block; margin-bottom: 4px;">Approver Method</span>
+                        <select name="OfferWorkflowInput.Steps[@idx].ApproverSelectionMethod" class="company-text-input" style="width: 100%; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1);">
+                            <option value="ROLE" selected="@(Model.OfferWorkflowInput.Steps[idx].ApproverSelectionMethod == "ROLE")">Role-Based Approver</option>
+                            <option value="SPECIFIC_USER" selected="@(Model.OfferWorkflowInput.Steps[idx].ApproverSelectionMethod == "SPECIFIC_USER")">Specific User</option>
+                        </select>
+                    </label>
+                    <label>
+                        <span style="font-weight: 600; display: block; margin-bottom: 4px;">Role (when Role-Based)</span>
+                        <select name="OfferWorkflowInput.Steps[@idx].ApproverRoleCode" class="company-text-input" style="width: 100%; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1);">
+                            <option value="">Select role...</option>
+                            <option value="HR_MANAGER" selected="@(Model.OfferWorkflowInput.Steps[idx].ApproverRoleCode == "HR_MANAGER")">HR_MANAGER</option>
+                            <option value="SUPER_ADMIN" selected="@(Model.OfferWorkflowInput.Steps[idx].ApproverRoleCode == "SUPER_ADMIN")">SUPER_ADMIN</option>
+                            <option value="COMPANY_ADMIN" selected="@(Model.OfferWorkflowInput.Steps[idx].ApproverRoleCode == "COMPANY_ADMIN")">COMPANY_ADMIN</option>
+                            <option value="ANY_APPROVER" selected="@(Model.OfferWorkflowInput.Steps[idx].ApproverRoleCode == "ANY_APPROVER")">Any Authorized Company Approver</option>
+                        </select>
+                    </label>
+                    <label>
+                        <span style="font-weight: 600; display: block; margin-bottom: 4px;">Specific User (when Specific)</span>
+                        <select name="OfferWorkflowInput.Steps[@idx].ApproverUserId" class="company-text-input" style="width: 100%; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1);">
+                            <option value="">Select user...</option>
+                            @foreach (var u in Model.EligibleOfferApproverUsers)
+                            {
+                                <option value="@u.Id" selected="@(Model.OfferWorkflowInput.Steps[idx].ApproverUserId == u.Id)">@u.Label</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="recruitment-check" style="align-self: end; padding-bottom: 10px;">
+                        <input type="checkbox" name="OfferWorkflowInput.Steps[@idx].IsRequired" value="true" checked="@Model.OfferWorkflowInput.Steps[idx].IsRequired" />
+                        <input type="hidden" name="OfferWorkflowInput.Steps[@idx].IsRequired" value="false" />
+                        <span style="margin-left: 6px;">Required approval step</span>
+                    </label>
+                </div>
+            }
+
+            @if (Model.Access.CanEdit)
+            {
+                <div style="display: flex; gap: 12px; margin-top: 24px;">
+                    <button type="submit" class="dashboard-button primary">Save workflow configuration</button>
+                    <a href="@Url.Page("/Dashboard/OfferApprovalSetup", new { roleDashboard = role })" class="dashboard-button secondary">Cancel</a>
+                </div>
+            }
+        </form>
+    </div>
+</div>

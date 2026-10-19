@@ -212,8 +212,8 @@
         </select>
     </label>
     <label class="span-two">
-        <span>Reschedule / status change reason</span>
-        <textarea asp-for="Schedule.Reason" rows="2" maxlength="2000" placeholder="Enter reason for rescheduling, cancelling, or updating this interview round (min 5 chars when rescheduling)…"></textarea>
+        <span>Reschedule / status change reason <small style="color:var(--text-muted,#64748b); font-weight:normal;">(Optional · default will be recorded if left blank)</small></span>
+        <textarea asp-for="Schedule.Reason" rows="2" maxlength="2000" placeholder="Enter reason for rescheduling, cancelling, or updating this interview round…"></textarea>
         <span asp-validation-for="Schedule.Reason"></span>
     </label>
 }else{

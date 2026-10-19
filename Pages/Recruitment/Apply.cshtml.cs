@@ -10,7 +10,7 @@ namespace HrmsLogin.Pages.Recruitment;
 
 [AllowAnonymous, EnableRateLimiting("recruitment-public")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class ApplyModel(RecruitmentService service, IDataProtectionProvider protection)
+public sealed class ApplyModel(RecruitmentService service, IDataProtectionProvider protection, IRecruitmentFormConfigService? formConfigService = null)
     : PageModel
 {
     [BindProperty(SupportsGet = true)]
@@ -20,6 +20,7 @@ public sealed class ApplyModel(RecruitmentService service, IDataProtectionProvid
     public PublicApplicationInput Input { get; set; } =
         new() { PrivacyNoticeVersion = "RECRUITMENT_V1", AddressCountry = "Malaysia" };
     public PublicVacancyView? Vacancy { get; private set; }
+    public FormConfigSchema FormConfig { get; private set; } = null!;
 
     private void Headers()
     {
@@ -34,6 +35,9 @@ public sealed class ApplyModel(RecruitmentService service, IDataProtectionProvid
         try
         {
             Vacancy = await service.PublicVacancyAsync(Token, protection, ct);
+            FormConfig = formConfigService != null
+                ? await formConfigService.GetFormConfigAsync(Vacancy.CompanyId, "apply", ct)
+                : RecruitmentFormConfigService.GetDefaultSchema("apply");
         }
         catch (EmployeeRuleException e)
         {
@@ -48,8 +52,11 @@ public sealed class ApplyModel(RecruitmentService service, IDataProtectionProvid
         try
         {
             Vacancy=await service.PublicVacancyAsync(Token,protection,ct);
+            FormConfig = formConfigService != null
+                ? await formConfigService.GetFormConfigAsync(Vacancy.CompanyId, "apply", ct)
+                : RecruitmentFormConfigService.GetDefaultSchema("apply");
             if(Vacancy.IsPreview){Response.StatusCode=StatusCodes.Status403Forbidden;Input=new();ModelState.Clear();throw new EmployeeRuleException("Applications cannot be started or submitted in preview mode.");}
-            RecruitmentPublicValidation.ValidateStart(Input,ModelState);
+            RecruitmentPublicValidation.ValidateStart(Input,ModelState,FormConfig);
             RecruitmentPublicValidation.NormalizeBindingErrors(ModelState);
             if(!ModelState.IsValid)return Page();
             var continuation=await service.StartPublicApplicationAsync(Token,Input.ToRecruitmentInput(),protection,ct);

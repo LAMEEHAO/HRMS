@@ -45,7 +45,7 @@ public sealed partial class RecruitmentService
 {
     public Task<bool> ResendOfferLinkAsync(long id,string? version,CancellationToken ct)=>lifecycle.TransactionAsync(async()=>
     {
-        await security!.RequireAsync("edit",ct);await security.RequireAsync("sensitive",ct);
+        await security!.RequireAsync("edit", ct, RecruitmentModuleSlugs.Offers);await security.RequireAsync("sensitive", ct, RecruitmentModuleSlugs.Offers);
         var offer=await db.Set<JobOffer>().SingleOrDefaultAsync(o=>o.Id==id&&o.DeletedAt==null&&db.Set<JobApplication>().Any(a=>a.Id==o.ApplicationId&&a.AppliedCompanyId==Company&&a.DeletedAt==null),ct)
             ??throw new EmployeeRuleException("Offer is unavailable.");
         Version(offer,version);var app=await ApplicationAsync(offer.ApplicationId,ct);
@@ -56,7 +56,7 @@ public sealed partial class RecruitmentService
         await messaging!.InviteAsync(Company,app,status=="SENT"?"OFFER":"PREHIRE",offer,ct);Stamp(offer,false);
         audit.Record("Recruitment offer",AuditAction.Update,offer.Id,"Candidate link reissued",new{companyId=Company,status});return true;
     },ct);
-    public Task<bool> RetryEmailAsync(RecruitmentWorkflowInput i, CancellationToken ct, string module = RecruitmentModuleSlugs.Canonical) => lifecycle.TransactionAsync(async () =>
+    public Task<bool> RetryEmailAsync(RecruitmentWorkflowInput i, CancellationToken ct, string module = RecruitmentModuleSlugs.RecruitmentEmailDelivery) => lifecycle.TransactionAsync(async () =>
     {
         await security!.RequireAsync("edit", ct, module);
         var mail = await db.Set<RecruitmentEmail>().SingleOrDefaultAsync(x => x.Id == i.Id && x.CompanyId == Company && x.DeletedAt == null, ct)
@@ -66,7 +66,7 @@ public sealed partial class RecruitmentService
         mail.Status = "PENDING"; mail.Attempts = 0; mail.NextAttemptAt = Now; mail.LastError = null; Stamp(mail, false);
         audit.Record("Recruitment email", AuditAction.Update, mail.Id, "Failed message queued for retry", new { companyId = Company }); return true;
     }, ct);
-    public Task<long> RequisitionAsync(RecruitmentWorkflowInput i, CancellationToken ct, string module = RecruitmentModuleSlugs.Canonical) => lifecycle.TransactionAsync(async () =>
+    public Task<long> RequisitionAsync(RecruitmentWorkflowInput i, CancellationToken ct, string module = RecruitmentModuleSlugs.Requisitions) => lifecycle.TransactionAsync(async () =>
     {
         if (security == null) throw new EmployeeRuleException("Hiring request authorization is unavailable.");
         if (!await CombinedRequisitionReadyAsync(ct)) throw new EmployeeRuleException("The combined requisition update is pending administrator-approved database setup. Existing records are retained.");
@@ -74,7 +74,7 @@ public sealed partial class RecruitmentService
             return await HrReviewRequisitionAsync(i, ct, module);
         if (i.Action is not ("save" or "submit" or "approve" or "reject" or "cancel" or "salary" or "complete-vacancy"))
             throw new EmployeeRuleException("Choose a valid requisition action.");
-        if(module is not (RecruitmentModuleSlugs.Canonical or RecruitmentModuleSlugs.Tools or "hiring-requests"))throw new EmployeeRuleException("Invalid request scope.");
+        if(module is not (RecruitmentModuleSlugs.Canonical or RecruitmentModuleSlugs.Tools or RecruitmentModuleSlugs.Requisitions or "hiring-requests"))throw new EmployeeRuleException("Invalid request scope.");
         if(i.Action is "approve" or "reject")await security.RequireAsync("approve",ct,module);
         else await security.AccessAsync(module,ct); // Page access allows users to create and maintain only their own draft requisitions.
         var allowed = await security.DepartmentsAsync(ct, module);
@@ -126,7 +126,7 @@ public sealed partial class RecruitmentService
                 if (approvedDraft != null)
                 {
                     var details = ReadVacancyDraft(approvedDraft);
-                    await ValidateRequisitionVacancyAsync(details, true, ct);
+                    await ValidateRequisitionVacancyAsync(details, true, ct, r.PositionId);
                     if (!approvedDraft.SalaryCompletedAt.HasValue || !details.SalaryMinimum.HasValue || !details.SalaryMaximum.HasValue)
                         throw new EmployeeRuleException("Pending HR completion: authorised HR must complete the salary range before final approval.");
                 }
@@ -186,7 +186,7 @@ public sealed partial class RecruitmentService
         return r.Id;
     }, ct);
 
-    public Task<long> PostingAsync(RecruitmentWorkflowInput i, CancellationToken ct, string module = RecruitmentModuleSlugs.Canonical) => lifecycle.TransactionAsync(async () =>
+    public Task<long> PostingAsync(RecruitmentWorkflowInput i, CancellationToken ct, string module = RecruitmentModuleSlugs.Vacancies) => lifecycle.TransactionAsync(async () =>
     {
         await security!.RequireAsync(i.Id.HasValue ? "edit" : "create", ct, module);
         var v = await db.Set<JobVacancy>().SingleOrDefaultAsync(v => v.Id == i.VacancyId && v.CompanyId == Company && v.DeletedAt == null, ct)
@@ -202,7 +202,7 @@ public sealed partial class RecruitmentService
         audit.Record("Recruitment posting", AuditAction.Update, p.Id, "Posting updated", new { companyId = Company }); return p.Id;
     }, ct);
 
-    public Task<long> InviteCandidateAsync(RecruitmentWorkflowInput i, CancellationToken ct, string module = RecruitmentModuleSlugs.Canonical) => lifecycle.TransactionAsync(async () =>
+    public Task<long> InviteCandidateAsync(RecruitmentWorkflowInput i, CancellationToken ct, string module = RecruitmentModuleSlugs.Vacancies) => lifecycle.TransactionAsync(async () =>
     {
         await security!.RequireAsync(i.Id.HasValue ? "edit" : "create", ct, module); await security.RequireAsync("sensitive", ct, module);
         JobApplication a;
@@ -333,16 +333,30 @@ public sealed partial class RecruitmentService
 
     public Task<bool> TaskAsync(RecruitmentWorkflowInput i, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
-        await security!.RequireAsync("edit", ct);
+        await security!.RequireAsync("edit", ct, RecruitmentModuleSlugs.Offers);
         var t = await db.Set<OnboardingTask>().SingleOrDefaultAsync(t => t.Id == i.Id && t.DeletedAt == null
             && db.Set<OnboardingCase>().Any(o => o.Id == t.OnboardingCaseId && o.DeletedAt == null && o.ArchivedAt == null && o.CompletedAt == null && db.Employees.Any(e => e.Id == o.EmployeeId && e.CompanyId == Company && e.DeletedAt == null)), ct)
             ?? throw new EmployeeRuleException("Onboarding task unavailable.");
         Version(t, i.RowVersion);
-        if (i.AssignedUserId.HasValue && !await security.UserAssignedAsync(i.AssignedUserId.Value, ct)) throw new EmployeeRuleException("Choose a user assigned to this company.");
+        if (i.AssignedUserId.HasValue && !await security.UserAssignedAsync(i.AssignedUserId.Value, ct))
+            throw new EmployeeRuleException("Choose a user assigned to this company.");
         var previousAssignee = t.AssignedToUserId;
-        t.AssignedToUserId = i.AssignedUserId; t.DueDate = i.TargetDate?.ToDateTime(TimeOnly.MinValue);
+        t.AssignedToUserId = i.AssignedUserId;
+        t.DueDate = i.TargetDate?.ToDateTime(TimeOnly.MinValue);
         t.StatusId = await RefAsync("ONBOARDING_TASK_STATUS", i.Action == "complete" ? "COMPLETED" : "IN_PROGRESS", ct);
-        t.CompletedAt = i.Action == "complete" ? Now : null; Stamp(t, false);
+        t.CompletedAt = i.Action == "complete" ? Now : null;
+        Stamp(t, false);
+
+        if (i.Action == "complete" && t.TaskCode == "DEPENDANTS")
+        {
+            var obCase = await db.Set<OnboardingCase>().SingleOrDefaultAsync(c => c.Id == t.OnboardingCaseId && c.DeletedAt == null, ct);
+            if (obCase != null && !obCase.DependantsReviewed)
+            {
+                obCase.DependantsReviewed = true;
+                Stamp(obCase, false);
+            }
+        }
+
         await db.SaveChangesAsync(ct);
         await RefreshOnboardingCaseStageAsync(t.OnboardingCaseId, ct);
 
@@ -355,12 +369,13 @@ public sealed partial class RecruitmentService
             await messaging.OnboardingTaskAssignedNoticeAsync(Company, t, empName, i.AssignedUserId.Value, ct);
         }
 
-        audit.Record("Onboarding task", AuditAction.Update, t.Id, "Onboarding task updated", new { companyId = Company, t.StatusId }); return true;
+        audit.Record("Onboarding task", AuditAction.Update, t.Id, "Onboarding task updated", new { companyId = Company, t.StatusId });
+        return true;
     }, ct);
 
     public Task<bool> ChangeOnboardingStageAsync(long caseId, long targetStageId, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
-        await security!.RequireAsync("edit", ct);
+        await security!.RequireAsync("edit", ct, RecruitmentModuleSlugs.Offers);
         var o = await db.Set<OnboardingCase>().SingleOrDefaultAsync(c => c.Id == caseId && c.DeletedAt == null
             && db.Employees.Any(e => e.Id == c.EmployeeId && e.CompanyId == Company && e.DeletedAt == null), ct)
             ?? throw new EmployeeRuleException("Onboarding case unavailable.");
@@ -375,19 +390,27 @@ public sealed partial class RecruitmentService
 
         var currentStage = stages.SingleOrDefault(s => s.Id == o.CurrentStageId);
 
-        // Task Gating Check: If advancing forward or completing, verify all required tasks in intervening stages are completed
         if (currentStage == null || targetStage.Sequence > currentStage.Sequence || targetStage.IsFinalStage)
         {
-            var stagesToCheck = targetStage.IsFinalStage
-                ? stages.Where(s => !s.IsFinalStage).ToList()
-                : stages.Where(s => currentStage == null || (s.Sequence >= currentStage.Sequence && s.Sequence < targetStage.Sequence)).ToList();
+            List<string> incompleteTasks;
+            if (targetStage.IsFinalStage)
+            {
+                incompleteTasks = await (from t in db.Set<OnboardingTask>()
+                                         where t.OnboardingCaseId == o.Id && t.DeletedAt == null && t.IsRequired && t.CompletedAt == null
+                                         select t.TaskName).ToListAsync(ct);
+            }
+            else
+            {
+                var stageIdsToCheck = stages
+                    .Where(s => currentStage == null || (s.Sequence >= currentStage.Sequence && s.Sequence < targetStage.Sequence))
+                    .Select(s => s.Id)
+                    .ToList();
 
-            var stageIdsToCheck = stagesToCheck.Select(s => s.Id).ToList();
-
-            var incompleteTasks = await (from t in db.Set<OnboardingTask>()
+                incompleteTasks = await (from t in db.Set<OnboardingTask>()
                                          where t.OnboardingCaseId == o.Id && t.DeletedAt == null && t.IsRequired && t.CompletedAt == null
                                                && t.StageDefinitionId.HasValue && stageIdsToCheck.Contains(t.StageDefinitionId.Value)
                                          select t.TaskName).ToListAsync(ct);
+            }
 
             if (incompleteTasks.Count > 0)
             {
@@ -397,6 +420,16 @@ public sealed partial class RecruitmentService
 
         if (targetStage.IsFinalStage)
         {
+            if (o.EmployeeId.HasValue)
+            {
+                var hasBank = await db.EmployeeBankAccounts.AnyAsync(b => b.EmployeeId == o.EmployeeId.Value && b.IsPrimary && b.DeletedAt == null, ct);
+                var hasEmergency = await db.EmployeeEmergencyContacts.AnyAsync(c => c.EmployeeId == o.EmployeeId.Value, ct);
+                var dependantsTaskDone = o.DependantsReviewed || await db.Set<OnboardingTask>().AnyAsync(t => t.OnboardingCaseId == o.Id && t.TaskCode == "DEPENDANTS" && t.CompletedAt != null && t.DeletedAt == null, ct);
+                if (!hasBank || !hasEmergency || !dependantsTaskDone)
+                {
+                    throw new EmployeeRuleException("Record a primary bank account, an emergency contact and confirm the dependants review before completing onboarding.");
+                }
+            }
             o.StatusId = await RefAsync("ONBOARDING_STATUS", "COMPLETED", ct);
             o.CompletedAt = Now;
         }
@@ -416,7 +449,7 @@ public sealed partial class RecruitmentService
 
     public Task<bool> SendWelcomeAboardPackAsync(long caseId, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
-        await security!.RequireAsync("edit", ct);
+        await security!.RequireAsync("edit", ct, RecruitmentModuleSlugs.Offers);
         var o = await db.Set<OnboardingCase>().SingleOrDefaultAsync(c => c.Id == caseId && c.DeletedAt == null
             && db.Employees.Any(e => e.Id == c.EmployeeId && e.CompanyId == Company && e.DeletedAt == null), ct)
             ?? throw new EmployeeRuleException("Onboarding case unavailable.");
@@ -447,7 +480,7 @@ public sealed partial class RecruitmentService
         {
             var stageTasks = tasks.Where(t => t.StageDefinitionId == s.Id).ToList();
             var hasIncompleteRequired = stageTasks.Any(t => t.IsRequired && t.CompletedAt == null);
-            if (hasIncompleteRequired || stageTasks.Count == 0)
+            if (hasIncompleteRequired)
             {
                 activeStage = s;
                 break;

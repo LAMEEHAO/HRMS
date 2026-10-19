@@ -83,6 +83,18 @@ public sealed class ModuleDetail
     public string? ProtectionReason { get; init; }
     public IReadOnlyList<string> AffectedModules { get; init; } = [];
     public int RestorableDescendantCount { get; init; }
+    public IReadOnlyList<ModuleActionItem> Actions { get; init; } = [];
+}
+
+/// <summary>One named action defined for a module.</summary>
+public sealed class ModuleActionItem
+{
+    public long Id { get; init; }
+    public string ActionCode { get; init; } = string.Empty;
+    public string Label { get; init; } = string.Empty;
+    public string? Description { get; init; }
+    public int SortOrder { get; init; }
+    public bool IsActive { get; init; }
 }
 
 /// <summary>Candidate parent for the parent dropdown.</summary>

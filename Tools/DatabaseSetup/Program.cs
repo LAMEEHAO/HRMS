@@ -137,6 +137,22 @@ setupScripts = setupScripts.Append("Database/089_Notifications.sql").ToArray();
 verificationScripts = verificationScripts.Append("Database/090_VerifyNotifications.sql").ToArray();
 setupScripts = setupScripts.Append("Database/091_RecruitmentArchiveAndEmailReuse.sql").ToArray();
 verificationScripts = verificationScripts.Append("Database/092_VerifyRecruitmentArchiveAndEmailReuse.sql").ToArray();
+setupScripts = setupScripts.Append("Database/099_JobOfferApprovalWorkflow.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/100_VerifyJobOfferApprovalWorkflow.sql").ToArray();
+setupScripts = setupScripts.Append("Database/101_OnboardingStagesAndTemplates.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/102_VerifyOnboardingStagesAndTemplates.sql").ToArray();
+setupScripts = setupScripts.Append("Database/103_RecruitmentFormFieldsSetup.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/104_VerifyRecruitmentFormFieldsSetup.sql").ToArray();
+setupScripts = setupScripts.Append("Database/105_ThreeStepPreHireAndOnboardingWorkflow.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/106_VerifyThreeStepPreHireAndOnboardingWorkflow.sql").ToArray();
+setupScripts = setupScripts.Append("Database/107_ModuleActionsAndPermissionsSchema.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/108_VerifyModuleActionsAndPermissionsSchema.sql").ToArray();
+setupScripts = setupScripts.Append("Database/109_StageModulesAndSetupHubModules.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/110_VerifyStageModulesAndSetupHubModules.sql").ToArray();
+setupScripts = setupScripts.Append("Database/111_MigrateRecruitmentPermissions.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/112_VerifyMigrateRecruitmentPermissions.sql").ToArray();
+setupScripts = setupScripts.Append("Database/113_RetireCombinedRecruitmentModules.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/114_VerifyRetireCombinedRecruitmentModules.sql").ToArray();
 // Interview changes are deliberately opt-in; normal setup must not deploy them implicitly.
 if(interviewOnly)
 {
@@ -148,13 +164,16 @@ if (combinedRequisitionOnly)
     setupScripts = ["Database/097_CombinedRequisitionVacancy.sql"];
     verificationScripts = ["Database/098_VerifyCombinedRequisitionVacancy.sql"];
 }
-var scripts = verifyOnly ? verificationScripts : setupScripts.Concat(verificationScripts);
-if (hrReviewOnly) scripts = verifyOnly ? ["Database/100_VerifyRequisitionHrReview.sql"] : ["Database/099_RequisitionHrReview.sql", "Database/100_VerifyRequisitionHrReview.sql"];
-if (recruitmentOnly) scripts = scripts.Where(path => int.TryParse(Path.GetFileName(path)[..3], out var number) && number >= 55 && number is not (85 or 86 or 87 or 88 or 89 or 90));
-if (sharedDocumentsOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("083_") || Path.GetFileName(path).StartsWith("084_"));
-if (systemNameRetirementOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("085_") || Path.GetFileName(path).StartsWith("086_"));
-if (assetIconOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("087_") || Path.GetFileName(path).StartsWith("088_"));
-if (notificationsOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("089_") || Path.GetFileName(path).StartsWith("090_"));
+var customScript = ReadArgument(args, "--script");
+var scripts = !string.IsNullOrWhiteSpace(customScript)
+    ? [customScript]
+    : (verifyOnly ? verificationScripts : setupScripts.Concat(verificationScripts));
+if (hrReviewOnly && string.IsNullOrWhiteSpace(customScript)) scripts = verifyOnly ? ["Database/100_VerifyRequisitionHrReview.sql"] : ["Database/099_RequisitionHrReview.sql", "Database/100_VerifyRequisitionHrReview.sql"];
+if (recruitmentOnly && string.IsNullOrWhiteSpace(customScript)) scripts = scripts.Where(path => int.TryParse(Path.GetFileName(path)[..3], out var number) && number >= 55 && number is not (85 or 86 or 87 or 88 or 89 or 90));
+if (sharedDocumentsOnly && string.IsNullOrWhiteSpace(customScript)) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("083_") || Path.GetFileName(path).StartsWith("084_"));
+if (systemNameRetirementOnly && string.IsNullOrWhiteSpace(customScript)) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("085_") || Path.GetFileName(path).StartsWith("086_"));
+if (assetIconOnly && string.IsNullOrWhiteSpace(customScript)) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("087_") || Path.GetFileName(path).StartsWith("088_"));
+if (notificationsOnly && string.IsNullOrWhiteSpace(customScript)) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("089_") || Path.GetFileName(path).StartsWith("090_"));
 if (recruitmentArchiveOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("091_") || Path.GetFileName(path).StartsWith("092_"));
 if (rehearsal && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly && !notificationsOnly && !recruitmentArchiveOnly && !interviewOnly && !combinedRequisitionOnly && !hrReviewOnly)
     throw new InvalidOperationException("Rehearsal requires a scoped setup option.");

@@ -57,9 +57,20 @@ public sealed class NotificationAccess(
         var principal = await PrincipalAsync(r.UserId, r.CompanyId, ct);
         if (principal == null)
             return false;
-        var permissionKey = (r.UserId, r.CompanyId, r.ModuleSlug);
+        // Historical notifications keep their original module for audit. Resolve their
+        // effective recruitment stage after the combined modules have been retired.
+        var module = r.ModuleSlug is RecruitmentModuleSlugs.Canonical or RecruitmentModuleSlugs.Tools
+            ? r.EntityType switch
+            {
+                nameof(JobRequisition) => RecruitmentModuleSlugs.Requisitions,
+                nameof(JobApplication) => RecruitmentModuleSlugs.Candidates,
+                nameof(ApplicationInterview) => RecruitmentModuleSlugs.Interviews,
+                nameof(OnboardingTask) or nameof(OnboardingCase) => RecruitmentModuleSlugs.Onboarding,
+                _ => r.ModuleSlug
+            } : r.ModuleSlug;
+        var permissionKey = (r.UserId, r.CompanyId, module);
         if (!permissions.TryGetValue(permissionKey, out var permission))
-            permissions[permissionKey] = permission = await navigation.GetModuleAccessAsync(principal, r.ModuleSlug, ct);
+            permissions[permissionKey] = permission = await navigation.GetRecruitmentAccessAsync(principal, module, ct);
         if (permission == null && r.EntityType != nameof(ApplicationInterview)) return false;
         var employeeId = await db.Users.Where(x => x.Id == r.UserId).Select(x => x.EmployeeId).SingleAsync(ct);
         long? department = null;

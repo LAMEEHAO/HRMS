@@ -79,6 +79,7 @@ public sealed class RecruitmentInput
     public List<EmploymentInput> Employment { get; set; } = [];
     public List<RefereeInput> References { get; set; } = [];
     public List<EmergencyContactInput> EmergencyContacts { get; set; } = [];
+    public List<DependantInput> Dependants { get; set; } = [];
     public int RoundNo { get; set; } = 1;
     public long? ScorecardTemplateId { get; set; }
     public string? InterviewMode { get; set; }
@@ -105,6 +106,7 @@ public sealed class RecruitmentInput
     public bool AcknowledgeDuplicate { get; set; }
     [StringLength(1024)] public string? DuplicateAcknowledgementToken { get; set; }
     [EmailAddress, StringLength(320)] public string? LoginEmail { get; set; }
+    [StringLength(2000)] public string? CompanyEmailLoginInstructions { get; set; }
     public long? UserGroupId { get; set; }
 }
 
@@ -216,6 +218,15 @@ public sealed class EmergencyContactInput
     [Phone, StringLength(50)] public string? ContactNo { get; set; }
     [EmailAddress, StringLength(320)] public string? Email { get; set; }
     public bool IsPrimary { get; set; }
+}
+
+public sealed class DependantInput
+{
+    public long? Id { get; set; }
+    [StringLength(200)] public string? FullName { get; set; }
+    public long? RelationshipId { get; set; }
+    public DateOnly? DateOfBirth { get; set; }
+    [StringLength(100)] public string? IcOrPassport { get; set; }
 }
 
 public sealed class PublicApplicationInput

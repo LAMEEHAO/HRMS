@@ -7,7 +7,7 @@ public sealed partial class RecruitmentService
 {
     public Task<bool> ScreenApplicationAsync(ScreeningActionInput input,CancellationToken ct)=>lifecycle.TransactionAsync(async()=>
     {
-        if(security!=null)await security.RequireAsync("edit",ct);
+        if(security!=null)await security.RequireAsync("edit", ct, RecruitmentModuleSlugs.Candidates);
         var application=await ApplicationAsync(input.ApplicationId,ct);
         Version(application,input.RowVersion);
         if(application.ConvertedEmployeeId.HasValue)throw new EmployeeRuleException("This application has already been converted to an employee.");

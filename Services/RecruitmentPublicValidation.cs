@@ -27,7 +27,7 @@ public static class RecruitmentPublicValidation
             _ => Regex.Replace(field.EndsWith("Id") ? field[..^2] : field, @"(?<=[a-z])([A-Z])", " $1")
         };
         if (!row.Success) return label;
-        var section = row.Groups[1].Value switch { "References" => "Reference", "EmergencyContacts" => "Emergency contact", var name => name };
+        var section = row.Groups[1].Value switch { "References" => "Reference", "EmergencyContacts" => "Emergency contact", "Dependants" => "Family / dependant", var name => name };
         return $"{section} entry {int.Parse(row.Groups[2].Value) + 1} — {label}";
     }
 
@@ -43,6 +43,7 @@ public static class RecruitmentPublicValidation
         for (var n = 0; n < input.Employment.Count; n++) if (string.IsNullOrWhiteSpace(input.Employment[n].CompanyName)) Ignore("Employment", n);
         for (var n = 0; n < input.References.Count; n++) if (string.IsNullOrWhiteSpace(input.References[n].RefereeName)) Ignore("References", n);
         for (var n = 0; n < input.EmergencyContacts.Count; n++) if (!HasEmergencyDetails(input.EmergencyContacts[n])) Ignore("EmergencyContacts", n);
+        for (var n = 0; n < input.Dependants.Count; n++) if (string.IsNullOrWhiteSpace(input.Dependants[n].FullName)) Ignore("Dependants", n);
     }
 
     public static void NormalizeBindingErrors(ModelStateDictionary state)
@@ -73,19 +74,42 @@ public static class RecruitmentPublicValidation
     private static bool HasEmergencyDetails(EmergencyContactInput row) => !string.IsNullOrWhiteSpace(row.ContactName)
         || row.RelationshipId.HasValue || !string.IsNullOrWhiteSpace(row.ContactNo) || !string.IsNullOrWhiteSpace(row.Email);
 
-    public static void ValidateStart(PublicApplicationInput input, ModelStateDictionary state)
+    public static void ValidateStart(PublicApplicationInput input, ModelStateDictionary state, FormConfigSchema? formConfig = null)
     {
-        ValidateContact(input.ToRecruitmentInput(), state);
+        ValidateContact(input.ToRecruitmentInput(), state, formConfig);
     }
 
-    private static void ValidateContact(RecruitmentInput input, ModelStateDictionary state)
+    private static void ValidateContact(RecruitmentInput input, ModelStateDictionary state, FormConfigSchema? formConfig = null)
     {
-        Require(state, "Input.FullName", !string.IsNullOrWhiteSpace(input.FullName), "Enter your full name.");
-        Require(state, "Input.PersonalEmail", !string.IsNullOrWhiteSpace(input.PersonalEmail) && new EmailAddressAttribute().IsValid(input.PersonalEmail), "Enter a valid personal email address.");
-        Require(state, "Input.MobileNo", ValidPhone(input.MobileNo), "Enter a valid mobile number (6–50 digits, spaces, +, -, or parentheses).");
+        var nameLabel = formConfig?.Label("FullName", "full name") ?? "full name";
+        Require(state, "Input.FullName", !string.IsNullOrWhiteSpace(input.FullName), $"Enter your {nameLabel.ToLowerInvariant()}.");
+        var emailLabel = formConfig?.Label("PersonalEmail", "personal email") ?? "personal email";
+        Require(state, "Input.PersonalEmail", !string.IsNullOrWhiteSpace(input.PersonalEmail) && new EmailAddressAttribute().IsValid(input.PersonalEmail), $"Enter a valid {emailLabel.ToLowerInvariant()} address.");
+
+        var mobileVisible = formConfig?.IsVisible("MobileNo", true) ?? true;
+        var mobileRequired = formConfig?.IsRequired("MobileNo", true) ?? true;
+        if (mobileVisible && mobileRequired)
+            Require(state, "Input.MobileNo", ValidPhone(input.MobileNo), "Enter a valid mobile number (6–50 digits, spaces, +, -, or parentheses).");
+        else if (mobileVisible && !string.IsNullOrWhiteSpace(input.MobileNo))
+            Require(state, "Input.MobileNo", ValidPhone(input.MobileNo), "Enter a valid mobile number (6–50 digits, spaces, +, -, or parentheses).");
+
+        if (formConfig?.IsVisible("ExpectedSalary", true) == true && formConfig.IsRequired("ExpectedSalary"))
+            Require(state, "Input.ExpectedSalary", input.ExpectedSalary.HasValue && input.ExpectedSalary >= 0, "Enter your expected salary.");
+        else
+            Require(state, "Input.ExpectedSalary", input.ExpectedSalary is null or >= 0, "Expected salary cannot be negative.");
+
+        if (formConfig?.IsVisible("NoticePeriodDays", true) == true && formConfig.IsRequired("NoticePeriodDays"))
+            Require(state, "Input.NoticePeriodDays", input.NoticePeriodDays.HasValue && input.NoticePeriodDays >= 0, "Enter your notice period in days.");
+        else
+            Require(state, "Input.NoticePeriodDays", input.NoticePeriodDays is null or >= 0, "Notice period cannot be negative.");
+
+        if (formConfig?.IsVisible("SourceId", true) == true && formConfig.IsRequired("SourceId"))
+            Require(state, "Input.SourceId", input.SourceId.HasValue && input.SourceId > 0, "Please select how you heard about this role.");
+
+        if (formConfig?.IsVisible("CoverNote", true) == true && formConfig.IsRequired("CoverNote"))
+            Require(state, "Input.CoverNote", !string.IsNullOrWhiteSpace(input.CoverNote), "Please enter a cover note.");
+
         Require(state, "Input.DataConsent", input.DataConsent, "Confirm the recruitment privacy consent.");
-        Require(state, "Input.ExpectedSalary", input.ExpectedSalary is null or >= 0, "Expected salary cannot be negative.");
-        Require(state, "Input.NoticePeriodDays", input.NoticePeriodDays is null or >= 0, "Notice period cannot be negative.");
     }
 
     public static void ValidateSubmission(RecruitmentInput input, bool fillUp, ModelStateDictionary state)
@@ -117,6 +141,106 @@ public static class RecruitmentPublicValidation
                 Require(state, $"Input.References[{n}].ConsentObtained", input.References[n].ConsentObtained, "Confirm this referee's consent before sharing their details.");
     }
 
+    public static void ValidatePreHireSubmission(RecruitmentInput input, FormConfigSchema? formConfig, ModelStateDictionary state)
+    {
+        Require(state, "Input.FullName", !string.IsNullOrWhiteSpace(input.FullName), "Enter your full name.");
+        Require(state, "Input.MobileNo", ValidPhone(input.MobileNo), "Enter a valid mobile number.");
+        Require(state, "Input.Address", !string.IsNullOrWhiteSpace(input.Address), "Enter your current residential address.");
+        var combinedAddress = string.Join(", ", new[] { input.Address, input.AddressCity, input.AddressPostcode, input.AddressState, input.AddressCountry }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        Require(state, "Input.Address", combinedAddress.Length <= 500, "The complete address must be 500 characters or fewer.");
+
+        Require(state, "Input.IdentityNumber", !string.IsNullOrWhiteSpace(input.IdentityNumber) && Regex.IsMatch(input.IdentityNumber.Trim(), "^[A-Za-z0-9-]{5,30}$"),
+            "Use 5–30 letters, numbers or hyphens for your identity number.");
+        Require(state, "Input.DateOfBirth", input.DateOfBirth.HasValue && input.DateOfBirth.Value < DateOnly.FromDateTime(DateTime.UtcNow) && input.DateOfBirth.Value >= new DateOnly(1900, 1, 1),
+            "Enter a valid date of birth in the past.");
+
+        // Enforce any customizable fields marked Required in FormConfig ("prehire")
+        if (formConfig != null)
+        {
+            if (formConfig.IsVisible("PassportExpiryDate", true) && formConfig.IsRequired("PassportExpiryDate"))
+                Require(state, "Input.PassportExpiryDate", input.PassportExpiryDate.HasValue, "Enter your passport expiry date.");
+            if (formConfig.IsVisible("WorkPassType", true) && formConfig.IsRequired("WorkPassType"))
+                Require(state, "Input.WorkPassType", !string.IsNullOrWhiteSpace(input.WorkPassType), "Enter your work pass type.");
+            if (formConfig.IsVisible("WorkPassExpiryDate", true) && formConfig.IsRequired("WorkPassExpiryDate"))
+                Require(state, "Input.WorkPassExpiryDate", input.WorkPassExpiryDate.HasValue, "Enter your work pass expiry date.");
+            if (formConfig.IsVisible("EpfNo", true) && formConfig.IsRequired("EpfNo"))
+                Require(state, "Input.EpfNo", !string.IsNullOrWhiteSpace(input.EpfNo), "Enter your EPF number.");
+            if (formConfig.IsVisible("SocsoNo", true) && formConfig.IsRequired("SocsoNo"))
+                Require(state, "Input.SocsoNo", !string.IsNullOrWhiteSpace(input.SocsoNo), "Enter your SOCSO number.");
+            if (formConfig.IsVisible("EisNo", true) && formConfig.IsRequired("EisNo"))
+                Require(state, "Input.EisNo", !string.IsNullOrWhiteSpace(input.EisNo), "Enter your EIS number.");
+            if (formConfig.IsVisible("IncomeTaxNo", true) && formConfig.IsRequired("IncomeTaxNo"))
+                Require(state, "Input.IncomeTaxNo", !string.IsNullOrWhiteSpace(input.IncomeTaxNo), "Enter your income tax number.");
+            if (formConfig.IsVisible("GenderId", true) && formConfig.IsRequired("GenderId"))
+                Require(state, "Input.GenderId", input.GenderId.HasValue && input.GenderId > 0, "Choose your gender.");
+            if (formConfig.IsVisible("RaceId", true) && formConfig.IsRequired("RaceId"))
+                Require(state, "Input.RaceId", input.RaceId.HasValue && input.RaceId > 0, "Choose your race.");
+            if (formConfig.IsVisible("ReligionId", true) && formConfig.IsRequired("ReligionId"))
+                Require(state, "Input.ReligionId", input.ReligionId.HasValue && input.ReligionId > 0, "Choose your religion.");
+            if (formConfig.IsVisible("NationalityId", true) && formConfig.IsRequired("NationalityId"))
+                Require(state, "Input.NationalityId", input.NationalityId.HasValue && input.NationalityId > 0, "Choose your nationality.");
+            if (formConfig.IsVisible("MaritalStatusId", true) && formConfig.IsRequired("MaritalStatusId"))
+                Require(state, "Input.MaritalStatusId", input.MaritalStatusId.HasValue && input.MaritalStatusId > 0, "Choose your marital status.");
+            if (formConfig.IsVisible("TaxResidencyId", true) && formConfig.IsRequired("TaxResidencyId"))
+                Require(state, "Input.TaxResidencyId", input.TaxResidencyId.HasValue && input.TaxResidencyId > 0, "Choose your tax residency.");
+        }
+
+        // Validate format of optional/required statutory numbers to match EmployeeCreationService.StatutoryPattern ("^[A-Za-z0-9 /-]{1,50}$")
+        foreach (var (prop, val, label) in new[]
+        {
+            ("Input.EpfNo", input.EpfNo, "EPF number"),
+            ("Input.SocsoNo", input.SocsoNo, "SOCSO number"),
+            ("Input.EisNo", input.EisNo, "EIS number"),
+            ("Input.IncomeTaxNo", input.IncomeTaxNo, "Income tax number")
+        })
+        {
+            if (!string.IsNullOrWhiteSpace(val))
+                Require(state, prop, Regex.IsMatch(val.Trim(), "^[A-Za-z0-9 /-]{1,50}$"), $"{label} may contain only letters, digits, spaces, slashes and hyphens.");
+        }
+
+        // Bank details are mandatory on PREHIRE so employee conversion and onboarding always succeed
+        Require(state, "Input.BankId", input.BankId.HasValue && input.BankId.Value > 0, "Select your bank for salary disbursement.");
+        var acct = input.BankAccountNumber?.Trim() ?? "";
+        var digits = string.Concat(acct.Where(char.IsDigit));
+        Require(state, "Input.BankAccountNumber", !string.IsNullOrWhiteSpace(acct) && Regex.IsMatch(acct, "^[0-9 -]+$") && digits.Length is >= 4 and <= 40,
+            "Enter a valid bank account number (4–40 digits, spaces or hyphens).");
+        Require(state, "Input.BankAccountHolderName", !string.IsNullOrWhiteSpace(input.BankAccountHolderName), "Enter the bank account holder name.");
+
+        // At least one complete emergency contact is mandatory
+        var populatedContacts = input.EmergencyContacts
+            .Select((row, idx) => (row, idx))
+            .Where(x => HasEmergencyDetails(x.row))
+            .ToList();
+        if (populatedContacts.Count == 0)
+        {
+            Require(state, "Input.EmergencyContacts", false, "Add at least one emergency contact with a name, relationship, and valid phone number.");
+        }
+        else
+        {
+            foreach (var (row, idx) in populatedContacts)
+            {
+                Require(state, $"Input.EmergencyContacts[{idx}].ContactName", !string.IsNullOrWhiteSpace(row.ContactName), "Enter the emergency contact's name.");
+                Require(state, $"Input.EmergencyContacts[{idx}].RelationshipId", row.RelationshipId.HasValue && row.RelationshipId.Value > 0, "Choose the emergency contact's relationship.");
+                Require(state, $"Input.EmergencyContacts[{idx}].ContactNo", ValidPhone(row.ContactNo) && row.ContactNo!.Count(char.IsDigit) >= 6, "Enter a valid phone number for this emergency contact.");
+                if (!string.IsNullOrWhiteSpace(row.Email))
+                    Require(state, $"Input.EmergencyContacts[{idx}].Email", new EmailAddressAttribute().IsValid(row.Email.Trim()), "Enter a valid email address.");
+            }
+        }
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        for (var idx = 0; idx < input.Dependants.Count; idx++)
+        {
+            var dep = input.Dependants[idx];
+            if (string.IsNullOrWhiteSpace(dep.FullName)) continue;
+            Require(state, $"Input.Dependants[{idx}].RelationshipId", dep.RelationshipId.HasValue && dep.RelationshipId.Value > 0, "Choose the dependant's relationship.");
+            Require(state, $"Input.Dependants[{idx}].DateOfBirth", dep.DateOfBirth.HasValue && dep.DateOfBirth.Value <= today && dep.DateOfBirth.Value >= new DateOnly(1900, 1, 1), "Enter a valid date of birth for this dependant.");
+            if (!string.IsNullOrWhiteSpace(dep.IcOrPassport))
+                Require(state, $"Input.Dependants[{idx}].IcOrPassport", Regex.IsMatch(dep.IcOrPassport.Trim(), "^[A-Za-z0-9-]{5,30}$"), "Use 5–30 letters, digits or hyphens for IC/passport.");
+        }
+
+        Require(state, "Input.DataConsent", input.DataConsent, "Confirm the pre-employment declaration and consent.");
+    }
+
     public static void AddRuleError(ModelStateDictionary state, string message)
     {
         var key = message switch
@@ -126,7 +250,14 @@ public static class RecruitmentPublicValidation
             "Choose whether this file is the current CV or a supporting document." => "DocumentKind",
             "Enter a valid mobile number." => "Input.MobileNo",
             "The application email cannot be changed through this link. Contact HR." => "Input.PersonalEmail",
-            "Confirm the recruitment privacy notice to continue." => "Input.DataConsent",
+            "Confirm the recruitment privacy notice to continue." or "Confirm you have reviewed the offer and choose your response." => "Input.DataConsent",
+            "Enter a reason for declining the offer." => "Input.Reason",
+            "Select your bank for salary disbursement." => "Input.BankId",
+            "Enter a bank account number." or "Enter a valid bank account number (4–40 digits, spaces or hyphens)." => "Input.BankAccountNumber",
+            "Enter the bank account holder name." => "Input.BankAccountHolderName",
+            "Add at least one emergency contact with a name, relationship, and valid phone number." => "Input.EmergencyContacts",
+            "Use 5–30 letters, numbers or hyphens for your identity number." => "Input.IdentityNumber",
+            "Review your date of birth." => "Input.DateOfBirth",
             _ => ""
         };
         state.AddModelError(key, message);

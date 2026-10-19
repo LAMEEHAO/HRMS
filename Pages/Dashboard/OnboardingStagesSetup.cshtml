@@ -1,0 +1,140 @@
+@page "/Dashboard/OnboardingStagesSetup"
+@model HrmsLogin.Pages.Dashboard.OnboardingStagesSetupModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Onboarding Stages Setup";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "onboarding-stages-setup";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/recruitment-shared.css" asp-append-version="true" />
+
+<div class="dashboard-enter">
+    <header class="page-heading">
+        <div>
+            <span class="page-kicker">Recruitment Setup</span>
+            <h1>Onboarding Stages &amp; Templates</h1>
+            <p>Define employee onboarding milestones, stages, and standard task checklists.</p>
+        </div>
+        <div class="header-actions">
+            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentSetup", new { roleDashboard = role })">
+                Back to setup hub
+            </a>
+            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentOnboarding", new { roleDashboard = role })">
+                Back to onboarding
+            </a>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <div class="system-feedback-banner is-success" role="alert" style="margin-bottom: 20px;">
+            <span>@Model.Message</span>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div class="system-feedback-banner is-danger" role="alert" style="margin-bottom: 20px;">
+            <span>@Model.ErrorMessage</span>
+        </div>
+    }
+
+    <div class="recruitment-grid" style="display: grid; grid-template-columns: 2fr 1fr; gap: 24px;">
+        <section class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
+            <div class="dash-card-header" style="margin-bottom: 16px;">
+                <div>
+                    <h2 style="font-size: 1.25rem; font-weight: 700; margin: 0;">Configured Stages</h2>
+                    <p class="dash-card-subhead" style="color: var(--dash-muted, #677287); margin: 4px 0 0;">Workflow sequence for employee onboarding.</p>
+                </div>
+            </div>
+
+            <div class="stages-list" style="display: flex; flex-direction: column; gap: 16px;">
+                @foreach (var item in Model.Stages)
+                {
+                    <div class="stage-block" style="padding: 16px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 12px; background: var(--dash-surface-soft, #f8fafc);">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
+                            <div>
+                                <strong style="font-size: 1rem;">@item.Stage.Sequence. @item.Stage.StageName</strong>
+                                <span class="stage-tag" style="margin-left: 8px;">@item.Stage.StageCode</span>
+                                @if (item.Stage.IsFinalStage)
+                                {
+                                    <span class="status-pill status-pill-success" style="margin-left: 6px;">Final stage</span>
+                                }
+                            </div>
+                            <a class="dashboard-button small secondary" href="@Url.Page("/Dashboard/OnboardingStagesSetup", new { roleDashboard = role, id = item.Stage.Id })">Edit</a>
+                        </div>
+                        @if (!string.IsNullOrEmpty(item.Stage.Description))
+                        {
+                            <p style="font-size: 0.85rem; color: var(--dash-muted, #677287); margin: 0 0 12px;">@item.Stage.Description</p>
+                        }
+
+                        @if (item.Tasks.Count > 0)
+                        {
+                            <div style="font-size: 0.8rem; font-weight: 600; color: var(--dash-muted, #677287); margin-bottom: 6px;">Checklist templates (@item.Tasks.Count):</div>
+                            <ul style="margin: 0; padding-left: 20px; font-size: 0.85rem; color: var(--dash-ink, #1b2533);">
+                                @foreach (var task in item.Tasks)
+                                {
+                                    <li>@task.TaskName <span style="color: var(--dash-muted, #677287); font-size: 0.75rem;">(@task.OwnerRole, due +@task.RelativeDueDays d)</span></li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
+            <div class="dash-card-header" style="margin-bottom: 16px;">
+                <h2 style="font-size: 1.25rem; font-weight: 700; margin: 0;">@(Model.StageId.HasValue ? "Edit Stage" : "New Stage")</h2>
+            </div>
+
+            <form method="post" asp-page-handler="SaveStage" asp-route-roleDashboard="@role" class="company-form">
+                <input type="hidden" asp-for="StageId" />
+
+                <div style="display: flex; flex-direction: column; gap: 14px;">
+                    <label>
+                        <span style="font-weight: 600; font-size: 0.85rem; display: block; margin-bottom: 4px;">Stage Code</span>
+                        <input asp-for="StageCode" required maxlength="50" placeholder="e.g. DAY_1_PREPARATION" class="company-text-input" style="width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1);" />
+                    </label>
+
+                    <label>
+                        <span style="font-weight: 600; font-size: 0.85rem; display: block; margin-bottom: 4px;">Stage Name</span>
+                        <input asp-for="StageName" required maxlength="150" placeholder="e.g. Day 1 Preparation" class="company-text-input" style="width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1);" />
+                    </label>
+
+                    <label>
+                        <span style="font-weight: 600; font-size: 0.85rem; display: block; margin-bottom: 4px;">Sequence Order</span>
+                        <input asp-for="StageSequence" type="number" min="1" max="100" class="company-text-input" style="width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1);" />
+                    </label>
+
+                    <label>
+                        <span style="font-weight: 600; font-size: 0.85rem; display: block; margin-bottom: 4px;">Description</span>
+                        <textarea asp-for="StageDescription" rows="3" class="company-text-input" style="width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1);"></textarea>
+                    </label>
+
+                    <label class="recruitment-check" style="display: flex; align-items: center; gap: 8px;">
+                        <input asp-for="IsFinalStage" type="checkbox" />
+                        <span>Marks completion of onboarding workflow</span>
+                    </label>
+
+                    <label class="recruitment-check" style="display: flex; align-items: center; gap: 8px;">
+                        <input asp-for="IsActive" type="checkbox" />
+                        <span>Active for new onboarding cases</span>
+                    </label>
+
+                    @if (Model.Access.CanEdit)
+                    {
+                        <div style="display: flex; gap: 10px; margin-top: 10px;">
+                            <button type="submit" class="dashboard-button primary">Save stage</button>
+                            @if (Model.StageId.HasValue)
+                            {
+                                <a href="@Url.Page("/Dashboard/OnboardingStagesSetup", new { roleDashboard = role })" class="dashboard-button secondary">Cancel</a>
+                            }
+                        </div>
+                    }
+                </div>
+            </form>
+        </section>
+    </div>
+</div>
