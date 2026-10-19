@@ -20,6 +20,8 @@ public interface IModuleSetupService
         bool moveChildren, long? destinationParentId, bool canEditStructure, CancellationToken cancellationToken = default);
     Task<ModuleOperationResult> RestoreAsync(long id, string? rowVersion, long? userId, bool canRestore,
         bool restoreDescendants, bool replaceParent, long? newParentId, bool canEditStructure, CancellationToken cancellationToken = default);
+    Task<ModuleOperationResult> SaveActionAsync(long moduleId, string actionCode, string label, string? description, long? userId, CancellationToken cancellationToken = default);
+    Task<ModuleOperationResult> DeleteActionAsync(long actionId, long? userId, CancellationToken cancellationToken = default);
 }
 
 public sealed partial class ModuleSetupService(
@@ -170,6 +172,21 @@ public sealed partial class ModuleSetupService(
             .Distinct()
             .CountAsync(cancellationToken);
 
+        var actions = await db.ModuleActions.AsNoTracking()
+            .Where(a => a.ModuleId == id && a.DeletedAt == null)
+            .OrderBy(a => a.SortOrder)
+            .ThenBy(a => a.Id)
+            .Select(a => new ModuleActionItem
+            {
+                Id = a.Id,
+                ActionCode = a.ActionCode,
+                Label = a.Label,
+                Description = a.Description,
+                SortOrder = a.SortOrder,
+                IsActive = a.IsActive
+            })
+            .ToListAsync(cancellationToken);
+
         return new ModuleDetail
         {
             Id = module.Id,
@@ -204,7 +221,8 @@ public sealed partial class ModuleSetupService(
             ParentUnavailable = module.ParentModuleId.HasValue && !modules.Any(m => m.Id == module.ParentModuleId && m.DeletedAt == null),
             ProtectionReason = ProtectionReason(modules.Where(m => subtreeIds.Contains(m.Id))),
             AffectedModules = affected.Select(m => m.ModuleName).ToList(),
-            RestorableDescendantCount = module.DeletedAt.HasValue ? affected.Count : 0
+            RestorableDescendantCount = module.DeletedAt.HasValue ? affected.Count : 0,
+            Actions = actions
         };
     }
 
@@ -741,5 +759,47 @@ public sealed partial class ModuleSetupService(
             current = parent;
         }
         return string.Join(" › ", parts);
+    }
+
+    public async Task<ModuleOperationResult> SaveActionAsync(long moduleId, string actionCode, string label, string? description, long? userId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(actionCode) || string.IsNullOrWhiteSpace(label))
+            return ModuleOperationResult.Fail("Action code and label are required.");
+
+        var code = actionCode.Trim().ToLowerInvariant();
+        var existing = await db.ModuleActions.FirstOrDefaultAsync(a => a.ModuleId == moduleId && a.ActionCode == code && a.DeletedAt == null, cancellationToken);
+        if (existing is not null)
+        {
+            existing.Label = label.Trim();
+            existing.Description = description?.Trim();
+            existing.UpdatedAt = DateTimeOffset.UtcNow;
+            existing.UpdatedBy = userId;
+        }
+        else
+        {
+            db.ModuleActions.Add(new ModuleAction
+            {
+                ModuleId = moduleId,
+                ActionCode = code,
+                Label = label.Trim(),
+                Description = description?.Trim(),
+                CreatedAt = DateTimeOffset.UtcNow,
+                CreatedBy = userId
+            });
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        navigationCache.Invalidate();
+        return ModuleOperationResult.Ok(moduleId, $"Saved action '{code}'.");
+    }
+
+    public async Task<ModuleOperationResult> DeleteActionAsync(long actionId, long? userId, CancellationToken cancellationToken = default)
+    {
+        var action = await db.ModuleActions.FirstOrDefaultAsync(a => a.Id == actionId && a.DeletedAt == null, cancellationToken);
+        if (action is null) return ModuleOperationResult.Fail("Action not found.");
+        action.DeletedAt = DateTimeOffset.UtcNow;
+        action.UpdatedBy = userId;
+        await db.SaveChangesAsync(cancellationToken);
+        navigationCache.Invalidate();
+        return ModuleOperationResult.Ok(action.ModuleId, $"Deleted action '{action.ActionCode}'.");
     }
 }

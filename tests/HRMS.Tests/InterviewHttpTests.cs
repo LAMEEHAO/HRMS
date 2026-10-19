@@ -88,13 +88,16 @@ public sealed partial class InterviewWorkflowTests
         builder.Services.AddScoped(_=>fixture.NewContext());builder.Services.AddSingleton(protection);
         builder.Services.AddScoped<ICurrentCompanyContext,CurrentCompanyContext>();builder.Services.AddScoped<ICompanyContextService,CompanyContextService>();
         builder.Services.AddScoped<ICompanyTimeService,CompanyTimeService>();builder.Services.AddScoped<IHrmsAuditWriter,HrmsAuditWriter>();
-        builder.Services.AddScoped<INavigationPermissionService>(sp=>{var context=sp.GetRequiredService<IHttpContextAccessor>().HttpContext!;var actor=context.User.FindFirstValue(ClaimTypes.NameIdentifier);var recruitmentForms=context.Request.Path.Value?.Contains("/recruitment-workflow/")==true||context.Request.Path.Value?.Contains("/recruitment/job-vacancies")==true;return new Navigation(actor==s.Hr.ToString()||recruitmentForms,actor==s.Hr.ToString()||recruitmentForms,true);});
+        builder.Services.AddScoped<INavigationPermissionService>(sp=>{var context=sp.GetRequiredService<IHttpContextAccessor>().HttpContext!;var actor=context.User.FindFirstValue(ClaimTypes.NameIdentifier);var recruitmentForms=context.Request.Path.Value?.Contains("/recruitment-workflow/")==true||context.Request.Path.Value?.Contains("/recruitment/job-vacancies")==true;return new Navigation(actor==s.Hr.ToString()||recruitmentForms,actor==s.Hr.ToString()||recruitmentForms,true,context.Request.Headers.ContainsKey("X-Test-Stage-Only"));});
         builder.Services.AddSingleton<IRoleDashboardCatalog,RoleDashboardCatalog>();builder.Services.AddScoped<ISystemParameterService,SystemParameterService>();builder.Services.AddSingleton<ISystemThemeService,TestTheme>();
         builder.Services.AddScoped<EmployeeLifecycleService>();builder.Services.AddScoped<RecruitmentSecurity>();builder.Services.AddScoped<RecruitmentSettings>();builder.Services.AddScoped<RecruitmentMessaging>();builder.Services.AddScoped<UserGroupGrantService>();
         builder.Services.AddSingleton(files);builder.Services.AddSingleton<IRecruitmentFileStorage>(files);
         builder.Services.AddSingleton(PersonalDataProtector.CreateForStandaloneVerifier(protection,new HostEnvironment()));
         builder.Services.AddScoped<RecruitmentService>(sp=>new(sp.GetRequiredService<HrmsDbContext>(),sp.GetRequiredService<EmployeeLifecycleService>(),sp.GetRequiredService<IHrmsAuditWriter>(),sp.GetRequiredService<PersonalDataProtector>(),null!,sp.GetRequiredService<RecruitmentSecurity>(),sp.GetRequiredService<RecruitmentMessaging>(),sp.GetRequiredService<RecruitmentSettings>(),sp.GetRequiredService<ICompanyTimeService>()));
         builder.Services.AddScoped<RecruitmentArchiveService>();
+        builder.Services.AddScoped<RecruitmentPipelineService>();
+        builder.Services.AddMemoryCache();
+        builder.Services.AddScoped<IRecruitmentFormConfigService, RecruitmentFormConfigService>();
         await using var host=builder.Build();host.UseStaticFiles();host.UseRouting();host.UseRateLimiter();host.UseAuthentication();host.UseMiddleware<DatabaseNavigationAccessMiddleware>();host.UseAuthorization();host.MapRazorPages();await host.StartAsync().WaitAsync(TimeSpan.FromSeconds(45));
         try
         {
@@ -102,6 +105,8 @@ public sealed partial class InterviewWorkflowTests
             var path=$"/Dashboard/hr-manager/interviews?id={id}&Mine=true";
             var response=await client.GetAsync(path);var html=await response.Content.ReadAsStringAsync();Assert.True(response.StatusCode==HttpStatusCode.OK,html);
             Assert.DoesNotContain("SECRET independent",html);Assert.Contains("Candidate authored factual answer",html);Assert.DoesNotContain("candidate"+s.Company+"@invalid.test",html);
+            Assert.Contains("questionnaire-answer-grid",html);
+            Assert.Contains("<dt>Motivation for this role</dt>",html);
             Assert.DoesNotContain("<h2>Interview schedule</h2>",html);
             Assert.Contains("class=\"interview-stats\"",html);
             Assert.DoesNotContain(">History / archive</a>",html);
@@ -148,8 +153,18 @@ public sealed partial class InterviewWorkflowTests
             response=await client.GetAsync($"/Dashboard/hr-manager/interviews?id={id}&Mode=edit");Assert.Equal(HttpStatusCode.OK,response.StatusCode);
             response=await client.GetAsync("/Dashboard/hr-manager/recruitment-tools/interview-templates");Assert.True(response.StatusCode==HttpStatusCode.OK,await response.Content.ReadAsStringAsync());
             await CheckQuestionnaireAndUploadValidationAsync(client,db,files);
+            // Simulate the deployed permission migration: combined modules no longer grant access.
+            client.DefaultRequestHeaders.Add("X-Test-Stage-Only","1");
             await CheckCombinedRequisitionHttpAsync(client,db,s);
             await CheckCandidateDetailsHttpAsync(client,s);
+            foreach(var stage in new[]{"RecruitmentOverview","RecruitmentRequisitions","RecruitmentVacancies","RecruitmentCandidates","RecruitmentInterviews","RecruitmentOffers","RecruitmentOnboarding"})
+            {
+                response=await client.GetAsync($"/Dashboard/{stage}?roleDashboard=hr-manager");
+                html=await response.Content.ReadAsStringAsync();
+                Assert.True(response.StatusCode==HttpStatusCode.OK,$"{stage}: {response.StatusCode} {html}");
+                Assert.Contains("recruitment-shared.css",html);
+                if(stage=="RecruitmentVacancies")Assert.DoesNotContain("+ New vacancy",html);
+            }
             if(Environment.GetEnvironmentVariable("HRMS_INTERVIEW_BROWSER_HOLD")=="1")
             {
                 await Services(db,s,s.Hr,true,true).Service.ManageInterviewEvaluationAsync(id,Version((await Round(db,id)).RowVersion),"reopen",s.Second,"Browser fixture reopens this fictional scorecard",default);

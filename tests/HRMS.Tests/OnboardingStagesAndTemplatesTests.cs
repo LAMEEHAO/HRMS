@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Xunit;
 
 namespace HRMS.Tests;
@@ -19,10 +20,11 @@ public sealed class OnboardingStagesAndTemplatesTests(SqlServerFixture fixture) 
 
     private sealed class HostEnvironment : IWebHostEnvironment
     {
+        private readonly string _dir = Path.Combine(Path.GetTempPath(), "hrms_tests_" + Guid.NewGuid().ToString("N"));
         public string EnvironmentName { get; set; } = "Development";
         public string ApplicationName { get; set; } = "HRMS.Tests";
-        public string ContentRootPath { get; set; } = Path.GetTempPath();
-        public string WebRootPath { get; set; } = Path.GetTempPath();
+        public string ContentRootPath { get => _dir; set { } }
+        public string WebRootPath { get => _dir; set { } }
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
         public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
     }
@@ -69,7 +71,7 @@ public sealed class OnboardingStagesAndTemplatesTests(SqlServerFixture fixture) 
         db.Companies.Add(company);
         await db.SaveChangesAsync();
 
-        var refTypeCodes = new[] { "ONBOARDING_STATUS", "ONBOARDING_TASK_STATUS", "BANK", "RELATIONSHIP" };
+        var refTypeCodes = new[] { "ONBOARDING_STATUS", "ONBOARDING_TASK_STATUS", "BANK", "RELATIONSHIP", "APPLICATION_STATUS", "OFFER_STATUS", "VACANCY_STATUS", "EMPLOYMENT_STATUS", "EMPLOYMENT_TYPE" };
         var refs = new Dictionary<string, long>();
         foreach (var code in refTypeCodes)
         {
@@ -87,6 +89,11 @@ public sealed class OnboardingStagesAndTemplatesTests(SqlServerFixture fixture) 
                 "ONBOARDING_TASK_STATUS" => new[] { "PENDING", "IN_PROGRESS", "COMPLETED" },
                 "BANK" => new[] { "MAYBANK", "CIMB" },
                 "RELATIONSHIP" => new[] { "SPOUSE", "PARENT" },
+                "APPLICATION_STATUS" => new[] { "READY_FOR_INTERVIEW", "INTERVIEW", "OFFER", "REJECTED", "WITHDRAWN", "HIRED" },
+                "OFFER_STATUS" => new[] { "DRAFT", "PENDING_APPROVAL", "APPROVED", "SENT", "ACCEPTED", "DECLINED", "EXPIRED" },
+                "VACANCY_STATUS" => new[] { "OPEN", "CLOSED" },
+                "EMPLOYMENT_STATUS" => new[] { "PROBATION", "CONFIRMED" },
+                "EMPLOYMENT_TYPE" => new[] { "PERMANENT", "CONTRACT" },
                 _ => []
             };
 
@@ -455,5 +462,336 @@ public sealed class OnboardingStagesAndTemplatesTests(SqlServerFixture fixture) 
         // Verify audit log recorded
         var audits = await db.AuditLogs.Where(a => a.EntityType == "Onboarding" && a.EntityId == s.CaseId).ToListAsync();
         Assert.Contains(audits, a => a.ActionDescription != null && a.ActionDescription.Contains("Welcome Aboard"));
+    }
+
+    [Fact]
+    public async Task CompletingOnboarding_EnforcesComplianceGating()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var svc = CreateService(db, s, s.HrUserId);
+        // Initialize case tasks
+        await svc.EnsureOnboardingCaseReadyAsync(s.CaseId, default);
+        db.ChangeTracker.Clear();
+
+        var obCase = await db.Set<OnboardingCase>().SingleAsync(c => c.Id == s.CaseId);
+        var employee = await db.Employees.SingleAsync(e => e.Id == s.EmployeeId);
+
+        // 1. Attempting to complete with required tasks incomplete
+        var ex1 = await Assert.ThrowsAsync<EmployeeRuleException>(() => svc.SaveOnboardingAsync(new OnboardingInput
+        {
+            Id = obCase.Id,
+            RowVersion = Convert.ToBase64String(obCase.RowVersion),
+            EmployeeVersion = Convert.ToBase64String(employee.RowVersion),
+            Operation = "complete",
+            DependantsReviewed = false
+        }, default));
+        Assert.Contains("Complete the required onboarding tasks", ex1.Message, StringComparison.OrdinalIgnoreCase);
+        db.ChangeTracker.Clear();
+
+        // Complete all tasks
+        var tasks = await db.Set<OnboardingTask>().Where(t => t.OnboardingCaseId == s.CaseId).ToListAsync();
+        Assert.NotEmpty(tasks);
+        foreach (var t in tasks)
+        {
+            t.CompletedAt = DateTimeOffset.UtcNow;
+            t.StatusId = s.Ref["ONBOARDING_TASK_STATUS:COMPLETED"];
+        }
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        // 2. Dependants not reviewed
+        obCase = await db.Set<OnboardingCase>().SingleAsync(c => c.Id == s.CaseId);
+        employee = await db.Employees.SingleAsync(e => e.Id == s.EmployeeId);
+        var exDep = await Assert.ThrowsAsync<EmployeeRuleException>(() => svc.SaveOnboardingAsync(new OnboardingInput
+        {
+            Id = obCase.Id,
+            RowVersion = Convert.ToBase64String(obCase.RowVersion),
+            EmployeeVersion = Convert.ToBase64String(employee.RowVersion),
+            Operation = "complete",
+            DependantsReviewed = false
+        }, default));
+        Assert.Contains("Review dependants", exDep.Message, StringComparison.OrdinalIgnoreCase);
+        db.ChangeTracker.Clear();
+
+        // 3. Bank missing
+        obCase = await db.Set<OnboardingCase>().SingleAsync(c => c.Id == s.CaseId);
+        employee = await db.Employees.SingleAsync(e => e.Id == s.EmployeeId);
+        var ex2 = await Assert.ThrowsAsync<EmployeeRuleException>(() => svc.SaveOnboardingAsync(new OnboardingInput
+        {
+            Id = obCase.Id,
+            RowVersion = Convert.ToBase64String(obCase.RowVersion),
+            EmployeeVersion = Convert.ToBase64String(employee.RowVersion),
+            Operation = "complete",
+            DependantsReviewed = true
+        }, default));
+        Assert.Contains("bank", ex2.Message, StringComparison.OrdinalIgnoreCase);
+        db.ChangeTracker.Clear();
+
+        // Add bank
+        obCase = await db.Set<OnboardingCase>().SingleAsync(c => c.Id == s.CaseId);
+        employee = await db.Employees.SingleAsync(e => e.Id == s.EmployeeId);
+        await svc.SaveOnboardingAsync(new OnboardingInput
+        {
+            Id = obCase.Id,
+            RowVersion = Convert.ToBase64String(obCase.RowVersion),
+            EmployeeVersion = Convert.ToBase64String(employee.RowVersion),
+            Operation = "bank",
+            BankId = s.Ref["BANK:MAYBANK"],
+            AccountHolder = "Employee",
+            AccountNumber = "1234567890"
+        }, default);
+
+        // 3. Emergency contact missing
+        obCase = await db.Set<OnboardingCase>().SingleAsync(c => c.Id == s.CaseId);
+        employee = await db.Employees.SingleAsync(e => e.Id == s.EmployeeId);
+        var ex3 = await Assert.ThrowsAsync<EmployeeRuleException>(() => svc.SaveOnboardingAsync(new OnboardingInput
+        {
+            Id = obCase.Id,
+            RowVersion = Convert.ToBase64String(obCase.RowVersion),
+            EmployeeVersion = Convert.ToBase64String(employee.RowVersion),
+            Operation = "complete",
+            DependantsReviewed = true
+        }, default));
+        Assert.Contains("emergency", ex3.Message, StringComparison.OrdinalIgnoreCase);
+        db.ChangeTracker.Clear();
+
+        // Add emergency contact
+        obCase = await db.Set<OnboardingCase>().SingleAsync(c => c.Id == s.CaseId);
+        employee = await db.Employees.SingleAsync(e => e.Id == s.EmployeeId);
+        await svc.SaveOnboardingAsync(new OnboardingInput
+        {
+            Id = obCase.Id,
+            RowVersion = Convert.ToBase64String(obCase.RowVersion),
+            EmployeeVersion = Convert.ToBase64String(employee.RowVersion),
+            Operation = "emergency",
+            ContactName = "Jane Doe",
+            ContactNumber = "0123456789",
+            RelationshipId = s.Ref["RELATIONSHIP:SPOUSE"]
+        }, default);
+
+        // 4. Complete onboarding successfully
+        obCase = await db.Set<OnboardingCase>().SingleAsync(c => c.Id == s.CaseId);
+        employee = await db.Employees.SingleAsync(e => e.Id == s.EmployeeId);
+        await svc.SaveOnboardingAsync(new OnboardingInput
+        {
+            Id = obCase.Id,
+            RowVersion = Convert.ToBase64String(obCase.RowVersion),
+            EmployeeVersion = Convert.ToBase64String(employee.RowVersion),
+            Operation = "complete",
+            DependantsReviewed = true
+        }, default);
+
+        obCase = await db.Set<OnboardingCase>().SingleAsync(c => c.Id == s.CaseId);
+        Assert.NotNull(obCase.CompletedAt);
+        Assert.True(obCase.DependantsReviewed);
+        Assert.Equal(s.StageCompletedId, obCase.CurrentStageId);
+    }
+
+    [Fact]
+    public async Task EnsureOnboardingCaseReadyAsync_GeneratesFallbackTasksAndInitializesStage()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var svc = CreateService(db, s, s.HrUserId);
+
+        // Delete any existing task templates for this company to test fallback branch
+        var templates = await db.Set<OnboardingTaskTemplate>().Where(t => t.CompanyId == s.CompanyId).ToListAsync();
+        db.RemoveRange(templates);
+        await db.SaveChangesAsync();
+
+        var obCase = await db.Set<OnboardingCase>().SingleAsync(c => c.Id == s.CaseId);
+        obCase.CurrentStageId = null;
+        await db.SaveChangesAsync();
+
+        // Run EnsureOnboardingCaseReadyAsync
+        await svc.EnsureOnboardingCaseReadyAsync(s.CaseId, default);
+
+        // Verify fallback tasks were generated
+        var tasks = await db.Set<OnboardingTask>().Where(t => t.OnboardingCaseId == s.CaseId).ToListAsync();
+        Assert.True(tasks.Count >= 7);
+        Assert.All(tasks, t =>
+        {
+            Assert.NotNull(t.StageDefinitionId);
+            Assert.False(string.IsNullOrWhiteSpace(t.Category));
+            Assert.True(t.Sequence > 0);
+        });
+
+        // Verify case CurrentStageId was initialized
+        obCase = await db.Set<OnboardingCase>().SingleAsync(c => c.Id == s.CaseId);
+        Assert.NotNull(obCase.CurrentStageId);
+        Assert.Equal(s.StagePreBoardingId, obCase.CurrentStageId);
+    }
+
+    [Fact]
+    public void PreHireValidation_EnforcesMandatoryFieldsAndFormats()
+    {
+        var today = new DateOnly(2026, 10, 16);
+
+        // 1. Invalid input: missing identity, future DOB, missing bank details, missing emergency contact
+        var input = new RecruitmentInput
+        {
+            IdentityNumber = "",
+            DateOfBirth = today.AddDays(10),
+            BankId = null,
+            BankAccountNumber = "",
+            BankAccountHolderName = "",
+            EmergencyContacts = [],
+            DataConsent = true
+        };
+        var state = new ModelStateDictionary();
+        RecruitmentPublicValidation.ValidatePreHireSubmission(input, null, state);
+
+        Assert.False(state.IsValid);
+        Assert.True(state.ContainsKey("Input.IdentityNumber"));
+        Assert.True(state.ContainsKey("Input.DateOfBirth"));
+        Assert.True(state.ContainsKey("Input.BankId"));
+        Assert.True(state.ContainsKey("Input.BankAccountNumber"));
+        Assert.True(state.ContainsKey("Input.BankAccountHolderName"));
+        Assert.True(state.ContainsKey("Input.EmergencyContacts"));
+
+        // 2. Valid input
+        input.FullName = "John Doe";
+        input.MobileNo = "0123456789";
+        input.Address = "123 Jalan Ampang";
+        input.IdentityNumber = "900101-14-1234";
+        input.DateOfBirth = new DateOnly(1990, 1, 1);
+        input.BankId = 1;
+        input.BankAccountNumber = "1234567890";
+        input.BankAccountHolderName = "John Doe";
+        input.EmergencyContacts = [new() { ContactName = "Jane Doe", RelationshipId = 1, ContactNo = "0123456789" }];
+        state.Clear();
+
+        RecruitmentPublicValidation.ValidatePreHireSubmission(input, null, state);
+        Assert.True(state.IsValid);
+    }
+
+    [Fact]
+    public async Task TaskAsync_DependantsTask_SyncsCaseDependantsReviewed()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var svc = CreateService(db, s, s.HrUserId);
+
+        var depTask = new OnboardingTask
+        {
+            OnboardingCaseId = s.CaseId,
+            StageDefinitionId = s.StagePreBoardingId,
+            TaskCode = "DEPENDANTS",
+            TaskName = "Review dependants",
+            Category = "HR",
+            Sequence = 10,
+            IsRequired = true,
+            StatusId = s.Ref["ONBOARDING_TASK_STATUS:PENDING"],
+            DueDate = DateTime.UtcNow.AddDays(1),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(depTask);
+        await db.SaveChangesAsync();
+
+        var obCase = await db.Set<OnboardingCase>().SingleAsync(c => c.Id == s.CaseId);
+        Assert.False(obCase.DependantsReviewed);
+
+        // Complete the DEPENDANTS task
+        await svc.TaskAsync(new RecruitmentWorkflowInput
+        {
+            Id = depTask.Id,
+            RowVersion = Convert.ToBase64String(depTask.RowVersion),
+            Action = "complete"
+        }, default);
+
+        obCase = await db.Set<OnboardingCase>().SingleAsync(c => c.Id == s.CaseId);
+        Assert.True(obCase.DependantsReviewed);
+    }
+
+    [Fact]
+    public async Task ConvertAsync_RejectsDuplicateCompanyLoginEmailUsedByAnotherUserInHrms()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var svc = CreateService(db, s, s.HrUserId);
+
+        var existingUserEmail = $"existing.user.{Guid.NewGuid():N}@company.test";
+        db.Users.Add(new UserAccount
+        {
+            Email = existingUserEmail.ToLowerInvariant(),
+            PasswordHash = "dummy",
+            IsActive = true,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        var vacancy = new JobVacancy
+        {
+            CompanyId = s.CompanyId,
+            PositionId = 1,
+            VacancyCode = $"VAC_{Guid.NewGuid():N}",
+            Title = "Software Engineer",
+            Openings = 5,
+            StatusId = s.Ref["VACANCY_STATUS:OPEN"],
+            OpeningDate = DateOnly.FromDateTime(DateTime.UtcNow),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(vacancy);
+        await db.SaveChangesAsync();
+
+        var app = new JobApplication
+        {
+            VacancyId = vacancy.Id,
+            AppliedCompanyId = s.CompanyId,
+            ApplicationNo = $"APP_{Guid.NewGuid():N}",
+            StatusId = s.Ref["APPLICATION_STATUS:OFFER"],
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(app);
+        await db.SaveChangesAsync();
+
+        var personal = new ApplicantPersonalDetail
+        {
+            ApplicationId = app.Id,
+            FullName = "Jane Candidate",
+            PersonalEmail = "jane.personal@example.test",
+            MobileNo = "0123456789",
+            Address = "123 Test Street",
+            EncryptedNricOrPassport = [1, 2, 3],
+            NricOrPassportBlindIndex = [4, 5, 6],
+            DateOfBirth = new DateOnly(1995, 1, 1),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(personal);
+        db.Add(new ApplicantDeclaration
+        {
+            ApplicationId = app.Id,
+            DataConsent = true,
+            SubmittedAt = DateTimeOffset.UtcNow,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        var offer = new JobOffer
+        {
+            ApplicationId = app.Id,
+            StatusId = s.Ref["OFFER_STATUS:ACCEPTED"],
+            AcceptedAt = DateTimeOffset.UtcNow,
+            ProposedStartDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)),
+            BasicSalary = 5000m,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(offer);
+        await db.SaveChangesAsync();
+
+        var input = new RecruitmentInput
+        {
+            Id = offer.Id,
+            RowVersion = Convert.ToBase64String(offer.RowVersion),
+            LoginEmail = existingUserEmail,
+            UserGroupId = 1
+        };
+
+        var ex = await Assert.ThrowsAsync<EmployeeRuleException>(() => svc.ConvertAsync(input, default));
+        Assert.Contains("already in use by another user in HRMS", ex.Message, StringComparison.OrdinalIgnoreCase);
+
+        // Blank email check
+        input.LoginEmail = "";
+        var exBlank = await Assert.ThrowsAsync<EmployeeRuleException>(() => svc.ConvertAsync(input, default));
+        Assert.Contains("Enter a company email address", exBlank.Message, StringComparison.OrdinalIgnoreCase);
     }
 }

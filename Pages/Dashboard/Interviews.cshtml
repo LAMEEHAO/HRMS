@@ -12,6 +12,7 @@
     var role = Model.Definition.Slug;
 }
 <link rel="stylesheet" href="~/css/interviews.css" asp-append-version="true"/>
+<link rel="stylesheet" href="~/css/recruitment-ui.css" asp-append-version="true"/>
 <div class="recruitment-page interview-page">
 <header class="company-page-header"><div><span class="eyebrow">Recruitment · @Model.Zone.Id</span><h1>@ViewData["Title"]</h1><p>Schedule conversations, record independent evaluations and review the next step.</p></div>
 <div class="recruitment-actions">
@@ -211,8 +212,8 @@
         </select>
     </label>
     <label class="span-two">
-        <span>Reschedule / status change reason</span>
-        <textarea asp-for="Schedule.Reason" rows="2" maxlength="2000" placeholder="Enter reason for rescheduling, cancelling, or updating this interview round (min 5 chars when rescheduling)…"></textarea>
+        <span>Reschedule / status change reason <small style="color:var(--text-muted,#64748b); font-weight:normal;">(Optional · default will be recorded if left blank)</small></span>
+        <textarea asp-for="Schedule.Reason" rows="2" maxlength="2000" placeholder="Enter reason for rescheduling, cancelling, or updating this interview round…"></textarea>
         <span asp-validation-for="Schedule.Reason"></span>
     </label>
 }else{
@@ -783,7 +784,7 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
             <!-- Available Slots Section -->
             <div class="cal-modal-section" id="calModalAvailableSection" style="display:none;">
                 <h4 class="cal-section-heading">
-                    <span class="legend-dot available"></span> Available Interview Slots (30 mins)
+                    <span class="legend-dot available"></span> Available interview slots
                 </h4>
                 <div id="calModalAvailableGrid" class="cal-available-grid">
                     <!-- Populated dynamically -->

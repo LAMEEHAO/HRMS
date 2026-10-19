@@ -53,6 +53,9 @@ public sealed partial class HrmsDbContext
     )
     {
         ChangeTracker.DetectChanges();
+        if (ChangeTracker.Entries().Any(e => (e.Entity is AuditLog or PayrollAuditLog)
+            && e.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Audit records are append-only; editing or deleting them is prohibited.");
         var changes = ChangeTracker
             .Entries()
             .Where(e =>

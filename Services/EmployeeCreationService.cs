@@ -85,7 +85,8 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             {
                 if (!employment.ConfirmationDate.HasValue)
                     throw new EmployeeRuleException("Enter the confirmation date for confirmed employment.");
-                if (employment.ConfirmationDate < joined || employment.ConfirmationDate > today)
+                var maxConfirmationDate = joined > today ? joined : today;
+                if (employment.ConfirmationDate < joined || employment.ConfirmationDate > maxConfirmationDate)
                     throw new EmployeeRuleException("Confirmation date must be between hire date and today.");
                 confirmation = employment.ConfirmationDate;
             }

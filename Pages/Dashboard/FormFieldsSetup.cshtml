@@ -1,0 +1,162 @@
+@page "/Dashboard/FormFieldsSetup"
+@model HrmsLogin.Pages.Dashboard.FormFieldsSetupModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Form Fields Setup";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "form-fields-setup";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/recruitment-shared.css" asp-append-version="true" />
+
+<div class="dashboard-enter">
+    <header class="page-heading">
+        <div>
+            <span class="page-kicker">Recruitment Setup</span>
+            <h1>Form Fields Setup</h1>
+            <p>Customize candidate-facing and internal recruitment forms, adjust field labels, visibility, and mandatory requirements.</p>
+        </div>
+        <div class="header-actions">
+            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentSetup", new { roleDashboard = role })">
+                Back to setup hub
+            </a>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <div class="system-feedback-banner is-success" role="alert" style="margin-bottom: 20px;">
+            <span>@Model.Message</span>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div class="system-feedback-banner is-danger" role="alert" style="margin-bottom: 20px;">
+            <span>@Model.ErrorMessage</span>
+        </div>
+    }
+
+    <!-- Form Navigation Tabs -->
+    <div class="recruitment-filter-chips" style="margin-bottom: 20px;">
+        @foreach (var config in Model.AllFormConfigs)
+        {
+            var isCurrentTab = string.Equals(Model.FormTab, config.Key, StringComparison.OrdinalIgnoreCase);
+            <a class="filter-chip @(isCurrentTab ? "active" : "")"
+               href="@Url.Page("/Dashboard/FormFieldsSetup", new { roleDashboard = role, FormTab = config.Key })">
+                <span>@config.Value.Title</span>
+                <span class="chip-count">@config.Value.Fields.Count</span>
+            </a>
+        }
+    </div>
+
+    @if (Model.ActiveFormConfig != null)
+    {
+        <div class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px;">
+                <div>
+                    <h2 style="font-size: 1.25rem; font-weight: 700; margin: 0 0 6px 0;">@Model.ActiveFormConfig.Title</h2>
+                    <p style="color: var(--dash-muted, #677287); font-size: 0.9rem; margin: 0;">@Model.ActiveFormConfig.Description</p>
+                </div>
+                @if (Model.Access.CanEdit)
+                {
+                    <form method="post" asp-page-handler="Reset" asp-route-roleDashboard="@role" asp-route-FormTab="@Model.FormTab"
+                          onsubmit="return confirm('Are you sure you want to reset this form to default system settings? Any custom labels and toggles will be restored to defaults.');">
+                        <button type="submit" class="dashboard-button secondary small">Reset to defaults</button>
+                    </form>
+                }
+            </div>
+
+            <form method="post" asp-page-handler="Save" asp-route-roleDashboard="@role" asp-route-FormTab="@Model.FormTab">
+                <input type="hidden" name="FormTab" value="@Model.FormTab" />
+                <div class="table-scroll-wrapper" style="overflow-x: auto; margin-bottom: 20px;">
+                    <table class="recruitment-table" style="width: 100%; border-collapse: collapse;">
+                        <thead>
+                            <tr style="border-bottom: 2px solid var(--dash-border, #e1e6f0); text-align: left; background: var(--dash-surface-soft, #f8f9fc);">
+                                <th style="padding: 12px; width: 220px;">Field Name</th>
+                                <th style="padding: 12px; min-width: 240px;">Custom Display Label</th>
+                                <th style="padding: 12px; width: 100px; text-align: center;">Visible</th>
+                                <th style="padding: 12px; width: 100px; text-align: center;">Mandatory</th>
+                                <th style="padding: 12px; min-width: 200px;">Guidance / Help Text</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for (var i = 0; i < Model.FormFieldsInput.Count; i++)
+                            {
+                                var field = Model.FormFieldsInput[i];
+                                <tr style="border-bottom: 1px solid var(--dash-border-subtle, #f1f3f7);">
+                                    <td style="padding: 12px;">
+                                        <input type="hidden" name="FormFieldsInput[@i].Key" value="@field.Key" />
+                                        <input type="hidden" name="FormFieldsInput[@i].DefaultLabel" value="@field.DefaultLabel" />
+                                        <input type="hidden" name="FormFieldsInput[@i].LockVisible" value="@(field.LockVisible ? "true" : "false")" />
+                                        <input type="hidden" name="FormFieldsInput[@i].LockRequired" value="@(field.LockRequired ? "true" : "false")" />
+                                        <strong>@field.DefaultLabel</strong>
+                                        <small style="display: block; color: var(--dash-muted, #677287); font-family: monospace; font-size: 0.75rem;">@field.Key</small>
+                                        @if (field.LockVisible && field.LockRequired)
+                                        {
+                                            <span class="status-pill status-pill-neutral" style="font-size: 0.7rem; padding: 1px 6px; margin-top: 4px;">System required</span>
+                                        }
+                                    </td>
+                                    <td style="padding: 12px;">
+                                        <input type="text"
+                                               name="FormFieldsInput[@i].CustomLabel"
+                                               value="@field.CustomLabel"
+                                               placeholder="@field.DefaultLabel"
+                                               class="company-text-input"
+                                               style="width: 100%; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1); font-size: 0.875rem;" />
+                                    </td>
+                                    <td style="padding: 12px; text-align: center;">
+                                        @if (field.LockVisible)
+                                        {
+                                            <input type="checkbox" checked disabled title="This field is mandatory and must remain visible" />
+                                            <input type="hidden" name="FormFieldsInput[@i].IsVisible" value="true" />
+                                        }
+                                        else
+                                        {
+                                            <input type="checkbox"
+                                                   name="FormFieldsInput[@i].IsVisible"
+                                                   value="true"
+                                                   @(field.IsVisible ? "checked" : "")
+                                                   style="transform: scale(1.2); cursor: pointer;" />
+                                        }
+                                    </td>
+                                    <td style="padding: 12px; text-align: center;">
+                                        @if (field.LockRequired)
+                                        {
+                                            <input type="checkbox" checked disabled title="This field is mandatory and required by workflow logic" />
+                                            <input type="hidden" name="FormFieldsInput[@i].IsRequired" value="true" />
+                                        }
+                                        else
+                                        {
+                                            <input type="checkbox"
+                                                   name="FormFieldsInput[@i].IsRequired"
+                                                   value="true"
+                                                   @(field.IsRequired ? "checked" : "")
+                                                   style="transform: scale(1.2); cursor: pointer;" />
+                                        }
+                                    </td>
+                                    <td style="padding: 12px;">
+                                        <input type="text"
+                                               name="FormFieldsInput[@i].HelpText"
+                                               value="@field.HelpText"
+                                               placeholder="Optional prompt or guidance for candidate"
+                                               class="company-text-input"
+                                               style="width: 100%; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1); font-size: 0.875rem;" />
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                @if (Model.Access.CanEdit)
+                {
+                    <div style="display: flex; gap: 12px;">
+                        <button type="submit" class="dashboard-button primary">Save configuration</button>
+                        <a href="@Url.Page("/Dashboard/FormFieldsSetup", new { roleDashboard = role, FormTab = Model.FormTab })" class="dashboard-button secondary">Cancel</a>
+                    </div>
+                }
+            </form>
+        </div>
+    }
+</div>

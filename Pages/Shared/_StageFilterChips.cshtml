@@ -1,0 +1,25 @@
+@model (List<(string Label, string Value, int? Count, bool IsActive)> Chips, string BaseUrl)
+
+@if (Model.Chips != null && Model.Chips.Any())
+{
+    <div class="recruitment-filter-chips" role="toolbar" aria-label="Filters">
+        @foreach (var chip in Model.Chips)
+        {
+            var separator = Model.BaseUrl.Contains('?') ? "&" : "?";
+            var url = string.IsNullOrEmpty(chip.Value)
+                ? Model.BaseUrl
+                : $"{Model.BaseUrl}{separator}filter={chip.Value}";
+
+            <a class="filter-chip @(chip.IsActive ? "active" : "")"
+               href="@url"
+               role="button"
+               aria-pressed="@(chip.IsActive ? "true" : "false")">
+                <span>@chip.Label</span>
+                @if (chip.Count.HasValue)
+                {
+                    <span class="chip-count">@chip.Count.Value</span>
+                }
+            </a>
+        }
+    </div>
+}

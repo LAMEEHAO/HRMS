@@ -419,6 +419,55 @@
                     }
                     <div><dt>Used by roles</dt><dd>@selected.UsedByRoleCount role@(selected.UsedByRoleCount == 1 ? "" : "s") (view)</dd></div>
                     <div class="span-two"><dt>Description</dt><dd>@(selected.Description ?? "—")</dd></div>
+                    <div class="span-two">
+                        <dt>Named actions (@selected.Actions.Count)</dt>
+                        <dd>
+                            @if (selected.Actions.Count == 0)
+                            {
+                                <span>No named actions defined.</span>
+                            }
+                            else
+                            {
+                                <div style="display:flex; flex-direction:column; gap:6px; margin-top:4px;">
+                                    @foreach (var act in selected.Actions)
+                                    {
+                                        <div style="display:flex; align-items:center; justify-content:space-between; padding:6px 10px; background:#f8f9fc; border:1px solid #e1e6f0; border-radius:8px;">
+                                            <div>
+                                                <strong>@act.Label</strong>
+                                                <code style="margin-left:6px; font-size:12px; color:#4354e8;">@act.ActionCode</code>
+                                                @if (!string.IsNullOrWhiteSpace(act.Description))
+                                                {
+                                                    <small style="display:block; color:#677287;">@act.Description</small>
+                                                }
+                                            </div>
+                                            @if (canEdit && !selected.IsArchived)
+                                            {
+                                                <form method="post" asp-page-handler="DeleteAction" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-selectedId="@selected.Id" style="margin:0;">
+                                                    <input type="hidden" name="actionId" value="@act.Id" />
+                                                    <button type="submit" style="background:none; border:none; color:#b91c1c; cursor:pointer; font-size:12px;" onclick="return confirm('Delete this named action?');">Delete</button>
+                                                </form>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            }
+                            @if (canEdit && !selected.IsArchived && !isGroup)
+                            {
+                                <details style="margin-top:10px;">
+                                    <summary style="cursor:pointer; font-size:13px; font-weight:600; color:#4354e8;">+ Add named action</summary>
+                                    <form method="post" asp-page-handler="AddAction" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-selectedId="@selected.Id" style="display:grid; gap:8px; margin-top:8px; padding:10px; background:#f8f9fc; border:1px solid #e1e6f0; border-radius:8px;">
+                                        <input type="hidden" name="moduleId" value="@selected.Id" />
+                                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                                            <input name="actionCode" placeholder="action_code (e.g. candidates.archive)" required style="font-size:13px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;" />
+                                            <input name="label" placeholder="Action Label" required style="font-size:13px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;" />
+                                        </div>
+                                        <input name="description" placeholder="Description (optional)" style="font-size:13px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;" />
+                                        <button type="submit" class="dashboard-button company-primary-button" style="justify-self:start; font-size:12px; padding:6px 14px;">Add action</button>
+                                    </form>
+                                </details>
+                            }
+                        </dd>
+                    </div>
                     <div><dt>Created</dt><dd>@runtimeParameters.FormatDateTime(selected.CreatedAt)</dd></div>
                     <div><dt>Updated</dt><dd>@(selected.UpdatedAt.HasValue ? runtimeParameters.FormatDateTime(selected.UpdatedAt.Value) : "Not updated")</dd></div>
                 </dl>

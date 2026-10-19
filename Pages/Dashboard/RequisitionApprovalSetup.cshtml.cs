@@ -27,7 +27,10 @@ public sealed class RequisitionApprovalSetupModel(HrmsDbContext db, RecruitmentS
     private async Task<bool> AuthorizeAsync(CancellationToken ct)
     {
         Definition = (await navigation.GetDefinitionAsync(User, ct))!;
-        return Definition != null && await service.CanConfigureHrReviewAsync(ct);
+        if (Definition == null) return false;
+        var access = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.RequisitionApprovalSetup, ct);
+        if (access != null && access.CanEdit) return true;
+        return await service.CanConfigureHrReviewAsync(ct);
     }
     public async Task<IActionResult> OnGetAsync(long? id, CancellationToken ct)
     {

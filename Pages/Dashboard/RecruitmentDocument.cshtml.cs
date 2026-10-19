@@ -19,7 +19,8 @@ public sealed class RecruitmentDocumentModel(HrmsDbContext db,RecruitmentSecurit
     {
         var d=await db.Set<ApplicantDocument>().AsNoTracking().SingleOrDefaultAsync(d=>d.Id==id&&d.DeletedAt==null&&db.Set<JobApplication>().Any(a=>a.Id==d.ApplicationId&&a.AppliedCompanyId==security.Company&&a.DeletedAt==null),ct);
         if(d==null)return NotFound();
-        var access=await navigation.GetModuleAccessAsync(User,RecruitmentModuleSlugs.Canonical,ct);
+        var access=await navigation.GetRecruitmentAccessAsync(User,RecruitmentModuleSlugs.Candidates,ct)
+            ?? await navigation.GetRecruitmentAccessAsync(User,RecruitmentModuleSlugs.Interviews,ct);
         JsonDocument metadata;
         try{metadata=JsonDocument.Parse(d.Metadata??"{}");}
         catch(JsonException){return StatusCode(503,"Document metadata is unavailable. Contact the administrator.");}

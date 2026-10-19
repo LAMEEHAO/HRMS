@@ -2,7 +2,8 @@
 @model HrmsLogin.Pages.Dashboard.RequisitionApprovalSetupModel
 @{ Layout="_DashboardLayout"; ViewData["Title"]="Requisition Approval Setup"; ViewData["DashboardDefinition"]=Model.Definition; ViewData["CurrentModule"]="user-access-group-setup"; }
 <link rel="stylesheet" href="~/css/requisition-approval-setup.css" asp-append-version="true" />
-<div class="company-page setup-page requisition-setup">
+<link rel="stylesheet" href="~/css/recruitment-ui.css" asp-append-version="true" />
+<div class="company-page setup-page requisition-setup recruitment-page">
 <header class="page-heading company-page-heading"><div><span class="page-kicker">Current company · @Model.CompanyName</span><h1>Requisition Approval Setup</h1><p>Department overrides take precedence over the company default. Changes apply to future submissions only.</p></div><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentWorkflow" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="requisitions">Requisitions</a></header>
 @if(Model.Message!=null){<div class="company-alert success" role="status">@Model.Message</div>}
 <div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
@@ -54,7 +55,7 @@ else{
                     <td><strong>@(r.DepartmentId.HasValue ? Model.Departments.FirstOrDefault(d => d.Id == r.DepartmentId)?.Label ?? "Unavailable department" : "Company default")</strong></td>
                     <td>@(Model.Reviewers.FirstOrDefault(u => u.Id == r.ReviewerUserId)?.Label ?? "Unavailable reviewer")</td>
                     <td>@(r.AlternateUserId.HasValue ? Model.Reviewers.FirstOrDefault(u => u.Id == r.AlternateUserId)?.Label ?? "Unavailable reviewer" : "No alternate")</td>
-                    <td>v@r.Version</td>
+                    <td>v@(r.Version)</td>
                     <td><span class="route-status @(r.IsActive ? "is-active" : "is-inactive")">@(r.IsActive ? "Active" : "Inactive")</span></td>
                     <td><a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-id="@r.Id">Edit</a></td>
                 </tr>

@@ -1,0 +1,223 @@
+@page "/Dashboard/RecruitmentVacancies"
+@model HrmsLogin.Pages.Dashboard.RecruitmentVacanciesModel
+@using HrmsLogin.Services
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Vacancies & Postings";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "recruitment-vacancies";
+    var role = Model.Definition.Slug;
+
+    var chips = new List<(string Label, string Value, int? Count, bool IsActive)>
+    {
+        ("All", "", null, string.IsNullOrEmpty(Model.Filter)),
+        ("Open", "open", null, Model.Filter == "open"),
+        ("Closed", "closed", null, Model.Filter == "closed"),
+        ("Archived", "archived", null, Model.Filter == "archived")
+    };
+    var baseUrl = Url.Page("/Dashboard/RecruitmentVacancies", new { roleDashboard = role, Tab = Model.Tab });
+}
+
+<link rel="stylesheet" href="~/css/recruitment-shared.css" asp-append-version="true" />
+
+<div class="dashboard-enter">
+    <header class="page-heading">
+        <div>
+            <span class="page-kicker">Recruitment Pipeline</span>
+            <h1>Vacancies &amp; Job Postings</h1>
+            <p>Active job openings, public application links, external board postings, and candidate invitations.</p>
+        </div>
+        <div class="header-actions" style="display: flex; gap: 8px;">
+            <a class="dashboard-button secondary" href="@Model.PublicApplicationUrl" target="_blank" rel="noopener">
+                View public career portal ↗
+            </a>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <div class="company-alert success" style="margin-bottom: 20px;">@Model.Message</div>
+    }
+
+    @await Html.PartialAsync("_StagePipelineStrip", (Model.PipelineStages, role))
+
+    <!-- Stage Subtabs -->
+    <div style="display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 2px solid var(--dash-border-subtle, #f1f3f7); padding-bottom: 4px;">
+        <a class="filter-chip @(Model.Tab == "vacancies" || string.IsNullOrEmpty(Model.Tab) ? "active" : "")"
+           href="@Url.Page("/Dashboard/RecruitmentVacancies", new { roleDashboard = role, Tab = "vacancies" })">
+            Job Vacancies
+        </a>
+        <a class="filter-chip @(Model.Tab == "postings" ? "active" : "")"
+           href="@Url.Page("/Dashboard/RecruitmentVacancies", new { roleDashboard = role, Tab = "postings" })">
+            External Job Postings
+        </a>
+        <a class="filter-chip @(Model.Tab == "invitations" ? "active" : "")"
+           href="@Url.Page("/Dashboard/RecruitmentVacancies", new { roleDashboard = role, Tab = "invitations" })">
+            Candidate Invitations
+        </a>
+    </div>
+
+    @if (Model.Tab == "postings")
+    {
+        <section class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
+            <div style="font-weight: 600; font-size: 1.05rem; margin-bottom: 16px;">
+                External Postings (@Model.Postings.Count)
+            </div>
+            <div class="table-scroll-wrapper" style="overflow-x: auto;">
+                <table class="recruitment-table" style="width: 100%; border-collapse: collapse;">
+                    <thead>
+                        <tr style="border-bottom: 1px solid var(--dash-border, #e1e6f0); text-align: left; background: var(--dash-subtle, #f8fafc);">
+                            <th style="padding: 12px;">Vacancy</th>
+                            <th style="padding: 12px;">Platform</th>
+                            <th style="padding: 12px;">Posting URL</th>
+                            <th style="padding: 12px;">Published</th>
+                            <th style="padding: 12px;">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Postings.Count == 0)
+                        {
+                            <tr><td colspan="5" style="padding: 32px; text-align: center; color: var(--dash-muted, #677287);">No external postings created yet.</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var p in Model.Postings)
+                            {
+                                var pill = RecruitmentStatusRegistry.Resolve(p.Status, "Vacancies");
+                                <tr style="border-bottom: 1px solid var(--dash-border-subtle, #f1f3f7);">
+                                    <td style="padding: 12px; font-weight: 600;">@p.VacancyTitle</td>
+                                    <td style="padding: 12px;">@p.PlatformName</td>
+                                    <td style="padding: 12px;"><a href="@p.PostingUrl" target="_blank">@p.PostingUrl</a></td>
+                                    <td style="padding: 12px; font-size: 0.85rem;">@p.PostedDate.ToString("d")</td>
+                                    <td style="padding: 12px;">@await Html.PartialAsync("_StatusPill", pill)</td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+    else if (Model.Tab == "invitations")
+    {
+        <section class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
+            <div style="font-weight: 600; font-size: 1.05rem; margin-bottom: 16px;">
+                Direct Invitations (@Model.Invitations.Count)
+            </div>
+            <div class="table-scroll-wrapper" style="overflow-x: auto;">
+                <table class="recruitment-table" style="width: 100%; border-collapse: collapse;">
+                    <thead>
+                        <tr style="border-bottom: 1px solid var(--dash-border, #e1e6f0); text-align: left; background: var(--dash-subtle, #f8fafc);">
+                            <th style="padding: 12px;">Candidate</th>
+                            <th style="padding: 12px;">Purpose</th>
+                            <th style="padding: 12px;">Sent At</th>
+                            <th style="padding: 12px;">Expires</th>
+                            <th style="padding: 12px;">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Invitations.Count == 0)
+                        {
+                            <tr><td colspan="5" style="padding: 32px; text-align: center; color: var(--dash-muted, #677287);">No candidate invitations recorded yet.</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var inv in Model.Invitations)
+                            {
+                                var status = inv.RevokedAt != null ? "REVOKED" : inv.ConsumedAt != null ? "CONSUMED" : inv.ExpiresAt < DateTimeOffset.UtcNow ? "EXPIRED" : "ACTIVE";
+                                var pill = RecruitmentStatusRegistry.Resolve(status, "Vacancies");
+                                <tr style="border-bottom: 1px solid var(--dash-border-subtle, #f1f3f7);">
+                                    <td style="padding: 12px; font-weight: 600;">@inv.CandidateName</td>
+                                    <td style="padding: 12px;">@inv.Purpose</td>
+                                    <td style="padding: 12px; font-size: 0.85rem;">@inv.CreatedAt.ToString("g")</td>
+                                    <td style="padding: 12px; font-size: 0.85rem;">@inv.ExpiresAt.ToString("g")</td>
+                                    <td style="padding: 12px;">@await Html.PartialAsync("_StatusPill", pill)</td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+    else
+    {
+        <div style="margin-bottom: 20px;">
+            @await Html.PartialAsync("_StageFilterChips", (chips, baseUrl))
+        </div>
+
+        <section class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+                <div style="font-weight: 600; font-size: 1.05rem;">
+                    Vacancies (@Model.Vacancies.Count)
+                </div>
+                <form method="get" style="display: flex; gap: 8px;">
+                    <input type="hidden" name="roleDashboard" value="@role" />
+                    <input type="hidden" name="Tab" value="@Model.Tab" />
+                    <input type="hidden" name="filter" value="@Model.Filter" />
+                    <input type="search" name="search" value="@Model.Search" placeholder="Search code or title..." class="dashboard-input" style="padding: 6px 12px; font-size: 0.9rem;" />
+                    <button type="submit" class="dashboard-button secondary small">Search</button>
+                </form>
+            </div>
+
+            <div class="table-scroll-wrapper" style="overflow-x: auto;">
+                <table class="recruitment-table" style="width: 100%; border-collapse: collapse; min-width: 800px;">
+                    <thead>
+                        <tr style="border-bottom: 1px solid var(--dash-border, #e1e6f0); text-align: left; background: var(--dash-subtle, #f8fafc);">
+                            <th style="padding: 12px;">Code</th>
+                            <th style="padding: 12px;">Title / Dept</th>
+                            <th style="padding: 12px;">Openings</th>
+                            <th style="padding: 12px;">Stage</th>
+                            <th style="padding: 12px;">Next step</th>
+                            <th style="padding: 12px;">Status</th>
+                            <th style="padding: 12px; text-align: right;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Vacancies.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="7" style="padding: 32px; text-align: center; color: var(--dash-muted, #677287);">
+                                    No vacancies found matching the selected filter.
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var v in Model.Vacancies)
+                            {
+                                var pill = RecruitmentStatusRegistry.Resolve(v.Status, "Vacancies");
+                                <tr style="border-bottom: 1px solid var(--dash-border-subtle, #f1f3f7);">
+                                    <td style="padding: 12px; font-weight: 600;">
+                                        <a href="@Url.Page("/Dashboard/Recruitment", new { roleDashboard = role, section = "job-vacancies", mode = "edit", id = v.Id })">
+                                            @v.VacancyCode
+                                        </a>
+                                    </td>
+                                    <td style="padding: 12px;">
+                                        <div>@v.Title</div>
+                                        <small style="color: var(--dash-muted, #677287);">@v.DepartmentName</small>
+                                    </td>
+                                    <td style="padding: 12px;">@v.Openings openings</td>
+                                    <td style="padding: 12px; font-size: 0.9rem;">
+                                        <span style="font-weight: 500;">@v.Stage</span>
+                                    </td>
+                                    <td style="padding: 12px; font-size: 0.85rem; color: var(--dash-muted, #475569);">
+                                        @v.NextStep
+                                    </td>
+                                    <td style="padding: 12px;">
+                                        @await Html.PartialAsync("_StatusPill", pill)
+                                    </td>
+                                    <td style="padding: 12px; text-align: right;">
+                                        <a class="dashboard-button small secondary" href="@Url.Page("/Dashboard/Recruitment", new { roleDashboard = role, section = "job-vacancies", mode = "edit", id = v.Id })">
+                                            Manage
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+</div>

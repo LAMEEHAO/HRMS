@@ -90,6 +90,17 @@ public sealed class AccessRightRow
     public bool IsGroup => ModuleType == ModuleSetupConstants.TypeGroup;
 
     public ModulePermissionFlags Flags { get; set; } = new();
+    public IReadOnlyList<AccessRightActionItem> Actions { get; set; } = [];
+}
+
+/// <summary>One named action available on a module.</summary>
+public sealed class AccessRightActionItem
+{
+    public long ActionId { get; init; }
+    public string ActionCode { get; init; } = string.Empty;
+    public string Label { get; init; } = string.Empty;
+    public string? Description { get; init; }
+    public bool IsAllowed { get; set; }
 }
 
 /// <summary>The whole matrix for one user group.</summary>
@@ -118,6 +129,7 @@ public sealed class AccessRightPostedRow
     public bool CanApprove { get; set; }
     public bool CanExport { get; set; }
     public bool CanViewSensitive { get; set; }
+    public List<long> AllowedActionIds { get; set; } = [];
 }
 
 /// <summary>Result of saving the matrix.</summary>

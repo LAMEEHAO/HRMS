@@ -144,6 +144,28 @@ public sealed class ModuleSetupModel(
         return RedirectToPage("/Dashboard/ModuleSetup", new { roleDashboard, selectedId = id, status = Status, q = Q });
     }
 
+    public async Task<IActionResult> OnPostAddActionAsync(string roleDashboard, long moduleId, string actionCode, string label, string? description, CancellationToken cancellationToken)
+    {
+        var gate = await ResolveAccessAsync(roleDashboard, cancellationToken);
+        if (gate is not null) return gate;
+        if (!CanEdit) return Forbid();
+
+        var result = await moduleService.SaveActionAsync(moduleId, actionCode, label, description, GetUserId(), cancellationToken);
+        SetFlash(result);
+        return RedirectToPage("/Dashboard/ModuleSetup", new { roleDashboard, status = Status, q = Q, selectedId = moduleId });
+    }
+
+    public async Task<IActionResult> OnPostDeleteActionAsync(string roleDashboard, long actionId, long selectedId, CancellationToken cancellationToken)
+    {
+        var gate = await ResolveAccessAsync(roleDashboard, cancellationToken);
+        if (gate is not null) return gate;
+        if (!CanEdit) return Forbid();
+
+        var result = await moduleService.DeleteActionAsync(actionId, GetUserId(), cancellationToken);
+        SetFlash(result);
+        return RedirectToPage("/Dashboard/ModuleSetup", new { roleDashboard, status = Status, q = Q, selectedId });
+    }
+
     public async Task<IActionResult> OnPostMoveToParentAsync(
         string roleDashboard, long id, long? newParentId, CancellationToken cancellationToken)
     {

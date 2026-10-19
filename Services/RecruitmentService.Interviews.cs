@@ -69,9 +69,9 @@ public sealed partial class RecruitmentService
 
     public Task<long> SaveInterviewTemplateAsync(InterviewTemplateInput input, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
-        await security!.RequireAsync(input.Id.HasValue ? "edit" : "create", ct, RecruitmentModuleSlugs.Tools);
-        await security.RequireAsync("approve", ct, RecruitmentModuleSlugs.Tools);
-        if((await security.AccessAsync(RecruitmentModuleSlugs.Tools,ct)).DataScope is not ("COMPANY" or "ORGANIZATION"))throw new EmployeeRuleException("Company recruitment tools access is required.");
+        await security!.RequireAsync(input.Id.HasValue ? "edit" : "create", ct, RecruitmentModuleSlugs.InterviewTemplatesSetup);
+        await security.RequireAsync("approve", ct, RecruitmentModuleSlugs.InterviewTemplatesSetup);
+        if((await security.AccessAsync(RecruitmentModuleSlugs.InterviewTemplatesSetup,ct)).DataScope is not ("COMPANY" or "ORGANIZATION"))throw new EmployeeRuleException("Company recruitment tools access is required.");
         var errors = InterviewScorecards.ValidateTemplate(input).ToList();
         if (errors.Count > 0) throw new InterviewValidationException(errors);
         if (input.PositionId.HasValue) await PositionAsync(input.PositionId.Value, ct);

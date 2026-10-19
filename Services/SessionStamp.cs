@@ -38,12 +38,13 @@ public static class SessionStamp
         var db = context.HttpContext.RequestServices.GetRequiredService<HrmsDbContext>();
         var found = await db.Users.AsNoTracking()
             .Where(user => user.Id == userId)
-            .Select(user => new { user.PasswordChangedAt })
+            .Select(user => new { user.PasswordChangedAt, user.IsActive, user.DeletedAt, user.LockedAt })
             .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
 
         var current = found is null ? null : ValueFor(found.PasswordChangedAt);
         var issued = principal.FindFirstValue(ClaimType) ?? ValueFor(null);
-        if (current is null || !string.Equals(current, issued, StringComparison.Ordinal))
+        if (current is null || found?.IsActive != true || found.DeletedAt != null || found.LockedAt != null
+            || !string.Equals(current, issued, StringComparison.Ordinal))
         {
             await RejectAsync(context);
             return;

@@ -239,6 +239,34 @@
                                         </td>
                                     }
                                 </tr>
+                                @if (row.Actions.Count > 0)
+                                {
+                                    <tr class="ar-actions-row @(row.IsModuleActive ? string.Empty : "ar-row-inactive")" data-ar-parent-module-id="@row.ModuleId">
+                                        <td colspan="8">
+                                            <div class="ar-actions-wrapper" style="--ms-depth: @(row.Depth + 1);">
+                                                <span class="ar-actions-title">Named actions:</span>
+                                                <div class="ar-actions-items">
+                                                    @foreach (var act in row.Actions)
+                                                    {
+                                                        <label class="ar-action-item" title="@act.Description">
+                                                            @if (canEdit)
+                                                            {
+                                                                <input type="checkbox" name="actionIds" value="@act.ActionId"
+                                                                       checked="@act.IsAllowed" data-ar-action data-ar-module-id="@row.ModuleId" />
+                                                            }
+                                                            else
+                                                            {
+                                                                <span class="ar-static">@(act.IsAllowed ? "✓" : "—")</span>
+                                                            }
+                                                            <span class="ar-action-label">@act.Label</span>
+                                                            <code class="ar-action-code">@act.ActionCode</code>
+                                                        </label>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
                             }
                             </tbody>
                         </table>

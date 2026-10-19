@@ -53,6 +53,7 @@ public sealed class AccessRightSetupModel(
         long[]? exportIds,
         long[]? sensitiveIds,
         long[]? presentIds,
+        long[]? actionIds,
         CancellationToken cancellationToken)
     {
         var gate = await ResolveAccessAsync(roleDashboard, cancellationToken);
@@ -66,6 +67,7 @@ public sealed class AccessRightSetupModel(
         var approve = (approveIds ?? []).ToHashSet();
         var export = (exportIds ?? []).ToHashSet();
         var sensitive = (sensitiveIds ?? []).ToHashSet();
+        var allowedActionList = (actionIds ?? []).ToList();
 
         // presentIds lists every module rendered on the page, so modules the user
         // cleared are still considered (and their rows removed).
@@ -86,7 +88,8 @@ public sealed class AccessRightSetupModel(
                 CanDelete = del.Contains(id),
                 CanApprove = approve.Contains(id),
                 CanExport = export.Contains(id),
-                CanViewSensitive = sensitive.Contains(id)
+                CanViewSensitive = sensitive.Contains(id),
+                AllowedActionIds = allowedActionList
             })
             .ToList();
 

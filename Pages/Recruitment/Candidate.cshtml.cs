@@ -15,7 +15,8 @@ namespace HrmsLogin.Pages.Recruitment;
 public sealed class CandidateModel(
     RecruitmentService service,
     IDataProtectionProvider protection,
-    IRecruitmentFileStorage storage
+    IRecruitmentFileStorage storage,
+    IRecruitmentFormConfigService? formConfigService = null
 ) : PageModel
 {
     [BindProperty(SupportsGet = true)] public string Token { get; set; } = "";
@@ -25,6 +26,7 @@ public sealed class CandidateModel(
     // responses must not inherit implicit required validation for this field.
     [BindProperty] public string? DocumentKind { get; set; } = "CV";
     public CandidateInvitationView? Invitation { get; set; }
+    public FormConfigSchema? FormConfig { get; private set; }
     public string? Message { get; set; }
     public bool Finished { get; set; }
     public List<HrmsLogin.Models.ReferenceValue> References { get; set; } = [];
@@ -47,10 +49,16 @@ public sealed class CandidateModel(
             Invitation = await service.CandidateViewAsync(Token, protection, ct);
             Input = Invitation.Input;
             References = await service.CandidateReferencesAsync(Token, protection, ct);
+            var formCode = Invitation.Purpose == "OFFER" ? "offer" : Invitation.Purpose == "PREHIRE" ? "prehire" : "fillup";
+            FormConfig = formConfigService != null
+                ? await formConfigService.GetFormConfigAsync(Invitation.CompanyId, formCode, ct)
+                : RecruitmentFormConfigService.GetDefaultSchema(formCode);
             if (Invitation.Purpose == "PREHIRE")
             {
                 if (Input.EmergencyContacts.Count == 0)
                     Input.EmergencyContacts.Add(new EmergencyContactInput { IsPrimary = true });
+                if (Input.Dependants.Count == 0)
+                    Input.Dependants.Add(new DependantInput());
                 if (string.IsNullOrWhiteSpace(Input.BankAccountHolderName))
                     Input.BankAccountHolderName = Invitation.Name;
             }
@@ -65,6 +73,10 @@ public sealed class CandidateModel(
         try
         {
             Invitation = await service.CandidateViewAsync(Token, protection, ct);
+            var formCode = Invitation.Purpose == "OFFER" ? "offer" : Invitation.Purpose == "PREHIRE" ? "prehire" : "fillup";
+            FormConfig = formConfigService != null
+                ? await formConfigService.GetFormConfigAsync(Invitation.CompanyId, formCode, ct)
+                : RecruitmentFormConfigService.GetDefaultSchema(formCode);
             if (Invitation.IsPreview)
             {
                 Response.StatusCode=StatusCodes.Status403Forbidden;
@@ -77,29 +89,35 @@ public sealed class CandidateModel(
             if (Invitation.Purpose is "APPLICATION" or "FILLUP" or "PREHIRE") RecruitmentPublicValidation.IgnoreUnusedRows(Input, ModelState);
             if (Invitation.Purpose == "FILLUP" && (operation is not ("draft" or "submit") || Cv != null))
                 throw new EmployeeRuleException("Your application details and documents are already on file. Use Save draft or Submit to HR for the pre-interview questionnaire.");
-            if(operation is "education" or "employment" or "referee" or "emergency")
+            if (operation is "education" or "employment" or "referee" or "emergency" or "dependant")
             {
-                if(Invitation.Purpose is not ("APPLICATION" or "FILLUP" or "PREHIRE"))throw new EmployeeRuleException("This action is unavailable.");
+                if (Invitation.Purpose is not ("APPLICATION" or "FILLUP" or "PREHIRE"))
+                    throw new EmployeeRuleException("This action is unavailable.");
                 var atLimit = operation switch
                 {
                     "education" => Input.Education.Count >= 30,
                     "employment" => Input.Employment.Count >= 30,
                     "referee" => Input.References.Count >= 20,
                     "emergency" => Input.EmergencyContacts.Count >= 10,
+                    "dependant" => Input.Dependants.Count >= 20,
                     _ => true,
                 };
                 if (atLimit)
-                    throw new EmployeeRuleException(
-                        "The repeating-section limit has been reached."
-                    );
+                    throw new EmployeeRuleException("The repeating-section limit has been reached.");
                 if (operation == "education")
                     Input.Education.Add(new());
                 else if (operation == "employment")
                     Input.Employment.Add(new());
                 else if (operation == "emergency")
                     Input.EmergencyContacts.Add(new());
+                else if (operation == "dependant")
+                    Input.Dependants.Add(new());
                 else
                     Input.References.Add(new());
+
+                await service.SubmitCandidateAsync(Token, Input, "draft", protection, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
+                var updatedView = await service.CandidateViewAsync(Token, protection, ct);
+                Input.RowVersion = updatedView.Input.RowVersion;
                 ModelState.Clear();
                 return Page();
             }
@@ -144,6 +162,14 @@ public sealed class CandidateModel(
                 {
                     if (operation == "submit") RecruitmentPublicValidation.ValidateSubmission(Input, Invitation.Purpose == "FILLUP", ModelState);
                 }
+                else if (Invitation.Purpose == "PREHIRE" && operation == "submit")
+                {
+                    RecruitmentPublicValidation.ValidatePreHireSubmission(Input, FormConfig, ModelState);
+                }
+                else if (Invitation.Purpose == "OFFER" && operation == "decline" && string.IsNullOrWhiteSpace(Input.Reason))
+                {
+                    ModelState.AddModelError("Input.Reason", "Enter a reason for declining the offer.");
+                }
                 RecruitmentPublicValidation.NormalizeBindingErrors(ModelState);
                 if (operation != "draft" && !ModelState.IsValid) return Page();
                 var result = await service.SubmitCandidateAsync(Token, Input, operation, protection, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
@@ -154,7 +180,7 @@ public sealed class CandidateModel(
                 Finished = operation != "draft";
                 Message = Finished
                     ? (Invitation.Purpose == "PREHIRE"
-                        ? "Thank you! Your pre-employment details have been submitted and your onboarding is now officially in progress. HR will be in touch with your welcome details."
+                        ? "Thank you! Your pre-employment details have been submitted to HR. HR will now create your company email and HRMS account and send your company email login instructions to your personal email."
                         : "Thank you. Your response has been recorded. You may close this page.")
                     : "Draft saved. You can return using this private link before it expires.";
                 if(!Finished){var current=await service.CandidateViewAsync(Token,protection,ct);Input.RowVersion=current.Input.RowVersion;ModelState.Remove("Input.RowVersion");}

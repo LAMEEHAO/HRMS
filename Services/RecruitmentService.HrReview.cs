@@ -81,16 +81,16 @@ public sealed partial class RecruitmentService
         var route = await HrReviewReadyAsync(ct) ? await db.Set<RequisitionHrRoute>().AsNoTracking()
             .SingleOrDefaultAsync(x => x.RequisitionId == r.Id && x.CompanyId == Company, ct) : null;
         if (route?.Stage is "DRAFT" or "RETURNED" or "CANCELLED") return false;
-        if (await security!.CanViewVacancySalaryAsync(ct)) return true;
+        if (await security!.CanViewVacancySalaryAsync(ct, RecruitmentModuleSlugs.Requisitions)) return true;
         if (r.SecondApproverId != Actor || route == null) return false;
-        var access = await security.AccessAsync(RecruitmentModuleSlugs.Canonical, ct);
+        var access = await security.AccessAsync(RecruitmentModuleSlugs.Requisitions, ct);
         return access.CanViewSensitive && access.DataScope is "COMPANY" or "ORGANIZATION"
             && await security.UserAssignedAsync(security.Actor, ct);
     }
 
     private async Task<long> HrReviewRequisitionAsync(RecruitmentWorkflowInput i, CancellationToken ct, string module)
     {
-        if (module is not (RecruitmentModuleSlugs.Canonical or RecruitmentModuleSlugs.Tools or "hiring-requests")) throw new EmployeeRuleException("Invalid request scope.");
+        if (module is not (RecruitmentModuleSlugs.Canonical or RecruitmentModuleSlugs.Tools or RecruitmentModuleSlugs.Requisitions or "hiring-requests")) throw new EmployeeRuleException("Invalid request scope.");
         await security!.AccessAsync(module, ct);
         if (i.Action is not ("save" or "submit" or "cancel" or "hr-save" or "hr-complete" or "hr-return" or "reject" or "approve" or "return-hr" or "reassign"))
             throw new EmployeeRuleException("Choose a valid HR review action.");
@@ -246,7 +246,7 @@ public sealed partial class RecruitmentService
         var position = await PositionAsync(r.PositionId.Value, ct);
         if (position.DepartmentId != r.DepartmentId) throw new EmployeeRuleException("The position's department changed. Return the request for correction.");
         await ValidateRefAsync(r.ReasonId.Value, "REQUISITION_REASON", ct);
-        await ValidateRequisitionVacancyAsync(details, true, ct);
+        await ValidateRequisitionVacancyAsync(details, true, ct, r.PositionId);
         if (!details.SalaryMinimum.HasValue || !details.SalaryMaximum.HasValue) throw new RecruitmentFieldRuleException("Input.Vacancy.SalaryMinimum", "Complete both proposed salary amounts before sending for approval.");
     }
 
@@ -255,7 +255,7 @@ public sealed partial class RecruitmentService
         var draft = await db.Set<RequisitionVacancyDraft>().SingleAsync(d => d.RequisitionId == r.Id && d.CompanyId == Company, ct);
         var details = ReadVacancyDraft(draft);
         details.SalaryMinimum = i.Vacancy.SalaryMinimum; details.SalaryMaximum = i.Vacancy.SalaryMaximum;
-        await ValidateRequisitionVacancyAsync(details, complete, ct);
+        await ValidateRequisitionVacancyAsync(details, complete, ct, r.PositionId);
         if (i.ReviewNotes?.Length > 2000) throw new RecruitmentFieldRuleException("Input.ReviewNotes", "Use at most 2,000 characters for HR notes.");
         if (complete) await ValidateHrApprovedRequestAsync(r, details, ct);
         draft.DetailsCiphertext = protector.Encrypt(JsonSerializer.Serialize(details))!;

@@ -16,8 +16,8 @@ public sealed partial class RecruitmentService
         {
             if (security != null)
             {
-                await security.RequireAsync("edit", ct);
-                await security.RequireAsync("sensitive", ct);
+                await security.RequireAsync("edit", ct, RecruitmentModuleSlugs.Candidates);
+                await security.RequireAsync("sensitive", ct, RecruitmentModuleSlugs.Candidates);
             }
             var application = await ApplicationAsync(applicationId, ct);
             Version(application, applicationVersion);
@@ -50,8 +50,8 @@ public sealed partial class RecruitmentService
     {
         if (security != null)
         {
-            await security.RequireAsync("edit", ct);
-            await security.RequireAsync("sensitive", ct);
+            await security.RequireAsync("edit", ct, RecruitmentModuleSlugs.Candidates);
+            await security.RequireAsync("sensitive", ct, RecruitmentModuleSlugs.Candidates);
         }
         var form = await db.Set<ApplicantFillUpForm>().SingleOrDefaultAsync(f => f.Id == input.FormId && f.DeletedAt == null
             && db.Set<JobApplication>().Any(a => a.Id == f.ApplicationId && a.AppliedCompanyId == Company && a.DeletedAt == null), ct)

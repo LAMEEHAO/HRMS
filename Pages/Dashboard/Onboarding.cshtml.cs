@@ -24,6 +24,7 @@ public sealed class OnboardingModel(HrmsDbContext db,RecruitmentService service,
     public List<RecruitmentModel.Choice> TaskUsers {get;private set;}=[];
     public List<ReferenceValue> References {get;private set;}=[];
     public bool CanEdit {get;private set;}
+    public bool CanManageStage {get;private set;}
     [BindProperty] public OnboardingInput Input {get;set;}=new();
     [BindProperty] public RecruitmentWorkflowInput TaskInput {get;set;}=new();
     [TempData] public string? Message {get;set;}
@@ -37,7 +38,7 @@ public sealed class OnboardingModel(HrmsDbContext db,RecruitmentService service,
     {
         if(User.GetCompanyId() is not {} company)return false;
         Definition=(await navigation.GetDefinitionAsync(User,ct))!;
-        var access=await navigation.GetModuleAccessAsync(User,RecruitmentModuleSlugs.Canonical,ct);
+        var access=await navigation.GetRecruitmentAccessAsync(User,RecruitmentModuleSlugs.Onboarding,ct);
         if(Definition==null||access==null||!access.CanViewSensitive)return false;
         var scope=await db.Modules.Where(m=>m.Id==access.ModuleId).Select(m=>m.DataScope).SingleAsync(ct);
         if(scope is "SELF" or "TEAM" or "ASSIGNED")return false;
@@ -45,6 +46,7 @@ public sealed class OnboardingModel(HrmsDbContext db,RecruitmentService service,
         if(Case==null)return false;
         Employee=await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==Case.EmployeeId,ct);
         CanEdit=access.CanEdit&&Case.CompletedAt==null&&Case.ArchivedAt==null;
+        CanManageStage=access.CanEdit&&Case.ArchivedAt==null;
         Banks=await db.EmployeeBankAccounts.AsNoTracking().Where(b=>b.EmployeeId==Employee.Id&&b.DeletedAt==null).ToListAsync(ct);
         Contacts=await db.EmployeeEmergencyContacts.AsNoTracking().Where(c=>c.EmployeeId==Employee.Id).ToListAsync(ct);
         Dependants=await db.EmployeeDependents.AsNoTracking().Where(d=>d.EmployeeId==Employee.Id&&d.DeletedAt==null).ToListAsync(ct);
@@ -66,7 +68,13 @@ public sealed class OnboardingModel(HrmsDbContext db,RecruitmentService service,
     public async Task<IActionResult> OnGetAsync(long id,CancellationToken ct)
     {
         if(!await LoadAsync(id,ct))return Forbid();
-        Input=new(){Id=Case.Id,RowVersion=Convert.ToBase64String(Case.RowVersion),EmployeeVersion=Convert.ToBase64String(Employee.RowVersion)};
+        Input=new()
+        {
+            Id=Case.Id,
+            RowVersion=Convert.ToBase64String(Case.RowVersion),
+            EmployeeVersion=Convert.ToBase64String(Employee.RowVersion),
+            DependantsReviewed=Case.DependantsReviewed
+        };
         return Page();
     }
     public async Task<IActionResult> OnPostAsync(long id,CancellationToken ct)
@@ -100,7 +108,7 @@ public sealed class OnboardingModel(HrmsDbContext db,RecruitmentService service,
 
     public async Task<IActionResult> OnPostChangeStageAsync(long id, long targetStageId, CancellationToken ct)
     {
-        if (!await LoadAsync(id, ct) || !CanEdit) return Forbid();
+        if (!await LoadAsync(id, ct) || !CanManageStage) return Forbid();
         try
         {
             await service.ChangeOnboardingStageAsync(id, targetStageId, ct);

@@ -94,3 +94,44 @@ Before production release, also test with real HOD/interviewer/HR accounts, a co
 - Candidate prehire collection follows the user's decision to defer sensitive details until acceptance, overriding the original prompt's initial-form identity collection.
 - Existing unrelated payroll/leave EF precision warnings are not changed by this recruitment task.
 - During final testing, the shared local server also logged an unrelated Company creation failure: `Company.cshtml.cs` composes `SELECT NEXT VALUE FOR dbo.seq_companies` through `SingleAsync`, which SQL Server rejects as a derived-table sequence query. That existing page was not modified in this recruitment task; it needs a separate fix before claiming system-wide acceptance.
+
+## Recruitment Redesign & Modular Restructure (October 2026)
+
+### Target Architecture
+1. **Dedicated Stage Modules**:
+   - `recruitment-overview`: High-level pipeline stage counts and pending "Needs action" items.
+   - `recruitment-requisitions`: Department hiring requests, HR review, approval progress.
+   - `recruitment-vacancies`: Vacancies, external postings, public careers portal, invitations.
+   - `recruitment-candidates`: Candidate dossier, screening assessment, pre-hire form, hiring decision.
+   - `recruitment-interviews`: Round scheduling, self-scheduling slot links, scorecards.
+   - `recruitment-offers`: Offer preparation, approval workflow, formal letters, candidate response, employee conversion.
+   - `recruitment-onboarding`: Onboarding cases, sequential stages, compliance checklist.
+   - `recruitment-setup`: Setup hub page linking to dedicated configuration modules.
+
+2. **Setup Hub Child Modules**:
+   - `form-fields-setup`: Candidate application, pre-hire, and offer form field customizer.
+   - `requisition-approval-setup`: Requisition HR review routing rules by department.
+   - `offer-approval-setup`: Multi-step job offer approval workflows and approver assignments.
+   - `interview-templates-setup`: Scorecard criteria templates and rating anchors.
+   - `onboarding-stages-setup`: Onboarding sequential stages and task template checklists.
+   - `recruitment-reference-lists`: Filtered view of recruitment reference values.
+   - `recruitment-email-delivery`: Outbox delivery queue monitoring and manual retry.
+
+3. **Generic Named Actions**:
+   - Schema: `dbo.module_actions` and `dbo.role_module_action_permissions`.
+   - UI: Managed in Module Setup and Access Right Setup with custom checkboxes per module.
+   - C# API: `navigationPermissionService.GetModuleAccessAsync(...)` exposes `CanDo(actionCode)`.
+   - Seeded actions: `candidates.view_sensitive_contact`, `candidates.record_decision`, `candidates.archive`, `offers.prepare`, `offers.send`, `offers.approve`, `offers.convert_to_employee`, `vacancies.publish_posting`, `vacancies.close`, `requisitions.hr_review`, `onboarding.complete_task`, `setup.manage_email_delivery`.
+   - Guarded actions: `offers.convert_to_employee` strictly requires `CanDo("offers.convert_to_employee")` AND `CanCreate` + `CanViewSensitive` on `employee-list`.
+
+4. **One Status System**:
+   - Central registry: `RecruitmentStatusRegistry.Resolve(code, stage)`.
+   - Shared pill component: `_StatusPill.cshtml` with CSS color tokens (`info`, `warning`, `success`, `danger`, `neutral`).
+   - Dynamic stage and next step derivation: `RecruitmentNextStep.ForCandidate`, `ForVacancy`, `ForOffer`, `ForRequisition`, `ForInterview`.
+   - Safe fallback: Unrecognized statuses render a neutral pill with the raw code (never blank, never "Not provided").
+
+5. **Migrations Applied and Verified on Live Database**:
+   - `107_ModuleActionsAndPermissionsSchema.sql` & `108_VerifyModuleActionsAndPermissionsSchema.sql`
+   - `109_StageModulesAndSetupHubModules.sql` & `110_VerifyStageModulesAndSetupHubModules.sql`
+   - `111_MigrateRecruitmentPermissions.sql` & `112_VerifyMigrateRecruitmentPermissions.sql`
+   - `113_RetireCombinedRecruitmentModules.sql` & `114_VerifyRetireCombinedRecruitmentModules.sql`

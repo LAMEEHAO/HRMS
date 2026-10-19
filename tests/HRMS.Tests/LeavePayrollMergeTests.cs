@@ -304,7 +304,7 @@ public sealed class LeavePayrollMergeTests(SqlServerFixture fixture)
     }
 
     [Fact]
-    public async Task ExplicitDisposableTestDeletionRetainsRetryStrategyCompatibility()
+    public async Task DisposableTestDeletionCannotRemovePayrollAuditHistory()
     {
         await using var db = fixture.NewContext();
         var run = new PayrollRun { PayPeriod = "DISPOSABLE-TEST", Status = "Paid" };
@@ -316,9 +316,9 @@ public sealed class LeavePayrollMergeTests(SqlServerFixture fixture)
             PageContext = new PageContext { HttpContext = http },
             TempData = new TempDataDictionary(http, new EmptyTempData()),
         };
-        Assert.True(model.CanDeleteTestRuns);
-        Assert.IsType<RedirectToPageResult>(await model.OnPostDeleteTestRunAsync(run.PayrollRunID));
-        Assert.False(await db.PayrollRuns.AnyAsync(r => r.PayrollRunID == run.PayrollRunID));
+        Assert.False(model.CanDeleteTestRuns);
+        Assert.IsType<ForbidResult>(await model.OnPostDeleteTestRunAsync(run.PayrollRunID));
+        Assert.True(await db.PayrollRuns.AnyAsync(r => r.PayrollRunID == run.PayrollRunID));
     }
 
     [Fact]

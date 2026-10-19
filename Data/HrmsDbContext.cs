@@ -46,6 +46,8 @@ public sealed partial class HrmsDbContext(
     public DbSet<CompanyJobGrade> CompanyJobGrades => Set<CompanyJobGrade>();
     public DbSet<Module> Modules => Set<Module>();
     public DbSet<RoleModulePermission> RoleModulePermissions => Set<RoleModulePermission>();
+    public DbSet<ModuleAction> ModuleActions => Set<ModuleAction>();
+    public DbSet<RoleModuleActionPermission> RoleModuleActionPermissions => Set<RoleModuleActionPermission>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<UserCompanyAccess> UserCompanyAccesses => Set<UserCompanyAccess>();
@@ -176,6 +178,7 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<ApplicantFillUpForm>(builder, "applicant_fill_up_forms");
         MapLifecycleEntity<ApplicantFillUpSubmission>(builder, "applicant_fill_up_submissions");
         MapLifecycleEntity<ApplicantEmergencyContact>(builder, "applicant_emergency_contacts");
+        MapLifecycleEntity<ApplicantDependent>(builder, "applicant_dependents");
         MapLifecycleEntity<JobOffer>(builder, "job_offers");
         MapLifecycleEntity<ApprovalWorkflowDefinition>(builder, "approval_workflow_definitions");
         MapLifecycleEntity<ApprovalWorkflowStep>(builder, "approval_workflow_steps");
@@ -1134,6 +1137,41 @@ public sealed partial class HrmsDbContext(
                     x.ModuleId,
                 })
                 .IsUnique();
+        });
+
+        builder.Entity<ModuleAction>(entity =>
+        {
+            entity.ToTable("module_actions", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_module_actions])").ValueGeneratedOnAdd();
+            entity.Property(x => x.ModuleId).HasColumnName("module_id");
+            entity.Property(x => x.ActionCode).HasColumnName("action_code");
+            entity.Property(x => x.Label).HasColumnName("label");
+            entity.Property(x => x.Description).HasColumnName("description");
+            entity.Property(x => x.SortOrder).HasColumnName("sort_order");
+            entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.CreatedBy).HasColumnName("created_by");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+            entity.Property(x => x.DeletedAt).HasColumnName("deleted_at");
+            entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
+        });
+
+        builder.Entity<RoleModuleActionPermission>(entity =>
+        {
+            entity.ToTable("role_module_action_permissions", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_role_module_action_permissions])").ValueGeneratedOnAdd();
+            entity.Property(x => x.CompanyId).HasColumnName("company_id");
+            entity.Property(x => x.RoleId).HasColumnName("role_id");
+            entity.Property(x => x.ModuleActionId).HasColumnName("module_action_id");
+            entity.Property(x => x.IsAllowed).HasColumnName("is_allowed");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.CreatedBy).HasColumnName("created_by");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+            entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
         });
 
         builder.Entity<AuditLog>(entity =>

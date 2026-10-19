@@ -42,8 +42,8 @@ public sealed partial class RecruitmentArchiveService(HrmsDbContext db, Recruitm
     public Task<int> ChangeAsync(string section, IReadOnlyList<RecruitmentArchiveSelection> selections, bool restore, string reason, CancellationToken ct)
         => lifecycle.TransactionAsync(async () =>
         {
-            await security.RequireAsync("delete", ct);
-            var access = await security.AccessAsync(RecruitmentModuleSlugs.Canonical, ct);
+            await security.RequireAsync("delete", ct, RecruitmentStageAccess.ForSection(section));
+            var access = await security.AccessAsync(RecruitmentStageAccess.ForSection(section), ct);
             if (section is not ("requisitions" or "job-vacancies") && !access.CanViewSensitive) throw new EmployeeRuleException("Sensitive recruitment access is required to manage these records.");
             if (!Sections.Contains(section) || selections.Count is < 1 or > 50 || selections.Select(x => x.Id).Distinct().Count() != selections.Count)
                 throw new EmployeeRuleException("Select 1–50 distinct records.");

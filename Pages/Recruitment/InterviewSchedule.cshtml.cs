@@ -94,6 +94,17 @@ public sealed class InterviewScheduleModel(RecruitmentService service, IDataProt
             {
             }
         }
+        catch (Exception ex)
+        {
+            ModelState.AddModelError("", "We were unable to complete your booking. " + ex.Message);
+            try
+            {
+                BookingView = await service.GetCandidateBookingViewAsync(Token, protection, ct);
+            }
+            catch
+            {
+            }
+        }
 
         return Page();
     }

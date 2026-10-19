@@ -74,31 +74,19 @@ public sealed class ModuleModel(
                 }
             );
 
-        // Recruitment stages are tabs on one page. Canonicalize legacy sidebar
-        // links and bookmarks before looking up their retired module rows.
-        if (RecruitmentModuleSlugs.TryResolveSection(moduleSlug, out var recruitmentSection))
-            return RedirectToPage(
-                "/Dashboard/Recruitment",
-                new { roleDashboard, section = recruitmentSection }
-            );
-
-        if (moduleSlug.Equals(RecruitmentModuleSlugs.Tools, StringComparison.OrdinalIgnoreCase))
-            return RedirectToPage(
-                "/Dashboard/RecruitmentWorkflow",
-                new { roleDashboard, section = "job-postings" }
-            );
-
-        // The former standalone request/interviewer pages are no longer navigation
-        // or permission records. Keep old bookmarks useful by sending them into the
-        // matching consolidated Recruitment Management workflow.
-        if (moduleSlug.Equals("hiring-requests", StringComparison.OrdinalIgnoreCase))
-            return RedirectToPage(
-                "/Dashboard/RecruitmentWorkflow",
-                new { roleDashboard, section = "requisitions" }
-            );
-
         if (moduleSlug.Equals("my-interviews", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage("/Dashboard/MyInterviews", new { roleDashboard });
+
+        // Recruitment stages and setup pages have dedicated stage modules.
+        // Canonicalize legacy bookmarks and route stage modules to their dedicated pages.
+        if (RecruitmentModuleSlugs.IsStageSlug(moduleSlug) || RecruitmentModuleSlugs.IsLegacySlug(moduleSlug))
+        {
+            if (RecruitmentModuleSlugs.TryResolveRedirect(moduleSlug, null, out var targetPage, out var routeValues))
+            {
+                var dict = new RouteValueDictionary(routeValues) { ["roleDashboard"] = roleDashboard };
+                return RedirectToPage(targetPage, dict);
+            }
+        }
 
         // Access comes from the user's groups in role_module_permissions only; no
         // role code is hardcoded here, so custom user groups work like built-in ones.
