@@ -30,6 +30,11 @@ await using var db = new HrmsDbContext(
         .Options
 );
 var ct = CancellationToken.None;
+if (args.Contains("--clean-pages-only"))
+{
+    await CleanRecruitmentPagesChecks.RunAsync(db, config, args[1]);
+    return;
+}
 if (args.Contains("--merge-schema-only"))
 {
     await MergeSchemaChecks.RunAsync(db);
