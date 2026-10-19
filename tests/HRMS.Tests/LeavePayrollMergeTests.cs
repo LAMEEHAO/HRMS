@@ -186,7 +186,7 @@ public sealed class LeavePayrollMergeTests(SqlServerFixture fixture)
     }
 
     [Fact]
-    public async Task PayrollAuditPreservesSetupAndCalculationHistoryWithinCompany()
+    public async Task PayrollAuditPreservesSetupEventsWithoutInferringLegacyCalculationTenant()
     {
         await using var db = fixture.NewContext();
         var company = Company();
@@ -256,21 +256,14 @@ public sealed class LeavePayrollMergeTests(SqlServerFixture fixture)
             }
         );
         await db.SaveChangesAsync();
-        var model = new PayrollAuditModel(db, new CompanyScope(company.Id));
-        await model.OnGetAsync();
-        Assert.Equal(2, model.AuditLogs.Count);
-        Assert.Contains(
-            model.AuditLogs,
-            a => a.EntityType == "PayrollSetup" && a.FieldName == "Rate"
-        );
-        Assert.Contains(
-            model.AuditLogs,
-            a => a.EntityType == "PayrollRun" && a.FieldName == "NetSalary"
-        );
-        Assert.All(model.AuditLogs, a => Assert.Equal(company.Id, a.CompanyId));
-        model.FieldName = "NetSalary";
-        await model.OnGetAsync();
-        Assert.Single(model.AuditLogs);
+        var bundle = await ModuleAuditTestSetup.CreateAsync(db, company.Id);
+        await ModuleAuditTestSetup.Grant(db, bundle, "payroll-audit", company.Id, true);
+        var result = await bundle.Reader.ReadAsync(bundle.User, "payroll-audit", new());
+        Assert.Equal(2, result.Rows.Count); // Includes the safely scoped malformed legacy event, without raw details.
+        Assert.Contains(result.Rows, a => a.Changes.Any(c => c.Field == "Rate"));
+        Assert.All(result.Rows, a => Assert.Equal("PayrollSetup", a.EntityType));
+        Assert.Equal(2, await db.PayrollAuditLogs.CountAsync()); // Untouched, not assigned to a tenant by today's employee record.
+        Assert.Empty((await bundle.Reader.ReadAsync(bundle.User, "payroll-audit", new() { Search = "NetSalary" })).Rows);
     }
 
     [Theory]

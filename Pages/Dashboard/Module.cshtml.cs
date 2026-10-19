@@ -97,6 +97,9 @@ public sealed class ModuleModel(
         if (Access is null)
             return Forbid();
 
+        if (AuditTrailCatalog.Find(moduleSlug) is { Reused: false })
+            return RedirectToPage("/Dashboard/AuditTrail", new { roleDashboard, auditModule = moduleSlug });
+
         if (AssetService.Sections.ContainsKey(moduleSlug))
             return RedirectToPage("/Dashboard/Assets", new { roleDashboard, section = moduleSlug });
 

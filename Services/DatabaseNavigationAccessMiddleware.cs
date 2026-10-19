@@ -30,6 +30,7 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         ["/Leave/HolidayCalendar"] = "holiday-calendar",
         ["/Payroll/PayrollRecords"] = "payroll-records",
         ["/Leave/LeaveSetupAudit"] = "leave-setup-audit",
+        ["/Payroll/PayrollAudit"] = "payroll-audit",
     };
 
     public async Task InvokeAsync(HttpContext context, INavigationPermissionService navigation)
@@ -45,6 +46,8 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
                 ? mappedSlug
             : string.Equals(protectedPage, "/Dashboard/Module", StringComparison.OrdinalIgnoreCase)
                 ? context.Request.RouteValues["moduleSlug"]?.ToString()
+            : string.Equals(protectedPage, "/Dashboard/AuditTrail", StringComparison.OrdinalIgnoreCase)
+                ? context.Request.RouteValues["auditModule"]?.ToString()
             : null;
 
         // Retired Employee Profile slugs redirect to Employee List, so guard them with

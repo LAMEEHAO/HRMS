@@ -1,0 +1,77 @@
+@model HrmsLogin.Pages.Shared.AuditTrailPageModel
+@{
+    var result = Model.Result;
+}
+<link rel="stylesheet" href="~/css/module-audit-trail.css" asp-append-version="true" />
+<div class="company-page audit-trail-page">
+    <nav class="breadcrumb" aria-label="Breadcrumb"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">Dashboard</a><span aria-hidden="true">›</span><span>@result.Module.Title</span><span aria-hidden="true">›</span><strong>Audit Trail</strong></nav>
+    <header class="page-heading company-page-heading">
+        <div><span class="page-kicker">@result.Module.Title</span><h1>Audit Trail</h1><p>Review recorded activity, who performed it and what changed.</p></div>
+        <span class="audit-readonly">Read-only history</span>
+    </header>
+    <section class="audit-context" aria-label="Audit context">
+        <div><span>Viewing</span><strong>@(Model.Filter.Scope == "global" ? "Global System Setup only" : result.Company)</strong></div>
+        <div><span>Time zone</span><strong>@result.TimeZone</strong></div>
+        <div><span>Detail access</span><strong>@(result.Sensitive ? "Permitted fields" : "Summaries only")</strong></div>
+    </section>
+    @if (result.CanViewGlobal)
+    {
+        <nav class="audit-scopes" aria-label="History scope"><a href="@Model.Link(clear: true, scope: "company")" aria-current="@(Model.Filter.Scope == "company" ? "page" : null)">Working company</a><a href="@Model.Link(clear: true, scope: "global")" aria-current="@(Model.Filter.Scope == "global" ? "page" : null)">Global System Setup</a></nav>
+    }
+    <aside class="audit-coverage"><strong>Coverage notice</strong><p>@result.Module.Coverage</p><p>Rows with conflicting or unproven company ownership are excluded. This is not a complete record of every system operation.</p></aside>
+    <section class="content-card audit-panel">
+        <form method="get" class="audit-filters" aria-label="Filter audit history">
+            <input type="hidden" asp-for="Filter.Scope" />
+            <label asp-for="Filter.From">From date<input asp-for="Filter.From" type="date" /></label>
+            <label asp-for="Filter.To">To date<input asp-for="Filter.To" type="date" /></label>
+            <label asp-for="Filter.Area">Event area<select asp-for="Filter.Area"><option value="">All recorded areas</option>
+                @if (result.Module.Code == "SYSTEM_AUDIT_TRAIL")
+                {
+                    <optgroup label="IT Setup">@foreach (var type in result.Module.EntityTypes.Where(t => HrmsLogin.Services.AuditTrailCatalog.GlobalTypes.Contains(t) || t == "UserCompanyAccess")) { <option value="@type">@type</option> }</optgroup>
+                    <optgroup label="HR Setup">@foreach (var type in result.Module.EntityTypes.Where(t => !HrmsLogin.Services.AuditTrailCatalog.GlobalTypes.Contains(t) && t != "UserCompanyAccess")) { <option value="@type">@type</option> }</optgroup>
+                }
+                else { @foreach (var type in result.Module.EntityTypes) { <option value="@type">@type</option> } }
+            </select></label>
+            <label asp-for="Filter.Action">Recorded action<select asp-for="Filter.Action"><option value="">All actions</option><option>Created</option><option>Updated</option><option>Deleted</option></select></label>
+            <label asp-for="Filter.Actor">Performed by user ID<input asp-for="Filter.Actor" type="number" min="1" placeholder="For example: 1" /></label>
+            <label asp-for="Filter.Search" class="audit-search">Record / event ID or area<input asp-for="Filter.Search" type="search" maxlength="100" placeholder="Search visible IDs or event areas" /></label>
+            <div class="audit-filter-actions"><button type="submit" class="dashboard-button company-primary-button">Apply filters</button><a href="@Model.Link(clear: true)" class="dashboard-button company-cancel-button">Clear</a></div>
+        </form>
+        @if (Model.FilterError is not null) { <p class="audit-error" role="alert">@Model.FilterError</p> }
+        <header class="audit-results-heading"><h2>Recorded events</h2><span>@result.Total event@(result.Total == 1 ? "" : "s") · Page @result.PageNumber of @result.Pages</span></header>
+        @if (result.Rows.Count == 0)
+        {
+            <div class="audit-empty"><strong>@(result.Filtered ? "No matching events" : "No recorded events yet")</strong><p>@(result.Filtered ? "Try adjusting or clearing the filters." : "No safely attributable events are available in this scope. See the coverage notice above.")</p></div>
+        }
+        else
+        {
+            <div class="audit-table-scroll" role="region" aria-label="Audit events" tabindex="0">
+                <table class="audit-table"><thead><tr><th scope="col">When</th><th scope="col">Affected record</th><th scope="col">Performed by</th><th scope="col">Action / outcome</th><th scope="col">Details</th></tr></thead><tbody>
+                    @foreach (var row in result.Rows)
+                    {
+                        <tr data-audit-key="@row.Key">
+                            <td><time datetime="@row.When.ToString("O")"><strong>@row.When.ToString("dd MMM yyyy")</strong><span>@row.When.ToString("HH:mm:ss zzz")</span></time></td>
+                            <td><strong>@row.EntityType</strong><span>Record @(row.EntityId?.ToString() ?? "not recorded")</span><small>@row.Source #@row.Id</small></td>
+                            <td><strong>@row.Actor</strong><small>Names are current labels; user IDs are recorded.</small></td>
+                            <td><span class="audit-action">@row.Action</span><small>Outcome: @row.Outcome</small></td>
+                            <td><details class="audit-details"><summary aria-label="View event @row.Id details">View details</summary><div class="audit-detail-body"><p>@row.DetailNote</p><dl><dt>Recorded action code</dt><dd>@(row.RecordedActionCode?.ToString() ?? "Not recorded")</dd><dt>Request group</dt><dd>@row.RequestGroup</dd></dl>
+                                @if (row.Changes.Count > 0)
+                                {
+                                    <table class="audit-diff"><caption>Permitted recorded changes</caption><thead><tr><th scope="col">Field</th><th scope="col">Before</th><th scope="col">After / recorded value</th></tr></thead><tbody>@foreach (var change in row.Changes) { <tr><th scope="row">@change.Field</th><td>@change.Before</td><td>@change.After</td></tr> }</tbody></table>
+                                }
+                            </div></details></td>
+                        </tr>
+                    }
+                </tbody></table>
+            </div>
+        }
+        @if (result.Pages > 1)
+        {
+            <nav class="audit-pagination" aria-label="Audit history pages">
+                @if (result.PageNumber > 1) { <a class="dashboard-button company-cancel-button" href="@Model.Link(result.PageNumber - 1)">Previous</a> }
+                <span>Page @result.PageNumber of @result.Pages</span>
+                @if (result.PageNumber < result.Pages) { <a class="dashboard-button company-cancel-button" href="@Model.Link(result.PageNumber + 1)">Next</a> }
+            </nav>
+        }
+    </section>
+</div>

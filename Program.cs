@@ -174,6 +174,7 @@ builder.Services.AddScoped<IJobGradeSchemaService, JobGradeSchemaService>();
 builder.Services.AddScoped<IReferenceDataSchemaService, ReferenceDataSchemaService>();
 builder.Services.AddScoped<ISystemParameterService, SystemParameterService>();
 builder.Services.AddScoped<IHrmsAuditWriter, HrmsAuditWriter>();
+builder.Services.AddScoped<AuditTrailReadService>();
 builder.Services.AddScoped<EmployeeLifecycleService>();
 builder.Services.AddScoped<HrSetupWriteService>();
 builder.Services.AddScoped<RecruitmentService>();
