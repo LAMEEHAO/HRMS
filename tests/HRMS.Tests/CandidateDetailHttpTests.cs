@@ -21,5 +21,32 @@ public sealed partial class InterviewWorkflowTests
         Assert.Contains("name=\"Input.Reopen\"",html);
         Assert.DoesNotContain("data-recruitment-list",html);
         Assert.True(Regex.Matches(html,"/Dashboard/recruitment-document/").Count>=2);
+        Assert.Contains("/css/recruitment-ui.css",html);
+        Assert.Matches("aria-current=\"page\"[^>]*href=\"[^\"]*/recruitment/candidates-applicants",html);
+        // Render every tab's empty archive with the real Razor application.
+        // Search-query translation has a separate pre-existing backend defect.
+        foreach(var section in new[]{"job-vacancies","candidates-applicants","employee-fill-up-forms","interviews","job-offers","recruitment-records"})
+        {
+            response=await client.GetAsync($"/Dashboard/hr-manager/recruitment/{section}?RecordView=archived&OnboardingView=table");
+            html=await response.Content.ReadAsStringAsync();
+            Assert.True(response.StatusCode==HttpStatusCode.OK,html);
+            Assert.Contains($"data-recruitment-section=\"{section}\"",html);
+            Assert.Contains("No records to display",html);
+            Assert.Contains("Try adjusting your filters",html);
+            Assert.Contains("<span>Search</span>",html);
+            Assert.DoesNotContain("<details class=\"recruitment-archive-tools\" open",html);
+            Assert.Contains("aria-current=\"page\"",html);
+            if(section=="interviews")
+            {
+                Assert.Contains("Interview records, scroll horizontally for more columns",html);
+                Assert.Contains("Scroll horizontally to view all interview details",html);
+            }
+            if(section=="job-offers")
+            {
+                Assert.Contains("offer-workflow-summary",html);
+                Assert.Contains("Job offer approval workflow",html);
+                Assert.Contains("name=\"OfferWorkflowInput.Id\"",html);
+            }
+        }
     }
 }

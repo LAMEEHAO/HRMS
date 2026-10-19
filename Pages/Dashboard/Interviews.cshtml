@@ -12,6 +12,7 @@
     var role = Model.Definition.Slug;
 }
 <link rel="stylesheet" href="~/css/interviews.css" asp-append-version="true"/>
+<link rel="stylesheet" href="~/css/recruitment-ui.css" asp-append-version="true"/>
 <div class="recruitment-page interview-page">
 <header class="company-page-header"><div><span class="eyebrow">Recruitment · @Model.Zone.Id</span><h1>@ViewData["Title"]</h1><p>Schedule conversations, record independent evaluations and review the next step.</p></div>
 <div class="recruitment-actions">
@@ -783,7 +784,7 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
             <!-- Available Slots Section -->
             <div class="cal-modal-section" id="calModalAvailableSection" style="display:none;">
                 <h4 class="cal-section-heading">
-                    <span class="legend-dot available"></span> Available Interview Slots (30 mins)
+                    <span class="legend-dot available"></span> Available interview slots
                 </h4>
                 <div id="calModalAvailableGrid" class="cal-available-grid">
                     <!-- Populated dynamically -->

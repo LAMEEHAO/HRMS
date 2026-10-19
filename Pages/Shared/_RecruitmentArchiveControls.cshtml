@@ -1,7 +1,7 @@
 @model HrmsLogin.Models.RecruitmentArchiveView
 <nav class="recruitment-archive-tabs" aria-label="Recruitment record visibility">
 @foreach(var tab in new[]{("active","Active",Model.Active),("history","History",Model.History),("archived","Archived",Model.Archived),("all","All records",Model.All)}){
-<a class="@(Model.View==tab.Item1?"is-current":"")" asp-route-roleDashboard="@Model.Role" asp-route-section="@Model.Section" asp-route-RecordView="@tab.Item1" asp-route-Tab="all" asp-route-VacancyTab="all"><span>@tab.Item2</span><strong>@tab.Item3</strong></a>}
+<a class="@(Model.View==tab.Item1?"is-current":"")" aria-current="@(Model.View==tab.Item1?"page":null)" asp-route-roleDashboard="@Model.Role" asp-route-section="@Model.Section" asp-route-RecordView="@tab.Item1" asp-route-Tab="all" asp-route-VacancyTab="all"><span>@tab.Item2</span><strong>@tab.Item3</strong></a>}
 </nav>
 @if (Model.CanManage) {
 <details class="recruitment-archive-tools">

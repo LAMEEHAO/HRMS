@@ -102,6 +102,8 @@ public sealed partial class InterviewWorkflowTests
             var path=$"/Dashboard/hr-manager/interviews?id={id}&Mine=true";
             var response=await client.GetAsync(path);var html=await response.Content.ReadAsStringAsync();Assert.True(response.StatusCode==HttpStatusCode.OK,html);
             Assert.DoesNotContain("SECRET independent",html);Assert.Contains("Candidate authored factual answer",html);Assert.DoesNotContain("candidate"+s.Company+"@invalid.test",html);
+            Assert.Contains("questionnaire-answer-grid",html);
+            Assert.Contains("<dt>Motivation for this role</dt>",html);
             Assert.DoesNotContain("<h2>Interview schedule</h2>",html);
             Assert.Contains("class=\"interview-stats\"",html);
             Assert.DoesNotContain(">History / archive</a>",html);
