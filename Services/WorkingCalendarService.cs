@@ -221,6 +221,8 @@ public sealed class WorkingCalendarService
         public string Source { get; init; } = "Company working calendar";
         public IReadOnlyDictionary<DayOfWeek, bool> WorkingDays { get; init; } =
             new Dictionary<DayOfWeek, bool>();
+        public IReadOnlyDictionary<DayOfWeek, decimal> WorkingHours { get; init; } =
+            new Dictionary<DayOfWeek, decimal>();
         public bool ObservePublicHolidays { get; init; } = true;
         public decimal RestDayDeductionDays { get; init; }
         public decimal HolidayDeductionDays { get; init; }
@@ -252,6 +254,39 @@ public sealed class WorkingCalendarService
         CancellationToken ct = default
     )
     {
+        var shiftPattern = await GetDepartmentShiftPatternAsync(companyId, departmentId, ct);
+        if (shiftPattern != null)
+            return shiftPattern;
+
+        var schedule = await GetScheduleAsync(companyId, ct);
+        return new WorkPattern
+        {
+            CompanyId = companyId,
+            Source = "Company working calendar",
+            WorkingDays = Enum.GetValues<DayOfWeek>()
+                .ToDictionary(
+                    d => d,
+                    d => schedule.TryGetValue(d, out var row) && row.IsWorkingDay
+                ),
+            WorkingHours = Enum.GetValues<DayOfWeek>()
+                .ToDictionary(
+                    d => d,
+                    d => schedule.TryGetValue(d, out var row) ? row.WorkingHours : 0m
+                ),
+            ObservePublicHolidays = true,
+        };
+    }
+
+    /// <summary>
+    /// The active shift assigned to the department, or null when the department has none.
+    /// Read-only: unlike GetDepartmentPatternAsync it never touches the company calendar rows.
+    /// </summary>
+    public async Task<WorkPattern?> GetDepartmentShiftPatternAsync(
+        long companyId,
+        long departmentId,
+        CancellationToken ct = default
+    )
+    {
         var shift = await _context
             .DepartmentShifts.AsNoTracking()
             .Include(x => x.Days)
@@ -278,21 +313,18 @@ public sealed class WorkingCalendarService
                 ShiftId = shift.Id,
                 Source = $"Department shift: {shift.Name}",
                 WorkingDays = days,
+                WorkingHours = Enum.GetValues<DayOfWeek>()
+                    .ToDictionary(
+                        d => d,
+                        d => shift.Days.FirstOrDefault(x => x.DayOfWeek == d)?.WorkingHours ?? 0m
+                    ),
                 ObservePublicHolidays = shift.ObservePublicHolidays,
                 RestDayDeductionDays = shift.RestDayDeductionDays,
                 HolidayDeductionDays = shift.HolidayDeductionDays,
             };
         }
 
-        var schedule = await GetScheduleAsync(companyId, ct);
-        return new WorkPattern
-        {
-            CompanyId = companyId,
-            Source = "Company working calendar",
-            WorkingDays = Enum.GetValues<DayOfWeek>()
-                .ToDictionary(d => d, d => schedule.TryGetValue(d, out var row) && row.IsWorkingDay),
-            ObservePublicHolidays = true,
-        };
+        return null;
     }
 
     private async Task<HashSet<DateTime>> GetPatternHolidaysAsync(
@@ -393,7 +425,8 @@ public sealed class WorkingCalendarService
         var dates = new List<(DateTime Date, char Kind)>(); // W = working, R = rest day, H = holiday
         for (var date = firstDate; date <= lastDate; date = date.AddDays(1))
         {
-            var kind = !pattern.IsWorkingWeekday(date.DayOfWeek) ? 'R'
+            var kind =
+                !pattern.IsWorkingWeekday(date.DayOfWeek) ? 'R'
                 : holidays.Contains(date) ? 'H'
                 : 'W';
             dates.Add((date, kind));

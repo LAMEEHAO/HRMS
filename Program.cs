@@ -226,7 +226,6 @@ builder.Services.AddScoped<WorkingCalendarService>();
 builder.Services.AddScoped<PayrollReviewService>();
 builder.Services.AddScoped<PayrollCarryOverService>();
 builder.Services.AddScoped<WorkingShiftService>();
-builder.Services.AddScoped<ShiftScheduleService>();
 
 var app = builder.Build();
 
