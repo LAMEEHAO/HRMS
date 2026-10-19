@@ -51,11 +51,6 @@ public static class SessionStamp
         }
 
         var currentUtc = DateTimeOffset.UtcNow;
-        var revocations = context.HttpContext.RequestServices.GetService<EmergencyLoginRevocationChecker>();
-        var started = EmergencyAccessService.LoginBirth(principal.FindFirstValue(EmergencyAccessService.LoginStartedClaim))
-            ?? context.Properties.IssuedUtc;
-        if (revocations != null && await revocations.IsRevokedAsync(userId, started, context.HttpContext.RequestAborted))
-        { await RejectAsync(context); return; }
         var companyId = principal.GetCompanyId();
 
         var timeoutSettingJson = await db.SystemSettings.AsNoTracking()

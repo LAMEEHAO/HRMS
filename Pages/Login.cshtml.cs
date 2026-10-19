@@ -110,8 +110,6 @@ public sealed class LoginModel(
             // Lets a later password reset end this session (see SessionStamp).
             SessionStamp.ClaimFor(result.User.PasswordChangedAt)
         };
-        claims.Add(new Claim(EmergencyAccessService.LoginClaim, EmergencyAccessService.NewSecret()));
-        claims.Add(new Claim(EmergencyAccessService.LoginStartedClaim, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture)));
 
         if (result.User.EmployeeId.HasValue)
         {

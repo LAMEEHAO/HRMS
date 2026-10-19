@@ -58,14 +58,6 @@ builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.W
 
 var connectionString = builder.Configuration.GetConnectionString("HRMS")
     ?? throw new InvalidOperationException("Connection string 'HRMS' is not configured.");
-var localEmergencyTest = builder.Configuration.GetValue<bool>("LocalEmergencyTest:Enabled");
-if (localEmergencyTest)
-{
-    var sandboxConnection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connectionString);
-    if (!builder.Environment.IsDevelopment()
-        || !string.Equals(sandboxConnection.InitialCatalog, "HRMS", StringComparison.OrdinalIgnoreCase))
-        throw new InvalidOperationException("The local emergency test profile requires Development and the explicitly approved existing HRMS database.");
-}
 
 builder.Services.AddDbContext<HrmsDbContext>(options =>
     options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure(3)));
@@ -74,10 +66,6 @@ builder.Services.Configure<AuthenticationOptions>(
     builder.Configuration.GetSection(AuthenticationOptions.SectionName));
 builder.Services.Configure<NavigationOptions>(
     builder.Configuration.GetSection(NavigationOptions.SectionName));
-builder.Services.Configure<EmergencyAccessOptions>(builder.Configuration.GetSection(EmergencyAccessOptions.SectionName));
-builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddScoped<EmergencyAccessService>();
-builder.Services.AddScoped<EmergencyLoginRevocationChecker>();
 
 builder.Services.AddDataProtection()
     .SetApplicationName("HQHRMS")
@@ -94,7 +82,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     {
         options.LoginPath = "/Login";
         options.AccessDeniedPath = "/Dashboard/access-denied";
-        options.Cookie.Name = localEmergencyTest ? "HRMS.LocalEmergency.Auth" : "HRMS.Auth";
+        options.Cookie.Name = "HRMS.Auth";
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Lax;
         options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
@@ -173,7 +161,7 @@ builder.Services.AddScoped<ICompanyContextService, CompanyContextService>();
 builder.Services.AddScoped<ICurrentCompanyContext, CurrentCompanyContext>();
 builder.Services.AddScoped<ICompanyTimeService, CompanyTimeService>();
 builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
-if (localEmergencyTest || string.IsNullOrWhiteSpace(builder.Configuration["Recruitment:Smtp:Host"])) builder.Services.AddScoped<IHrmsEmailSender, NotConfiguredEmailSender>();
+if (string.IsNullOrWhiteSpace(builder.Configuration["Recruitment:Smtp:Host"])) builder.Services.AddScoped<IHrmsEmailSender, NotConfiguredEmailSender>();
 else builder.Services.AddScoped<IHrmsEmailSender, SmtpHrmsEmailSender>();
 builder.Services.AddScoped<PasswordLinkService>();
 builder.Services.AddSingleton<PasswordResetThrottle>();
@@ -201,7 +189,7 @@ builder.Services.AddScoped<IRecruitmentFileStorage, LocalRecruitmentFileStorage>
 builder.Services.AddScoped<IJobBoardPublisher, ManualJobBoardPublisher>();
 builder.Services.AddScoped<IMeetingProvider, ManualMeetingProvider>();
 builder.Services.AddScoped<IMailboxProvisioner, ManualMailboxProvisioner>();
-if (!localEmergencyTest && builder.Configuration.GetValue("Recruitment:BackgroundProcessingEnabled", true))
+if (builder.Configuration.GetValue("Recruitment:BackgroundProcessingEnabled", true))
 {
     builder.Services.AddHostedService<RecruitmentOutboxWorker>();
     builder.Services.AddHostedService<RecruitmentReminderWorker>();
@@ -269,7 +257,6 @@ app.UseStaticFiles();
 app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
-app.UseMiddleware<EmergencyAccessMiddleware>();
 // Before the company guard, so neither company selection nor any dashboard URL or
 // page handler can be reached while the account must change its password.
 app.UseMiddleware<MustChangePasswordMiddleware>();
