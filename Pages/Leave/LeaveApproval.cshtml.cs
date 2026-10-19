@@ -48,9 +48,16 @@ public class LeaveApprovalsModel : PageModel
 
     public List<LeaveEntry> LeaveEntries { get; set; } = new();
 
-    // Branch selector for the Leave Approvals calendar.
+    // Branch selector for the Leave Approvals calendar. Null means "All branches": every
+    // approved leave of the current company. A value narrows the calendar to that branch.
     [BindProperty(SupportsGet = true)]
     public long? SelectedBranchId { get; set; }
+
+    public string SelectedBranchName =>
+        SelectedBranchId.HasValue
+            ? Branches.FirstOrDefault(b => b.Id == SelectedBranchId.Value)?.SiteName
+                ?? "Selected branch"
+            : "All branches";
 
     public List<BranchSite> Branches { get; set; } = new();
 
@@ -68,12 +75,6 @@ public class LeaveApprovalsModel : PageModel
             .Where(b => b.CompanyId == companyId && b.IsActive && b.DeletedAt == null)
             .OrderBy(b => b.SiteName)
             .ToListAsync();
-
-        // Default to the logged-in employee's own branch on first load.
-        if (!SelectedBranchId.HasValue)
-        {
-            SelectedBranchId = await GetLoggedInEmployeeBranchIdAsync(companyId);
-        }
 
         // Reject a branch ID that is not in the current company's branch list.
         if (SelectedBranchId.HasValue && !Branches.Any(b => b.Id == SelectedBranchId.Value))
@@ -121,26 +122,6 @@ public class LeaveApprovalsModel : PageModel
             where employee.CompanyId == companyId
             select account.Id.ToString()
         ).ToListAsync();
-    }
-
-    // Branch of the logged-in employee, only when that employee belongs to the given company.
-    private async Task<long?> GetLoggedInEmployeeBranchIdAsync(long companyId)
-    {
-        var accountIdText = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-
-        if (!long.TryParse(accountIdText, out var accountId))
-            return null;
-
-        return await (
-            from account in _context.Users.AsNoTracking()
-            join employee in _context.Employees.AsNoTracking()
-                on account.EmployeeId equals (long?)employee.Id
-            where
-                account.Id == accountId
-                && employee.CompanyId == companyId
-                && employee.DeletedAt == null
-            select (long?)employee.BranchId
-        ).FirstOrDefaultAsync();
     }
 
     private async Task EnsureBalancesForApplicantAsync(LeaveApplication application)
@@ -343,35 +324,35 @@ public class LeaveApprovalsModel : PageModel
     }
 
     // =========================================================
-    // LOAD TEAM LEAVE CALENDAR — SELECTED BRANCH OF THE CURRENT COMPANY
+    // LOAD LEAVE CALENDAR — CURRENT COMPANY, OPTIONALLY NARROWED TO ONE BRANCH
     // =========================================================
 
     private async Task LoadLeaveCalendar(long companyId, long? branchId)
     {
         LeaveEntries = new List<LeaveEntry>();
 
-        // No branch selected: show nothing rather than every company's leave.
-        if (!branchId.HasValue)
-            return;
+        // Accounts linked to active employees of this company only (never another company),
+        // limited to one branch of the company when a branch is selected.
+        var employees = _context
+            .Employees.AsNoTracking()
+            .Where(e => e.CompanyId == companyId && e.DeletedAt == null);
 
-        // Accounts linked to active employees of this company AND this branch.
-        var branchUserIds = await (
+        if (branchId.HasValue)
+            employees = employees.Where(e => e.BranchId == branchId.Value);
+
+        var calendarUserIds = await (
             from account in _context.Users.AsNoTracking()
-            join employee in _context.Employees.AsNoTracking()
-                on account.EmployeeId equals (long?)employee.Id
-            where
-                employee.CompanyId == companyId
-                && employee.BranchId == branchId.Value
-                && employee.DeletedAt == null
+            join employee in employees on account.EmployeeId equals (long?)employee.Id
             select account.Id.ToString()
         ).ToListAsync();
 
-        if (branchUserIds.Count == 0)
+        if (calendarUserIds.Count == 0)
             return;
 
+        // Only leave that was successfully applied for (approved).
         var approvedLeaves = await _context
             .LeaveApplications.AsNoTracking()
-            .Where(x => x.Status == "Approved" && branchUserIds.Contains(x.UserId))
+            .Where(x => x.Status == "Approved" && calendarUserIds.Contains(x.UserId))
             .OrderBy(x => x.FromDate)
             .ToListAsync();
 

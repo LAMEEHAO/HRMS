@@ -202,9 +202,10 @@ public class HolidayCalendarModel : PageModel
 
     private async Task LoadEmployeeViewAsync(long? requestedEmployeeId, string? companyState)
     {
-        var access = _navigation == null
-            ? null
-            : await _navigation.GetModuleAccessAsync(User, "holiday-calendar");
+        var access =
+            _navigation == null
+                ? null
+                : await _navigation.GetModuleAccessAsync(User, "holiday-calendar");
         CanPickEmployee = access == null || access.DataScope is "COMPANY" or "ORGANIZATION";
 
         long? ownEmployeeId = null;
@@ -240,8 +241,7 @@ public class HolidayCalendarModel : PageModel
             .Where(d => departmentIds.Contains(d.Id))
             .ToDictionaryAsync(d => d.Id, d => d.DepartmentName);
 
-        EmployeeOptions = rows
-            .Select(e => new EmployeeOption
+        EmployeeOptions = rows.Select(e => new EmployeeOption
             {
                 Id = e.Id,
                 Name = string.IsNullOrWhiteSpace(e.FullName) ? $"Employee #{e.Id}" : e.FullName!,

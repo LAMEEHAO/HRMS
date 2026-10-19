@@ -453,10 +453,10 @@
         </form>
 
         <script type="application/json" id="shiftData">@Json.Serialize(Model.ShiftDays.Select(d => new
-                                        {
-                                                            day = (int)d.Day,
-                                                            name = d.Day.ToString(),
-                                                            shifts = d.Shifts.Select(x => new { name = x.Name, start = x.Start, end = x.End, breakMinutes = x.BreakMinutes })
+                                                {
+                                                                        day = (int)d.Day,
+                                                                        name = d.Day.ToString(),
+                                                                        shifts = d.Shifts.Select(x => new { name = x.Name, start = x.Start, end = x.End, breakMinutes = x.BreakMinutes })
             }))</script>
         </div>
 
@@ -556,36 +556,76 @@
     {
         <style>
             .calendar-employee-picker {
-                display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 12px;
                 margin-bottom: 14px;
             }
-            .calendar-employee-picker label { font-weight: 600; font-size: 14px; }
+
+            .calendar-employee-picker label {
+                font-weight: 600;
+                font-size: 14px;
+            }
+
             .calendar-employee-picker select {
-                min-width: 260px; padding: 8px 10px; border-radius: 8px;
+                min-width: 260px;
+                padding: 8px 10px;
+                border-radius: 8px;
                 border: 1px solid var(--cal-border, #d1d5db);
             }
-            .calendar-pattern-source { font-size: 13px; opacity: .8; }
+
+            .calendar-pattern-source {
+                font-size: 13px;
+                opacity: .8;
+            }
 
             /* Days that follow the selected employee's shift. Translucent colours so they
-               work on both light and dark themes. */
+                       work on both light and dark themes. */
             .calendar-day.working-day:not(.today) {
                 background-color: rgba(16, 185, 129, .13);
                 border-color: rgba(16, 185, 129, .45);
             }
+
             .calendar-day.non-working-day:not(.today):not(.empty-day) {
                 background-color: rgba(107, 114, 128, .16);
                 border-color: rgba(107, 114, 128, .35);
             }
+
             .calendar-day.holiday-off:not(.today) {
                 background-color: rgba(245, 158, 11, .15);
                 border-color: rgba(245, 158, 11, .5);
             }
-            .calendar-day.today.working-day { background-color: rgba(16, 185, 129, .13); }
-            .day-pattern-label { font-size: 11px; opacity: .75; margin-bottom: 4px; }
-            .working-day-indicator { font-size: 13px; color: #059669; }
-            .legend-colour.working { background-color: rgba(16, 185, 129, .25); border: 1px solid rgba(16, 185, 129, .6); }
-            .legend-colour.rest { background-color: rgba(107, 114, 128, .25); border: 1px solid rgba(107, 114, 128, .6); }
-            .legend-colour.holiday-off { background-color: rgba(245, 158, 11, .25); border: 1px solid rgba(245, 158, 11, .6); }
+
+            .calendar-day.today.working-day {
+                background-color: rgba(16, 185, 129, .13);
+            }
+
+            .day-pattern-label {
+                font-size: 11px;
+                opacity: .75;
+                margin-bottom: 4px;
+            }
+
+            .working-day-indicator {
+                font-size: 13px;
+                color: #059669;
+            }
+
+            .legend-colour.working {
+                background-color: rgba(16, 185, 129, .25);
+                border: 1px solid rgba(16, 185, 129, .6);
+            }
+
+            .legend-colour.rest {
+                background-color: rgba(107, 114, 128, .25);
+                border: 1px solid rgba(107, 114, 128, .6);
+            }
+
+            .legend-colour.holiday-off {
+                background-color: rgba(245, 158, 11, .25);
+                border: 1px solid rgba(245, 158, 11, .6);
+            }
         </style>
 
         <!-- WORKING DAYS FOR (employee picker) -->
@@ -623,7 +663,8 @@
                 <!-- PREVIOUS -->
 
                 <a class="month-button" asp-page="./HolidayCalendar" asp-route-companyId="@Model.SelectedCompanyId"
-                   asp-route-month="@previousMonth.Month" asp-route-year="@previousMonth.Year" asp-route-tab="calendar" asp-route-employeeId="@Model.RouteEmployeeId">
+                   asp-route-month="@previousMonth.Month" asp-route-year="@previousMonth.Year" asp-route-tab="calendar"
+                   asp-route-employeeId="@Model.RouteEmployeeId">
                     ‹
                 </a>
 
@@ -641,7 +682,8 @@
 
                 <!-- NEXT -->
                 <a class="month-button" asp-page="./HolidayCalendar" asp-route-companyId="@Model.SelectedCompanyId"
-                   asp-route-month="@nextMonth.Month" asp-route-year="@nextMonth.Year" asp-route-tab="calendar" asp-route-employeeId="@Model.RouteEmployeeId">
+                   asp-route-month="@nextMonth.Month" asp-route-year="@nextMonth.Year" asp-route-tab="calendar"
+                   asp-route-employeeId="@Model.RouteEmployeeId">
                     ›
                 </a>
 
@@ -654,7 +696,8 @@
                 <div class="today-container">
 
                     <a class="today-button" asp-page="./HolidayCalendar" asp-route-companyId="@Model.SelectedCompanyId"
-                       asp-route-month="@today.Month" asp-route-year="@today.Year" asp-route-tab="calendar" asp-route-employeeId="@Model.RouteEmployeeId">
+                       asp-route-month="@today.Month" asp-route-year="@today.Year" asp-route-tab="calendar"
+                       asp-route-employeeId="@Model.RouteEmployeeId">
                         Go to Current Month
                     </a>
 
@@ -1207,7 +1250,7 @@
                     </text>
             }
 
-                        });
+                            });
 
 
         // =========================================================
