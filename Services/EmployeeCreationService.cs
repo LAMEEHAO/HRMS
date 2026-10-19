@@ -243,7 +243,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
     /// user_company_access row is written: the employee link alone gives the home company
     /// (CompanyContextService).
     /// </summary>
-    internal async Task<UserAccount> CreateLoginAsync(Employee employee, LoginPlan login, GrantableUserGroup group, CancellationToken ct)
+    internal async Task<UserAccount> CreateLoginAsync(Employee employee, LoginPlan login, GrantableUserGroup group, CancellationToken ct, string source = "Add Employee")
     {
         if (await db.Users.AnyAsync(u => u.EmployeeId == employee.Id, ct)) throw new EmployeeRuleException(EmployeeAlreadyLinkedMessage);
 
@@ -268,10 +268,10 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
 
         // Ids and flags; the email is included as in the existing user-group audit entries.
         // Never the password or its hash.
-        audit.Record("UserAccount", AuditAction.Create, account.Id, "Login account created from Add Employee.", new
+        audit.Record("UserAccount", AuditAction.Create, account.Id, $"Login account created from {source}.", new
         {
             userId = account.Id, employeeId = employee.Id, roleId = group.Id, companyId = lifecycle.CompanyId,
-            email = account.Email, mustChangePassword = true
+            email = account.Email, mustChangePassword = true, source
         });
         // Membership is read live (not cached) by NavigationPermissionService, and this user
         // has no cached menu yet, so the navigation cache signal does not need a bump.

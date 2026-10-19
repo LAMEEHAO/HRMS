@@ -288,7 +288,7 @@ builder.Services.AddScoped<SystemAccountGuard>();
 builder.Services.AddScoped<UserGroupGrantService>();
 builder.Services.AddScoped<PasswordChangeService>();
 builder.Services.AddScoped<AccountAdministrationService>();
-
+builder.Services.AddScoped<ExistingEmployeeLoginService>();
 // The new-user temporary password is a sensitive, encrypted global System Parameter.
 // Existing user-secret/environment configuration is migrated once for compatibility.
 builder.Services.AddScoped<DatabaseOnboardingPasswordProvider>();

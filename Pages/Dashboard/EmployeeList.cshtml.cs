@@ -21,6 +21,7 @@ public sealed class EmployeeListModel(
     AddEmployeeAccessService addEmployeeAccess,
     AccountAdministrationService accountAdministration,
     PersonalDataProtector personalDataProtector,
+    ExistingEmployeeLoginService? existingLogins,
     ShiftAssignmentService shiftAssignments) : PageModel
 {
     public bool SensitiveRevealed { get; private set; }
@@ -117,6 +118,9 @@ public sealed class EmployeeListModel(
     /// status, forced password change, password changed at, last sign-in, primary group.
     /// </summary>
     public LoginAccountSummary? LoginAccount { get; private set; }
+    public ExistingEmployeeLoginOptions LoginCreation { get; private set; } = new(false, null, []);
+    public bool LoginCreationOpen { get; private set; }
+    [BindProperty] public ExistingEmployeeLoginInput CreateLogin { get; set; } = new();
     private readonly Dictionary<long, string> _referenceNames = [];
 
     public sealed record SalaryHistoryRow(DateOnly From, DateOnly? To, decimal BasicSalary, string CurrencyCode, string SalaryType, string? Reason);
@@ -179,11 +183,28 @@ public sealed class EmployeeListModel(
     public int TotalEmployees { get; private set; }
     public int ActiveEmployees { get; private set; }
     public int InactiveEmployees => TotalEmployees - ActiveEmployees;
+    public int CurrentEmployeeCount { get; private set; }
+    public int FormerEmployeeCount => TotalEmployees - CurrentEmployeeCount;
+    public string DirectoryViewLabel => DirectoryView switch { "former" => "Former employees", "all" => "All employees", _ => "Current employees" };
+    public string DirectoryViewDescription => DirectoryView switch
+    {
+        "former" => "Ended or inactive employment records, retained with their history.",
+        "all" => "Current and former staff in your authorised directory scope.",
+        _ => "Current staff, including employees serving notice. Login access is managed separately."
+    };
+    public string LoginAccessLabel => LoginAccess switch
+    {
+        "with-account" => "Has account", "no-account" => "No account", "disabled" => "Disabled / locked", _ => "All login access"
+    };
+    public bool HasAdvancedFilters => BranchFilter.HasValue || DepartmentFilter.HasValue || PositionFilter.HasValue
+        || JobGradeFilter.HasValue || EmploymentTypeFilter.HasValue || ConfirmationDue || Status is "active" or "inactive";
     public int NewJoiners { get; private set; }
     public int FilteredCount { get; private set; }
     public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)_pageSize));
 
     [BindProperty(SupportsGet = true)] public string? Search { get; set; }
+    [BindProperty(SupportsGet = true)] public string? DirectoryView { get; set; } = "current";
+    [BindProperty(SupportsGet = true)] public string? LoginAccess { get; set; } = "all";
     // Directory filter only. It is optional on edit POSTs, so keep it nullable to
     // prevent implicit model validation from treating it as an employee field.
     [BindProperty(SupportsGet = true)] public string? Status { get; set; } = "all";
@@ -193,6 +214,23 @@ public sealed class EmployeeListModel(
     [BindProperty(SupportsGet = true)] public long? JobGradeFilter { get; set; }
     [BindProperty(SupportsGet = true)] public long? EmploymentTypeFilter { get; set; }
     [BindProperty(SupportsGet = true)] public int PageNumber { get; set; } = 1;
+
+    public IDictionary<string, string> DirectoryRoutes(string? view = null, int? pageNumber = null)
+    {
+        var values = new Dictionary<string, string>
+        {
+            ["roleDashboard"] = Definition.Slug, ["scope"] = IsTeamScope ? "team" : "company",
+            [nameof(DirectoryView)] = EmployeeDirectoryFilters.NormalizeView(view ?? DirectoryView),
+            [nameof(LoginAccess)] = EmployeeDirectoryFilters.NormalizeLogin(LoginAccess),
+            [nameof(Status)] = view is null ? Status ?? "all" : "all",
+            [nameof(PageNumber)] = (pageNumber ?? PageNumber).ToString(System.Globalization.CultureInfo.InvariantCulture)
+        };
+        foreach (var (key, value) in new (string, object?)[] { (nameof(Search), Search), (nameof(BranchFilter), BranchFilter),
+            (nameof(DepartmentFilter), DepartmentFilter), (nameof(PositionFilter), PositionFilter), (nameof(JobGradeFilter), JobGradeFilter),
+            (nameof(EmploymentTypeFilter), EmploymentTypeFilter), (nameof(ConfirmationDue), ConfirmationDue ? "true" : null) })
+            if (value is not null) values[key] = Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)!;
+        return values;
+    }
 
     [BindProperty] public EmployeeInput Input { get; set; } = new();
 
@@ -253,6 +291,8 @@ public sealed class EmployeeListModel(
             {
                 await LoadProfileAsync(SelectedEmployee, cancellationToken);
                 LoginAccount = await LoadLoginAccountAsync(SelectedEmployee.Id, cancellationToken);
+                if (LoginAccount is null && !IsTeamScope && CanManageLoginAccounts && existingLogins is not null)
+                    LoginCreation = await existingLogins.OptionsAsync(SelectedEmployee.Id, User, cancellationToken);
             }
         }
         else
@@ -344,6 +384,33 @@ public sealed class EmployeeListModel(
         return RedirectToDirectory(roleDashboard, scope);
     }
 
+    public async Task<IActionResult> OnPostCreateLoginAsync(string roleDashboard, string? scope, long id, CancellationToken cancellationToken)
+    {
+        var denied = await ValidateAccessAsync(roleDashboard, scope, cancellationToken);
+        if (denied is not null) return denied;
+        if (IsTeamScope || !CanManageLoginAccounts || existingLogins is null
+            || !await existingLogins.CanCreateAsync(User, cancellationToken)) return Forbid();
+        if (await FindRowAsync(id, cancellationToken) is null) return NotFound();
+        // This action has its own input; the separate employee-edit form is not being submitted.
+        foreach (var key in ModelState.Keys.Where(k => k == nameof(Input) || k.StartsWith("Input.", StringComparison.Ordinal)).ToArray()) ModelState.Remove(key);
+        try
+        {
+            var result = await existingLogins.CreateAsync(id, CreateLogin, User, cancellationToken);
+            SuccessMessage = $"Login account created for {result.Email} in group {result.GroupName}."
+                + (result.Setup == SetupLinkResult.Sent ? " A password setup link, valid for 48 hours, was sent to that address." : string.Empty);
+            if (result.Setup != SetupLinkResult.Sent)
+                WarningMessage = "The account was created, but the setup email was not sent. Do not create another account. Use Resend setup link below after checking email delivery; the employee cannot sign in before setting their password.";
+            return RedirectToLoginCard(id);
+        }
+        catch (LoginCreationRuleException ex)
+        {
+            ModelState.AddModelError(ex.Field, ex.Message);
+            var rendered = await OnGetAsync(roleDashboard, scope, "details", id, cancellationToken);
+            LoginCreationOpen = true;
+            return rendered;
+        }
+    }
+
     public async Task<IActionResult> OnPostSetLoginStateAsync(
         string roleDashboard,
         string? scope,
@@ -363,7 +430,7 @@ public sealed class EmployeeListModel(
         {
             ErrorMessage = exception.Message;
         }
-        return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard = Definition.Slug, scope = "company", mode = "details", id });
+        return RedirectToLoginCard(id);
     }
 
     public async Task<IActionResult> OnPostResendSetupLinkAsync(
@@ -385,7 +452,7 @@ public sealed class EmployeeListModel(
         {
             ErrorMessage = exception.Message;
         }
-        return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard = Definition.Slug, scope = "company", mode = "details", id });
+        return RedirectToLoginCard(id);
     }
 
     public async Task<IActionResult> OnPostUnlockLoginAsync(
@@ -406,7 +473,15 @@ public sealed class EmployeeListModel(
         {
             ErrorMessage = exception.Message;
         }
-        return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard = Definition.Slug, scope = "company", mode = "details", id });
+        return RedirectToLoginCard(id);
+    }
+
+    private IActionResult RedirectToLoginCard(long id)
+    {
+        var routes = DirectoryRoutes();
+        routes["mode"] = "details";
+        routes["id"] = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return RedirectToPage("/Dashboard/EmployeeList", null, routes, "employee-login");
     }
 
     public async Task<IActionResult> OnPostResolveLegacyStatusAsync(
@@ -535,6 +610,9 @@ public sealed class EmployeeListModel(
     private string BuildExportFilterLabel()
     {
         var filters = new List<string>();
+        filters.Add(DirectoryViewLabel);
+        if (EmployeeDirectoryFilters.NormalizeLogin(LoginAccess) != "all") filters.Add($"Login: {LoginAccessLabel}");
+        if (ConfirmationDue) filters.Add("Confirmation due");
         if (!string.IsNullOrWhiteSpace(Search)) filters.Add($"Search: {Search.Trim()}");
         if (!string.Equals(Status, "all", StringComparison.OrdinalIgnoreCase)) filters.Add($"Status: {Status}");
         if (BranchFilter.HasValue) filters.Add("Branch filter applied");
@@ -560,7 +638,7 @@ public sealed class EmployeeListModel(
         if (Definition is null) return Forbid();
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
             return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard = Definition.Slug, scope,
-                mode = Request.Query["mode"].ToString(), id = Request.Query["id"].ToString(), Search, Status,
+                mode = Request.Query["mode"].ToString(), id = Request.Query["id"].ToString(), Search, Status, DirectoryView, LoginAccess,
                 BranchFilter, DepartmentFilter, PositionFilter, JobGradeFilter, EmploymentTypeFilter, ConfirmationDue, PageNumber });
 
         IsTeamScope = string.Equals(scope, "team", StringComparison.OrdinalIgnoreCase);
@@ -623,6 +701,11 @@ public sealed class EmployeeListModel(
 
     private IQueryable<Employee> ApplyFilters(IQueryable<Employee> query)
     {
+        // Older bookmarked activity filters keep their original scope until a view is explicitly chosen.
+        if (!Request.Query.ContainsKey(nameof(DirectoryView)) && Status is "active" or "inactive") DirectoryView = "all";
+        DirectoryView = EmployeeDirectoryFilters.NormalizeView(DirectoryView);
+        LoginAccess = EmployeeDirectoryFilters.NormalizeLogin(LoginAccess);
+        query = EmployeeDirectoryFilters.ApplyLogin(EmployeeDirectoryFilters.ApplyView(query, DirectoryView), db.Users, LoginAccess);
         var search = Search?.Trim();
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -673,7 +756,11 @@ public sealed class EmployeeListModel(
             ProbationEndDate = value.ProbationEndDate,
             IsActive = value.IsActive,
             WorkEmail = db.Users.Where(user => user.EmployeeId == value.Id && user.DeletedAt == null)
-                .Select(user => user.Email).FirstOrDefault(),
+                .OrderByDescending(user => user.IsActive).ThenBy(user => user.Id).Select(user => user.Email).FirstOrDefault(),
+            LoginAccountActive = db.Users.Where(user => user.EmployeeId == value.Id && user.DeletedAt == null)
+                .OrderByDescending(user => user.IsActive).ThenBy(user => user.Id).Select(user => (bool?)user.IsActive).FirstOrDefault(),
+            LoginAccountLocked = db.Users.Where(user => user.EmployeeId == value.Id && user.DeletedAt == null)
+                .OrderByDescending(user => user.IsActive).ThenBy(user => user.Id).Select(user => user.LockedAt != null).FirstOrDefault(),
             RowVersion = value.RowVersion
         });
 
@@ -700,6 +787,7 @@ public sealed class EmployeeListModel(
         }
         var all = ScopedEmployees();
         TotalEmployees = await all.CountAsync(cancellationToken);
+        CurrentEmployeeCount = await EmployeeDirectoryFilters.ApplyView(all, "current").CountAsync(cancellationToken);
         ActiveEmployees = await all.CountAsync(value => value.IsActive, cancellationToken);
         var threshold = _today.AddDays(-30);
         NewJoiners = await all.CountAsync(value => value.DateOfJoining >= threshold && value.DateOfJoining <= _today, cancellationToken);
@@ -875,7 +963,7 @@ public sealed class EmployeeListModel(
     }
 
     private RedirectToPageResult RedirectToDirectory(string roleDashboard, string? scope) =>
-        RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = IsTeamScope ? "team" : "company" });
+        RedirectToPage("/Dashboard/EmployeeList", DirectoryRoutes());
 
     private long? CurrentUserId() => long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
     private long? CurrentEmployeeId() => long.TryParse(User.FindFirstValue("employee_id"), out var id) ? id : null;
@@ -908,6 +996,12 @@ public sealed class EmployeeListModel(
         public DateOnly? ProbationEndDate { get; init; }
         public bool IsActive { get; init; }
         public string? WorkEmail { get; init; }
+        public bool? LoginAccountActive { get; init; }
+        public bool LoginAccountLocked { get; init; }
+        public string LoginAccessLabel => LoginAccountActive is null ? "Not enabled"
+            : LoginAccountActive == false ? "Disabled" : LoginAccountLocked ? "Locked" : "Account linked";
+        public string LoginAccessStyle => LoginAccountActive is null ? "unlinked"
+            : LoginAccountActive == false ? "disabled" : LoginAccountLocked ? "locked" : "linked";
         public byte[] RowVersion { get; init; } = [];
     }
 
