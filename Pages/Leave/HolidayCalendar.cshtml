@@ -24,79 +24,7 @@
 
     var today = DateTime.Today;
 }
-<style>
-    .calendar-employee-picker {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 12px;
-        margin-bottom: 14px;
-    }
 
-    .calendar-employee-picker label {
-        font-weight: 600;
-        font-size: 14px;
-    }
-
-    .calendar-employee-picker select {
-        min-width: 260px;
-        padding: 8px 10px;
-        border-radius: 8px;
-        border: 1px solid var(--cal-border, #d1d5db);
-    }
-
-    .calendar-pattern-source {
-        font-size: 13px;
-        opacity: .8;
-    }
-
-    /* Days that follow the selected employee's shift. Translucent colours so they work on both light and dark themes. */
-    .calendar-day.working-day:not(.today) {
-        border: 1px solid rgba(128, 128, 128, .25);
-        border-radius: 10px;
-        padding: 12px 14px;
-    }
-
-    .calendar-day.non-working-day:not(.today):not(.empty-day) {
-        background-color: rgba(107, 114, 128, .16);
-        border-color: rgba(107, 114, 128, .35);
-    }
-
-    .calendar-day.holiday-off:not(.today) {
-        background-color: rgba(245, 158, 11, .15);
-        border-color: rgba(245, 158, 11, .5);
-    }
-
-    .calendar-day.today.working-day {
-        background-color: rgba(16, 185, 129, .13);
-    }
-
-    .day-pattern-label {
-        font-size: 11px;
-        opacity: .75;
-        margin-bottom: 4px;
-    }
-
-    .working-day-indicator {
-        font-size: 13px;
-        color: #059669;
-    }
-
-    .legend-colour.working {
-        background-color: rgba(16, 185, 129, .25);
-        border: 1px solid rgba(16, 185, 129, .6);
-    }
-
-    .legend-colour.rest {
-        background-color: rgba(107, 114, 128, .25);
-        border: 1px solid rgba(107, 114, 128, .6);
-    }
-
-    .legend-colour.holiday-off {
-        background-color: rgba(245, 158, 11, .25);
-        border: 1px solid rgba(245, 158, 11, .6);
-    }
-</style>
 <!-- ===================================================== -->
 <!-- PAGE HEADER -->
 <!-- ===================================================== -->
@@ -222,101 +150,26 @@
 
 
                 <!-- APPLICABLE STATE -->
-
-                <div class="holiday-modal-field">
-
-                    <label asp-for="Input.ApplicableState">
-                        Applies to
-                    </label>
-
-                    <select asp-for="Input.ApplicableState">
-
-                        <option value="ALL">
-                            All sites (national)
-                        </option>
-
-                        <option value="Johor">
-                            Johor
-                        </option>
-
-                        <option value="Kedah">
-                            Kedah
-                        </option>
-
-                        <option value="Kelantan">
-                            Kelantan
-                        </option>
-
-                        <option value="Kuala Lumpur">
-                            Kuala Lumpur
-                        </option>
-
-                        <option value="Melaka">
-                            Melaka
-                        </option>
-
-                        <option value="Negeri Sembilan">
-                            Negeri Sembilan
-                        </option>
-
-                        <option value="Pahang">
-                            Pahang
-                        </option>
-
-                        <option value="Penang">
-                            Penang
-                        </option>
-
-                        <option value="Perak">
-                            Perak
-                        </option>
-
-                        <option value="Perlis">
-                            Perlis
-                        </option>
-
-                        <option value="Sabah">
-                            Sabah
-                        </option>
-
-                        <option value="Sarawak">
-                            Sarawak
-                        </option>
-
-                        <option value="Selangor">
-                            Selangor
-                        </option>
-
-                        <option value="Terengganu">
-                            Terengganu
-                        </option>
-
+                <div class="form-group">
+                    <label asp-for="Input.BranchId">Branch</label>
+                    <select asp-for="Input.BranchId" class="form-control">
+                        <option value="">Select branch</option>
+                        @foreach (var branch in Model.BranchOptions)
+                        {
+                            <option value="@branch.Id">@branch.SiteName</option>
+                        }
                     </select>
-
+                    <span asp-validation-for="Input.BranchId" class="text-danger"></span>
                 </div>
 
 
                 <!-- OPTIONS -->
 
                 <div class="holiday-modal-options">
-
                     <label>
-
-                        <input asp-for="Input.IsPaid" />
-
-                        Paid holiday
-
-                    </label>
-
-
-                    <label>
-
                         <input asp-for="Input.IsRecurringYearly" />
-
                         Repeat every year
-
                     </label>
-
                 </div>
 
             </div>
@@ -371,31 +224,22 @@
             <div class="holiday-list-table">
                 <!-- TABLE HEADER -->
                 <div class="holiday-list-row holiday-list-heading">
-                    <div>
-                        Date
-                    </div>
-                    <div>
-                        Holiday
-                    </div>
-                    <div>
-                        Applies To
-                    </div>
-                    <div>
-                        Type
-                    </div>
-                    <div>
-                        Actions
-                    </div>
+                    <div>Date</div>
+                    <div>Holiday</div>
+                    <div>Branch</div>
+                    <div>Actions</div>
                 </div>
 
                 <!-- HOLIDAY ROWS -->
                 @foreach (var holiday in Model.Holidays)
                 {
                     <div class="holiday-list-row">
+
                         <!-- DATE -->
                         <div class="holiday-list-date">
                             @holiday.Date.ToString("dd MMM yyyy")
                         </div>
+
                         <!-- NAME -->
                         <div class="holiday-list-name">
                             <strong>
@@ -408,47 +252,20 @@
                                 </span>
                             }
                         </div>
-                        <!-- STATE -->
-                        <div class="holiday-list-state">
-                            @if (holiday.ApplicableState == "ALL")
-                            {
-                                <span>
-                                    All sites (national)
-                                </span>
-                            }
-                            else
-                            {
-                                <span>
-                                    @holiday.ApplicableState
-                                </span>
-                            }
+
+                        <!--BRANCH-->
+                        <div class="holiday-list-branch">
+                            @(holiday.Branch?.SiteName ?? "Branch unavailable")
                         </div>
-                        <!-- TYPE -->
-                        <div>
-                            @if (holiday.IsPaid)
-                            {
-                                <span class="holiday-type paid">
-                                    Paid
-                                </span>
-                            }
-                            else
-                            {
-                                <span class="holiday-type unpaid">
-                                    Unpaid
-                                </span>
-                            }
-                        </div>
+
                         <!-- ACTIONS -->
                         <div class="holiday-actions">
                             <!-- EDIT -->
                             <button type="button" class="edit-holiday" data-id="@holiday.Id" data-name="@holiday.Name"
-                                    data-date="@holiday.Date.ToString("yyyy-MM-dd")" data-state="@holiday.ApplicableState"
-                                    data-paid="@holiday.IsPaid.ToString().ToLower()"
+                                    data-date="@holiday.Date.ToString("yyyy-MM-dd")" data-branch-id="@holiday.BranchId"
                                     data-recurring="@holiday.IsRecurringYearly.ToString().ToLower()">
                                 ✎
-                                <span>
-                                    Edit
-                                </span>
+                                <span>Edit</span>
                             </button>
                             <!-- DELETE -->
                             <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Delete this holiday?');">
@@ -722,8 +539,7 @@
 
                         @foreach (var holiday in dayHolidays)
                         {
-                            <div class="holiday-event
-                                @(holiday.IsPaid ? "paid-holiday" : "unpaid-holiday")">
+                            <div class="holiday-event">
 
                                 <div class="holiday-info">
 
@@ -732,7 +548,7 @@
                                     </span>
 
                                     <span class="holiday-state">
-                                        @holiday.ApplicableState
+                                        @(holiday.Branch?.SiteName ?? "Branch unavailable")
                                     </span>
 
                                 </div>
@@ -787,26 +603,6 @@
         <!-- ================================================= -->
 
         <div class="calendar-legend">
-
-            <div class="legend-item">
-
-                <span class="legend-colour paid"></span>
-
-                <span>
-                    Paid Holiday
-                </span>
-
-            </div>
-
-            <div class="legend-item">
-
-                <span class="legend-colour unpaid"></span>
-
-                <span>
-                    Unpaid Holiday
-                </span>
-
-            </div>
 
             <div class="legend-item">
 
@@ -892,11 +688,8 @@
         const nameInput =
             document.getElementById("Input_Name");
 
-        const stateInput =
-            document.getElementById("Input_ApplicableState");
-
-        const paidInput =
-            document.getElementById("Input_IsPaid");
+        const branchInput =
+            document.getElementById("Input_BranchId");
 
         const recurringInput =
             document.getElementById("Input_IsRecurringYearly");
@@ -938,13 +731,9 @@
             companyId.value =
                 "@Model.SelectedCompanyId";
 
-
-            paidInput.checked = true;
-
             recurringInput.checked = false;
 
-            stateInput.value = "ALL";
-
+            branchInput.value = "";
 
             // Default date
 
@@ -980,11 +769,7 @@
             const date =
                 button.dataset.date;
 
-            const state =
-                button.dataset.state;
-
-            const paid =
-                button.dataset.paid === "true";
+            const branchId = button.dataset.branchId;
 
             const recurring =
                 button.dataset.recurring === "true";
@@ -1009,11 +794,7 @@
             dateInput.value =
                 date;
 
-            stateInput.value =
-                state;
-
-            paidInput.checked =
-                paid;
+            branchInput.value = branchId || "";
 
             recurringInput.checked =
                 recurring;

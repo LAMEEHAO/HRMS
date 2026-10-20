@@ -82,7 +82,7 @@
                             .Where(x => x.Date.Date == currentDate.Date)
                             .ToList();
 
-                    <div class="calendar-day">
+                    <div class="calendar-day @(day == DateTime.Today.Day ? "today" : "")">
 
                         <div class="day-number
                             @(day == DateTime.Today.Day ? "today" : "")">

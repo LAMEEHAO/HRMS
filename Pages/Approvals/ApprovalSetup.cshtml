@@ -14,16 +14,13 @@
             code = p.Code,
             name = p.Name,
             valueLabel = p.ValueLabel,
-            categoryLabel =
-p.CategoryLabel,
+            categoryLabel = p.CategoryLabel,
             categories = p.Categories
         }),
         roles = Model.Roles.Select(r => new { code = r.Code, name = r.Name }),
         employees = Model.Employees.Select(e => new { id = e.Id, name = e.Name }),
     });
 }
-<link rel="stylesheet" href="~/css/approval-flow.css" />
-<link rel="stylesheet" href="~/css/style.css" asp-append-version="true" />
 
 <div class="approval-setup-page">
     <header class="employee-list-header approval-setup-header">

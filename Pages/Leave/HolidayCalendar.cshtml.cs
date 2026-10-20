@@ -49,6 +49,7 @@ public class HolidayCalendarModel : PageModel
 
     /// <summary>Employees the signed-in user may pick in the calendar's "Working days for" list.</summary>
     public List<EmployeeOption> EmployeeOptions { get; private set; } = new();
+    public List<BranchSite> BranchOptions { get; private set; } = new();
 
     /// <summary>False when the user's data scope for this page is SELF or TEAM.</summary>
     public bool CanPickEmployee { get; private set; } = true;
@@ -124,14 +125,9 @@ public class HolidayCalendarModel : PageModel
     public class HolidayInputModel
     {
         public string Name { get; set; } = string.Empty;
-
         public DateTime Date { get; set; } = DateTime.Today;
-
-        public string ApplicableState { get; set; } = "ALL";
-
-        public bool IsPaid { get; set; } = true;
-
         public bool IsRecurringYearly { get; set; } = false;
+        public long? BranchId { get; set; }
     }
 
     // =========================================================
@@ -185,6 +181,13 @@ public class HolidayCalendarModel : PageModel
             .OrderBy(c => c.CompanyName)
             .ToListAsync();
 
+        BranchOptions = await _context
+            .Set<BranchSite>()
+            .AsNoTracking()
+            .Where(b => b.CompanyId == activeCompanyId && b.IsActive && b.DeletedAt == null)
+            .OrderBy(b => b.SiteName)
+            .ToListAsync();
+
         if (!Companies.Any())
         {
             return;
@@ -194,6 +197,23 @@ public class HolidayCalendarModel : PageModel
 
         await LoadCompanyCalendar();
         await LoadEmployeeViewAsync(employeeId, Companies[0].State);
+    }
+
+    // Check branch
+    private async Task<bool> IsValidBranchAsync(long companyId, long? branchId)
+    {
+        if (!branchId.HasValue)
+            return false;
+
+        return await _context
+            .Set<BranchSite>()
+            .AsNoTracking()
+            .AnyAsync(b =>
+                b.Id == branchId.Value
+                && b.CompanyId == companyId
+                && b.IsActive
+                && b.DeletedAt == null
+            );
     }
 
     // =========================================================
@@ -304,27 +324,41 @@ public class HolidayCalendarModel : PageModel
     {
         if (companyId != _companyContext.RequireCompanyId())
             return Forbid();
-        SelectedYear = Input.Date.Year;
-        SelectedMonth = Input.Date.Month;
 
-        var company = await _context.Companies.FirstOrDefaultAsync(c => c.Id == companyId);
-
-        if (company == null)
+        if (!await IsValidBranchAsync(companyId, Input.BranchId))
         {
-            StatusMessage = "Company not found.";
+            StatusMessage = "Please select an active branch belonging to your company.";
             IsSuccess = false;
+            return RedirectToPage(
+                new
+                {
+                    companyId,
+                    year = Input.Date.Year,
+                    month = Input.Date.Month,
+                    tab = "settings",
+                }
+            );
+        }
 
-            return RedirectToPage(new { companyId, tab = "settings" });
+        var companyExists = await _context.Companies.AnyAsync(c =>
+            c.Id == companyId && c.IsActive && c.DeletedAt == null
+        );
+
+        if (!companyExists)
+        {
+            StatusMessage = "Company not found or inactive.";
+            IsSuccess = false;
+            return RedirectToPage(new { tab = "settings" });
         }
 
         var holiday = new PublicHoliday
         {
             CompanyId = companyId,
-            Name = Input.Name,
+            BranchId = Input.BranchId,
+            Name = Input.Name.Trim(),
             Date = Input.Date,
-            ApplicableState = Input.ApplicableState,
-            IsPaid = Input.IsPaid,
             IsRecurringYearly = Input.IsRecurringYearly,
+            ApplicableState = "ALL",
         };
 
         _context.PublicHolidays.Add(holiday);
@@ -333,7 +367,7 @@ public class HolidayCalendarModel : PageModel
             "PublicHoliday",
             AuditAction.Create,
             0,
-            $"Added holiday '{holiday.Name}' on {holiday.Date:yyyy-MM-dd}",
+            $"Added holiday '{holiday.Name}' on {holiday.Date:yyyy-MM-dd} for branch {holiday.BranchId}",
             "Holiday",
             HolidayChanges(null, holiday)
         );
@@ -341,7 +375,6 @@ public class HolidayCalendarModel : PageModel
         await _context.SaveChangesAsync();
 
         StatusMessage = $"Holiday '{holiday.Name}' added successfully!";
-
         IsSuccess = true;
 
         return RedirectToPage(
@@ -358,11 +391,11 @@ public class HolidayCalendarModel : PageModel
     // =========================================================
     // EDIT HOLIDAY
     // =========================================================
-
     public async Task<IActionResult> OnPostEditAsync(Guid id, long companyId)
     {
         if (companyId != _companyContext.RequireCompanyId())
             return Forbid();
+
         var holiday = await _context.PublicHolidays.FirstOrDefaultAsync(h =>
             h.Id == id && h.CompanyId == companyId
         );
@@ -371,23 +404,37 @@ public class HolidayCalendarModel : PageModel
         {
             StatusMessage = "Holiday not found.";
             IsSuccess = false;
-
             return RedirectToPage(new { companyId, tab = "settings" });
+        }
+
+        if (!await IsValidBranchAsync(companyId, Input.BranchId))
+        {
+            StatusMessage = "Please select an active branch belonging to your company.";
+            IsSuccess = false;
+            return RedirectToPage(
+                new
+                {
+                    companyId,
+                    year = Input.Date.Year,
+                    month = Input.Date.Month,
+                    tab = "settings",
+                }
+            );
         }
 
         var before = new PublicHoliday
         {
+            CompanyId = holiday.CompanyId,
+            BranchId = holiday.BranchId,
             Name = holiday.Name,
             Date = holiday.Date,
             ApplicableState = holiday.ApplicableState,
-            IsPaid = holiday.IsPaid,
             IsRecurringYearly = holiday.IsRecurringYearly,
         };
 
-        holiday.Name = Input.Name;
+        holiday.Name = Input.Name.Trim();
         holiday.Date = Input.Date;
-        holiday.ApplicableState = Input.ApplicableState;
-        holiday.IsPaid = Input.IsPaid;
+        holiday.BranchId = Input.BranchId;
         holiday.IsRecurringYearly = Input.IsRecurringYearly;
 
         _audit.RecordChanges(
@@ -402,7 +449,6 @@ public class HolidayCalendarModel : PageModel
         await _context.SaveChangesAsync();
 
         StatusMessage = $"Holiday '{holiday.Name}' updated successfully!";
-
         IsSuccess = true;
 
         return RedirectToPage(
@@ -475,7 +521,9 @@ public class HolidayCalendarModel : PageModel
     private async Task LoadCompanyCalendar()
     {
         Holidays = await _context
-            .PublicHolidays.Where(h => h.CompanyId == SelectedCompanyId)
+            .PublicHolidays.AsNoTracking()
+            .Include(h => h.Branch)
+            .Where(h => h.CompanyId == SelectedCompanyId)
             .OrderBy(h => h.Date)
             .ToListAsync();
 
@@ -722,6 +770,7 @@ public class HolidayCalendarModel : PageModel
         {
             if (before != null && after != null && Equals(oldValue, newValue))
                 return;
+
             changes.Add(
                 new AuditChange
                 {
@@ -734,8 +783,7 @@ public class HolidayCalendarModel : PageModel
 
         Add("Name", before?.Name, after?.Name);
         Add("Date", before?.Date.ToString("yyyy-MM-dd"), after?.Date.ToString("yyyy-MM-dd"));
-        Add("Applicable state", before?.ApplicableState, after?.ApplicableState);
-        Add("Paid", before?.IsPaid, after?.IsPaid);
+        Add("Branch ID", before?.BranchId, after?.BranchId);
         Add("Recurring yearly", before?.IsRecurringYearly, after?.IsRecurringYearly);
 
         return changes;
