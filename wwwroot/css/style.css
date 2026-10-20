@@ -1,0 +1,1295 @@
+/* ========================================
+   My Claims
+======================================== */
+
+.my-claims-page {
+    padding-top: 1.25rem;
+    padding-bottom: 2rem;
+    color: #243247;
+}
+
+.my-claims-page .claims-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1.75rem;
+}
+
+.my-claims-page .claims-header h1 {
+    margin: 0;
+    font-size: 1.8rem;
+    font-weight: 750;
+    letter-spacing: -0.035em;
+    color: #1e293b;
+}
+
+.my-claims-page .claims-subtitle {
+    margin: 0.4rem 0 0;
+    color: #718096;
+    font-size: 0.94rem;
+}
+
+.my-claims-page .claims-summary {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    padding: 0.8rem 1.15rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #ffffff;
+    min-width: 115px;
+}
+
+.my-claims-page .claims-summary-label {
+    color: #718096;
+    font-size: 0.76rem;
+    font-weight: 600;
+}
+
+.my-claims-page .claims-summary-value {
+    margin-top: 0.15rem;
+    color: #334155;
+    font-size: 1.45rem;
+    line-height: 1.4;
+    font-weight: 750;
+}
+
+/* Cards */
+
+.my-claims-page .claims-form-card,
+.my-claims-page .claims-list-card {
+    margin-bottom: 1.5rem;
+    overflow: hidden;
+    background: #ffffff;
+    border: 1px solid #e5eaf1;
+    border-radius: 15px;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.035);
+}
+
+.my-claims-page .claims-form-card {
+    padding: 1.5rem;
+}
+
+.my-claims-page .claims-section-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1.35rem;
+}
+
+.my-claims-page .claims-section-heading h2 {
+    margin: 0;
+    color: #263449;
+    font-size: 1.12rem;
+    font-weight: 750;
+}
+
+.my-claims-page .claims-section-heading p {
+    margin: 0.35rem 0 0;
+    color: #8290a3;
+    font-size: 0.86rem;
+}
+
+.my-claims-page .claims-heading-icon {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    width: 39px;
+    height: 39px;
+    flex-shrink: 0;
+    border-radius: 11px;
+    background: #edf4ff;
+    color: #356ac3;
+    font-size: 1.55rem;
+}
+
+/* Form */
+
+.my-claims-page .claims-form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 1.15rem 1rem;
+    align-items: end;
+}
+
+.my-claims-page .claims-field {
+    min-width: 0;
+}
+
+.my-claims-page .claims-field label {
+    display: block;
+    margin-bottom: 0.45rem;
+    color: #475569;
+    font-size: 0.83rem;
+    font-weight: 650;
+}
+
+.my-claims-page .claims-field .form-control,
+.my-claims-page .claims-field .form-select {
+    min-height: 43px;
+    border: 1px solid #dce3ec;
+    border-radius: 8px;
+    background-color: #ffffff;
+    color: #334155;
+    font-size: 0.9rem;
+    box-shadow: none;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.my-claims-page .claims-field .form-control:focus,
+.my-claims-page .claims-field .form-select:focus {
+    border-color: #6d9ce8;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+}
+
+.my-claims-page .claims-amount-input {
+    position: relative;
+}
+
+.my-claims-page .claims-amount-input > span {
+    position: absolute;
+    top: 50%;
+    left: 0.8rem;
+    z-index: 1;
+    transform: translateY(-50%);
+    color: #8491a3;
+    font-size: 0.82rem;
+    pointer-events: none;
+}
+
+.my-claims-page .claims-amount-input input {
+    padding-left: 2.85rem;
+}
+
+.my-claims-page .claims-description-field {
+    grid-column: span 2;
+}
+
+.my-claims-page .claims-form-action {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.my-claims-page .claims-submit-btn {
+    min-height: 43px;
+    padding: 0.65rem 1.2rem;
+    border: 1px solid #356ac3;
+    border-radius: 8px;
+    background: #356ac3;
+    color: #ffffff;
+    font-size: 0.88rem;
+    font-weight: 650;
+    white-space: nowrap;
+    transition: background 0.18s ease, transform 0.18s ease;
+}
+
+.my-claims-page .claims-submit-btn:hover {
+    border-color: #2856a5;
+    background: #2856a5;
+    transform: translateY(-1px);
+}
+
+.my-claims-page .claims-submit-btn span {
+    margin-left: 0.35rem;
+}
+
+/* Claim history */
+
+.my-claims-page .claims-list-heading {
+    margin: 0;
+    padding: 1.5rem;
+    border-bottom: 1px solid #edf0f5;
+}
+
+.my-claims-page .claims-count {
+    flex-shrink: 0;
+    padding: 0.4rem 0.7rem;
+    border-radius: 20px;
+    background: #f1f5f9;
+    color: #64748b;
+    font-size: 0.76rem;
+    font-weight: 650;
+}
+
+.my-claims-page .claims-table {
+    margin: 0;
+    vertical-align: middle;
+}
+
+.my-claims-page .claims-table thead th {
+    padding: 0.9rem 1rem;
+    border-bottom: 1px solid #e5eaf1;
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 0.73rem;
+    font-weight: 750;
+    letter-spacing: 0.035em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.my-claims-page .claims-table tbody td {
+    padding: 1rem;
+    border-bottom: 1px solid #edf1f5;
+    color: #475569;
+    font-size: 0.86rem;
+}
+
+.my-claims-page .claims-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.my-claims-page .claims-table tbody tr {
+    transition: background-color 0.15s ease;
+}
+
+.my-claims-page .claims-table tbody tr:hover {
+    background-color: #fafcff;
+}
+
+.my-claims-page .claims-date {
+    min-width: 105px;
+    color: #64748b !important;
+    white-space: nowrap;
+}
+
+.my-claims-page .claims-detail-type {
+    color: #263449;
+    font-weight: 700;
+}
+
+.my-claims-page .claims-detail-description {
+    max-width: 290px;
+    margin-top: 0.25rem;
+    color: #8390a2;
+    font-size: 0.81rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.my-claims-page .claims-amount {
+    min-width: 125px;
+    color: #263449 !important;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.my-claims-page .claims-comment {
+    min-width: 145px;
+    max-width: 260px;
+    color: #64748b !important;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+.my-claims-page .claims-no-comment {
+    color: #a0aaba;
+    font-size: 0.81rem;
+    font-style: italic;
+}
+
+.my-claims-page .claims-no-action {
+    color: #c0c8d3;
+}
+
+/* Status badges */
+
+.my-claims-page .claim-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.38rem 0.7rem;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    font-size: 0.76rem;
+    font-weight: 750;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.my-claims-page .status-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+/* Pending: amber */
+
+.my-claims-page .status-pending {
+    color: #a16207;
+    background: #fef9c3;
+    border-color: #fde68a;
+}
+
+/* Approved: green */
+
+.my-claims-page .status-approved {
+    color: #15803d;
+    background: #dcfce7;
+    border-color: #bbf7d0;
+}
+
+/* Rejected: red */
+
+.my-claims-page .status-rejected {
+    color: #b91c1c;
+    background: #fee2e2;
+    border-color: #fecaca;
+}
+
+/* Cancelled: slate */
+
+.my-claims-page .status-cancelled {
+    color: #64748b;
+    background: #f1f5f9;
+    border-color: #e2e8f0;
+}
+
+/* Paid: teal */
+
+.my-claims-page .status-paid {
+    color: #0f766e;
+    background: #ccfbf1;
+    border-color: #99f6e4;
+}
+
+/* Amended: blue */
+
+.my-claims-page .status-amended {
+    color: #1d4ed8;
+    background: #dbeafe;
+    border-color: #bfdbfe;
+}
+
+/* Carried over: purple */
+
+.my-claims-page .status-carried-over {
+    color: #7e22ce;
+    background: #f3e8ff;
+    border-color: #e9d5ff;
+}
+
+/* Unknown status */
+
+.my-claims-page .status-default {
+    color: #475569;
+    background: #f1f5f9;
+    border-color: #e2e8f0;
+}
+
+/* Approval flow */
+
+.my-claims-page .claims-approval-progress {
+    margin-top: 0.65rem;
+    min-width: 160px;
+}
+
+/* Cancel button */
+
+.my-claims-page .claims-cancel-btn {
+    padding: 0.35rem 0.7rem;
+    border: 1px solid #fecaca;
+    border-radius: 7px;
+    background: #ffffff;
+    color: #b91c1c;
+    font-size: 0.78rem;
+    font-weight: 650;
+    transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.my-claims-page .claims-cancel-btn:hover {
+    border-color: #fca5a5;
+    background: #fef2f2;
+    color: #991b1b;
+}
+
+/* Empty state */
+
+.my-claims-page .claims-empty-state {
+    padding: 3.5rem 1.5rem;
+    text-align: center;
+}
+
+.my-claims-page .claims-empty-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 58px;
+    height: 58px;
+    margin-bottom: 1rem;
+    border-radius: 16px;
+    background: #eff6ff;
+    color: #356ac3;
+    font-size: 1.8rem;
+}
+
+.my-claims-page .claims-empty-state h3 {
+    margin: 0;
+    color: #334155;
+    font-size: 1.05rem;
+    font-weight: 750;
+}
+
+.my-claims-page .claims-empty-state p {
+    margin: 0.5rem 0 0;
+    color: #8491a3;
+    font-size: 0.88rem;
+}
+
+/* Responsive layout */
+
+@media (max-width: 991.98px) {
+    .my-claims-page .claims-form-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .my-claims-page .claims-description-field {
+        grid-column: auto;
+    }
+
+    .my-claims-page .claims-form-action {
+        grid-column: span 2;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .my-claims-page {
+        padding-top: 0.75rem;
+    }
+
+    .my-claims-page .claims-header {
+        align-items: flex-start;
+    }
+
+    .my-claims-page .claims-header h1 {
+        font-size: 1.5rem;
+    }
+
+    .my-claims-page .claims-summary {
+        min-width: auto;
+        padding: 0.6rem 0.8rem;
+    }
+
+    .my-claims-page .claims-form-card {
+        padding: 1rem;
+    }
+
+    .my-claims-page .claims-form-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1rem;
+    }
+
+    .my-claims-page .claims-description-field,
+    .my-claims-page .claims-form-action {
+        grid-column: auto;
+    }
+
+    .my-claims-page .claims-form-action .claims-submit-btn {
+        width: 100%;
+    }
+
+    .my-claims-page .claims-list-heading {
+        padding: 1rem;
+    }
+
+    .my-claims-page .claims-table thead th,
+    .my-claims-page .claims-table tbody td {
+        padding: 0.8rem;
+    }
+}
+/* ========================================
+   My Approvals
+======================================== */
+
+.my-approvals-page {
+    padding: 1.25rem 0 2rem;
+    color: #243247;
+}
+
+.my-approvals-page .approvals-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1.25rem;
+    margin-bottom: 1.75rem;
+}
+
+.my-approvals-page .approvals-header h1 {
+    margin: 0;
+    color: #1e293b;
+    font-size: 1.8rem;
+    font-weight: 750;
+    letter-spacing: -0.035em;
+}
+
+.my-approvals-page .approvals-header p {
+    max-width: 760px;
+    margin: 0.45rem 0 0;
+    color: #718096;
+    font-size: 0.92rem;
+    line-height: 1.65;
+}
+
+.my-approvals-page .approvals-summary {
+    display: flex;
+    flex-shrink: 0;
+    flex-direction: column;
+    align-items: flex-end;
+    padding: 0.8rem 1.1rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #ffffff;
+}
+
+.my-approvals-page .approvals-summary-label {
+    color: #718096;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.my-approvals-page .approvals-summary-value {
+    margin-top: 0.15rem;
+    color: #356ac3;
+    font-size: 1.5rem;
+    font-weight: 750;
+}
+
+/* Alerts */
+
+.my-approvals-page .approvals-alert {
+    margin-bottom: 1.5rem;
+    padding: 1rem 1.15rem;
+    border-radius: 10px;
+    font-size: 0.9rem;
+}
+
+.my-approvals-page .approvals-alert strong {
+    display: block;
+    margin-bottom: 0.2rem;
+}
+
+/* Cards */
+
+.my-approvals-page .approvals-card {
+    margin-bottom: 1.5rem;
+    overflow: hidden;
+    border: 1px solid #e5eaf1;
+    border-radius: 15px;
+    background: #ffffff;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.035);
+}
+
+.my-approvals-page .approvals-card-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.4rem 1.5rem;
+    border-bottom: 1px solid #edf0f5;
+}
+
+.my-approvals-page .approvals-card-heading h2 {
+    margin: 0;
+    color: #263449;
+    font-size: 1.1rem;
+    font-weight: 750;
+}
+
+.my-approvals-page .approvals-card-heading p {
+    margin: 0.35rem 0 0;
+    color: #8290a3;
+    font-size: 0.85rem;
+    line-height: 1.5;
+}
+
+.my-approvals-page .approvals-count {
+    flex-shrink: 0;
+    padding: 0.4rem 0.7rem;
+    border-radius: 20px;
+    background: #f1f5f9;
+    color: #64748b;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+/* Tables */
+
+.my-approvals-page .approvals-table {
+    margin: 0;
+    vertical-align: middle;
+}
+
+.my-approvals-page .approvals-table thead th {
+    padding: 0.9rem 1rem;
+    border-bottom: 1px solid #e5eaf1;
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 0.72rem;
+    font-weight: 750;
+    letter-spacing: 0.035em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.my-approvals-page .approvals-table tbody td {
+    padding: 1.1rem 1rem;
+    border-bottom: 1px solid #edf1f5;
+    color: #475569;
+    font-size: 0.85rem;
+}
+
+.my-approvals-page .approvals-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.my-approvals-page .approvals-table tbody tr {
+    transition: background-color 0.15s ease;
+}
+
+.my-approvals-page .approvals-table tbody tr:hover {
+    background: #fafcff;
+}
+
+.my-approvals-page .approvals-applicant {
+    min-width: 115px;
+    color: #263449;
+    font-weight: 700;
+}
+
+.my-approvals-page .approvals-request-title {
+    min-width: 145px;
+    color: #263449;
+    font-weight: 700;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.my-approvals-page .approvals-request-meta {
+    margin-top: 0.25rem;
+    color: #8491a3;
+    font-size: 0.78rem;
+    line-height: 1.5;
+}
+
+.my-approvals-page .approvals-level-badge {
+    display: inline-block;
+    margin-top: 0.5rem;
+    padding: 0.28rem 0.5rem;
+    border: 1px solid #dbeafe;
+    border-radius: 6px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-size: 0.7rem;
+    font-weight: 750;
+}
+
+.my-approvals-page .approvals-level-name {
+    margin-top: 0.3rem;
+    color: #64748b;
+    font-size: 0.77rem;
+}
+
+.my-approvals-page .approvals-date {
+    min-width: 115px;
+    color: #475569 !important;
+    white-space: nowrap;
+    line-height: 1.6;
+}
+
+.my-approvals-page .approvals-time {
+    color: #94a3b8;
+    font-size: 0.77rem;
+}
+
+.my-approvals-page .approvals-progress-cell {
+    min-width: 190px;
+}
+
+/* Status badges */
+
+.my-approvals-page .approval-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.38rem 0.68rem;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    font-size: 0.74rem;
+    font-weight: 750;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.my-approvals-page .approval-status-dot {
+    width: 7px;
+    height: 7px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.my-approvals-page .approval-status-approved {
+    border-color: #bbf7d0;
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.my-approvals-page .approval-status-rejected {
+    border-color: #fecaca;
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.my-approvals-page .approval-status-pending {
+    border-color: #fde68a;
+    background: #fef9c3;
+    color: #a16207;
+}
+
+.my-approvals-page .approval-status-cancelled {
+    border-color: #e2e8f0;
+    background: #f1f5f9;
+    color: #64748b;
+}
+
+.my-approvals-page .approval-status-default {
+    border-color: #e2e8f0;
+    background: #f1f5f9;
+    color: #475569;
+}
+
+/* Decision form */
+
+.my-approvals-page .approvals-decision-cell {
+    min-width: 220px;
+}
+
+.my-approvals-page .approvals-decision-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.my-approvals-page .approvals-comment-input {
+    min-height: 66px;
+    resize: vertical;
+    border-color: #dce3ec;
+    border-radius: 8px;
+    color: #334155;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    box-shadow: none;
+}
+
+.my-approvals-page .approvals-comment-input:focus {
+    border-color: #6d9ce8;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+}
+
+.my-approvals-page .approvals-decision-buttons {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.my-approvals-page .approvals-decision-buttons .btn {
+    flex: 1;
+    min-height: 35px;
+    border-radius: 7px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.my-approvals-page .approvals-approve-btn {
+    border: 1px solid #15803d;
+    background: #15803d;
+    color: #ffffff;
+}
+
+.my-approvals-page .approvals-approve-btn:hover {
+    border-color: #166534;
+    background: #166534;
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.my-approvals-page .approvals-reject-btn {
+    border: 1px solid #fecaca;
+    background: #ffffff;
+    color: #b91c1c;
+}
+
+.my-approvals-page .approvals-reject-btn:hover {
+    border-color: #b91c1c;
+    background: #b91c1c;
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+/* History */
+
+.my-approvals-page .approvals-history-level {
+    margin-top: 0.45rem;
+    color: #64748b;
+    font-size: 0.77rem;
+}
+
+.my-approvals-page .approvals-history-comment {
+    max-width: 280px;
+    margin-top: 0.4rem;
+    color: #8491a3;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.my-approvals-page .approvals-no-date {
+    color: #94a3b8;
+}
+
+/* Empty states */
+
+.my-approvals-page .approvals-empty-state {
+    padding: 3.25rem 1.5rem;
+    text-align: center;
+}
+
+.my-approvals-page .approvals-empty-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 58px;
+    height: 58px;
+    margin-bottom: 1rem;
+    border-radius: 16px;
+    background: #ecfdf5;
+    color: #15803d;
+    font-size: 1.8rem;
+    font-weight: 700;
+}
+
+.my-approvals-page .approvals-empty-state h3 {
+    margin: 0;
+    color: #334155;
+    font-size: 1.05rem;
+    font-weight: 750;
+}
+
+.my-approvals-page .approvals-empty-state p {
+    margin: 0.5rem 0 0;
+    color: #8491a3;
+    font-size: 0.87rem;
+}
+
+.my-approvals-page .approvals-empty-history .approvals-empty-icon {
+    background: #eff6ff;
+    color: #356ac3;
+}
+
+/* Responsive */
+
+@media (max-width: 991.98px) {
+    .my-approvals-page .approvals-header {
+        align-items: flex-start;
+    }
+
+    .my-approvals-page .approvals-summary {
+        max-width: 180px;
+    }
+
+    .my-approvals-page .approvals-table tbody td {
+        padding: 0.9rem;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .my-approvals-page {
+        padding-top: 0.75rem;
+    }
+
+    .my-approvals-page .approvals-header {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .my-approvals-page .approvals-header h1 {
+        font-size: 1.5rem;
+    }
+
+    .my-approvals-page .approvals-summary {
+        align-items: flex-start;
+        max-width: none;
+    }
+
+    .my-approvals-page .approvals-card-heading {
+        align-items: flex-start;
+        padding: 1rem;
+    }
+
+    .my-approvals-page .approvals-card-heading h2 {
+        font-size: 1rem;
+    }
+
+    .my-approvals-page .approvals-count {
+        white-space: nowrap;
+    }
+}
+
+
+/* ========================================
+   Approval Setup
+======================================== */
+
+body:has(.approval-setup-page) {
+    --approval-setup-primary: #356ac3;
+}
+
+/* Header */
+
+.approval-setup-page {
+    padding-bottom: 2rem;
+    color: #243247;
+}
+
+.approval-setup-page .approval-setup-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+.approval-setup-page .page-title {
+    margin: 0;
+    color: #1e293b;
+    font-size: 1.8rem;
+    font-weight: 750;
+    letter-spacing: -0.035em;
+}
+
+.approval-setup-page .page-subtitle {
+    max-width: 760px;
+    margin-top: 0.4rem;
+    color: #718096;
+    font-size: 0.9rem;
+    line-height: 1.65;
+}
+
+.approval-setup-page .approval-add-flow-btn {
+    flex-shrink: 0;
+    padding: 0.7rem 1rem;
+    border: 1px solid #356ac3;
+    border-radius: 8px;
+    background: #356ac3;
+    color: #ffffff;
+    font-size: 0.86rem;
+    font-weight: 700;
+    transition: background 0.18s ease, transform 0.18s ease;
+}
+
+.approval-setup-page .approval-add-flow-btn:hover {
+    border-color: #2856a5;
+    background: #2856a5;
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+/* Informational notice */
+
+.approval-setup-page .approval-setup-info {
+    display: block;
+    width: 100%;
+    margin-bottom: 1.5rem;
+    padding: 1rem 1.15rem;
+    border: 1px solid #bfdbfe;
+    border-left: 4px solid #3b82f6;
+    border-radius: 10px;
+    background: #eff6ff;
+    color: #334e75;
+    font-size: 0.85rem;
+    line-height: 1.8;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.approval-setup-page .approval-setup-info strong {
+    color: #1e40af;
+}
+
+/* Messages */
+
+.approval-setup-page .alert {
+    margin-bottom: 1.25rem;
+    border-radius: 10px;
+}
+
+/* Flow table card */
+
+.approval-setup-page .approval-setup-table-card {
+    overflow: hidden;
+    border: 1px solid #e5eaf1;
+    border-radius: 15px;
+    background: #ffffff;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.035);
+}
+
+.approval-setup-page .approval-setup-table {
+    margin: 0;
+    vertical-align: middle;
+}
+
+.approval-setup-page .approval-setup-table thead th {
+    padding: 0.95rem 1rem;
+    border-bottom: 1px solid #e5eaf1;
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 0.72rem;
+    font-weight: 750;
+    letter-spacing: 0.035em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.approval-setup-page .approval-setup-table tbody td {
+    padding: 1.1rem 1rem;
+    border-bottom: 1px solid #edf1f5;
+    color: #475569;
+    font-size: 0.85rem;
+}
+
+.approval-setup-page .approval-setup-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.approval-setup-page .approval-setup-table tbody tr {
+    transition: background-color 0.15s ease;
+}
+
+.approval-setup-page .approval-setup-table tbody tr:hover {
+    background: #fafcff;
+}
+
+.approval-setup-page .approval-flow-name {
+    min-width: 150px;
+    color: #263449;
+    font-weight: 750;
+    line-height: 1.5;
+}
+
+.approval-setup-page .approval-flow-process {
+    margin-top: 0.25rem;
+    color: #8491a3;
+    font-size: 0.78rem;
+}
+
+.approval-setup-page .approval-flow-scope {
+    min-width: 150px;
+    color: #64748b;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+.approval-setup-page .approval-flow-levels {
+    min-width: 190px;
+    padding-left: 1.2rem;
+    color: #475569;
+    line-height: 1.8;
+}
+
+.approval-setup-page .approval-flow-levels li {
+    padding-left: 0.2rem;
+}
+
+.approval-setup-page .approval-flow-levels li::marker {
+    color: #7b91b4;
+    font-weight: 700;
+}
+
+/* Active / inactive badges */
+
+.approval-setup-page .approval-flow-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.7rem;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    font-size: 0.75rem;
+    font-weight: 750;
+    white-space: nowrap;
+}
+
+.approval-setup-page .approval-flow-status::before {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    content: "";
+}
+
+.approval-setup-page .approval-flow-status-active {
+    border-color: #bbf7d0;
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.approval-setup-page .approval-flow-status-inactive {
+    border-color: #e2e8f0;
+    background: #f1f5f9;
+    color: #64748b;
+}
+
+/* Action buttons */
+
+.approval-setup-page .approval-flow-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 150px;
+}
+
+.approval-setup-page .approval-flow-actions .approval-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 34px;
+    padding: 0.4rem 0.7rem;
+    border: 1px solid #dce3ec;
+    border-radius: 7px;
+    background: #ffffff;
+    color: #475569;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.approval-setup-page .approval-flow-actions .btn-edit-flow {
+    border-color: #bfdbfe;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.approval-setup-page .approval-flow-actions .btn-edit-flow:hover {
+    border-color: #93c5fd;
+    background: #dbeafe;
+}
+
+.approval-setup-page .approval-flow-actions .approval-btn.btn-delete {
+    border-color: #fecaca;
+    background: #ffffff;
+    color: #b91c1c;
+}
+
+.approval-setup-page .approval-flow-actions .approval-btn.btn-delete:hover {
+    border-color: #fca5a5;
+    background: #fef2f2;
+}
+
+.approval-setup-page .approval-flow-actions .approval-btn:not(.btn-delete):not(.btn-edit-flow):hover {
+    border-color: #bbf7d0;
+    background: #f0fdf4;
+    color: #15803d;
+}
+
+/* Flow editor popup */
+
+.approval-setup-page .employee-popup-overlay {
+    padding: 1rem;
+    backdrop-filter: blur(3px);
+}
+
+.approval-setup-page .employee-popup {
+    border: 1px solid #e2e8f0;
+    border-radius: 15px !important;
+    box-shadow: 0 24px 70px rgba(15, 23, 42, 0.2) !important;
+}
+
+.approval-setup-page .employee-popup-header {
+    padding-bottom: 1rem;
+    border-bottom: 1px solid #edf0f5;
+}
+
+.approval-setup-page .employee-popup-header h2 {
+    margin: 0;
+    color: #263449;
+    font-size: 1.25rem;
+    font-weight: 750;
+}
+
+.approval-setup-page .employee-popup .form-label {
+    color: #475569;
+    font-size: 0.83rem;
+    font-weight: 650;
+}
+
+.approval-setup-page .employee-popup .form-control,
+.approval-setup-page .employee-popup .form-select {
+    min-height: 40px;
+    border-color: #dce3ec;
+    border-radius: 8px;
+    color: #334155;
+    font-size: 0.87rem;
+    box-shadow: none;
+}
+
+.approval-setup-page .employee-popup .form-control:focus,
+.approval-setup-page .employee-popup .form-select:focus {
+    border-color: #6d9ce8;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+}
+
+.approval-setup-page .employee-popup .form-text {
+    color: #8491a3;
+    font-size: 0.78rem;
+    line-height: 1.6;
+}
+
+.approval-setup-page .employee-popup .form-check-input:checked {
+    border-color: #356ac3;
+    background-color: #356ac3;
+}
+
+.approval-setup-page .employee-popup-actions {
+    padding-top: 1rem;
+    border-top: 1px solid #edf0f5;
+}
+
+/* Responsive */
+
+@media (max-width: 767.98px) {
+    .approval-setup-page .approval-setup-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .approval-setup-page .approval-add-flow-btn {
+        width: 100%;
+    }
+
+    .approval-setup-page .approval-setup-table tbody td {
+        padding: 0.85rem;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .approval-setup-page .page-title {
+        font-size: 1.5rem;
+    }
+
+    .approval-setup-page .approval-setup-info {
+        padding: 0.85rem;
+        font-size: 0.82rem;
+    }
+
+    .approval-setup-page .employee-popup-overlay {
+        padding: 0.5rem;
+    }
+}

@@ -1,92 +1,233 @@
 @page
 @using HrmsLogin.Models
 @model HrmsLogin.Pages.Approvals.MyApprovalsModel
+
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = "My Approvals";
     ViewData["CurrentModule"] = "my-approvals";
 }
+
 <link rel="stylesheet" href="~/css/approval-flow.css" />
+<link rel="stylesheet" href="~/css/style.css" asp-append-version="true" />
 
-<header class="employee-list-header mb-4">
-    <div class="page-title h3">My Approvals</div>
-    <div class="page-subtitle text-muted">Requests waiting for your decision. Each request moves to the next level only after you approve it.</div>
-</header>
+<div class="my-approvals-page">
 
-@if (!string.IsNullOrEmpty(Model.Message))
-{
-    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger")">@Model.Message</div>
-}
+    <header class="approvals-header">
+        <div>
+            <h1>My Approvals</h1>
+            <p>Review requests and make your approval decisions. Each request advances to the next level only after
+                approval.</p>
+            </div>
 
-<div class="leave-table-wrapper table-responsive mb-5">
-    <table class="leave-table table-hover">
-        <thead>
-            <tr>
-                <th>Applicant</th>
-                <th>Request</th>
-                <th>Submitted</th>
-                <th>Approval progress</th>
-                <th>Your decision</th>
-            </tr>
-        </thead>
-        <tbody>
+            <div class="approvals-summary">
+                <span class="approvals-summary-label">Awaiting your decision</span>
+                <span class="approvals-summary-value">@Model.Inbox.Count</span>
+            </div>
+        </header>
+
+        @if (!string.IsNullOrEmpty(Model.Message))
+        {
+            <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") approvals-alert" role="alert">
+                <strong>@(Model.IsSuccess ? "Success" : "Unable to complete action")</strong>
+                <div>@Model.Message</div>
+            </div>
+        }
+
+        <section class="approvals-card">
+            <div class="approvals-card-heading">
+                <div>
+                    <h2>Requests awaiting your decision</h2>
+                    <p>Review each request and approve or reject it.</p>
+                </div>
+                <span class="approvals-count">@Model.Inbox.Count pending</span>
+            </div>
+
             @if (Model.Inbox.Count == 0)
             {
-                <tr><td colspan="5" class="text-center text-muted py-4">Nothing is waiting for your approval.</td></tr>
+                <div class="approvals-empty-state">
+                    <div class="approvals-empty-icon">✓</div>
+                    <h3>You're all caught up</h3>
+                    <p>There are no requests waiting for your approval right now.</p>
+                </div>
             }
-            @foreach (var item in Model.Inbox)
+            else
             {
-                <tr>
-                    <td>@item.ApplicantName</td>
-                    <td>
-                        <div class="fw-bold">@item.Request.Summary</div>
-                        <div class="text-muted small">@item.Request.FlowName · level @item.Step.LevelOrder of @item.Request.TotalLevels (@item.Step.LevelName)</div>
-                    </td>
-                    <td class="small">@item.Request.SubmittedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
-                    <td><partial name="_ApprovalProgress" model="item.Steps" /></td>
-                    <td style="min-width: 15rem;">
-                        <form method="post" class="d-flex flex-column gap-1">
-                            <input type="hidden" name="id" value="@item.Request.Id" />
-                            <input name="comment" class="form-control form-control-sm" maxlength="1000" placeholder="Comment (required to reject)" />
-                            <div class="d-flex gap-1">
-                                <button class="btn btn-sm btn-success" asp-page-handler="Approve">Approve</button>
-                                <button class="btn btn-sm btn-outline-danger" asp-page-handler="Reject">Reject</button>
-                            </div>
-                        </form>
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
-</div>
+                <div class="table-responsive">
+                    <table class="table approvals-table">
+                        <thead>
+                            <tr>
+                                <th>Applicant</th>
+                                <th>Request details</th>
+                                <th>Submitted</th>
+                                <th>Approval progress</th>
+                                <th>Your decision</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Model.Inbox)
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="approvals-applicant">@item.ApplicantName</div>
+                                    </td>
 
-<h2 class="h5">My recent decisions</h2>
-<div class="leave-table-wrapper table-responsive">
-    <table class="leave-table table-hover">
-        <thead>
-            <tr>
-                <th>Applicant</th>
-                <th>Request</th>
-                <th>My decision</th>
-                <th>Request status now</th>
-                <th>When</th>
-            </tr>
-        </thead>
-        <tbody>
+                                    <td>
+                                        <div class="approvals-request-title">@item.Request.Summary</div>
+                                        <div class="approvals-request-meta">
+                                            @item.Request.FlowName
+                                        </div>
+                                        <span class="approvals-level-badge">
+                                            Level @item.Step.LevelOrder of @item.Request.TotalLevels
+                                        </span>
+                                        <div class="approvals-level-name">@item.Step.LevelName</div>
+                                    </td>
+
+                                    <td class="approvals-date">
+                                        @item.Request.SubmittedAt.ToLocalTime().ToString("dd/MM/yyyy")
+                                        <div class="approvals-time">
+                                            @item.Request.SubmittedAt.ToLocalTime().ToString("HH:mm")
+                                        </div>
+                                    </td>
+
+                                    <td class="approvals-progress-cell">
+                                        <partial name="_ApprovalProgress" model="item.Steps" />
+                                    </td>
+
+                                    <td class="approvals-decision-cell">
+                                        <form method="post" class="approvals-decision-form">
+                                            <input type="hidden" name="id" value="@item.Request.Id" />
+
+                                            <label class="visually-hidden" for="comment-@item.Request.Id">
+                                                Comment for @item.Request.Summary
+                                            </label>
+                                            <textarea id="comment-@item.Request.Id" name="comment"
+                                                      class="form-control form-control-sm approvals-comment-input" maxlength="1000"
+                                                      rows="2" placeholder="Add a comment (required to reject)"></textarea>
+
+                                            <div class="approvals-decision-buttons">
+                                                <button type="submit" class="btn btn-sm approvals-approve-btn"
+                                                        asp-page-handler="Approve">
+                                                    <span aria-hidden="true">✓</span> Approve
+                                                </button>
+
+                                                <button type="submit" class="btn btn-sm approvals-reject-btn"
+                                                        asp-page-handler="Reject">
+                                                    <span aria-hidden="true">×</span> Reject
+                                                </button>
+                                            </div>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <section class="approvals-card approvals-history-card">
+            <div class="approvals-card-heading">
+                <div>
+                    <h2>My recent decisions</h2>
+                    <p>Review the decisions you've made and the latest request statuses.</p>
+                </div>
+                <span class="approvals-count">@Model.History.Count record(s)</span>
+            </div>
+
             @if (Model.History.Count == 0)
             {
-                <tr><td colspan="5" class="text-center text-muted py-4">You have not decided any request yet.</td></tr>
+                <div class="approvals-empty-state approvals-empty-history">
+                    <div class="approvals-empty-icon">▤</div>
+                    <h3>No decisions yet</h3>
+                    <p>Your completed approval decisions will appear here.</p>
+                </div>
             }
-            @foreach (var item in Model.History)
+            else
             {
-                <tr>
-                    <td>@item.ApplicantName</td>
-                    <td>@item.Request.Summary</td>
-                    <td>@item.Step.Status (level @item.Step.LevelOrder, @item.Step.LevelName)<div class="text-muted small">@item.Step.Comment</div></td>
-                    <td>@item.Request.Status</td>
-                    <td class="small">@item.Step.DecidedAt?.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
-                </tr>
+                <div class="table-responsive">
+                    <table class="table approvals-table">
+                        <thead>
+                            <tr>
+                                <th>Applicant</th>
+                                <th>Request</th>
+                                <th>My decision</th>
+                                <th>Current request status</th>
+                                <th>Decision time</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Model.History)
+                            {
+                                var decision = item.Step.Status?.Trim() ?? "";
+                                var decisionClass = decision.ToLowerInvariant() switch
+                                {
+                                    "approved" => "approval-status-approved",
+                                    "rejected" => "approval-status-rejected",
+                                    "pending" => "approval-status-pending",
+                                    _ => "approval-status-default"
+                                };
+
+                                var requestStatus = item.Request.Status?.Trim() ?? "";
+                                var requestStatusClass = requestStatus.ToLowerInvariant() switch
+                                {
+                                    "approved" => "approval-status-approved",
+                                    "rejected" => "approval-status-rejected",
+                                    "pending" => "approval-status-pending",
+                                    "cancelled" => "approval-status-cancelled",
+                                    _ => "approval-status-default"
+                                };
+
+                                <tr>
+                                    <td>
+                                        <div class="approvals-applicant">@item.ApplicantName</div>
+                                    </td>
+
+                                    <td>
+                                        <div class="approvals-request-title">@item.Request.Summary</div>
+                                        <div class="approvals-request-meta">@item.Request.FlowName</div>
+                                    </td>
+
+                                    <td>
+                                        <span class="approval-status-badge @decisionClass">
+                                            <span class="approval-status-dot"></span>
+                                            @item.Step.Status
+                                        </span>
+                                        <div class="approvals-history-level">
+                                            Level @item.Step.LevelOrder · @item.Step.LevelName
+                                        </div>
+                                        @if (!string.IsNullOrWhiteSpace(item.Step.Comment))
+                                        {
+                                            <div class="approvals-history-comment">@item.Step.Comment</div>
+                                        }
+                                    </td>
+
+                                    <td>
+                                        <span class="approval-status-badge @requestStatusClass">
+                                            <span class="approval-status-dot"></span>
+                                            @item.Request.Status
+                                        </span>
+                                    </td>
+
+                                    <td class="approvals-date">
+                                        @if (item.Step.DecidedAt.HasValue)
+                                        {
+                                            @item.Step.DecidedAt.Value.ToLocalTime().ToString("dd/MM/yyyy")
+                                            <div class="approvals-time">
+                                                @item.Step.DecidedAt.Value.ToLocalTime().ToString("HH:mm")
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="approvals-no-date">—</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             }
-        </tbody>
-    </table>
-</div>
+        </section>
+
+    </div>
