@@ -22,8 +22,6 @@ public class ClaimsApprovalModel(HrmsDbContext context, ICurrentCompanyContext c
 
     public async Task<IActionResult> OnGetAsync()
     {
-        if (!CanApprove())
-            return Forbid();
         var employees = CompanyEmployees();
         Claims = await context
             .ClaimApplications.AsNoTracking()
@@ -46,8 +44,6 @@ public class ClaimsApprovalModel(HrmsDbContext context, ICurrentCompanyContext c
 
     private async Task<IActionResult> Decide(int id, bool approve, string? comment)
     {
-        if (!CanApprove())
-            return Forbid();
         long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid);
         var employees = CompanyEmployees();
         var c = await context.ClaimApplications.FirstOrDefaultAsync(x =>
