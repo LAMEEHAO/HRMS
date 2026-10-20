@@ -306,6 +306,9 @@ builder.Services.AddScoped<PayrollCarryOverService>();
 builder.Services.AddScoped<WorkingShiftService>();
 builder.Services.AddScoped<ShiftAssignmentService>();
 
+builder.Services.AddScoped<IApprovalOutcomeHandler, ClaimApprovalOutcomeHandler>();
+builder.Services.AddScoped<ApprovalFlowService>();
+
 var app = builder.Build();
 
 // First in the pipeline, so HTTPS redirection, rate limiting and logging all see the real

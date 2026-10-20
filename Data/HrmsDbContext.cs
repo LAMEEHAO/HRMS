@@ -47,7 +47,8 @@ public sealed partial class HrmsDbContext(
     public DbSet<Module> Modules => Set<Module>();
     public DbSet<RoleModulePermission> RoleModulePermissions => Set<RoleModulePermission>();
     public DbSet<ModuleAction> ModuleActions => Set<ModuleAction>();
-    public DbSet<RoleModuleActionPermission> RoleModuleActionPermissions => Set<RoleModuleActionPermission>();
+    public DbSet<RoleModuleActionPermission> RoleModuleActionPermissions =>
+        Set<RoleModuleActionPermission>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<UserCompanyAccess> UserCompanyAccesses => Set<UserCompanyAccess>();
@@ -85,6 +86,11 @@ public sealed partial class HrmsDbContext(
     public DbSet<DepartmentShiftEmployee> DepartmentShiftEmployees =>
         Set<DepartmentShiftEmployee>();
     public DbSet<EmployeeEpfSetting> EmployeeEpfSettings { get; set; } = null!;
+    public DbSet<ApprovalFlow> ApprovalFlows => Set<ApprovalFlow>();
+    public DbSet<ApprovalFlowLevel> ApprovalFlowLevels => Set<ApprovalFlowLevel>();
+    public DbSet<ApprovalFlowRequest> ApprovalFlowRequests => Set<ApprovalFlowRequest>();
+    public DbSet<ApprovalFlowRequestStep> ApprovalFlowRequestSteps =>
+        Set<ApprovalFlowRequestStep>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -132,6 +138,49 @@ public sealed partial class HrmsDbContext(
             .WithMany()
             .HasForeignKey(x => x.RequisitionId)
             .OnDelete(DeleteBehavior.Restrict);
+        // Multi-level approval flows.
+        builder.Entity<ApprovalFlow>(entity =>
+        {
+            entity
+                .HasMany(x => x.Levels)
+                .WithOne()
+                .HasForeignKey(x => x.FlowId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity
+                .HasIndex(x => new
+                {
+                    x.CompanyId,
+                    x.ProcessCode,
+                    x.Name,
+                })
+                .IsUnique();
+        });
+        builder
+            .Entity<ApprovalFlowLevel>()
+            .HasIndex(x => new { x.FlowId, x.LevelOrder })
+            .IsUnique();
+        builder.Entity<ApprovalFlowRequest>(entity =>
+        {
+            entity
+                .HasMany(x => x.Steps)
+                .WithOne()
+                .HasForeignKey(x => x.RequestId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity
+                .HasIndex(x => new
+                {
+                    x.CompanyId,
+                    x.ProcessCode,
+                    x.EntityId,
+                })
+                .IsUnique();
+            entity.HasIndex(x => new { x.CompanyId, x.Status });
+        });
+        builder.Entity<ApprovalFlowRequestStep>(entity =>
+        {
+            entity.HasIndex(x => new { x.RequestId, x.LevelOrder }).IsUnique();
+            entity.HasIndex(x => new { x.AssignedUserId, x.Status });
+        });
         builder.Entity<RequisitionVacancyDraft>(b =>
         {
             b.ToTable("requisition_vacancy_drafts", "dbo");
@@ -1143,7 +1192,11 @@ public sealed partial class HrmsDbContext(
         {
             entity.ToTable("module_actions", "dbo");
             entity.HasKey(x => x.Id);
-            entity.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_module_actions])").ValueGeneratedOnAdd();
+            entity
+                .Property(x => x.Id)
+                .HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_module_actions])")
+                .ValueGeneratedOnAdd();
             entity.Property(x => x.ModuleId).HasColumnName("module_id");
             entity.Property(x => x.ActionCode).HasColumnName("action_code");
             entity.Property(x => x.Label).HasColumnName("label");
@@ -1162,7 +1215,11 @@ public sealed partial class HrmsDbContext(
         {
             entity.ToTable("role_module_action_permissions", "dbo");
             entity.HasKey(x => x.Id);
-            entity.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_role_module_action_permissions])").ValueGeneratedOnAdd();
+            entity
+                .Property(x => x.Id)
+                .HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_role_module_action_permissions])")
+                .ValueGeneratedOnAdd();
             entity.Property(x => x.CompanyId).HasColumnName("company_id");
             entity.Property(x => x.RoleId).HasColumnName("role_id");
             entity.Property(x => x.ModuleActionId).HasColumnName("module_action_id");

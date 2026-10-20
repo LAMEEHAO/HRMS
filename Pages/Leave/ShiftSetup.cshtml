@@ -1,12 +1,12 @@
 @page
 @using System.Text.Json
 @using HrmsLogin.Models
-@model HrmsLogin.Pages.Leave.DepartmentShiftsModel
+@model HrmsLogin.Pages.Leave.ShiftSetupModel
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = "Shifts";
     ViewData["CurrentModule"] = "department-shifts";
-    var dayNames = HrmsLogin.Pages.Leave.DepartmentShiftsModel.WeekOrder;
+    var dayNames = HrmsLogin.Pages.Leave.ShiftSetupModel.WeekOrder;
     var employeesJson = JsonSerializer.Serialize(Model.Employees.Select(e => new
     {
         id = e.Id,

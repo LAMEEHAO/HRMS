@@ -1,0 +1,92 @@
+@page
+@using HrmsLogin.Models
+@model HrmsLogin.Pages.Approvals.MyApprovalsModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "My Approvals";
+    ViewData["CurrentModule"] = "my-approvals";
+}
+<link rel="stylesheet" href="~/css/approval-flow.css" />
+
+<header class="employee-list-header mb-4">
+    <div class="page-title h3">My Approvals</div>
+    <div class="page-subtitle text-muted">Requests waiting for your decision. Each request moves to the next level only after you approve it.</div>
+</header>
+
+@if (!string.IsNullOrEmpty(Model.Message))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger")">@Model.Message</div>
+}
+
+<div class="leave-table-wrapper table-responsive mb-5">
+    <table class="leave-table table-hover">
+        <thead>
+            <tr>
+                <th>Applicant</th>
+                <th>Request</th>
+                <th>Submitted</th>
+                <th>Approval progress</th>
+                <th>Your decision</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Inbox.Count == 0)
+            {
+                <tr><td colspan="5" class="text-center text-muted py-4">Nothing is waiting for your approval.</td></tr>
+            }
+            @foreach (var item in Model.Inbox)
+            {
+                <tr>
+                    <td>@item.ApplicantName</td>
+                    <td>
+                        <div class="fw-bold">@item.Request.Summary</div>
+                        <div class="text-muted small">@item.Request.FlowName · level @item.Step.LevelOrder of @item.Request.TotalLevels (@item.Step.LevelName)</div>
+                    </td>
+                    <td class="small">@item.Request.SubmittedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                    <td><partial name="_ApprovalProgress" model="item.Steps" /></td>
+                    <td style="min-width: 15rem;">
+                        <form method="post" class="d-flex flex-column gap-1">
+                            <input type="hidden" name="id" value="@item.Request.Id" />
+                            <input name="comment" class="form-control form-control-sm" maxlength="1000" placeholder="Comment (required to reject)" />
+                            <div class="d-flex gap-1">
+                                <button class="btn btn-sm btn-success" asp-page-handler="Approve">Approve</button>
+                                <button class="btn btn-sm btn-outline-danger" asp-page-handler="Reject">Reject</button>
+                            </div>
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<h2 class="h5">My recent decisions</h2>
+<div class="leave-table-wrapper table-responsive">
+    <table class="leave-table table-hover">
+        <thead>
+            <tr>
+                <th>Applicant</th>
+                <th>Request</th>
+                <th>My decision</th>
+                <th>Request status now</th>
+                <th>When</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.History.Count == 0)
+            {
+                <tr><td colspan="5" class="text-center text-muted py-4">You have not decided any request yet.</td></tr>
+            }
+            @foreach (var item in Model.History)
+            {
+                <tr>
+                    <td>@item.ApplicantName</td>
+                    <td>@item.Request.Summary</td>
+                    <td>@item.Step.Status (level @item.Step.LevelOrder, @item.Step.LevelName)<div class="text-muted small">@item.Step.Comment</div></td>
+                    <td>@item.Request.Status</td>
+                    <td class="small">@item.Step.DecidedAt?.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

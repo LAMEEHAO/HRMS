@@ -18,13 +18,13 @@ namespace HrmsLogin.Pages.Leave;
 /// Most specific wins: employee shift, then department shift, then the company calendar.
 /// </summary>
 [Authorize]
-public class DepartmentShiftsModel : PageModel
+public class ShiftSetupModel : PageModel
 {
     private readonly HrmsDbContext _context;
     private readonly ICurrentCompanyContext _currentCompanyContext;
     private readonly IHrmsAuditWriter _audit;
 
-    public DepartmentShiftsModel(
+    public ShiftSetupModel(
         HrmsDbContext context,
         ICurrentCompanyContext currentCompanyContext,
         IHrmsAuditWriter audit

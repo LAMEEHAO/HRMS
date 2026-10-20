@@ -1,0 +1,95 @@
+/* Multi-level approval progress (Pages/Shared/_ApprovalProgress.cshtml) */
+.approval-progress {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.approval-step {
+  display: flex;
+  flex-direction: column;
+  min-width: 8.5rem;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid #d5dbe6;
+  border-radius: 0.5rem;
+  background: #fff;
+  font-size: 0.78rem;
+  line-height: 1.3;
+}
+.approval-step-name {
+  font-weight: 600;
+}
+.approval-step-who {
+  color: #5b667a;
+}
+.approval-step-state {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.approval-step.done {
+  border-color: #8fd0a4;
+  background: #effaf2;
+}
+.approval-step.done .approval-step-state {
+  color: #1d7a3c;
+}
+.approval-step.current {
+  border-color: #6ea8fe;
+  background: #eef5ff;
+}
+.approval-step.current .approval-step-state {
+  color: #0a58ca;
+}
+.approval-step.rejected {
+  border-color: #f1a0a0;
+  background: #fdf0f0;
+}
+.approval-step.rejected .approval-step-state {
+  color: #b42318;
+}
+.approval-step.waiting,
+.approval-step.skipped {
+  opacity: 0.65;
+}
+
+.approval-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  min-height: 1.5rem;
+}
+.approval-level-row {
+  display: grid;
+  grid-template-columns: 2.2rem 1.4fr 1.2fr 1.4fr auto;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.5rem;
+  margin-bottom: 0.5rem;
+  border: 1px solid #d5dbe6;
+  border-radius: 0.5rem;
+  background: #f8fafc;
+}
+.approval-level-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 50%;
+  background: #0d6efd;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.approval-level-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+@media (max-width: 760px) {
+  .approval-level-row {
+    grid-template-columns: 2.2rem 1fr;
+  }
+}

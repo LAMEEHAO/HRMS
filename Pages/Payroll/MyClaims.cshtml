@@ -3,6 +3,7 @@
 @{
     Layout = "_DashboardLayout"; ViewData["Title"] = "My Claims"; ViewData["CurrentModule"] = "my-claims";
 }
+<link rel="stylesheet" href="~/css/approval-flow.css" />
 <div class="container-fluid">
     <h1>My Claims</h1>
     <form method="post" asp-page-handler="Submit" class="row g-2 mb-4">
@@ -46,7 +47,15 @@
                     <td>@c.ClaimType</td>
                     <td>@c.Description</td>
                     <td>@c.Amount.ToString("N2")</td>
-                    <td>@c.Status</td>
+                    <td>
+                        @c.Status
+                        @if (Model.Flows.TryGetValue(c.Id, out var flow))
+                        {
+                            <div class="mt-1">
+                                <partial name="_ApprovalProgress" model="flow.Steps" />
+                            </div>
+                        }
+                    </td>
                     <td>@c.ApproverComment</td>
                     <td>@if (c.Status == "Pending") {
                         <form method="post" asp-page-handler="Cancel"><input type="hidden" name="id" value="@c.Id" /><button

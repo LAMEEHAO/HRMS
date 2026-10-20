@@ -79,11 +79,24 @@ public sealed class ModuleModel(
 
         // Recruitment stages and setup pages have dedicated stage modules.
         // Canonicalize legacy bookmarks and route stage modules to their dedicated pages.
-        if (RecruitmentModuleSlugs.IsStageSlug(moduleSlug) || RecruitmentModuleSlugs.IsLegacySlug(moduleSlug))
+        if (
+            RecruitmentModuleSlugs.IsStageSlug(moduleSlug)
+            || RecruitmentModuleSlugs.IsLegacySlug(moduleSlug)
+        )
         {
-            if (RecruitmentModuleSlugs.TryResolveRedirect(moduleSlug, null, out var targetPage, out var routeValues))
+            if (
+                RecruitmentModuleSlugs.TryResolveRedirect(
+                    moduleSlug,
+                    null,
+                    out var targetPage,
+                    out var routeValues
+                )
+            )
             {
-                var dict = new RouteValueDictionary(routeValues) { ["roleDashboard"] = roleDashboard };
+                var dict = new RouteValueDictionary(routeValues)
+                {
+                    ["roleDashboard"] = roleDashboard,
+                };
                 return RedirectToPage(targetPage, dict);
             }
         }
@@ -224,7 +237,7 @@ public sealed class ModuleModel(
 
         if (moduleSlug.Equals("department-shifts", StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage("/Leave/DepartmentShifts", new { roleDashboard, scope = "full" });
+            return RedirectToPage("/Leave/ShiftSetup", new { roleDashboard, scope = "full" });
         }
 
         if (moduleSlug.Equals("leave-records", StringComparison.OrdinalIgnoreCase))
@@ -301,6 +314,14 @@ public sealed class ModuleModel(
         {
             return RedirectToPage("/Leave/LeaveSetupAudit", new { roleDashboard, scope = "full" });
         }
+
+        if (moduleSlug.Equals("approval-setup", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage(
+                "/Approvals/ApprovalSetup",
+                new { roleDashboard, scope = "full" }
+            );
+        if (moduleSlug.Equals("my-approvals", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Approvals/MyApprovals", new { roleDashboard, scope = "own" });
 
         //If no page rendered
 

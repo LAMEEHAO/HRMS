@@ -30,7 +30,9 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         ["/Leave/HolidayCalendar"] = "holiday-calendar",
         ["/Payroll/PayrollRecords"] = "payroll-records",
         ["/Leave/LeaveSetupAudit"] = "leave-setup-audit",
-        ["/Leave/DepartmentShifts"] = "department-shifts",
+        ["/Leave/ShiftSetup"] = "department-shifts",
+        ["/Approvals/ApprovalSetup"] = "approval-setup",
+        ["/Approvals/MyApprovals"] = "my-approvals",
     };
 
     public async Task InvokeAsync(HttpContext context, INavigationPermissionService navigation)
@@ -67,8 +69,10 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
             || string.Equals(moduleSlug, "my-interviews", StringComparison.OrdinalIgnoreCase)
         )
             moduleSlug = RecruitmentStageAccess.ForSection(moduleSlug!);
-        if (moduleSlug == RecruitmentModuleSlugs.Canonical) moduleSlug = RecruitmentModuleSlugs.Overview;
-        if (moduleSlug == RecruitmentModuleSlugs.Tools) moduleSlug = RecruitmentModuleSlugs.Vacancies;
+        if (moduleSlug == RecruitmentModuleSlugs.Canonical)
+            moduleSlug = RecruitmentModuleSlugs.Overview;
+        if (moduleSlug == RecruitmentModuleSlugs.Tools)
+            moduleSlug = RecruitmentModuleSlugs.Vacancies;
 
         if (
             navigation.IsDatabaseDriven
@@ -116,7 +120,7 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
             if (
                 string.Equals(
                     protectedPage,
-                    "/Leave/DepartmentShifts",
+                    "/Leave/ShiftSetup",
                     StringComparison.OrdinalIgnoreCase
                 ) && HttpMethods.IsPost(context.Request.Method)
             )

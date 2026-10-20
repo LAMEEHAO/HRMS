@@ -10,7 +10,11 @@ using Microsoft.EntityFrameworkCore;
 namespace HrmsLogin.Pages.Payroll;
 
 [Authorize]
-public class MyClaimsModel(HrmsDbContext context, ICurrentCompanyContext companyContext) : PageModel
+public class MyClaimsModel(
+    HrmsDbContext context,
+    ICurrentCompanyContext companyContext,
+    ApprovalFlowService approvals
+) : PageModel
 {
     public static readonly string[] Types =
     [
@@ -22,9 +26,16 @@ public class MyClaimsModel(HrmsDbContext context, ICurrentCompanyContext company
         "Other",
     ];
     public List<ClaimApplication> Claims { get; set; } = new();
-    private IQueryable<long> CompanyEmployees() => context.Employees
-        .Where(x => x.CompanyId == companyContext.RequireCompanyId() && x.DeletedAt == null)
-        .Select(x => x.Id);
+
+    /// <summary>Approval chain of each claim that follows a multi-level approval flow, by claim id.</summary>
+    public Dictionary<long, ApprovalFlowRequest> Flows { get; set; } = new();
+
+    private IQueryable<long> CompanyEmployees() =>
+        context
+            .Employees.Where(x =>
+                x.CompanyId == companyContext.RequireCompanyId() && x.DeletedAt == null
+            )
+            .Select(x => x.Id);
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -35,6 +46,11 @@ public class MyClaimsModel(HrmsDbContext context, ICurrentCompanyContext company
             .Where(x => x.UserId == uid)
             .OrderByDescending(x => x.Id)
             .ToListAsync();
+        Flows = await approvals.GetRequestsAsync(
+            companyContext.RequireCompanyId(),
+            ApprovalProcess.Claim,
+            Claims.Select(x => (long)x.Id).ToList()
+        );
         return Page();
     }
 
@@ -65,21 +81,52 @@ public class MyClaimsModel(HrmsDbContext context, ICurrentCompanyContext company
             TempData["Toast"] = "Check the claim type, date, amount and description.";
             return RedirectToPage();
         }
-        context.ClaimApplications.Add(
-            new ClaimApplication
+        var companyId = companyContext.RequireCompanyId();
+        var roundedAmount = decimal.Round(amount, 2);
+        var followsFlow = false;
+
+        // The claim and its approval chain are saved together, so a claim that needs several
+        // approvers can never end up without them.
+        await context
+            .Database.CreateExecutionStrategy()
+            .ExecuteAsync(async () =>
             {
-                EmployeeId = employeeId.Value,
-                UserId = uid,
-                ClaimType = claimType,
-                ClaimDate = claimDate.Date,
-                Amount = decimal.Round(amount, 2),
-                Description = description,
-                Status = "Pending",
-                SubmittedAt = DateTime.Now,
-            }
-        );
-        await context.SaveChangesAsync(); // notifies approvers
-        TempData["Toast"] = "Claim submitted.";
+                context.ChangeTracker.Clear();
+                await using var transaction = await context.Database.BeginTransactionAsync();
+                var claim = new ClaimApplication
+                {
+                    EmployeeId = employeeId.Value,
+                    UserId = uid,
+                    ClaimType = claimType,
+                    ClaimDate = claimDate.Date,
+                    Amount = roundedAmount,
+                    Description = description,
+                    Status = "Pending",
+                    SubmittedAt = DateTime.Now,
+                };
+                context.ClaimApplications.Add(claim);
+                await context.SaveChangesAsync(); // notifies approvers
+
+                var request = await approvals.StartAsync(
+                    new ApprovalStartInput(
+                        companyId,
+                        ApprovalProcess.Claim,
+                        claim.Id,
+                        uid,
+                        employeeId.Value,
+                        claimType,
+                        roundedAmount,
+                        $"{claimType} claim RM {roundedAmount:N2}"
+                    )
+                );
+                followsFlow = request != null;
+                if (request != null)
+                    await context.SaveChangesAsync();
+                await transaction.CommitAsync();
+            });
+        TempData["Toast"] = followsFlow
+            ? "Claim submitted. It needs approval from more than one person, in order."
+            : "Claim submitted.";
         return RedirectToPage();
     }
 
@@ -93,6 +140,7 @@ public class MyClaimsModel(HrmsDbContext context, ICurrentCompanyContext company
         if (c != null)
         {
             c.Status = "Cancelled";
+            await approvals.CancelAsync(ApprovalProcess.Claim, c.Id); // ends its approval chain too
             await context.SaveChangesAsync();
         }
         return RedirectToPage();

@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Payroll;
 
-[Authorize(Roles = "HR_MANAGER,SUPER_ADMIN")]
+[Authorize]
 public class PayrollAuditModel : PageModel
 {
     private readonly HrmsDbContext _context;
