@@ -41,9 +41,10 @@ public class MyClaimsModel(
     {
         if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid))
             return Forbid();
+        var employees = CompanyEmployees();
         Claims = await context
             .ClaimApplications.AsNoTracking()
-            .Where(x => x.UserId == uid)
+            .Where(x => x.UserId == uid && employees.Contains(x.EmployeeId))
             .OrderByDescending(x => x.Id)
             .ToListAsync();
         Flows = await approvals.GetRequestsAsync(
@@ -67,7 +68,7 @@ public class MyClaimsModel(
             .Users.Where(u => u.Id == uid)
             .Select(u => u.EmployeeId)
             .FirstOrDefaultAsync();
-        if (employeeId == null)
+        if (employeeId == null || !await CompanyEmployees().ContainsAsync(employeeId.Value))
             return Forbid();
         description = description?.Trim() ?? "";
         if (
@@ -134,8 +135,9 @@ public class MyClaimsModel(
     {
         if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid))
             return Forbid();
+        var employees = CompanyEmployees();
         var c = await context.ClaimApplications.FirstOrDefaultAsync(x =>
-            x.Id == id && x.UserId == uid && x.Status == "Pending"
+            x.Id == id && x.UserId == uid && x.Status == "Pending" && employees.Contains(x.EmployeeId)
         );
         if (c != null)
         {

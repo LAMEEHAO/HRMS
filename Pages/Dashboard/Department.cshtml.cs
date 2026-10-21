@@ -256,23 +256,10 @@ public sealed class DepartmentModel(
         if (department is null)
             return NotFound();
 
-        if (string.IsNullOrWhiteSpace(rowVersion))
+        if (!HrMasterConcurrency.Apply(db.Entry(department), rowVersion))
         {
-            ErrorMessage = "Refresh this record before changing its status.";
+            ErrorMessage = "Refresh this record before changing its status. A valid version is required.";
             return RedirectToPage("/Dashboard/Department", new { roleDashboard });
-        }
-        if (!string.IsNullOrWhiteSpace(rowVersion))
-        {
-            try
-            {
-                db.Entry(department).Property(value => value.RowVersion).OriginalValue =
-                    Convert.FromBase64String(rowVersion);
-            }
-            catch (FormatException)
-            {
-                ErrorMessage = "The department record is out of date. Refresh and try again.";
-                return RedirectToPage("/Dashboard/Department", new { roleDashboard });
-            }
         }
 
         department.IsActive = !department.IsActive;

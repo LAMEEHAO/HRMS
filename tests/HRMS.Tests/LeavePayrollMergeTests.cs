@@ -357,7 +357,7 @@ public sealed class LeavePayrollMergeTests(SqlServerFixture fixture)
         Assert.Single(await db.PayrollCarryOverItems.Where(x => x.EmployeeId == foreign.Id).ToListAsync());
         await carry.OnPostCancelAsync(localCarry.Id);
         Assert.Equal("Cancelled", localCarry.Status);
-        var mine = new MyClaimsModel(db, scope) { PageContext = new PageContext { HttpContext = http }, TempData = new TempDataDictionary(http, new EmptyTempData()) };
+        var mine = new MyClaimsModel(db, scope, new ApprovalFlowService(db, [], new HrmsAuditWriter(db,new HttpContextAccessor{HttpContext=http}))) { PageContext = new PageContext { HttpContext = http }, TempData = new TempDataDictionary(http, new EmptyTempData()) };
         await mine.OnGetAsync();
         Assert.Empty(mine.Claims);
         await mine.OnPostCancelAsync(foreignClaim.Id);

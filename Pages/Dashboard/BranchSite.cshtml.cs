@@ -162,31 +162,6 @@ public sealed class BranchSiteModel(
 
         if (isNew)
         {
-            long nextId;
-
-            await db.Database.OpenConnectionAsync(cancellationToken);
-
-            try
-            {
-                await using var command = db.Database.GetDbConnection().CreateCommand();
-
-                command.CommandText = "SELECT NEXT VALUE FOR dbo.seq_branches";
-
-                var currentTransaction = db.Database.CurrentTransaction;
-
-                if (currentTransaction is not null)
-                {
-                    command.Transaction = currentTransaction.GetDbTransaction();
-                }
-
-                var result = await command.ExecuteScalarAsync(cancellationToken);
-                nextId = Convert.ToInt64(result);
-            }
-            finally
-            {
-                await db.Database.CloseConnectionAsync();
-            }
-
             site = new BranchSite
             {
                 CreatedAt = now,

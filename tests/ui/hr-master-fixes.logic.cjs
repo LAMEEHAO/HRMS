@@ -10,7 +10,7 @@ test('master readiness is read-only and removed repair statements stay in manual
 });
 test('all HR master save and toggle routes retain strict concurrency, permissions and a shared audit writer',()=>{
  for(const name of ['Company','BranchSite','Department','Position','JobGrade','HrReferenceData']){
-  const source=read(`Pages/Dashboard/${name}.cshtml.cs`);assert.match(source,/HrMasterConcurrency.Apply\(db.Entry\(\w+\), Input.RowVersion\)/);assert.match(source,/HrMasterConcurrency.Apply\(db.Entry\(\w+\), rowVersion\)/);assert.match(source,/setupWriter.SaveAsync/);assert.match(source,/if \(!CanEdit\) return Forbid\(\)/);
+  const source=read(`Pages/Dashboard/${name}.cshtml.cs`);assert.match(source,/HrMasterConcurrency.Apply\(db.Entry\(\w+\), Input.RowVersion\)/);assert.match(source,/HrMasterConcurrency.Apply\(db.Entry\(\w+\), rowVersion\)/);assert.match(source,/setupWriter.SaveAsync/);assert.match(source,/if\s*\(!CanEdit\)\s*return Forbid\(\)/);
  }
 });
 test('archived login is distinguishable and cannot display replacement-account controls in its card',()=>{

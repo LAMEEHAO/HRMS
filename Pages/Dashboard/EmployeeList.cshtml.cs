@@ -21,9 +21,10 @@ public sealed class EmployeeListModel(
     AddEmployeeAccessService addEmployeeAccess,
     AccountAdministrationService accountAdministration,
     PersonalDataProtector personalDataProtector,
-    ExistingEmployeeLoginService? existingLogins,
-    ShiftAssignmentService shiftAssignments) : PageModel
+    ExistingEmployeeLoginService? existingLogins = null,
+    ShiftAssignmentService? shiftAssignments = null) : PageModel
 {
+    private readonly ShiftAssignmentService shiftAssignments = shiftAssignments ?? new ShiftAssignmentService(db, audit);
     public bool SensitiveRevealed { get; private set; }
     public string ProtectedValue(byte[]? ciphertext) => ciphertext is not { Length: > 0 }
         ? "Not provided"

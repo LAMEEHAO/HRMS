@@ -60,29 +60,29 @@ public sealed class AccountEmployeeLinkTests(SqlServerFixture fixture) : IClassF
     {
         await using var db=fixture.NewContext();var now=DateTimeOffset.UtcNow;
         var employee=new Employee{CompanyId=1,FullName="Fictional verified person",IsActive=true,CreatedAt=now};db.Add(employee);await db.SaveChangesAsync();
-        var salary=new EmployeeSalary{EmployeeID=employee.Id,BasicSalary=1234,EffectiveFrom=now.UtcDateTime.Date.AddMonths(-1),CreatedBy="Fixture"};db.Add(salary);await db.SaveChangesAsync();
+        var salary=new EmployeeSalaryHistory{EmployeeId=employee.Id,BasicSalary=1234,EffectiveFrom=DateOnly.FromDateTime(now.UtcDateTime.Date.AddMonths(-1)),CreatedAt=now};db.Add(salary);await db.SaveChangesAsync();
         const string password="Test-Existing-Password!123";var userId=await fixture.AddUserAsync(Guid.NewGuid()+"@example.invalid",password);
         var user=await db.Users.SingleAsync(u=>u.Id==userId);var hash=user.PasswordHash;var email=user.Email;
         var role=await db.Roles.SingleOrDefaultAsync(r=>r.RoleCode=="SYSTEM_DEVELOPER");
         if(role==null){role=new Role{RoleCode="SYSTEM_DEVELOPER",RoleName="Test existing administrator",IsActive=true};db.Add(role);await db.SaveChangesAsync();}
         var grant=new UserRole{UserId=userId,RoleId=role.Id,ValidFrom=DateOnly.FromDateTime(now.UtcDateTime)};db.Add(grant);await db.SaveChangesAsync();
         var originalSalary=salary.BasicSalary;
-        var periodStart=new DateTime(now.Year,now.Month,1);var periodEnd=periodStart.AddMonths(1).AddDays(-1);
-        async Task<long[]> Selection()=>await db.Employees.Where(e=>db.EmployeeSalary.Any(s=>s.EmployeeID==e.Id&&s.IsActive&&s.BasicSalary>0&&s.EffectiveFrom<=periodEnd&&(s.EffectiveTo==null||s.EffectiveTo>=periodStart))).Select(e=>e.Id).OrderBy(id=>id).ToArrayAsync();
+        var periodStart=new DateOnly(now.Year,now.Month,1);var periodEnd=periodStart.AddMonths(1).AddDays(-1);
+        async Task<long[]> Selection()=>await db.Employees.Where(e=>db.Set<EmployeeSalaryHistory>().Any(s=>s.EmployeeId==e.Id&&s.BasicSalary>0&&s.EffectiveFrom<=periodEnd&&(s.EffectiveTo==null||s.EffectiveTo>=periodStart))).Select(e=>e.Id).OrderBy(id=>id).ToArrayAsync();
         var selectedBefore=await Selection();Assert.Contains(employee.Id,selectedBefore);
         // Only fictional fixture data: production mappings remain pending human approval.
         user.EmployeeId=employee.Id;db.AuditLogs.Add(new AuditLog{UserId=userId,EntityType="AccountEmployeeLink",EntityId=userId,ActionDescription="Verified fixture link",MetadataJson="{\"before\":null,\"after\":"+employee.Id+"}",CreatedAt=now});await db.SaveChangesAsync();
         db.ChangeTracker.Clear();var after=await db.Users.SingleAsync(u=>u.Id==userId);
         Assert.Equal(employee.Id,after.EmployeeId);Assert.Equal(email,after.Email);Assert.Equal(hash,after.PasswordHash);
         Assert.Equal(role.Id,(await db.UserRoles.SingleAsync(r=>r.Id==grant.Id)).RoleId);
-        Assert.Equal(selectedBefore,await Selection());Assert.Equal(originalSalary,(await db.EmployeeSalary.SingleAsync(s=>s.EmployeeSalaryID==salary.EmployeeSalaryID)).BasicSalary);
-        Assert.Single(await db.EmployeeSalary.Where(s=>s.EmployeeID==employee.Id).ToListAsync());
+        Assert.Equal(selectedBefore,await Selection());Assert.Equal(originalSalary,(await db.Set<EmployeeSalaryHistory>().SingleAsync(s=>s.Id==salary.Id)).BasicSalary);
+        Assert.Single(await db.Set<EmployeeSalaryHistory>().Where(s=>s.EmployeeId==employee.Id).ToListAsync());
     }
     [Fact]
     public async Task AdministratorWithoutSalaryIsNotMadePayrollEligibleAndAuditsRemainAppendOnly()
     {
         await using var db=fixture.NewContext();var employee=new Employee{CompanyId=1,FullName="Fictional no salary",IsActive=true,CreatedAt=DateTimeOffset.UtcNow};db.Add(employee);await db.SaveChangesAsync();
-        Assert.False(await db.EmployeeSalary.AnyAsync(s=>s.EmployeeID==employee.Id&&s.IsActive&&s.BasicSalary>0));
+        Assert.False(await db.Set<EmployeeSalaryHistory>().AnyAsync(s=>s.EmployeeId==employee.Id&&s.BasicSalary>0));
         var log=new AuditLog{EntityType="LinkReview",ActionDescription="Preserved",CreatedAt=DateTimeOffset.UtcNow};db.Add(log);await db.SaveChangesAsync();
         log.ActionDescription="tampered";await Assert.ThrowsAsync<InvalidOperationException>(()=>db.SaveChangesAsync());db.Entry(log).State=EntityState.Unchanged;db.Remove(log);
         await Assert.ThrowsAsync<InvalidOperationException>(()=>db.SaveChangesAsync());

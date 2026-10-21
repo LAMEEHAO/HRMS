@@ -58,7 +58,7 @@ public sealed partial class AssetExitClearanceTests(SqlServerFixture fixture):IC
     {
         var s=await SetupAsync();await using var db=s.Db;
         var employeeBefore=JsonSerializer.Serialize(await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==s.Employee));
-        var payrollBefore=await db.Set<EmployeeSalary>().CountAsync();
+        var payrollBefore=await db.Set<EmployeeSalaryHistory>().CountAsync();
         await s.Service.SaveAsync("start",await Input(s));
         await Assert.ThrowsAsync<AssetRuleException>(async()=>await s.Service.SaveAsync("start",await Input(s)));
         await Assert.ThrowsAsync<AssetRuleException>(async()=>await s.Service.SaveAsync("complete",await Input(s)));
@@ -70,7 +70,7 @@ public sealed partial class AssetExitClearanceTests(SqlServerFixture fixture):IC
         Assert.Equal("COMPLETED",detail.Status);Assert.Equal(s.Admin.UserId,detail.Case.Clearance!.CompletedBy);
         Assert.Single(await db.Set<AssetAssignment>().Where(a=>a.AssetId==s.Asset).ToListAsync());
         Assert.Equal(employeeBefore,JsonSerializer.Serialize(await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==s.Employee)));
-        Assert.Equal(payrollBefore,await db.Set<EmployeeSalary>().CountAsync());
+        Assert.Equal(payrollBefore,await db.Set<EmployeeSalaryHistory>().CountAsync());
         var logs=await db.AuditLogs.AsNoTracking().Where(l=>l.CompanyId==s.Company).ToListAsync();
         Assert.Equal(4,logs.Count);Assert.All(logs,l=>{Assert.Equal(s.Admin.UserId,l.UserId);Assert.Equal(s.Company,l.CompanyId);});
         Assert.Single(logs,l=>l.EntityType=="Asset");Assert.Single(logs,l=>l.EntityType=="AssetExitClearanceItem");
