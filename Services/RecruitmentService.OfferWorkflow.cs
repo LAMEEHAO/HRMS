@@ -223,6 +223,8 @@ public sealed partial class RecruitmentService
                 throw new EmployeeRuleException("Enter a workflow name up to 200 characters.");
             if (input.EffectiveFrom.HasValue && input.EffectiveTo.HasValue && input.EffectiveTo < input.EffectiveFrom)
                 throw new EmployeeRuleException("Workflow effective end date must be on or after the effective start date.");
+            if (input.DepartmentId.HasValue && !await db.Departments.AnyAsync(d => d.Id == input.DepartmentId.Value && d.CompanyId == Company && d.IsActive && d.DeletedAt == null, ct))
+                throw new EmployeeRuleException("The selected department is unavailable in this company.");
             if (input.Steps == null || input.Steps.Count == 0)
                 throw new EmployeeRuleException("Configure at least one approval step for the job offer workflow.");
             if (!input.Steps.Any(s => s.IsRequired))
@@ -278,7 +280,7 @@ public sealed partial class RecruitmentService
             if (input.IsActive)
             {
                 var otherActive = await db.Set<ApprovalWorkflowDefinition>()
-                    .Where(w => w.CompanyId == Company && w.ProcessCode == JobOfferProcessCode && w.IsActive && w.DeletedAt == null && w.Id != (existing != null ? existing.Id : 0))
+                    .Where(w => w.CompanyId == Company && w.ProcessCode == JobOfferProcessCode && w.DepartmentId == input.DepartmentId && w.IsActive && w.DeletedAt == null && w.Id != (existing != null ? existing.Id : 0))
                     .ToListAsync(ct);
                 foreach (var old in otherActive)
                 {
@@ -303,6 +305,7 @@ public sealed partial class RecruitmentService
                 target = new ApprovalWorkflowDefinition
                 {
                     CompanyId = Company,
+                    DepartmentId = input.DepartmentId,
                     ProcessCode = JobOfferProcessCode,
                     WorkflowName = input.WorkflowName.Trim(),
                     VersionNo = nextVersion,
@@ -317,6 +320,7 @@ public sealed partial class RecruitmentService
             else
             {
                 target = existing;
+                target.DepartmentId = input.DepartmentId;
                 target.WorkflowName = input.WorkflowName.Trim();
                 target.IsActive = input.IsActive;
                 target.EffectiveFrom = input.EffectiveFrom;
@@ -380,13 +384,29 @@ public sealed partial class RecruitmentService
             }
         }
 
-        var workflow = await db.Set<ApprovalWorkflowDefinition>().AsNoTracking()
+        long? deptId = null;
+        if (app.AppliedPositionId > 0)
+        {
+            deptId = await db.Positions.Where(p => p.Id == app.AppliedPositionId).Select(p => p.DepartmentId).FirstOrDefaultAsync(ct);
+        }
+        if (!deptId.HasValue && app.VacancyId > 0)
+        {
+            deptId = await (from v in db.Set<JobVacancy>()
+                            join pos in db.Positions on v.PositionId equals pos.Id
+                            where v.Id == app.VacancyId
+                            select pos.DepartmentId).FirstOrDefaultAsync(ct);
+        }
+
+        var activeWorkflows = await db.Set<ApprovalWorkflowDefinition>().AsNoTracking()
             .Where(w => w.CompanyId == Company && w.ProcessCode == JobOfferProcessCode && w.IsActive && w.DeletedAt == null
                 && (w.EffectiveFrom == null || w.EffectiveFrom <= today)
                 && (w.EffectiveTo == null || w.EffectiveTo >= today))
             .OrderByDescending(w => w.VersionNo)
             .ThenByDescending(w => w.Id)
-            .FirstOrDefaultAsync(ct);
+            .ToListAsync(ct);
+
+        var workflow = (deptId.HasValue ? activeWorkflows.FirstOrDefault(w => w.DepartmentId == deptId.Value) : null)
+            ?? activeWorkflows.FirstOrDefault(w => w.DepartmentId == null);
 
         if (workflow == null)
             throw new EmployeeRuleException("Cannot submit job offer for approval: there is no active job offer approval workflow configured for this company. Please configure and activate an approval workflow before submitting.");

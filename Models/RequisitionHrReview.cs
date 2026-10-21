@@ -6,8 +6,12 @@ public sealed class RequisitionHrRule
     public long Id { get; set; }
     public long CompanyId { get; set; }
     public long? DepartmentId { get; set; }
-    public long ReviewerUserId { get; set; }
+    public long? Step1RoleId { get; set; }
+    public long? ReviewerUserId { get; set; }
     public long? AlternateUserId { get; set; }
+    public long? Step2RoleId { get; set; }
+    public long? Step2ReviewerUserId { get; set; }
+    public long? Step2AlternateUserId { get; set; }
     public int Version { get; set; } = 1;
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; }
@@ -28,6 +32,8 @@ public sealed class RequisitionHrRoute
     public int Revision { get; set; }
     public long? RuleId { get; set; }
     public int? RuleVersion { get; set; }
+    public long? Step1RoleId { get; set; }
+    public long? Step2RoleId { get; set; }
     public long? ReviewerUserId { get; set; }
     public long? ManagementUserId { get; set; }
     public long? ReviewedBy { get; set; }

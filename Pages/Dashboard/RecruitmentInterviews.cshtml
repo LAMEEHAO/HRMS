@@ -119,9 +119,14 @@
                                     @await Html.PartialAsync("_StatusPill", pill)
                                 </td>
                                 <td style="padding: 12px; text-align: right;">
-                                    <a class="dashboard-button small secondary" href="@Url.Page("/Dashboard/Interviews", new { roleDashboard = role, id = i.Id })">
-                                        Manage
-                                    </a>
+                                    <div class="action-icon-group" style="justify-content: flex-end;">
+                                        <a class="action-icon-btn is-manage"
+                                           href="@Url.Page("/Dashboard/Interviews", new { roleDashboard = role, id = i.Id })"
+                                           aria-label="Manage interview">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+                                            <span class="action-tooltip">Manage</span>
+                                        </a>
+                                    </div>
                                 </td>
                             </tr>
                         }
@@ -131,3 +136,18 @@
         </div>
     </section>
 </div>
+
+<script>
+if (!window._recruitmentInterviewActionDelegationBound) {
+    window._recruitmentInterviewActionDelegationBound = true;
+    document.addEventListener("click", (e) => {
+        const btn = e.target.closest(".action-icon-btn");
+        document.querySelectorAll(".action-icon-btn.show-tooltip").forEach(other => {
+            if (other !== btn) other.classList.remove("show-tooltip");
+        });
+        if (btn) {
+            btn.classList.toggle("show-tooltip");
+        }
+    });
+}
+</script>

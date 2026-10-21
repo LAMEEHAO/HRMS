@@ -151,22 +151,23 @@ public static class RecruitmentModuleSlugs
 {
     // Stage modules
     public const string Overview = "recruitment-overview";
+    public const string MyInterviews = "my-interviews";
     public const string Requisitions = "recruitment-requisitions";
     public const string Vacancies = "recruitment-vacancies";
     public const string Candidates = "recruitment-candidates";
     public const string Interviews = "recruitment-interviews";
     public const string Offers = "recruitment-offers";
-    public const string Onboarding = "recruitment-onboarding";
     public const string Setup = "recruitment-setup";
 
     // Setup hub child modules
     public const string FormFields = "form-fields-setup";
     public const string RequisitionApprovalSetup = "requisition-approval-setup";
     public const string OfferApprovalSetup = "offer-approval-setup";
+    public const string InterviewApprovalSetup = "interview-approval-setup";
     public const string InterviewTemplatesSetup = "interview-templates-setup";
-    public const string OnboardingStagesSetup = "onboarding-stages-setup";
     public const string RecruitmentReferenceLists = "recruitment-reference-lists";
     public const string RecruitmentEmailDelivery = "recruitment-email-delivery";
+    public const string CareerPageSetup = "career-page-setup";
 
     // Legacy modules (retired, redirect to new stage modules)
     public const string Canonical = "recruitment-management";
@@ -178,9 +179,9 @@ public static class RecruitmentModuleSlugs
 
     public static readonly IReadOnlySet<string> AllStageSlugs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        Overview, Requisitions, Vacancies, Candidates, Interviews, Offers, Onboarding, Setup,
-        FormFields, RequisitionApprovalSetup, OfferApprovalSetup, InterviewTemplatesSetup,
-        OnboardingStagesSetup, RecruitmentReferenceLists, RecruitmentEmailDelivery
+        Overview, MyInterviews, Requisitions, Vacancies, Candidates, Interviews, Offers, Setup,
+        FormFields, RequisitionApprovalSetup, OfferApprovalSetup, InterviewApprovalSetup, InterviewTemplatesSetup,
+        RecruitmentReferenceLists, RecruitmentEmailDelivery, CareerPageSetup
     };
 
     public static readonly IReadOnlySet<string> LegacySlugs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -209,15 +210,12 @@ public static class RecruitmentModuleSlugs
                 return true;
             case "job-vacancies":
             case "recruitment-vacancies":
+            case "invitations":
                 targetPage = "/Dashboard/RecruitmentVacancies";
                 return true;
             case "job-postings":
                 targetPage = "/Dashboard/RecruitmentVacancies";
                 routeValues = new { tab = "postings" };
-                return true;
-            case "invitations":
-                targetPage = "/Dashboard/RecruitmentVacancies";
-                routeValues = new { tab = "invitations" };
                 return true;
             case "candidates-applicants":
             case "recruitment-candidates":
@@ -230,6 +228,9 @@ public static class RecruitmentModuleSlugs
             case "recruitment-records":
                 targetPage = "/Dashboard/RecruitmentCandidates";
                 routeValues = new { filter = "archived" };
+                return true;
+            case "my-interviews":
+                targetPage = "/Dashboard/MyInterviews";
                 return true;
             case "interviews":
             case "recruitment-interviews":
@@ -245,7 +246,7 @@ public static class RecruitmentModuleSlugs
                 return true;
             case "onboarding":
             case "recruitment-onboarding":
-                targetPage = "/Dashboard/RecruitmentOnboarding";
+                targetPage = "/Dashboard/RecruitmentOffers";
                 return true;
             case "recruitment-setup":
                 targetPage = "/Dashboard/RecruitmentSetup";
@@ -257,14 +258,20 @@ public static class RecruitmentModuleSlugs
             case "requisition-approval-setup":
                 targetPage = "/Dashboard/RequisitionApprovalSetup";
                 return true;
+            case "interview-approval-setup":
+                targetPage = "/Dashboard/InterviewApprovalSetup";
+                return true;
             case "offer-approval-setup":
                 targetPage = "/Dashboard/OfferApprovalSetup";
                 return true;
             case "onboarding-stages-setup":
-                targetPage = "/Dashboard/OnboardingStagesSetup";
+                targetPage = "/Dashboard/RecruitmentSetup";
                 return true;
             case "recruitment-reference-lists":
                 targetPage = "/Dashboard/RecruitmentReferenceLists";
+                return true;
+            case "career-page-setup":
+                targetPage = "/Dashboard/CareerPageSetup";
                 return true;
             case "email-delivery":
             case "recruitment-email-delivery":

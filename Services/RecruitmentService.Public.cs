@@ -35,6 +35,24 @@ public sealed partial class RecruitmentService
         return WebEncoders.Base64UrlEncode(protection.CreateProtector(PublicVacancyPurpose).Protect(System.Text.Encoding.UTF8.GetBytes(payload)));
     }
 
+    public async Task<string> CreatePublicCareerApplyTokenAsync(long companyId, long vacancyId, IDataProtectionProvider protection, CancellationToken ct)
+    {
+        publicCompany = companyId;
+        try
+        {
+            var vacancy = await db.Set<JobVacancy>().AsNoTracking().SingleOrDefaultAsync(v => v.Id == vacancyId && v.CompanyId == companyId && v.DeletedAt == null, ct)
+                ?? throw PublicVacancyUnavailable();
+            await EnsureVacancyAcceptingAsync(vacancy, ct);
+            var expiry = DateTimeOffset.UtcNow.AddDays(30);
+            var payload = JsonSerializer.Serialize(new PublicVacancyToken(vacancy.CompanyId, vacancy.Id, expiry.ToUnixTimeSeconds(), false));
+            return WebEncoders.Base64UrlEncode(protection.CreateProtector(PublicVacancyPurpose).Protect(System.Text.Encoding.UTF8.GetBytes(payload)));
+        }
+        finally
+        {
+            publicCompany = null;
+        }
+    }
+
     public async Task<PublicVacancyView> PublicVacancyAsync(string token,IDataProtectionProvider protection,CancellationToken ct)
     {
         var payload=ReadVacancyToken(token,protection);

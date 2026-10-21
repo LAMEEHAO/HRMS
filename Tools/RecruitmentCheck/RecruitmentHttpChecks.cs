@@ -62,7 +62,7 @@ internal static class RecruitmentHttpChecks
                 Console.WriteLine($"PASS Module-route smoke check company {company.Id}: {succeeded} rendered, {unavailable} scoped/unavailable");
                 continue;
             }
-            foreach(var section in new[]{"job-vacancies","candidates-applicants","employee-fill-up-forms","interviews","job-offers","recruitment-records"})
+            foreach(var section in new[]{"job-vacancies","candidates-applicants","employee-fill-up-forms","interviews","job-offers"})
             {
                 var pipelineBody=await Page(client,$"/Dashboard/system-developer/recruitment/{section}");
                 foreach(var view in new[]{"active","history","archived","all"})
@@ -74,7 +74,7 @@ internal static class RecruitmentHttpChecks
                 var tabStart=pipelineBody.IndexOf("<nav class=\"recruitment-tabs\"",StringComparison.Ordinal);
                 var tabs=tabStart>=0?pipelineBody[tabStart..]:"";
                 if(section=="job-vacancies"&&(!tabs.Contains("Requisitions")||tabs.IndexOf("Requisitions",StringComparison.Ordinal)>tabs.IndexOf("Job vacancies",StringComparison.Ordinal)))throw new Exception("Requisitions is not the first Recruitment Management tab.");
-                if(section is not ("recruitment-records" or "employee-fill-up-forms"))
+                if(section is not "employee-fill-up-forms")
                 {
                     var formPath=$"/Dashboard/system-developer/recruitment/{section}?mode=add";
                     var form=await Page(client,formPath);
@@ -103,14 +103,14 @@ internal static class RecruitmentHttpChecks
             foreach(var view in new[]{"active","history","archived","all"})
                 await Page(client,$"/Dashboard/system-developer/recruitment-workflow/requisitions?RecordView={view}&Tab=all");
             var newRequisition=await Page(client,"/Dashboard/system-developer/recruitment-workflow/requisitions?mode=add");
-            if(!newRequisition.Contains("Final approver · Super Admin")||!requisitions.Contains("Job vacancies")||!requisitions.Contains("+ New requisition"))throw new Exception("Requisition creation, approval or Recruitment Management navigation is incomplete.");
+            if(!newRequisition.Contains("Final approver Â· Super Admin")||!requisitions.Contains("Job vacancies")||!requisitions.Contains("+ New requisition"))throw new Exception("Requisition creation, approval or Recruitment Management navigation is incomplete.");
             foreach(var section in new[]{"job-postings","invitations","email-delivery"})
                 await Page(client,$"/Dashboard/system-developer/recruitment-workflow/{section}");
             await Redirect(client,"/Dashboard/system-developer/module/recruitment-tools","recruitment-workflow/job-postings");
             await Redirect(client,"/Dashboard/system-developer/module/hiring-requests","recruitment-workflow/requisitions");
             await Redirect(client,"/Dashboard/system-developer/module/my-interviews","recruitment/interviews");
             await Redirect(client,"/Dashboard/system-developer/recruitment-workflow/decisions","recruitment/candidates-applicants");
-            await Redirect(client,"/Dashboard/system-developer/recruitment-workflow/onboarding-tasks","recruitment/recruitment-records");
+            await Redirect(client,"/Dashboard/system-developer/recruitment-workflow/onboarding-tasks","RecruitmentOffers");
             foreach(var section in new[]{"module-setup","access-right-setup"})
             {
                 var setupBody=await Page(client,$"/Dashboard/system-developer/module/{section}");
@@ -186,6 +186,30 @@ internal static class RecruitmentHttpChecks
             using var unsafePost=await anonymous.PostAsync($"/Recruitment/{route}?token=invalid",new FormUrlEncodedContent([]));
             if(unsafePost.StatusCode!=HttpStatusCode.BadRequest)throw new Exception("Email verification/status antiforgery failed.");
         }
+
+        using var careersResponse = await anonymous.GetAsync("/careers");
+        if (careersResponse.StatusCode != HttpStatusCode.OK)
+            throw new Exception($"Public careers portal page check failed: HTTP {(int)careersResponse.StatusCode}");
+        var careersHtml = await careersResponse.Content.ReadAsStringAsync();
+        if (!careersHtml.Contains("Careers") && !careersHtml.Contains("Openings"))
+            throw new Exception("Public careers portal HTML did not contain expected content.");
+
+        using var robotsResponse = await anonymous.GetAsync("/robots.txt");
+        if (robotsResponse.StatusCode != HttpStatusCode.OK)
+            throw new Exception($"Robots.txt check failed: HTTP {(int)robotsResponse.StatusCode}");
+        var robotsContent = await robotsResponse.Content.ReadAsStringAsync();
+        if (!robotsContent.Contains("Allow: /careers") || !robotsContent.Contains("Disallow: /Dashboard"))
+            throw new Exception("Robots.txt did not contain expected Allow/Disallow directives.");
+
+        using var sitemapResponse = await anonymous.GetAsync("/sitemap.xml");
+        if (sitemapResponse.StatusCode != HttpStatusCode.OK)
+            throw new Exception($"Sitemap.xml check failed: HTTP {(int)sitemapResponse.StatusCode}");
+
+        using var missingJob = await anonymous.GetAsync("/careers/nonexistent-company-slug-xyz/nonexistent-job-slug-xyz");
+        if (missingJob.StatusCode != HttpStatusCode.NotFound)
+            throw new Exception($"Unlisted job did not return 404: HTTP {(int)missingJob.StatusCode}");
+
+        Console.WriteLine("PASS Public career portal: /careers, /robots.txt, /sitemap.xml, and 404 on unlisted slugs");
         Console.WriteLine("PASS Public application/invitation access, no-store and antiforgery validation");
     }
     private static async Task VerifyFreshDocuments(HrmsDbContext db,IConfiguration config,HttpClient client,Uri endpoint,long application,long actor)

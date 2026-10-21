@@ -19,6 +19,19 @@ public sealed class ApplyModel(RecruitmentService service, IDataProtectionProvid
     [BindProperty]
     public PublicApplicationInput Input { get; set; } =
         new() { PrivacyNoticeVersion = "RECRUITMENT_V1", AddressCountry = "Malaysia" };
+
+    /// <summary>
+    /// Honeypot field: must remain empty for genuine submissions. Bots that fill this are silently rejected.
+    /// </summary>
+    [BindProperty]
+    public string? WebsiteUrl { get; set; }
+
+    /// <summary>
+    /// Minimum time-on-form check: protected timestamp written on GET and verified on POST.
+    /// </summary>
+    [BindProperty]
+    public string? RenderTimeToken { get; set; }
+
     public PublicVacancyView? Vacancy { get; private set; }
     public FormConfigSchema FormConfig { get; private set; } = null!;
 
@@ -38,6 +51,9 @@ public sealed class ApplyModel(RecruitmentService service, IDataProtectionProvid
             FormConfig = formConfigService != null
                 ? await formConfigService.GetFormConfigAsync(Vacancy.CompanyId, "apply", ct)
                 : RecruitmentFormConfigService.GetDefaultSchema("apply");
+
+            RenderTimeToken = protection.CreateProtector("Recruitment.Apply.RenderTime")
+                .Protect(DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString());
         }
         catch (EmployeeRuleException e)
         {
@@ -56,6 +72,38 @@ public sealed class ApplyModel(RecruitmentService service, IDataProtectionProvid
                 ? await formConfigService.GetFormConfigAsync(Vacancy.CompanyId, "apply", ct)
                 : RecruitmentFormConfigService.GetDefaultSchema("apply");
             if(Vacancy.IsPreview){Response.StatusCode=StatusCodes.Status403Forbidden;Input=new();ModelState.Clear();throw new EmployeeRuleException("Applications cannot be started or submitted in preview mode.");}
+
+            // 1. Honeypot check: Bots filling hidden fields are silently rejected with a generic message
+            if (!string.IsNullOrWhiteSpace(WebsiteUrl))
+            {
+                RecruitmentPublicValidation.AddRuleError(ModelState, "Your application could not be started. Please try again.");
+                return Page();
+            }
+
+            // 2. Minimum time-on-form check: Human applicants take at least 3 seconds to complete the form
+            if (!string.IsNullOrWhiteSpace(RenderTimeToken))
+            {
+                try
+                {
+                    var rawSeconds = protection.CreateProtector("Recruitment.Apply.RenderTime").Unprotect(RenderTimeToken);
+                    if (long.TryParse(rawSeconds, out var renderedUnix) &&
+                        (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - renderedUnix) < 3)
+                    {
+                        RecruitmentPublicValidation.AddRuleError(ModelState, "Your application could not be started. Please try again.");
+                        return Page();
+                    }
+                }
+                catch
+                {
+                    RecruitmentPublicValidation.AddRuleError(ModelState, "Your application could not be started. Please try again.");
+                    return Page();
+                }
+            }
+
+            // 3. CAPTCHA EXTENSION POINT:
+            // If third-party CAPTCHA (e.g., Cloudflare Turnstile, Google reCAPTCHA, hCaptcha) is enabled,
+            // verify response token here before validating model state.
+
             RecruitmentPublicValidation.ValidateStart(Input,ModelState,FormConfig);
             RecruitmentPublicValidation.NormalizeBindingErrors(ModelState);
             if(!ModelState.IsValid)return Page();

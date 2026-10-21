@@ -57,8 +57,15 @@ public sealed class RecruitmentStatusRegistryTests
     [InlineData("COMPLETED")]
     [InlineData("RESCHEDULED")]
     [InlineData("NO_SHOW")]
+    [InlineData("OFFER_PREPARATION")]
+    [InlineData("OFFER_PENDING_APPROVAL")]
+    [InlineData("OFFER_APPROVED")]
+    [InlineData("OFFER_EXTENDED")]
+    [InlineData("OFFER_ACCEPTED")]
     [InlineData("SENT")]
     [InlineData("ACCEPTED")]
+    [InlineData("CONVERTED")]
+    [InlineData("OFFER_CONVERTED")]
     [InlineData("DECLINED")]
     [InlineData("RETURNED_FOR_REVISION")]
     [InlineData("NOT_STARTED")]
@@ -72,6 +79,17 @@ public sealed class RecruitmentStatusRegistryTests
     [InlineData("NO_HIRE")]
     [InlineData("STRONG_NO_HIRE")]
     [InlineData("FURTHER_INTERVIEW")]
+    [InlineData("PUBLIC")]
+    [InlineData("NOT_PUBLIC")]
+    [InlineData("NOT_PUBLIC_DISABLED")]
+    [InlineData("NOT_PUBLIC_NO_POSTING")]
+    [InlineData("NOT_PUBLIC_NOT_OPEN")]
+    [InlineData("NOT_PUBLIC_REQ_PENDING")]
+    [InlineData("NOT_PUBLIC_CLOSED")]
+    [InlineData("NOT_PUBLIC_FUTURE")]
+    [InlineData("NOT_PUBLIC_NO_OPENINGS")]
+    [InlineData("NOT_PUBLIC_ARCHIVED")]
+    [InlineData("NOT_PUBLIC_NO_SLUG")]
     public void KnownRecruitmentStatusCodes_ResolveToValidDefinitions(string code)
     {
         var def = RecruitmentStatusRegistry.Resolve(code);
@@ -126,7 +144,12 @@ public sealed class RecruitmentStatusRegistryTests
         Assert.Equal("Screening", next1.Stage);
         Assert.Contains("Review", next1.NextStep);
 
-        // 2. Pre-hire form pending
+        // 2a. Shortlisted (unsent fill-up form)
+        var nextShortlisted = RecruitmentNextStep.ForCandidate("SHORTLISTED");
+        Assert.Equal("Shortlisted", nextShortlisted.Stage);
+        Assert.Contains("Send pre-hire form", nextShortlisted.NextStep);
+
+        // 2b. Pre-hire form pending
         var expiry = DateTimeOffset.UtcNow.AddDays(3);
         var next2 = RecruitmentNextStep.ForCandidate("SHORTLISTED", preHireFormStatus: "FORM_INVITED", fillUpExpiresAt: expiry);
         Assert.Equal("Pre-Hire Form", next2.Stage);
@@ -164,5 +187,9 @@ public sealed class RecruitmentStatusRegistryTests
         Assert.Equal("Offers", offerNext.Stage);
         Assert.Contains("VP HR", offerNext.NextStep);
         Assert.Contains("Step 2 of 3", offerNext.NextStep);
+
+        var convertedOffer = RecruitmentNextStep.ForOffer("ACCEPTED", 1, 1, null, isConverted: true);
+        Assert.Equal("Offers", convertedOffer.Stage);
+        Assert.Equal("Converted to employee", convertedOffer.NextStep);
     }
 }

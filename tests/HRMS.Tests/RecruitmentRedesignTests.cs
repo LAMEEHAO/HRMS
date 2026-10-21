@@ -65,12 +65,13 @@ public sealed class RecruitmentRedesignTests
     public void LegacySlugs_And_StageSlugs_AreCorrectlyCategorized()
     {
         Assert.True(RecruitmentModuleSlugs.IsStageSlug("recruitment-overview"));
+        Assert.True(RecruitmentModuleSlugs.IsStageSlug("my-interviews"));
         Assert.True(RecruitmentModuleSlugs.IsStageSlug("recruitment-requisitions"));
         Assert.True(RecruitmentModuleSlugs.IsStageSlug("recruitment-vacancies"));
         Assert.True(RecruitmentModuleSlugs.IsStageSlug("recruitment-candidates"));
         Assert.True(RecruitmentModuleSlugs.IsStageSlug("recruitment-interviews"));
         Assert.True(RecruitmentModuleSlugs.IsStageSlug("recruitment-offers"));
-        Assert.True(RecruitmentModuleSlugs.IsStageSlug("recruitment-onboarding"));
+        Assert.False(RecruitmentModuleSlugs.IsStageSlug("recruitment-onboarding"));
         Assert.True(RecruitmentModuleSlugs.IsStageSlug("recruitment-setup"));
 
         Assert.True(RecruitmentModuleSlugs.IsLegacySlug("recruitment-management"));
@@ -82,6 +83,7 @@ public sealed class RecruitmentRedesignTests
     }
 
     [Theory]
+    [InlineData("my-interviews", null, "/Dashboard/MyInterviews")]
     [InlineData("recruitment-management", null, "/Dashboard/RecruitmentOverview")]
     [InlineData("recruitment-tools", null, "/Dashboard/RecruitmentVacancies")]
     [InlineData("form-fields-setup", null, "/Dashboard/FormFieldsSetup")]

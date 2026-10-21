@@ -166,7 +166,9 @@ BEGIN
 
     IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_LeaveApplications_CompanyId_UserId'
                    AND object_id = OBJECT_ID(N'dbo.LeaveApplications'))
-        EXEC sp_executesql N'CREATE INDEX IX_LeaveApplications_CompanyId_UserId ON dbo.LeaveApplications (CompanyId, UserId);';
+        -- Legacy schemas may store UserId as nvarchar(max). INCLUDE supports that
+        -- without truncating/changing existing user identifiers during deployment.
+        EXEC sp_executesql N'CREATE INDEX IX_LeaveApplications_CompanyId_UserId ON dbo.LeaveApplications (CompanyId) INCLUDE (UserId);';
 END;
 GO
 

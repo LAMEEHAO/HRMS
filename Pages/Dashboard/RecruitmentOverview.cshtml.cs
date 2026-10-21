@@ -36,8 +36,7 @@ public sealed class RecruitmentOverviewModel(
                 RecruitmentModuleSlugs.Vacancies,
                 RecruitmentModuleSlugs.Candidates,
                 RecruitmentModuleSlugs.Interviews,
-                RecruitmentModuleSlugs.Offers,
-                RecruitmentModuleSlugs.Onboarding
+                RecruitmentModuleSlugs.Offers
             })
             {
                 if (await navigation.GetModuleAccessAsync(User, slug, ct) != null)

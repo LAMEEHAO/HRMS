@@ -153,6 +153,20 @@ setupScripts = setupScripts.Append("Database/111_MigrateRecruitmentPermissions.s
 verificationScripts = verificationScripts.Append("Database/112_VerifyMigrateRecruitmentPermissions.sql").ToArray();
 setupScripts = setupScripts.Append("Database/113_RetireCombinedRecruitmentModules.sql").ToArray();
 verificationScripts = verificationScripts.Append("Database/114_VerifyRetireCombinedRecruitmentModules.sql").ToArray();
+setupScripts = setupScripts.Append("Database/116_CompanyCareerSettingsAndVacancyPublicFields.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/116_VerifyCompanyCareerSettingsAndVacancyPublicFields.sql").ToArray();
+setupScripts = setupScripts.Append("Database/117_CareerPageSetupModule.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/117_VerifyCareerPageSetupModule.sql").ToArray();
+setupScripts = setupScripts.Append("Database/118_SplitMyInterviewsAndInterviewsModules.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/118_VerifySplitMyInterviewsAndInterviewsModules.sql").ToArray();
+setupScripts = setupScripts.Append("Database/119_RequisitionTwoStepUserGroupApproval.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/119_VerifyRequisitionTwoStepUserGroupApproval.sql").ToArray();
+setupScripts = setupScripts.Append("Database/120_InterviewOneStepUserGroupApproval.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/120_VerifyInterviewOneStepUserGroupApproval.sql").ToArray();
+setupScripts = setupScripts.Append("Database/121_OfferApprovalDepartmentRouting.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/121_VerifyOfferApprovalDepartmentRouting.sql").ToArray();
+setupScripts = setupScripts.Append("Database/122_RetireOnboarding.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/122_VerifyRetireOnboarding.sql").ToArray();
 // Interview changes are deliberately opt-in; normal setup must not deploy them implicitly.
 if(interviewOnly)
 {
@@ -175,7 +189,7 @@ if (systemNameRetirementOnly && string.IsNullOrWhiteSpace(customScript)) scripts
 if (assetIconOnly && string.IsNullOrWhiteSpace(customScript)) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("087_") || Path.GetFileName(path).StartsWith("088_"));
 if (notificationsOnly && string.IsNullOrWhiteSpace(customScript)) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("089_") || Path.GetFileName(path).StartsWith("090_"));
 if (recruitmentArchiveOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("091_") || Path.GetFileName(path).StartsWith("092_"));
-if (rehearsal && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly && !notificationsOnly && !recruitmentArchiveOnly && !interviewOnly && !combinedRequisitionOnly && !hrReviewOnly)
+if (rehearsal && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly && !notificationsOnly && !recruitmentArchiveOnly && !interviewOnly && !combinedRequisitionOnly && !hrReviewOnly && string.IsNullOrWhiteSpace(customScript))
     throw new InvalidOperationException("Rehearsal requires a scoped setup option.");
 await using var rehearsalTransaction = rehearsal || systemNameRetirementOnly || assetIconOnly || notificationsOnly || recruitmentArchiveOnly || interviewOnly || combinedRequisitionOnly || hrReviewOnly ? (SqlTransaction)await connection.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
 if (hrReviewOnly && !verifyOnly)

@@ -12,7 +12,6 @@ public sealed class RecruitmentViewStateTests
     [InlineData("employee-fill-up-forms")]
     [InlineData("interviews")]
     [InlineData("job-offers")]
-    [InlineData("recruitment-records")]
     public void Recruitment_list_and_record_views_are_mutually_exclusive(string section)
     {
         var page = new RecruitmentModel(null!, null!, null!, null!, null!, null!) { Section = section };

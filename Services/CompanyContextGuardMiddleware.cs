@@ -14,7 +14,10 @@ public sealed class CompanyContextGuardMiddleware(RequestDelegate next)
     public async Task InvokeAsync(HttpContext context, ICompanyContextService companyContext)
     {
         if (context.User.Identity?.IsAuthenticated != true
-            || context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.RazorPages.PageActionDescriptor>()?.ViewEnginePath is "/Recruitment/Candidate" or "/Recruitment/Apply" or "/Recruitment/VerifyApplication" or "/Recruitment/ApplicationStatus"
+            || context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.RazorPages.PageActionDescriptor>()?.ViewEnginePath is "/Recruitment/Candidate" or "/Recruitment/Apply" or "/Recruitment/VerifyApplication" or "/Recruitment/ApplicationStatus" or "/Careers/Index" or "/Careers/Detail"
+            || context.Request.Path.StartsWithSegments("/careers", StringComparison.OrdinalIgnoreCase)
+            || context.Request.Path.StartsWithSegments("/sitemap.xml", StringComparison.OrdinalIgnoreCase)
+            || context.Request.Path.StartsWithSegments("/robots.txt", StringComparison.OrdinalIgnoreCase)
             || context.Request.Path.StartsWithSegments("/Login")
             || context.Request.Path.StartsWithSegments("/ForgotPassword")
             || context.Request.Path.StartsWithSegments("/ResetPassword")

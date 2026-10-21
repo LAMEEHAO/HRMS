@@ -1,0 +1,150 @@
+@page "/Dashboard/CareerPageSetup"
+@model HrmsLogin.Pages.Dashboard.CareerPageSetupModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Career Page Settings";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "career-page-setup";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/recruitment-shared.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/recruitment-ui.css" asp-append-version="true" />
+
+<div class="dashboard-enter setup-page">
+    <nav class="breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+        <span>›</span>
+        <a asp-page="/Dashboard/RecruitmentSetup" asp-route-roleDashboard="@role">Recruitment Setup</a>
+        <span>›</span>
+        <strong>Career Page Settings</strong>
+    </nav>
+
+    <header class="page-heading">
+        <div>
+            <span class="page-kicker">Recruitment · @Model.CompanyName</span>
+            <h1>Public Career Page Settings</h1>
+            <p>Customize the public careers portal for your company, including URL slug, branding headline, theme accent colour, and contact information.</p>
+        </div>
+        <div class="header-actions">
+            @if (Model.Input.IsEnabled && !string.IsNullOrWhiteSpace(Model.Input.PublicSlug))
+            {
+                <a class="dashboard-button secondary" href="@Model.PublicCareerUrl" target="_blank" rel="noopener noreferrer">
+                    Open public page ↗
+                </a>
+            }
+            <a class="dashboard-button secondary" asp-page="/Dashboard/RecruitmentSetup" asp-route-roleDashboard="@role">
+                Back to setup
+            </a>
+        </div>
+    </header>
+
+    @if (Model.Message != null)
+    {
+        <div class="company-alert success" role="status">
+            <p>@Model.Message</p>
+        </div>
+    }
+    @if (Model.ErrorMessage != null)
+    {
+        <div class="company-alert error" role="alert">
+            <span>!</span>
+            <p>@Model.ErrorMessage</p>
+        </div>
+    }
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div class="company-alert error" role="alert">
+            <span>!</span>
+            <div asp-validation-summary="All"></div>
+        </div>
+    }
+
+    <section class="content-card">
+        <header class="company-card-header">
+            <div>
+                <span>Portal configuration</span>
+                <h2>Company Career Branding</h2>
+            </div>
+            @if (Model.Input.IsEnabled)
+            {
+                <span class="status-pill status-pill-success">Portal active</span>
+            }
+            else
+            {
+                <span class="status-pill status-pill-neutral">Portal disabled</span>
+            }
+        </header>
+
+        <form method="post" class="company-form">
+            <input type="hidden" asp-for="Input.Id" />
+            <input type="hidden" asp-for="Input.RowVersion" />
+
+            <div class="company-form-grid">
+                <label class="span-two">
+                    <span asp-for="Input.IsEnabled">Portal publication</span>
+                    <span class="recruitment-check" style="display:inline-flex;align-items:center;gap:8px;margin-top:6px;">
+                        <input asp-for="Input.IsEnabled" type="checkbox" />
+                        <span>Enable public careers portal for @Model.CompanyName</span>
+                    </span>
+                    <small style="display:block;margin-top:4px;color:var(--dash-muted,#666);">
+                        When disabled, public URLs for this company return 404 Not Found and no jobs are publicly visible.
+                    </small>
+                </label>
+
+                <label>
+                    <span>Public URL slug *</span>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                        <span style="color:var(--dash-muted,#666);font-family:monospace;font-size:0.9rem;">/careers/</span>
+                        <input asp-for="Input.PublicSlug" required maxlength="100" placeholder="e.g. hq-technologies" style="flex:1;" />
+                    </div>
+                    <span asp-validation-for="Input.PublicSlug"></span>
+                    <small style="color:var(--dash-muted,#666);">Lowercase letters, digits, and hyphens only. Stable identifier.</small>
+                </label>
+
+                <label>
+                    <span>Theme accent colour</span>
+                    <div style="display:flex;align-items:center;gap:8px;">
+                        <input type="color" value="@(string.IsNullOrWhiteSpace(Model.Input.AccentColour) ? "#0f766e" : Model.Input.AccentColour)"
+                               onchange="document.getElementById('accent_hex_input').value = this.value"
+                               style="width:40px;height:38px;padding:2px;border:1px solid #ccc;border-radius:6px;cursor:pointer;" />
+                        <input asp-for="Input.AccentColour" id="accent_hex_input" placeholder="#0f766e" maxlength="10" style="flex:1;font-family:monospace;" />
+                    </div>
+                    <span asp-validation-for="Input.AccentColour"></span>
+                    <small style="color:var(--dash-muted,#666);">Hex colour used for buttons, links, and highlights on your career pages.</small>
+                </label>
+
+                <label class="span-two">
+                    <span>Intro headline</span>
+                    <input asp-for="Input.IntroHeadline" maxlength="200" placeholder="e.g. Join our team and make an impact" />
+                    <span asp-validation-for="Input.IntroHeadline"></span>
+                </label>
+
+                <label class="span-two">
+                    <span>Intro text / About our company</span>
+                    <textarea asp-for="Input.IntroText" rows="4" maxlength="2000" placeholder="Tell candidates what makes working at your company special..."></textarea>
+                    <span asp-validation-for="Input.IntroText"></span>
+                </label>
+
+                <label>
+                    <span>Public contact email</span>
+                    <input asp-for="Input.ContactEmail" type="email" maxlength="200" placeholder="careers@company.com" />
+                    <span asp-validation-for="Input.ContactEmail"></span>
+                    <small style="color:var(--dash-muted,#666);">Shown in footer for candidate inquiries. Optional.</small>
+                </label>
+
+                <label>
+                    <span>Custom privacy notice URL</span>
+                    <input asp-for="Input.PrivacyNoticeUrl" type="url" maxlength="500" placeholder="https://company.com/privacy" />
+                    <span asp-validation-for="Input.PrivacyNoticeUrl"></span>
+                    <small style="color:var(--dash-muted,#666);">Leave empty to use our platform default recruitment privacy statement.</small>
+                </label>
+            </div>
+
+            <footer class="company-form-footer" style="margin-top:24px;display:flex;justify-content:flex-end;gap:12px;">
+                <a class="dashboard-button secondary" asp-page="/Dashboard/RecruitmentSetup" asp-route-roleDashboard="@role">Cancel</a>
+                <button type="submit" class="dashboard-button primary">Save career settings</button>
+            </footer>
+        </form>
+    </section>
+</div>

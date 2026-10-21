@@ -28,11 +28,25 @@ public sealed partial class RecruitmentService
         catch (EmployeeRuleException) { return false; }
     }
 
-    public sealed record HrAssignment(long? ReviewerId, string ReviewerName, string CompanyName, string? Issue, long? RuleId = null, int? RuleVersion = null);
+    public sealed record HrAssignment(
+        long? ReviewerId,
+        string ReviewerName,
+        string CompanyName,
+        string? Issue,
+        long? RuleId = null,
+        int? RuleVersion = null,
+        long? Step1RoleId = null,
+        string? Step1RoleName = null,
+        long? ManagementId = null,
+        string? ManagementName = null,
+        long? Step2RoleId = null,
+        string? Step2RoleName = null);
+
     public async Task<HrAssignment> ResolveHrReviewerAsync(long positionId, long requesterId, long? finalId, CancellationToken ct)
     {
         var companyName = await db.Companies.Where(c => c.Id == Company).Select(c => c.CompanyName).SingleAsync(ct);
-        HrAssignment Error(string message) => new(null, "Not assigned", companyName, message);
+        HrAssignment Error(string message, long? s1RoleId = null, string? s1RoleName = null, long? s2RoleId = null, string? s2RoleName = null, long? mgmtId = null, string? mgmtName = null)
+            => new(null, "Not assigned", companyName, message, null, null, s1RoleId, s1RoleName, mgmtId, mgmtName, s2RoleId, s2RoleName);
         if (!await HrReviewReadyAsync(ct)) return Error("Automatic HR review is awaiting administrator-approved database setup.");
         var department = await db.Positions.Where(p => p.Id == positionId && p.CompanyId == Company && p.IsActive && p.DeletedAt == null)
             .Select(p => (long?)p.DepartmentId).SingleOrDefaultAsync(ct);
@@ -41,40 +55,174 @@ public sealed partial class RecruitmentService
                 && (x.DepartmentId == department || x.DepartmentId == null))
             .OrderByDescending(x => x.DepartmentId != null).FirstOrDefaultAsync(ct);
         if (rule == null) return Error("No HR review route is configured for this company/department. Contact an authorised administrator.");
-        foreach (var id in new long?[] { rule.ReviewerUserId, rule.AlternateUserId }.Where(x => x.HasValue).Select(x => x!.Value))
+
+        string? step1RoleName = rule.Step1RoleId.HasValue
+            ? await db.Roles.Where(r => r.Id == rule.Step1RoleId.Value).Select(r => r.RoleName).FirstOrDefaultAsync(ct)
+            : "HR Review";
+        string? step2RoleName = rule.Step2RoleId.HasValue
+            ? await db.Roles.Where(r => r.Id == rule.Step2RoleId.Value).Select(r => r.RoleName).FirstOrDefaultAsync(ct)
+            : "Management Approver";
+
+        // Resolve Step 1 Reviewer
+        long? resolvedReviewerId = null;
+        string? resolvedReviewerName = null;
+        var step1Candidates = new long?[] { rule.ReviewerUserId, rule.AlternateUserId }.Where(x => x.HasValue).Select(x => x!.Value);
+        foreach (var id in step1Candidates)
         {
-            if (id == requesterId || id == finalId || !await security!.EligibleHrReviewerAsync(id, ct)) continue;
-            var name = await ReviewerNameAsync(id, ct);
-            return new(id, name, companyName, null, rule.Id, rule.Version);
+            if (id == requesterId || id == finalId) continue;
+            if (rule.Step1RoleId.HasValue)
+            {
+                if (!await security!.IsUserInRoleAsync(id, rule.Step1RoleId.Value, ct)) continue;
+            }
+            else
+            {
+                if (!await security!.EligibleHrReviewerAsync(id, ct)) continue;
+            }
+            resolvedReviewerId = id;
+            resolvedReviewerName = await ReviewerNameAsync(id, ct);
+            break;
         }
-        return Error("The configured HR reviewer and alternate are unavailable, unauthorised, or would review their own request/final approval. Correct the approval setup.");
+
+        if (resolvedReviewerId == null && !rule.ReviewerUserId.HasValue)
+        {
+            resolvedReviewerName = $"Any member of {step1RoleName}";
+        }
+
+        // Resolve Step 2 Approver
+        long? resolvedManagementId = null;
+        string? resolvedManagementName = null;
+        var step2Candidates = new long?[] { rule.Step2ReviewerUserId, rule.Step2AlternateUserId }.Where(x => x.HasValue).Select(x => x!.Value);
+        foreach (var id in step2Candidates)
+        {
+            if (id == requesterId || id == resolvedReviewerId) continue;
+            if (rule.Step2RoleId.HasValue)
+            {
+                if (!await security!.IsUserInRoleAsync(id, rule.Step2RoleId.Value, ct)) continue;
+            }
+            else
+            {
+                if (!await security!.CanApproveRequestsAsync(id, ct)) continue;
+            }
+            resolvedManagementId = id;
+            resolvedManagementName = await ReviewerNameAsync(id, ct);
+            break;
+        }
+
+        if (resolvedManagementId == null)
+        {
+            if (!rule.Step2ReviewerUserId.HasValue && rule.Step2RoleId.HasValue)
+            {
+                resolvedManagementName = $"Any member of {step2RoleName}";
+            }
+            else if (finalId.HasValue)
+            {
+                resolvedManagementId = finalId;
+                resolvedManagementName = await ReviewerNameAsync(finalId, ct);
+            }
+        }
+
+        if (rule.ReviewerUserId.HasValue && resolvedReviewerId == null)
+        {
+            return Error("The configured Step 1 reviewer and alternate are unavailable, unauthorised, or would review their own request. Correct the approval setup.",
+                rule.Step1RoleId, step1RoleName, rule.Step2RoleId, step2RoleName, resolvedManagementId, resolvedManagementName);
+        }
+
+        if (rule.Step2ReviewerUserId.HasValue && resolvedManagementId == null)
+        {
+            return Error("The configured Step 2 approver and alternate are unavailable, unauthorised, or would approve their own request. Correct the approval setup.",
+                rule.Step1RoleId, step1RoleName, rule.Step2RoleId, step2RoleName, resolvedManagementId, resolvedManagementName);
+        }
+
+        return new(
+            resolvedReviewerId,
+            resolvedReviewerName ?? $"Any member of {step1RoleName}",
+            companyName,
+            null,
+            rule.Id,
+            rule.Version,
+            rule.Step1RoleId,
+            step1RoleName,
+            resolvedManagementId,
+            resolvedManagementName ?? $"Any member of {step2RoleName}",
+            rule.Step2RoleId,
+            step2RoleName
+        );
     }
 
     public async Task<string> ReviewerNameAsync(long? id, CancellationToken ct) => await db.Users.Where(u => u.Id == id)
         .Select(u => db.Employees.Where(e => e.Id == u.EmployeeId).Select(e => e.FullName).FirstOrDefault() ?? u.Email)
         .SingleOrDefaultAsync(ct) ?? "Unavailable reviewer";
 
-    public async Task<long> SaveHrRuleAsync(long? id, string? version, long? departmentId, long reviewerId, long? alternateId, bool active, CancellationToken ct)
+    public async Task<long> SaveHrRuleAsync(
+        long? id, string? version, long? departmentId,
+        long step1RoleId, long? reviewerId, long? alternateId,
+        long step2RoleId, long? step2ReviewerId, long? step2AlternateId,
+        bool active, CancellationToken ct)
         => await lifecycle.TransactionAsync(async () =>
     {
         if (!await CanConfigureHrReviewAsync(ct)) throw new EmployeeRuleException("Approval configuration editing permission in this company is required.");
         if (!await HrReviewReadyAsync(ct)) throw new EmployeeRuleException("HR review database setup is pending approval.");
         if (departmentId.HasValue && !await db.Departments.AnyAsync(d => d.Id == departmentId && d.CompanyId == Company && d.IsActive && d.DeletedAt == null, ct))
             throw new RecruitmentFieldRuleException("DepartmentId", "Select an active department in this company.");
-        if (!await security!.EligibleHrReviewerAsync(reviewerId, ct)) throw new RecruitmentFieldRuleException("ReviewerId", "Select an active, company-assigned HR user with review, editing and sensitive permissions.");
-        if (alternateId == reviewerId) throw new RecruitmentFieldRuleException("AlternateId", "The alternate must be different from the primary reviewer.");
-        if (alternateId.HasValue && !await security.EligibleHrReviewerAsync(alternateId.Value, ct)) throw new RecruitmentFieldRuleException("AlternateId", "Select an eligible HR alternate in this company.");
+
+        if (step1RoleId <= 0 || !await db.Roles.AnyAsync(r => r.Id == step1RoleId && r.IsActive && r.DeletedAt == null, ct))
+            throw new RecruitmentFieldRuleException("Step1RoleId", "Select an active user group for Step 1.");
+        if (step2RoleId <= 0 || !await db.Roles.AnyAsync(r => r.Id == step2RoleId && r.IsActive && r.DeletedAt == null, ct))
+            throw new RecruitmentFieldRuleException("Step2RoleId", "Select an active user group for Step 2.");
+
+        if (reviewerId.HasValue)
+        {
+            if (!await security!.UserAssignedAsync(reviewerId.Value, ct) || !await security.IsUserInRoleAsync(reviewerId.Value, step1RoleId, ct))
+                throw new RecruitmentFieldRuleException("ReviewerId", "The primary reviewer must belong to the selected Step 1 user group.");
+        }
+        if (alternateId.HasValue)
+        {
+            if (alternateId == reviewerId) throw new RecruitmentFieldRuleException("AlternateId", "The alternate must be different from the primary reviewer.");
+            if (!await security!.UserAssignedAsync(alternateId.Value, ct) || !await security.IsUserInRoleAsync(alternateId.Value, step1RoleId, ct))
+                throw new RecruitmentFieldRuleException("AlternateId", "The alternate reviewer must belong to the selected Step 1 user group.");
+        }
+
+        if (step2ReviewerId.HasValue)
+        {
+            if (!await security!.UserAssignedAsync(step2ReviewerId.Value, ct) || !await security.IsUserInRoleAsync(step2ReviewerId.Value, step2RoleId, ct))
+                throw new RecruitmentFieldRuleException("Step2ReviewerId", "The primary approver must belong to the selected Step 2 user group.");
+        }
+        if (step2AlternateId.HasValue)
+        {
+            if (step2AlternateId == step2ReviewerId) throw new RecruitmentFieldRuleException("Step2AlternateId", "The alternate approver must be different from the primary approver.");
+            if (!await security!.UserAssignedAsync(step2AlternateId.Value, ct) || !await security.IsUserInRoleAsync(step2AlternateId.Value, step2RoleId, ct))
+                throw new RecruitmentFieldRuleException("Step2AlternateId", "The alternate approver must belong to the selected Step 2 user group.");
+        }
+
         var rule = id.HasValue ? await db.Set<RequisitionHrRule>().SingleOrDefaultAsync(x => x.Id == id && x.CompanyId == Company && x.DeletedAt == null, ct)
             ?? throw new EmployeeRuleException("Approval rule unavailable.") : new RequisitionHrRule { CompanyId = Company };
         if (id.HasValue) Version(rule, version);
         if (await db.Set<RequisitionHrRule>().AnyAsync(x => x.CompanyId == Company && x.DepartmentId == departmentId && x.Id != rule.Id, ct))
             throw new RecruitmentFieldRuleException("DepartmentId", "A rule already exists for this scope. Edit that rule instead.");
-        rule.DepartmentId = departmentId; rule.ReviewerUserId = reviewerId; rule.AlternateUserId = alternateId; rule.IsActive = active;
+        rule.DepartmentId = departmentId;
+        rule.Step1RoleId = step1RoleId;
+        rule.ReviewerUserId = reviewerId;
+        rule.AlternateUserId = alternateId;
+        rule.Step2RoleId = step2RoleId;
+        rule.Step2ReviewerUserId = step2ReviewerId;
+        rule.Step2AlternateUserId = step2AlternateId;
+        rule.IsActive = active;
         if (id.HasValue) rule.Version++; else db.Add(rule);
         Stamp(rule, !id.HasValue); await db.SaveChangesAsync(ct);
-        audit.Record("Requisition approval setup", AuditAction.Update, rule.Id, "HR approval route configured", new { companyId = Company, rule.DepartmentId, rule.ReviewerUserId, rule.AlternateUserId, rule.Version, rule.IsActive });
+        audit.Record("Requisition approval setup", AuditAction.Update, rule.Id, "HR approval route configured", new {
+            companyId = Company, rule.DepartmentId, rule.Step1RoleId, rule.ReviewerUserId, rule.AlternateUserId,
+            rule.Step2RoleId, rule.Step2ReviewerUserId, rule.Step2AlternateUserId, rule.Version, rule.IsActive });
         return rule.Id;
     }, ct);
+
+    public async Task<long> SaveHrRuleAsync(long? id, string? version, long? departmentId, long reviewerId, long? alternateId, bool active, CancellationToken ct)
+    {
+        var hrRole = await db.Roles.FirstOrDefaultAsync(r => r.RoleCode == "HR_MANAGER" && r.IsActive && r.DeletedAt == null, ct)
+            ?? throw new EmployeeRuleException("HR Manager role is required.");
+        var saRole = await db.Roles.FirstOrDefaultAsync(r => r.RoleCode == "SUPER_ADMIN" && r.IsActive && r.DeletedAt == null, ct)
+            ?? throw new EmployeeRuleException("Super Admin role is required.");
+        return await SaveHrRuleAsync(id, version, departmentId, hrRole.Id, reviewerId, alternateId, saRole.Id, null, null, active, ct);
+    }
 
     public async Task<bool> CanViewRequisitionSalaryAsync(JobRequisition r, CancellationToken ct)
     {
@@ -82,6 +230,13 @@ public sealed partial class RecruitmentService
             .SingleOrDefaultAsync(x => x.RequisitionId == r.Id && x.CompanyId == Company, ct) : null;
         if (route?.Stage is "DRAFT" or "RETURNED" or "CANCELLED") return false;
         if (await security!.CanViewVacancySalaryAsync(ct, RecruitmentModuleSlugs.Requisitions)) return true;
+        if (route != null)
+        {
+            if (route.Step2RoleId.HasValue && await security.IsUserInRoleAsync(security.Actor, route.Step2RoleId.Value, ct))
+                return true;
+            if (route.ManagementUserId == Actor)
+                return true;
+        }
         if (r.SecondApproverId != Actor || route == null) return false;
         var access = await security.AccessAsync(RecruitmentModuleSlugs.Requisitions, ct);
         return access.CanViewSensitive && access.DataScope is "COMPANY" or "ORGANIZATION"
@@ -114,16 +269,27 @@ public sealed partial class RecruitmentService
             await FillHrRequestAsync(r, i, i.Action == "submit", ct, module);
             var final = await security.DefaultSuperAdminApproverAsync(ct, Actor);
             var assignment = await ResolveHrReviewerAsync(i.PositionId, security.Actor, final?.Id, ct);
-            r.ApprovalLevels = 2; r.FirstApproverId = assignment.ReviewerId; r.SecondApproverId = final?.Id;
+            r.ApprovalLevels = 2;
+            r.FirstApproverId = assignment.ReviewerId;
+            r.SecondApproverId = assignment.ManagementId ?? final?.Id;
             if (i.Action == "submit")
             {
-                if (final == null) throw new EmployeeRuleException("An active Super Admin account is required for management approval.");
                 if (assignment.Issue != null) throw new RecruitmentFieldRuleException("Input.FirstApproverId", assignment.Issue);
-                await security.EnsureFinalApproverCompanyAccessAsync(final.Id, ct);
-                if (!await security.CanApproveRequestsAsync(final.Id, ct)) throw new EmployeeRuleException("The final approver lacks company approval permission.");
+                var targetManagementId = assignment.ManagementId ?? final?.Id;
+                if (targetManagementId.HasValue)
+                {
+                    await security.EnsureFinalApproverCompanyAccessAsync(targetManagementId.Value, ct);
+                }
+                else if (assignment.Step2RoleId == null)
+                {
+                    throw new EmployeeRuleException("An active Super Admin account is required for management approval.");
+                }
                 // Resolve again inside this serializable transaction; posted IDs never determine routing.
                 route.Revision++; route.RuleId = assignment.RuleId; route.RuleVersion = assignment.RuleVersion;
-                route.ReviewerUserId = assignment.ReviewerId; route.ManagementUserId = final.Id;
+                route.Step1RoleId = assignment.Step1RoleId;
+                route.Step2RoleId = assignment.Step2RoleId;
+                route.ReviewerUserId = assignment.ReviewerId;
+                route.ManagementUserId = targetManagementId;
                 route.Stage = "PENDING_HR"; route.ReviewedAt = null; route.ReviewedBy = null; route.ReviewNotesCiphertext = null; route.ReturnReason = null;
                 r.StatusId = await RefAsync("REQUISITION_STATUS", "SUBMITTED", ct);
             }
@@ -145,8 +311,18 @@ public sealed partial class RecruitmentService
             if (route.Stage is not ("PENDING_HR" or "PENDING_MANAGEMENT")) throw new EmployeeRuleException("Only pending requests can be reassigned.");
             if (string.IsNullOrWhiteSpace(i.ReassignmentReason) || i.ReassignmentReason.Length > 2000)
                 throw new RecruitmentFieldRuleException("Input.ReassignmentReason", "Enter a reassignment reason of at most 2,000 characters.");
-            if (!i.NewReviewerId.HasValue || i.NewReviewerId == r.CreatedBy || i.NewReviewerId == route.ManagementUserId
-                || !await security.EligibleHrReviewerAsync(i.NewReviewerId.Value, ct)) throw new RecruitmentFieldRuleException("Input.NewReviewerId", "Choose a different eligible HR reviewer, not the requester or management approver.");
+            if (!i.NewReviewerId.HasValue || i.NewReviewerId == r.CreatedBy || i.NewReviewerId == route.ManagementUserId)
+                throw new RecruitmentFieldRuleException("Input.NewReviewerId", "Choose a different eligible reviewer, not the requester or management approver.");
+            if (route.Step1RoleId.HasValue)
+            {
+                if (!await security.CanUserReviewStep1Async(i.NewReviewerId.Value, route.Step1RoleId.Value, ct))
+                    throw new RecruitmentFieldRuleException("Input.NewReviewerId", "Choose an eligible member of the Step 1 user group.");
+            }
+            else
+            {
+                if (!await security.EligibleHrReviewerAsync(i.NewReviewerId.Value, ct))
+                    throw new RecruitmentFieldRuleException("Input.NewReviewerId", "Choose a different eligible HR reviewer, not the requester or management approver.");
+            }
             if (i.NewReviewerId == route.ReviewerUserId) throw new RecruitmentFieldRuleException("Input.NewReviewerId", "Choose a different reviewer.");
             var previous = route.ReviewerUserId;
             route.ReviewerUserId = i.NewReviewerId; r.FirstApproverId = i.NewReviewerId;
@@ -155,11 +331,16 @@ public sealed partial class RecruitmentService
         }
         else
         {
-            var hrTurn = route.Stage == "PENDING_HR" && route.ReviewerUserId == Actor && r.CreatedBy != Actor
-                && route.ManagementUserId != Actor && await security.EligibleHrReviewerAsync(security.Actor, ct);
-            var managementTurn = route.Stage == "PENDING_MANAGEMENT" && route.ManagementUserId == Actor
-                && r.CreatedBy != Actor && route.ReviewerUserId != Actor && (await security.AccessAsync(module, ct)).CanApprove
-                && await security.CanApproveRequestsAsync(security.Actor, ct);
+            var hrTurn = route.Stage == "PENDING_HR" && r.CreatedBy != Actor
+                && route.ManagementUserId != Actor
+                && (route.Step1RoleId.HasValue
+                    ? await security.CanUserReviewStep1Async(security.Actor, route.Step1RoleId.Value, ct)
+                    : (route.ReviewerUserId == Actor && await security.EligibleHrReviewerAsync(security.Actor, ct)));
+            var managementTurn = route.Stage == "PENDING_MANAGEMENT" && r.CreatedBy != Actor
+                && route.ReviewedBy != Actor
+                && (route.Step2RoleId.HasValue
+                    ? await security.CanUserApproveStep2Async(security.Actor, route.Step2RoleId.Value, ct)
+                    : (route.ManagementUserId == Actor && (await security.AccessAsync(module, ct)).CanApprove && await security.CanApproveRequestsAsync(security.Actor, ct)));
             if (i.Action is "hr-save" or "hr-complete" or "hr-return")
             {
                 if (!hrTurn) throw new EmployeeRuleException("Only the assigned eligible HR reviewer can review this request.");
@@ -173,7 +354,8 @@ public sealed partial class RecruitmentService
                     await SaveHrSalaryReviewAsync(r, route, i, i.Action == "hr-complete", ct);
                     if (i.Action == "hr-complete")
                     {
-                        if (!route.ManagementUserId.HasValue || !await security.CanApproveRequestsAsync(route.ManagementUserId.Value, ct)) throw new EmployeeRuleException("The assigned management approver is unavailable. Contact an administrator.");
+                        if (!route.Step2RoleId.HasValue && (!route.ManagementUserId.HasValue || !await security.CanApproveRequestsAsync(route.ManagementUserId.Value, ct)))
+                            throw new EmployeeRuleException("The assigned management approver is unavailable. Contact an administrator.");
                         route.Stage = "PENDING_MANAGEMENT"; route.ReviewedBy = Actor; route.ReviewedAt = Now;
                     }
                 }

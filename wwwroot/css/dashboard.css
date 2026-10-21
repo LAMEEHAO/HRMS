@@ -14013,7 +14013,7 @@ body.modal-open {
   border: 0;
 }
 
-/* The long onboarding form should never be covered by its own action bar. */
+/* The long employee creation form should never be covered by its own action bar. */
 .add-employee-jump {
   top: 78px;
   gap: 9px;

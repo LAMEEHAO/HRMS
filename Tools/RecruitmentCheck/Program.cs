@@ -30,6 +30,66 @@ await using var db = new HrmsDbContext(
         .Options
 );
 var ct = CancellationToken.None;
+if (args.Contains("--inspect-portal"))
+{
+    var platform = await db.ReferenceValues.Include(r => r.ReferenceType).FirstOrDefaultAsync(r => r.ReferenceType.TypeCode == "JOB_PLATFORM" && r.ValueCode == "COMPANY_SITE");
+    Console.WriteLine($"COMPANY_SITE Platform ID: {platform?.Id}, Code: {platform?.ValueCode}");
+
+    var careerSettingsList = await db.Set<CompanyCareerSettings>().ToListAsync();
+    Console.WriteLine($"CompanyCareerSettings count: {careerSettingsList.Count}");
+    foreach (var s in careerSettingsList)
+    {
+        var comp = await db.Companies.FindAsync(s.CompanyId);
+        Console.WriteLine($"CompanyId: {s.CompanyId}, Name: {comp?.CompanyName}, Slug: {s.PublicSlug}, IsEnabled: {s.IsEnabled}, IsCompanyActive: {comp?.IsActive}, Deleted: {s.DeletedAt}");
+    }
+
+    var vacancies = await db.Set<JobVacancy>().OrderByDescending(v => v.Id).Take(15).ToListAsync();
+    Console.WriteLine($"\nRecent Vacancies count: {vacancies.Count}");
+    var today = DateOnly.FromDateTime(DateTime.UtcNow);
+    Console.WriteLine($"Today (UTC): {today}");
+    foreach (var v in vacancies)
+    {
+        var st = await db.ReferenceValues.FindAsync(v.StatusId);
+        var postings = await db.Set<JobPosting>().Where(p => p.VacancyId == v.Id).ToListAsync();
+        var csitePosting = postings.FirstOrDefault(p => p.PlatformId == platform?.Id && p.DeletedAt == null);
+        var compSetting = careerSettingsList.FirstOrDefault(s => s.CompanyId == v.CompanyId);
+        var comp = await db.Companies.FindAsync(v.CompanyId);
+        string? reqSt = null;
+        if (v.RequisitionId.HasValue)
+        {
+            var req = await db.Set<JobRequisition>().FindAsync(v.RequisitionId.Value);
+            var rst = req != null ? await db.ReferenceValues.FindAsync(req.StatusId) : null;
+            reqSt = rst?.ValueCode;
+        }
+        var reserved = await db.Set<JobApplication>().CountAsync(a => a.VacancyId == v.Id && a.DeletedAt == null && db.ReferenceValues.Any(rst => rst.Id == a.StatusId && (rst.ValueCode == "HIRED" || rst.ValueCode == "OFFER")));
+
+        var (code, reason) = RecruitmentRules.GetPublicVisibilityStatus(
+            isCompanyActive: comp?.IsActive == true && comp.DeletedAt == null,
+            isCompanyCareerEnabled: compSetting?.IsEnabled == true && compSetting.DeletedAt == null,
+            isVacancyActive: v.IsActive,
+            vacancyStatusCode: st?.ValueCode ?? "",
+            isArchived: v.ArchivedAt != null,
+            openingDate: v.OpeningDate,
+            closingDate: v.ClosingDate,
+            openings: v.Openings,
+            reservedOpenings: reserved,
+            requisitionStatusCode: reqSt,
+            hasActiveCompanySitePosting: csitePosting != null && csitePosting.Status == "ACTIVE",
+            postingExpiryDate: csitePosting?.ExpiryDate,
+            today: today,
+            publicSlug: v.PublicSlug
+        );
+
+        Console.WriteLine($"\n[Vacancy ID: {v.Id}] Code: {v.VacancyCode}, Title: '{v.Title}', CompanyId: {v.CompanyId}");
+        Console.WriteLine($"  Status: {st?.ValueCode} (ID: {v.StatusId}), IsActive: {v.IsActive}, ArchivedAt: {v.ArchivedAt}");
+        Console.WriteLine($"  OpeningDate: {v.OpeningDate}, ClosingDate: {v.ClosingDate}, Openings: {v.Openings}, Reserved: {reserved}");
+        Console.WriteLine($"  PublicSlug: '{v.PublicSlug}'");
+        Console.WriteLine($"  RequisitionId: {v.RequisitionId}, ReqStatus: {reqSt}");
+        Console.WriteLine($"  COMPANY_SITE Posting: {(csitePosting == null ? "NONE" : $"Status={csitePosting.Status}, Posted={csitePosting.PostedDate}, Expiry={csitePosting.ExpiryDate}, Url={csitePosting.AdUrl}")}");
+        Console.WriteLine($"  ===> Visibility Status: {code} - Reason: {reason}");
+    }
+    return;
+}
 if (args.Contains("--clean-pages-only"))
 {
     await CleanRecruitmentPagesChecks.RunAsync(db, config, args[1]);
@@ -138,7 +198,6 @@ foreach (
         typeof(ApplicationDecision),
         typeof(ApplicationInterviewer),
         typeof(ApplicantDocument),
-        typeof(OnboardingTask),
         typeof(JobVacancy),
         typeof(JobApplication),
         typeof(JobOffer),
@@ -739,7 +798,7 @@ try
     await service.SubmitCandidateAsync(offerToken,offerView.Input,"accept",dp,null,ct);
     Check(await db.Set<JobOffer>().AnyAsync(o=>o.Id==offer&&o.AcceptedAt!=null,ct),"Candidate accepts approved offer");
     await Reject(async()=>await service.CandidateViewAsync(offerToken,dp,ct),"Offer response cannot be replayed");
-    var preToken=await Token(app,"PREHIRE");var pre=await service.CandidateViewAsync(preToken,dp,ct);pre.Input.IdentityNumber="TEST"+Guid.NewGuid().ToString("N")[..12];pre.Input.DateOfBirth=new DateOnly(1990,1,1);pre.Input.EpfNo="123456";pre.Input.DataConsent=true;
+    var preToken=await Token(app,"PREHIRE");var pre=await service.CandidateViewAsync(preToken,dp,ct);pre.Input.IdentityNumber="TEST"+Guid.NewGuid().ToString("N")[..12];pre.Input.DateOfBirth=new DateOnly(1990,1,1);pre.Input.EpfNo="123456";pre.Input.DataConsent=true;pre.Input.BankId=await db.ReferenceValues.Where(r=>r.ReferenceType.TypeCode=="BANK"&&r.IsActive&&r.DeletedAt==null).Select(r=>(long?)r.Id).FirstOrDefaultAsync(ct);pre.Input.BankAccountNumber="1234567890";pre.Input.BankAccountHolderName="Converted User";var relId=await db.ReferenceValues.Where(r=>r.ReferenceType.TypeCode=="RELATIONSHIP"&&r.IsActive&&r.DeletedAt==null).Select(r=>r.Id).FirstAsync(ct);pre.Input.EmergencyContacts=[new(){ContactName="Emergency Person",ContactNo="0123456789",RelationshipId=relId,IsPrimary=true}];
     await service.SubmitCandidateAsync(preToken,pre.Input,"submit",dp,null,ct);
     Check(await db.Set<ApplicantPersonalDetail>().AnyAsync(p=>p.ApplicationId==app&&p.EncryptedNricOrPassport!=null&&p.NricOrPassportBlindIndex!=null,ct),"Post-acceptance identity stored encrypted with blind index");
     Check(await db.Set<ApplicantStatutoryInfo>().AnyAsync(p=>p.ApplicationId==app&&p.EncryptedEpfNo!=null,ct),"Post-acceptance statutory data encrypted");
@@ -747,7 +806,6 @@ try
     var targetRole=await db.Roles.Where(r=>r.RoleCode=="EMPLOYEE"&&r.DeletedAt==null&&r.IsActive).Select(r=>r.Id).SingleAsync(ct);
     var result=await service.ConvertAsync(new(){Id=offer,RowVersion=Version(finalOffer.RowVersion),BranchId=employee.BranchId,SuperiorId=employee.Id,EmploymentTypeId=await lifecycle.ReferenceAsync("EMPLOYMENT_TYPE","FULL_TIME",ct),LoginEmail="converted-"+Guid.NewGuid().ToString("N")+"@example.invalid",UserGroupId=targetRole,ProbationMonths=3},ct);
     Check(result.UserId.HasValue,"Conversion creates employee and login through shared workflow");
-    Check(await db.Set<OnboardingTask>().CountAsync(t=>db.Set<OnboardingCase>().Any(o=>o.Id==t.OnboardingCaseId&&o.EmployeeId==result.EmployeeId),ct)==7,"Conversion creates default onboarding tasks");
     Check(await db.Set<RecruitmentEmail>().AnyAsync(m=>m.ApplicationId==app&&m.TemplateCode=="WELCOME",ct),"Conversion queues welcome email without sending inside transaction");
     Check(await db.Set<RecruitmentStatusHistory>().AnyAsync(h=>h.ApplicationId==app&&h.NewStatus=="HIRED",ct),"Conversion records lifecycle audit history");
     var reset=new PasswordResetService(db,hash,Options.Create(new HrmsLogin.Options.AuthenticationOptions()));

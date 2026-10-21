@@ -21,13 +21,11 @@ test('compact interview actions retain their protected destinations and accessib
   assert.match(view,/name="cancelReason"[^>]*required minlength="5"/);
 });
 
-test('workflow disclosure retains native keyboard behaviour, permissions and versioned save binding',()=>{
-  const start=view.indexOf('@if(Model.Section == "job-offers" && Model.Access.CanApprove)');
-  const panel=view.slice(start,view.indexOf('@if(!Model.IsRecordOpen)',start));
-  assert.ok(start>=0);
-  assert.match(panel,/<details open="@\(!ViewData.ModelState.IsValid/);
-  assert.match(panel,/<summary class="offer-workflow-summary">/);
-  assert.match(panel,/asp-page-handler="SaveOfferWorkflow"/);
-  assert.match(panel,/asp-for="OfferWorkflowInput.Id"/);
-  assert.match(panel,/OfferWorkflowInput.Steps\[@idx\].ApproverUserId/);
+test('workflow configuration is separated from prepare job offer view and managed in dedicated setup',()=>{
+  assert.doesNotMatch(view, /offer-workflow-settings/);
+  assert.doesNotMatch(view, /asp-page-handler="SaveOfferWorkflow"/);
+  assert.doesNotMatch(view, /Hiring \/ Reporting Manager/);
+  const setupView = fs.readFileSync(path.join(root, 'Pages/Dashboard/OfferApprovalSetup.cshtml'), 'utf8');
+  assert.match(setupView, /asp-page-handler="Save"/);
+  assert.match(setupView, /data-approval-form/);
 });

@@ -76,4 +76,76 @@ public static class RecruitmentRules
         if (!string.IsNullOrWhiteSpace(url) && (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https" || !string.IsNullOrEmpty(uri.UserInfo)))
             throw new EmployeeRuleException("Use a valid HTTPS link.");
     }
+
+    public static bool IsPubliclyVisible(
+        bool isCompanyActive,
+        bool isCompanyCareerEnabled,
+        bool isVacancyActive,
+        string vacancyStatusCode,
+        bool isArchived,
+        DateOnly openingDate,
+        DateOnly? closingDate,
+        int openings,
+        int reservedOpenings,
+        string? requisitionStatusCode,
+        bool hasActiveCompanySitePosting,
+        DateOnly? postingExpiryDate,
+        DateOnly today,
+        string? publicSlug)
+    {
+        if (!isCompanyActive) return false;
+        if (!isCompanyCareerEnabled) return false;
+        if (isArchived) return false;
+        if (!isVacancyActive || !string.Equals(vacancyStatusCode, "OPEN", StringComparison.OrdinalIgnoreCase)) return false;
+        if (openingDate > today) return false;
+        if (closingDate.HasValue && closingDate.Value < today) return false;
+        if (openings <= 0 || reservedOpenings >= openings) return false;
+        if (requisitionStatusCode != null && !string.Equals(requisitionStatusCode, "APPROVED", StringComparison.OrdinalIgnoreCase) && !string.Equals(requisitionStatusCode, "FULFILLED", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!hasActiveCompanySitePosting) return false;
+        if (postingExpiryDate.HasValue && postingExpiryDate.Value < today) return false;
+        if (string.IsNullOrWhiteSpace(publicSlug)) return false;
+        return true;
+    }
+
+    public static (string Code, string Reason) GetPublicVisibilityStatus(
+        bool isCompanyActive,
+        bool isCompanyCareerEnabled,
+        bool isVacancyActive,
+        string vacancyStatusCode,
+        bool isArchived,
+        DateOnly openingDate,
+        DateOnly? closingDate,
+        int openings,
+        int reservedOpenings,
+        string? requisitionStatusCode,
+        bool hasActiveCompanySitePosting,
+        DateOnly? postingExpiryDate,
+        DateOnly today,
+        string? publicSlug)
+    {
+        if (!isCompanyActive)
+            return ("NOT_PUBLIC_DISABLED", "Company is inactive");
+        if (!isCompanyCareerEnabled)
+            return ("NOT_PUBLIC_DISABLED", "Company career page is disabled in settings");
+        if (isArchived)
+            return ("NOT_PUBLIC_ARCHIVED", "Vacancy is archived");
+        if (!isVacancyActive || !string.Equals(vacancyStatusCode, "OPEN", StringComparison.OrdinalIgnoreCase))
+            return ("NOT_PUBLIC_NOT_OPEN", "Vacancy status is not open");
+        if (requisitionStatusCode != null && !string.Equals(requisitionStatusCode, "APPROVED", StringComparison.OrdinalIgnoreCase) && !string.Equals(requisitionStatusCode, "FULFILLED", StringComparison.OrdinalIgnoreCase))
+            return ("NOT_PUBLIC_REQ_PENDING", "Linked requisition is not approved");
+        if (openingDate > today)
+            return ("NOT_PUBLIC_FUTURE", "Opening date is in the future");
+        if (closingDate.HasValue && closingDate.Value < today)
+            return ("NOT_PUBLIC_CLOSED", "Closing date has passed");
+        if (openings <= 0 || reservedOpenings >= openings)
+            return ("NOT_PUBLIC_NO_OPENINGS", "No remaining openings");
+        if (!hasActiveCompanySitePosting)
+            return ("NOT_PUBLIC_NO_POSTING", "No active career-page posting");
+        if (postingExpiryDate.HasValue && postingExpiryDate.Value < today)
+            return ("NOT_PUBLIC_NO_POSTING", "Career-page posting has expired");
+        if (string.IsNullOrWhiteSpace(publicSlug))
+            return ("NOT_PUBLIC_NO_SLUG", "Public slug is missing");
+
+        return ("PUBLIC", "Public on career page");
+    }
 }

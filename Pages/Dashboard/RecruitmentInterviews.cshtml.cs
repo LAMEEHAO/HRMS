@@ -56,7 +56,15 @@ public sealed class RecruitmentInterviewsModel(
 
     public async Task<IActionResult> OnGetAsync(string? roleDashboard, CancellationToken ct)
     {
-        if (!await AuthorizeAsync(ct)) return Forbid();
+        if (!await AuthorizeAsync(ct))
+        {
+            var myAccess = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.MyInterviews, ct);
+            if (myAccess != null)
+            {
+                return RedirectToPage("/Dashboard/MyInterviews", new { roleDashboard });
+            }
+            return Forbid();
+        }
 
         if (string.IsNullOrWhiteSpace(roleDashboard) || !string.Equals(roleDashboard, Definition.Slug, StringComparison.OrdinalIgnoreCase))
         {

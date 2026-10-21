@@ -105,12 +105,16 @@ public sealed class RecruitmentPipelineService(
         var offAccess = await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Offers, ct);
         if (RecruitmentStageAccess.HasCompanyScope(offAccess))
         {
-            var count = await (
-                from o in db.Set<JobOffer>().AsNoTracking()
-                join a in db.Set<JobApplication>().AsNoTracking() on o.ApplicationId equals a.Id
-                where a.AppliedCompanyId == companyId && a.DeletedAt == null && o.DeletedAt == null && o.ArchivedAt == null
-                select o.Id
-            ).CountAsync(ct);
+            var offerStatusId = await db.ReferenceValues
+                .Where(r => r.ReferenceType.TypeCode == "APPLICATION_STATUS" && r.ValueCode == "OFFER" && r.DeletedAt == null)
+                .Select(r => (long?)r.Id)
+                .FirstOrDefaultAsync(ct);
+
+            var count = await db.Set<JobApplication>().AsNoTracking()
+                .Where(a => a.AppliedCompanyId == companyId && a.DeletedAt == null && a.ArchivedAt == null
+                    && ((offerStatusId.HasValue && a.StatusId == offerStatusId.Value)
+                        || db.Set<JobOffer>().Any(o => o.ApplicationId == a.Id && o.DeletedAt == null && o.ArchivedAt == null)))
+                .CountAsync(ct);
 
             items.Add(new PipelineStageItem(
                 "offers",
@@ -118,25 +122,6 @@ public sealed class RecruitmentPipelineService(
                 RecruitmentModuleSlugs.Offers,
                 count,
                 string.Equals(currentStageCode, "offers", StringComparison.OrdinalIgnoreCase)));
-        }
-
-        // 6. Onboarding
-        var onbAccess = await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Onboarding, ct);
-        if (RecruitmentStageAccess.HasCompanyScope(onbAccess))
-        {
-            var count = await (
-                from c in db.Set<OnboardingCase>().AsNoTracking()
-                join a in db.Set<JobApplication>().AsNoTracking() on c.ApplicationId equals a.Id
-                where a.AppliedCompanyId == companyId && a.DeletedAt == null && c.DeletedAt == null && c.ArchivedAt == null
-                select c.Id
-            ).CountAsync(ct);
-
-            items.Add(new PipelineStageItem(
-                "onboarding",
-                "Onboarding",
-                RecruitmentModuleSlugs.Onboarding,
-                count,
-                string.Equals(currentStageCode, "onboarding", StringComparison.OrdinalIgnoreCase)));
         }
 
         return items;
@@ -155,12 +140,13 @@ public sealed class RecruitmentPipelineService(
         var reqAccess = await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Requisitions, ct);
         if (RecruitmentStageAccess.HasCompanyScope(reqAccess))
         {
+            var isSystem = reqAccess?.IsSystemAccount == true;
             var pendingReviews = await (
                 from r in db.Set<JobRequisition>().AsNoTracking()
                 join route in db.Set<RequisitionHrRoute>().AsNoTracking() on r.Id equals route.RequisitionId
                 join p in db.Positions.AsNoTracking() on r.PositionId equals p.Id
                 where r.CompanyId == companyId && r.DeletedAt == null && r.ArchivedAt == null
-                   && (route.ReviewerUserId == actorId || reqAccess.IsSystemAccount)
+                   && (route.ReviewerUserId == actorId || isSystem)
                    && route.Stage == "PENDING_HR"
                 select new
                 {
@@ -178,7 +164,35 @@ public sealed class RecruitmentPipelineService(
                     "Requisition",
                     "HR Review",
                     "Review requisition and approve/assign recruiter",
-                    $"/Dashboard/RecruitmentRequisitions?roleDashboard={roleDashboard}&id={rev.Id}",
+                    $"/Dashboard/RecruitmentWorkflow?roleDashboard={roleDashboard}&section=requisitions&id={rev.Id}",
+                    "warning"));
+            }
+
+            // Pending Management Approvals on Requisitions
+            var pendingApprovals = await (
+                from r in db.Set<JobRequisition>().AsNoTracking()
+                join route in db.Set<RequisitionHrRoute>().AsNoTracking() on r.Id equals route.RequisitionId
+                join p in db.Positions.AsNoTracking() on r.PositionId equals p.Id
+                where r.CompanyId == companyId && r.DeletedAt == null && r.ArchivedAt == null
+                   && (route.ManagementUserId == actorId || isSystem)
+                   && (route.Stage == "PENDING_MANAGEMENT" || route.Stage == "PENDING_MGMT")
+                select new
+                {
+                    r.Id,
+                    r.RequisitionNo,
+                    PositionTitle = p.PositionTitle
+                }
+            ).Take(10).ToListAsync(ct);
+
+            foreach (var app in pendingApprovals)
+            {
+                items.Add(new NeedsActionItem(
+                    app.RequisitionNo,
+                    $"{app.PositionTitle} ({app.RequisitionNo})",
+                    "Requisition",
+                    "Management Approval",
+                    "Review and approve requisition headcount request",
+                    $"/Dashboard/RecruitmentWorkflow?roleDashboard={roleDashboard}&section=requisitions&id={app.Id}",
                     "warning"));
             }
         }

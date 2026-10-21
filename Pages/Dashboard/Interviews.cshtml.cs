@@ -50,12 +50,15 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     [TempData] public string? Message { get; set; }
     public TimeZoneInfo Zone { get; private set; } = TimeZoneInfo.Utc;
     public bool Coordinator { get; private set; }
-    public bool Scheduler => Access.DataScope is "COMPANY" or "ORGANIZATION" && (Access.CanCreate || Access.CanEdit);
+    public bool Scheduler => Access.DataScope is "COMPANY" or "ORGANIZATION"
+        && (Access.CanCreate || Access.CanEdit)
+        && string.Equals(Access.RouteSlug, RecruitmentModuleSlugs.Interviews, StringComparison.OrdinalIgnoreCase);
     public bool CanManageTemplates { get; private set; }
     public bool OwnAssignment { get; private set; }
     public bool CanScore { get; private set; }
     public bool CanReview { get; private set; }
     public bool CanCoordinate { get; private set; }
+    public InterviewApprovalRouteInfo? ApprovalRoute { get; private set; }
     public bool AllResolved { get; private set; }
     public bool Archived => Interview?.ArchivedAt != null || Application?.ArchivedAt != null;
     public IEnumerable<InterviewFeedback> ActiveReviews => Reviews.Where(f=>Panel.Any(p=>p.EmployeeId==f.InterviewerEmployeeId&&!p.Waived));
@@ -119,6 +122,12 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         CanManageTemplates = tools?.CanApprove == true && (tools.CanCreate || tools.CanEdit) && tools.DataScope is "COMPANY" or "ORGANIZATION";
         Zone = await clock.GetTimeZoneAsync(ct);
         Response.Headers.CacheControl = "no-store";
+
+        if (!Coordinator && !Scheduler)
+        {
+            Mine = true;
+            if (Mode is "add" or "edit") throw new EmployeeRuleException("Scheduling permission is required.");
+        }
     }
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
@@ -404,14 +413,14 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
                                  join pos in db.Positions on a.AppliedPositionId equals pos.Id into poss from pos in poss.DefaultIfEmpty()
                                  where a.AppliedCompanyId == company && a.DeletedAt == null && a.ArchivedAt == null && p.DeletedAt == null
                                  && (ApplicationId == null || a.Id == ApplicationId) && (VacancyId == null || v.Id == VacancyId)
-                                 && (st != null && (st.ValueCode == "READY_FOR_INTERVIEW" || st.ValueCode == "INTERVIEW"))
-                                 orderby st != null && st.ValueCode == "READY_FOR_INTERVIEW" ? 0 : 1, pos != null ? pos.PositionTitle : v.Title, p.FullName
+                                 && (a.Id == ApplicationId || (st != null && (st.ValueCode == "READY_FOR_INTERVIEW" || st.ValueCode == "INTERVIEW" || st.ValueCode == "SHORTLISTED")))
+                                 orderby st != null && st.ValueCode == "READY_FOR_INTERVIEW" ? 0 : (st != null && st.ValueCode == "SHORTLISTED" ? 1 : 2), pos != null ? pos.PositionTitle : v.Title, p.FullName
                                  select new {
                                      a.Id,
                                      a.ApplicationNo,
                                      p.FullName,
                                      StatusCode = st != null ? st.ValueCode : "",
-                                     StatusLabel = st != null && st.ValueCode == "READY_FOR_INTERVIEW" ? "Ready for Interview" : (st != null && st.ValueCode == "INTERVIEW" ? "Interview (In Progress)" : (st != null ? st.ValueName : "")),
+                                     StatusLabel = st != null && st.ValueCode == "READY_FOR_INTERVIEW" ? "Ready for Interview" : (st != null && st.ValueCode == "INTERVIEW" ? "Interview (In Progress)" : (st != null && st.ValueCode == "SHORTLISTED" ? "Shortlisted" : (st != null ? st.ValueName : ""))),
                                      PositionTitle = pos != null && !string.IsNullOrWhiteSpace(pos.PositionTitle) ? pos.PositionTitle : (v != null && !string.IsNullOrWhiteSpace(v.Title) ? v.Title : "Unspecified Position")
                                  }).ToListAsync(ct);
             Applicants = appList.Select(x => new RecruitmentModel.CandidateApplicationItem(
@@ -479,7 +488,9 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         CanScore = !Archived && OwnAssignment && OwnFeedback?.SubmittedAt == null && Interview.FeedbackLockedAt == null && Interview.OnHoldAt == null && Interview.ScheduledStart <= now && Code(Interview.StatusId) is not ("CANCELLED" or "NO_SHOW" or "PENDING_SLOT_SELECTION");
         AllResolved = await service.AllInterviewEvaluationsResolvedAsync(Id.Value, ct);
         CanReview = await service.CanReviewInterviewAsync(Interview, ct);
-        CanCoordinate = !Archived && Coordinator && await service.BlindInterviewAsync(Application.Id, ct) == null;
+        ApprovalRoute = await service.GetInterviewApprovalRouteInfoAsync(Application.Id, ct);
+        CanCoordinate = !Archived && await service.CanUserApproveInterviewDecisionAsync(Application.Id, Interview.Id, ct);
+        CanReview = CanCoordinate || await service.CanReviewInterviewAsync(Interview, ct);
         Reviews = await service.VisibleInterviewFeedbackAsync(Interview, ct);
         var handlerName = Request.Query["handler"].ToString();
         if (string.Equals(handlerName, "Scorecard", StringComparison.OrdinalIgnoreCase) || string.Equals(handlerName, "Legacy", StringComparison.OrdinalIgnoreCase))

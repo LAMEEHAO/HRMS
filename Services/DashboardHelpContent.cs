@@ -41,7 +41,6 @@ public static class DashboardHelpContent
         RecruitmentModuleSlugs.Requisitions => "requisitions",
         RecruitmentModuleSlugs.Interviews => "interviews",
         RecruitmentModuleSlugs.Offers => "job-offers",
-        RecruitmentModuleSlugs.Onboarding => "onboarding",
         _ => slug
     }) switch
     {
@@ -51,7 +50,6 @@ public static class DashboardHelpContent
         "requisitions" or "hiring-requests" => ["Review existing requisitions before adding a new request.", "Save a draft while preparing the request; submit when all required details are ready.", "Follow the approval checkpoints. HR enters salary details during HR review."],
         "interview-schedules" or "interviews" or "my-interviews" => ["Filter the schedule and open an interview to see its details.", "Check the displayed timezone, interviewer and meeting format.", "Use the available scorecard or scheduling actions only within your assigned permissions."],
         "job-offers" => ["Open the candidate's offer to review its current stage and terms.", "Complete the required approvals before sending an offer.", "Sending, returning and rejecting are separate actions; check the selected action and reason before confirming."],
-        "onboarding" => ["Open the new hire's onboarding record and review the checklist.", "Complete your assigned tasks and check required documents before progressing."],
         "email-templates" => ["Open a message type and keep its required placeholders.", "Preview with fictional data, then save a draft. Saving does not change live wording.", "Publishing requires permission and a reason. A queued test email is not confirmation of delivery."],
         "asset-exit-clearance" => ["Open an employee exit and review the assigned assets and clearance items.", "Record returns or exceptions using the available actions and evidence.", "Only finalize clearance when the required items and approvals are complete."],
         "notifications" => ["Use filters to find unread updates or tasks that need action.", "Open a notification to view the record, subject to your current permissions.", "Mark read only changes your inbox. It does not approve, reject or complete the task."],

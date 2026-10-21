@@ -153,7 +153,7 @@
                     }
                     @foreach (var group in definition.Groups)
                     {
-                        var groupActive = group.Items.Any(x => x.Slug == currentModule || currentModule=="interview-schedules"&&x.Slug==RecruitmentModuleSlugs.Canonical);
+                        var groupActive = group.Items.Any(x => x.Slug == currentModule || (currentModule == RecruitmentModuleSlugs.MyInterviews && x.Slug == RecruitmentModuleSlugs.Canonical));
                         <details class="nav-group" open="@(groupActive ? "open" : null)">
                             <summary class="nav-group-summary @(groupActive ? "active" : "")">
                                 <span class="nav-icon">@await Html.PartialAsync("_DashboardIcon", group.Icon)</span>
@@ -175,14 +175,13 @@
                                             <span>@item.Title</span>
                                             @if (!string.IsNullOrWhiteSpace(item.AccessNote)) { <small>@item.AccessNote</small> }
                                         </a>
-                                        @if(item.Slug==RecruitmentModuleSlugs.Canonical && !isSystemAccount)
+                                        @if (item.Slug == RecruitmentModuleSlugs.Canonical && !isSystemAccount && !group.Items.Any(i => i.Slug == RecruitmentModuleSlugs.MyInterviews))
                                         {
-                                            <a class="@(currentModule=="interview-schedules"?"active":"")"
+                                            <a class="@(currentModule == RecruitmentModuleSlugs.MyInterviews || currentModule == "interview-schedules" ? "active" : "")"
                                                asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@definition.Slug"
-                                               data-nav-search="@group.Title My Interviews Interview Schedules @item.AccessNote">
+                                               data-nav-search="@group.Title My Interviews Interview Schedules">
                                                 <span>My Interviews</span>
                                                 <span class="sr-only">Interview Schedules</span>
-                                                @if(!string.IsNullOrWhiteSpace(item.AccessNote)){<small>@item.AccessNote</small>}
                                             </a>
                                         }
                                     }
@@ -190,9 +189,9 @@
                             </div>
                         </details>
                     }
-                    @if (!isSystemAccount && !string.IsNullOrWhiteSpace(User.FindFirstValue("employee_id")) && !definition.Groups.SelectMany(g => g.Items).Any(i => i.Slug == RecruitmentModuleSlugs.Canonical))
+                    @if (!isSystemAccount && !string.IsNullOrWhiteSpace(User.FindFirstValue("employee_id")) && !definition.Groups.SelectMany(g => g.Items).Any(i => i.Slug == RecruitmentModuleSlugs.MyInterviews || i.Slug == RecruitmentModuleSlugs.Interviews))
                     {
-                        <a class="sidebar-dashboard-link workspace-page-link @(currentModule == "interview-schedules" ? "active" : "")"
+                        <a class="sidebar-dashboard-link workspace-page-link @(currentModule == RecruitmentModuleSlugs.MyInterviews ? "active" : "")"
                            asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@definition.Slug"
                            data-nav-search="Workspace My Interviews Interview Schedules">
                             <span class="nav-icon">

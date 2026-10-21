@@ -25,9 +25,9 @@ public sealed partial class InterviewWorkflowTests
         Assert.Matches("aria-current=\"page\"[^>]*href=\"[^\"]*/recruitment/candidates-applicants",html);
         // Render every tab's empty archive with the real Razor application.
         // Search-query translation has a separate pre-existing backend defect.
-        foreach(var section in new[]{"job-vacancies","candidates-applicants","employee-fill-up-forms","interviews","job-offers","recruitment-records"})
+        foreach(var section in new[]{"job-vacancies","candidates-applicants","employee-fill-up-forms","interviews","job-offers"})
         {
-            response=await client.GetAsync($"/Dashboard/hr-manager/recruitment/{section}?RecordView=archived&OnboardingView=table");
+            response=await client.GetAsync($"/Dashboard/hr-manager/recruitment/{section}?RecordView=archived");
             html=await response.Content.ReadAsStringAsync();
             Assert.True(response.StatusCode==HttpStatusCode.OK,html);
             Assert.Contains($"data-recruitment-section=\"{section}\"",html);
@@ -43,9 +43,12 @@ public sealed partial class InterviewWorkflowTests
             }
             if(section=="job-offers")
             {
-                Assert.Contains("offer-workflow-summary",html);
-                Assert.Contains("Job offer approval workflow",html);
-                Assert.Contains("name=\"OfferWorkflowInput.Id\"",html);
+                Assert.DoesNotContain("offer-workflow-settings",html);
+                var setupResponse=await client.GetAsync("/Dashboard/OfferApprovalSetup?roleDashboard=hr-manager");
+                Assert.Equal(HttpStatusCode.OK,setupResponse.StatusCode);
+                var setupHtml=await setupResponse.Content.ReadAsStringAsync();
+                Assert.Contains("offer approval workflow",setupHtml);
+                Assert.Contains("name=\"OfferWorkflowInput.Id\"",setupHtml);
             }
         }
     }
