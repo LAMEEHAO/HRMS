@@ -24,8 +24,8 @@ ORDER BY u.id;
 -- Candidate pool, not proposed or approved identity matches. Never automatically link.
 SELECT e.id AS EmployeeId,e.employee_no AS EmployeeNo,e.full_name AS FullName,e.company_id AS CompanyId,
  e.is_active AS IsActive,p.position_title AS PositionTitle,
- (SELECT COUNT(*) FROM dbo.EmployeeSalary s WHERE s.EmployeeID=e.id AND s.IsActive=1
-   AND s.BasicSalary>0 AND s.EffectiveFrom<=@PeriodEnd AND (s.EffectiveTo IS NULL OR s.EffectiveTo>=@PeriodStart)) AS PayrollSalaryMatches
+ (SELECT COUNT(*) FROM dbo.employee_salary_history s WHERE s.employee_id=e.id
+   AND s.basic_salary>0 AND s.effective_from<=@PeriodEnd AND (s.effective_to IS NULL OR s.effective_to>=@PeriodStart)) AS PayrollSalaryMatches
 FROM dbo.employees e LEFT JOIN dbo.positions p ON p.id=e.position_id
 WHERE e.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM dbo.users u WHERE u.employee_id=e.id AND u.deleted_at IS NULL)
 ORDER BY e.company_id,e.id;
@@ -34,8 +34,8 @@ ORDER BY e.company_id,e.id;
 -- payroll selection. Selection does not depend on the user's administrative role.
 SELECT u.id AS UserId,u.email AS Email,u.employee_id AS EmployeeId,e.employee_no AS EmployeeNo,
  e.full_name AS FullName,e.company_id AS CompanyId,e.is_active AS StaffActive,e.deleted_at AS StaffDeleted,
- CAST(CASE WHEN EXISTS(SELECT 1 FROM dbo.EmployeeSalary s WHERE s.EmployeeID=e.id AND s.IsActive=1
-    AND s.BasicSalary>0 AND s.EffectiveFrom<=@PeriodEnd AND (s.EffectiveTo IS NULL OR s.EffectiveTo>=@PeriodStart))
+ CAST(CASE WHEN EXISTS(SELECT 1 FROM dbo.employee_salary_history s WHERE s.employee_id=e.id
+    AND s.basic_salary>0 AND s.effective_from<=@PeriodEnd AND (s.effective_to IS NULL OR s.effective_to>=@PeriodStart))
    THEN 1 ELSE 0 END AS bit) AS MatchesCurrentPayrollSalaryFilter
 FROM dbo.users u LEFT JOIN dbo.employees e ON e.id=u.employee_id
 WHERE u.deleted_at IS NULL AND EXISTS(SELECT 1 FROM dbo.user_roles ur JOIN dbo.roles r ON r.id=ur.role_id

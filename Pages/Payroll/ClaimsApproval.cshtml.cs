@@ -19,7 +19,7 @@ public class ClaimsApprovalModel(
     public List<ClaimApplication> Claims { get; set; } = new();
     public Dictionary<long, string> Names { get; set; } = new();
 
-    private bool CanApprove() => User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+    private bool CanApprove() => User.IsInRole("HR_MANAGER") || User.IsInRole("SYSTEM_DEVELOPER");
 
     private IQueryable<long> CompanyEmployees() =>
         context

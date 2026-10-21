@@ -173,15 +173,12 @@ public class OvertimeClaimModel : PageModel
             return Page();
         }
 
-        var salary = await _context
-            .EmployeeSalary.Where(x =>
-                x.EmployeeID == employeeId.Value
-                && x.IsActive
-                && x.EffectiveFrom <= Input.OvertimeDate
-                && (x.EffectiveTo == null || x.EffectiveTo >= Input.OvertimeDate)
-            )
-            .OrderByDescending(x => x.EffectiveFrom)
-            .FirstOrDefaultAsync();
+        var salary = await EmployeeSalaryLookup.GetEffectiveAsync(
+            _context,
+            employeeId.Value,
+            Input.OvertimeDate,
+            Input.OvertimeDate
+        );
 
         if (salary == null || salary.BasicSalary <= 0)
         {
@@ -460,15 +457,12 @@ public class OvertimeClaimModel : PageModel
             return;
         }
 
-        var salary = await _context
-            .EmployeeSalary.Where(x =>
-                x.EmployeeID == employeeId.Value
-                && x.IsActive
-                && x.EffectiveFrom <= DateTime.Today
-                && (x.EffectiveTo == null || x.EffectiveTo >= DateTime.Today)
-            )
-            .OrderByDescending(x => x.EffectiveFrom)
-            .FirstOrDefaultAsync();
+        var salary = await EmployeeSalaryLookup.GetEffectiveAsync(
+            _context,
+            employeeId.Value,
+            DateTime.Today,
+            DateTime.Today
+        );
 
         CurrentBasicSalary = salary?.BasicSalary ?? 0m;
 

@@ -120,13 +120,18 @@ namespace HrmsLogin.Pages.Payroll
 
             var employees = await _context
                 .Employees.Where(e =>
-                    _context.EmployeeSalary.Any(s =>
-                        s.EmployeeID == e.Id
-                        && s.IsActive
-                        && s.BasicSalary > 0
-                        && s.EffectiveFrom <= periodEnd
-                        && (s.EffectiveTo == null || s.EffectiveTo >= periodStart)
-                    )
+                    // the salary history: the salary entered when the employee was created
+                    _context
+                        .Set<EmployeeSalaryHistory>()
+                        .Any(h =>
+                            h.EmployeeId == e.Id
+                            && h.BasicSalary > 0
+                            && h.EffectiveFrom <= DateOnly.FromDateTime(periodEnd)
+                            && (
+                                h.EffectiveTo == null
+                                || h.EffectiveTo >= DateOnly.FromDateTime(periodStart)
+                            )
+                        )
                 )
                 .ToListAsync();
 

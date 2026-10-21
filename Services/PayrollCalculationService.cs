@@ -645,25 +645,19 @@ public sealed class PayrollCalculationService
         }
     }
 
-    private async Task<EmployeeSalary?> GetEffectiveSalaryAsync(
+    private Task<EffectiveSalary?> GetEffectiveSalaryAsync(
         long employeeId,
         DateTime periodStart,
         DateTime periodEnd,
         CancellationToken cancellationToken
-    )
-    {
-        return await _context
-            .EmployeeSalary.AsNoTracking()
-            .Where(x =>
-                x.EmployeeID == employeeId
-                && x.IsActive
-                && x.BasicSalary > 0
-                && x.EffectiveFrom <= periodEnd
-                && (x.EffectiveTo == null || x.EffectiveTo >= periodStart)
-            )
-            .OrderByDescending(x => x.EffectiveFrom)
-            .FirstOrDefaultAsync(cancellationToken);
-    }
+    ) =>
+        EmployeeSalaryLookup.GetEffectiveAsync(
+            _context,
+            employeeId,
+            periodStart,
+            periodEnd,
+            cancellationToken
+        );
 
     private static int CountWeekdays(DateTime start, DateTime end)
     {

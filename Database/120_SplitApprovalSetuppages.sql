@@ -1,11 +1,11 @@
 -- =====================================================================
 -- 120_SplitApprovalSetupPages.sql
--- Splits Approval Setup into three pages, each its own module so access can be granted separately:
+-- Splits Approval Setup into two pages, each its own module so access can be granted separately:
 --   * Leave Approval Setup    (leave-approval-setup)    - under Leave
---   * Claims Approval Setup   (claims-approval-setup)   - under Payroll
---   * Payroll Approval Setup  (payroll-approval-setup)  - under Payroll (overtime + bonus)
+--   * Payroll Approval Setup  (payroll-approval-setup)  - under Payroll (claims, overtime, bonus)
 -- Whoever could use the old combined "Approval Setup" module (109_MultilevalApproval.sql) gets the
--- same rights on all three new ones. The old module is switched off in the menu; its page still
+-- same rights on both new ones. A separate Claims Approval Setup module, if an earlier version of
+-- this script created it, is switched off. The old module is switched off in the menu; its page still
 -- works by direct link. Idempotent: safe to run more than once. Never deletes data.
 -- =====================================================================
 SET ANSI_NULLS ON;
@@ -25,7 +25,6 @@ BEGIN
     DECLARE @defs TABLE (code nvarchar(60), name nvarchar(100), slug nvarchar(60), parent bigint);
     INSERT @defs VALUES
         ('LEAVE_APPROVAL_SETUP',   N'Leave Approval Setup',   'leave-approval-setup',   @leave),
-        ('CLAIMS_APPROVAL_SETUP',  N'Claims Approval Setup',  'claims-approval-setup',  @payroll),
         ('PAYROLL_APPROVAL_SETUP', N'Payroll Approval Setup', 'payroll-approval-setup', @payroll);
 
     INSERT dbo.modules(module_code, module_name, parent_module_id, sort_order, is_active, created_at,
@@ -49,7 +48,7 @@ BEGIN
             SELECT p.company_id, p.role_id, m.id, p.can_view, p.can_create, p.can_edit,
                    p.can_delete, p.can_approve, p.can_export, p.can_view_sensitive
             FROM dbo.role_module_permissions p
-            JOIN dbo.modules m ON m.module_code IN ('LEAVE_APPROVAL_SETUP','CLAIMS_APPROVAL_SETUP','PAYROLL_APPROVAL_SETUP')
+            JOIN dbo.modules m ON m.module_code IN ('LEAVE_APPROVAL_SETUP','PAYROLL_APPROVAL_SETUP')
             WHERE p.module_id = @old
               AND NOT EXISTS (SELECT 1 FROM dbo.role_module_permissions x
                               WHERE x.role_id = p.role_id AND x.module_id = m.id
@@ -64,12 +63,15 @@ BEGIN
         SELECT s.company_id, r.id, m.id, 1, 1, 1, 1, 0, 0, 0
         FROM @scopes s
         CROSS JOIN dbo.roles r
-        JOIN dbo.modules m ON m.module_code IN ('LEAVE_APPROVAL_SETUP','CLAIMS_APPROVAL_SETUP','PAYROLL_APPROVAL_SETUP')
+        JOIN dbo.modules m ON m.module_code IN ('LEAVE_APPROVAL_SETUP','PAYROLL_APPROVAL_SETUP')
         WHERE r.deleted_at IS NULL AND r.role_code IN ('HR_MANAGER', 'SUPER_ADMIN')
           AND NOT EXISTS (SELECT 1 FROM dbo.role_module_permissions x
                           WHERE x.role_id = r.id AND x.module_id = m.id
                             AND (x.company_id = s.company_id OR (x.company_id IS NULL AND s.company_id IS NULL)));
     END;
+
+    -- Claims are now managed on the Payroll page: retire the separate Claims module if it exists.
+    UPDATE dbo.modules SET is_active = 0 WHERE module_code = 'CLAIMS_APPROVAL_SETUP' AND is_active = 1;
 
     -- Hide the combined page from the menu (rows and grants are kept).
     UPDATE dbo.modules SET is_active = 0

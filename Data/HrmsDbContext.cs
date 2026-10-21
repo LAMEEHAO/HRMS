@@ -68,7 +68,6 @@ public sealed partial class HrmsDbContext(
     public DbSet<PayrollSetup> PayrollSetup => Set<PayrollSetup>();
     public DbSet<PcbTaxBracket> PcbTaxBrackets { get; set; }
     public DbSet<PayrollAuditLog> PayrollAuditLogs => Set<PayrollAuditLog>();
-    public DbSet<EmployeeSalary> EmployeeSalary { get; set; }
     public DbSet<EmployeeAllowance> EmployeeAllowance { get; set; }
     public DbSet<EmployeeDeduction> EmployeeDeduction { get; set; }
     public DbSet<EmployeeOvertimePay> EmployeeOvertimePay => Set<EmployeeOvertimePay>();
@@ -1335,13 +1334,6 @@ public sealed partial class HrmsDbContext(
                 x.ExpiresAt,
             });
         });
-        builder
-            .Entity<EmployeeSalary>()
-            .HasOne(x => x.Employee)
-            .WithMany()
-            .HasForeignKey(x => x.EmployeeID)
-            .HasPrincipalKey(x => x.Id)
-            .OnDelete(DeleteBehavior.Restrict);
     }
 
     private static void MapLifecycleEntity<TEntity>(ModelBuilder builder, string table)
