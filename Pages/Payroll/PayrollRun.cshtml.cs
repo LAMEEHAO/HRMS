@@ -16,19 +16,152 @@ namespace HrmsLogin.Pages.Payroll
         private readonly PayrollCalculationService _payrollCalculationService;
         private readonly PayrollReviewService _review;
         private readonly PayrollCarryOverService _carry;
+        private readonly ICurrentCompanyContext _companyContext;
         public List<PayrollErrorReport> Disputes { get; set; } = new();
 
         public PayrollRunModel(
             HrmsDbContext context,
             PayrollCalculationService payrollCalculationService,
             PayrollReviewService review,
-            PayrollCarryOverService carry
+            PayrollCarryOverService carry,
+            ICurrentCompanyContext companyContext
         )
         {
             _context = context;
             _payrollCalculationService = payrollCalculationService;
             _review = review;
             _carry = carry;
+            _companyContext = companyContext;
+        }
+
+        // ------------------------------------------------------------
+        // Employee payroll reports (problems employees reported on their own payroll)
+        // ------------------------------------------------------------
+
+        /// <summary>Pending reports first, then the most recent resolved ones, across ALL runs.</summary>
+        public List<ReportRow> ReportRows { get; private set; } = new();
+
+        public int PendingReportCount { get; private set; }
+
+        /// <summary>Payroll item id -> the section codes an employee reported on it (pending reports only).</summary>
+        public Dictionary<int, HashSet<string>> FlaggedByItem { get; private set; } = new();
+
+        /// <summary>Employee id -> carry-over already added into the displayed run.</summary>
+        public Dictionary<long, decimal> CarryOverIncluded { get; private set; } = new();
+
+        /// <summary>Carry-overs waiting for the next run.</summary>
+        public int PendingCarryOverCount { get; private set; }
+
+        public HashSet<string> EditFlagged { get; private set; } = new();
+        public List<PayrollErrorReport> EditReports { get; private set; } = new();
+
+        public bool IsFlagged(PayrollItem record, params string[] codes) =>
+            FlaggedByItem.TryGetValue(record.Id, out var set) && codes.Any(set.Contains);
+
+        public sealed class ReportRow
+        {
+            public PayrollErrorReport Report { get; init; } = null!;
+            public string EmployeeName { get; init; } = "";
+            public string PayPeriod { get; init; } = "";
+            public string RunStatus { get; init; } = "";
+            public int? ItemId { get; init; }
+            public List<string> SectionLabels { get; init; } = new();
+            public string FirstSection { get; init; } = "OTHER";
+
+            /// <summary>The payslip can still be edited: it belongs to the displayed run and that run is Calculated.</summary>
+            public bool CanEdit { get; init; }
+
+            /// <summary>The run has not reached the bank file yet, so it can still be corrected by recalculation.</summary>
+            public bool RunOpen { get; init; }
+        }
+
+        private async Task LoadReportsAsync()
+        {
+            var companyId = _companyContext.CompanyId;
+            var query = _context.PayrollErrorReports.AsNoTracking().AsQueryable();
+            if (companyId is not null)
+            {
+                var staff = _context
+                    .Employees.Where(e => e.CompanyId == companyId.Value)
+                    .Select(e => e.Id);
+                query = query.Where(r => staff.Contains(r.EmployeeId));
+            }
+
+            var reports = await query
+                .OrderBy(r => r.Status == "Pending" ? 0 : 1)
+                .ThenByDescending(r => r.Id)
+                .Take(80)
+                .ToListAsync();
+            PendingReportCount = reports.Count(r => r.Status == "Pending");
+
+            var runIds = reports.Select(r => r.PayrollRunId).Distinct().ToList();
+            var runs = await _context
+                .PayrollRuns.AsNoTracking()
+                .Where(r => runIds.Contains(r.PayrollRunID))
+                .ToDictionaryAsync(r => r.PayrollRunID);
+            var itemIds = reports.Select(r => r.PayrollItemId).Distinct().ToList();
+            var items = await _context
+                .PayrollItems.AsNoTracking()
+                .Where(i => itemIds.Contains(i.Id))
+                .Select(i => new { i.Id, i.EmployeeName })
+                .ToDictionaryAsync(i => i.Id, i => i.EmployeeName);
+
+            FlaggedByItem = new();
+            ReportRows = new();
+            foreach (var report in reports)
+            {
+                var codes = report
+                    .Sections.Split(
+                        ',',
+                        StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                    )
+                    .ToList();
+                runs.TryGetValue(report.PayrollRunId, out var run);
+                var status = run?.Status ?? "";
+                if (report.Status == "Pending")
+                {
+                    if (!FlaggedByItem.TryGetValue(report.PayrollItemId, out var set))
+                        FlaggedByItem[report.PayrollItemId] = set = new();
+                    foreach (var code in codes)
+                        set.Add(code);
+                }
+
+                ReportRows.Add(
+                    new ReportRow
+                    {
+                        Report = report,
+                        EmployeeName =
+                            items.GetValueOrDefault(report.PayrollItemId)
+                            ?? $"Employee {report.EmployeeId}",
+                        PayPeriod = run?.PayPeriod ?? "",
+                        RunStatus = status,
+                        ItemId = report.PayrollItemId,
+                        SectionLabels = codes.Select(PayrollReview.LabelFor).ToList(),
+                        FirstSection = codes.FirstOrDefault() ?? "OTHER",
+                        RunOpen = PayrollReview.OpenStatuses.Contains(status),
+                        CanEdit =
+                            report.Status == "Pending"
+                            && CurrentBatch != null
+                            && report.PayrollRunId == CurrentBatch.PayrollRunID
+                            && CurrentBatch.Status == "Calculated",
+                    }
+                );
+            }
+
+            CarryOverIncluded = new();
+            if (CurrentBatch != null)
+            {
+                var applied = await _context
+                    .PayrollCarryOverItems.AsNoTracking()
+                    .Where(x => x.TargetRunId == CurrentBatch.PayrollRunID && x.Status == "Applied")
+                    .ToListAsync();
+                CarryOverIncluded = applied
+                    .GroupBy(x => x.EmployeeId)
+                    .ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
+            }
+            PendingCarryOverCount = await _context.PayrollCarryOverItems.CountAsync(x =>
+                x.Status == "Pending"
+            );
         }
 
         public PayrollRun? CurrentBatch { get; set; }
@@ -74,6 +207,8 @@ namespace HrmsLogin.Pages.Payroll
             ComputeConfirmationStatus();
 
             RunValidationCheck();
+
+            await LoadReportsAsync();
         }
 
         // ============================================================
@@ -499,10 +634,15 @@ namespace HrmsLogin.Pages.Payroll
             return RedirectToPage();
         }
 
-        // Before bank file: the admin has corrected the figures (Adjust Payslip), mark it Amended.
-        // After bank file: record a carry-over (section + signed amount) for the next run.
+        // How HR answers an employee's report:
+        //   * Edit the payslip (PrepareEdit / UpdateRecord) - corrects THIS run; the report closes as Amended.
+        //   * CarryOver - the correction is paid or deducted in the NEXT run. Always available, and the only
+        //     way once the run is past Calculated or paid.
+        //   * Corrected - the cause was fixed elsewhere (e.g. the salary record) and the run recalculated;
+        //     only while the run has not reached the bank file.
         public async Task<IActionResult> OnPostResolveDisputeAsync(
             int reportId,
+            string? resolution,
             string? remarks,
             string? section,
             decimal? amount
@@ -526,42 +666,56 @@ namespace HrmsLogin.Pages.Payroll
             }
 
             var by = User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "System";
-            if (PayrollReview.OpenStatuses.Contains(run.Status ?? ""))
+            remarks = string.IsNullOrWhiteSpace(remarks) ? null : remarks.Trim();
+
+            if (string.Equals(resolution, "CarryOver", StringComparison.OrdinalIgnoreCase))
             {
-                report.Status = "Amended";
-                report.ResolutionType = "Amended";
-            }
-            else
-            {
-                if (amount is null or 0 || string.IsNullOrWhiteSpace(section))
+                var code = PayrollReview.Sections.FirstOrDefault(x => x.Code == section).Code;
+                if (code == null || amount is null or 0)
                 {
                     TempData["Toast"] =
-                        "Enter the section and the amount to carry over (negative = deduct).";
+                        "Choose the section and enter the amount to carry over (positive = pay the employee, negative = deduct).";
                     return RedirectToPage();
                 }
+
+                var description =
+                    $"Carried over from payroll {run.PayPeriod} ({PayrollReview.LabelFor(code)}): "
+                    + (remarks ?? report.Description);
                 _context.PayrollCarryOverItems.Add(
                     new PayrollCarryOverItem
                     {
                         EmployeeId = report.EmployeeId,
                         SourceRunId = run.PayrollRunID,
                         SourceReportId = report.Id,
-                        Section = section.Trim()[..Math.Min(30, section.Trim().Length)],
-                        Description =
-                            $"Carried over from payroll {run.PayPeriod}: "
-                            + (remarks?.Trim() ?? report.Description),
-                        Amount = amount.Value,
+                        Section = code,
+                        Description = description.Length > 500 ? description[..500] : description,
+                        Amount = decimal.Round(amount.Value, 2),
                         CreatedBy = by,
                         CreatedAt = DateTime.Now,
                     }
                 );
                 report.Status = "CarriedOver";
                 report.ResolutionType = "CarryOver";
+                TempData["Toast"] =
+                    $"Carried over RM {amount.Value:N2} ({PayrollReview.LabelFor(code)}). It will be added to the employee's next payroll run.";
             }
-            report.AdminRemarks = remarks?.Trim();
+            else
+            {
+                if (!PayrollReview.OpenStatuses.Contains(run.Status ?? ""))
+                {
+                    TempData["Toast"] =
+                        "This payroll is already past the point where it can be corrected. Carry the correction over to the next run instead.";
+                    return RedirectToPage();
+                }
+                report.Status = "Amended";
+                report.ResolutionType = "Amended";
+                TempData["Toast"] = "Report marked as corrected.";
+            }
+
+            report.AdminRemarks = remarks;
             report.ResolvedAt = DateTime.Now;
             report.ResolvedBy = by;
             await _context.SaveChangesAsync(); // notifies the employee
-            TempData["Toast"] = "Report resolved.";
             return RedirectToPage();
         }
 
@@ -600,6 +754,19 @@ namespace HrmsLogin.Pages.Payroll
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == batchId
             );
+
+            if (
+                batch != null
+                && batch.Status == "Validated"
+                && await _context.PayrollErrorReports.AnyAsync(x =>
+                    x.PayrollRunId == batch.PayrollRunID && x.Status == "Pending"
+                )
+            )
+            {
+                TempData["Toast"] =
+                    "This run cannot be approved while employee reports are unresolved. Edit the payslip, carry the correction over to the next run, or reject the report.";
+                return RedirectToPage();
+            }
 
             if (batch != null && batch.Status == "Validated")
             {
@@ -783,7 +950,7 @@ namespace HrmsLogin.Pages.Payroll
         // RECORD EDIT - LOAD
         // ============================================================
 
-        public async Task<IActionResult> OnPostPrepareEditAsync(int recordId)
+        public async Task<IActionResult> OnPostPrepareEditAsync(int recordId, int? reportId)
         {
             if (!IsHrOrAdmin())
             {
@@ -808,13 +975,14 @@ namespace HrmsLogin.Pages.Payroll
             if (!PayrollReview.OpenStatuses.Contains(batch.Status ?? ""))
             {
                 TempData["Toast"] =
-                    "This payroll record is locked (bank file already generated). Use a carry-over instead.";
+                    "This payroll record is locked (bank file already generated). Carry the correction over to the next run instead.";
                 return RedirectToPage();
             }
 
             if (batch.Status != "Calculated")
             {
-                TempData["Toast"] = "Only a calculated payroll run can be edited.";
+                TempData["Toast"] =
+                    "Only a calculated payroll run can be edited. Carry the correction over to the next run instead.";
                 return RedirectToPage();
             }
 
@@ -827,16 +995,35 @@ namespace HrmsLogin.Pages.Payroll
             EditForm = new EditRecordForm
             {
                 RecordId = record.Id,
-
-                // Use the actual EmployeeName stored
-                // in PayrollItem.
+                ReportId = reportId,
                 EmployeeName = record.EmployeeName,
-
+                BasicSalary = record.BasicSalary,
                 Allowances = record.Allowance,
-
-                Deductions = record.TotalDeductions,
+                Overtime = record.Overtime,
+                Bonus = record.Bonus,
+                UnpaidLeaveDeduction = record.UnpaidLeaveDeduction,
+                EpfEmployee = record.EpfEmployee,
+                SocsoEmployee = record.SocsoEmployee,
+                EisEmployee = record.EisEmployee,
+                Pcb = record.Pcb,
+                OtherDeductions = record.OtherDeductions,
             };
 
+            // What the employee reported on this payslip, so the form can highlight it.
+            EditReports = await _context
+                .PayrollErrorReports.AsNoTracking()
+                .Where(x => x.PayrollItemId == record.Id && x.Status == "Pending")
+                .ToListAsync();
+            EditFlagged = EditReports
+                .SelectMany(x =>
+                    x.Sections.Split(
+                        ',',
+                        StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                    )
+                )
+                .ToHashSet();
+
+            await LoadReportsAsync();
             return Page();
         }
 
@@ -882,61 +1069,90 @@ namespace HrmsLogin.Pages.Payroll
                 return RedirectToPage();
             }
 
+            var f = EditForm;
+            if (
+                new[]
+                {
+                    f.BasicSalary,
+                    f.Allowances,
+                    f.Overtime,
+                    f.Bonus,
+                    f.UnpaidLeaveDeduction,
+                    f.EpfEmployee,
+                    f.SocsoEmployee,
+                    f.EisEmployee,
+                    f.Pcb,
+                    f.OtherDeductions,
+                }.Any(x => x < 0 || x > 999999999m)
+            )
+            {
+                TempData["Toast"] = "Amounts cannot be negative.";
+                return RedirectToPage();
+            }
+
             // ========================================================
-            // UPDATE ALLOWANCE
+            // UPDATE THE LINES, THEN RECOMPUTE GROSS, DEDUCTIONS AND NET
+            // (Before, the form posted no deductions, so saving set every deduction to 0.)
             // ========================================================
 
-            record.Allowance = EditForm.Allowances;
-
-            // The figures changed, so the employee's earlier confirmation
-            // (if any) no longer reflects what they'll actually be paid.
-            record.EmployeeConfirmed = false;
-            record.EmployeeConfirmedAt = null;
-
-            // ========================================================
-            // RECALCULATE GROSS AUTOMATICALLY
-            // ========================================================
+            record.BasicSalary = decimal.Round(f.BasicSalary, 2);
+            record.Allowance = decimal.Round(f.Allowances, 2);
+            record.Overtime = decimal.Round(f.Overtime, 2);
+            record.Bonus = decimal.Round(f.Bonus, 2);
+            record.UnpaidLeaveDeduction = decimal.Round(f.UnpaidLeaveDeduction, 2);
+            record.EpfEmployee = decimal.Round(f.EpfEmployee, 2);
+            record.SocsoEmployee = decimal.Round(f.SocsoEmployee, 2);
+            record.EisEmployee = decimal.Round(f.EisEmployee, 2);
+            record.Pcb = decimal.Round(f.Pcb, 2);
+            record.OtherDeductions = decimal.Round(f.OtherDeductions, 2);
 
             record.GrossSalary =
                 record.BasicSalary + record.Allowance + record.Overtime + record.Bonus;
-
-            // ========================================================
-            // UPDATE TOTAL DEDUCTIONS
-            // ========================================================
-
-            record.TotalDeductions = EditForm.Deductions;
-
-            // ========================================================
-            // RECALCULATE NET AUTOMATICALLY
-            // ========================================================
-
+            record.TotalDeductions =
+                record.EpfEmployee
+                + record.SocsoEmployee
+                + record.EisEmployee
+                + record.Pcb
+                + record.OtherDeductions
+                + record.UnpaidLeaveDeduction;
             record.NetSalary = record.GrossSalary - record.TotalDeductions;
             record.IsManuallyAdjusted = true;
-            var reopened = batch.Status != "Calculated";
-            if (reopened)
+
+            // The figures changed, so the employee's earlier confirmation no longer reflects what they'll be paid.
+            record.EmployeeConfirmed = false;
+            record.EmployeeConfirmedAt = null;
+
+            // The report this edit answers is closed as Amended (and the employee is notified).
+            var closed = false;
+            if (f.ReportId is int reportId)
             {
-                batch.Status = "Calculated";
-                batch.ApprovedBy = null;
-                batch.ApprovedAt = null;
-            } // forces re-validate + re-approve
-            // final toast:
-            TempData["Toast"] =
-                $"Updated payroll record for {record.EmployeeName}."
-                + (
-                    reopened
-                        ? " The run was returned to Calculated: validate and approve it again."
-                        : ""
+                var report = await _context.PayrollErrorReports.FirstOrDefaultAsync(x =>
+                    x.Id == reportId && x.PayrollItemId == record.Id && x.Status == "Pending"
                 );
-            // Refresh PayrollRun totals
+                if (report != null)
+                {
+                    report.Status = "Amended";
+                    report.ResolutionType = "Amended";
+                    report.AdminRemarks = string.IsNullOrWhiteSpace(f.Remarks)
+                        ? "Your payslip was corrected."
+                        : f.Remarks.Trim();
+                    report.ResolvedAt = DateTime.Now;
+                    report.ResolvedBy =
+                        User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "System";
+                    closed = true;
+                }
+            }
+
             var items = await _context
                 .PayrollItems.Where(x => x.PayrollRunId == batch.PayrollRunID)
                 .ToListAsync();
-
             UpdatePayrollRunTotals(batch, items);
 
             await _context.SaveChangesAsync();
 
-            TempData["Toast"] = $"Updated payroll record for {record.EmployeeName}.";
+            TempData["Toast"] =
+                $"Updated payroll record for {record.EmployeeName}."
+                + (closed ? " The employee's report was marked as corrected." : "");
 
             return RedirectToPage();
         }
@@ -1113,14 +1329,21 @@ namespace HrmsLogin.Pages.Payroll
     {
         public int RecordId { get; set; }
 
+        /// <summary>The employee report this edit answers, if it was opened from one.</summary>
+        public int? ReportId { get; set; }
+
         public string EmployeeName { get; set; } = string.Empty;
+        public string? Remarks { get; set; }
 
+        public decimal BasicSalary { get; set; }
         public decimal Allowances { get; set; }
-
-        public decimal Deductions { get; set; }
-
+        public decimal Overtime { get; set; }
+        public decimal Bonus { get; set; }
+        public decimal UnpaidLeaveDeduction { get; set; }
         public decimal EpfEmployee { get; set; }
         public decimal SocsoEmployee { get; set; }
         public decimal EisEmployee { get; set; }
+        public decimal Pcb { get; set; }
+        public decimal OtherDeductions { get; set; }
     }
 }

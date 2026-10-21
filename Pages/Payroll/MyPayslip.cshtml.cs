@@ -798,7 +798,7 @@ public class PayslipModel : PageModel
             EpfEmployerRate =
                 $"{GetEmployerEpfRate
                 (payrollSetup, 
-                payslip.BasicSalary + (payslip.Allowances ?? 0m) + (payslip.Overtime ?? 0m) + (payslip.Bonus ?? 0m))
+                payslip.BasicSalary + (payslip.Allowances ?? 0m) + (payslip.Overtime ?? 0m) + (payslip.Bonus ?? 0m)) 
                 * 100m:0.##}%",
         };
     }

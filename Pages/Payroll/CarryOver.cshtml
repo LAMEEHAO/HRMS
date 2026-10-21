@@ -8,10 +8,22 @@
     <h1>Carry-over items</h1>
     <p>Amounts here are added to the employee's next payroll run (positive = pay, negative = deduct).</p>
     <form method="post" asp-page-handler="Add" class="row g-2 mb-4">
-        <div class="col-md-2"><input name="employeeId" type="number" class="form-control" placeholder="Employee ID" />
+        <div class="col-md-2">
+            <select name="employeeId" class="form-select" required>
+                <option value="">Employee…</option>
+                @foreach (var e in Model.Employees)
+                {
+                    <option value="@e.Id">@e.Name</option>
+                }
+            </select>
         </div>
         <div class="col-md-2">
-            <input name="section" class="form-control" placeholder="Section (e.g. Allowance)" />
+            <select name="section" class="form-select" required>
+                @foreach (var s in HrmsLogin.Services.PayrollReview.Sections)
+                {
+                    <option value="@s.Code">@s.Label</option>
+                }
+            </select>
         </div>
         <div class="col-md-4">
             <input name="description" class="form-control" placeholder="Description" />
@@ -40,7 +52,8 @@
             {
                 <tr>
                     <td>@(Model.Names.GetValueOrDefault(i.EmployeeId, i.EmployeeId.ToString()))</td>
-                    <td>@i.Section</td>
+                    <td>@HrmsLogin.Services.PayrollReview.LabelFor(HrmsLogin.Services.PayrollReview.NormalizeSection(i.Section))
+                    </td>
                     <td>@i.Description</td>
                     <td>@i.Amount.ToString("N2")</td>
                     <td>@i.Status</td>

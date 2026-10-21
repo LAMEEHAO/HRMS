@@ -190,7 +190,9 @@ public static class AuditTrailDisplay
                 ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
                 StringComparer.OrdinalIgnoreCase
             ),
-            "ShiftSetup" => new HashSet<string>(
+            // Shift events are recorded under "DepartmentShift" (ShiftSetup page and the Employee List
+            // shift assignment); "ShiftSetup" is kept so nothing recorded under that name is lost.
+            "DepartmentShift" or "ShiftSetup" => new HashSet<string>(
                 [
                     "Name",
                     "Assignment",
