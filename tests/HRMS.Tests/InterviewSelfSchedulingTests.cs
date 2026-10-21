@@ -66,7 +66,7 @@ public sealed class InterviewSelfSchedulingTests(SqlServerFixture fixture) : ICl
         var security = new RecruitmentSecurity(db, nav, http, company, new CompanyContextService(db));
         var settings = new RecruitmentSettings(db, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Recruitment:PublicBaseUrl"] = "https://hrms.invalid.test" }).Build());
         var personal = PersonalDataProtector.CreateForStandaloneVerifier(protection, new HostEnvironment());
-        var messaging = new RecruitmentMessaging(db, protection, settings,templates:EmailTemplateTestSetup.Renderer(db));
+        var messaging = new RecruitmentMessaging(db, protection, settings);
         var service = new RecruitmentService(db, lifecycle, audit, personal, null!, security, messaging, settings, clock);
         return (service, messaging);
     }

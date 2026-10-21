@@ -14,7 +14,7 @@ public static class EmployeeDirectoryFilters
 
     public static string NormalizeLogin(string? value) => value?.Trim().ToLowerInvariant() switch
     {
-        "with-account" => "with-account", "no-account" => "no-account", "disabled" => "disabled", "archived" => "archived", _ => "all"
+        "with-account" => "with-account", "no-account" => "no-account", "disabled" => "disabled", _ => "all"
     };
 
     public static IQueryable<Employee> ApplyView(IQueryable<Employee> query, string? view) => NormalizeView(view) switch
@@ -27,9 +27,7 @@ public static class EmployeeDirectoryFilters
     public static IQueryable<Employee> ApplyLogin(IQueryable<Employee> query, IQueryable<UserAccount> users, string? login) => NormalizeLogin(login) switch
     {
         "with-account" => query.Where(e => users.Any(u => u.EmployeeId == e.Id && u.DeletedAt == null)),
-        "no-account" => query.Where(e => !users.Any(u => u.EmployeeId == e.Id)),
-        "archived" => query.Where(e => users.Any(u => u.EmployeeId == e.Id && u.DeletedAt != null)
-            && !users.Any(u => u.EmployeeId == e.Id && u.DeletedAt == null)),
+        "no-account" => query.Where(e => !users.Any(u => u.EmployeeId == e.Id && u.DeletedAt == null)),
         // Use the same preferred account as the profile card: active first, then ID.
         "disabled" => query.Where(e => users.Where(u => u.EmployeeId == e.Id && u.DeletedAt == null)
             .OrderByDescending(u => u.IsActive).ThenBy(u => u.Id).Select(u => (bool?)(!u.IsActive || u.LockedAt != null)).FirstOrDefault() == true),

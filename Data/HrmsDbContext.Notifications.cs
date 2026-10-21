@@ -53,9 +53,6 @@ public sealed partial class HrmsDbContext
     )
     {
         ChangeTracker.DetectChanges();
-        if(ChangeTracker.Entries().Any(e=>e.Entity is SystemEmailTemplateVersion && e.State is EntityState.Modified or EntityState.Deleted)
-            || ChangeTracker.Entries().Any(e=>e.Entity is SystemEmailTemplate && e.State==EntityState.Deleted))
-            throw new InvalidOperationException("Email template history cannot be changed or deleted. Create a new draft revision instead.");
         if (ChangeTracker.Entries().Any(e => (e.Entity is AuditLog or PayrollAuditLog)
             && e.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Audit records are append-only; editing or deleting them is prohibited.");

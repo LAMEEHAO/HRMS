@@ -56,7 +56,7 @@ public sealed partial class InterviewWorkflowTests
         var security=new RecruitmentSecurity(db,nav,http,company,new CompanyContextService(db));
         var settings=new RecruitmentSettings(db,new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{["Recruitment:PublicBaseUrl"]="https://hrms.invalid.test"}).Build());
         var personal=PersonalDataProtector.CreateForStandaloneVerifier(protection,new HostEnvironment());
-        var service=new RecruitmentService(db,lifecycle,audit,personal,null!,security,new RecruitmentMessaging(db,protection,settings,templates:EmailTemplateTestSetup.Renderer(db)),settings,clock);
+        var service=new RecruitmentService(db,lifecycle,audit,personal,null!,security,new RecruitmentMessaging(db,protection,settings),settings,clock);
         var page=new RecruitmentWorkflowModel(db,service,security,nav,clock,settings){Section="requisitions",PageContext=new PageContext{HttpContext=http.HttpContext}};
         return(service,page,security);
     }

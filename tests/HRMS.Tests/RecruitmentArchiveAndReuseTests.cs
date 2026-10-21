@@ -70,7 +70,7 @@ public sealed class RecruitmentArchiveAndReuseTests(SqlServerFixture fixture) : 
         var security=new RecruitmentSecurity(db,new Navigation(delete,sensitive,scope),http,company,new CompanyContextService(db));
         var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
             ["Recruitment:PublicBaseUrl"]="https://hrms.invalid.test",["Recruitment:AllowReapplication"]=reapply.ToString()}).Build();
-        var settings=new RecruitmentSettings(db,config);var mail=new RecruitmentMessaging(db,protection,settings,templates:EmailTemplateTestSetup.Renderer(db));
+        var settings=new RecruitmentSettings(db,config);var mail=new RecruitmentMessaging(db,protection,settings);
         var personal=PersonalDataProtector.CreateForStandaloneVerifier(protection,new Environment());
         var recruitment=new RecruitmentService(db,lifecycle,audit,personal,null!,security,mail,settings);
         return (recruitment,new(db,security,recruitment,lifecycle,audit));

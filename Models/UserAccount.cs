@@ -5,8 +5,6 @@ public sealed class UserAccount
     public long Id { get; set; }
     public long? EmployeeId { get; set; }
     public string Email { get; set; } = string.Empty;
-    // Presentation only: never an authentication identifier or an employee/payroll name.
-    public string? DisplayName { get; set; }
     public string PasswordHash { get; set; } = string.Empty;
     public long? StatusId { get; set; }
     public int FailedLoginAttempts { get; set; }

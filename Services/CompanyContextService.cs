@@ -6,26 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
 
-public sealed record CompanyChoice(long Id, string Code, string Name, bool IsDefault, bool IsHomeCompany)
-{
-    public string? LogoUrl { get; init; }
-
-    // Reuse the saved company logo without fetching or copying it on the server.
-    // Reject unsafe legacy values; company names/initials remain usable without an image.
-    public string? DisplayLogoUrl
-    {
-        get
-        {
-            var value = LogoUrl?.Trim();
-            if (ProfileImageService.IsManaged(value)) return value;
-            if (string.IsNullOrEmpty(value) || value.Length > 500 || value.Any(char.IsControl)) return null;
-            if (value.StartsWith("/uploads/company-logos/", StringComparison.OrdinalIgnoreCase)
-                && !value.Contains('\\') && !value.Contains('%') && !value.Contains("..", StringComparison.Ordinal)) return value;
-            return Uri.TryCreate(value, UriKind.Absolute, out var uri)
-                && uri.Scheme is "https" or "http" && string.IsNullOrEmpty(uri.UserInfo) ? value : null;
-        }
-    }
-}
+public sealed record CompanyChoice(long Id, string Code, string Name, bool IsDefault, bool IsHomeCompany);
 
 public static class CompanyClaims
 {
@@ -165,7 +146,7 @@ public sealed class CompanyContextService(HrmsDbContext db, ICompanyTimeService?
                 && company.IsActive
                 && (company.Id == homeCompanyId || grantIds.Contains(company.Id)))
             .OrderBy(company => company.CompanyName)
-            .Select(company => new { company.Id, company.CompanyCode, company.CompanyName, company.LogoUrl })
+            .Select(company => new { company.Id, company.CompanyCode, company.CompanyName })
             .ToListAsync(cancellationToken);
 
         var validGrants = new List<UserCompanyAccess>();
@@ -188,7 +169,7 @@ public sealed class CompanyContextService(HrmsDbContext db, ICompanyTimeService?
                 company.CompanyCode,
                 company.CompanyName,
                 configuredDefaultIds.Contains(company.Id),
-                company.Id == homeCompanyId) { LogoUrl = company.LogoUrl })
+                company.Id == homeCompanyId))
             .ToList();
         var effectiveDefault = SelectDefault(choices);
         return choices.Select(choice => choice with

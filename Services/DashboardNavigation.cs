@@ -109,14 +109,10 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
 /// redirects to Employee List, where View details shows every profile section.
 /// Database/045_RemoveRetiredModuleAccess.sql removes their access rows and
 /// soft-deletes the matching modules after preserving access on Employee List.
-/// SELF_SERVICE (my-*) pages remain separate. The two team profile aliases below
-/// reuse Team Employee List and require its destination permission.
+/// The SELF_SERVICE (my-*) and team-* pages are different modules and are unaffected.
 /// </summary>
 public static class RetiredModuleSlugs
 {
-    // These former placeholders reuse the existing team-only directory, never company scope.
-    public static bool IsTeamProfile(string? slug) => string.Equals(slug, "team-employment-information", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(slug, "team-contact-information", StringComparison.OrdinalIgnoreCase);
     public const string EmployeeListSlug = "employee-list";
     public const string EmploymentManagementSlug = "employment-management";
     public const string EmployeeExitSlug = "employee-exit";

@@ -54,22 +54,22 @@
     else
     {
         <section class="content-card my-profile-hero">
-            <div class="my-profile-picture-column">
-            @await Html.PartialAsync("_ProfilePhoto", new HrmsLogin.Models.ProfilePhotoView(employee!.PhotoUrl, Model.Account!.DisplayName ?? employee.FullName ?? "Employee", "my-profile-avatar", employee.Id))
+            <div class="my-profile-avatar @(string.IsNullOrWhiteSpace(employee!.PhotoUrl) ? "initials" : string.Empty)">
+                @if (!string.IsNullOrWhiteSpace(employee.PhotoUrl))
+                {
+                    <img src="@employee.PhotoUrl" alt="Profile photo for @employee.FullName" />
+                }
+                else
+                {
+                    <span>@initials</span>
+                }
             </div>
             <div class="my-profile-identity">
                 <div class="my-profile-name-row">
-                    <div><span>@employee.EmployeeNo</span><h2>@(Model.Account!.DisplayName ?? employee.FullName)</h2></div>
-                    <div class="my-profile-actions">
-                        <span class="company-status @(employee.IsActive ? "active" : "inactive")"><i></i>@(employee.EmploymentStatus?.ValueName ?? (employee.IsActive ? "Active" : "Inactive"))</span>
-                        @if (Model.CanEditPhoto && employee.IsActive)
-                        {
-                            <a class="dashboard-button company-cancel-button profile-settings-pencil" asp-page="/Dashboard/ProfileSettings" asp-route-roleDashboard="@roleDashboard" asp-route-section="@Model.Section" title="Edit profile appearance and password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></svg><span>Edit profile</span></a>
-                        }
-                    </div>
+                    <div><span>@employee.EmployeeNo</span><h2>@employee.FullName</h2></div>
+                    <span class="company-status @(employee.IsActive ? "active" : "inactive")"><i></i>@(employee.EmploymentStatus?.ValueName ?? (employee.IsActive ? "Active" : "Inactive"))</span>
                 </div>
                 <p>@employee.Position.PositionTitle · @employee.Department.DepartmentName</p>
-                @if (Model.Account!.DisplayName is not null) { <p class="profile-official-name">Employee record: @employee.FullName</p> }
                 <div class="my-profile-quick-details">
                     <span><small>Company</small><strong>@employee.Company.CompanyName</strong></span>
                     <span><small>Branch / Site</small><strong>@employee.Branch.SiteName</strong></span>

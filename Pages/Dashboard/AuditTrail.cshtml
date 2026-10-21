@@ -1,9 +1,0 @@
-@page "/Dashboard/{roleDashboard}/audit-trail/{auditModule}"
-@model HrmsLogin.Pages.Dashboard.AuditTrailModel
-@{
-    Layout = "_DashboardLayout";
-    ViewData["Title"] = "Audit Trail";
-    ViewData["DashboardDefinition"] = Model.Definition;
-    ViewData["CurrentModule"] = Model.Result.Module.Slug;
-}
-<partial name="_ModuleAuditTrail" model="Model" />

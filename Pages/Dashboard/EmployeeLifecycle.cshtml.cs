@@ -23,7 +23,6 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
     public List<HistoryRow> History { get; private set; } = [];
     public List<ExitHistoryRow> Exits { get; private set; } = [];
     public bool CanEdit { get; private set; }
-    public bool CanViewAssetClearance { get; private set; }
     [BindProperty(SupportsGet = true)] public string Action { get; set; } = "assignment";
     [BindProperty(SupportsGet = true)] public string? SourceModule { get; set; }
     [BindProperty] public LifecycleInput Input { get; set; } = new();
@@ -68,8 +67,6 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
         _company = companyId;
         Definition = (await navigation.GetDefinitionAsync(User, ct))!;
         if (Definition == null) return false;
-        var assetClearance=await navigation.GetModuleAccessAsync(User,AssetExitClearanceService.Slug,ct);
-        CanViewAssetClearance=assetClearance?.DataScope is "COMPANY" or "ORGANIZATION";
         var slug = Action switch { "exit" or "reactivate" => RetiredModuleSlugs.EmployeeExitSlug, "history" => "team-assignment-history", _ => RetiredModuleSlugs.EmploymentManagementSlug };
         if (SourceModule != null)
         {

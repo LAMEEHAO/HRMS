@@ -171,11 +171,8 @@ public sealed class DepartmentModel(
 
         if (isNew)
         {
-            department = new Department
-            {
-                CreatedAt = now,
-                CreatedBy = userId
-            };
+            department = new Department { CreatedAt = now, CreatedBy = userId };
+
             db.Departments.Add(department);
         }
         else
@@ -641,9 +638,25 @@ public sealed class DepartmentModel(
 
     private bool TrySetSubmittedRowVersion(Department department)
     {
-        if (HrMasterConcurrency.Apply(db.Entry(department), Input.RowVersion)) return true;
-        ModelState.AddModelError(string.Empty, "Refresh this record before saving. A valid version is required.");
-        return false;
+        if (string.IsNullOrWhiteSpace(Input.RowVersion))
+        {
+            ModelState.AddModelError(string.Empty, "Refresh this record before saving.");
+            return false;
+        }
+        try
+        {
+            db.Entry(department).Property(value => value.RowVersion).OriginalValue =
+                Convert.FromBase64String(Input.RowVersion);
+            return true;
+        }
+        catch (FormatException)
+        {
+            ModelState.AddModelError(
+                string.Empty,
+                "The department record is out of date. Refresh and try again."
+            );
+            return false;
+        }
     }
 
     private long? GetAuthenticatedUserId() =>

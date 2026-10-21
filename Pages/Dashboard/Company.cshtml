@@ -171,17 +171,6 @@
                     <div><span>@(Model.SelectedMode == "add" ? "New record" : Model.Input.CompanyCode)</span><h2>@(Model.SelectedMode == "add" ? "Add company" : "Edit company")</h2></div>
                     <a asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard" aria-label="Close company form">×</a>
                 </header>
-                @if (Model.SelectedMode == "edit" && Model.SelectedCompany is { } pictureCompany)
-                {
-                    <section class="company-picture-editor" aria-label="Company logo">
-                        <div class="picture-current" data-picture-owner="company-@pictureCompany.Id">
-                            @if (HrmsLogin.Services.ProfileImageService.SafeSource(pictureCompany.LogoUrl) is { } pictureUrl) { <img src="@pictureUrl" alt="" referrerpolicy="no-referrer" /> }
-                            else { <span>@pictureCompany.CompanyCode</span> }
-                        </div>
-                        <div>@await Html.PartialAsync("_PictureEditor", new HrmsLogin.Models.PictureEditorView("company", pictureCompany.Id, Convert.ToBase64String(pictureCompany.RowVersion), pictureCompany.LogoUrl, pictureCompany.CompanyName))<small>Upload and crop a logo, or keep the existing image link below.</small></div>
-                    </section>
-                }
-                else { <p class="company-field-hint">Save the company details first, then open Edit to upload and crop its logo.</p> }
                 <form method="post" asp-page="/Dashboard/Company" asp-page-handler="Save" asp-route-roleDashboard="@roleDashboard" class="company-form" data-smooth-submit="company">
                     <div asp-validation-summary="All" class="company-validation-summary"></div>
                     <input asp-for="Input.Id" type="hidden" />
@@ -198,7 +187,7 @@
                         <label><span>Phone <b>*</b></span><input asp-for="Input.Phone" type="tel" placeholder="+60 3-1234 5678" /><span class="field-validation-message" asp-validation-for="Input.Phone"></span></label>
                         <label><span>Email <b>*</b></span><input asp-for="Input.Email" type="email" placeholder="hello@company.com" /><span class="field-validation-message" asp-validation-for="Input.Email"></span></label>
                         <label class="span-two"><span>Website</span><input asp-for="Input.Website" type="url" placeholder="https://company.com" /><span class="field-validation-message" asp-validation-for="Input.Website"></span></label>
-                        <label class="span-two"><span>Company Logo URL</span><input asp-for="Input.LogoUrl" type="text" inputmode="url" placeholder="https://company.com/logo.png" aria-describedby="company-logo-url-hint" /><em id="company-logo-url-hint" class="company-field-hint">Existing external image link or the managed path supplied by Change logo.</em><span class="field-validation-message" asp-validation-for="Input.LogoUrl"></span></label>
+                        <label class="span-two"><span>Company Logo URL</span><input asp-for="Input.LogoUrl" type="url" inputmode="url" placeholder="https://company.com/logo.png" aria-describedby="company-logo-url-hint" /><em id="company-logo-url-hint" class="company-field-hint">Link to a PNG, JPG, SVG or WebP image hosted online.</em><span class="field-validation-message" asp-validation-for="Input.LogoUrl"></span></label>
                     </div>
 
                     <label class="company-status-toggle">

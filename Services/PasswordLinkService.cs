@@ -27,7 +27,7 @@ public sealed class PasswordLinkService(
     IPasswordResetService resets,
     IHrmsEmailSender sender,
     RecruitmentSettings settings,
-    ILogger<PasswordLinkService> logger,EmailTemplateRenderer? templates=null)
+    ILogger<PasswordLinkService> logger)
 {
     /// <summary>
     /// Forgot password. Does nothing for an unknown, inactive or deleted account and never
@@ -50,13 +50,7 @@ public sealed class PasswordLinkService(
             var token = await resets.CreateTokenAsync(user.Email, ipAddress, ct, PasswordResetService.ResetLifetime);
             if (token is null) return;
 
-            var link=BuildLink(root,user.Email,token);
-            if(templates==null)await sender.SendPasswordResetAsync(user.Email,link,ct);
-            else
-            {
-                var rendered=await templates.RenderAsync("PASSWORD_RESET",new Dictionary<string,string>{{"ActionLink",link}},ct);
-                await sender.SendAsync(new(user.Email,rendered.Subject,rendered.Text,rendered.Html),ct);
-            }
+            await sender.SendPasswordResetAsync(user.Email, BuildLink(root, user.Email, token), ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -88,12 +82,7 @@ public sealed class PasswordLinkService(
                 + "Set your password using this private link (valid for 48 hours):" + "\n"
                 + BuildLink(root, user.Email, token) + "\n\n"
                 + "If you were not expecting this message, you can ignore it.";
-            if(templates==null)await sender.SendAsync(new EmailMessage(user.Email, "Set up your HRMS password", text), ct);
-            else
-            {
-                var rendered=await templates.RenderAsync("PASSWORD_SETUP",new Dictionary<string,string>{{"LoginEmail",user.Email},{"ActionLink",BuildLink(root,user.Email,token)}},ct);
-                await sender.SendAsync(new(user.Email,rendered.Subject,rendered.Text,rendered.Html),ct);
-            }
+            await sender.SendAsync(new EmailMessage(user.Email, "Set up your HRMS password", text), ct);
             return SetupLinkResult.Sent;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
