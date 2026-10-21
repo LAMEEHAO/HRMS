@@ -1,0 +1,45 @@
+@model HrmsLogin.Models.PictureEditorView
+@{
+    var company = Model.Kind == "company";
+    var dialogId = $"picture-editor-{Model.Kind}-{Model.Id}";
+    var role = ViewContext.RouteData.Values["roleDashboard"]?.ToString();
+}
+<div class="picture-editor" data-picture-editor data-picture-kind="@Model.Kind" data-picture-id="@Model.Id">
+    <button class="dashboard-button company-cancel-button picture-change-button" type="button" data-picture-open aria-haspopup="dialog" aria-controls="@dialogId" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4l2-3h4l2 3h4v13H4z"/><circle cx="12" cy="13" r="4"/></svg>Change @(company ? "logo" : "picture")
+    </button>
+    <p class="picture-feedback" data-picture-feedback role="status"></p>
+    <noscript><small>Enable JavaScript to preview, crop and upload a picture.</small></noscript>
+    <dialog id="@dialogId" class="picture-dialog" aria-labelledby="@(dialogId)-title">
+        <form method="post" asp-page="/Dashboard/Picture" asp-route-roleDashboard="@role" asp-route-kind="@Model.Kind" asp-route-id="@Model.Id" enctype="multipart/form-data" data-picture-form data-smooth-navigation="off">
+            <input type="hidden" name="version" value="@Model.Version" />
+            <input type="hidden" name="rotation" value="0" data-picture-rotation />
+            <header><div><span class="page-kicker">@(company ? "Company identity" : "Your profile")</span><h2 id="@(dialogId)-title">@(company ? "Upload company logo" : "Update profile picture")</h2><p>@Model.Label</p></div><button type="button" class="picture-close" aria-label="Close picture editor" data-picture-cancel>×</button></header>
+            <div class="picture-dialog-body">
+                <label class="picture-file-label">Choose an image<input type="file" name="picture" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" data-picture-file /></label>
+                <small>JPG, PNG or WebP · up to 5 MB · no animation. Your original file is not retained.</small>
+                <div class="picture-workspace">
+                    <div>
+                        <div class="picture-crop-stage @(!company ? "is-avatar" : "")" data-picture-stage><canvas width="512" height="512" data-picture-canvas aria-label="Crop preview. Drag to position, or use the position sliders below."></canvas><p data-picture-placeholder>Select an image to start</p></div>
+                        <p class="picture-drag-hint">Drag the image to position it. Sliders also work with the keyboard.</p>
+                    </div>
+                    <aside class="picture-controls">
+                        <div class="picture-result"><span>Final preview</span><canvas class="@(!company ? "is-avatar" : "")" width="96" height="96" data-picture-preview aria-label="Final picture preview"></canvas></div>
+                        <label>Zoom<input type="range" name="zoom" min="1" max="4" step="0.01" value="1" data-picture-zoom /></label>
+                        <label>Horizontal position<input type="range" name="panX" min="-1" max="1" step="0.01" value="0" data-picture-pan-x /></label>
+                        <label>Vertical position<input type="range" name="panY" min="-1" max="1" step="0.01" value="0" data-picture-pan-y /></label>
+                        @if (company)
+                        {
+                            <label>Canvas shape<select name="wide" data-picture-wide><option value="false">Square</option><option value="true">Landscape · 2:1</option></select></label>
+                            <label class="picture-fit"><input type="checkbox" name="fit" value="true" checked data-picture-fit />Fit entire logo</label>
+                        }
+                        <div class="picture-tools"><button type="button" data-picture-rotate>Rotate 90°</button><button type="button" data-picture-reset>Reset</button></div>
+                    </aside>
+                </div>
+                <p class="picture-save-note">@(company ? "Saving updates this company's logo immediately, separately from other company details. Existing unsaved details stay in the form." : "Only your own linked employee picture will change. Cancel keeps your current picture.")</p>
+                <p class="picture-upload-status" data-picture-status role="status" aria-live="polite"></p>
+            </div>
+            <footer><button type="button" class="dashboard-button company-cancel-button" data-picture-cancel>Cancel</button><button type="submit" class="dashboard-button company-primary-button" data-picture-save disabled>Save @(company ? "logo" : "picture")</button></footer>
+        </form>
+    </dialog>
+</div>

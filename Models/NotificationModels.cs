@@ -55,6 +55,8 @@ public sealed class NotificationPreference
 
 public sealed class NotificationDelivery
 {
+    public string? EmailTemplateKey { get; set; }
+    public long? EmailTemplateVersionId { get; set; }
     public long Id { get; set; }
     public long RecipientId { get; set; }
     public string Channel { get; set; } = "PUSH";

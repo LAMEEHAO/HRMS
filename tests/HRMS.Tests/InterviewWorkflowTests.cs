@@ -80,7 +80,7 @@ public sealed partial class InterviewWorkflowTests(SqlServerFixture fixture) : I
         var lifecycle=new EmployeeLifecycleService(db,audit,http,company,new SystemParameterService(db,company));var security=new RecruitmentSecurity(db,nav,http,company,new CompanyContextService(db));
         var settings=new RecruitmentSettings(db,new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{["Recruitment:PublicBaseUrl"]="https://hrms.invalid.test"}).Build());
         var personal=PersonalDataProtector.CreateForStandaloneVerifier(protection,new HostEnvironment());
-        var service=new RecruitmentService(db,lifecycle,audit,personal,null!,security,new RecruitmentMessaging(db,protection,settings),settings,clock);
+        var service=new RecruitmentService(db,lifecycle,audit,personal,null!,security,new RecruitmentMessaging(db,protection,settings,templates:EmailTemplateTestSetup.Renderer(db)),settings,clock);
         var page=new InterviewsModel(db,service,security,nav,clock,protection,personal){PageContext=new PageContext{HttpContext=http.HttpContext}};
         return(service,page,new(db,security,service,lifecycle,audit));
     }

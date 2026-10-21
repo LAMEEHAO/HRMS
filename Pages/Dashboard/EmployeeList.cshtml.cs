@@ -194,7 +194,7 @@ public sealed class EmployeeListModel(
     };
     public string LoginAccessLabel => LoginAccess switch
     {
-        "with-account" => "Has account", "no-account" => "No account", "disabled" => "Disabled / locked", _ => "All login access"
+        "with-account" => "Has account", "no-account" => "No account", "disabled" => "Disabled / locked", "archived" => "Archived login", _ => "All login access"
     };
     public bool HasAdvancedFilters => BranchFilter.HasValue || DepartmentFilter.HasValue || PositionFilter.HasValue
         || JobGradeFilter.HasValue || EmploymentTypeFilter.HasValue || ConfirmationDue || Status is "active" or "inactive";
@@ -583,7 +583,7 @@ public sealed class EmployeeListModel(
         var pdfRows = rows.Select(employee => new EmployeeDirectoryPdfRow(
             employee.EmployeeNo,
             employee.FullName,
-            employee.WorkEmail ?? "No login account",
+            employee.EmailLabel,
             employee.DepartmentName,
             employee.BranchName,
             employee.PositionTitle,
@@ -761,6 +761,8 @@ public sealed class EmployeeListModel(
                 .OrderByDescending(user => user.IsActive).ThenBy(user => user.Id).Select(user => (bool?)user.IsActive).FirstOrDefault(),
             LoginAccountLocked = db.Users.Where(user => user.EmployeeId == value.Id && user.DeletedAt == null)
                 .OrderByDescending(user => user.IsActive).ThenBy(user => user.Id).Select(user => user.LockedAt != null).FirstOrDefault(),
+            LoginAccountArchived = !db.Users.Any(user => user.EmployeeId == value.Id && user.DeletedAt == null)
+                && db.Users.Any(user => user.EmployeeId == value.Id && user.DeletedAt != null),
             RowVersion = value.RowVersion
         });
 
@@ -998,7 +1000,9 @@ public sealed class EmployeeListModel(
         public string? WorkEmail { get; init; }
         public bool? LoginAccountActive { get; init; }
         public bool LoginAccountLocked { get; init; }
-        public string LoginAccessLabel => LoginAccountActive is null ? "Not enabled"
+        public bool LoginAccountArchived { get; init; }
+        public string EmailLabel => WorkEmail ?? (LoginAccountArchived ? "Archived login" : "No login account");
+        public string LoginAccessLabel => LoginAccountArchived ? "Archived login" : LoginAccountActive is null ? "Not enabled"
             : LoginAccountActive == false ? "Disabled" : LoginAccountLocked ? "Locked" : "Account linked";
         public string LoginAccessStyle => LoginAccountActive is null ? "unlinked"
             : LoginAccountActive == false ? "disabled" : LoginAccountLocked ? "locked" : "linked";

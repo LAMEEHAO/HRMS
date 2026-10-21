@@ -1,0 +1,29 @@
+@model HrmsLogin.Services.DashboardHelpView
+<section class="help-page-guide" aria-label="Help for this page">
+    <span class="help-kicker">On this page</span>
+    <h3>@Model.PageTitle</h3>
+    <p>@Model.Introduction</p>
+    <ol>@foreach (var step in Model.Steps) { <li>@step</li> }</ol>
+</section>
+@if (Model.Guides.Count > 0)
+{
+    <section class="help-quick-guides" aria-label="Quick guides">
+        <h3>Explore your workspace</h3>
+        @foreach (var guide in Model.Guides)
+        {
+            <a href="@guide.Url" class="help-guide-link"><span><strong>@guide.Title</strong><small>@guide.Description</small></span><span aria-hidden="true">↗</span></a>
+        }
+    </section>
+}
+<section class="help-support" aria-label="Contact support">
+    <h3>Need a hand?</h3>
+    @if (Model.Contacts.Count > 0)
+    {
+        @foreach (var contact in Model.Contacts) { <a href="mailto:@contact.Email"><strong>@contact.Label</strong><span>@contact.Email</span></a> }
+    }
+    else
+    {
+        <p>Support contacts have not been configured. Contact your company's HR or IT team through your usual channel.</p>
+    }
+    <small>Share the page name and what happened. Never send passwords, private links or confidential employee documents.</small>
+</section>
