@@ -254,7 +254,7 @@ public sealed partial class RecruitmentService
 
     public Task<bool> DecisionAsync(RecruitmentWorkflowInput i, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
-        await security!.RequireInterviewCoordinatorAsync(ct);
+        if (!await CanUserApproveInterviewDecisionAsync(i.ApplicationId, null, ct)) throw new EmployeeRuleException("You are not authorized to record hiring decisions for this interview.");
         var a = await ApplicationAsync(i.ApplicationId, ct); Version(a, i.RowVersion);
         if (await CodeAsync(a.StatusId, ct) != "INTERVIEW") throw new EmployeeRuleException("Decisions require the Interview stage.");
         var interview = await db.Set<ApplicationInterview>().Where(x => x.ApplicationId == a.Id && x.DeletedAt == null).OrderByDescending(x => x.RoundNo).ThenByDescending(x => x.Id).FirstOrDefaultAsync(ct)

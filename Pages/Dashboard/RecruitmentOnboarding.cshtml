@@ -89,7 +89,7 @@
                             var pill = RecruitmentStatusRegistry.Resolve(c.StatusCode, "Onboarding");
                             <tr style="border-bottom: 1px solid var(--dash-border-subtle, #f1f3f7);">
                                 <td style="padding: 12px; font-weight: 600;">
-                                    <a href="@Url.Page("/Dashboard/Recruitment", new { roleDashboard = role, section = "recruitment-records", mode = "edit", id = c.Id })">
+                                    <a href="@Url.Page("/Dashboard/Onboarding", new { roleDashboard = role, id = c.Id })">
                                         @c.OnboardingNo
                                     </a>
                                 </td>
@@ -113,7 +113,7 @@
                                     @await Html.PartialAsync("_StatusPill", pill)
                                 </td>
                                 <td style="padding: 12px; text-align: right;">
-                                    <a class="dashboard-button small secondary" href="@Url.Page("/Dashboard/Recruitment", new { roleDashboard = role, section = "recruitment-records", mode = "edit", id = c.Id })">
+                                    <a class="dashboard-button small secondary" href="@Url.Page("/Dashboard/Onboarding", new { roleDashboard = role, id = c.Id })">
                                         View tasks
                                     </a>
                                 </td>

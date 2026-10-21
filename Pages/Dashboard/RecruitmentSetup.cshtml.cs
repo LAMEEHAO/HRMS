@@ -40,10 +40,12 @@ public sealed class RecruitmentSetupModel(
         var formFields = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.FormFields, ct);
         var reqApproval = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.RequisitionApprovalSetup, ct);
         var offApproval = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.OfferApprovalSetup, ct);
+        var intApproval = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.InterviewApprovalSetup, ct);
         var intTemplates = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.InterviewTemplatesSetup, ct);
         var onbStages = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.OnboardingStagesSetup, ct);
         var refLists = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.RecruitmentReferenceLists, ct);
         var emailDelivery = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.RecruitmentEmailDelivery, ct);
+        var careerPage = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.CareerPageSetup, ct);
 
         Cards =
         [
@@ -69,6 +71,13 @@ public sealed class RecruitmentSetupModel(
                 Url.Page("/Dashboard/OfferApprovalSetup", new { roleDashboard = Definition.Slug })!,
                 offApproval != null),
             new SetupCard(
+                "INTERVIEW_APPROVAL",
+                "Interview decision approval flow",
+                "Configure 1-step user group approval for final interview evaluations and hiring decisions.",
+                RecruitmentModuleSlugs.InterviewApprovalSetup,
+                Url.Page("/Dashboard/InterviewApprovalSetup", new { roleDashboard = Definition.Slug })!,
+                intApproval != null),
+            new SetupCard(
                 "INTERVIEW_TEMPLATES",
                 "Interview templates & scorecards",
                 "Design standardized evaluation criteria, scoring rubrics, and scorecard templates per position.",
@@ -88,7 +97,14 @@ public sealed class RecruitmentSetupModel(
                 "Manage recruitment candidate sources, vacancy statuses, and interview category reference data.",
                 RecruitmentModuleSlugs.RecruitmentReferenceLists,
                 Url.Page("/Dashboard/RecruitmentReferenceLists", new { roleDashboard = Definition.Slug })!,
-                refLists != null)
+                refLists != null),
+            new SetupCard(
+                "CAREER_PAGE_SETUP",
+                "Career page settings",
+                "Configure public career portal URL slug, company headline, theme accent colour, and contact email.",
+                RecruitmentModuleSlugs.CareerPageSetup,
+                Url.Page("/Dashboard/CareerPageSetup", new { roleDashboard = Definition.Slug })!,
+                careerPage != null)
         ];
 
         if (emailDelivery != null)

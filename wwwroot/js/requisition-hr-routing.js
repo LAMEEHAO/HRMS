@@ -22,6 +22,20 @@
             panel.querySelector("[data-hr-reviewer]").textContent = data.reviewerName;
             panel.querySelector("[data-hr-company]").textContent = data.companyName;
             issue.textContent = data.issue || "";
+            if (data.step1GroupName) {
+                const s1 = document.querySelector("[data-step1-group]");
+                if (s1) s1.textContent = data.step1GroupName;
+            }
+            if (data.step2GroupName) {
+                const s2 = document.querySelector("[data-step2-group]");
+                if (s2) s2.textContent = data.step2GroupName;
+                const s2g = document.querySelector("[data-step2-group-name]");
+                if (s2g) s2g.textContent = data.step2GroupName;
+            }
+            if (data.managementName) {
+                const s2r = document.querySelector("[data-step2-reviewer]");
+                if (s2r) s2r.textContent = data.managementName;
+            }
         } catch (error) {
             if (error.name === "AbortError" || !panel.isConnected) return;
             panel.querySelector("[data-hr-reviewer]").textContent = "Assignment unavailable";

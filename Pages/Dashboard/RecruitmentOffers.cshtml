@@ -16,6 +16,7 @@
         ("Approved", "approved", null, Model.Filter == "approved"),
         ("Sent", "sent", null, Model.Filter == "sent"),
         ("Accepted", "accepted", null, Model.Filter == "accepted"),
+        ("Converted", "converted", null, Model.Filter == "converted"),
         ("Declined", "declined", null, Model.Filter == "declined"),
         ("Archived", "archived", null, Model.Filter == "archived")
     };
@@ -131,11 +132,23 @@
                                             Convert to employee
                                         </a>
                                     }
+                                    else if (o.IsConverted)
+                                    {
+                                        <div class="action-icon-group" style="justify-content: flex-end; gap: 6px;">
+                                            <a class="action-icon-btn is-details" href="@Url.Page("/Dashboard/Recruitment", new { roleDashboard = role, section = "job-offers", mode = "view", id = o.Id })" aria-label="View offer">
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                                                <span class="action-tooltip">View offer</span>
+                                            </a>
+                                        </div>
+                                    }
                                     else
                                     {
-                                        <a class="dashboard-button small secondary" href="@Url.Page("/Dashboard/Recruitment", new { roleDashboard = role, section = "job-offers", mode = "view", id = o.Id })">
-                                            Manage
-                                        </a>
+                                        <div class="action-icon-group" style="justify-content: flex-end; gap: 6px;">
+                                            <a class="action-icon-btn is-manage" href="@Url.Page("/Dashboard/Recruitment", new { roleDashboard = role, section = "job-offers", mode = "view", id = o.Id })" aria-label="Manage offer">
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+                                                <span class="action-tooltip">Manage</span>
+                                            </a>
+                                        </div>
                                     }
                                 </td>
                             </tr>
@@ -146,3 +159,18 @@
         </div>
     </section>
 </div>
+
+<script>
+if (!window._recruitmentOffersActionDelegationBound) {
+    window._recruitmentOffersActionDelegationBound = true;
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest('.action-icon-btn');
+        document.querySelectorAll('.action-icon-btn.show-tooltip').forEach(other => {
+            if (other !== btn) other.classList.remove('show-tooltip');
+        });
+        if (btn) {
+            btn.classList.toggle('show-tooltip');
+        }
+    });
+}
+</script>

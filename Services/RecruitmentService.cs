@@ -232,6 +232,13 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         await ValidateVacancyAsync(v, p, i, oldStatus, ct);
         v.PositionId=p.Id; v.Title=i.Title.Trim(); v.Description=i.Description; v.Openings=i.Openings; v.OpeningDate=i.OpeningDate; v.ClosingDate=i.ClosingDate;
         v.TargetStartDate=i.TargetStartDate;v.HiringManagerId=i.HiringManagerId;
+        v.PublicSummary=string.IsNullOrWhiteSpace(i.PublicSummary)?null:i.PublicSummary.Trim();
+        v.PublicBenefits=string.IsNullOrWhiteSpace(i.PublicBenefits)?null:i.PublicBenefits.Trim();
+        v.ShowSalaryOnCareerPage=i.ShowSalaryOnCareerPage;
+        if(string.IsNullOrWhiteSpace(v.PublicSlug))
+        {
+            v.PublicSlug=await CareerSlugHelper.GenerateJobSlugAsync(db,Company,v.Title,v.VacancyCode,v.Id,ct);
+        }
         if (!i.Id.HasValue || !v.RecruiterUserId.HasValue) v.RecruiterUserId=lifecycle.Actor;
         v.StatusId=await lifecycle.ReferenceAsync("VACANCY_STATUS",i.Status,ct); v.IsActive=i.Status == "OPEN";
         Stamp(v,!i.Id.HasValue); await db.SaveChangesAsync(ct);
@@ -430,6 +437,7 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         InterviewEvent(e,!i.Id.HasValue?(i.Status=="PENDING_SLOT_SELECTION"?"INVITED":"SCHEDULED"):i.Status=="NO_SHOW"?"NO_SHOW":i.Status=="CANCELLED"?"CANCELLED":rescheduled?"RESCHEDULED":"UPDATED",i.Reason??"Interview details updated.");
         if (i.Status is "SCHEDULED" or "RESCHEDULED") await MoveApplicationAsync(a,"INTERVIEW",null,ct);
         if (messaging != null && i.Status is not "PENDING_SLOT_SELECTION") await messaging.InterviewAsync(Company,a,e,i.InterviewerIds,ct);
+        await db.SaveChangesAsync(ct);
         return e.Id;
     }
 

@@ -81,3 +81,449 @@
   .recruitment-page .candidate-detail-section > .company-form-grid { grid-template-columns: minmax(0, 1fr); }
   .recruitment-page .candidate-detail-section .span-two { grid-column: 1; }
 }
+
+
+/* ==========================================================================
+   Modern Pre-Employment Submission Card (Convert to Employee view)
+   ========================================================================== */
+.recruitment-page .prehire-overview-card {
+  margin-bottom: 24px;
+  background: var(--dash-surface, #ffffff);
+  border: 1px solid var(--dash-border, #e2e8f0);
+  border-radius: 16px;
+  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05), 0 2px 6px -1px rgba(15, 23, 42, 0.03);
+  overflow: hidden;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.recruitment-page .prehire-overview-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 8px 28px -4px rgba(15, 23, 42, 0.08), 0 3px 8px -2px rgba(15, 23, 42, 0.04);
+}
+
+.recruitment-page .prehire-header {
+  padding: 20px 24px;
+  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+  border-bottom: 1px solid var(--dash-border, #e2e8f0);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.recruitment-page .prehire-header-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.recruitment-page .prehire-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 1.15rem;
+  letter-spacing: 0.05em;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+  flex-shrink: 0;
+}
+
+.recruitment-page .prehire-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.recruitment-page .prehire-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.recruitment-page .prehire-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.recruitment-page .prehire-status-pill svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.5;
+}
+
+.recruitment-page .prehire-title-wrap h3 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--dash-text, #0f172a);
+  line-height: 1.3;
+}
+
+.recruitment-page .prehire-title-wrap p {
+  margin: 0;
+  color: var(--dash-muted, #64748b);
+  font-size: 0.84rem;
+}
+
+.recruitment-page .prehire-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.recruitment-page .prehire-timestamp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  font-size: 0.8rem;
+  color: #475569;
+}
+
+.recruitment-page .prehire-timestamp-pill svg {
+  color: #64748b;
+  width: 14px;
+  height: 14px;
+}
+
+.recruitment-page .prehire-timestamp-pill strong {
+  color: #0f172a;
+  font-weight: 600;
+}
+
+/* 3-column Grid */
+.recruitment-page .prehire-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 20px;
+  padding: 24px;
+}
+
+.recruitment-page .prehire-column-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.recruitment-page .prehire-column-card:hover {
+  border-color: #cbd5e1;
+  background: #fcfdfe;
+}
+
+.recruitment-page .prehire-column-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.recruitment-page .prehire-icon-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.recruitment-page .prehire-icon-badge.personal {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.recruitment-page .prehire-icon-badge.payroll {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.recruitment-page .prehire-icon-badge.emergency {
+  background: #f5f3ff;
+  color: #7c3aed;
+}
+
+.recruitment-page .prehire-column-header h4 {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #1e293b;
+}
+
+/* Data Tiles */
+.recruitment-page .prehire-data-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.86rem;
+}
+
+.recruitment-page .prehire-data-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.recruitment-page .prehire-data-row:last-child {
+  border-bottom: none;
+}
+
+.recruitment-page .prehire-data-row.is-address {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.recruitment-page .prehire-data-row.is-address .prehire-data-value {
+  text-align: left;
+  line-height: 1.45;
+}
+
+.recruitment-page .prehire-data-label {
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+
+.recruitment-page .prehire-data-value {
+  color: #0f172a;
+  font-weight: 600;
+  text-align: right;
+  word-break: break-word;
+}
+
+.recruitment-page .prehire-mono-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.88rem;
+  font-weight: 600;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  padding: 2px 7px;
+  border-radius: 5px;
+  color: #0f172a;
+  letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Stylized Bank Card Widget */
+.recruitment-page .prehire-bank-card {
+  background: linear-gradient(135deg, #064e3b 0%, #047857 100%);
+  color: #ffffff;
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin-bottom: 14px;
+  box-shadow: 0 4px 14px rgba(6, 78, 59, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+  overflow: hidden;
+}
+
+.recruitment-page .prehire-bank-card::after {
+  content: '';
+  position: absolute;
+  top: -20px;
+  right: -20px;
+  width: 90px;
+  height: 90px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.recruitment-page .prehire-bank-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.recruitment-page .prehire-bank-name {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.recruitment-page .prehire-bank-type {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.85;
+  background: rgba(255, 255, 255, 0.15);
+  padding: 2px 8px;
+  border-radius: 9999px;
+}
+
+.recruitment-page .prehire-bank-number-box {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 8px;
+  padding: 8px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.recruitment-page .prehire-bank-number {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: #ffffff;
+}
+
+.recruitment-page .prehire-bank-holder {
+  font-size: 0.8rem;
+  opacity: 0.9;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.recruitment-page .prehire-bank-holder span:first-child {
+  opacity: 0.7;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Copy button */
+.recruitment-page .prehire-copy-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 2px 5px;
+  color: inherit;
+  opacity: 0.7;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.recruitment-page .prehire-copy-btn:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.recruitment-page .prehire-data-row .prehire-copy-btn {
+  color: #64748b;
+}
+
+.recruitment-page .prehire-data-row .prehire-copy-btn:hover {
+  color: #0f172a;
+  background: #e2e8f0;
+}
+
+/* Chips / Badges */
+.recruitment-page .prehire-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.recruitment-page .prehire-chip.emerald {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.recruitment-page .prehire-chip.blue {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.recruitment-page .prehire-chip.purple {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.recruitment-page .prehire-chip.slate {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+/* Mini Cards for Emergency & Dependants */
+.recruitment-page .prehire-contact-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.recruitment-page .prehire-contact-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.recruitment-page .prehire-contact-top strong {
+  font-size: 0.88rem;
+  color: #0f172a;
+}
+
+.recruitment-page .prehire-contact-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.82rem;
+  color: #475569;
+}
+
+.recruitment-page .prehire-contact-meta svg {
+  width: 14px;
+  height: 14px;
+  color: #64748b;
+}
+
+@media(max-width: 900px) {
+  .recruitment-page .prehire-grid {
+    grid-template-columns: 1fr;
+  }
+}

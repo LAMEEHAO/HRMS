@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
@@ -655,6 +655,74 @@ public sealed class JobOfferApprovalWorkflowTests(SqlServerFixture fixture) : IC
         var draftId = await preparerSvc.SaveAsync("job-offers", draftInput, default);
         Assert.True(draftId > 0);
     }
+
+    [Fact]
+    public async Task OfferWorkflow_DepartmentOverride_TakesPrecedenceOver_CompanyDefault_And_ScopesDeactivation()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var adminSvc = CreateService(db, s.CompanyA, s.DirectorApprover);
+        var preparerSvc = CreateService(db, s.CompanyA, s.HrPreparer, canApprove: true);
+
+        // 1. Save Company Default workflow (DepartmentId = null)
+        var companyDefaultId = await adminSvc.SaveOfferApprovalWorkflowAsync(new OfferWorkflowConfigInput
+        {
+            WorkflowName = "Company Default Offer Workflow",
+            DepartmentId = null,
+            IsActive = true,
+            Steps =
+            [
+                new OfferWorkflowStepInput
+                {
+                    StepOrder = 1,
+                    StepName = "Company Default Step",
+                    ApproverSelectionMethod = "ROLE",
+                    ApproverRoleCode = "HR_MANAGER",
+                    IsRequired = true
+                }
+            ]
+        }, default);
+
+        // 2. Save Department Specific workflow for IT department (DepartmentId = s.CompanyA)
+        var itDeptWorkflowId = await adminSvc.SaveOfferApprovalWorkflowAsync(new OfferWorkflowConfigInput
+        {
+            WorkflowName = "IT Department Custom Workflow",
+            DepartmentId = s.CompanyA,
+            IsActive = true,
+            Steps =
+            [
+                new OfferWorkflowStepInput
+                {
+                    StepOrder = 1,
+                    StepName = "IT Custom Approval Step",
+                    ApproverSelectionMethod = "ROLE",
+                    ApproverRoleCode = "HR_MANAGER",
+                    IsRequired = true
+                }
+            ]
+        }, default);
+
+        // Verify company default is STILL active (department save did not deactivate company default)
+        var companyDefaultWf = await db.Set<ApprovalWorkflowDefinition>().SingleAsync(w => w.Id == companyDefaultId);
+        var itDeptWf = await db.Set<ApprovalWorkflowDefinition>().SingleAsync(w => w.Id == itDeptWorkflowId);
+        Assert.True(companyDefaultWf.IsActive);
+        Assert.True(itDeptWf.IsActive);
+        Assert.Null(companyDefaultWf.DepartmentId);
+        Assert.Equal(s.CompanyA, itDeptWf.DepartmentId);
+
+        // 3. Submit offer for candidate in IT department (Position.DepartmentId == s.CompanyA)
+        var offerInput = ValidOfferInput(s, "submit", salary: 5000m);
+        var offerId = await preparerSvc.SaveAsync("job-offers", offerInput, default);
+        Assert.True(offerId > 0);
+
+        // Verify the approval request was created using the IT department workflow, not company default
+        var activeReq = await db.Set<ApprovalRequest>()
+            .SingleAsync(r => r.EntityId == offerId && r.ProcessCode == RecruitmentService.JobOfferProcessCode && r.DeletedAt == null);
+        Assert.Equal(itDeptWorkflowId, activeReq.WorkflowDefinitionId);
+        Assert.Equal("IT Department Custom Workflow", activeReq.WorkflowNameSnapshot);
+
+        var task = await db.Set<ApprovalTask>()
+            .SingleAsync(t => t.ApprovalRequestId == activeReq.Id && t.DeletedAt == null);
+        Assert.Equal("IT Custom Approval Step", task.StepName);
+    }
 }
-
-

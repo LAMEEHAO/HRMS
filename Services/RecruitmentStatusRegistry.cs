@@ -36,8 +36,13 @@ public static class RecruitmentStatusRegistry
         // 2. Employee Fill-Up Forms / Pre-Hire Forms
         ["NOT_INVITED"] = new("NOT_INVITED", "Not Invited", "Pre-Hire Form", StatusColour.Neutral),
         ["FORM_INVITED"] = new("FORM_INVITED", "Invited", "Pre-Hire Form", StatusColour.Info),
+        ["FILLUP_INVITED"] = new("FILLUP_INVITED", "Invited", "Pre-Hire Form", StatusColour.Info),
+        ["FILLUP_IN_PROGRESS"] = new("FILLUP_IN_PROGRESS", "In Progress", "Pre-Hire Form", StatusColour.Info),
         ["DRAFT"] = new("DRAFT", "Draft", "Draft", StatusColour.Neutral),
         ["SUBMITTED"] = new("SUBMITTED", "Submitted", "Pre-Hire Form", StatusColour.Warning),
+        ["FILLUP_SUBMITTED"] = new("FILLUP_SUBMITTED", "Submitted", "Pre-Hire Form", StatusColour.Warning),
+        ["CORRECTION_REQUIRED"] = new("CORRECTION_REQUIRED", "Correction Required", "Pre-Hire Form", StatusColour.Warning),
+        ["FILLUP_CORRECTION_REQUIRED"] = new("FILLUP_CORRECTION_REQUIRED", "Correction Required", "Pre-Hire Form", StatusColour.Warning),
         ["REVIEWED"] = new("REVIEWED", "Reviewed", "Pre-Hire Form", StatusColour.Success),
         ["EXPIRED"] = new("EXPIRED", "Expired", "Pre-Hire Form", StatusColour.Danger, IsTerminal: true),
 
@@ -64,8 +69,17 @@ public static class RecruitmentStatusRegistry
         ["NO_SHOW"] = new("NO_SHOW", "No Show", "Interviews", StatusColour.Danger, IsTerminal: true),
 
         // 6. Job Offers
+        ["OFFER_PREPARATION"] = new("OFFER_PREPARATION", "Pending Offer Draft", "Offers", StatusColour.Warning),
+        ["OFFER_PENDING_APPROVAL"] = new("OFFER_PENDING_APPROVAL", "Pending Approval", "Offers", StatusColour.Warning),
+        ["OFFER_APPROVED"] = new("OFFER_APPROVED", "Offer Approved", "Offers", StatusColour.Success),
+        ["OFFER_EXTENDED"] = new("OFFER_EXTENDED", "Offer Extended", "Offers", StatusColour.Info),
+        ["OFFER_ACCEPTED"] = new("OFFER_ACCEPTED", "Offer Accepted", "Offers", StatusColour.Success),
+        ["OFFER_ACCEPTED_PENDING_FORM"] = new("OFFER_ACCEPTED_PENDING_FORM", "Accepted · Awaiting Form", "Offers", StatusColour.Warning),
+        ["PREHIRE_SUBMITTED"] = new("PREHIRE_SUBMITTED", "Pre-Hire Form Received", "Offers", StatusColour.Success),
         ["SENT"] = new("SENT", "Sent to Candidate", "Offers", StatusColour.Info),
         ["ACCEPTED"] = new("ACCEPTED", "Accepted", "Offers", StatusColour.Success),
+        ["CONVERTED"] = new("CONVERTED", "Converted", "Offers", StatusColour.Success, IsTerminal: true),
+        ["OFFER_CONVERTED"] = new("OFFER_CONVERTED", "Converted", "Offers", StatusColour.Success, IsTerminal: true),
         ["DECLINED"] = new("DECLINED", "Declined", "Offers", StatusColour.Danger, IsTerminal: true),
         ["RETURNED_FOR_REVISION"] = new("RETURNED_FOR_REVISION", "Returned for Revision", "Offers", StatusColour.Warning),
 
@@ -84,7 +98,20 @@ public static class RecruitmentStatusRegistry
         ["HOLD"] = new("HOLD", "Hold", "Interviews", StatusColour.Warning),
         ["NO_HIRE"] = new("NO_HIRE", "No Hire", "Interviews", StatusColour.Danger, IsTerminal: true),
         ["STRONG_NO_HIRE"] = new("STRONG_NO_HIRE", "Strong No Hire", "Interviews", StatusColour.Danger, IsTerminal: true),
-        ["FURTHER_INTERVIEW"] = new("FURTHER_INTERVIEW", "Further Interview Required", "Interviews", StatusColour.Warning)
+        ["FURTHER_INTERVIEW"] = new("FURTHER_INTERVIEW", "Further Interview Required", "Interviews", StatusColour.Warning),
+
+        // 10. Public Career Portal Visibility
+        ["PUBLIC"] = new("PUBLIC", "Public", "Vacancies", StatusColour.Success),
+        ["NOT_PUBLIC"] = new("NOT_PUBLIC", "Not Public", "Vacancies", StatusColour.Neutral),
+        ["NOT_PUBLIC_DISABLED"] = new("NOT_PUBLIC_DISABLED", "Career Page Disabled", "Vacancies", StatusColour.Neutral),
+        ["NOT_PUBLIC_NO_POSTING"] = new("NOT_PUBLIC_NO_POSTING", "No Active Posting", "Vacancies", StatusColour.Neutral),
+        ["NOT_PUBLIC_NOT_OPEN"] = new("NOT_PUBLIC_NOT_OPEN", "Vacancy Not Open", "Vacancies", StatusColour.Neutral),
+        ["NOT_PUBLIC_REQ_PENDING"] = new("NOT_PUBLIC_REQ_PENDING", "Requisition Not Approved", "Vacancies", StatusColour.Warning),
+        ["NOT_PUBLIC_CLOSED"] = new("NOT_PUBLIC_CLOSED", "Closing Date Passed", "Vacancies", StatusColour.Neutral),
+        ["NOT_PUBLIC_FUTURE"] = new("NOT_PUBLIC_FUTURE", "Opening Date In Future", "Vacancies", StatusColour.Neutral),
+        ["NOT_PUBLIC_NO_OPENINGS"] = new("NOT_PUBLIC_NO_OPENINGS", "No Openings Available", "Vacancies", StatusColour.Neutral),
+        ["NOT_PUBLIC_ARCHIVED"] = new("NOT_PUBLIC_ARCHIVED", "Vacancy Archived", "Vacancies", StatusColour.Neutral),
+        ["NOT_PUBLIC_NO_SLUG"] = new("NOT_PUBLIC_NO_SLUG", "Missing Public Slug", "Vacancies", StatusColour.Neutral)
     };
 
     public static IReadOnlyCollection<RecruitmentStatusDefinition> All => Definitions.Values;

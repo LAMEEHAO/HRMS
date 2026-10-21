@@ -16,7 +16,8 @@ BEGIN
     CREATE TABLE dbo.requisition_hr_rules (
         id bigint NOT NULL PRIMARY KEY DEFAULT NEXT VALUE FOR dbo.seq_requisition_hr_rules,
         company_id bigint NOT NULL REFERENCES dbo.companies(id), department_id bigint NULL REFERENCES dbo.departments(id),
-        reviewer_user_id bigint NOT NULL REFERENCES dbo.users(id), alternate_user_id bigint NULL REFERENCES dbo.users(id),
+        step1_role_id bigint NULL REFERENCES dbo.roles(id), reviewer_user_id bigint NULL REFERENCES dbo.users(id), alternate_user_id bigint NULL REFERENCES dbo.users(id),
+        step2_role_id bigint NULL REFERENCES dbo.roles(id), step2_reviewer_user_id bigint NULL REFERENCES dbo.users(id), step2_alternate_user_id bigint NULL REFERENCES dbo.users(id),
         version int NOT NULL DEFAULT 1 CHECK(version>0), is_active bit NOT NULL DEFAULT 1,
         created_at datetimeoffset NOT NULL, created_by bigint NULL REFERENCES dbo.users(id),
         updated_at datetimeoffset NULL, updated_by bigint NULL REFERENCES dbo.users(id), row_version rowversion NOT NULL, deleted_at datetimeoffset NULL,
@@ -32,6 +33,7 @@ BEGIN
         company_id bigint NOT NULL REFERENCES dbo.companies(id), requisition_id bigint NOT NULL REFERENCES dbo.job_requisitions(id),
         workflow_version nvarchar(50) NOT NULL, stage nvarchar(50) NOT NULL,
         revision int NOT NULL DEFAULT 0 CHECK(revision>=0), rule_id bigint NULL REFERENCES dbo.requisition_hr_rules(id), rule_version int NULL,
+        step1_role_id bigint NULL REFERENCES dbo.roles(id), step2_role_id bigint NULL REFERENCES dbo.roles(id),
         reviewer_user_id bigint NULL REFERENCES dbo.users(id), management_user_id bigint NULL REFERENCES dbo.users(id),
         reviewed_by bigint NULL REFERENCES dbo.users(id), reviewed_at datetimeoffset NULL, review_notes_ciphertext varbinary(max) NULL,
         return_reason nvarchar(2000) NULL,

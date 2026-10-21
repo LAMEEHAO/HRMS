@@ -1,0 +1,144 @@
+@page "/careers/{companySlug}/{jobSlug}"
+@model HrmsLogin.Pages.Careers.DetailModel
+@{
+    Layout = "_CareersLayout";
+    var job = Model.Job;
+    if (job != null)
+    {
+        ViewData["Title"] = $"{job.Title} · {job.CompanyName}";
+        ViewData["MetaDescription"] = job.PublicSummary ?? job.Title;
+        ViewData["CompanyName"] = job.CompanyName;
+        ViewData["CompanyLogo"] = job.CompanyLogoUrl;
+        ViewData["AccentColour"] = job.AccentColour;
+        ViewData["PrivacyNoticeUrl"] = job.PrivacyNoticeUrl;
+    }
+}
+
+@section Head {
+    @if (job != null && !string.IsNullOrEmpty(Model.JsonLd))
+    {
+        <script type="application/ld+json">@Html.Raw(Model.JsonLd)</script>
+    }
+}
+
+@if (Model.IsGone)
+{
+    <div class="careers-error-card">
+        <div class="careers-error-code">410</div>
+        <h1>This position is no longer accepting applications</h1>
+        <p>This vacancy has been fulfilled, expired, or closed. Thank you for your interest.</p>
+        <a href="/careers" class="careers-btn careers-btn-primary">Explore Other Openings</a>
+    </div>
+}
+else if (Model.IsNotFound || job == null)
+{
+    <div class="careers-error-card">
+        <div class="careers-error-code">404</div>
+        <h1>Job Opening Not Found</h1>
+        <p>The job posting you are looking for does not exist or may have been removed.</p>
+        <a href="/careers" class="careers-btn careers-btn-primary">Explore Other Openings</a>
+    </div>
+}
+else
+{
+    var applyUrl = $"/careers/{job.CompanySlug}/{job.JobSlug}/apply";
+
+    <a href="/careers/@job.CompanySlug" class="careers-back-link">
+        &larr; Back to all @job.CompanyName openings
+    </a>
+
+    <header class="careers-detail-header">
+        <div class="careers-detail-main">
+            <h1>@job.Title</h1>
+            <div class="careers-job-pills">
+                <span class="careers-pill company-pill">@job.CompanyName</span>
+                <span class="careers-pill">@job.Department</span>
+                @if (!string.IsNullOrEmpty(job.BranchOrSite))
+                {
+                    <span class="careers-pill">@job.BranchOrSite</span>
+                }
+                @if (!string.IsNullOrEmpty(job.EmploymentType))
+                {
+                    <span class="careers-pill">@job.EmploymentType</span>
+                }
+                <span class="careers-pill">@job.Openings opening@(job.Openings > 1 ? "s" : "")</span>
+            </div>
+
+            @if (job.ShowSalary && job.SalaryMinimum.HasValue)
+            {
+                <div class="careers-salary-badge">
+                    <span>RM @job.SalaryMinimum.Value.ToString("N0")</span>
+                    @if (job.SalaryMaximum.HasValue && job.SalaryMaximum.Value > job.SalaryMinimum.Value)
+                    {
+                        <span> &ndash; RM @job.SalaryMaximum.Value.ToString("N0")</span>
+                    }
+                    <span> / month</span>
+                </div>
+            }
+
+            @if (job.ClosingDate.HasValue)
+            {
+                <div style="margin-top: 12px; font-size: 0.9rem; color: var(--careers-text-muted);">
+                    Application Deadline: <strong>@job.ClosingDate.Value.ToString("dd MMMM yyyy")</strong>
+                </div>
+            }
+        </div>
+
+        <div style="flex-shrink: 0;">
+            <a href="@applyUrl" class="careers-btn careers-btn-primary" style="font-size: 1.05rem; padding: 14px 28px;">
+                Apply Now &rarr;
+            </a>
+        </div>
+    </header>
+
+    <article class="careers-detail-content">
+        @if (!string.IsNullOrWhiteSpace(job.PublicSummary))
+        {
+            <section class="careers-section">
+                <h2>Role Overview</h2>
+                <div class="careers-text-block">@job.PublicSummary</div>
+            </section>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(job.Description))
+        {
+            <section class="careers-section">
+                <h2>Job Description</h2>
+                <div class="careers-text-block">@job.Description</div>
+            </section>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(job.Requirements))
+        {
+            <section class="careers-section">
+                <h2>Key Requirements</h2>
+                <div class="careers-text-block">@job.Requirements</div>
+            </section>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(job.Benefits))
+        {
+            <section class="careers-section">
+                <h2>What We Offer &amp; Benefits</h2>
+                <div class="careers-text-block">@job.Benefits</div>
+            </section>
+        }
+
+        <div style="margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--careers-border-subtle); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+            <div>
+                <p style="margin: 0; font-size: 0.9rem; color: var(--careers-text-muted);">
+                    Interested in this role? Submit your details directly to our hiring team.
+                </p>
+                @if (!string.IsNullOrWhiteSpace(job.ContactEmail))
+                {
+                    <p style="margin: 4px 0 0 0; font-size: 0.85rem; color: var(--careers-text-muted);">
+                        Questions? Contact us at <a href="mailto:@job.ContactEmail" style="color: var(--careers-accent);">@job.ContactEmail</a>
+                    </p>
+                }
+            </div>
+            <a href="@applyUrl" class="careers-btn careers-btn-primary" style="font-size: 1.05rem; padding: 14px 28px;">
+                Apply Now &rarr;
+            </a>
+        </div>
+    </article>
+}

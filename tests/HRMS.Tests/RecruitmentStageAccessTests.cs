@@ -14,6 +14,7 @@ public sealed class RecruitmentStageAccessTests
     [InlineData("requisitions", RecruitmentModuleSlugs.Requisitions)]
     [InlineData("job-vacancies", RecruitmentModuleSlugs.Vacancies)]
     [InlineData("employee-fill-up-forms", RecruitmentModuleSlugs.Candidates)]
+    [InlineData("my-interviews", RecruitmentModuleSlugs.MyInterviews)]
     [InlineData("interviews", RecruitmentModuleSlugs.Interviews)]
     [InlineData("job-offers", RecruitmentModuleSlugs.Offers)]
     [InlineData("recruitment-records", RecruitmentModuleSlugs.Onboarding)]
@@ -63,6 +64,16 @@ public sealed class RecruitmentStageAccessTests
     [InlineData("ORGANIZATION", true)]
     public void Company_lists_do_not_expand_personal_or_team_scope(string scope, bool expected) =>
         Assert.Equal(expected, RecruitmentStageAccess.HasCompanyScope(Grant(RecruitmentModuleSlugs.Candidates, scope)));
+
+    [Fact]
+    public void MyInterviews_and_Interviews_are_distinct_modules()
+    {
+        Assert.NotEqual(RecruitmentModuleSlugs.MyInterviews, RecruitmentModuleSlugs.Interviews);
+        Assert.Equal("my-interviews", RecruitmentModuleSlugs.MyInterviews);
+        Assert.Equal("recruitment-interviews", RecruitmentModuleSlugs.Interviews);
+        Assert.True(RecruitmentModuleSlugs.IsStageSlug(RecruitmentModuleSlugs.MyInterviews));
+        Assert.True(RecruitmentModuleSlugs.IsStageSlug(RecruitmentModuleSlugs.Interviews));
+    }
 
     private sealed class Navigation(params ModuleAccess[] grants) : INavigationPermissionService
     {

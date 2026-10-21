@@ -23,12 +23,11 @@ public sealed class MyInterviewsModel(INavigationPermissionService navigation, R
             roleDashboard = definition?.Slug ?? (isSystem ? "hr-manager" : "employee");
         }
 
-        if (isSystem || !employee.HasValue)
+        if (!employee.HasValue)
         {
-            return RedirectToPage("/Dashboard/Recruitment", new { roleDashboard, section = "interviews" });
+            return RedirectToPage("/Dashboard/RecruitmentInterviews", new { roleDashboard });
         }
 
         return RedirectToPage("/Dashboard/Interviews", new { roleDashboard, Mine = true });
     }
 }
-

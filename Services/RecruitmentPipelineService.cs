@@ -105,12 +105,16 @@ public sealed class RecruitmentPipelineService(
         var offAccess = await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Offers, ct);
         if (RecruitmentStageAccess.HasCompanyScope(offAccess))
         {
-            var count = await (
-                from o in db.Set<JobOffer>().AsNoTracking()
-                join a in db.Set<JobApplication>().AsNoTracking() on o.ApplicationId equals a.Id
-                where a.AppliedCompanyId == companyId && a.DeletedAt == null && o.DeletedAt == null && o.ArchivedAt == null
-                select o.Id
-            ).CountAsync(ct);
+            var offerStatusId = await db.ReferenceValues
+                .Where(r => r.ReferenceType.TypeCode == "APPLICATION_STATUS" && r.ValueCode == "OFFER" && r.DeletedAt == null)
+                .Select(r => (long?)r.Id)
+                .FirstOrDefaultAsync(ct);
+
+            var count = await db.Set<JobApplication>().AsNoTracking()
+                .Where(a => a.AppliedCompanyId == companyId && a.DeletedAt == null && a.ArchivedAt == null
+                    && ((offerStatusId.HasValue && a.StatusId == offerStatusId.Value)
+                        || db.Set<JobOffer>().Any(o => o.ApplicationId == a.Id && o.DeletedAt == null && o.ArchivedAt == null)))
+                .CountAsync(ct);
 
             items.Add(new PipelineStageItem(
                 "offers",

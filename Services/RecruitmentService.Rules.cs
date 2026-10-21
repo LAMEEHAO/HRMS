@@ -147,7 +147,8 @@ public sealed partial class RecruitmentService
     {
         var stage=await CodeAsync(a.StatusId,ct);
         var directInterview = stage == "SHORTLISTED" && settings?.RequireFillUpBeforeInterview == false;
-        if(!directInterview && stage is not ("READY_FOR_INTERVIEW" or "INTERVIEW"))
+        var formSubmitted = stage == "SHORTLISTED" && await db.Set<ApplicantFillUpForm>().AnyAsync(f => f.ApplicationId == a.Id && f.DeletedAt == null && (f.Status == "FILLUP_SUBMITTED" || f.Status == "SUBMITTED"), ct);
+        if(!directInterview && !formSubmitted && stage is not ("READY_FOR_INTERVIEW" or "INTERVIEW"))
             throw new EmployeeRuleException("The applicant must complete the employee fill-up form and be marked Ready for Interview before an interview can be scheduled.");
         if(i.Status=="COMPLETED"&&!i.OutcomeId.HasValue)throw new EmployeeRuleException("Record an outcome before completing the interview.");
         RecruitmentRules.Https(i.MeetingUrl);

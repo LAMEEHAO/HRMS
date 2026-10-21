@@ -42,12 +42,39 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
             .OrderByDescending(r=>r.IsPrimary).ThenBy(r=>r.UserId)
             .Select(r=>new Approver(r.UserId,r.User.Email)).FirstOrDefaultAsync(ct);
     }
+    public async Task<bool> IsUserInRoleAsync(long userId, long roleId, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        return await db.UserRoles.AsNoTracking().AnyAsync(r =>
+            r.UserId == userId && r.RoleId == roleId && r.Role.IsActive && r.Role.DeletedAt == null
+            && r.User.IsActive && r.User.DeletedAt == null
+            && r.ValidFrom <= today && (r.ValidUntil == null || r.ValidUntil >= today), ct);
+    }
+    public async Task<bool> CanUserReviewStep1Async(long userId, long? step1RoleId, CancellationToken ct)
+    {
+        if (!await UserAssignedAsync(userId, ct)) return false;
+        if (!await db.Users.AnyAsync(u => u.Id == userId && u.IsActive && u.DeletedAt == null, ct)) return false;
+        if (step1RoleId.HasValue)
+        {
+            return await IsUserInRoleAsync(userId, step1RoleId.Value, ct);
+        }
+        return await EligibleHrReviewerAsync(userId, ct);
+    }
+    public async Task<bool> CanUserApproveStep2Async(long userId, long? step2RoleId, CancellationToken ct)
+    {
+        if (!await UserAssignedAsync(userId, ct)) return false;
+        if (!await db.Users.AnyAsync(u => u.Id == userId && u.IsActive && u.DeletedAt == null, ct)) return false;
+        if (step2RoleId.HasValue)
+        {
+            return await IsUserInRoleAsync(userId, step2RoleId.Value, ct);
+        }
+        var isSuperAdmin = await db.UserRoles.AnyAsync(r => r.UserId == userId && r.Role.RoleCode == "SUPER_ADMIN"
+            && r.Role.IsActive && r.Role.DeletedAt == null && r.User.IsActive && r.User.DeletedAt == null, ct);
+        return isSuperAdmin && await CanApproveRequestsAsync(userId, ct);
+    }
     public async Task EnsureFinalApproverCompanyAccessAsync(long userId,CancellationToken ct)
     {
         if(await UserAssignedAsync(userId,ct))return;
-        var isSuperAdmin=await db.UserRoles.AnyAsync(r=>r.UserId==userId&&r.Role.RoleCode=="SUPER_ADMIN"
-            &&r.Role.IsActive&&r.Role.DeletedAt==null&&r.User.IsActive&&r.User.DeletedAt==null,ct);
-        if(!isSuperAdmin)throw new EmployeeRuleException("The final approver must be an active Super Admin.");
         var today=DateOnly.FromDateTime(DateTime.UtcNow);
         var grant=await db.UserCompanyAccesses.SingleOrDefaultAsync(a=>a.UserId==userId&&a.CompanyId==Company,ct);
         if(grant==null)db.UserCompanyAccesses.Add(new UserCompanyAccess{UserId=userId,CompanyId=Company,IsDefault=false,ValidFrom=today});
@@ -75,10 +102,13 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
             ?? await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Canonical, ct);
         if (moduleAccess != null) return moduleAccess;
 
+        var myAccess = await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.MyInterviews, ct);
+        if (myAccess != null) return myAccess;
+
         var employee = await EmployeeIdAsync(ct);
         if (employee.HasValue)
         {
-            return new ModuleAccess(0, "MY_INTERVIEWS", "My Interviews", "interviews", "Recruitment",
+            return new ModuleAccess(0, "MY_INTERVIEWS", "My Interviews", "my-interviews", "Recruitment",
                 CanCreate: false, CanEdit: false, CanDelete: false, CanApprove: false, CanExport: false, CanViewSensitive: false,
                 DataScope: "ASSIGNED", IsSystemAccount: false);
         }
@@ -86,7 +116,10 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
     }
     public async Task<bool> IsInterviewCoordinatorAsync(CancellationToken ct)
     {
-        var access = await InterviewAccessAsync(ct);
+        var user = http.HttpContext?.User ?? throw new EmployeeRuleException("Sign in before continuing.");
+        var access = await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Interviews, ct)
+            ?? await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Canonical, ct);
+        if (access == null) return false;
         return access.CanApprove && access.CanViewSensitive && access.DataScope is "COMPANY" or "ORGANIZATION";
     }
     public async Task RequireInterviewCoordinatorAsync(CancellationToken ct)

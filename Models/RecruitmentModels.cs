@@ -9,6 +9,10 @@ public sealed partial class JobVacancy
     public decimal? SalaryMaximum { get; set; }
     public string? Requirements { get; set; }
     public string? OverrideReason { get; set; }
+    public string? PublicSlug { get; set; }
+    public string? PublicSummary { get; set; }
+    public string? PublicBenefits { get; set; }
+    public bool ShowSalaryOnCareerPage { get; set; }
     public long Id { get; set; }
     public long CompanyId { get; set; }
     public long PositionId { get; set; }
@@ -124,6 +128,7 @@ public sealed class ApprovalWorkflowDefinition
     public long Id { get; set; }
     public long CompanyId { get; set; }
     public string ProcessCode { get; set; } = "JOB_OFFER";
+    public long? DepartmentId { get; set; }
     public string WorkflowName { get; set; } = "";
     public int VersionNo { get; set; } = 1;
     public bool IsActive { get; set; } = true;

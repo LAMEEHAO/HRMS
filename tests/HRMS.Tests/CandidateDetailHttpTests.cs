@@ -43,9 +43,12 @@ public sealed partial class InterviewWorkflowTests
             }
             if(section=="job-offers")
             {
-                Assert.Contains("offer-workflow-summary",html);
-                Assert.Contains("Job offer approval workflow",html);
-                Assert.Contains("name=\"OfferWorkflowInput.Id\"",html);
+                Assert.DoesNotContain("offer-workflow-settings",html);
+                var setupResponse=await client.GetAsync("/Dashboard/OfferApprovalSetup?roleDashboard=hr-manager");
+                Assert.Equal(HttpStatusCode.OK,setupResponse.StatusCode);
+                var setupHtml=await setupResponse.Content.ReadAsStringAsync();
+                Assert.Contains("offer approval workflow",setupHtml);
+                Assert.Contains("name=\"OfferWorkflowInput.Id\"",setupHtml);
             }
         }
     }

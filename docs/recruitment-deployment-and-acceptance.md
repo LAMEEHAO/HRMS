@@ -135,3 +135,96 @@ Before production release, also test with real HOD/interviewer/HR accounts, a co
    - `109_StageModulesAndSetupHubModules.sql` & `110_VerifyStageModulesAndSetupHubModules.sql`
    - `111_MigrateRecruitmentPermissions.sql` & `112_VerifyMigrateRecruitmentPermissions.sql`
    - `113_RetireCombinedRecruitmentModules.sql` & `114_VerifyRetireCombinedRecruitmentModules.sql`
+
+## Public Career Portal (October 2026)
+
+### Overview
+A public, no-login careers portal hosted on the HQHRMS platform allowing external job seekers to browse open positions, filter by company/department/location/employment type, review job specifications, and apply directly via a secure server-generated token redirect.
+
+### Architecture & Public Endpoints
+- `/careers`: Unified public portal showing open vacancies across all active companies, with company, department, location, employment type filters and full-text search.
+- `/careers/{companySlug}`: Dedicated company-branded career page with custom intro headline, text, accent colour, contact email, and pre-filtered job list.
+- `/careers/{companySlug}/{jobSlug}`: Public job detail view with company branding, job requirements, benefits, closing date, canonical tags, Open Graph meta tags, and `schema.org/JobPosting` JSON-LD structured data.
+- `/careers/{companySlug}/{jobSlug}/apply`: 302 HTTP redirect generating a secure, signed vacancy application token using `CreatePublicVacancyTokenAsync` and routing to the existing application flow at `/Recruitment/Apply?token=...`.
+- `/sitemap.xml`: Auto-generated XML sitemap listing indexable public careers and active job detail URLs.
+- `/robots.txt`: Search engine crawling directives allowing `/careers` and disallowing `/Recruitment/` and `/Dashboard/`.
+
+### Visibility & Publishing Rules
+A vacancy is visible publicly on the career portal if and only if **all 9 criteria** are met (centralized in `RecruitmentRules.IsPubliclyVisible` and `GetPublicVisibilityStatus`):
+1. The company is active (`IsActive = 1`) and not deleted (`DeletedAt IS NULL`).
+2. The company career portal is enabled in `company_career_settings` (`IsEnabled = 1`).
+3. The vacancy is not archived (`ArchivedAt IS NULL`).
+4. The vacancy is active (`IsActive = 1`) and in `OPEN` status (`StatusCode = 'OPEN'`).
+5. Linked job requisition (if any) is approved (`APPROVED` or `FULFILLED`).
+6. Today's date is on or after the vacancy `OpeningDate`.
+7. Today's date is on or before the vacancy `ClosingDate` (if specified).
+8. Remaining openings > 0 (`Openings > ReservedOpenings`, where reserved = accepted offers + hires).
+9. An active `JobPosting` on the `COMPANY_SITE` platform exists and has not expired (`Status = 'ACTIVE'`, `ExpiryDate IS NULL OR ExpiryDate >= Today`).
+10. The vacancy has a valid unique public slug.
+
+### Closed Jobs: 404 vs 410 Distinction
+- If a requested URL slug corresponds to a job that was previously published (`COMPANY_SITE` posting exists historically) but is no longer public: returns **HTTP 410 Gone** with a friendly "Job opening is no longer accepting applications" page and a link back to `/careers`.
+- If a requested URL slug does not exist, belongs to another company, or was never published (draft): returns **HTTP 404 Not Found**. Never exposes that an unpublished or draft vacancy exists.
+
+### Output Caching & Maximum Delay
+- Public portal list and detail endpoints (`/careers`, `/careers/{companySlug}`, `/careers/{companySlug}/{jobSlug}`) use ASP.NET Core Output Caching (`careers-cache`) with a duration of **120 seconds**, varied by query string parameters.
+- **Maximum Delay Note**: When HR closes a vacancy or unpublishes a job from the career portal, the change takes effect immediately in the database, but cached HTTP responses for anonymous visitors may persist for **up to 120 seconds** before expiring. Pages handling applications (`/Recruitment/Apply`, token generation, etc.) are never cached.
+
+### Abuse Protection
+- **Rate Limiting**: Rate limit policy `careers-browse` protects `/careers*` with looser browsing thresholds, while maintaining the strict `recruitment-public` policy on application endpoints.
+- **Honeypot**: Hidden input `<input type="text" name="WebsiteUrl" class="sr-only" tabindex="-1" autocomplete="off" />` on the application start form. Bots populating this field are rejected silently with a generic message.
+- **Minimum Form Elapsed Time**: Enforces a minimum 3-second elapsed time threshold via protected token `RenderTimeToken`. Submissions completed in under 3 seconds are rejected silently as automated bot submissions.
+
+### HR Management Controls
+- **Vacancies & Postings Page (`recruitment-vacancies`)**:
+  - "Publish to Careers" / "Unpublish" toggle button (requires `vacancies.publish_posting` permission) managing the active `COMPANY_SITE` posting with expiry defaulting to vacancy closing date.
+  - "Public / Not Public" status pill with reason tooltip derived from `RecruitmentRules.GetPublicVisibilityStatus`.
+  - "Preview" button using the existing preview token flow.
+  - "Copy Link" button copying the direct public career job URL to clipboard.
+  - "Career details" modal allowing HR to update `PublicSummary`, `PublicBenefits`, and toggle `ShowSalaryOnCareerPage` (with warning callout).
+- **Setup Hub Module (`career-page-setup`)**:
+  - Accessible under Recruitment Setup Hub.
+  - Configures company public slug, enable/disable toggle, intro headline, intro text, accent hex colour, contact email, and custom privacy notice URL. All changes are validated and recorded in audit logs.
+
+### Database Migrations (116 & 117)
+Run the following scripts in order against the `HRMS` database. **Always take a full database backup before running migrations**:
+
+1. **Migration 116**:
+   - Run: `Database/116_CompanyCareerSettingsAndVacancyPublicFields.sql`
+   - Verify: `Database/116_VerifyCompanyCareerSettingsAndVacancyPublicFields.sql`
+   - Creates `dbo.company_career_settings`, adds `public_slug`, `public_summary`, `public_benefits`, and `show_salary_on_career_page` to `dbo.job_vacancies`, creates unique filtered index `UQ_job_vacancies_company_public_slug`, seeds settings for existing companies, and backfills slugs for existing vacancies.
+2. **Migration 117**:
+   - Run: `Database/117_CareerPageSetupModule.sql`
+   - Verify: `Database/117_VerifyCareerPageSetupModule.sql`
+   - Registers child module `CAREER_PAGE_SETUP` (`career-page-setup`) under `RECRUITMENT_SETUP`, ensures `vacancies.publish_posting` and `vacancies.close` actions exist in `dbo.module_actions`, and grants permissions to `HR_MANAGER` and `SUPER_ADMIN`.
+
+Execution via DatabaseSetup CLI tool:
+```sh
+dotnet run --project Tools/DatabaseSetup -- --rehearse
+dotnet run --project Tools/DatabaseSetup
+dotnet run --project Tools/DatabaseSetup -- --verify-only
+```
+
+### Manual Acceptance Checklist
+1. **Public Browsing**:
+   - [ ] Navigate to `/careers` as an unauthenticated visitor. Verify that only open, active, published vacancies appear.
+   - [ ] Test filter chips: Company, Department, Location, Employment Type. Verify job cards update dynamically.
+   - [ ] Open a job detail page: verify company branding accent colour, title, department, location, description, requirements, benefits, and closing date.
+   - [ ] Verify salary is hidden unless HR explicitly enabled `ShowSalaryOnCareerPage`.
+   - [ ] View page source: verify canonical URL, Open Graph tags, and `schema.org/JobPosting` JSON-LD are well-formed without unescaped script tags.
+   - [ ] Click "Apply now": verify 302 redirect to `/Recruitment/Apply?token=...` pre-loading the application form.
+2. **Abuse Protection**:
+   - [ ] Submit `/Recruitment/Apply` in under 3 seconds: verify form rejects submission.
+   - [ ] Inspect `/robots.txt`: verify `Allow: /careers` and `Disallow: /Dashboard`.
+   - [ ] Inspect `/sitemap.xml`: verify XML list contains published job URLs.
+3. **Closed & Unlisted Jobs**:
+   - [ ] Request `/careers/company/non-existent-slug`: verify HTTP 404 response.
+   - [ ] Unpublish an active vacancy from HR dashboard: wait up to 120s (cache window) and request job detail URL: verify HTTP 410 Gone page.
+4. **HR Dashboard Controls**:
+   - [ ] Log in as HR Manager or Super Admin and navigate to Vacancies (`/Dashboard/hr-manager/recruitment-workflow/recruitment-vacancies`).
+   - [ ] Verify "Public" / "Not Public" status pill and tooltip reason.
+   - [ ] Click "Publish to Careers": verify `COMPANY_SITE` posting is created and pill changes to "Public".
+   - [ ] Click "Career details": update summary, benefits, and enable salary display. Verify warning appears.
+   - [ ] Click "Copy link": verify clipboard receives the public URL.
+   - [ ] Navigate to Recruitment Setup Hub -> Career Page Settings (`/Dashboard/hr-manager/career-page-setup`): update intro headline and accent colour, save and verify audit log.
+

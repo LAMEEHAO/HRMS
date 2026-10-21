@@ -13,12 +13,14 @@
         ("All", "", null, string.IsNullOrEmpty(Model.Filter)),
         ("Needs action", "needs-action", null, Model.Filter == "needs-action"),
         ("Screening", "screening", null, Model.Filter == "screening"),
-        ("Fill-up pending", "fill-up-pending", null, Model.Filter == "fill-up-pending"),
+        ("Shortlisted", "shortlisted", null, Model.Filter == "shortlisted"),
+        ("Pre-Hire Form", "pre-hire-form", null, Model.Filter == "pre-hire-form" || Model.Filter == "fill-up-pending"),
         ("Interview", "interview", null, Model.Filter == "interview"),
         ("Offer", "offer", null, Model.Filter == "offer"),
+        ("Hired", "hired", null, Model.Filter == "hired"),
         ("Archived", "archived", null, Model.Filter == "archived")
     };
-    var baseUrl = Url.Page("/Dashboard/RecruitmentCandidates", new { roleDashboard = role });
+    var baseUrl = Url.Page("/Dashboard/RecruitmentCandidates", new { roleDashboard = role, PositionId = Model.PositionId, Search = Model.Search });
 }
 
 <link rel="stylesheet" href="~/css/recruitment-shared.css" asp-append-version="true" />
@@ -56,11 +58,22 @@
             <div style="font-weight: 600; font-size: 1.05rem;">
                 Candidates (@Model.Candidates.Count)
             </div>
-            <form method="get" style="display: flex; gap: 8px;">
+            <form method="get" style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
                 <input type="hidden" name="roleDashboard" value="@role" />
                 <input type="hidden" name="filter" value="@Model.Filter" />
-                <input type="search" name="search" value="@Model.Search" placeholder="Search candidate or position..." class="dashboard-input" style="padding: 6px 12px; font-size: 0.9rem;" />
+                <select name="PositionId" onchange="this.form.submit()" class="dashboard-input" style="padding: 6px 12px; font-size: 0.9rem; min-width: 170px;">
+                    <option value="">All positions</option>
+                    @foreach (var pos in Model.Positions)
+                    {
+                        <option value="@pos.Id" selected="@(Model.PositionId == pos.Id)">@pos.Title</option>
+                    }
+                </select>
+                <input type="search" name="search" value="@Model.Search" placeholder="Search candidate..." class="dashboard-input" style="padding: 6px 12px; font-size: 0.9rem;" />
                 <button type="submit" class="dashboard-button secondary small">Search</button>
+                @if (Model.PositionId.HasValue || !string.IsNullOrWhiteSpace(Model.Search))
+                {
+                    <a href="@Url.Page("/Dashboard/RecruitmentCandidates", new { roleDashboard = role, filter = Model.Filter })" class="dashboard-button secondary small" style="text-decoration: none;">Clear</a>
+                }
             </form>
         </div>
 
@@ -113,9 +126,40 @@
                                     @await Html.PartialAsync("_StatusPill", pill)
                                 </td>
                                 <td style="padding: 12px; text-align: right;">
-                                    <a class="dashboard-button small secondary" href="@Url.Page("/Dashboard/Recruitment", new { roleDashboard = role, section = "candidates-applicants", mode = "view", id = c.Id })">
-                                        View dossier
-                                    </a>
+                                    @if (c.Stage is "Interviews" or "Interview" or "Offers" or "Offer" or "Onboarding" || c.StatusCode.StartsWith("OFFER_") || c.StatusCode is "INTERVIEW" or "INTERVIEWED" or "HIRED")
+                                    {
+                                        <span style="color: var(--dash-muted, #94a3b8); font-size: 1rem; font-weight: 500; padding-right: 8px;" aria-hidden="true">—</span>
+                                    }
+                                    else
+                                    {
+                                        <div class="action-icon-group" style="justify-content: flex-end; gap: 6px;">
+                                            @if (!c.IsArchived && Model.Access.CanCreate && (c.StatusCode is "SUBMITTED" or "FILLUP_SUBMITTED" or "READY_FOR_INTERVIEW"))
+                                            {
+                                                <a class="action-icon-btn is-schedule"
+                                                   href="@Url.Page("/Dashboard/Interviews", new { roleDashboard = role, Mode = "add", ApplicationId = c.Id })"
+                                                   aria-label="Schedule interview">
+                                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                                                    <span class="action-tooltip">Schedule interview</span>
+                                                </a>
+                                            }
+
+                                            @{
+                                                var manageTooltip = c.Stage switch
+                                                {
+                                                    "Shortlisted" => "Manage / Send Pre-Hire Form",
+                                                    "Pre-Hire Form" when c.StatusCode is "SUBMITTED" or "FILLUP_SUBMITTED" => "Review form",
+                                                    "Screening" => "Review application",
+                                                    _ => "Manage"
+                                                };
+                                            }
+                                            <a class="action-icon-btn is-manage"
+                                               href="@Url.Page("/Dashboard/Recruitment", new { roleDashboard = role, section = "candidates-applicants", mode = "view", id = c.Id })"
+                                               aria-label="@manageTooltip">
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+                                                <span class="action-tooltip">@manageTooltip</span>
+                                            </a>
+                                        </div>
+                                    }
                                 </td>
                             </tr>
                         }
@@ -125,3 +169,18 @@
         </div>
     </section>
 </div>
+
+<script>
+if (!window._recruitmentCandidateActionDelegationBound) {
+    window._recruitmentCandidateActionDelegationBound = true;
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest('.action-icon-btn');
+        document.querySelectorAll('.action-icon-btn.show-tooltip').forEach(other => {
+            if (other !== btn) other.classList.remove('show-tooltip');
+        });
+        if (btn) {
+            btn.classList.toggle('show-tooltip');
+        }
+    });
+}
+</script>

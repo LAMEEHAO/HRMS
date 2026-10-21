@@ -30,6 +30,66 @@ await using var db = new HrmsDbContext(
         .Options
 );
 var ct = CancellationToken.None;
+if (args.Contains("--inspect-portal"))
+{
+    var platform = await db.ReferenceValues.Include(r => r.ReferenceType).FirstOrDefaultAsync(r => r.ReferenceType.TypeCode == "JOB_PLATFORM" && r.ValueCode == "COMPANY_SITE");
+    Console.WriteLine($"COMPANY_SITE Platform ID: {platform?.Id}, Code: {platform?.ValueCode}");
+
+    var careerSettingsList = await db.Set<CompanyCareerSettings>().ToListAsync();
+    Console.WriteLine($"CompanyCareerSettings count: {careerSettingsList.Count}");
+    foreach (var s in careerSettingsList)
+    {
+        var comp = await db.Companies.FindAsync(s.CompanyId);
+        Console.WriteLine($"CompanyId: {s.CompanyId}, Name: {comp?.CompanyName}, Slug: {s.PublicSlug}, IsEnabled: {s.IsEnabled}, IsCompanyActive: {comp?.IsActive}, Deleted: {s.DeletedAt}");
+    }
+
+    var vacancies = await db.Set<JobVacancy>().OrderByDescending(v => v.Id).Take(15).ToListAsync();
+    Console.WriteLine($"\nRecent Vacancies count: {vacancies.Count}");
+    var today = DateOnly.FromDateTime(DateTime.UtcNow);
+    Console.WriteLine($"Today (UTC): {today}");
+    foreach (var v in vacancies)
+    {
+        var st = await db.ReferenceValues.FindAsync(v.StatusId);
+        var postings = await db.Set<JobPosting>().Where(p => p.VacancyId == v.Id).ToListAsync();
+        var csitePosting = postings.FirstOrDefault(p => p.PlatformId == platform?.Id && p.DeletedAt == null);
+        var compSetting = careerSettingsList.FirstOrDefault(s => s.CompanyId == v.CompanyId);
+        var comp = await db.Companies.FindAsync(v.CompanyId);
+        string? reqSt = null;
+        if (v.RequisitionId.HasValue)
+        {
+            var req = await db.Set<JobRequisition>().FindAsync(v.RequisitionId.Value);
+            var rst = req != null ? await db.ReferenceValues.FindAsync(req.StatusId) : null;
+            reqSt = rst?.ValueCode;
+        }
+        var reserved = await db.Set<JobApplication>().CountAsync(a => a.VacancyId == v.Id && a.DeletedAt == null && db.ReferenceValues.Any(rst => rst.Id == a.StatusId && (rst.ValueCode == "HIRED" || rst.ValueCode == "OFFER")));
+
+        var (code, reason) = RecruitmentRules.GetPublicVisibilityStatus(
+            isCompanyActive: comp?.IsActive == true && comp.DeletedAt == null,
+            isCompanyCareerEnabled: compSetting?.IsEnabled == true && compSetting.DeletedAt == null,
+            isVacancyActive: v.IsActive,
+            vacancyStatusCode: st?.ValueCode ?? "",
+            isArchived: v.ArchivedAt != null,
+            openingDate: v.OpeningDate,
+            closingDate: v.ClosingDate,
+            openings: v.Openings,
+            reservedOpenings: reserved,
+            requisitionStatusCode: reqSt,
+            hasActiveCompanySitePosting: csitePosting != null && csitePosting.Status == "ACTIVE",
+            postingExpiryDate: csitePosting?.ExpiryDate,
+            today: today,
+            publicSlug: v.PublicSlug
+        );
+
+        Console.WriteLine($"\n[Vacancy ID: {v.Id}] Code: {v.VacancyCode}, Title: '{v.Title}', CompanyId: {v.CompanyId}");
+        Console.WriteLine($"  Status: {st?.ValueCode} (ID: {v.StatusId}), IsActive: {v.IsActive}, ArchivedAt: {v.ArchivedAt}");
+        Console.WriteLine($"  OpeningDate: {v.OpeningDate}, ClosingDate: {v.ClosingDate}, Openings: {v.Openings}, Reserved: {reserved}");
+        Console.WriteLine($"  PublicSlug: '{v.PublicSlug}'");
+        Console.WriteLine($"  RequisitionId: {v.RequisitionId}, ReqStatus: {reqSt}");
+        Console.WriteLine($"  COMPANY_SITE Posting: {(csitePosting == null ? "NONE" : $"Status={csitePosting.Status}, Posted={csitePosting.PostedDate}, Expiry={csitePosting.ExpiryDate}, Url={csitePosting.AdUrl}")}");
+        Console.WriteLine($"  ===> Visibility Status: {code} - Reason: {reason}");
+    }
+    return;
+}
 if (args.Contains("--clean-pages-only"))
 {
     await CleanRecruitmentPagesChecks.RunAsync(db, config, args[1]);

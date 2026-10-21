@@ -319,7 +319,7 @@ public sealed partial class RecruitmentService
 
                 var app = await db.Set<JobApplication>().SingleAsync(a => a.Id == interview.ApplicationId, ct);
                 var appStatus = await CodeAsync(app.StatusId, ct);
-                if (appStatus == "READY_FOR_INTERVIEW")
+                if (appStatus is "READY_FOR_INTERVIEW" or "SHORTLISTED")
                 {
                     await MoveApplicationAsync(app, "INTERVIEW", null, ct);
                 }

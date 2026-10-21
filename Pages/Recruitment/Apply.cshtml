@@ -12,7 +12,12 @@
 @if(Model.Vacancy is{} vacancy){
 @if(vacancy.IsPreview){<div class="notice" role="status"><strong>Preview mode</strong> · This application page is read-only. No information can be entered or submitted.</div>}
 <section><h2>Vacancy details</h2><dl><dt>Reference</dt><dd>@vacancy.VacancyCode</dd><dt>Status</dt><dd>Open</dd><dt>Position</dt><dd>@vacancy.Position</dd><dt>Department</dt><dd>@vacancy.Department</dd><dt>Site</dt><dd>@(vacancy.Site??"Not specified")</dd><dt>Employment type</dt><dd>@(vacancy.EmploymentType??"Not specified")</dd><dt>Openings</dt><dd>@vacancy.Openings</dd><dt>Applications</dt><dd>@vacancy.OpeningDate.ToString("dd MMM yyyy") – @(vacancy.ClosingDate?.ToString("dd MMM yyyy")??"Until filled")</dd></dl>@if(!string.IsNullOrWhiteSpace(vacancy.Description)){<h3>About the role</h3><p class="preline">@vacancy.Description</p>}@if(!string.IsNullOrWhiteSpace(vacancy.Requirements)){<h3>Requirements</h3><p class="preline">@vacancy.Requirements</p>}</section>
-<form method="post"><input type="hidden" asp-for="Token"/><input type="hidden" asp-for="Input.PrivacyNoticeVersion" value="RECRUITMENT_V1"/>
+<form method="post"><input type="hidden" asp-for="Token"/><input type="hidden" asp-for="RenderTimeToken"/><input type="hidden" asp-for="Input.PrivacyNoticeVersion" value="RECRUITMENT_V1"/>
+<div style="display:none;" aria-hidden="true">
+    <label for="WebsiteUrl">Leave this field blank</label>
+    <input type="text" id="WebsiteUrl" name="WebsiteUrl" value="@Model.WebsiteUrl" tabindex="-1" autocomplete="off" />
+</div>
+<!-- CAPTCHA EXTENSION POINT: Inject third-party CAPTCHA widget (e.g. Cloudflare Turnstile, Google reCAPTCHA) here if enabled -->
 <section><fieldset disabled="@vacancy.IsPreview" class="public-form-fields">
 <h2>Start your application</h2><p>Enter your contact information to continue directly to your application. Each application keeps its own CV and history. The same email can be used for a different vacancy, but not twice for this vacancy.</p><div class="fields">
 <div><label asp-for="Input.FullName">@(Model.FormConfig?.Label("FullName", "Full name") ?? "Full name") *</label><input asp-for="Input.FullName" autocomplete="name"/><span asp-validation-for="Input.FullName"></span></div>

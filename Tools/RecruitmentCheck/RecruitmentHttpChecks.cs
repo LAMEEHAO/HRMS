@@ -186,6 +186,30 @@ internal static class RecruitmentHttpChecks
             using var unsafePost=await anonymous.PostAsync($"/Recruitment/{route}?token=invalid",new FormUrlEncodedContent([]));
             if(unsafePost.StatusCode!=HttpStatusCode.BadRequest)throw new Exception("Email verification/status antiforgery failed.");
         }
+
+        using var careersResponse = await anonymous.GetAsync("/careers");
+        if (careersResponse.StatusCode != HttpStatusCode.OK)
+            throw new Exception($"Public careers portal page check failed: HTTP {(int)careersResponse.StatusCode}");
+        var careersHtml = await careersResponse.Content.ReadAsStringAsync();
+        if (!careersHtml.Contains("Careers") && !careersHtml.Contains("Openings"))
+            throw new Exception("Public careers portal HTML did not contain expected content.");
+
+        using var robotsResponse = await anonymous.GetAsync("/robots.txt");
+        if (robotsResponse.StatusCode != HttpStatusCode.OK)
+            throw new Exception($"Robots.txt check failed: HTTP {(int)robotsResponse.StatusCode}");
+        var robotsContent = await robotsResponse.Content.ReadAsStringAsync();
+        if (!robotsContent.Contains("Allow: /careers") || !robotsContent.Contains("Disallow: /Dashboard"))
+            throw new Exception("Robots.txt did not contain expected Allow/Disallow directives.");
+
+        using var sitemapResponse = await anonymous.GetAsync("/sitemap.xml");
+        if (sitemapResponse.StatusCode != HttpStatusCode.OK)
+            throw new Exception($"Sitemap.xml check failed: HTTP {(int)sitemapResponse.StatusCode}");
+
+        using var missingJob = await anonymous.GetAsync("/careers/nonexistent-company-slug-xyz/nonexistent-job-slug-xyz");
+        if (missingJob.StatusCode != HttpStatusCode.NotFound)
+            throw new Exception($"Unlisted job did not return 404: HTTP {(int)missingJob.StatusCode}");
+
+        Console.WriteLine("PASS Public career portal: /careers, /robots.txt, /sitemap.xml, and 404 on unlisted slugs");
         Console.WriteLine("PASS Public application/invitation access, no-store and antiforgery validation");
     }
     private static async Task VerifyFreshDocuments(HrmsDbContext db,IConfiguration config,HttpClient client,Uri endpoint,long application,long actor)
