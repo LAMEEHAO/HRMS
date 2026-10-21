@@ -1,0 +1,64 @@
+@{
+    var title = ViewData["Title"]?.ToString() ?? "Careers";
+    var description = ViewData["MetaDescription"]?.ToString() ?? "Explore career opportunities and job openings.";
+    var canonicalUrl = ViewData["CanonicalUrl"]?.ToString() ?? $"{Context.Request.Scheme}://{Context.Request.Host}{Context.Request.Path}";
+    var ogTitle = ViewData["OgTitle"]?.ToString() ?? title;
+    var ogDescription = ViewData["OgDescription"]?.ToString() ?? description;
+    var ogUrl = ViewData["OgUrl"]?.ToString() ?? canonicalUrl;
+    var accentColour = ViewData["AccentColour"]?.ToString() ?? "#0f766e";
+    var companyName = ViewData["CompanyName"]?.ToString() ?? "Careers";
+    var companyLogo = ViewData["CompanyLogo"]?.ToString();
+    var privacyUrl = ViewData["PrivacyNoticeUrl"]?.ToString() ?? "/Recruitment/PrivacyNotice";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@title</title>
+    <meta name="description" content="@description" />
+    <link rel="canonical" href="@canonicalUrl" />
+
+    <!-- Open Graph tags -->
+    <meta property="og:title" content="@ogTitle" />
+    <meta property="og:description" content="@ogDescription" />
+    <meta property="og:url" content="@ogUrl" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="@companyName" />
+
+    <link rel="stylesheet" href="~/css/careers.css" asp-append-version="true" />
+    <style>
+        :root {
+            --careers-accent: @accentColour;
+        }
+    </style>
+    @RenderSection("Head", required: false)
+</head>
+<body class="careers-body">
+    <div class="careers-container">
+        <header class="careers-nav" role="banner">
+            <a class="careers-brand" href="/careers">
+                @if (!string.IsNullOrWhiteSpace(companyLogo))
+                {
+                    <img src="@companyLogo" alt="@companyName logo" class="careers-brand-logo" />
+                }
+                <span>@companyName</span>
+            </a>
+            <nav aria-label="Main Navigation">
+                <a href="/careers" class="careers-btn careers-btn-secondary" style="font-size: 0.85rem; padding: 6px 14px;">All Openings</a>
+            </nav>
+        </header>
+
+        <main role="main">
+            @RenderBody()
+        </main>
+
+        <footer class="careers-footer" role="contentinfo">
+            <p>
+                &copy; @DateTime.UtcNow.Year @companyName. All rights reserved.
+                &middot; <a href="@privacyUrl" target="_blank" rel="noopener">Privacy Notice</a>
+            </p>
+        </footer>
+    </div>
+</body>
+</html>

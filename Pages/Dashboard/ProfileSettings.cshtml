@@ -1,0 +1,45 @@
+@page "/Dashboard/{roleDashboard}/profile-settings"
+@model HrmsLogin.Pages.Dashboard.ProfileSettingsModel
+@using HrmsLogin.Models
+@using HrmsLogin.Services
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Profile settings"; ViewData["DashboardDefinition"] = Model.Definition; ViewData["CurrentModule"] = Model.ProfileSlug;
+    var role = Model.Definition.Slug;
+}
+<div class="dashboard-enter profile-settings-page setup-page" data-profile-settings>
+    <nav class="breadcrumb" aria-label="Breadcrumb"><a asp-page="/Dashboard/MyProfile" asp-route-roleDashboard="@role" asp-route-section="@Model.ProfileSection">My Profile</a><span>›</span><strong>Profile settings</strong></nav>
+    <header class="page-heading company-page-heading"><div><span class="page-kicker">Your account</span><h1>Profile settings</h1><p>Personalize your appearance and manage your password in one place.</p></div><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/MyProfile" asp-route-roleDashboard="@role" asp-route-section="@Model.ProfileSection">← Back to My Profile</a></header>
+    @if(Model.SuccessMessage is { } success){<div class="company-alert success" role="status"><span>✓</span><p>@success</p></div>}
+    @if(Model.ErrorMessage is { } error){<div class="company-alert error" role="alert"><span>!</span><p>@error</p></div>}
+    <nav class="profile-settings-jump" aria-label="Settings sections"><a href="#profile-appearance">Appearance</a><a href="#profile-security">Security</a></nav>
+    <section class="content-card profile-settings-card" id="profile-appearance" aria-labelledby="appearance-title">
+        <header><span class="profile-settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg></span><div><span class="page-kicker">Make it yours</span><h2 id="appearance-title">Appearance</h2><p>Your official employee record and login email stay unchanged.</p></div></header>
+        <div class="profile-settings-picture">
+            @await Html.PartialAsync("_ProfilePhoto", new ProfilePhotoView(Model.Employee.PhotoUrl, Model.Account.DisplayName ?? Model.Employee.FullName ?? "Your profile", "my-profile-avatar", Model.Employee.Id))
+            <div><h3>Profile picture</h3><p>Click your picture to enlarge it. Use Change picture to upload, crop and preview a replacement.</p>@await Html.PartialAsync("_PictureEditor", new PictureEditorView("employee", Model.Employee.Id, Convert.ToBase64String(Model.Employee.RowVersion), Model.Employee.PhotoUrl, Model.Account.DisplayName ?? Model.Employee.FullName ?? "Your profile"))<small>Pictures save immediately. Unsaved name or password fields stay in their forms.</small></div>
+        </div>
+        <form method="post" asp-page-handler="ChangeDisplayName" asp-route-roleDashboard="@role" asp-route-section="@Model.ProfileSection" data-settings-save="name" data-initial-name="@Model.Account.DisplayName" data-smooth-navigation="off" class="profile-settings-form">
+            <input type="hidden" name="expectedName" value="@Model.Account.DisplayName" />
+            <label for="settings-display-name">Display name <span class="profile-name-optional">Optional</span></label><input id="settings-display-name" name="displayName" value="@Model.DisplayNameDraft" maxlength="60" autocomplete="nickname" placeholder="@Model.Employee.FullName" aria-describedby="settings-name-help settings-name-error" />
+            <small id="settings-name-help">2–60 characters. Leave blank to use your employee name. This is not your login username.</small><div id="settings-name-error" class="field-validation-message" role="alert">@Html.ValidationMessage("displayName")</div>
+            <div class="profile-settings-record"><span>Employee record <strong>@Model.Employee.FullName · @Model.Employee.EmployeeNo</strong></span><span>Login email <strong>@Model.Account.Email</strong></span></div>
+            <footer><button class="dashboard-button company-primary-button" type="submit">Save display name</button></footer>
+        </form>
+    </section>
+    <section class="content-card profile-settings-card" id="profile-security" aria-labelledby="security-title">
+        <header><span class="profile-settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><div><span class="page-kicker">Keep your account protected</span><h2 id="security-title">Security</h2><p>Verify your current password before choosing a new one.</p></div></header>
+        <form method="post" asp-page-handler="ChangePassword" asp-route-roleDashboard="@role" asp-route-section="@Model.ProfileSection" class="profile-settings-form" data-settings-save="password" data-smooth-navigation="off">
+            <div class="profile-settings-password-error field-validation-message" role="alert">@Html.ValidationMessage("passwordChange")</div>
+            <div class="profile-settings-password-grid">
+                <label>Current password<input type="password" name="currentPassword" autocomplete="current-password" required aria-describedby="settings-current-error" /><span id="settings-current-error" class="field-validation-message">@Html.ValidationMessage("currentPassword")</span></label>
+                <label>New password<input type="password" name="newPassword" autocomplete="new-password" minlength="12" required aria-describedby="settings-password-policy settings-new-error" /><span id="settings-new-error" class="field-validation-message">@Html.ValidationMessage("newPassword")</span></label>
+                <label>Confirm new password<input type="password" name="confirmPassword" autocomplete="new-password" minlength="12" required aria-describedby="settings-confirm-error" /><span id="settings-confirm-error" class="field-validation-message">@Html.ValidationMessage("confirmPassword")</span></label>
+            </div>
+            <small id="settings-password-policy">@PasswordPolicy.Message Your new password must differ from your current password and the onboarding default.</small>
+            <p class="profile-settings-security-note">After saving, this session stays signed in. Other sessions will need to sign in again. Too many incorrect current-password attempts will lock your account.</p>
+            <footer><button class="dashboard-button company-primary-button" type="submit">Change password</button></footer>
+        </form>
+    </section>
+    <footer class="profile-settings-bottom"><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/MyProfile" asp-route-roleDashboard="@role" asp-route-section="@Model.ProfileSection">← Back to My Profile</a><span>Name, picture and password are saved separately.</span></footer>
+</div>

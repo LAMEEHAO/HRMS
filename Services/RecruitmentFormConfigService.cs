@@ -261,7 +261,7 @@ public sealed class RecruitmentFormConfigService(HrmsDbContext db, IMemoryCache 
                 new() { Key = "BankAccountNumber", DefaultLabel = "Bank account number", IsVisible = true, IsRequired = true, LockVisible = true },
                 new() { Key = "BankAccountHolderName", DefaultLabel = "Account holder name", IsVisible = true, IsRequired = true, LockVisible = true },
                 new() { Key = "EmergencyContacts", DefaultLabel = "Emergency contacts", IsVisible = true, IsRequired = true, LockVisible = true },
-                new() { Key = "DataConsent", DefaultLabel = "I confirm that these pre-employment details are accurate and authorise HRMS to set up my employee record and onboarding.", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true }
+                new() { Key = "DataConsent", DefaultLabel = "I confirm that these pre-employment details are accurate and authorise HRMS to set up my employee record.", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true }
             ]
         },
         _ => throw new ArgumentOutOfRangeException(nameof(formCode), $"Unknown form code: {formCode}")

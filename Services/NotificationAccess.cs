@@ -54,6 +54,7 @@ public sealed class NotificationAccess(
 
     public async Task<bool> CanViewAsync(NotificationRecipient r, CancellationToken ct)
     {
+        if (r.EntityType is "OnboardingTask" or "OnboardingCase") return false;
         var principal = await PrincipalAsync(r.UserId, r.CompanyId, ct);
         if (principal == null)
             return false;
@@ -65,8 +66,7 @@ public sealed class NotificationAccess(
                 nameof(JobRequisition) => RecruitmentModuleSlugs.Requisitions,
                 nameof(JobApplication) => RecruitmentModuleSlugs.Candidates,
                 nameof(ApplicationInterview) => RecruitmentModuleSlugs.Interviews,
-                nameof(OnboardingTask) or nameof(OnboardingCase) => RecruitmentModuleSlugs.Onboarding,
-                _ => r.ModuleSlug
+                                _ => r.ModuleSlug
             } : r.ModuleSlug;
         var permissionKey = (r.UserId, r.CompanyId, module);
         if (!permissions.TryGetValue(permissionKey, out var permission))
@@ -102,39 +102,6 @@ public sealed class NotificationAccess(
                 if (!await db.Set<ApplicationInterviewer>().AnyAsync(x => x.InterviewId == interview.Id && (x.InterviewerUserId == r.UserId || x.InterviewerEmployeeId == employeeId), ct)) return false;
                 // An active panel assignment is the narrow permission to evaluate.
                 return true;
-            case nameof(OnboardingTask):
-                var task = await db.Set<OnboardingTask>()
-                    .AsNoTracking()
-                    .SingleOrDefaultAsync(
-                        x =>
-                            x.Id == r.EntityId
-                            && x.DeletedAt == null
-                            && x.AssignedToUserId == r.UserId,
-                        ct
-                    );
-                if (task == null || !await CaseInCompany(task.OnboardingCaseId, r.CompanyId, ct))
-                    return false;
-                if (!permission.CanViewSensitive)
-                    return false;
-                if (r.RequiresAction && !permission.CanEdit)
-                    return false;
-                // Existing onboarding service supports company-level scope only.
-                return permission.DataScope is "COMPANY" or "ORGANIZATION";
-            case nameof(OnboardingCase):
-                if (
-                    !await db.Set<OnboardingCase>()
-                        .AnyAsync(
-                            x =>
-                                x.Id == r.EntityId
-                                && x.AssignedHrUserId == r.UserId
-                                && x.DeletedAt == null,
-                            ct
-                        ) || !await CaseInCompany(r.EntityId, r.CompanyId, ct)
-                )
-                    return false;
-                return permission.CanViewSensitive
-                    && (!r.RequiresAction || permission.CanEdit)
-                    && permission.DataScope is "COMPANY" or "ORGANIZATION";
             case nameof(LeaveApplication):
                 var leave = await db
                     .LeaveApplications.AsNoTracking()
@@ -319,28 +286,6 @@ public sealed class NotificationAccess(
         return allowed.Contains(department.Value);
     }
 
-    private async Task<bool> CaseInCompany(long id, long company, CancellationToken ct) =>
-        await db.Set<OnboardingCase>()
-            .AnyAsync(
-                x =>
-                    x.Id == id
-                    && x.DeletedAt == null
-                    && (
-                        db.Employees.Any(emp =>
-                            emp.Id == x.EmployeeId
-                            && emp.CompanyId == company
-                            && emp.DeletedAt == null
-                        )
-                        || db.Set<JobApplication>()
-                            .Any(a =>
-                                a.Id == x.ApplicationId
-                                && a.AppliedCompanyId == company
-                                && a.DeletedAt == null
-                            )
-                    ),
-                ct
-            );
-
     public async Task<bool> IsOpenAsync(NotificationRecipient r, CancellationToken ct)
     {
         if (!r.RequiresAction || r.ResolvedAt != null)
@@ -383,16 +328,11 @@ public sealed class NotificationAccess(
                     && x.OnHoldAt == null && !db.ReferenceValues.Any(v => v.Id == x.StatusId && (v.ValueCode == "CANCELLED" || v.ValueCode == "NO_SHOW"))
                     && db.Set<ApplicationInterviewer>().Any(a => a.InterviewId == x.Id && a.DeletedAt == null && a.WaivedAt == null && (a.InterviewerUserId == r.UserId || a.InterviewerEmployeeId == employee))
                     && !db.Set<InterviewFeedback>().Any(f => f.InterviewId == x.Id && f.InterviewerEmployeeId == employee && f.DeletedAt == null && f.SubmittedAt != null), ct);
-            case nameof(OnboardingTask):
-                return await db.Set<OnboardingTask>().AnyAsync(x => x.Id == r.EntityId && x.DeletedAt == null && x.CompletedAt == null && x.AssignedToUserId == r.UserId
-                    && db.Set<OnboardingCase>().Any(o => o.Id == x.OnboardingCaseId && o.CompletedAt == null && o.DeletedAt == null && o.ArchivedAt == null), ct);
-            case nameof(OnboardingCase): return await db.Set<OnboardingCase>().AnyAsync(x => x.Id == r.EntityId && x.DeletedAt == null && x.ArchivedAt == null && x.CompletedAt == null && x.AssignedHrUserId == r.UserId, ct);
             case nameof(LeaveApplication): return await db.LeaveApplications.AnyAsync(x => x.Id == r.EntityId && x.Status == "Pending" && x.ApproverUserId == r.UserId.ToString(), ct);
             case nameof(AssetAssignment): return await db.Set<AssetAssignment>().AnyAsync(x => x.Id == r.EntityId && x.ReturnDate == null && db.Users.Any(u => u.Id == r.UserId && u.EmployeeId == x.EmployeeId), ct);
             default: return false;
         }
     }
-
     private async Task<bool> ApplicationVisibleAsync(
         NotificationRecipient r,
         ModuleAccess permission,
@@ -427,8 +367,6 @@ public sealed class NotificationAccess(
             nameof(JobRequisition) => root + "/recruitment-workflow/requisitions?mode=view&id=" + r.EntityId,
             nameof(JobApplication) => root + "/recruitment/candidates-applicants?mode=view&id=" + r.EntityId,
             nameof(ApplicationInterview) => root + "/interviews?id=" + r.EntityId,
-            nameof(OnboardingTask) => root + "/recruitment-workflow/onboarding-tasks?mode=view&id=" + r.EntityId,
-            nameof(OnboardingCase) => root + "/onboarding/" + r.EntityId,
             nameof(LeaveApplication) => r.ModuleSlug == "my-leave"
                 ? "/Leave/MyLeave"
                 : "/Leave/LeaveApproval",

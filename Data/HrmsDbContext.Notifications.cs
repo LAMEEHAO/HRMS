@@ -21,15 +21,6 @@ public sealed partial class HrmsDbContext
         [typeof(InterviewFeedback)] = ["SubmittedAt", "DeletedAt"],
         [typeof(ApplicationDecision)] = ["DecisionId"],
         [typeof(JobOffer)] = ["StatusId", "AcceptedAt", "RejectedAt", "DeletedAt"],
-        [typeof(OnboardingCase)] = ["StatusId", "AssignedHrUserId", "CompletedAt", "DeletedAt"],
-        [typeof(OnboardingTask)] =
-        [
-            "StatusId",
-            "AssignedToUserId",
-            "CompletedAt",
-            "DueDate",
-            "DeletedAt",
-        ],
         [typeof(LeaveApplication)] = ["Status", "ApproverUserId"],
         [typeof(PayrollRun)] = ["Status"],
         [typeof(AssetAssignment)] = ["ReturnDate", "ExpectedReturnDate", "EmployeeId"],
@@ -53,6 +44,9 @@ public sealed partial class HrmsDbContext
     )
     {
         ChangeTracker.DetectChanges();
+        if(ChangeTracker.Entries().Any(e=>e.Entity is SystemEmailTemplateVersion && e.State is EntityState.Modified or EntityState.Deleted)
+            || ChangeTracker.Entries().Any(e=>e.Entity is SystemEmailTemplate && e.State==EntityState.Deleted))
+            throw new InvalidOperationException("Email template history cannot be changed or deleted. Create a new draft revision instead.");
         if (ChangeTracker.Entries().Any(e => (e.Entity is AuditLog or PayrollAuditLog)
             && e.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Audit records are append-only; editing or deleting them is prohibited.");
@@ -127,8 +121,6 @@ public sealed partial class HrmsDbContext
                         LeaveApplication x => x.Status, PayrollRun x => x.Status ?? "",
                         AssetAssignment x => x.ReturnDate.HasValue ? "RETURNED" : "ASSIGNED",
                         AssetMaintenance x => x.Status,
-                        OnboardingTask x => x.CompletedAt.HasValue ? "COMPLETED" : "OPEN",
-                        OnboardingCase x => x.CompletedAt.HasValue ? "COMPLETED" : "OPEN",
                         Ot x => x.Status,
                         ClaimApplication x => x.Status,
                         PayrollErrorReport x => x.Status,

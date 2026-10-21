@@ -172,7 +172,7 @@ public sealed class SensitiveAccessTests(SqlServerFixture fixture) : IClassFixtu
         var http = Context(seed); var company = new CurrentCompanyContext(http); var audit = new HrmsAuditWriter(db, http);
         var parameters = new SystemParameterService(db, company); var time = new CompanyTimeService(db, company);
         return new(db, new RoleDashboardCatalog(), nav, parameters, audit, new EmployeeLifecycleService(db, audit, http, company, parameters, time),
-            new AddEmployeeAccessService(nav), new AccountAdministrationService(db, nav, company, time, audit), protector)
+            new AddEmployeeAccessService(nav), new AccountAdministrationService(db, nav, company, time, audit), protector, null, new ShiftAssignmentService(db,audit))
             { PageContext = new PageContext { HttpContext = http.HttpContext! } };
     }
 

@@ -48,7 +48,7 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
         db.AddRange(current,probation,notice,missing,resigned,terminated,inactive,foreign,deleted);await db.SaveChangesAsync();
         UserAccount Login(Employee e,string suffix,bool active=true,bool deletedLogin=false,bool locked=false)=>new(){EmployeeId=e.Id,Email=key+suffix+"@example.invalid",PasswordHash="Unused-fictional-hash",IsActive=active,DeletedAt=deletedLogin?now:null,LockedAt=locked?now:null,CreatedAt=now,UpdatedAt=now};
         db.AddRange(Login(current,"Deleted",deletedLogin:true),Login(probation,"Active"),Login(probation,"OlderDisabled",false),Login(notice,"Disabled",false),Login(inactive,"Locked",locked:true));
-        db.Add(new EmployeeSalary{EmployeeID=current.Id,BasicSalary=1234,IsActive=true,EffectiveFrom=now.UtcDateTime.AddMonths(-1),CreatedBy="Fictional fixture"});
+        db.Add(new EmployeeSalaryHistory{EmployeeId=current.Id,BasicSalary=1234,EffectiveFrom=DateOnly.FromDateTime(now.UtcDateTime.AddMonths(-1)),CreatedAt=now});
         await db.SaveChangesAsync();return new(company,current,probation,notice,missing,resigned,terminated,inactive,foreign,deleted);
     }
 
@@ -67,14 +67,15 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
     }
 
     [Fact]
-    public async Task Login_filters_ignore_deleted_accounts_and_match_preferred_account_state()
+    public async Task Login_filters_separate_archived_accounts_and_match_preferred_account_state()
     {
         await using var db=fixture.NewContext();var s=await Seed(db);var all=Scope(db,s);
         var with=await EmployeeDirectoryFilters.ApplyLogin(all,db.Users,"with-account").Select(e=>e.Id).ToArrayAsync();
         var without=await EmployeeDirectoryFilters.ApplyLogin(all,db.Users,"no-account").Select(e=>e.Id).ToArrayAsync();
         var disabled=await EmployeeDirectoryFilters.ApplyLogin(all,db.Users,"disabled").Select(e=>e.Id).ToArrayAsync();
         Assert.Equal(new[]{s.Probation.Id,s.Notice.Id,s.Inactive.Id}.OrderBy(x=>x),with.OrderBy(x=>x));
-        Assert.Contains(s.Current.Id,without);Assert.Equal(4,without.Length);Assert.Empty(with.Intersect(without));
+        Assert.DoesNotContain(s.Current.Id,without);Assert.Equal(3,without.Length);Assert.Empty(with.Intersect(without));
+        Assert.Equal(new[]{s.Current.Id},await EmployeeDirectoryFilters.ApplyLogin(all,db.Users,"archived").Select(e=>e.Id).ToArrayAsync());
         Assert.Equal(new[]{s.Notice.Id,s.Inactive.Id}.OrderBy(x=>x),disabled.OrderBy(x=>x));
         Assert.DoesNotContain(s.Probation.Id,disabled); // Its secondary disabled account must not label the preferred active account disabled.
     }
@@ -82,13 +83,13 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
     [Fact]
     public async Task Page_defaults_to_current_and_combines_login_filter_without_writes_or_cross_company_leaks()
     {
-        await using var db=fixture.NewContext();var s=await Seed(db);var counts=(await db.Users.CountAsync(),await db.Employees.CountAsync(),await db.EmployeeSalary.CountAsync(),await db.AuditLogs.CountAsync());
+        await using var db=fixture.NewContext();var s=await Seed(db);var counts=(await db.Users.CountAsync(),await db.Employees.CountAsync(),await db.Set<EmployeeSalaryHistory>().CountAsync(),await db.AuditLogs.CountAsync());
         var page=Page(db,s);page.LoginAccess="no-account";
         Assert.IsType<PageResult>(await page.OnGetAsync("hr-manager","company",null,null,default));
         Assert.Equal("current",page.DirectoryView);Assert.Equal(7,page.TotalEmployees);Assert.Equal(4,page.CurrentEmployeeCount);Assert.Equal(3,page.FormerEmployeeCount);
-        Assert.Equal(new[]{s.Current.Id,s.MissingStatus.Id}.OrderBy(x=>x),page.Employees.Select(e=>e.Id).OrderBy(x=>x));
+        Assert.Equal(new[]{s.MissingStatus.Id},page.Employees.Select(e=>e.Id));
         Assert.All(page.Employees,e=>Assert.Equal("Not enabled",e.LoginAccessLabel));
-        Assert.Equal(counts,(await db.Users.CountAsync(),await db.Employees.CountAsync(),await db.EmployeeSalary.CountAsync(),await db.AuditLogs.CountAsync()));
+        Assert.Equal(counts,(await db.Users.CountAsync(),await db.Employees.CountAsync(),await db.Set<EmployeeSalaryHistory>().CountAsync(),await db.AuditLogs.CountAsync()));
         Assert.False(db.ChangeTracker.HasChanges());
     }
 
@@ -146,7 +147,7 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
     {
         var http=new HttpContextAccessor{HttpContext=new DefaultHttpContext{User=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim(ClaimTypes.NameIdentifier,"987654"),new Claim(ClaimTypes.Role,"HR_MANAGER"),new Claim(CompanyClaims.CompanyId,s.Company.Id.ToString()),new Claim("employee_id",s.Current.Id.ToString())},"Test"))}};
         var company=new CurrentCompanyContext(http);var audit=new HrmsAuditWriter(db,http);var parameters=new SystemParameterService(db,company);var time=new CompanyTimeService(db,company);var nav=new Navigation(view,export);
-        return new EmployeeListModel(db,new RoleDashboardCatalog(),nav,parameters,audit,new EmployeeLifecycleService(db,audit,http,company,parameters,time),new AddEmployeeAccessService(nav),new AccountAdministrationService(db,nav,company,time,audit),PersonalDataProtector.CreateForStandaloneVerifier(new EphemeralDataProtectionProvider(),new TestEnvironment()))
+        return new EmployeeListModel(db,new RoleDashboardCatalog(),nav,parameters,audit,new EmployeeLifecycleService(db,audit,http,company,parameters,time),new AddEmployeeAccessService(nav),new AccountAdministrationService(db,nav,company,time,audit),PersonalDataProtector.CreateForStandaloneVerifier(new EphemeralDataProtectionProvider(),new TestEnvironment()),null,new ShiftAssignmentService(db,audit))
             {PageContext=new PageContext{HttpContext=http.HttpContext}};
     }
     private sealed class Navigation(bool view,bool export):INavigationPermissionService

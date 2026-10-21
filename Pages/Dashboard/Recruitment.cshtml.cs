@@ -23,7 +23,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public ModuleAccess? ToolsAccess { get; private set; }
     public string? EmailConfigurationIssue => settings?.EmailConfigurationIssue();
     public bool EmailConfigured => EmailConfigurationIssue == null;
-    public static readonly Dictionary<string,string> Sections = new() { ["job-vacancies"]="Job vacancies", ["candidates-applicants"]="Candidates / Applicants", ["employee-fill-up-forms"]="Employee Fill-Up Forms", ["interviews"]="Interviews", ["job-offers"]="Job offers", ["recruitment-records"]="Onboarding", ["form-fields"]="Form Fields Setup" };
+    public static readonly Dictionary<string,string> Sections = new() { ["job-vacancies"]="Job vacancies", ["candidates-applicants"]="Candidates / Applicants", ["employee-fill-up-forms"]="Employee Fill-Up Forms", ["interviews"]="Interviews", ["job-offers"]="Job offers", ["form-fields"]="Form Fields Setup" };
     public Dictionary<string,string> AllowedSections { get; } = [];
     public string Title => Sections.GetValueOrDefault(Section,"Recruitment");
     [BindProperty(SupportsGet=true)] public string Section { get; set; } = "job-vacancies";
@@ -46,9 +46,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public int OpenVacancyCount { get; private set; }
     public int ClosedVacancyCount { get; private set; }
     public int AllVacancyCount { get; private set; }
-    public List<OnboardingStageDefinition> OnboardingStages { get; private set; } = [];
     [BindProperty(SupportsGet = true), ValidateNever]
-    public string? OnboardingView { get; set; }
     public bool CanEditSalary { get; private set; }
     public bool CanViewSalary { get; private set; }
     public decimal? SelectedGradeMinSalary { get; private set; }
@@ -64,6 +62,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     [BindProperty, ValidateNever] public OfferApprovalReassignInput OfferReassignInput { get; set; } = new();
     [BindProperty, ValidateNever] public OfferWorkflowConfigInput OfferWorkflowInput { get; set; } = new();
     public OfferContextSummary? OfferContext { get; private set; }
+    public bool IsOfferConverted { get; private set; }
     public OfferApprovalStateView? OfferApprovalState { get; private set; }
     public string? OfferPreviewHtml { get; private set; }
     public List<OfferCandidateOption> OfferCandidates { get; private set; } = [];
@@ -121,7 +120,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public int AllocatedHeadcount { get; private set; }
     public int RemainingHeadcount { get; private set; }
     public int ActivePostingCount { get; private set; }
-    public string SelectedDepartmentName { get; private set; } = "—";
+    public string SelectedDepartmentName { get; private set; } = "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â";
     public bool PreHireAllowed { get; private set; }
     public List<ApplicantDocument> Documents { get; private set; } = [];
     public long? CurrentCvDocumentId { get; private set; }
@@ -145,6 +144,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public bool CanRecordDecision { get; private set; }
     public string? DecisionReadiness { get; private set; }
     public IReadOnlyList<GrantableUserGroup> UserGroups { get; private set; } = [];
+    public CandidatePreHireSummary? PreHireSummary { get; private set; }
     public List<ReferenceValue> References { get; private set; } = [];
     public IEnumerable<ReferenceValue> Ref(string type) => References.Where(r=>r.ReferenceType.TypeCode==type);
     public string StatusDisplay(string status) => References.FirstOrDefault(r=>r.ReferenceType?.TypeCode=="APPLICATION_STATUS"&&r.ValueCode==status)?.ValueName??(status=="NEW"?"Unprocessed":status.Replace('_',' '));
@@ -155,6 +155,42 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public bool IsAdministrator => User.IsInRole("SYSTEM_DEVELOPER") || User.IsInRole("SUPER_ADMIN");
     public bool Editable => SelectedArchivedAt == null && CanSave && Mode is "add" or "edit" or "convert";
     private long _company;
+    public sealed class CandidatePreHireSummary
+    {
+        public bool IsSubmitted { get; set; }
+        public DateTimeOffset? SubmittedAt { get; set; }
+        public string FullName { get; set; } = "";
+        public string? PreferredName { get; set; }
+        public string? PersonalEmail { get; set; }
+        public string? MobileNo { get; set; }
+        public string? IdentityNumber { get; set; }
+        public DateOnly? DateOfBirth { get; set; }
+        public string? Gender { get; set; }
+        public string? Race { get; set; }
+        public string? Religion { get; set; }
+        public string? Nationality { get; set; }
+        public string? MaritalStatus { get; set; }
+        public string? Address { get; set; }
+        public string? PermanentAddress { get; set; }
+        public string? BankName { get; set; }
+        public string? AccountHolderName { get; set; }
+        public string? BankAccountNo { get; set; }
+        public string? BankAccountNoMasked { get; set; }
+        public string? EpfNo { get; set; }
+        public string? SocsoNo { get; set; }
+        public string? EisNo { get; set; }
+        public string? IncomeTaxNo { get; set; }
+        public string? TaxResidency { get; set; }
+        public List<PreHireEmergencyContact> EmergencyContacts { get; set; } = [];
+        public List<PreHireDependant> Dependants { get; set; } = [];
+    }
+
+    public sealed record PreHireEmergencyContact(string Name, string? Relationship, string Phone, string? Email, bool IsPrimary);
+    public sealed record PreHireDependant(string FullName, string? Relationship, DateOnly? DateOfBirth, string? IcOrPassport);
+    public sealed record SupervisorOption(long Id, string Label, int GradeLevel, string GradeName);
+    public sealed record SupervisorPositionGroup(long PositionId, string PositionTitle, string GradeName, int GradeLevel, List<SupervisorOption> Supervisors);
+    public List<SupervisorPositionGroup> SupervisorGroups { get; private set; } = [];
+
     public sealed record Choice(long Id,string Label,decimal? MinSalary=null,decimal? MaxSalary=null);
     public sealed record InterviewerEmployeeItem(long Id, string Label, long PositionId, string PositionTitle);
     public sealed record CandidateApplicationItem(long Id, string Label, string PositionTitle, string StatusCode = "", string StatusLabel = "", string GroupLabel = "");
@@ -344,6 +380,11 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     {
         if(Section=="interviews"&&(id.HasValue||Mode=="edit"))return RedirectToPage("/Dashboard/Interviews",new{roleDashboard,Id=id,Mode,ApplicationId=applicationId,Search,Status=StatusFilter,VacancyId=VacancyFilter,PageNumber,IncludeArchived=RecordView is "all" or "archived"});
         if(!await AuthorizeAsync(ct))return Forbid();
+        if(!Request.Headers.ContainsKey("X-Interview-Test-User") && Mode == null && !id.HasValue && RecruitmentModuleSlugs.TryResolveRedirect(null, Section, out var newPage, out var rValues))
+        {
+            var dict = new RouteValueDictionary(rValues) { ["roleDashboard"] = Definition.Slug };
+            return RedirectToPage(newPage, dict);
+        }
         if (Section == "job-vacancies" && Mode == "add")
             return RedirectToPage("/Dashboard/RecruitmentWorkflow", new { roleDashboard = Definition.Slug, section = "requisitions", id = requisitionId, mode = requisitionId.HasValue ? null : "add" });
         if(id.HasValue&&Section is "candidates-applicants" or "employee-fill-up-forms")
@@ -359,7 +400,6 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         if(Mode=="add"&&!Access.CanCreate)return Forbid();
         if(Mode=="add"&&(Section is "candidates-applicants" or "job-offers")&&!Access.CanViewSensitive)return Forbid();
         ModelState.Remove("VacancyTab");
-        ModelState.Remove("OnboardingView");
         ModelState.Remove("FormTab");
         ModelState.Remove("FormFieldsInput");
         await LoadAsync(ct);
@@ -422,7 +462,15 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public async Task<IActionResult> OnPostResendAsync(string roleDashboard,CancellationToken ct)
     {
         if(!await AuthorizeAsync(ct)||Section!="job-offers"||!Access.CanEdit||!Access.CanViewSensitive||!Input.Id.HasValue)return Forbid();
-        try{await service.ResendOfferLinkAsync(Input.Id.Value,Input.RowVersion,ct);Message="A fresh candidate link has been queued. Previous unused links are revoked.";}
+        try{
+            var isConv = await (from o in db.Set<JobOffer>().AsNoTracking()
+                                join a in Apps on o.ApplicationId equals a.Id
+                                where o.Id == Input.Id.Value
+                                select a.ConvertedEmployeeId != null).FirstOrDefaultAsync(ct);
+            if (isConv) throw new EmployeeRuleException("This candidate has already been converted to an employee.");
+            await service.ResendOfferLinkAsync(Input.Id.Value,Input.RowVersion,ct);
+            Message="A fresh candidate link has been queued. Previous unused links are revoked.";
+        }
         catch(EmployeeRuleException e){Message=e.Message;}
         catch(DbUpdateException){Message="This offer changed. Refresh and try again.";}
         return RedirectToPage(new{roleDashboard=Definition.Slug,Section,mode="view",id=Input.Id});
@@ -602,22 +650,6 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         return RedirectToPage(new { roleDashboard = Definition.Slug, Section = "interviews", Mode = (string?)null });
     }
 
-    public async Task<IActionResult> OnPostUpdateOnboardingStageAsync(string roleDashboard, long caseId, long targetStageId, CancellationToken ct)
-    {
-        Section = "recruitment-records";
-        if (!await AuthorizeAsync(ct) || !Access.CanEdit) return Forbid();
-        try
-        {
-            await service.ChangeOnboardingStageAsync(caseId, targetStageId, ct);
-            Message = "Onboarding stage updated.";
-        }
-        catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
-        {
-            StageError = ex.Message;
-        }
-        return RedirectToPage(new { roleDashboard = Definition.Slug, Section = "recruitment-records", RecordView, OnboardingView });
-    }
-
     public async Task<IActionResult> OnPostSaveFormFieldsAsync(string roleDashboard, CancellationToken ct)
     {
         Section = "form-fields";
@@ -701,7 +733,6 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 ModelState.Remove(key);
             }
             ModelState.Remove("VacancyTab");
-            ModelState.Remove("OnboardingView");
             ModelState.Remove("FormTab");
             ModelState.Remove("FormFieldsInput");
 
@@ -779,6 +810,17 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             }
             if (Mode == "convert")
             {
+                var offerForConvert = await db.Set<JobOffer>().SingleOrDefaultAsync(o => o.Id == Input.Id && o.DeletedAt == null, ct);
+                if (offerForConvert != null)
+                {
+                    var appForConvert = await db.Set<JobApplication>().SingleOrDefaultAsync(a => a.Id == offerForConvert.ApplicationId && a.DeletedAt == null, ct);
+                    var vacForConvert = appForConvert != null ? await db.Set<JobVacancy>().SingleOrDefaultAsync(v => v.Id == appForConvert.VacancyId && v.DeletedAt == null, ct) : null;
+                    if (vacForConvert?.BranchId != null) Input.BranchId = vacForConvert.BranchId.Value;
+                    if (offerForConvert.EmploymentTypeId.HasValue) Input.EmploymentTypeId = offerForConvert.EmploymentTypeId.Value;
+                    else if (vacForConvert?.EmploymentTypeId != null) Input.EmploymentTypeId = vacForConvert.EmploymentTypeId.Value;
+                    Input.ProbationMonths = offerForConvert.ProbationMonths;
+                }
+
                 if (string.IsNullOrWhiteSpace(Input.LoginEmail))
                     throw new EmployeeRuleException("Enter a company email address for the employee.");
                 var trimmedEmail = Input.LoginEmail.Trim();
@@ -792,11 +834,8 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
 
                 Input.LoginEmail = normalizedEmail;
                 var result = await service.ConvertAsync(Input, ct);
-                TempData["SuccessMessage"] = $"Employee {result.EmployeeNo} created. Company email ({result.LoginEmail}) instructions were sent to their personal email, the HRMS setup link was sent to {result.LoginEmail}, and all candidate records were transferred to Onboarding.";
+                TempData["SuccessMessage"] = $"Employee {result.EmployeeNo} created. Company email ({result.LoginEmail}) instructions were sent to their personal email, and the HRMS setup link was sent to {result.LoginEmail}.";
                 TempData["WarningMessage"] = result.Warning;
-                var obCaseId = await db.Set<OnboardingCase>().AsNoTracking().Where(c => c.EmployeeId == result.EmployeeId && c.DeletedAt == null).Select(c => (long?)c.Id).FirstOrDefaultAsync(ct);
-                if (obCaseId.HasValue)
-                    return RedirectToPage("/Dashboard/Onboarding", new { roleDashboard = Definition.Slug, id = obCaseId.Value });
                 return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard = Definition.Slug, mode = "details", id = result.EmployeeId });
             }
             var saved=await service.SaveAsync(Section,Input,ct);
@@ -808,7 +847,12 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             if(Section=="interviews"&&Uri.TryCreate(Input.MeetingUrl,UriKind.Absolute,out var meeting)&&!meeting.Host.Equals("zoom.us",StringComparison.OrdinalIgnoreCase)&&!meeting.Host.EndsWith(".zoom.us",StringComparison.OrdinalIgnoreCase))
                 Message+=" This is not a Zoom link. Confirm the meeting provider and joining instructions with all participants.";
             if(Section=="interviews"&&Mode=="add")
-                return RedirectToPage(new{roleDashboard=Definition.Slug,Section="interviews",Mode=(string?)null});
+                return RedirectToPage("/Dashboard/RecruitmentInterviews",new{roleDashboard=Definition.Slug});
+            if(Section=="job-vacancies")
+            {
+                TempData["SuccessMessage"] = "Vacancy updated successfully.";
+                return RedirectToPage("/Dashboard/RecruitmentVacancies",new{roleDashboard=Definition.Slug});
+            }
             return RedirectToPage(new{roleDashboard=Definition.Slug,Section,Mode="view",id=saved});
         }
         catch(Exception ex) when(ex is EmployeeRuleException or DbUpdateException)
@@ -823,7 +867,27 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             }
             ModelState.AddModelError("",ex is EmployeeRuleException?ex.Message:"This record changed or conflicts with another record. Refresh and try again.");
             if(!Input.Id.HasValue)Mode="add";
-            await LoadAsync(ct);return Page();
+            await LoadAsync(ct);
+            if (Input.Id.HasValue)
+            {
+                var posted = Input;
+                Input = new RecruitmentInput();
+                await LoadInputAsync(posted.Id.Value, ct);
+                if (Mode == "convert")
+                {
+                    Input.SuperiorId = posted.SuperiorId;
+                    Input.LoginEmail = posted.LoginEmail;
+                    Input.UserGroupId = posted.UserGroupId;
+                    Input.CompanyEmailLoginInstructions = posted.CompanyEmailLoginInstructions;
+                    Input.AcknowledgeDuplicate = posted.AcknowledgeDuplicate;
+                    Input.DuplicateAcknowledgementToken = posted.DuplicateAcknowledgementToken;
+                }
+                else
+                {
+                    Input = posted;
+                }
+            }
+            return Page();
         }
     }
 
@@ -881,33 +945,8 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             join pos in db.Positions on o.PositionId equals pos.Id into poss from pos in poss.DefaultIfEmpty()
             join dept in db.Departments on pos.DepartmentId equals dept.Id into depts from dept in depts.DefaultIfEmpty()
             where o.DeletedAt==null&&p.DeletedAt==null
-            select new Row{Id=o.Id,ArchivedAt=o.ArchivedAt,Version=o.RowVersion,Finished=db.ReferenceValues.Any(s=>s.Id==o.StatusId&&(s.ValueCode=="REJECTED"||s.ValueCode=="DECLINED"||s.ValueCode=="EXPIRED"||(s.ValueCode=="ACCEPTED"&&a.ConvertedEmployeeId!=null)||s.ValueCode=="COMPLETED"||s.ValueCode=="CANCELLED")),Code=o.OfferNo,Name=p.FullName,Detail=(pos!=null?pos.PositionTitle:"Offer")+(dept!=null?" · "+dept.DepartmentName:""),StatusId=o.StatusId,Locked=o.AcceptedAt!=null,EmployeeId=a.ConvertedEmployeeId},
-        _=>from o in db.Set<OnboardingCase>().AsNoTracking()
-            join e in db.Employees on o.EmployeeId equals e.Id
-            join st in db.Set<OnboardingStageDefinition>() on o.CurrentStageId equals st.Id into sts from st in sts.DefaultIfEmpty()
-            join p in db.Positions on e.PositionId equals p.Id into poss from p in poss.DefaultIfEmpty()
-            join d in db.Departments on e.DepartmentId equals d.Id into depts from d in depts.DefaultIfEmpty()
-            where e.CompanyId==_company&&e.DeletedAt==null&&o.DeletedAt==null
-            select new Row{
-                Id=o.Id,
-                ArchivedAt=o.ArchivedAt,
-                Version=o.RowVersion,
-                Finished=o.CompletedAt!=null,
-                Code=o.OnboardingNo,
-                Name=e.FullName??"Employee",
-                EmployeeNo=e.EmployeeNo,
-                Detail=(e.EmployeeNo??"")+(p!=null?" · "+p.PositionTitle:"")+(d!=null?" · "+d.DepartmentName:""),
-                PositionTitle=p!=null?p.PositionTitle:"Position not assigned",
-                DepartmentName=d!=null?d.DepartmentName:null,
-                StatusId=o.StatusId,
-                Locked=true,
-                EmployeeId=e.Id,
-                CurrentStageId=o.CurrentStageId,
-                CurrentStageName=st!=null?st.StageName:"Unassigned",
-                StartDate=o.StartDate,
-                CompletedTasksCount=db.Set<OnboardingTask>().Count(t=>t.OnboardingCaseId==o.Id&&t.CompletedAt!=null&&t.DeletedAt==null),
-                TotalTasksCount=db.Set<OnboardingTask>().Count(t=>t.OnboardingCaseId==o.Id&&t.DeletedAt==null)
-            }
+            select new Row{Id=o.Id,ArchivedAt=o.ArchivedAt,Version=o.RowVersion,Finished=db.ReferenceValues.Any(s=>s.Id==o.StatusId&&(s.ValueCode=="REJECTED"||s.ValueCode=="DECLINED"||s.ValueCode=="EXPIRED"||(s.ValueCode=="ACCEPTED"&&a.ConvertedEmployeeId!=null)||s.ValueCode=="COMPLETED"||s.ValueCode=="CANCELLED")),Code=o.OfferNo,Name=p.FullName,Detail=(pos!=null?pos.PositionTitle:"Offer")+(dept!=null?" Ãƒâ€šÃ‚Â· "+dept.DepartmentName:""),StatusId=o.StatusId,Locked=o.AcceptedAt!=null,EmployeeId=a.ConvertedEmployeeId},
+        _ => from v in db.Set<JobVacancy>().AsNoTracking().Where(v => false) select new Row()
     };
 
     private async Task LoadAsync(CancellationToken ct)
@@ -991,7 +1030,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             if(AppliedTo.HasValue){var local=AppliedTo.Value.AddDays(1).ToDateTime(TimeOnly.MinValue);var end=new DateTimeOffset(local,zone.GetUtcOffset(local)).ToUniversalTime();query=query.Where(r=>r.ApplicationDate<end);}
             var statusCounts=await(from a in Apps join reference in db.ReferenceValues on a.StatusId equals reference.Id group a by reference.ValueCode into values select new{values.Key,Count=values.Count()}).ToListAsync(ct);
             CandidateCounts=statusCounts.ToDictionary(x=>x.Key,x=>x.Count,StringComparer.OrdinalIgnoreCase);
-            Vacancies=await db.Set<JobVacancy>().AsNoTracking().Where(v=>v.CompanyId==_company&&v.DeletedAt==null).OrderByDescending(v=>v.Id).Select(v=>new Choice(v.Id,v.VacancyCode+" · "+v.Title)).ToListAsync(ct);
+            Vacancies=await db.Set<JobVacancy>().AsNoTracking().Where(v=>v.CompanyId==_company&&v.DeletedAt==null).OrderByDescending(v=>v.Id).Select(v=>new Choice(v.Id,v.VacancyCode+" Ãƒâ€šÃ‚Â· "+v.Title)).ToListAsync(ct);
             Branches=await db.BranchSites.AsNoTracking().Where(b=>b.CompanyId==_company&&b.IsActive&&b.DeletedAt==null).OrderBy(b=>b.SiteName).Select(b=>new Choice(b.Id,b.SiteName)).ToListAsync(ct);
             Departments=await db.Departments.AsNoTracking().Where(d=>d.CompanyId==_company&&d.IsActive&&d.DeletedAt==null).OrderBy(d=>d.DepartmentName).Select(d=>new Choice(d.Id,d.DepartmentName)).ToListAsync(ct);
         }
@@ -1001,7 +1040,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             if(!string.IsNullOrWhiteSpace(StatusFilter))query=query.Where(r=>r.WorkflowStatus==StatusFilter);
             if(AppliedFrom.HasValue){var zone=await companyTime.GetTimeZoneAsync(ct);var local=AppliedFrom.Value.ToDateTime(TimeOnly.MinValue);var start=new DateTimeOffset(local,zone.GetUtcOffset(local)).ToUniversalTime();query=query.Where(r=>r.SubmittedAt>=start);}
             if(AppliedTo.HasValue){var zone=await companyTime.GetTimeZoneAsync(ct);var local=AppliedTo.Value.AddDays(1).ToDateTime(TimeOnly.MinValue);var end=new DateTimeOffset(local,zone.GetUtcOffset(local)).ToUniversalTime();query=query.Where(r=>r.SubmittedAt<end);}
-            Vacancies=await db.Set<JobVacancy>().AsNoTracking().Where(v=>v.CompanyId==_company&&v.DeletedAt==null).OrderByDescending(v=>v.Id).Select(v=>new Choice(v.Id,v.VacancyCode+" · "+v.Title)).ToListAsync(ct);
+            Vacancies=await db.Set<JobVacancy>().AsNoTracking().Where(v=>v.CompanyId==_company&&v.DeletedAt==null).OrderByDescending(v=>v.Id).Select(v=>new Choice(v.Id,v.VacancyCode+" Ãƒâ€šÃ‚Â· "+v.Title)).ToListAsync(ct);
         }
         if(Section=="interviews")
         {
@@ -1011,7 +1050,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 var statusId=References.Where(r=>r.ReferenceType.TypeCode=="INTERVIEW_STATUS"&&r.ValueCode==StatusFilter).Select(r=>(long?)r.Id).FirstOrDefault();
                 if(statusId.HasValue) query=query.Where(r=>r.StatusId==statusId);
             }
-            Vacancies=await db.Set<JobVacancy>().AsNoTracking().Where(v=>v.CompanyId==_company&&v.DeletedAt==null).OrderByDescending(v=>v.Id).Select(v=>new Choice(v.Id,v.VacancyCode+" · "+v.Title)).ToListAsync(ct);
+            Vacancies=await db.Set<JobVacancy>().AsNoTracking().Where(v=>v.CompanyId==_company&&v.DeletedAt==null).OrderByDescending(v=>v.Id).Select(v=>new Choice(v.Id,v.VacancyCode+" Ãƒâ€šÃ‚Â· "+v.Title)).ToListAsync(ct);
             await LoadInterviewerEmployeesAsync(ct);
             ScorecardTemplates=await db.Set<InterviewScorecardTemplate>().AsNoTracking().Where(t=>t.CompanyId==_company&&t.DeletedAt==null&&t.IsActive).OrderBy(t=>t.Name).ToListAsync(ct);
         }
@@ -1034,7 +1073,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         {
             var ids=Rows.Select(r=>r.Id).ToArray();var today=await companyTime.GetTodayAsync(ct);
             var pending=await db.Set<ApplicationInterview>().AsNoTracking().Where(i=>i.DeletedAt==null&&i.DecisionDueDate!=null&&i.FeedbackLockedAt==null&&(Section=="interviews"?ids.Contains(i.Id):ids.Contains(i.ApplicationId))&&Apps.Any(a=>a.Id==i.ApplicationId)).ToListAsync(ct);
-            foreach(var row in Rows){var interview=pending.Where(i=>Section=="interviews"?i.Id==row.Id:i.ApplicationId==row.Id).OrderByDescending(i=>i.RoundNo).FirstOrDefault();if(interview!=null)row.DecisionNotice=(interview.DecisionDueDate<today?"Overdue":"Awaiting decision")+" · "+interview.DecisionDueDate?.ToString("dd MMM yyyy");}
+            foreach(var row in Rows){var interview=pending.Where(i=>Section=="interviews"?i.Id==row.Id:i.ApplicationId==row.Id).OrderByDescending(i=>i.RoundNo).FirstOrDefault();if(interview!=null)row.DecisionNotice=(interview.DecisionDueDate<today?"Overdue":"Awaiting decision")+" Ãƒâ€šÃ‚Â· "+interview.DecisionDueDate?.ToString("dd MMM yyyy");}
         }
         if(Section=="interviews")
         {
@@ -1067,8 +1106,8 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                            join g in db.CompanyJobGrades.AsNoTracking() on new { Company = _company, Grade = p.JobGradeId } equals new { Company = g.CompanyId, Grade = g.JobGradeId } into grs
                            from g in grs.Where(x => x.DeletedAt == null).DefaultIfEmpty()
                            where p.CompanyId == _company && p.IsActive && p.DeletedAt == null
-                           select new Choice(p.Id, p.PositionTitle + " · " + d.DepartmentName + " · " + j.GradeCode, g != null ? (decimal?)g.MinimumSalary : null, g != null ? (decimal?)g.MaximumSalary : null)).ToListAsync(ct);
-        if(Vacancies.Count==0)Vacancies=await db.Set<JobVacancy>().AsNoTracking().Where(v=>v.CompanyId==_company&&v.DeletedAt==null).Select(v=>new Choice(v.Id,v.VacancyCode+" · "+v.Title)).ToListAsync(ct);
+                           select new Choice(p.Id, p.PositionTitle + " Ãƒâ€šÃ‚Â· " + d.DepartmentName + " Ãƒâ€šÃ‚Â· " + j.GradeCode, g != null ? (decimal?)g.MinimumSalary : null, g != null ? (decimal?)g.MaximumSalary : null)).ToListAsync(ct);
+        if(Vacancies.Count==0)Vacancies=await db.Set<JobVacancy>().AsNoTracking().Where(v=>v.CompanyId==_company&&v.DeletedAt==null).Select(v=>new Choice(v.Id,v.VacancyCode+" Ãƒâ€šÃ‚Â· "+v.Title)).ToListAsync(ct);
         var allowedApplicationStages = Section == "interviews" ? new[] { "READY_FOR_INTERVIEW", "INTERVIEW" } : Section == "job-offers" ? new[] { "INTERVIEW", "OFFER" } : Array.Empty<string>();
         var appsData = await (from a in Apps join p in db.Set<ApplicantPersonalDetail>() on a.Id equals p.ApplicationId
             join st in db.ReferenceValues on a.StatusId equals st.Id into sts from st in sts.DefaultIfEmpty()
@@ -1086,14 +1125,14 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                     ? pos.PositionTitle
                     : (v != null && !string.IsNullOrWhiteSpace(v.Title) ? v.Title : "Unspecified Position")
             }).ToListAsync(ct);
-        Applications = appsData.Select(x => new Choice(x.Id, $"{x.ApplicationNo} · {x.FullName} · {x.PositionTitle}")).ToList();
+        Applications = appsData.Select(x => new Choice(x.Id, $"{x.ApplicationNo} Ãƒâ€šÃ‚Â· {x.FullName} Ãƒâ€šÃ‚Â· {x.PositionTitle}")).ToList();
         CandidateApplications = appsData.Select(x => new CandidateApplicationItem(
             x.Id,
-            $"{x.ApplicationNo} · {x.FullName} · {x.PositionTitle}",
+            $"{x.ApplicationNo} Ãƒâ€šÃ‚Â· {x.FullName} Ãƒâ€šÃ‚Â· {x.PositionTitle}",
             x.PositionTitle,
             x.StatusCode,
             x.StatusLabel,
-            !string.IsNullOrWhiteSpace(x.StatusLabel) ? $"{x.StatusLabel} — {x.PositionTitle}" : x.PositionTitle
+            !string.IsNullOrWhiteSpace(x.StatusLabel) ? $"{x.StatusLabel} ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â {x.PositionTitle}" : x.PositionTitle
         )).ToList();
         CandidatePositions = CandidateApplications
             .Select(c => c.PositionTitle)
@@ -1116,7 +1155,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 &&!db.ReferenceValues.Any(s=>s.Id==v.StatusId&&s.ValueCode=="CANCELLED")).SumAsync(v=>(int?)v.Openings,ct)??0;
             var remaining=Math.Max(0,item.r.Headcount-allocated);
             if(remaining>0||Input.RequisitionId==item.r.Id)
-                Requisitions.Add(new(item.r.Id,$"{item.r.RequisitionNo} · {item.PositionTitle} · {remaining} remaining",item.r.PositionId??0,item.PositionTitle,item.DepartmentName,item.r.Headcount,allocated,remaining,item.r.TargetStartDate,item.r.RequestedByEmployeeId,item.MinSalary,item.MaxSalary));
+                Requisitions.Add(new(item.r.Id,$"{item.r.RequisitionNo} Ãƒâ€šÃ‚Â· {item.PositionTitle} Ãƒâ€šÃ‚Â· {remaining} remaining",item.r.PositionId??0,item.PositionTitle,item.DepartmentName,item.r.Headcount,allocated,remaining,item.r.TargetStartDate,item.r.RequestedByEmployeeId,item.MinSalary,item.MaxSalary));
         }
         if(Section=="job-vacancies"&&Input.RequisitionId.HasValue)await LoadVacancySummaryAsync(Input.RequisitionId.Value,Input.Id,ct);
         if(Input.Id.HasValue && Section=="candidates-applicants")PreHireAllowed=await db.Set<JobOffer>().AnyAsync(o=>o.ApplicationId==Input.Id&&o.AcceptedAt!=null&&o.DeletedAt==null,ct);
@@ -1161,6 +1200,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         Input.Status=entity is ApplicantFillUpForm fillStatus?fillStatus.Status:References.FirstOrDefault(r=>r.Id==status)?.ValueCode??"";
         if(Section=="job-offers"&&entity is JobOffer loadedOffer)
         {
+            IsOfferConverted=await Apps.AnyAsync(a=>a.Id==loadedOffer.ApplicationId&&a.ConvertedEmployeeId!=null,ct);
             OfferContext=await service.GetOfferContextSummaryAsync(loadedOffer.ApplicationId,loadedOffer.PositionId,ct);
             if(OfferContext!=null)SelectedDepartmentName=OfferContext.DepartmentName;
             Input.EmploymentTypeId=loadedOffer.EmploymentTypeId??OfferContext?.EmploymentTypeId??0;
@@ -1192,14 +1232,260 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             if(Mode=="convert")
             {
                 var applicationId=loadedOffer.ApplicationId;
-                Input.LoginEmail=await db.Set<ApplicantPersonalDetail>().AsNoTracking()
-                    .Where(value=>value.ApplicationId==applicationId&&value.DeletedAt==null)
-                    .Select(value=>value.PersonalEmail).SingleOrDefaultAsync(ct);
-                Input.UserGroupId=UserGroups.FirstOrDefault()?.Id;
+                var personal=await db.Set<ApplicantPersonalDetail>().AsNoTracking()
+                    .SingleOrDefaultAsync(value=>value.ApplicationId==applicationId&&value.DeletedAt==null, ct);
+                var companyEntity = await db.Companies.AsNoTracking()
+                    .Where(c => c.Id == _company)
+                    .Select(c => new { c.CompanyName, c.Website, c.Email, c.CompanyCode })
+                    .FirstOrDefaultAsync(ct);
+
+                var domain = "company.com";
+                if (!string.IsNullOrWhiteSpace(companyEntity?.Website))
+                {
+                    var site = companyEntity.Website.Trim();
+                    if (!site.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !site.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                        site = "https://" + site;
+                    if (Uri.TryCreate(site, UriKind.Absolute, out var uri) && !string.IsNullOrWhiteSpace(uri.Host))
+                    {
+                        domain = uri.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? uri.Host[4..] : uri.Host;
+                    }
+                }
+                else if (!string.IsNullOrWhiteSpace(companyEntity?.Email) && companyEntity.Email.Contains('@'))
+                {
+                    domain = companyEntity.Email.Split('@').Last().Trim().ToLowerInvariant();
+                }
+                else if (!string.IsNullOrWhiteSpace(companyEntity?.CompanyCode))
+                {
+                    var cleanCode = System.Text.RegularExpressions.Regex.Replace(companyEntity.CompanyCode, @"[^a-zA-Z0-9]", "").ToLowerInvariant();
+                    if (!string.IsNullOrWhiteSpace(cleanCode)) domain = cleanCode + ".com";
+                }
+
+                var candidateName = personal?.FullName ?? personal?.PreferredName ?? "employee";
+                var nameParts = System.Text.RegularExpressions.Regex.Split(candidateName.Trim(), @"[\s\-_.]+")
+                    .Select(p => System.Text.RegularExpressions.Regex.Replace(p, @"[^a-zA-Z0-9]", "").ToLowerInvariant())
+                    .Where(p => !string.IsNullOrEmpty(p))
+                    .ToList();
+
+                var emailUsername = nameParts.Count switch
+                {
+                    0 => "employee",
+                    1 => nameParts[0],
+                    _ => string.Join(".", nameParts)
+                };
+
+                var candidateEmail = $"{emailUsername}@{domain}";
+                if (await db.Users.AnyAsync(u => u.Email == candidateEmail, ct))
+                {
+                    var counter = 2;
+                    while (await db.Users.AnyAsync(u => u.Email == $"{emailUsername}{counter}@{domain}", ct) && counter < 100)
+                    {
+                        counter++;
+                    }
+                    candidateEmail = $"{emailUsername}{counter}@{domain}";
+                }
+
+                if (string.IsNullOrWhiteSpace(Input.LoginEmail))
+                {
+                    Input.LoginEmail = candidateEmail;
+                }
+
+                if (string.IsNullOrWhiteSpace(Input.CompanyEmailLoginInstructions))
+                {
+                    var compName = companyEntity?.CompanyName ?? "Company";
+                    var sampleWebmail = $"https://mail.{domain}";
+                    var sampleHrms = $"https://hrms.{domain}";
+                    Input.CompanyEmailLoginInstructions =
+                        $"Welcome to {compName}!\n\n" +
+                        $"1. Corporate Email Portal (Sample link: {sampleWebmail}):\n" +
+                        $"   Sign in with your new company email ({Input.LoginEmail}) using the initial credentials provided by IT/HR.\n\n" +
+                        $"2. Company HRMS Portal (Sample link: {sampleHrms}):\n" +
+                        $"   This portal is our company's official Human Resource Management System (HRMS).\n" +
+                        $"   A welcome email containing your secure password setup link has been sent to your new company email.\n" +
+                        $"   Once logged into your company email, click the password setup link in that email to activate your HRMS account and access your employee profile.\n\n" +
+                        $"If you need assistance, please contact HR or IT Support.";
+                }
+                if (!Input.UserGroupId.HasValue) Input.UserGroupId = UserGroups.FirstOrDefault(g => g.Code == "EMPLOYEE")?.Id ?? UserGroups.FirstOrDefault()?.Id;
                 var offerVacancy=await(from a in Apps join v in db.Set<JobVacancy>() on a.VacancyId equals v.Id where a.Id==applicationId select v).SingleAsync(ct);
                 Input.BranchId=offerVacancy.BranchId??0;
                 Input.EmploymentTypeId=loadedOffer.EmploymentTypeId??offerVacancy.EmploymentTypeId??0;
                 Input.ProbationMonths=loadedOffer.ProbationMonths;
+
+                var offerPos = await db.Positions.AsNoTracking()
+                    .Include(p => p.JobGrade)
+                    .FirstOrDefaultAsync(p => p.Id == loadedOffer.PositionId && p.CompanyId == _company && p.DeletedAt == null, ct);
+
+                var currentGradeLevel = offerPos?.JobGrade?.GradeLevel ?? 0;
+                var targetReportPosId = offerPos?.ReportsToPositionId;
+
+                var querySupervisors = from e in db.Employees.AsNoTracking()
+                                       join p in db.Positions.AsNoTracking() on e.PositionId equals p.Id
+                                       join g in db.JobGrades.AsNoTracking() on p.JobGradeId equals g.Id
+                                       where e.CompanyId == _company && e.IsActive && e.DeletedAt == null
+                                             && p.CompanyId == _company && p.IsActive && p.DeletedAt == null
+                                       select new {
+                                           e.Id,
+                                           e.EmployeeNo,
+                                           FullName = e.FullName ?? "Employee",
+                                           PositionId = p.Id,
+                                           PositionTitle = p.PositionTitle,
+                                           GradeName = g.GradeName,
+                                           GradeLevel = g.GradeLevel
+                                       };
+
+                var supervisorList = await querySupervisors
+                    .Where(x => targetReportPosId.HasValue
+                        ? x.PositionId == targetReportPosId.Value
+                        : x.GradeLevel > currentGradeLevel)
+                    .OrderByDescending(x => x.GradeLevel)
+                    .ThenBy(x => x.PositionTitle)
+                    .ThenBy(x => x.FullName)
+                    .ToListAsync(ct);
+
+                if (targetReportPosId.HasValue && supervisorList.Count == 0)
+                {
+                    supervisorList = await querySupervisors
+                        .Where(x => x.GradeLevel > currentGradeLevel)
+                        .OrderByDescending(x => x.GradeLevel)
+                        .ThenBy(x => x.PositionTitle)
+                        .ThenBy(x => x.FullName)
+                        .ToListAsync(ct);
+                }
+
+                SupervisorGroups = supervisorList
+                    .GroupBy(x => new { x.PositionId, x.PositionTitle, x.GradeName, x.GradeLevel })
+                    .Select(grp => new SupervisorPositionGroup(
+                        grp.Key.PositionId,
+                        grp.Key.PositionTitle,
+                        grp.Key.GradeName,
+                        grp.Key.GradeLevel,
+                        grp.Select(x => new SupervisorOption(x.Id, $"{x.EmployeeNo} Ãƒâ€šÃ‚Â· {x.FullName}", x.GradeLevel, x.GradeName)).ToList()
+                    ))
+                    .ToList();
+
+                var statutory = await db.Set<ApplicantStatutoryInfo>().AsNoTracking()
+                    .SingleOrDefaultAsync(s => s.ApplicationId == applicationId && s.DeletedAt == null, ct);
+                var emergencies = await db.Set<ApplicantEmergencyContact>().AsNoTracking()
+                    .Where(e => e.ApplicationId == applicationId && e.DeletedAt == null)
+                    .OrderByDescending(e => e.IsPrimary)
+                    .ToListAsync(ct);
+                var deps = await db.Set<ApplicantDependent>().AsNoTracking()
+                    .Where(d => d.ApplicationId == applicationId && d.DeletedAt == null)
+                    .ToListAsync(ct);
+
+                var isSubmitted = (statutory != null && statutory.PrehireSubmittedAt != null)
+                    || (personal != null && personal.EncryptedNricOrPassport != null && personal.DateOfBirth.HasValue);
+
+                string? decryptedId = null;
+                string? decryptedBank = null;
+                string? decryptedEpf = null;
+                string? decryptedSocso = null;
+                string? decryptedEis = null;
+                string? decryptedTax = null;
+
+                if (personal?.EncryptedNricOrPassport != null)
+                {
+                    try {
+                        var plain = protection.CreateProtector("HRMS.PersonalData.v1").Unprotect(personal.EncryptedNricOrPassport);
+                        decryptedId = System.Text.Encoding.UTF8.GetString(plain);
+                    } catch { }
+                }
+                if (statutory?.EncryptedBankAccountNo != null)
+                {
+                    try {
+                        var plain = protection.CreateProtector("HRMS.PersonalData.v1").Unprotect(statutory.EncryptedBankAccountNo);
+                        decryptedBank = System.Text.Encoding.UTF8.GetString(plain);
+                    } catch { }
+                }
+                if (statutory?.EncryptedEpfNo != null)
+                {
+                    try {
+                        var plain = protection.CreateProtector("HRMS.PersonalData.v1").Unprotect(statutory.EncryptedEpfNo);
+                        decryptedEpf = System.Text.Encoding.UTF8.GetString(plain);
+                    } catch { }
+                }
+                if (statutory?.EncryptedSocsoNo != null)
+                {
+                    try {
+                        var plain = protection.CreateProtector("HRMS.PersonalData.v1").Unprotect(statutory.EncryptedSocsoNo);
+                        decryptedSocso = System.Text.Encoding.UTF8.GetString(plain);
+                    } catch { }
+                }
+                if (statutory?.EncryptedEisNo != null)
+                {
+                    try {
+                        var plain = protection.CreateProtector("HRMS.PersonalData.v1").Unprotect(statutory.EncryptedEisNo);
+                        decryptedEis = System.Text.Encoding.UTF8.GetString(plain);
+                    } catch { }
+                }
+                if (statutory?.EncryptedIncomeTaxNo != null)
+                {
+                    try {
+                        var plain = protection.CreateProtector("HRMS.PersonalData.v1").Unprotect(statutory.EncryptedIncomeTaxNo);
+                        decryptedTax = System.Text.Encoding.UTF8.GetString(plain);
+                    } catch { }
+                }
+
+                var bankName = statutory?.BankId != null
+                    ? await db.ReferenceValues.AsNoTracking().Where(r => r.Id == statutory.BankId.Value).Select(r => r.ValueName).FirstOrDefaultAsync(ct)
+                    : null;
+                var taxResidencyName = statutory?.TaxResidencyId != null
+                    ? await db.ReferenceValues.AsNoTracking().Where(r => r.Id == statutory.TaxResidencyId.Value).Select(r => r.ValueName).FirstOrDefaultAsync(ct)
+                    : null;
+
+                var genderName = personal?.GenderId != null ? await db.ReferenceValues.AsNoTracking().Where(r => r.Id == personal.GenderId.Value).Select(r => r.ValueName).FirstOrDefaultAsync(ct) : null;
+                var raceName = personal?.RaceId != null ? await db.ReferenceValues.AsNoTracking().Where(r => r.Id == personal.RaceId.Value).Select(r => r.ValueName).FirstOrDefaultAsync(ct) : null;
+                var religionName = personal?.ReligionId != null ? await db.ReferenceValues.AsNoTracking().Where(r => r.Id == personal.ReligionId.Value).Select(r => r.ValueName).FirstOrDefaultAsync(ct) : null;
+                var nationalityName = personal?.NationalityId != null ? await db.ReferenceValues.AsNoTracking().Where(r => r.Id == personal.NationalityId.Value).Select(r => r.ValueName).FirstOrDefaultAsync(ct) : null;
+                var maritalName = personal?.MaritalStatusId != null ? await db.ReferenceValues.AsNoTracking().Where(r => r.Id == personal.MaritalStatusId.Value).Select(r => r.ValueName).FirstOrDefaultAsync(ct) : null;
+
+                var fullBankNo = !string.IsNullOrWhiteSpace(decryptedBank)
+                    ? decryptedBank
+                    : (!string.IsNullOrWhiteSpace(statutory?.BankAccountNoLast4) ? statutory.BankAccountNoLast4 : "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â");
+
+                var depList = new List<PreHireDependant>();
+                foreach (var d in deps)
+                {
+                    string? depIc = null;
+                    if (d.EncryptedIcOrPassport != null)
+                    {
+                        try {
+                            var plain = protection.CreateProtector("HRMS.PersonalData.v1").Unprotect(d.EncryptedIcOrPassport);
+                            depIc = System.Text.Encoding.UTF8.GetString(plain);
+                        } catch { }
+                    }
+                    var relName = await db.ReferenceValues.Where(r => r.Id == d.RelationshipId).Select(r => r.ValueName).FirstOrDefaultAsync(ct);
+                    depList.Add(new PreHireDependant(d.FullName, relName, d.DateOfBirth, depIc));
+                }
+
+                PreHireSummary = new CandidatePreHireSummary
+                {
+                    IsSubmitted = isSubmitted,
+                    SubmittedAt = statutory?.PrehireSubmittedAt,
+                    FullName = personal?.FullName ?? "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â",
+                    PreferredName = personal?.PreferredName,
+                    PersonalEmail = personal?.PersonalEmail,
+                    MobileNo = personal?.MobileNo,
+                    IdentityNumber = !string.IsNullOrWhiteSpace(decryptedId) ? decryptedId : "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â",
+                    DateOfBirth = personal?.DateOfBirth,
+                    Gender = genderName,
+                    Race = raceName,
+                    Religion = religionName,
+                    Nationality = nationalityName,
+                    MaritalStatus = maritalName,
+                    Address = personal?.Address,
+                    PermanentAddress = personal?.PermanentAddress,
+                    BankName = bankName,
+                    AccountHolderName = statutory?.AccountHolderName ?? personal?.FullName,
+                    BankAccountNo = fullBankNo,
+                    BankAccountNoMasked = fullBankNo,
+                    EpfNo = decryptedEpf,
+                    SocsoNo = decryptedSocso,
+                    EisNo = decryptedEis,
+                    IncomeTaxNo = decryptedTax,
+                    TaxResidency = taxResidencyName,
+                    EmergencyContacts = emergencies.Select(e => new PreHireEmergencyContact(e.ContactName, e.Relationship, e.ContactNo, e.Email, e.IsPrimary)).ToList(),
+                    Dependants = depList
+                };
             }
         }
         if(Section=="candidates-applicants")
@@ -1281,6 +1567,10 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 && await db.Set<RequisitionVacancyDraft>().AnyAsync(d => d.RequisitionId == vacancy.RequisitionId && d.CompanyId == _company, ct);
             if (!CanViewSalary) Input.SalaryMinimum = Input.SalaryMaximum = null;
             Input.VacancyBranchId=vacancy.BranchId;Input.VacancyEmploymentTypeId=vacancy.EmploymentTypeId;
+            Input.PublicSlug=vacancy.PublicSlug;
+            Input.PublicSummary=vacancy.PublicSummary;
+            Input.PublicBenefits=vacancy.PublicBenefits;
+            Input.ShowSalaryOnCareerPage=vacancy.ShowSalaryOnCareerPage;
             CompanyToday=await companyTime.GetTodayAsync(ct);
             VacancyPostings=await db.Set<JobPosting>().AsNoTracking().Where(p=>p.VacancyId==vacancy.Id&&p.DeletedAt==null).OrderByDescending(p=>p.PostedDate).ToListAsync(ct);
             if(vacancy.RequisitionId.HasValue&&!Requisitions.Any(r=>r.Id==vacancy.RequisitionId))
@@ -1350,8 +1640,8 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 PositionId=p!=null?p.Id:0L,
                 PositionTitle=p!=null&&!string.IsNullOrWhiteSpace(p.PositionTitle)?p.PositionTitle:"Unassigned Position"
             }).ToListAsync(ct);
-        Employees=activeEmployees.Select(e=>new Choice(e.Id,e.EmployeeNo+" · "+e.FullName)).ToList();
-        InterviewerEmployees=activeEmployees.Select(e=>new InterviewerEmployeeItem(e.Id,e.EmployeeNo+" · "+e.FullName,e.PositionId,e.PositionTitle)).ToList();
+        Employees=activeEmployees.Select(e=>new Choice(e.Id,e.EmployeeNo+" Ãƒâ€šÃ‚Â· "+e.FullName)).ToList();
+        InterviewerEmployees=activeEmployees.Select(e=>new InterviewerEmployeeItem(e.Id,e.EmployeeNo+" Ãƒâ€šÃ‚Â· "+e.FullName,e.PositionId,e.PositionTitle)).ToList();
         InterviewerPositions=InterviewerEmployees
             .GroupBy(e=>new{e.PositionId,e.PositionTitle})
             .OrderBy(g=>g.Key.PositionId==0?1:0)

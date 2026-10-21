@@ -12,7 +12,7 @@ namespace HrmsLogin.Services;
 public sealed class NotificationRouter(
     HrmsDbContext db,
     NotificationAccess access,
-    IOptions<NotificationOptions>? options = null
+    IOptions<NotificationOptions>? options = null,EmailTemplateRenderer? templates=null
 )
 {
     public async Task RouteAsync(NotificationEvent e, CancellationToken ct)
@@ -141,16 +141,6 @@ public sealed class NotificationRouter(
                         existingEmail: offerStatus is "ACCEPTED" or "REJECTED"
                     );
                 }
-                break;
-            case nameof(OnboardingCase):
-                await OnboardingAsync(e, e.EntityId, null, ct);
-                break;
-            case nameof(OnboardingTask):
-                var task = await db.Set<OnboardingTask>()
-                    .AsNoTracking()
-                    .SingleOrDefaultAsync(x => x.Id == e.EntityId && x.DeletedAt == null, ct);
-                if (task != null)
-                    await OnboardingAsync(e, task.OnboardingCaseId, task, ct);
                 break;
             case nameof(LeaveApplication):
                 await LeaveAsync(e, ct);
@@ -540,66 +530,6 @@ public sealed class NotificationRouter(
             interview.EvaluationsReleasedAt==null?"interviews:"+interview.Id:"decision:"+interview.Id, interview.EvaluationsReleasedAt!=null, ct, due: interview.DecisionDueDate.HasValue ? await Deadline(company.Value, interview.DecisionDueDate.Value, ct) : null);
     }
 
-    private async Task OnboardingAsync(
-        NotificationEvent e,
-        long id,
-        OnboardingTask? task,
-        CancellationToken ct
-    )
-    {
-        var o = await db.Set<OnboardingCase>()
-            .AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, ct);
-        if (o == null)
-            return;
-        var company = o.EmployeeId.HasValue
-            ? await db
-                .Employees.Where(x => x.Id == o.EmployeeId && x.DeletedAt == null)
-                .Select(x => (long?)x.CompanyId)
-                .SingleOrDefaultAsync(ct)
-            : await db.Set<JobApplication>()
-                .Where(x => x.Id == o.ApplicationId && x.DeletedAt == null)
-                .Select(x => (long?)x.AppliedCompanyId)
-                .SingleOrDefaultAsync(ct);
-        if (!company.HasValue)
-            return;
-        if (task is { CompletedAt: null, AssignedToUserId: not null } && o.CompletedAt == null)
-            await Add(
-                e,
-                task.AssignedToUserId.Value,
-                company.Value,
-                "onboarding",
-                "Onboarding task assigned",
-                "An onboarding task requires your attention.",
-                "recruitment-management",
-                nameof(OnboardingTask),
-                task.Id,
-                "OPEN",
-                true,
-                task.DueDate.HasValue
-                    ? await Deadline(company.Value, DateOnly.FromDateTime(task.DueDate.Value), ct)
-                    : null,
-                false,
-                ct
-            );
-        await Add(
-            e,
-            o.AssignedHrUserId,
-            company.Value,
-            "onboarding",
-            task?.CompletedAt != null ? "Onboarding task completed" : "Onboarding updated",
-            "Review the assigned onboarding record.",
-            "recruitment-management",
-            nameof(OnboardingCase),
-            id,
-            "OPEN",
-            task == null && o.CompletedAt == null,
-            null,
-            false,
-            ct
-        );
-    }
-
     private async Task LeaveAsync(NotificationEvent e, CancellationToken ct)
     {
         var leave = await db
@@ -933,6 +863,8 @@ public sealed class NotificationRouter(
                 {
                     RecipientId = row.Id,
                     Channel = "EMAIL",
+                    EmailTemplateKey=templates==null?null:EmailTemplateCatalog.NotificationKey(category,false),
+                    EmailTemplateVersionId=templates==null?null:await templates.PublishedVersionAsync(EmailTemplateCatalog.NotificationKey(category,false),ct),
                     NextAttemptAt = DateTimeOffset.UtcNow,
                 }
             );

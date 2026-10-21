@@ -5,6 +5,7 @@ using HrmsLogin.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -137,7 +138,10 @@ public sealed class JobOfferApprovalWorkflowTests(SqlServerFixture fixture) : IC
             ["APPLICATION_STATUS"] = ["READY_FOR_INTERVIEW", "INTERVIEW", "OFFER", "REJECTED", "WITHDRAWN", "HIRED"],
             ["VACANCY_STATUS"] = ["OPEN", "CLOSED"],
             ["OFFER_STATUS"] = ["DRAFT", "PENDING_APPROVAL", "RETURNED_FOR_REVISION", "REJECTED", "APPROVED", "SENT", "ACCEPTED", "DECLINED", "EXPIRED"],
-            ["EMPLOYMENT_TYPE"] = ["PERMANENT", "CONTRACT"]
+            ["EMPLOYMENT_TYPE"] = ["PERMANENT", "CONTRACT"],
+            ["EMPLOYMENT_STATUS"] = ["PROBATION", "CONFIRMED"],
+            ["SALARY_TYPE"] = ["MONTHLY"],
+            ["RELATIONSHIP"] = ["SPOUSE"]
         })
         {
             var rt = await db.ReferenceTypes.SingleOrDefaultAsync(t => t.TypeCode == type);
@@ -256,8 +260,11 @@ public sealed class JobOfferApprovalWorkflowTests(SqlServerFixture fixture) : IC
             ["Recruitment:PublicBaseUrl"] = "https://hrms.invalid.test"
         }).Build());
         var protector = PersonalDataProtector.CreateForStandaloneVerifier(_protection, new HostEnvironment());
-        var messaging = new RecruitmentMessaging(db, _protection, settings, null, emailSender);
-        return new RecruitmentService(db, lifecycle, audit, protector, null!, security, messaging, settings, clock);
+        var messaging = new RecruitmentMessaging(db, _protection, settings, null, emailSender,EmailTemplateTestSetup.Renderer(db));
+        var parameters = new SystemParameterService(db, companyCtx);
+        var userGroups = new UserGroupGrantService(db, nav, http);
+        var creation = new EmployeeCreationService(db, lifecycle, audit, protector, parameters, SqlServerFixture.Hasher, userGroups);
+        return new RecruitmentService(db, lifecycle, audit, protector, creation, security, messaging, settings, clock);
     }
 
     private static string Version(byte[] rowVersion) => Convert.ToBase64String(rowVersion);
@@ -655,6 +662,331 @@ public sealed class JobOfferApprovalWorkflowTests(SqlServerFixture fixture) : IC
         var draftId = await preparerSvc.SaveAsync("job-offers", draftInput, default);
         Assert.True(draftId > 0);
     }
+
+    [Fact]
+    public async Task OfferWorkflow_DepartmentOverride_TakesPrecedenceOver_CompanyDefault_And_ScopesDeactivation()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var adminSvc = CreateService(db, s.CompanyA, s.DirectorApprover);
+        var preparerSvc = CreateService(db, s.CompanyA, s.HrPreparer, canApprove: true);
+
+        // 1. Save Company Default workflow (DepartmentId = null)
+        var companyDefaultId = await adminSvc.SaveOfferApprovalWorkflowAsync(new OfferWorkflowConfigInput
+        {
+            WorkflowName = "Company Default Offer Workflow",
+            DepartmentId = null,
+            IsActive = true,
+            Steps =
+            [
+                new OfferWorkflowStepInput
+                {
+                    StepOrder = 1,
+                    StepName = "Company Default Step",
+                    ApproverSelectionMethod = "ROLE",
+                    ApproverRoleCode = "HR_MANAGER",
+                    IsRequired = true
+                }
+            ]
+        }, default);
+
+        // 2. Save Department Specific workflow for IT department (DepartmentId = s.CompanyA)
+        var itDeptWorkflowId = await adminSvc.SaveOfferApprovalWorkflowAsync(new OfferWorkflowConfigInput
+        {
+            WorkflowName = "IT Department Custom Workflow",
+            DepartmentId = s.CompanyA,
+            IsActive = true,
+            Steps =
+            [
+                new OfferWorkflowStepInput
+                {
+                    StepOrder = 1,
+                    StepName = "IT Custom Approval Step",
+                    ApproverSelectionMethod = "ROLE",
+                    ApproverRoleCode = "HR_MANAGER",
+                    IsRequired = true
+                }
+            ]
+        }, default);
+
+        // Verify company default is STILL active (department save did not deactivate company default)
+        var companyDefaultWf = await db.Set<ApprovalWorkflowDefinition>().SingleAsync(w => w.Id == companyDefaultId);
+        var itDeptWf = await db.Set<ApprovalWorkflowDefinition>().SingleAsync(w => w.Id == itDeptWorkflowId);
+        Assert.True(companyDefaultWf.IsActive);
+        Assert.True(itDeptWf.IsActive);
+        Assert.Null(companyDefaultWf.DepartmentId);
+        Assert.Equal(s.CompanyA, itDeptWf.DepartmentId);
+
+        // 3. Submit offer for candidate in IT department (Position.DepartmentId == s.CompanyA)
+        var offerInput = ValidOfferInput(s, "submit", salary: 5000m);
+        var offerId = await preparerSvc.SaveAsync("job-offers", offerInput, default);
+        Assert.True(offerId > 0);
+
+        // Verify the approval request was created using the IT department workflow, not company default
+        var activeReq = await db.Set<ApprovalRequest>()
+            .SingleAsync(r => r.EntityId == offerId && r.ProcessCode == RecruitmentService.JobOfferProcessCode && r.DeletedAt == null);
+        Assert.Equal(itDeptWorkflowId, activeReq.WorkflowDefinitionId);
+        Assert.Equal("IT Department Custom Workflow", activeReq.WorkflowNameSnapshot);
+
+        var task = await db.Set<ApprovalTask>()
+            .SingleAsync(t => t.ApprovalRequestId == activeReq.Id && t.DeletedAt == null);
+        Assert.Equal("IT Custom Approval Step", task.StepName);
+    }
+
+    [Fact]
+    public void PreHireValidation_EnforcesMandatoryFieldsAndFormats()
+    {
+        var today = new DateOnly(2026, 10, 16);
+
+        // 1. Invalid input: missing identity, future DOB, missing bank details, missing emergency contact
+        var input = new RecruitmentInput
+        {
+            IdentityNumber = "",
+            DateOfBirth = today.AddDays(10),
+            BankId = null,
+            BankAccountNumber = "",
+            BankAccountHolderName = "",
+            EmergencyContacts = [],
+            DataConsent = true
+        };
+        var state = new ModelStateDictionary();
+        RecruitmentPublicValidation.ValidatePreHireSubmission(input, null, state);
+
+        Assert.False(state.IsValid);
+        Assert.True(state.ContainsKey("Input.IdentityNumber"));
+        Assert.True(state.ContainsKey("Input.DateOfBirth"));
+        Assert.True(state.ContainsKey("Input.BankId"));
+        Assert.True(state.ContainsKey("Input.BankAccountNumber"));
+        Assert.True(state.ContainsKey("Input.BankAccountHolderName"));
+        Assert.True(state.ContainsKey("Input.EmergencyContacts"));
+
+        // 2. Valid input
+        input.FullName = "John Doe";
+        input.MobileNo = "0123456789";
+        input.Address = "123 Jalan Ampang";
+        input.IdentityNumber = "900101-14-1234";
+        input.DateOfBirth = new DateOnly(1990, 1, 1);
+        input.BankId = 1;
+        input.BankAccountNumber = "1234567890";
+        input.BankAccountHolderName = "John Doe";
+        input.EmergencyContacts = [new() { ContactName = "Jane Doe", RelationshipId = 1, ContactNo = "0123456789" }];
+        state.Clear();
+
+        RecruitmentPublicValidation.ValidatePreHireSubmission(input, null, state);
+        Assert.True(state.IsValid);
+    }
+
+    [Fact]
+    public async Task ConvertAsync_RejectsDuplicateCompanyLoginEmailUsedByAnotherUserInHrms()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var svc = CreateService(db, s.CompanyA, s.HrPreparer, canApprove: true, canCreate: true, canEdit: true, canSensitive: true);
+
+        var existingUserEmail = $"existing.user.{Guid.NewGuid():N}@company.test";
+        db.Users.Add(new UserAccount
+        {
+            Email = existingUserEmail.ToLowerInvariant(),
+            PasswordHash = "dummy",
+            IsActive = true,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        var vacancy = new JobVacancy
+        {
+            CompanyId = s.CompanyA,
+            PositionId = s.PositionId,
+            VacancyCode = $"VAC_{Guid.NewGuid():N}",
+            Title = "Software Engineer",
+            Openings = 5,
+            EmploymentTypeId = s.Ref["EMPLOYMENT_TYPE:PERMANENT"],
+            StatusId = s.Ref["VACANCY_STATUS:OPEN"],
+            OpeningDate = DateOnly.FromDateTime(DateTime.UtcNow),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(vacancy);
+        await db.SaveChangesAsync();
+
+        var app = new JobApplication
+        {
+            VacancyId = vacancy.Id,
+            AppliedCompanyId = s.CompanyA,
+            ApplicationNo = $"APP_{Guid.NewGuid():N}",
+            StatusId = s.Ref["APPLICATION_STATUS:OFFER"],
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(app);
+        await db.SaveChangesAsync();
+
+        var personal = new ApplicantPersonalDetail
+        {
+            ApplicationId = app.Id,
+            FullName = "Jane Candidate",
+            PersonalEmail = "jane.personal@example.test",
+            MobileNo = "0123456789",
+            Address = "123 Test Street",
+            EncryptedNricOrPassport = [1, 2, 3],
+            NricOrPassportBlindIndex = [4, 5, 6],
+            DateOfBirth = new DateOnly(1995, 1, 1),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(personal);
+        db.Add(new ApplicantDeclaration
+        {
+            ApplicationId = app.Id,
+            DataConsent = true,
+            SubmittedAt = DateTimeOffset.UtcNow,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        var offer = new JobOffer
+        {
+            ApplicationId = app.Id,
+            StatusId = s.Ref["OFFER_STATUS:ACCEPTED"],
+            AcceptedAt = DateTimeOffset.UtcNow,
+            PositionId = s.PositionId,
+            ProposedStartDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)),
+            BasicSalary = 5000m,
+            EmploymentTypeId = s.PermanentTypeId,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        var branch = new BranchSite { Id = s.CompanyA, CompanyId = s.CompanyA, SiteCode = "BR-" + s.CompanyA, SiteName = "HQ Branch", IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
+        db.BranchSites.Add(branch);
+        db.Add(offer);
+        await db.SaveChangesAsync();
+
+        var input = new RecruitmentInput
+        {
+            Id = offer.Id,
+            RowVersion = Convert.ToBase64String(offer.RowVersion),
+            LoginEmail = existingUserEmail,
+            UserGroupId = (await db.Roles.FirstAsync(r => r.DeletedAt == null && r.IsActive)).Id,
+            BranchId = branch.Id,
+            ProbationMonths = 3
+        };
+
+        var ex = await Assert.ThrowsAsync<EmployeeRuleException>(() => svc.ConvertAsync(input, default));
+        Assert.Contains("already in use by another user in HRMS", ex.Message, StringComparison.OrdinalIgnoreCase);
+
+        // Blank email check
+        input.LoginEmail = "";
+        var exBlank = await Assert.ThrowsAsync<EmployeeRuleException>(() => svc.ConvertAsync(input, default));
+        Assert.Contains("Enter a company email address", exBlank.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ConvertAsync_RejectsConversionWhenBankOrEmergencyContactsMissing()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var svc = CreateService(db, s.CompanyA, s.HrPreparer, canApprove: true, canCreate: true, canEdit: true, canSensitive: true);
+
+        var vacancy = new JobVacancy
+        {
+            CompanyId = s.CompanyA,
+            PositionId = s.PositionId,
+            VacancyCode = $"VAC_{Guid.NewGuid():N}",
+            Title = "Software Engineer",
+            Openings = 5,
+            EmploymentTypeId = s.Ref["EMPLOYMENT_TYPE:PERMANENT"],
+            StatusId = s.Ref["VACANCY_STATUS:OPEN"],
+            OpeningDate = DateOnly.FromDateTime(DateTime.UtcNow),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(vacancy);
+        await db.SaveChangesAsync();
+
+        var app = new JobApplication
+        {
+            VacancyId = vacancy.Id,
+            AppliedCompanyId = s.CompanyA,
+            ApplicationNo = $"APP_{Guid.NewGuid():N}",
+            StatusId = s.Ref["APPLICATION_STATUS:OFFER"],
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(app);
+        await db.SaveChangesAsync();
+
+        db.Add(new ApplicantPersonalDetail
+        {
+            ApplicationId = app.Id,
+            FullName = "Jane Candidate",
+            PersonalEmail = "jane.safeguard@example.test",
+            MobileNo = "0123456789",
+            Address = "123 Test Street",
+            EncryptedNricOrPassport = [1, 2, 3],
+            NricOrPassportBlindIndex = [4, 5, 6],
+            DateOfBirth = new DateOnly(1995, 1, 1),
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        db.Add(new ApplicantDeclaration
+        {
+            ApplicationId = app.Id,
+            DataConsent = true,
+            SubmittedAt = DateTimeOffset.UtcNow,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        var offer = new JobOffer
+        {
+            ApplicationId = app.Id,
+            StatusId = s.Ref["OFFER_STATUS:ACCEPTED"],
+            AcceptedAt = DateTimeOffset.UtcNow,
+            PositionId = s.PositionId,
+            ProposedStartDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)),
+            BasicSalary = 5000m,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(offer);
+        await db.SaveChangesAsync();
+
+        var input = new RecruitmentInput
+        {
+            Id = offer.Id,
+            RowVersion = Convert.ToBase64String(offer.RowVersion),
+            LoginEmail = $"valid.user.{Guid.NewGuid():N}@company.test",
+            BranchId = s.CompanyA,
+            SuperiorId = s.HrPreparer,
+            UserGroupId = (await db.Roles.FirstAsync(r => r.DeletedAt == null && r.IsActive)).Id
+        };
+
+        // 1. Without statutory / bank details: conversion is blocked
+        var exBank = await Assert.ThrowsAsync<EmployeeRuleException>(() => svc.ConvertAsync(input, default));
+        Assert.Contains("bank details", exBank.Message, StringComparison.OrdinalIgnoreCase);
+
+        // Add statutory with valid bank details
+        var statutory = new ApplicantStatutoryInfo
+        {
+            ApplicationId = app.Id,
+            BankId = 1,
+            EncryptedBankAccountNo = [7, 8, 9],
+            BankAccountNoLast4 = "1234",
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(statutory);
+        await db.SaveChangesAsync();
+
+        // 2. With bank details but NO emergency contact: conversion is blocked
+        var exEmergency = await Assert.ThrowsAsync<EmployeeRuleException>(() => svc.ConvertAsync(input, default));
+        Assert.Contains("emergency contact", exEmergency.Message, StringComparison.OrdinalIgnoreCase);
+
+        // Add emergency contact
+        db.Add(new ApplicantEmergencyContact
+        {
+            ApplicationId = app.Id,
+            ContactName = "Emergency Contact Person",
+            RelationshipId = s.Ref["RELATIONSHIP:SPOUSE"],
+            ContactNo = "0198765432",
+            IsPrimary = true,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        db.BranchSites.Add(new BranchSite { Id = s.CompanyA, CompanyId = s.CompanyA, SiteCode = "BR-" + s.CompanyA, SiteName = "HQ Branch", IsActive = true, CreatedAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync();
+
+        // 3. Now that both bank and emergency contacts exist, conversion proceeds past safeguarding
+        var result = await svc.ConvertAsync(input, default);
+        Assert.NotNull(result);
+        Assert.True(result.EmployeeId > 0);
+    }
 }
-
-

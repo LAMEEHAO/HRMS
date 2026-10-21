@@ -30,6 +30,9 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         ["/Leave/HolidayCalendar"] = "holiday-calendar",
         ["/Payroll/PayrollRecords"] = "payroll-records",
         ["/Leave/LeaveSetupAudit"] = "leave-setup-audit",
+        ["/Payroll/PayrollAudit"] = "payroll-audit",
+        ["/Dashboard/AssetExitClearance"] = AssetExitClearanceService.Slug,
+        ["/Dashboard/EmailTemplates"] = EmailTemplateAdminService.Slug,
         ["/Leave/ShiftSetup"] = "department-shifts",
         ["/Approvals/ApprovalSetup"] = "approval-setup",
         ["/Approvals/MyApprovals"] = "my-approvals",
@@ -48,6 +51,8 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
                 ? mappedSlug
             : string.Equals(protectedPage, "/Dashboard/Module", StringComparison.OrdinalIgnoreCase)
                 ? context.Request.RouteValues["moduleSlug"]?.ToString()
+            : string.Equals(protectedPage, "/Dashboard/AuditTrail", StringComparison.OrdinalIgnoreCase)
+                ? context.Request.RouteValues["auditModule"]?.ToString()
             : null;
 
         // The approval setup pages open for every signed-in user and decide for themselves what to
@@ -64,6 +69,8 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
 
         // Retired Employee Profile slugs redirect to Employee List, so guard them with
         // Employee List access rather than their (now inactive) module rows.
+        if (RetiredModuleSlugs.IsTeamProfile(moduleSlug))
+            moduleSlug = "team-employee-list";
         if (RetiredModuleSlugs.IsEmployeeProfile(moduleSlug))
             moduleSlug = RetiredModuleSlugs.EmployeeListSlug;
         // The four legacy employment links now share one consolidated page. Keep old

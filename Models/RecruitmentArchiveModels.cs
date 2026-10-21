@@ -21,8 +21,6 @@ public sealed partial class ApplicationInterview : IRecruitmentArchivable
 { public DateTimeOffset? ArchivedAt { get; set; } public long? ArchivedBy { get; set; } public string? ArchiveReason { get; set; } }
 public sealed partial class JobOffer : IRecruitmentArchivable
 { public DateTimeOffset? ArchivedAt { get; set; } public long? ArchivedBy { get; set; } public string? ArchiveReason { get; set; } }
-public sealed partial class OnboardingCase : IRecruitmentArchivable
-{ public DateTimeOffset? ArchivedAt { get; set; } public long? ArchivedBy { get; set; } public string? ArchiveReason { get; set; } }
 
 // An email identity belongs to one company, not to a login account or global profile.
 // Legacy application records are never merged/backfilled automatically.

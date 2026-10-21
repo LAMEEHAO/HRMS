@@ -191,69 +191,6 @@ public sealed class ApplicantDocument
     public DateTimeOffset? DeletedAt { get; set; }
 }
 
-public sealed class OnboardingStageDefinition
-{
-    public long Id { get; set; }
-    public long? CompanyId { get; set; }
-    public string StageCode { get; set; } = "";
-    public string StageName { get; set; } = "";
-    public string? Description { get; set; }
-    public int Sequence { get; set; } = 1;
-    public bool IsFinalStage { get; set; }
-    public bool IsActive { get; set; } = true;
-    public DateTimeOffset CreatedAt { get; set; }
-    public long? CreatedBy { get; set; }
-    public DateTimeOffset? UpdatedAt { get; set; }
-    public long? UpdatedBy { get; set; }
-    public byte[] RowVersion { get; set; } = [];
-    public DateTimeOffset? DeletedAt { get; set; }
-}
-
-public sealed class OnboardingTaskTemplate
-{
-    public long Id { get; set; }
-    public long? CompanyId { get; set; }
-    public long StageDefinitionId { get; set; }
-    public string TaskCode { get; set; } = "";
-    public string TaskName { get; set; } = "";
-    public string? Description { get; set; }
-    public string Category { get; set; } = "General";
-    public string OwnerRole { get; set; } = "HR";
-    public bool IsRequired { get; set; } = true;
-    public int RelativeDueDays { get; set; }
-    public int Sequence { get; set; } = 1;
-    public bool IsActive { get; set; } = true;
-    public DateTimeOffset CreatedAt { get; set; }
-    public long? CreatedBy { get; set; }
-    public DateTimeOffset? UpdatedAt { get; set; }
-    public long? UpdatedBy { get; set; }
-    public byte[] RowVersion { get; set; } = [];
-    public DateTimeOffset? DeletedAt { get; set; }
-}
-
-public sealed class OnboardingTask
-{
-    public long Id { get; set; }
-    public long OnboardingCaseId { get; set; }
-    public long? StageDefinitionId { get; set; }
-    public string TaskCode { get; set; } = "";
-    public string TaskName { get; set; } = "";
-    public string? Description { get; set; }
-    public string? Category { get; set; }
-    public int Sequence { get; set; } = 1;
-    public long? AssignedToUserId { get; set; }
-    public DateTime? DueDate { get; set; }
-    public DateTimeOffset? CompletedAt { get; set; }
-    public long? StatusId { get; set; }
-    public bool IsRequired { get; set; }
-    public DateTimeOffset CreatedAt { get; set; }
-    public long? CreatedBy { get; set; }
-    public DateTimeOffset? UpdatedAt { get; set; }
-    public long? UpdatedBy { get; set; }
-    public byte[] RowVersion { get; set; } = [];
-    public DateTimeOffset? DeletedAt { get; set; }
-}
-
 public sealed class RecruitmentStoredFile
 {
     public string FileKey { get; set; } = "";

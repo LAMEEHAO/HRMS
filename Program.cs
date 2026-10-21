@@ -170,19 +170,12 @@ builder.Services.AddRateLimiter(options =>
         );
     });
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy(
-        "recruitment-public",
-        context =>
-            RateLimitPartition.GetFixedWindowLimiter(
-                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = 30,
-                    Window = TimeSpan.FromMinutes(1),
-                    QueueLimit = 0,
-                }
-            )
-    );
+    options.AddPolicy("recruitment-public", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+        { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy("careers-browse", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+        { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     // Forgot Password / Reset Password: submissions per client IP and page. Page views are not
     // limited. The per-email limit lives in PasswordResetThrottle.
     options.AddPolicy(
@@ -204,6 +197,13 @@ builder.Services.AddRateLimiter(options =>
                 : RateLimitPartition.GetNoLimiter("password-reset-read")
     );
 });
+builder.Services.AddOutputCache(options =>
+{
+    options.AddPolicy("careers-cache", policy =>
+        policy.Expire(TimeSpan.FromSeconds(120))
+              .Tag("careers-cache")
+              .SetVaryByQuery("company", "department", "location", "employmentType", "search", "page"));
+});
 builder.Services.AddRazorPages(options =>
 {
     options.Conventions.AddPageRoute("/Dashboard/Notifications", "/Dashboard/notifications");
@@ -219,6 +219,7 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AllowAnonymousToPage("/Recruitment/ApplicationStatus");
     options.Conventions.AllowAnonymousToPage("/Recruitment/Candidate");
     options.Conventions.AllowAnonymousToPage("/Recruitment/InterviewSchedule");
+    options.Conventions.AllowAnonymousToFolder("/Careers");
     options.Conventions.AuthorizeFolder("/Dashboard");
 });
 
@@ -235,6 +236,10 @@ if (string.IsNullOrWhiteSpace(builder.Configuration["Recruitment:Smtp:Host"]))
 else
     builder.Services.AddScoped<IHrmsEmailSender, SmtpHrmsEmailSender>();
 builder.Services.AddScoped<PasswordLinkService>();
+builder.Services.AddScoped<EmailTemplateRenderer>();
+builder.Services.AddScoped<EmailTemplateAdminService>();
+builder.Services.AddScoped<ProfileImageService>();
+builder.Services.AddScoped<ProfileDisplayNameService>();
 builder.Services.AddSingleton<PasswordResetThrottle>();
 builder.Services.AddScoped<ISystemThemeService, SystemThemeService>();
 builder.Services.AddScoped<ICompanySchemaService, CompanySchemaService>();
@@ -245,6 +250,7 @@ builder.Services.AddScoped<IJobGradeSchemaService, JobGradeSchemaService>();
 builder.Services.AddScoped<IReferenceDataSchemaService, ReferenceDataSchemaService>();
 builder.Services.AddScoped<ISystemParameterService, SystemParameterService>();
 builder.Services.AddScoped<IHrmsAuditWriter, HrmsAuditWriter>();
+builder.Services.AddScoped<AuditTrailReadService>();
 builder.Services.AddScoped<EmployeeLifecycleService>();
 builder.Services.AddScoped<HrSetupWriteService>();
 builder.Services.AddScoped<RecruitmentService>();
@@ -253,6 +259,7 @@ builder.Services.AddScoped<RecruitmentArchiveService>();
 builder.Services.AddScoped<RecruitmentSecurity>();
 builder.Services.AddScoped<RecruitmentPipelineService>();
 builder.Services.AddScoped<RecruitmentSettings>();
+builder.Services.AddScoped<CareerPortalService>();
 builder.Services.AddSingleton<RecruitmentOutboxSignal>();
 builder.Services.AddScoped<RecruitmentMessaging>();
 builder.Services.AddScoped<IRecruitmentFileScanner, CommandRecruitmentFileScanner>();
@@ -266,6 +273,7 @@ if (builder.Configuration.GetValue("Recruitment:BackgroundProcessingEnabled", tr
     builder.Services.AddHostedService<RecruitmentReminderWorker>();
 }
 builder.Services.AddScoped<AssetService>();
+builder.Services.AddScoped<AssetExitClearanceService>();
 builder.Services.AddScoped<EmployeeCreationService>();
 builder.Services.AddScoped<AddEmployeeAccessService>();
 builder.Services.AddScoped<FormSubmissionTokenService>();
@@ -349,6 +357,7 @@ app.Use(
 );
 app.UseStaticFiles();
 app.UseRouting();
+app.UseOutputCache();
 app.UseRateLimiter();
 app.UseAuthentication();
 
@@ -360,9 +369,27 @@ app.UseMiddleware<DatabaseNavigationAccessMiddleware>();
 app.UseAuthorization();
 app.MapRazorPages();
 app.MapGet("/", () => Results.Redirect("/Login"));
-app.MapHub<NotificationHub>(
-    "/notifications/hub",
-    options => options.CloseOnAuthenticationExpiration = true
-);
+app.MapGet("/robots.txt", (HttpContext context) =>
+{
+    var host = context.Request.Scheme + "://" + context.Request.Host;
+    var content = $"User-agent: *\nAllow: /careers\nDisallow: /Recruitment/\nDisallow: /Dashboard/\nDisallow: /Login\nSitemap: {host}/sitemap.xml\n";
+    return Results.Text(content, "text/plain");
+});
+app.MapGet("/sitemap.xml", async (HttpContext context, CareerPortalService portal, CancellationToken ct) =>
+{
+    var host = context.Request.Scheme + "://" + context.Request.Host;
+    var jobs = await portal.GetAllPublicJobUrlsAsync(ct);
+    var sb = new System.Text.StringBuilder();
+    sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+    sb.AppendLine("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">");
+    sb.AppendLine($"  <url><loc>{host}/careers</loc><changefreq>daily</changefreq><priority>1.0</priority></url>");
+    foreach (var j in jobs)
+    {
+        sb.AppendLine($"  <url><loc>{host}/careers/{Uri.EscapeDataString(j.CompanySlug)}/{Uri.EscapeDataString(j.JobSlug)}</loc><lastmod>{j.LastModified:yyyy-MM-dd}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>");
+    }
+    sb.AppendLine("</urlset>");
+    return Results.Text(sb.ToString(), "application/xml");
+});
+app.MapHub<NotificationHub>("/notifications/hub", options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();

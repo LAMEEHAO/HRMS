@@ -48,7 +48,7 @@ public sealed partial class ExistingEmployeeLoginTests(SqlServerFixture fixture)
         var admin=await Role("SYSTEM_DEVELOPER");var group=await Role("EMPLOYEE");await Role("SUPER_ADMIN");await Role("HR_MANAGER");
         db.Add(new UserRole{UserId=actor.Id,RoleId=admin.Id,IsPrimary=true,ValidFrom=DateOnly.FromDateTime(now.UtcDateTime.AddDays(-1))});
         if(!await db.Modules.AnyAsync(m=>m.RouteSlug=="employee-list"))db.Add(new Module{ModuleCode="LOGIN_DIRECTORY",ModuleName="Employee List",ModuleType="PAGE",RouteSlug="employee-list",WorkspaceScope="COMPANY",DataScope="COMPANY",IsActive=true,IsSensitive=true,SupportsCreate=true,SupportsEdit=true,SupportsApprove=true,SupportsDelete=true,SupportsExport=true});
-        db.Add(new EmployeeSalary{EmployeeID=employee.Id,BasicSalary=1234,IsActive=true,EffectiveFrom=now.UtcDateTime.AddMonths(-1),CreatedBy="Fictional fixture"});await db.SaveChangesAsync();
+        db.Add(new EmployeeSalaryHistory{EmployeeId=employee.Id,BasicSalary=1234,EffectiveFrom=DateOnly.FromDateTime(now.UtcDateTime.AddMonths(-1)),CreatedAt=now});await db.SaveChangesAsync();
         return new(co.Id,foreign.Id,actor.Id,actorEmployee.Id,employee.Id,foreignEmployee.Id,group.Id,admin.Id);
     }
 
@@ -66,24 +66,24 @@ public sealed partial class ExistingEmployeeLoginTests(SqlServerFixture fixture)
         var accounts=new AccountAdministrationService(db,nav,current,time,audit,links);
         return new(new(db,lifecycle,creation,accounts,groups,nav,current,companies,http,audit,links,NullLogger<ExistingEmployeeLoginService>.Instance),accounts,links,lifecycle,Input(s.Group),http,nav,parameters,audit,protector);
     }
-    private static EmployeeListModel Page(HrmsDbContext db,Bundle b)=>new(db,new RoleDashboardCatalog(),b.Navigation,b.Parameters,b.Audit,b.Lifecycle,new AddEmployeeAccessService(b.Navigation),b.Accounts,b.Protector,b.Service){PageContext=new PageContext{HttpContext=b.Http.HttpContext!}};
+    private static EmployeeListModel Page(HrmsDbContext db,Bundle b)=>new(db,new RoleDashboardCatalog(),b.Navigation,b.Parameters,b.Audit,b.Lifecycle,new AddEmployeeAccessService(b.Navigation),b.Accounts,b.Protector,b.Service,new ShiftAssignmentService(db,b.Audit)){PageContext=new PageContext{HttpContext=b.Http.HttpContext!}};
 
     [Fact]
     public async Task Creates_one_linked_login_without_altering_staff_salary_existing_roles_or_company_grants()
     {
         await using var db=fixture.NewContext();var s=await SeedAsync(db);var sender=new RecordingEmailSender();var b=Services(db,s,sender);b.Input.Email="  Person."+Guid.NewGuid().ToString("N")+"@EXAMPLE.INVALID  ";
         var staffBefore=JsonSerializer.Serialize(await db.Employees.AsNoTracking().OrderBy(e=>e.Id).ToListAsync());
-        var salaryBefore=JsonSerializer.Serialize(await db.EmployeeSalary.AsNoTracking().OrderBy(e=>e.EmployeeSalaryID).ToListAsync());var usersBefore=await db.Users.CountAsync();var roleBefore=await db.UserRoles.Where(r=>r.UserId==s.Actor).Select(r=>r.Id).ToArrayAsync();
-        var periodStart=new DateTime(DateTime.Today.Year,DateTime.Today.Month,1);var periodEnd=periodStart.AddMonths(1).AddDays(-1);
+        var salaryBefore=JsonSerializer.Serialize(await db.Set<EmployeeSalaryHistory>().AsNoTracking().OrderBy(e=>e.Id).ToListAsync());var usersBefore=await db.Users.CountAsync();var roleBefore=await db.UserRoles.Where(r=>r.UserId==s.Actor).Select(r=>r.Id).ToArrayAsync();
+        var periodStart=new DateOnly(DateTime.Today.Year,DateTime.Today.Month,1);var periodEnd=periodStart.AddMonths(1).AddDays(-1);
         // The employee/salary selection used by PayrollRun; no login or administrator role is involved.
-        async Task<long[]> PayrollSelection()=>await db.Employees.Where(e=>db.EmployeeSalary.Any(salary=>salary.EmployeeID==e.Id&&salary.IsActive&&salary.BasicSalary>0&&salary.EffectiveFrom<=periodEnd&&(salary.EffectiveTo==null||salary.EffectiveTo>=periodStart))).OrderBy(e=>e.Id).Select(e=>e.Id).ToArrayAsync();
+        async Task<long[]> PayrollSelection()=>await db.Employees.Where(e=>db.Set<EmployeeSalaryHistory>().Any(salary=>salary.EmployeeId==e.Id&&salary.BasicSalary>0&&salary.EffectiveFrom<=periodEnd&&(salary.EffectiveTo==null||salary.EffectiveTo>=periodStart))).OrderBy(e=>e.Id).Select(e=>e.Id).ToArrayAsync();
         var payrollBefore=await PayrollSelection();Assert.Contains(s.Employee,payrollBefore);
         var result=await b.Service.CreateAsync(s.Employee,b.Input,b.Http.HttpContext!.User,default);
         var user=await db.Users.AsNoTracking().SingleAsync(u=>u.Id==result.UserId);Assert.Equal(s.Employee,user.EmployeeId);Assert.Equal(b.Input.Email.Trim().ToLowerInvariant(),user.Email);Assert.Equal(usersBefore+1,await db.Users.CountAsync());
         Assert.True(user.MustChangePassword);Assert.Null(user.PasswordChangedAt);Assert.True(user.IsActive);Assert.Equal(SetupLinkResult.Sent,result.Setup);
         var grant=Assert.Single(await db.UserRoles.Where(r=>r.UserId==user.Id).ToListAsync());Assert.Equal(s.Group,grant.RoleId);Assert.True(grant.IsPrimary);
         Assert.Empty(await db.UserCompanyAccesses.Where(c=>c.UserId==user.Id).ToListAsync());Assert.Equal(roleBefore,await db.UserRoles.Where(r=>r.UserId==s.Actor).Select(r=>r.Id).ToArrayAsync());
-        Assert.Equal(staffBefore,JsonSerializer.Serialize(await db.Employees.AsNoTracking().OrderBy(e=>e.Id).ToListAsync()));Assert.Equal(salaryBefore,JsonSerializer.Serialize(await db.EmployeeSalary.AsNoTracking().OrderBy(e=>e.EmployeeSalaryID).ToListAsync()));
+        Assert.Equal(staffBefore,JsonSerializer.Serialize(await db.Employees.AsNoTracking().OrderBy(e=>e.Id).ToListAsync()));Assert.Equal(salaryBefore,JsonSerializer.Serialize(await db.Set<EmployeeSalaryHistory>().AsNoTracking().OrderBy(e=>e.Id).ToListAsync()));
         Assert.Equal(payrollBefore,await PayrollSelection());
         Assert.Equal(user.Email,Assert.Single(sender.Messages).To);Assert.Equal(s.Actor,(await db.AuditLogs.SingleAsync(a=>a.EntityType=="UserAccount"&&a.EntityId==user.Id)).UserId);
         var audit=string.Join(" ",await db.AuditLogs.Where(a=>a.EntityId==user.Id||a.EntityId==s.Employee).Select(a=>a.MetadataJson).ToListAsync());Assert.DoesNotContain(user.PasswordHash,audit);Assert.DoesNotContain("ResetPassword?",audit);Assert.DoesNotContain("token=",audit);

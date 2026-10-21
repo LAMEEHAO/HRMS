@@ -58,7 +58,6 @@ internal static class CleanRecruitmentPagesChecks
             "/Dashboard/RecruitmentCandidates",
             "/Dashboard/RecruitmentInterviews",
             "/Dashboard/RecruitmentOffers",
-            "/Dashboard/RecruitmentOnboarding",
             "/Dashboard/RecruitmentEmailDelivery",
             "/Dashboard/RecruitmentSetup",
             "/Dashboard/RecruitmentReferenceLists"
@@ -78,5 +77,21 @@ internal static class CleanRecruitmentPagesChecks
             }
             Console.WriteLine($"PASS Clean page check: {path} (HTTP 200 OK, {html.Length} bytes)");
         }
+
+        // Test "+ New requisition" mode
+        var newReqPath = "/Dashboard/hr-manager/recruitment-workflow/requisitions?mode=add";
+        using var newReqResponse = await client.GetAsync(newReqPath);
+        if (newReqResponse.StatusCode != HttpStatusCode.OK)
+            throw new Exception($"New requisition path {newReqPath} failed with HTTP {(int)newReqResponse.StatusCode}");
+        var newReqHtml = await newReqResponse.Content.ReadAsStringAsync();
+        if (newReqHtml.Contains("recruitment-tabs"))
+            throw new Exception("New requisition form still contains recruitment tabs navigation!");
+        if (newReqHtml.Contains("Request approved headcount before opening a job vacancy."))
+            throw new Exception("New requisition form still contains requisition list header subtitle!");
+        if (newReqHtml.Contains("recruitment-flow"))
+            throw new Exception("New requisition form still contains workflow progress bar!");
+        if (!newReqHtml.Contains("requisition-editor") || !newReqHtml.Contains("New requisition"))
+            throw new Exception("New requisition form editor is missing!");
+        Console.WriteLine("PASS New requisition view displays ONLY the requisition form without tabs, header, or progress bar.");
     }
 }

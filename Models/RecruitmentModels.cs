@@ -9,6 +9,10 @@ public sealed partial class JobVacancy
     public decimal? SalaryMaximum { get; set; }
     public string? Requirements { get; set; }
     public string? OverrideReason { get; set; }
+    public string? PublicSlug { get; set; }
+    public string? PublicSummary { get; set; }
+    public string? PublicBenefits { get; set; }
+    public bool ShowSalaryOnCareerPage { get; set; }
     public long Id { get; set; }
     public long CompanyId { get; set; }
     public long PositionId { get; set; }
@@ -124,6 +128,7 @@ public sealed class ApprovalWorkflowDefinition
     public long Id { get; set; }
     public long CompanyId { get; set; }
     public string ProcessCode { get; set; } = "JOB_OFFER";
+    public long? DepartmentId { get; set; }
     public string WorkflowName { get; set; } = "";
     public int VersionNo { get; set; } = 1;
     public bool IsActive { get; set; } = true;
@@ -232,27 +237,6 @@ public sealed class JobOfferDocumentVersion
     public DateTimeOffset? DeletedAt { get; set; }
     public byte[] RowVersion { get; set; } = [];
 }
-
-public sealed partial class OnboardingCase
-{
-    public long Id { get; set; }
-    public long? ApplicationId { get; set; }
-    public long? EmployeeId { get; set; }
-    public string OnboardingNo { get; set; } = "";
-    public DateOnly StartDate { get; set; }
-    public long? CurrentStageId { get; set; }
-    public long StatusId { get; set; }
-    public long AssignedHrUserId { get; set; }
-    public bool DependantsReviewed { get; set; }
-    public DateTimeOffset? CompletedAt { get; set; }
-    public DateTimeOffset CreatedAt { get; set; }
-    public long? CreatedBy { get; set; }
-    public DateTimeOffset? UpdatedAt { get; set; }
-    public long? UpdatedBy { get; set; }
-    public byte[] RowVersion { get; set; } = [];
-    public DateTimeOffset? DeletedAt { get; set; }
-}
-
 public sealed class ApplicantPersonalDetail
 {
     public long Id { get; set; }

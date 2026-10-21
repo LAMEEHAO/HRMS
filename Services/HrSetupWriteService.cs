@@ -10,6 +10,7 @@ public sealed class HrSetupWriteService(HrmsDbContext db, IHrmsAuditWriter audit
     public async Task SaveAsync(CancellationToken ct)
     {
         var companyId = company.RequireCompanyId();
+        db.ChangeTracker.DetectChanges();
         var entries = db.ChangeTracker.Entries().Where(e => e.State is EntityState.Added or EntityState.Modified).ToList();
         var snapshots = entries.Select(e => new { Entry=e, State=e.State, Current=e.CurrentValues.Clone(), Original=e.OriginalValues.Clone(), Temporary=e.Properties.Where(p=>p.IsTemporary).Select(p=>p.Metadata.Name).ToArray() }).ToList();
         var attempt=0;
@@ -65,17 +66,23 @@ public sealed class HrSetupWriteService(HrmsDbContext db, IHrmsAuditWriter audit
             foreach(var saved in snapshots)
             {
                 var entry=saved.Entry;
-                if(entry.Entity is not (BranchSite or Department or Position or JobGrade or CompanyJobGrade))continue;
-                audit.Record(entry.Metadata.ClrType.Name,saved.State==EntityState.Added?AuditAction.Create:AuditAction.Update,
-                    (long)entry.Property("Id").CurrentValue!,"HR setup record updated.",new{companyId});
+                HrSetupAudit.Record(db, audit, entry, saved.Original, saved.State, companyId);
             }
             await db.SaveChangesAsync(ct);
         }
-        if(db.Database.CurrentTransaction!=null){await WriteAsync();return;}
+        if(db.Database.CurrentTransaction is { } outer)
+        {
+            var savepoint="hrsetup_"+Guid.NewGuid().ToString("N")[..16];
+            await outer.CreateSavepointAsync(savepoint,ct);
+            try{await WriteAsync();}
+            catch{await outer.RollbackToSavepointAsync(savepoint,ct);db.ChangeTracker.Clear();throw;}
+            return;
+        }
         await db.Database.CreateExecutionStrategy().ExecuteAsync(async()=>
         {
             await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
-            await WriteAsync();await tx.CommitAsync(ct);
+            try{await WriteAsync();await tx.CommitAsync(ct);}
+            catch{db.ChangeTracker.Clear();throw;}
         });
     }
 }

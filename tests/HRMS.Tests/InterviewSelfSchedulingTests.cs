@@ -66,7 +66,7 @@ public sealed class InterviewSelfSchedulingTests(SqlServerFixture fixture) : ICl
         var security = new RecruitmentSecurity(db, nav, http, company, new CompanyContextService(db));
         var settings = new RecruitmentSettings(db, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Recruitment:PublicBaseUrl"] = "https://hrms.invalid.test" }).Build());
         var personal = PersonalDataProtector.CreateForStandaloneVerifier(protection, new HostEnvironment());
-        var messaging = new RecruitmentMessaging(db, protection, settings);
+        var messaging = new RecruitmentMessaging(db, protection, settings,templates:EmailTemplateTestSetup.Renderer(db));
         var service = new RecruitmentService(db, lifecycle, audit, personal, null!, security, messaging, settings, clock);
         return (service, messaging);
     }
@@ -320,14 +320,14 @@ public sealed class InterviewSelfSchedulingTests(SqlServerFixture fixture) : ICl
         await using var db = fixture.NewContext();
         var s = await Seed(db);
 
-        // 1. System Account -> redirects to /Dashboard/Recruitment with section=interviews
+        // 1. User without linked employee -> redirects to /Dashboard/RecruitmentInterviews
         var systemNav = new Navigation(isSystem: true);
         var systemHttp = new FixedHttpContext
         {
             HttpContext = new DefaultHttpContext
             {
                 User = new ClaimsPrincipal(new ClaimsIdentity([
-                    new Claim(ClaimTypes.NameIdentifier, s.Hr.ToString()),
+                    new Claim(ClaimTypes.NameIdentifier, (s.Hr + 999).ToString()),
                     new Claim(CompanyClaims.CompanyId, s.Company.ToString()),
                     new Claim(ClaimTypes.Role, "SYSTEM_DEVELOPER")
                 ], "test"))
@@ -346,8 +346,7 @@ public sealed class InterviewSelfSchedulingTests(SqlServerFixture fixture) : ICl
 
         var result1 = await pageModel1.OnGetAsync(null, default);
         var redirect1 = Assert.IsType<Microsoft.AspNetCore.Mvc.RedirectToPageResult>(result1);
-        Assert.Equal("/Dashboard/Recruitment", redirect1.PageName);
-        Assert.Equal("interviews", redirect1.RouteValues?["section"]);
+        Assert.Equal("/Dashboard/RecruitmentInterviews", redirect1.PageName);
 
         // 2. Regular employee with linked EmployeeId -> redirects to /Dashboard/Interviews with Mine=true
         var employeeNav = new Navigation(isSystem: false);

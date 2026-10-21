@@ -109,31 +109,6 @@
 .recruitment-page .candidate-stat-card > strong { font-size: 1.7rem; line-height: 1.15; }
 .recruitment-page .candidate-stat-card > span { font-size: .8rem; line-height: 1.4; }
 .recruitment-page .candidate-stat-card > small { font-size: .75rem; line-height: 1.4; }
-.recruitment-page .onboarding-pipeline-header { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 0; padding: 20px; }
-.recruitment-page .onboarding-pipeline-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-  gap: 12px;
-  width: 100%;
-}
-.recruitment-page .onboarding-stat-chip {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 14px 16px;
-  background: var(--dash-surface-soft, #f8f9fc);
-  border: 1px solid var(--dash-border, #e1e6f0);
-  border-radius: 12px;
-  color: var(--dash-muted, #64748b);
-  line-height: 1.4;
-}
-.recruitment-page .onboarding-stat-chip strong { order: 1; font-size: 1.5rem; color: var(--dash-ink, #18222d); }
-.recruitment-page .onboarding-view-switcher { justify-self: start; max-width: 100%; }
-.recruitment-page .onboarding-view-btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
-.recruitment-page .onboarding-kanban-grid { padding: 20px; margin: 0; gap: 16px; }
-.recruitment-page .onboarding-kanban-column { min-width: 0; }
 .recruitment-page .offer-context-meta-strip {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -165,19 +140,6 @@
 .recruitment-page .recruitment-empty-state svg { width: 36px; height: 36px; opacity: .7; }
 .recruitment-page .recruitment-empty-state h3 { margin: 0; font-size: 1rem; color: var(--dash-ink, #18222d); }
 .recruitment-page .recruitment-empty-state p { margin: 0; max-width: 46ch; line-height: 1.6; }
-.recruitment-page .onboarding-information-section {
-  padding: 22px;
-  border: 1px solid var(--dash-border, #e1e6f0);
-  border-radius: 14px;
-  margin-bottom: 20px;
-  background: var(--dash-surface, #fff);
-}
-.recruitment-page .onboarding-information-section h3 { margin: 0 0 10px; }
-.recruitment-page .onboarding-information-section > p { color: var(--dash-muted, #64748b); line-height: 1.6; }
-.recruitment-page .onboarding-information-section form { margin-top: 18px; }
-.recruitment-page .onboarding-information-section footer,
-.recruitment-page .onboarding-completion footer { display: flex; justify-content: flex-end; margin-top: 20px; }
-.recruitment-page .onboarding-completion { padding-top: 20px; border-top: 1px solid var(--dash-border, #e1e6f0); }
 .recruitment-page .recruitment-task-card form > footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 16px; }
 /* Review panels also occur outside company-form-grid; style their fields explicitly. */
 .recruitment-page .company-form > label:not(.recruitment-check) {
@@ -366,18 +328,7 @@
   .recruitment-page .company-filter-bar .filter-actions > * { flex: 1; }
   .recruitment-page .candidate-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 16px; }
   .recruitment-page .candidate-stat-card { min-height: 112px; padding: 14px; }
-  .recruitment-page .onboarding-pipeline-header,
-  .recruitment-page .onboarding-kanban-grid { padding: 16px; }
-  .recruitment-page .onboarding-pipeline-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .recruitment-page .onboarding-stat-chip { padding: 12px; }
-  .recruitment-page .onboarding-view-switcher { width: 100%; display: flex; }
-  .recruitment-page .onboarding-view-btn { flex: 1; padding: 8px 10px; }
-  .recruitment-page .onboarding-kanban-grid { grid-template-columns: minmax(0, 1fr); }
-  .recruitment-page .onboarding-kanban-column { min-height: 180px; }
   .recruitment-page .offer-context-meta-strip { grid-template-columns: minmax(0, 1fr); }
   .recruitment-page .offer-action-cards,
   .recruitment-page .offer-submit-card { width: 100%; max-width: none; }
-  .recruitment-page .onboarding-information-section { padding: 16px; }
-  .recruitment-page .onboarding-information-section footer > button,
-  .recruitment-page .onboarding-completion footer > button { width: 100%; }
 }

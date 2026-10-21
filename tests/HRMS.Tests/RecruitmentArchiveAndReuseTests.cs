@@ -70,7 +70,7 @@ public sealed class RecruitmentArchiveAndReuseTests(SqlServerFixture fixture) : 
         var security=new RecruitmentSecurity(db,new Navigation(delete,sensitive,scope),http,company,new CompanyContextService(db));
         var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
             ["Recruitment:PublicBaseUrl"]="https://hrms.invalid.test",["Recruitment:AllowReapplication"]=reapply.ToString()}).Build();
-        var settings=new RecruitmentSettings(db,config);var mail=new RecruitmentMessaging(db,protection,settings);
+        var settings=new RecruitmentSettings(db,config);var mail=new RecruitmentMessaging(db,protection,settings,templates:EmailTemplateTestSetup.Renderer(db));
         var personal=PersonalDataProtector.CreateForStandaloneVerifier(protection,new Environment());
         var recruitment=new RecruitmentService(db,lifecycle,audit,personal,null!,security,mail,settings);
         return (recruitment,new(db,security,recruitment,lifecycle,audit));
@@ -166,8 +166,8 @@ public sealed class RecruitmentArchiveAndReuseTests(SqlServerFixture fixture) : 
 
     [Theory]
     [InlineData("requisitions")][InlineData("job-vacancies")][InlineData("candidates-applicants")]
-    [InlineData("employee-fill-up-forms")][InlineData("interviews")][InlineData("job-offers")][InlineData("recruitment-records")]
-    public async Task AllSevenSectionsArchiveRestoreWithoutDeletionOrStatusChanges(string section)
+    [InlineData("employee-fill-up-forms")][InlineData("interviews")][InlineData("job-offers")]
+    public async Task AllSixSectionsArchiveRestoreWithoutDeletionOrStatusChanges(string section)
     {
         await using var db=fixture.NewContext();var s=await Seed(db);var v=Vacancy(s,"CLOSED");db.Add(v);await db.SaveChangesAsync();
         var app=await Application(db,s,v,"archive"+s.Company+"@invalid.test","REJECTED");
@@ -176,8 +176,7 @@ public sealed class RecruitmentArchiveAndReuseTests(SqlServerFixture fixture) : 
             "job-vacancies"=>v,"candidates-applicants"=>app,
             "employee-fill-up-forms"=>new ApplicantFillUpForm{ApplicationId=app.Id,Status="READY_FOR_INTERVIEW"},
             "interviews"=>new ApplicationInterview{ApplicationId=app.Id,StatusId=s.Status["CANCELLED"],RoundNo=1},
-            "job-offers"=>new JobOffer{ApplicationId=app.Id,OfferNo="OFF-"+s.Company,StatusId=s.Status["DRAFT"]},
-            _=>new OnboardingCase{ApplicationId=app.Id,EmployeeId=s.Company,OnboardingNo="ONB-"+s.Company,StatusId=s.Status["COMPLETED"],CompletedAt=DateTimeOffset.UtcNow}};
+            _=>new JobOffer{ApplicationId=app.Id,OfferNo="OFF-"+s.Company,StatusId=s.Status["DRAFT"]}};
         if(section is not ("job-vacancies" or "candidates-applicants")){db.Add(record);await db.SaveChangesAsync();}
         var status=record.GetType().GetProperty("StatusId")?.GetValue(record);
         var archive=Services(db,s).Archive;
@@ -237,17 +236,6 @@ public sealed class RecruitmentArchiveAndReuseTests(SqlServerFixture fixture) : 
         await services.Archive.ChangeAsync("candidates-applicants",[new(app.Id,Version(app))],true,"Read retained records",default);
         await Assert.ThrowsAsync<EmployeeRuleException>(()=>services.Recruitment.CandidateViewAsync(token,protection,default));
         await Assert.ThrowsAsync<EmployeeRuleException>(()=>Services(db,s,sensitive:false).Archive.ChangeAsync("candidates-applicants",[new(app.Id,Version(app))],false,"No sensitive grant",default));
-    }
-
-    [Fact]
-    public async Task OutstandingRequiredOnboardingTasksBlockParentArchives()
-    {
-        await using var db=fixture.NewContext();var s=await Seed(db);var v=Vacancy(s,"CLOSED");db.Add(v);await db.SaveChangesAsync();
-        var app=await Application(db,s,v,"tasks"+s.Company+"@invalid.test","HIRED");
-        var onboarding=new OnboardingCase{ApplicationId=app.Id,EmployeeId=s.Company,OnboardingNo="ONB-"+s.Company,CompletedAt=DateTimeOffset.UtcNow};db.Add(onboarding);await db.SaveChangesAsync();
-        db.Add(new OnboardingTask{OnboardingCaseId=onboarding.Id,IsRequired=true,TaskName="Required work"});await db.SaveChangesAsync();
-        var archive=Services(db,s).Archive;
-        Assert.False((await archive.EligibilityAsync(app,default)).Allowed);Assert.False((await archive.EligibilityAsync(v,default)).Allowed);Assert.False((await archive.EligibilityAsync(onboarding,default)).Allowed);
     }
 
     [Fact]

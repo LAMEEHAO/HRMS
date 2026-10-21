@@ -4,14 +4,16 @@
 <link rel="stylesheet" href="~/css/requisition-approval-setup.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/recruitment-ui.css" asp-append-version="true" />
 <div class="company-page setup-page requisition-setup recruitment-page">
-<header class="page-heading company-page-heading"><div><span class="page-kicker">Current company · @Model.CompanyName</span><h1>Requisition Approval Setup</h1><p>Department overrides take precedence over the company default. Changes apply to future submissions only.</p></div><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentWorkflow" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="requisitions">Requisitions</a></header>
+<header class="page-heading company-page-heading"><div><span class="page-kicker">Current company · @Model.CompanyName</span><h1>Requisition Approval Setup</h1><p>Department overrides take precedence over the company default. Changes apply to future submissions only.</p></div><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentRequisitions" asp-route-roleDashboard="@Model.Definition.Slug">Requisitions</a></header>
 @if(Model.Message!=null){<div class="company-alert success" role="status">@Model.Message</div>}
 <div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
 @if(!Model.Ready){<div class="company-alert warning" role="alert">Automatic HR review is awaiting administrator-approved database setup. Existing requests remain unchanged.</div>}
 else{
 <section class="content-card">
-    <header class="company-card-header"><div><h2>@(Model.Id.HasValue ? "Edit approval route" : "Add approval route")</h2><p>Set the scope, primary reviewer and optional backup.</p></div></header>
-    <form method="post" class="company-form">
+    <header class="company-card-header"><div><h2>@(Model.Id.HasValue ? "Edit approval route" : "Add approval route")</h2><p>Configure 2-step user group approvals for requisitions. Whoever is in the selected user group can approve.</p></div></header>
+    <form method="post" class="company-form" data-approval-form data-approval-users="@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.GroupUsers))">
+        <textarea id="all-users-json-data" style="display:none;" aria-hidden="true">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.GroupUsers))</textarea>
+        <div id="all-users-data" data-users="@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.GroupUsers))" style="display:none;" aria-hidden="true"></div>
         <input asp-for="Id" type="hidden" /><input asp-for="RowVersion" type="hidden" />
         <div class="company-form-grid">
             <label class="span-two">
@@ -20,18 +22,81 @@ else{
                 <small id="route-scope-hint">Use the company default for all departments, or select a department to override it.</small>
                 <span asp-validation-for="DepartmentId"></span>
             </label>
+
+            <!-- Step 1 Setup -->
+            <div class="recruitment-section-heading span-two">
+                <span>Step 1: Initial Review</span>
+                <p>Select the user group whose members can review and submit the requisition salary details.</p>
+            </div>
             <label>
-                <span>Primary HR reviewer</span>
-                <select asp-for="ReviewerId" aria-describedby="route-primary-hint"><option value="">Select eligible HR…</option>@foreach (var u in Model.Reviewers) { <option value="@u.Id">@u.Label</option> }</select>
-                <small id="route-primary-hint">Receives requisitions for HR and salary review.</small>
+                <span>Step 1 user group</span>
+                <select asp-for="Step1RoleId" id="step1-role-select" aria-describedby="route-step1-group-hint">
+                    <option value="">Select user group…</option>
+                    @foreach (var g in Model.UserGroups) { <option value="@g.Id">@g.Label</option> }
+                </select>
+                <small id="route-step1-group-hint">Whoever is in this user group can review Step 1.</small>
+                <span asp-validation-for="Step1RoleId"></span>
+            </label>
+            <label>
+                <span>Primary reviewer <em>Optional</em></span>
+                <select asp-for="ReviewerId" id="step1-reviewer-select" aria-describedby="route-primary-hint">
+                    <option value="">Any member in user group</option>
+                    @foreach (var u in Model.GetUsersForRole(Model.Step1RoleId)) {
+                        <option value="@u.Id" selected="@(u.Id == Model.ReviewerId)">@u.Label</option>
+                    }
+                </select>
+                <small id="route-primary-hint">Default assignee for Step 1 notifications and reviews.</small>
                 <span asp-validation-for="ReviewerId"></span>
             </label>
             <label>
-                <span>Alternate HR reviewer <em>Optional</em></span>
-                <select asp-for="AlternateId" aria-describedby="route-alternate-hint"><option value="">No alternate</option>@foreach (var u in Model.Reviewers) { <option value="@u.Id">@u.Label</option> }</select>
-                <small id="route-alternate-hint">Used when the primary is ineligible or would review their own request.</small>
+                <span>Alternate reviewer <em>Optional</em></span>
+                <select asp-for="AlternateId" id="step1-alternate-select" aria-describedby="route-alternate-hint">
+                    <option value="">No alternate</option>
+                    @foreach (var u in Model.GetUsersForRole(Model.Step1RoleId)) {
+                        <option value="@u.Id" selected="@(u.Id == Model.AlternateId)">@u.Label</option>
+                    }
+                </select>
+                <small id="route-alternate-hint">Used when the primary reviewer is the requester.</small>
                 <span asp-validation-for="AlternateId"></span>
             </label>
+
+            <!-- Step 2 Setup -->
+            <div class="recruitment-section-heading span-two">
+                <span>Step 2: Management / Final Approval</span>
+                <p>Select the user group whose members can grant final approval for the requisition.</p>
+            </div>
+            <label>
+                <span>Step 2 user group</span>
+                <select asp-for="Step2RoleId" id="step2-role-select" aria-describedby="route-step2-group-hint">
+                    <option value="">Select user group…</option>
+                    @foreach (var g in Model.UserGroups) { <option value="@g.Id">@g.Label</option> }
+                </select>
+                <small id="route-step2-group-hint">Whoever is in this user group can approve Step 2.</small>
+                <span asp-validation-for="Step2RoleId"></span>
+            </label>
+            <label>
+                <span>Primary approver <em>Optional</em></span>
+                <select asp-for="Step2ReviewerId" id="step2-reviewer-select" aria-describedby="route-step2-primary-hint">
+                    <option value="">Any member in user group</option>
+                    @foreach (var u in Model.GetUsersForRole(Model.Step2RoleId)) {
+                        <option value="@u.Id" selected="@(u.Id == Model.Step2ReviewerId)">@u.Label</option>
+                    }
+                </select>
+                <small id="route-step2-primary-hint">Default assignee for Step 2 notifications and approval.</small>
+                <span asp-validation-for="Step2ReviewerId"></span>
+            </label>
+            <label>
+                <span>Alternate approver <em>Optional</em></span>
+                <select asp-for="Step2AlternateId" id="step2-alternate-select" aria-describedby="route-step2-alternate-hint">
+                    <option value="">No alternate</option>
+                    @foreach (var u in Model.GetUsersForRole(Model.Step2RoleId)) {
+                        <option value="@u.Id" selected="@(u.Id == Model.Step2AlternateId)">@u.Label</option>
+                    }
+                </select>
+                <small id="route-step2-alternate-hint">Used when the primary approver is the requester or Step 1 reviewer.</small>
+                <span asp-validation-for="Step2AlternateId"></span>
+            </label>
+
             <label class="route-activation span-two">
                 <input asp-for="IsActive" type="checkbox" />
                 <span><strong>Active route</strong><small>Enable this route for future submissions.</small></span>
@@ -46,15 +111,19 @@ else{
 <section class="content-card">
     <header class="company-card-header"><div><h2>Configured routes</h2><p>Review and update the routing rules for this company.</p></div><span class="route-count">@Model.Rules.Count @(Model.Rules.Count == 1 ? "route" : "routes")</span></header>
     @if (Model.Rules.Count == 0) {
-        <div class="route-empty"><strong>No approval routes yet</strong><p>Add a company default above to start assigning HR reviewers automatically.</p></div>
+        <div class="route-empty"><strong>No approval routes yet</strong><p>Add a company default above to start assigning approval routes automatically.</p></div>
     } else {
         <div class="company-table-wrap"><table class="company-table">
-            <thead><tr><th scope="col">Scope</th><th scope="col">Primary HR reviewer</th><th scope="col">Alternate</th><th scope="col">Version</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+            <thead><tr><th scope="col">Scope</th><th scope="col">Step 1 Approval</th><th scope="col">Step 2 Approval</th><th scope="col">Version</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
             <tbody>@foreach (var r in Model.Rules) {
+                var s1GroupName = Model.UserGroups.FirstOrDefault(g => g.Id == r.Step1RoleId)?.Label ?? "HR Manager";
+                var s1User = r.ReviewerUserId.HasValue ? Model.Users.FirstOrDefault(u => u.Id == r.ReviewerUserId)?.Label ?? "Assigned reviewer" : "Any member";
+                var s2GroupName = Model.UserGroups.FirstOrDefault(g => g.Id == r.Step2RoleId)?.Label ?? "Super Admin";
+                var s2User = r.Step2ReviewerUserId.HasValue ? Model.Users.FirstOrDefault(u => u.Id == r.Step2ReviewerUserId)?.Label ?? "Assigned approver" : "Any member";
                 <tr>
                     <td><strong>@(r.DepartmentId.HasValue ? Model.Departments.FirstOrDefault(d => d.Id == r.DepartmentId)?.Label ?? "Unavailable department" : "Company default")</strong></td>
-                    <td>@(Model.Reviewers.FirstOrDefault(u => u.Id == r.ReviewerUserId)?.Label ?? "Unavailable reviewer")</td>
-                    <td>@(r.AlternateUserId.HasValue ? Model.Reviewers.FirstOrDefault(u => u.Id == r.AlternateUserId)?.Label ?? "Unavailable reviewer" : "No alternate")</td>
+                    <td><div><strong>@s1GroupName</strong></div><small class="route-sub-text">@s1User</small></td>
+                    <td><div><strong>@s2GroupName</strong></div><small class="route-sub-text">@s2User</small></td>
                     <td>v@(r.Version)</td>
                     <td><span class="route-status @(r.IsActive ? "is-active" : "is-inactive")">@(r.IsActive ? "Active" : "Inactive")</span></td>
                     <td><a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-id="@r.Id">Edit</a></td>
@@ -65,3 +134,13 @@ else{
 </section>
 }
 </div>
+
+@section Scripts {
+<script id="all-users-json" type="application/json">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.GroupUsers))</script>
+<script src="~/js/requisition-approval-setup.js" asp-append-version="true"></script>
+<script>
+    if (window.__setupRequisitionRoleSync) {
+        window.__setupRequisitionRoleSync();
+    }
+</script>
+}

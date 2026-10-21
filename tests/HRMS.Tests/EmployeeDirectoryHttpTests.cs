@@ -51,6 +51,7 @@ public sealed partial class EmployeeDirectoryOrganizationTests
         builder.Services.AddScoped<INavigationPermissionService>(sp=>new Navigation(!sp.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>().HttpContext!.Request.Headers.ContainsKey("X-Directory-Deny"),true));
         builder.Services.AddScoped<EmployeeLifecycleService>();builder.Services.AddScoped<AddEmployeeAccessService>();builder.Services.AddScoped<AccountAdministrationService>();
         builder.Services.AddSingleton(PersonalDataProtector.CreateForStandaloneVerifier(new EphemeralDataProtectionProvider(),new TestEnvironment()));
+        builder.Services.AddScoped<ShiftAssignmentService>();
         await using var host=builder.Build();host.UseStaticFiles();host.UseRouting();host.UseAuthentication();host.UseAuthorization();host.MapRazorPages();await host.StartAsync().WaitAsync(TimeSpan.FromSeconds(30));
         try{
             using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){BaseAddress=new Uri(host.Urls.Single())};

@@ -20,6 +20,10 @@ public sealed class RecruitmentInput
     public bool AcknowledgeInterviewClash { get; set; }
     public bool AllowRoundSkip { get; set; }
     public bool Reopen { get; set; }
+    [StringLength(2000)] public string? PublicSummary { get; set; }
+    [StringLength(4000)] public string? PublicBenefits { get; set; }
+    public bool ShowSalaryOnCareerPage { get; set; }
+    public string? PublicSlug { get; set; }
     public long? Id { get; set; }
     public string? RowVersion { get; set; }
     public long PositionId { get; set; }
@@ -132,6 +136,7 @@ public sealed class OfferApprovalReassignInput
 public sealed class OfferWorkflowConfigInput
 {
     public long? Id { get; set; }
+    public long? DepartmentId { get; set; }
     [Required, StringLength(200)] public string WorkflowName { get; set; } = "Company Job Offer Approval";
     public bool IsActive { get; set; } = true;
     public DateOnly? EffectiveFrom { get; set; }

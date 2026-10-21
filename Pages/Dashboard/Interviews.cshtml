@@ -14,11 +14,7 @@
 <link rel="stylesheet" href="~/css/interviews.css" asp-append-version="true"/>
 <link rel="stylesheet" href="~/css/recruitment-ui.css" asp-append-version="true"/>
 <div class="recruitment-page interview-page">
-<header class="company-page-header"><div><span class="eyebrow">Recruitment · @Model.Zone.Id</span><h1>@ViewData["Title"]</h1><p>Schedule conversations, record independent evaluations and review the next step.</p></div>
-<div class="recruitment-actions">
-<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-section="interviews">Interview records</a>
-@if(Model.CanManageTemplates){<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/InterviewTemplates" asp-route-roleDashboard="@role">Scorecard templates</a>}
-</div></header>
+<header class="company-page-header"><div><span class="eyebrow">Recruitment · @Model.Zone.Id</span><h1>@ViewData["Title"]</h1><p>Schedule conversations, record independent evaluations and review the next step.</p></div></header>
 @if(Model.Message != null){<div class="company-alert success" role="status"><p>@Model.Message</p></div>}
 <div asp-validation-summary="All" class="company-validation-summary interview-validation" role="alert" tabindex="-1" data-toast-persistent></div>
 @if(Model.Id.HasValue && Model.Mode != "edit"){
@@ -41,7 +37,7 @@
     <div>
         <h3 style="margin:0 0 0.35rem 0; font-size:1rem;">System Account · No Linked Employee Profile</h3>
         <p style="margin:0 0 0.75rem 0;">Your account is not linked to an employee profile in this company. Personal interviewer availability, slot builder, and calendar management are only available to linked employees. To view and manage company-wide interview rounds and assignments, access Interview records.</p>
-        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-section="interviews">Open Interview Records</a>
+        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/RecruitmentInterviews" asp-route-roleDashboard="@role">Open Interview Records</a>
     </div>
 </div>
 }
@@ -269,7 +265,7 @@
 <div class="recruitment-actions">@if(Uri.TryCreate(interview.MeetingUrl,UriKind.Absolute,out var meetingUri)&&meetingUri.Scheme==Uri.UriSchemeHttps){<a href="@interview.MeetingUrl" target="_blank" rel="noopener noreferrer" data-smooth-navigation="off" class="dashboard-button company-primary-button">Join meeting</a>}
 @if(Model.Scheduler && Model.Access.CanEdit && interview.FeedbackLockedAt == null && interview.OnHoldAt == null && Model.Code(interview.StatusId) is "SCHEDULED" or "RESCHEDULED" or "PENDING_SLOT_SELECTION"){<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Id="@interview.Id" asp-route-Mode="edit">Update / reschedule</a>}
 @if(Model.Scheduler && Model.Access.CanCreate && Model.Code(interview.StatusId) == "CANCELLED" && interview.FeedbackLockedAt == null){<a class="dashboard-button company-primary-button" asp-route-roleDashboard="@role" asp-route-Mode="add" asp-route-ApplicationId="@interview.ApplicationId">Schedule replacement (Round @interview.RoundNo)</a>}
-<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-section="interviews" asp-route-RecordView="@(Model.IncludeArchived?"all":"active")">Close</a></div></section>
+<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentInterviews" asp-route-roleDashboard="@role" asp-route-RecordView="@(Model.IncludeArchived?"all":"active")">Close</a></div></section>
 
 <!-- 3-Tab Navigation Bar for Candidate Dossier, Scorecard, and Panel/Decision -->
 <nav class="interview-detail-tabs" data-interview-tabs aria-label="Interview workspace sections" role="tablist">
@@ -341,10 +337,7 @@
         <span>Independent evaluation</span>
         <h2>Your scorecard</h2>
     </div>
-    <div class="recruitment-actions">
-        <button type="button" class="dashboard-button company-cancel-button" data-switch-tab="dossier">&larr; View Candidate Dossier &amp; CV</button>
-        <button type="button" class="dashboard-button company-cancel-button" data-switch-tab="decision">Review &amp; Decision &rarr;</button>
-    </div>
+
 </header>
 @if(Model.OwnAssignment || Model.OwnFeedback != null){
 @if(Model.OwnFeedback?.SubmittedAt is {} submitted){<p class="interview-state">Submitted @Model.Local(submitted) · locked</p>}
@@ -387,7 +380,7 @@ var c=Model.Criteria[n];
 <!-- TAB 3: Evaluation Review & Hiring Decision (Full Width, Streamlined for 1-to-1) -->
 <div id="tab-panel-decision" role="tabpanel" aria-labelledby="tab-btn-decision" class="interview-tab-panel @(Model.ActiveTab == "decision" ? "is-active" : "")" data-tab-panel="decision">
 @if(!isOneToOne){
-<section class="content-card"><header class="company-card-header"><div><span>@(interview.EvaluationsReleasedAt.HasValue?"Released for panel discussion":"Independent evaluations")</span><h2>Panel progress</h2></div><div class="recruitment-actions"><button type="button" class="dashboard-button company-cancel-button" data-switch-tab="dossier">&larr; Dossier</button><button type="button" class="dashboard-button company-cancel-button" data-switch-tab="scorecard">&larr; Scorecard</button></div></header><div class="company-form">
+<section class="content-card"><header class="company-card-header"><div><span>@(interview.EvaluationsReleasedAt.HasValue?"Released for panel discussion":"Independent evaluations")</span><h2>Panel progress</h2></div></header><div class="company-form">
 <ul class="interview-panel">@foreach(var p in Model.Panel){<li><strong>@p.Name @(p.Lead?"· Lead":"")</strong><span>@(p.Waived?"Waived":p.Submitted?"Submitted":"Pending final evaluation")</span></li>}</ul>
 @if(!Model.CanReview){<p>Other evaluations remain private until all required evaluations are submitted and an authorised coordinator releases this round. Complete your own evaluation before reviewing this candidate.</p>}
 @if(Model.CanCoordinate && interview.FeedbackLockedAt==null){
@@ -400,7 +393,7 @@ var c=Model.Criteria[n];
 </div></section>
 }
 @if(Model.CanReview){
-<section class="content-card"><header class="company-card-header"><div><span>Submitted scorecard summary</span><h2>Interviewer evaluation (HR review)</h2></div><div class="recruitment-actions"><button type="button" class="dashboard-button company-cancel-button" data-switch-tab="dossier">&larr; Dossier</button><button type="button" class="dashboard-button company-cancel-button" data-switch-tab="scorecard">&larr; Scorecard</button></div></header><div class="company-form">
+<section class="content-card"><header class="company-card-header"><div><span>Submitted scorecard summary</span><h2>Interviewer evaluation (HR review)</h2></div></header><div class="company-form">
 @if(distinctRecommendations.Count > 1){
     <div class="company-alert warning" role="status" style="margin-bottom:1rem;">
         <p style="margin:0;"><strong>Panel recommendation disagreement detected:</strong> Submitted interviewers recorded differing recommendations (@string.Join(", ", distinctRecommendations.Select(InterviewScorecards.Recommendation))). Review the evidence below and document the rationale in your hiring decision notes.</p>
@@ -422,7 +415,7 @@ var c=Model.Criteria[n];
 }
 </div></section>}
 @if(Model.CanCoordinate){
-<section class="content-card"><header class="company-card-header"><h2>Hiring decision</h2></header><div class="company-form">
+<section class="content-card"><header class="company-card-header"><div><h2>Hiring decision</h2>@if(Model.ApprovalRoute != null){<small style="color:var(--text-muted,#64748b); display:block; margin-top:2px;">Approval route: <strong>@Model.ApprovalRoute.RoleName</strong> (@Model.ApprovalRoute.ApproverName)</small>}</div></header><div class="company-form">
 @if(interview.FeedbackLockedAt!=null){<p>A final decision is recorded for this round.</p>}
 else if(interview.OnHoldAt!=null){<p>Decision on hold. Resume to continue with this round and its existing evaluations.</p>}
 else if(Model.Code(interview.StatusId) is "CANCELLED" or "NO_SHOW"){<p>Cancelled/no-show exception: a coordinator may schedule a replacement appointment in the same round (if cancelled), or request a next round, hold or reject with a reason. An offer requires a completed evaluated round.</p>}
@@ -435,6 +428,13 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
 @if(Model.Code(interview.StatusId) is not ("CANCELLED" or "NO_SHOW")){<button name="Decision.Action" value="OFFER" class="dashboard-button company-primary-button">Approve &amp; Prepare Offer</button>}
 <button name="Decision.Action" value="NEXT_ROUND" class="dashboard-button company-cancel-button">Next round</button><button name="Decision.Action" value="HOLD" class="dashboard-button company-cancel-button">Hold</button><button name="Decision.Action" value="REJECT" class="dashboard-button company-cancel-button">Reject</button>}
 </div></form>}
+@if(Model.CanReview){<details class="recruitment-history-disclosure"><summary>Decision and correction history</summary>
+@await Html.PartialAsync("_RecruitmentHistoryTimeline",Model.Decisions.Select(d=>new RecruitmentHistoryEntry("Interview decision",Model.Local(d.DecidedAt)){OccurredAt=d.DecidedAt,ToStatus=Model.Label(d.DecisionId),Note=d.Reason})
+    .Concat(Model.Events.Select(e=>new RecruitmentHistoryEntry(RecruitmentHistoryEntry.Label(e.Action),Model.Local(e.CreatedAt)){OccurredAt=e.CreatedAt,Note=e.Reason})).ToList())
+</details>}
+</div></section>}
+@if(!Model.CanCoordinate && Model.CanReview){
+<section class="content-card"><header class="company-card-header"><div><h2>Hiring decision</h2>@if(Model.ApprovalRoute != null){<small style="color:var(--text-muted,#64748b); display:block; margin-top:2px;">Approval route: <strong>@Model.ApprovalRoute.RoleName</strong> (@Model.ApprovalRoute.ApproverName)</small>}</div></header><div class="company-form"><p>You are viewing this evaluation summary. Recording a hiring decision requires approval authority in the <strong>@(Model.ApprovalRoute?.RoleName ?? "configured approval user group")</strong> (@(Model.ApprovalRoute?.ApproverName ?? "designated approvers")).</p>
 @if(Model.CanReview){<details class="recruitment-history-disclosure"><summary>Decision and correction history</summary>
 @await Html.PartialAsync("_RecruitmentHistoryTimeline",Model.Decisions.Select(d=>new RecruitmentHistoryEntry("Interview decision",Model.Local(d.DecidedAt)){OccurredAt=d.DecidedAt,ToStatus=Model.Label(d.DecisionId),Note=d.Reason})
     .Concat(Model.Events.Select(e=>new RecruitmentHistoryEntry(RecruitmentHistoryEntry.Label(e.Action),Model.Local(e.CreatedAt)){OccurredAt=e.CreatedAt,Note=e.Reason})).ToList())

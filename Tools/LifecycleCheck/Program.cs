@@ -196,7 +196,6 @@ foreach (
         typeof(JobVacancy),
         typeof(JobApplication),
         typeof(JobOffer),
-        typeof(OnboardingCase),
         typeof(ApplicantPersonalDetail),
         typeof(ApplicantStatutoryInfo),
         typeof(ApplicantDeclaration),
@@ -386,6 +385,10 @@ await using (
                 Status = "NEW",
                 IdentityNumber = "TEST-ROLLBACK-IDENTITY",
                 EpfNo = "TEST",
+                BankId = await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "BANK" && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == companyId)).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct),
+                BankAccountNumber = "1234567890",
+                BankAccountHolderName = "Rollback Test",
+                EmergencyContacts = [new() { ContactName = "Rollback Contact", ContactNo = "0123456789", RelationshipId = await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "RELATIONSHIP" && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == companyId)).Select(r => r.Id).FirstAsync(ct), IsPrimary = true }],
                 Education = [new() { Institution = "Test", EducationLevelId = educationLevel }],
                 Employment = [new() { CompanyName = "Test", Position = "Test" }],
             },
@@ -474,13 +477,6 @@ await using (
                 .AnyAsync(e => e.EmployeeId == converted.EmployeeId),
             "employment history copied"
         );
-        Assert(
-            await db.Set<OnboardingCase>()
-                .AnyAsync(o =>
-                    o.ApplicationId == application && o.EmployeeId == converted.EmployeeId
-                ),
-            "onboarding linked"
-        );
         var source = await db.Set<ApplicantPersonalDetail>()
             .AsNoTracking()
             .SingleAsync(p => p.ApplicationId == application);
@@ -498,73 +494,20 @@ await using (
             },
             "duplicate conversion blocked"
         );
-        async Task<OnboardingInput> Onboarding(string operation)
-        {
-            db.ChangeTracker.Clear();
-            var o = await db.Set<OnboardingCase>()
-                .AsNoTracking()
-                .SingleAsync(o => o.EmployeeId == converted.EmployeeId);
-            var e = await db
-                .Employees.AsNoTracking()
-                .SingleAsync(e => e.Id == converted.EmployeeId);
-            return new()
-            {
-                Id = o.Id,
-                RowVersion = Convert.ToBase64String(o.RowVersion),
-                EmployeeVersion = Convert.ToBase64String(e.RowVersion),
-                Operation = operation,
-            };
-        }
-        var ob = await Onboarding("complete");
-        ob.DependantsReviewed = true;
-        await Reject(
-            async () =>
-            {
-                await recruitment.SaveOnboardingAsync(ob, ct);
-            },
-            "incomplete onboarding blocked"
-        );
-        ob = await Onboarding("bank");
-        ob.BankId = await db
-            .ReferenceValues.Where(r =>
-                r.ReferenceType.TypeCode == "BANK"
-                && r.IsActive
-                && r.DeletedAt == null
-                && (r.CompanyId == null || r.CompanyId == companyId)
-            )
-            .Select(r => r.Id)
-            .FirstAsync();
-        ob.AccountHolder = "Rollback Test";
-        ob.AccountNumber = "1234567890";
-        await recruitment.SaveOnboardingAsync(ob, ct);
         Assert(
             await db.EmployeeBankAccounts.AnyAsync(b =>
                 b.EmployeeId == converted.EmployeeId
                 && b.AccountNumberLast4 == "7890"
                 && b.EncryptedAccountNumber != null
             ),
-            "onboarding bank saved encrypted"
+            "bank account copied on conversion"
         );
-        ob = await Onboarding("emergency");
-        ob.ContactName = "Rollback Contact";
-        ob.ContactNumber = "0123456789";
-        ob.RelationshipId = await db
-            .ReferenceValues.Where(r =>
-                r.ReferenceType.TypeCode == "RELATIONSHIP"
-                && r.IsActive
-                && r.DeletedAt == null
-                && (r.CompanyId == null || r.CompanyId == companyId)
-            )
-            .Select(r => r.Id)
-            .FirstAsync();
-        await recruitment.SaveOnboardingAsync(ob, ct);
-        ob = await Onboarding("complete");
-        ob.DependantsReviewed = true;
-        await recruitment.SaveOnboardingAsync(ob, ct);
         Assert(
-            await db.Set<OnboardingCase>()
-                .AnyAsync(o => o.EmployeeId == converted.EmployeeId && o.CompletedAt != null),
-            "onboarding completed with required records"
+            await db.EmployeeEmergencyContacts.AnyAsync(c =>
+                c.EmployeeId == converted.EmployeeId
+                && c.ContactName == "Rollback Contact"
+            ),
+            "emergency contact copied on conversion"
         );
         var emp = await db.Employees.AsNoTracking().SingleAsync(e => e.Id == converted.EmployeeId);
         await Reject(

@@ -63,6 +63,7 @@ public sealed partial class ExistingEmployeeLoginTests
         builder.Services.AddScoped(sp=>sp.GetRequiredService<Bundle>().Service);builder.Services.AddScoped(sp=>sp.GetRequiredService<Bundle>().Accounts);
         builder.Services.AddScoped(sp=>sp.GetRequiredService<Bundle>().Lifecycle);builder.Services.AddScoped(sp=>sp.GetRequiredService<Bundle>().Protector);
         builder.Services.AddScoped(sp=>sp.GetRequiredService<Bundle>().Navigation);builder.Services.AddScoped(sp=>sp.GetRequiredService<Bundle>().Parameters);builder.Services.AddScoped(sp=>sp.GetRequiredService<Bundle>().Audit);builder.Services.AddScoped<AddEmployeeAccessService>();
+        builder.Services.AddScoped<ShiftAssignmentService>();
         await using var host=builder.Build();host.UseRouting();host.UseAuthentication();host.UseAuthorization();host.MapRazorPages();
         host.MapGet("/fixture-csrf",(Microsoft.AspNetCore.Antiforgery.IAntiforgery csrf,HttpContext context)=>csrf.GetAndStoreTokens(context).RequestToken!).RequireAuthorization();
         await host.StartAsync().WaitAsync(TimeSpan.FromSeconds(30));

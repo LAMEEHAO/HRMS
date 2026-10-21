@@ -11,7 +11,7 @@ using Xunit;
 
 namespace HRMS.Tests;
 
-public sealed class NotificationTests(SqlServerFixture fixture) : IClassFixture<SqlServerFixture>
+public sealed partial class NotificationTests(SqlServerFixture fixture) : IClassFixture<SqlServerFixture>
 {
     private static long seed = 800000;
     private sealed record Scenario(long Company, long Requester, long First, long Final, long Other, long Employee, long Submitted, long Approved);
@@ -36,8 +36,9 @@ public sealed class NotificationTests(SqlServerFixture fixture) : IClassFixture<
         nav ??= new TestNavigation();
         var access = new NotificationAccess(db, nav, new CompanyContextService(db));
         var mail = new RecordingEmailSender(); var hub = new FakeHub();
-        var processor = new NotificationProcessor(db, new NotificationRouter(db, access), access, hub, mail,
-            Options.Create(new NotificationOptions { EmailDeliveryEnabled = email, PublicBaseUrl = "https://hrms.invalid.test", ReminderHours = 1, MaxReminders = 2 }));
+        var renderer=EmailTemplateTestSetup.Renderer(db);
+        var processor = new NotificationProcessor(db, new NotificationRouter(db, access,templates:renderer), access, hub, mail,
+            Options.Create(new NotificationOptions { EmailDeliveryEnabled = email, PublicBaseUrl = "https://hrms.invalid.test", ReminderHours = 1, MaxReminders = 2 }),renderer);
         return (access, new NotificationInbox(db, access, nav), processor, mail, hub);
     }
     private static JobRequisition Request(Scenario s) => new() { CompanyId = s.Company, StatusId = s.Submitted,
@@ -184,25 +185,6 @@ public sealed class NotificationTests(SqlServerFixture fixture) : IClassFixture<
         db.NotificationEvents.Add(new NotificationEvent { OperationId = Guid.NewGuid(), EntityType = nameof(PayrollRun), EntityId = run.PayrollRunID, State = "Paid", CreatedAt = DateTimeOffset.UtcNow, NextAttemptAt = DateTimeOffset.UtcNow });
         await db.SaveChangesAsync(); await services.Processor.ProcessAsync(default);
         Assert.Equal(1, await db.NotificationRecipients.CountAsync(x => x.EntityType == nameof(Payslip) && x.EntityId == slip.PayslipID));
-    }
-
-    [Fact]
-    public async Task OnboardingRemindersAreBoundedAndTaskCompletionResolvesThem()
-    {
-        await using var db = fixture.NewContext(true); var s = await Seed(db);
-        var onboarding = new OnboardingCase { EmployeeId = s.Employee, AssignedHrUserId = s.Requester, OnboardingNo = "ONB-TEST" };
-        db.Add(onboarding); await db.SaveChangesAsync();
-        var task = new OnboardingTask { OnboardingCaseId = onboarding.Id, AssignedToUserId = s.First, DueDate = DateTime.UtcNow.AddDays(-2), TaskCode = "CHECK", TaskName = "Private task" };
-        db.Add(task); await db.SaveChangesAsync(); var services = Services(db); await services.Processor.ProcessAsync(default);
-        var row = await db.NotificationRecipients.SingleAsync(x => x.EntityType == nameof(OnboardingTask) && x.EntityId == task.Id);
-        await db.NotificationRecipients.Where(x => x.Id == row.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedAt, DateTimeOffset.UtcNow.AddDays(-2)));
-        await services.Processor.ProcessAsync(default);
-        Assert.Equal(1, (await db.NotificationRecipients.AsNoTracking().SingleAsync(x => x.Id == row.Id)).ReminderCount);
-        await services.Processor.ProcessAsync(default);
-        Assert.Equal(1, await db.NotificationDeliveries.CountAsync(x => x.RecipientId == row.Id && x.Channel == "REMINDER1"));
-        task = await db.Set<OnboardingTask>().SingleAsync(x => x.Id == task.Id); task.CompletedAt = DateTimeOffset.UtcNow; await db.SaveChangesAsync();
-        await services.Processor.ProcessAsync(default);
-        Assert.NotNull((await db.NotificationRecipients.AsNoTracking().SingleAsync(x => x.Id == row.Id)).ResolvedAt);
     }
 
     [Fact]
@@ -363,7 +345,7 @@ public sealed class NotificationTests(SqlServerFixture fixture) : IClassFixture<
         var app = new JobApplication { AppliedCompanyId = s.Company, VacancyId = vacancy.Id, ApplicationNo = "MAIL" + s.Company, StatusId = s.Submitted }; db.Add(app); await db.SaveChangesAsync();
         db.Add(new ApplicantPersonalDetail { ApplicationId = app.Id, FullName = "Private candidate", PersonalEmail = "candidate@invalid.test" }); await db.SaveChangesAsync();
         var config = new ConfigurationBuilder().Build();
-        var messaging = new RecruitmentMessaging(db, new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), new RecruitmentSettings(db, config));
+        var messaging = new RecruitmentMessaging(db, new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), new RecruitmentSettings(db, config),templates:EmailTemplateTestSetup.Renderer(db));
         await messaging.ApplicationReceivedAsync(s.Company, app, default); await db.SaveChangesAsync();
         Assert.True(await db.Set<RecruitmentEmail>().AnyAsync(x => x.ApplicationId == app.Id && x.DeduplicationKey == "received:" + app.Id));
         Assert.False(await db.Set<RecruitmentEmail>().AnyAsync(x => x.ApplicationId == app.Id && x.DeduplicationKey == "received-hr:" + app.Id));
@@ -371,6 +353,7 @@ public sealed class NotificationTests(SqlServerFixture fixture) : IClassFixture<
 
     public sealed class TestNavigation : INavigationPermissionService
     {
+        public RoleDashboardDefinition? Menu { get; set; }
         public bool Allowed { get; set; } = true;
         public bool Sensitive { get; set; } = true;
         public bool Edit { get; set; } = true;
@@ -380,7 +363,7 @@ public sealed class NotificationTests(SqlServerFixture fixture) : IClassFixture<
         public IReadOnlyList<string> SystemRoleCodes => [];
         public bool IsSystemRoleCode(string? code) => false;
         public Task<bool> IsSystemAccountAsync(ClaimsPrincipal u, CancellationToken ct = default) => Task.FromResult(false);
-        public Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal u, CancellationToken ct = default) => Task.FromResult(new RoleDashboardCatalog().FindByRoleCode("HR_MANAGER"));
+        public Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal u, CancellationToken ct = default) => Task.FromResult(Menu ?? new RoleDashboardCatalog().FindByRoleCode("HR_MANAGER"));
         public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal u, string? slug, CancellationToken ct = default) => Task.FromResult<ModuleAccess?>(Allowed && (OnlyModule == null || slug == OnlyModule) ? new ModuleAccess(1, "TEST", "Test", slug!, "Test", true, Edit, false, Approve, false, Sensitive) : null);
         public Task<IReadOnlyDictionary<long, ModuleAccess>?> GetEffectiveAccessByModuleIdAsync(ClaimsPrincipal u, CancellationToken ct = default) => Task.FromResult<IReadOnlyDictionary<long, ModuleAccess>?>(null);
     }

@@ -92,6 +92,7 @@ public sealed class RecruitmentRequisitionsModel(
                         ManagementApproverName = mgmtUser != null ? mgmtUser.Email : null,
                         HrStage = route != null ? route.Stage : "DRAFT",
                         ReviewerUserId = route != null ? route.ReviewerUserId : null,
+                        ManagementUserId = route != null ? route.ManagementUserId : null,
                         StatusCode = st != null ? st.ValueCode : "DRAFT",
                         StatusName = st != null ? st.ValueName : "Draft",
                         r.CreatedAt,
@@ -115,19 +116,22 @@ public sealed class RecruitmentRequisitionsModel(
 
             if (filter == "needs-action")
             {
-                query = query.Where(x => x.HrStage == "PENDING_HR" && (x.ReviewerUserId == actorId || Access.IsSystemAccount));
+                query = query.Where(x =>
+                    (x.HrStage == "PENDING_HR" && (x.ReviewerUserId == actorId || Access.IsSystemAccount))
+                    || ((x.HrStage == "PENDING_MANAGEMENT" || x.HrStage == "PENDING_MGMT") && (x.ManagementUserId == actorId || Access.IsSystemAccount))
+                    || (x.StatusCode == "PENDING_APPROVAL" && Access.IsSystemAccount));
             }
             else if (filter == "pending-hr")
             {
-                query = query.Where(x => x.HrStage == "PENDING_HR");
+                query = query.Where(x => x.HrStage == "PENDING_HR" || x.StatusCode == "PENDING_HR" || x.StatusCode == "PENDING_HR_REVIEW");
             }
             else if (filter == "pending-management")
             {
-                query = query.Where(x => x.StatusCode == "PENDING_APPROVAL" || x.HrStage == "PENDING_MGMT");
+                query = query.Where(x => x.HrStage == "PENDING_MANAGEMENT" || x.HrStage == "PENDING_MGMT" || x.StatusCode == "PENDING_APPROVAL" || x.StatusCode == "PENDING_MANAGEMENT");
             }
             else if (filter == "approved")
             {
-                query = query.Where(x => x.StatusCode == "APPROVED");
+                query = query.Where(x => x.StatusCode == "APPROVED" || x.HrStage == "APPROVED");
             }
             else if (filter == "fulfilled")
             {
@@ -139,8 +143,22 @@ public sealed class RecruitmentRequisitionsModel(
 
         Rows = items.Select(x =>
         {
-            var next = RecruitmentNextStep.ForRequisition(x.StatusCode, x.ReviewerName, 1, 1, x.ManagementApproverName);
-            var isMyHr = x.HrStage == "PENDING_HR" && (x.ReviewerUserId == actorId || Access.IsSystemAccount);
+            var lifecycleStatus = x.HrStage is "PENDING_MANAGEMENT" or "PENDING_MGMT"
+                ? "PENDING_MANAGEMENT"
+                : (x.HrStage == "PENDING_HR" ? "PENDING_HR_REVIEW" : x.StatusCode);
+            var next = RecruitmentNextStep.ForRequisition(lifecycleStatus, x.ReviewerName, 1, 1, x.ManagementApproverName);
+            var isMyAction = (x.HrStage == "PENDING_HR" && (x.ReviewerUserId == actorId || Access.IsSystemAccount))
+                          || ((x.HrStage is "PENDING_MANAGEMENT" or "PENDING_MGMT") && (x.ManagementUserId == actorId || Access.IsSystemAccount));
+            var stageDisplay = x.HrStage switch
+            {
+                "PENDING_HR" => "Pending HR review",
+                "PENDING_MANAGEMENT" or "PENDING_MGMT" => "Pending management approval",
+                "RETURNED" => "Returned for changes",
+                "APPROVED" => "Approved",
+                "REJECTED" => "Rejected",
+                "CANCELLED" => "Cancelled",
+                _ => x.StatusName
+            };
             return new RequisitionRow(
                 x.Id,
                 x.RequisitionNo,
@@ -150,11 +168,11 @@ public sealed class RecruitmentRequisitionsModel(
                 x.ReviewerName,
                 x.ManagementApproverName,
                 x.HrStage,
-                x.StatusCode,
-                next.Stage,
+                lifecycleStatus,
+                stageDisplay,
                 next.NextStep,
                 x.CreatedAt,
-                isMyHr,
+                isMyAction,
                 x.ArchivedAt != null
             );
         }).ToList();

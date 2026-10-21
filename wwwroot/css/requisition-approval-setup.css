@@ -85,6 +85,12 @@
 .requisition-setup .route-status.is-inactive { background: #eef1f6; color: #5e6879; }
 .requisition-setup .route-empty { padding: 24px; }
 .requisition-setup .route-empty p { margin: 8px 0 0; color: var(--dash-muted, #677287); line-height: 1.5; }
+.requisition-setup .route-sub-text {
+  display: block;
+  margin-top: 2px;
+  color: var(--dash-muted, #677287);
+  font-size: .8rem;
+}
 @media (max-width: 760px) {
   .requisition-setup { gap: 18px; }
   .requisition-setup .company-form-grid { grid-template-columns: minmax(0, 1fr); }

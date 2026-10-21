@@ -5,6 +5,8 @@
 @inject ISystemThemeService ThemeService
 @inject ISystemParameterService SystemParameters
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@inject HrmsLogin.Data.HrmsDbContext PictureDb
 @{
     var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
     var definition = await Navigation.GetDefinitionAsync(User, Context.RequestAborted)
@@ -52,12 +54,24 @@
                 : profileSections.Where(section => profileSlugs.Contains(section.Slug)).Select(section => section.Key).FirstOrDefault();
         }
     }
+    var avatarUserId = long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedAvatarUserId) ? parsedAvatarUserId : 0;
+    var avatarRecord = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+        from account in PictureDb.Users join staff in PictureDb.Employees on account.EmployeeId equals staff.Id
+        where account.Id == avatarUserId && account.IsActive && account.LockedAt == null && account.DeletedAt == null && staff.DeletedAt == null
+        select new { staff.Id, staff.PhotoUrl, account.DisplayName, staff.FullName, staff.IsActive, staff.CompanyId }, Context.RequestAborted);
+    var avatarUrl = ProfileImageService.SafeSource(avatarRecord?.PhotoUrl);
+    var accountDisplayName = avatarRecord?.DisplayName;
+    if (accountDisplayName is not null) initials = string.Concat(accountDisplayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => char.ToUpperInvariant(x[0])));
+    var accountLabel = accountDisplayName ?? roleName;
+    var activePictureCompany = User.GetCompanyId();
+    var companyPictureUrl = ProfileImageService.SafeSource(await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+        PictureDb.Companies.Where(c => c.Id == activePictureCompany && c.DeletedAt == null).Select(c => c.LogoUrl), Context.RequestAborted));
     var profile = new HrmsLogin.Models.DashboardProfileView(initials, roleName, email, definition?.ScopeLabel,
-        profileSection is not null ? definition?.Slug : null, profileSection);
+        profileSection is not null ? definition?.Slug : null, profileSection, avatarUrl, avatarRecord?.Id, accountDisplayName,
+        profileSection is not null && avatarRecord?.IsActive == true && avatarRecord.CompanyId == activePictureCompany);
     var currentTheme = themeState.Theme;
     var isSystemDeveloper = string.Equals(roleCode, "SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase);
-    var isSystemAccount = isSystemDeveloper || Navigation.IsSystemRoleCode(roleCode) || await
-Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
+    var isSystemAccount = isSystemDeveloper || Navigation.IsSystemRoleCode(roleCode) || await Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
     var activeCompanyName = User.FindFirstValue(CompanyClaims.CompanyName);
     var activeCompanyCode = User.FindFirstValue(CompanyClaims.CompanyCode);
@@ -68,13 +82,11 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
 }
 <!DOCTYPE html>
 <html lang="en" data-theme="@currentTheme" data-employee-id-prefix="@runtimeParameters.EmployeeIdPrefix"
-      data-default-company-id="@runtimeParameters.DefaultCompanyId"
-      data-default-country="@runtimeParameters.DefaultCountry" data-default-currency="@runtimeParameters.DefaultCurrency"
-      data-date-format="@runtimeParameters.DateFormat" data-default-page-size="@runtimeParameters.DefaultPageSize"
-      data-session-timeout-minutes="@runtimeParameters.SessionTimeoutMinutes"
+      data-default-company-id="@runtimeParameters.DefaultCompanyId" data-default-country="@runtimeParameters.DefaultCountry"
+      data-default-currency="@runtimeParameters.DefaultCurrency" data-date-format="@runtimeParameters.DateFormat"
+      data-default-page-size="@runtimeParameters.DefaultPageSize" data-session-timeout-minutes="@runtimeParameters.SessionTimeoutMinutes"
       data-default-leave-year="@runtimeParameters.DefaultLeaveYear"
       style="--custom-accent: @themeState.CustomColor; --custom-accent-rgb: @themeState.CustomColorRgb">
-
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -83,11 +95,14 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
     <link rel="stylesheet" href="~/css/dashboard.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/dashboard-toasts.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/dashboard-back-to-top.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/dashboard-panels.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/notifications.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/picture-editor.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/profile-settings.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/leave-record.css" />
-    <link rel="stylesheet" href="~/css/approval-flow.css" />
+    <link rel="stylesheet" href="~/css/approval.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/style.css" asp-append-version="true" />
 </head>
-
 <body class="dashboard-body">
     <div class="dashboard-shell" data-dashboard-shell>
         <aside class="dashboard-sidebar" data-dashboard-sidebar aria-label="HRMS navigation">
@@ -95,15 +110,14 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                 <div class="sidebar-profile">
                     <details class="profile-menu sidebar-profile-menu">
                         <summary aria-label="Open profile menu" title="@roleName">
-                            <span class="profile-avatar">@initials</span>
-                            <span class="profile-copy"><strong>@roleName</strong></span>
+                            <span class="profile-avatar @(avatarUrl != null ? "has-image" : "")" data-picture-owner="employee-@avatarRecord?.Id">@if(avatarUrl != null){<img src="@avatarUrl" alt="" referrerpolicy="no-referrer" />}else{@initials}</span>
+                            <span class="profile-copy"><strong>@accountLabel</strong>@if(accountDisplayName is not null){<small>@roleName</small>}</span>
                             <span class="sidebar-profile-chevron" aria-hidden="true">⌄</span>
                         </summary>
                         @await Html.PartialAsync("_DashboardProfileDropdown", profile)
                     </details>
-                    <button type="button" class="sidebar-collapse" data-sidebar-collapse
-                            aria-label="Collapse navigation" title="Collapse navigation" aria-expanded="true"
-                            aria-controls="hrms-sidebar-navigation">
+                    <button type="button" class="sidebar-collapse" data-sidebar-collapse aria-label="Collapse navigation"
+                            title="Collapse navigation" aria-expanded="true" aria-controls="hrms-sidebar-navigation">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                             <rect x="3" y="4" width="18" height="16" rx="3" />
                             <path class="sidebar-toggle-collapse" d="M8 4v16" />
@@ -120,9 +134,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                     <a class="sidebar-dashboard-link @(string.IsNullOrWhiteSpace(currentModule) ? "active" : "")"
                        asp-page="/Dashboard/Role" asp-route-roleDashboard="@definition.Slug">
                         <span class="nav-icon">
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M4 13h6V4H4v9Zm0 7h6v-4H4v4Zm10 0h6v-9h-6v9Zm0-16v4h6V4h-6Z" />
-                            </svg>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h6V4H4v9Zm0 7h6v-4H4v4Zm10 0h6v-9h-6v9Zm0-16v4h6V4h-6Z"/></svg>
                         </span>
                         <span class="nav-label">Dashboard</span>
                     </a>
@@ -131,20 +143,17 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                     @foreach (var item in definition.TopLevelItems)
                     {
                         <a class="sidebar-dashboard-link workspace-page-link @(item.Slug == currentModule ? "active" : "")"
-                           asp-page="/Dashboard/Module" asp-route-roleDashboard="@definition.Slug"
-                           asp-route-moduleSlug="@item.Slug" data-nav-search="Workspace @item.Title @item.AccessNote">
+                           asp-page="/Dashboard/Module" asp-route-roleDashboard="@definition.Slug" asp-route-moduleSlug="@item.Slug"
+                           data-nav-search="Workspace @item.Title @item.AccessNote">
                             <span class="nav-icon">
-                                <svg viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="M6 3h8l4 4v14H6V3Zm8 1v4h4M9 12h6M9 16h6" />
-                                </svg>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6V3Zm8 1v4h4M9 12h6M9 16h6"/></svg>
                             </span>
                             <span class="nav-label">@item.Title</span>
                         </a>
                     }
                     @foreach (var group in definition.Groups)
                     {
-                        var groupActive = group.Items.Any(x => x.Slug == currentModule ||
-                currentModule == "interview-schedules" && x.Slug == RecruitmentModuleSlugs.Canonical);
+                        var groupActive = group.Items.Any(x => x.Slug == currentModule || (currentModule == RecruitmentModuleSlugs.MyInterviews && x.Slug == RecruitmentModuleSlugs.Canonical));
                         <details class="nav-group" open="@(groupActive ? "open" : null)">
                             <summary class="nav-group-summary @(groupActive ? "active" : "")">
                                 <span class="nav-icon">@await Html.PartialAsync("_DashboardIcon", group.Icon)</span>
@@ -160,26 +169,19 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                                     }
                                     else
                                     {
-                                        <a class="@(item.Slug == currentModule ? "active" : "")" asp-page="/Dashboard/Module"
-                                           asp-route-roleDashboard="@definition.Slug" asp-route-moduleSlug="@item.Slug"
+                                        <a class="@(item.Slug == currentModule ? "active" : "")"
+                                           asp-page="/Dashboard/Module" asp-route-roleDashboard="@definition.Slug" asp-route-moduleSlug="@item.Slug"
                                            data-nav-search="@group.Title @item.Title @item.AccessNote">
                                             <span>@item.Title</span>
-                                            @if (!string.IsNullOrWhiteSpace(item.AccessNote))
-                                            {
-                                                <small>@item.AccessNote</small>
-                                            }
+                                            @if (!string.IsNullOrWhiteSpace(item.AccessNote)) { <small>@item.AccessNote</small> }
                                         </a>
-                                        @if (item.Slug == RecruitmentModuleSlugs.Canonical && !isSystemAccount)
+                                        @if (item.Slug == RecruitmentModuleSlugs.Canonical && !isSystemAccount && !group.Items.Any(i => i.Slug == RecruitmentModuleSlugs.MyInterviews))
                                         {
-                                            <a class="@(currentModule=="interview-schedules"?"active":"")" asp-page="/Dashboard/Interviews"
-                                               asp-route-roleDashboard="@definition.Slug"
-                                               data-nav-search="@group.Title My Interviews Interview Schedules @item.AccessNote">
+                                            <a class="@(currentModule == RecruitmentModuleSlugs.MyInterviews || currentModule == "interview-schedules" ? "active" : "")"
+                                               asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@definition.Slug"
+                                               data-nav-search="@group.Title My Interviews Interview Schedules">
                                                 <span>My Interviews</span>
                                                 <span class="sr-only">Interview Schedules</span>
-                                                @if (!string.IsNullOrWhiteSpace(item.AccessNote))
-                                                {
-                                                    <small>@item.AccessNote</small>
-                                                }
                                             </a>
                                         }
                                     }
@@ -187,17 +189,13 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                             </div>
                         </details>
                     }
-                    @if (!isSystemAccount && !string.IsNullOrWhiteSpace(User.FindFirstValue("employee_id")) &&
-                !definition.Groups.SelectMany(g => g.Items).Any(i => i.Slug == RecruitmentModuleSlugs.Canonical))
+                    @if (!isSystemAccount && !string.IsNullOrWhiteSpace(User.FindFirstValue("employee_id")) && !definition.Groups.SelectMany(g => g.Items).Any(i => i.Slug == RecruitmentModuleSlugs.MyInterviews || i.Slug == RecruitmentModuleSlugs.Interviews))
                     {
-                        <a class="sidebar-dashboard-link workspace-page-link @(currentModule == "interview-schedules" ? "active" : "")"
+                        <a class="sidebar-dashboard-link workspace-page-link @(currentModule == RecruitmentModuleSlugs.MyInterviews ? "active" : "")"
                            asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@definition.Slug"
                            data-nav-search="Workspace My Interviews Interview Schedules">
                             <span class="nav-icon">
-                                <svg viewBox="0 0 24 24" aria-hidden="true">
-                                    <path
-                                    d="M8 2v3M16 2v3M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
-                                </svg>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v3M16 2v3M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/></svg>
                             </span>
                             <span class="nav-label">My Interviews</span>
                             <span class="sr-only">Interview Schedules</span>
@@ -217,12 +215,8 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                         <span></span><span></span><span></span>
                     </button>
                     <label class="dashboard-search">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <circle cx="11" cy="11" r="7" />
-                            <path d="m20 20-4-4" />
-                        </svg>
-                        <input type="search" placeholder="Search modules and pages..." data-dashboard-search
-                               autocomplete="off" />
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                        <input type="search" placeholder="Search modules and pages..." data-dashboard-search autocomplete="off" />
                         <kbd>⌘ K</kbd>
                     </label>
                 </div>
@@ -231,9 +225,9 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                     {
                         if (canSwitchCompany)
                         {
-                            <a class="company-context-chip interactive" asp-page="/ChooseCompany"
-                               asp-route-returnUrl="@returnUrl" data-smooth-navigation="off" title="Switch active company">
-                                <span aria-hidden="true">@activeCompanyCode</span>
+                            <a class="company-context-chip interactive" asp-page="/ChooseCompany" asp-route-returnUrl="@returnUrl"
+                               data-smooth-navigation="off" title="Switch active company">
+                                <span aria-hidden="true" class="@(companyPictureUrl != null ? "has-image" : "")" data-picture-owner="company-@activePictureCompany">@if(companyPictureUrl != null){<img src="@companyPictureUrl" alt="" referrerpolicy="no-referrer" />}else{@activeCompanyCode}</span>
                                 <span><small>Working in</small><strong>@activeCompanyName</strong></span>
                                 <b aria-hidden="true">⇄</b>
                             </a>
@@ -241,7 +235,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                         else
                         {
                             <span class="company-context-chip" title="Active company">
-                                <span aria-hidden="true">@activeCompanyCode</span>
+                                <span aria-hidden="true" class="@(companyPictureUrl != null ? "has-image" : "")" data-picture-owner="company-@activePictureCompany">@if(companyPictureUrl != null){<img src="@companyPictureUrl" alt="" referrerpolicy="no-referrer" />}else{@activeCompanyCode}</span>
                                 <span><small>Working in</small><strong>@activeCompanyName</strong></span>
                             </span>
                         }
@@ -249,15 +243,10 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                     @if (isSystemDeveloper)
                     {
                         <details class="theme-menu" data-theme-menu>
-                            <summary class="theme-trigger" aria-label="Change the global HRMS colour theme"
-                                     title="System colour theme">
+                            <summary class="theme-trigger" aria-label="Change the global HRMS colour theme" title="System colour theme">
                                 <svg viewBox="0 0 24 24" aria-hidden="true">
-                                    <path
-                                    d="M12 3a9 9 0 1 0 0 18h1.2a1.8 1.8 0 0 0 0-3.6h-.7a1.5 1.5 0 0 1 0-3h2.7A5.8 5.8 0 0 0 21 8.6C21 5.5 17 3 12 3Z" />
-                                    <circle cx="7.5" cy="10" r="1" />
-                                    <circle cx="10" cy="6.8" r="1" />
-                                    <circle cx="14.2" cy="6.6" r="1" />
-                                    <circle cx="17" cy="9.4" r="1" />
+                                    <path d="M12 3a9 9 0 1 0 0 18h1.2a1.8 1.8 0 0 0 0-3.6h-.7a1.5 1.5 0 0 1 0-3h2.7A5.8 5.8 0 0 0 21 8.6C21 5.5 17 3 12 3Z"/>
+                                    <circle cx="7.5" cy="10" r="1"/><circle cx="10" cy="6.8" r="1"/><circle cx="14.2" cy="6.6" r="1"/><circle cx="17" cy="9.4" r="1"/>
                                 </svg>
                                 <span class="theme-trigger-copy">Theme</span>
                                 <span class="theme-current-swatch theme-swatch-@currentTheme" aria-hidden="true"
@@ -274,111 +263,90 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                                     {
                                         var themeLabel = char.ToUpperInvariant(theme[0]) + theme[1..];
                                         var isSelected = string.Equals(currentTheme, theme, StringComparison.Ordinal);
-                                        <button type="submit" name="theme" value="@theme"
-                                                class="theme-option @(isSelected ? "selected" : "")"
+                                        <button type="submit" name="theme" value="@theme" class="theme-option @(isSelected ? "selected" : "")"
                                                 aria-pressed="@isSelected.ToString().ToLowerInvariant()" data-theme-option>
-                                            <span class="theme-preview theme-preview-@theme"
-                                                  aria-hidden="true"><i></i><b></b><em></em></span>
-                                            <span><strong>@themeLabel</strong><small>@(theme == "blue" ? $"Original        {systemName}" : $"{themeLabel} preset")</small></span>
-                                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                                                <path d="m7 12 3.2 3.2L17.5 8" />
-                                            </svg>
+                                            <span class="theme-preview theme-preview-@theme" aria-hidden="true"><i></i><b></b><em></em></span>
+                                            <span><strong>@themeLabel</strong><small>@(theme == "blue" ? $"Original {systemName}" : $"{themeLabel} preset")</small></span>
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 12 3.2 3.2L17.5 8"/></svg>
                                         </button>
                                     }
                                     <section class="theme-custom-panel" data-custom-theme-panel>
                                         <div class="theme-custom-heading">
-                                            <div><strong>Custom palette</strong><small>Choose a coordinated system
-                                                colour</small></div>
-                                                <label class="theme-color-input" title="Choose any colour">
-                                                    <span class="sr-only">Custom system colour</span>
-                                                    <input type="color" name="customColor" value="@themeState.CustomColor"
-                                                           data-theme-color />
-                                                </label>
-                                            </div>
-                                            <div class="theme-palette" aria-label="Suggested system colours">
-                                                @foreach (var color in SystemThemes.Palette)
-                                                {
-                                                    var isCurrentColor = themeState.IsCustom &&
-                                            string.Equals(themeState.CustomColor, color,
-                                            StringComparison.OrdinalIgnoreCase);
-                                                    <button type="button"
-                                                            class="theme-palette-color @(isCurrentColor ? "selected" : "")"
-                                                            style="--palette-color: @color" data-palette-color="@color"
-                                                            aria-label="Choose @color"
-                                                            aria-pressed="@isCurrentColor.ToString().ToLowerInvariant()"></button>
-                                                }
-                                            </div>
-                                            <div class="theme-custom-preview" style="--preview-color: @themeState.CustomColor"
-                                                 data-theme-custom-preview>
-                                                <i></i><span><b></b><em></em></span>
-                                            </div>
-                                            <button type="submit" name="theme" value="custom"
-                                                    class="theme-custom-apply @(themeState.IsCustom ? "selected" : "")"
-                                                    aria-pressed="@themeState.IsCustom.ToString().ToLowerInvariant()"
-                                                    data-theme-option>
-                                                <span>Apply custom colour</span>
-                                                <svg viewBox="0 0 24 24" aria-hidden="true">
-                                                    <path d="m7 12 3.2 3.2L17.5 8" />
-                                                </svg>
-                                            </button>
-                                        </section>
-                                        <p class="theme-save-status" role="status" aria-live="polite" data-theme-status></p>
-                                    </form>
-                                </div>
-                            </details>
-                        }
-                        <div class="notification-bell" data-notification-root
-                             data-notification-url="/Dashboard/@(definition?.Slug)/notifications"
-                             data-company="@User.GetCompanyId()"
-                             data-token="@Antiforgery.GetAndStoreTokens(Context).RequestToken">
-                            <button class="topbar-icon-button" type="button" aria-label="Notifications"
-                                    aria-expanded="false" aria-controls="notification-dropdown" data-notification-toggle>
-                                <svg viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" />
-                                </svg>
-                                <span class="notification-dot" data-notification-count hidden></span>
-                            </button>
-                            <section class="notification-dropdown" id="notification-dropdown"
-                                     aria-label="Notification inbox" hidden>
-                                <header><strong>Notifications</strong><button type="button" data-notification-read-all>Mark
-                                    all read</button></header>
-                                    <div class="notification-tabs"><button type="button" data-notification-tab="unread"
-                                                                               aria-pressed="true">Unread</button><button type="button" data-notification-tab="all"
-                                                                                   aria-pressed="false">All</button></div>
-                                        <p class="notification-status" data-notification-status role="status"></p>
-                                        <div data-notification-list></div>
-                                        <footer><a href="/Dashboard/@(definition?.Slug)/notifications">View notification centre</a>
-                                        </footer>
+                                            <div><strong>Custom palette</strong><small>Choose a coordinated system colour</small></div>
+                                            <label class="theme-color-input" title="Choose any colour">
+                                                <span class="sr-only">Custom system colour</span>
+                                                <input type="color" name="customColor" value="@themeState.CustomColor" data-theme-color />
+                                            </label>
+                                        </div>
+                                        <div class="theme-palette" aria-label="Suggested system colours">
+                                            @foreach (var color in SystemThemes.Palette)
+                                            {
+                                                var isCurrentColor = themeState.IsCustom && string.Equals(themeState.CustomColor, color, StringComparison.OrdinalIgnoreCase);
+                                                <button type="button" class="theme-palette-color @(isCurrentColor ? "selected" : "")"
+                                                        style="--palette-color: @color" data-palette-color="@color"
+                                                        aria-label="Choose @color" aria-pressed="@isCurrentColor.ToString().ToLowerInvariant()"></button>
+                                            }
+                                        </div>
+                                        <div class="theme-custom-preview" style="--preview-color: @themeState.CustomColor" data-theme-custom-preview>
+                                            <i></i><span><b></b><em></em></span>
+                                        </div>
+                                        <button type="submit" name="theme" value="custom"
+                                                class="theme-custom-apply @(themeState.IsCustom ? "selected" : "")"
+                                                aria-pressed="@themeState.IsCustom.ToString().ToLowerInvariant()" data-theme-option>
+                                            <span>Apply custom colour</span>
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 12 3.2 3.2L17.5 8"/></svg>
+                                        </button>
                                     </section>
-                                </div>
-                                <button class="topbar-icon-button" type="button" aria-label="Help">
-                                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                                        <circle cx="12" cy="12" r="9" />
-                                        <path d="M9.7 9a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1.2.9-1.2 1.7M12 17h.01" />
-                                    </svg>
-                                </button>
+                                    <p class="theme-save-status" role="status" aria-live="polite" data-theme-status></p>
+                                </form>
                             </div>
-                        </header>
-
-                        <div class="dashboard-page-content">
-                            @RenderBody()
-                        </div>
-                    </main>
+                        </details>
+                    }
+                    <div class="notification-bell header-panel-root" data-header-panel-root data-notification-root data-notification-url="/Dashboard/@(definition?.Slug)/notifications" data-company="@User.GetCompanyId()" data-token="@Antiforgery.GetAndStoreTokens(Context).RequestToken">
+                    <button class="topbar-icon-button" type="button" title="Notifications" aria-label="Notifications" aria-expanded="false" aria-haspopup="dialog" aria-controls="notification-dropdown" data-header-panel-toggle data-notification-toggle>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg>
+                        <span class="notification-dot" data-notification-count hidden></span>
+                    </button>
+                    <section class="notification-dropdown header-panel" id="notification-dropdown" role="dialog" aria-labelledby="notification-heading" tabindex="-1" data-header-panel hidden>
+                        <header><div><strong id="notification-heading">Notifications</strong><small>Latest updates · current company</small></div><div class="header-panel-actions"><button type="button" data-notification-read-all>Mark all read</button><button type="button" class="header-panel-close" data-header-panel-close aria-label="Close notifications" title="Close notifications">×</button></div></header>
+                        <div class="notification-tabs"><button type="button" data-notification-tab="unread" aria-pressed="true">Unread</button><button type="button" data-notification-tab="all" aria-pressed="false">All</button></div>
+                        <p class="notification-status" data-notification-status role="status"></p>
+                        <div class="notification-preview-list" data-notification-list aria-label="Latest five notifications"></div>
+                        <footer><span>Latest 5</span><a href="/Dashboard/@(definition?.Slug)/notifications">View all notifications <span aria-hidden="true">→</span></a></footer>
+                    </section>
+                    </div>
+                    <div class="header-panel-root" data-header-panel-root>
+                    <button class="topbar-icon-button" type="button" title="Help & support" aria-label="Help & support" aria-expanded="false" aria-haspopup="dialog" aria-controls="dashboard-help-panel" data-header-panel-toggle>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1.2.9-1.2 1.7M12 17h.01"/></svg>
+                    </button>
+                    <section class="header-panel help-panel" id="dashboard-help-panel" role="dialog" aria-labelledby="help-panel-heading" tabindex="-1" data-header-panel hidden>
+                        <header><div><strong id="help-panel-heading">Help & support</strong><small>A little guidance, right where you need it</small></div><button type="button" class="header-panel-close" data-header-panel-close aria-label="Close help" title="Close help">×</button></header>
+                        <div class="help-panel-content" data-help-panel-content></div>
+                        <footer><span>Guidance follows your current page</span></footer>
+                    </section>
+                    </div>
                 </div>
-                <button class="dashboard-back-to-top" type="button" data-back-to-top disabled tabindex="-1" aria-hidden="true"
-                        aria-label="Back to top" title="Back to top">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                        <path d="m6 12 6-6 6 6M12 6v12" />
-                    </svg>
-                </button>
-                <script src="~/js/dashboard-back-to-top.js" asp-append-version="true"></script>
-                <script src="~/js/dashboard-toasts.js" asp-append-version="true"></script>
-                <script src="~/js/dashboard.js" asp-append-version="true"></script>
-                <link rel="stylesheet" href="~/css/notifications.css" asp-append-version="true" />
-                <script src="~/vendor/signalr/signalr.min.js" asp-append-version="true"></script>
-                <script src="~/js/notifications.js" asp-append-version="true"></script>
-                @await RenderSectionAsync("Scripts", required: false)
-            </body>
+            </header>
 
-        </html>
+            <div class="dashboard-page-content">
+                <template data-dashboard-help-content>@await Html.PartialAsync("_DashboardHelpContent", DashboardHelpContent.Build(definition, currentModule ?? (ViewContext.RouteData.Values["page"]?.ToString() == "/Dashboard/Notifications" ? "notifications" : null), ViewData["Title"]?.ToString(), Configuration))</template>
+                @RenderBody()
+            </div>
+        </main>
+    </div>
+    <button class="dashboard-back-to-top" type="button" data-back-to-top disabled tabindex="-1" aria-hidden="true" aria-label="Back to top" title="Back to top">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 12 6-6 6 6M12 6v12" /></svg>
+    </button>
+    <script src="~/js/dashboard-back-to-top.js" asp-append-version="true"></script>
+    <script src="~/js/dashboard-toasts.js" asp-append-version="true"></script>
+    <script src="~/js/dashboard.js" asp-append-version="true"></script>
+    <script src="~/js/dashboard-panels.js" asp-append-version="true"></script>
+    <script src="~/js/picture-editor.js" asp-append-version="true"></script>
+    @await Html.PartialAsync("_ProfilePhotoViewer")
+    <script src="~/js/profile-photo-viewer.js" asp-append-version="true"></script>
+    <script src="~/js/profile-settings.js" asp-append-version="true"></script>
+    <script src="~/vendor/signalr/signalr.min.js" asp-append-version="true"></script>
+    <script src="~/js/notifications.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

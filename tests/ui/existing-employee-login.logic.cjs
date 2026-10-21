@@ -26,5 +26,5 @@ test('login actions keep directory context and return directly to the account ca
 test('account disclosure and email confirmation have focused and responsive styling',()=>{
   assert.match(css,/\.employee-create-login > summary:focus-visible/);
   assert.match(css,/\.employee-login-confirm-email input \{[^}]*flex: 0 0 17px/);
-  assert.match(css,/\.employee-create-login \.company-form-grid \{ grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(css,/\.employee-create-login \.company-form-grid\s*\{\s*grid-template-columns: minmax\(0, 1fr\)/);
 });

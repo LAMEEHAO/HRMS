@@ -12,7 +12,8 @@ namespace HrmsLogin.Services;
 
 public sealed record RecruitmentMail(string To, string Subject, string Body, string? Calendar = null, string? PasswordSetupEmail = null,
     long? NotificationUserId = null, string? NotificationEntityType = null, long? NotificationEntityId = null,
-    string? NotificationState = null, bool NotificationAction = false);
+    string? NotificationState = null, bool NotificationAction = false,
+    string? Html = null, IReadOnlyDictionary<string,string>? TemplateValues = null, string? TemplateKey = null, long? TemplateVersionId = null);
 
 // Coalesces outbox wake-ups so a newly queued message is picked up promptly without
 // continuously polling the database. A periodic fallback in the worker still handles
@@ -46,7 +47,7 @@ public sealed class RecruitmentOutboxSignal
 
 // Token-bearing messages are encrypted at rest. Neither tokens nor message bodies enter logs/audits.
 public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvider protection,
-    RecruitmentSettings settings, RecruitmentOutboxSignal? outboxSignal = null, IHrmsEmailSender? emailSender = null)
+    RecruitmentSettings settings, RecruitmentOutboxSignal? outboxSignal = null, IHrmsEmailSender? emailSender = null, EmailTemplateRenderer? templates = null)
 {
     public static byte[] Hash(string token) => SHA256.HashData(Encoding.UTF8.GetBytes(token));
     public async Task QueueAsync(long company, long? application, string template, string key, RecruitmentMail mail, CancellationToken ct)
@@ -54,10 +55,22 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         if (await db.Set<RecruitmentEmail>().AnyAsync(x => x.DeduplicationKey == key, ct)) return;
         if (mail.NotificationUserId.HasValue && await db.NotificationPreferences.AnyAsync(p => p.UserId == mail.NotificationUserId
             && p.CompanyId == company && p.Category == "recruitment" && (!p.EmailEnabled || (template == "DECISION_OVERDUE_REMINDER" && !p.RemindersEnabled)), ct)) return;
+        mail=await ApplyTemplateAsync(template,mail,ct);
         db.Add(new RecruitmentEmail { CompanyId = company, ApplicationId = application, TemplateCode = template,
             DeduplicationKey = key, Payload = protection.CreateProtector("Recruitment.Email.v1").Protect(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(mail))),
             NextAttemptAt = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow });
         outboxSignal?.Notify();
+    }
+    private async Task<RecruitmentMail> ApplyTemplateAsync(string code,RecruitmentMail mail,CancellationToken ct)
+    {
+        var key=mail.TemplateKey??EmailTemplateCatalog.RecruitmentKey(code,mail.NotificationUserId.HasValue);
+        if(templates!=null && EmailTemplateCatalog.All.Any(d=>d.Code==key))
+        {
+            var rendered=await templates.RenderAsync(key,mail.TemplateValues??new Dictionary<string,string>(),ct);
+            mail=mail with{Subject=rendered.Subject,Body=rendered.Text,Html=rendered.Html,TemplateVersionId=rendered.VersionId,TemplateKey=key};
+        }
+        // Never persist a second copy of runtime values; resolved text/HTML stays in the existing encrypted payload.
+        return mail with{TemplateValues=null};
     }
     public async Task<string> InviteAsync(long company, JobApplication app, string purpose, JobOffer? offer, CancellationToken ct)
     {
@@ -87,6 +100,7 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         db.Add(invitation);
         string subject;
         string body;
+        var fields=new Dictionary<string,string>{{"CandidateName",person.FullName??"Candidate"},{"ActionLink",url},{"ExpiryDays",days.ToString()}};
         if (purpose == "OFFER")
         {
             var targetPosId = offer?.PositionId;
@@ -95,6 +109,7 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
                 : await (from v in db.Set<JobVacancy>() where v.Id == app.VacancyId join pos in db.Positions on v.PositionId equals pos.Id select pos.PositionTitle).FirstOrDefaultAsync(ct);
             positionTitle ??= "Position";
             var companyName = await db.Companies.Where(c => c.Id == company).Select(c => c.CompanyName).FirstOrDefaultAsync(ct) ?? "the company";
+            fields["PositionTitle"]=positionTitle;fields["CompanyName"]=companyName;fields["LinkExpiryDate"]=invitation.ExpiresAt.ToString("dd MMM yyyy");
             subject = $"Employment Offer · {positionTitle} at {companyName}";
             body = $"Hello {person.FullName},\n\nWe are pleased to extend an employment offer for the position of {positionTitle} at {companyName}.\n\nPlease use your private link to review and respond to your offer:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message.";
         }
@@ -104,7 +119,7 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
                 : purpose == "FILLUP" ? "Complete your pre-interview questionnaire" : "Complete your job application";
             body = $"Hello {person.FullName},\n\nPlease use your private link to {(purpose == "FILLUP" ? "complete or correct your pre-interview questionnaire (your application details are already on file)" : "complete your details")}:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message.";
         }
-        await QueueAsync(company, app.Id, purpose, "invite:" + Convert.ToHexString(invitation.TokenHash), new(person.PersonalEmail, subject, body), ct);
+        await QueueAsync(company, app.Id, purpose, "invite:" + Convert.ToHexString(invitation.TokenHash), new(person.PersonalEmail, subject, body,TemplateValues:fields), ct);
         return token;
     }
     public async Task OfferAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => _ = await InviteAsync(company, a, "OFFER", o, ct);
@@ -118,7 +133,7 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
             var companyName = await db.Companies.Where(c => c.Id == company).Select(c => c.CompanyName).FirstOrDefaultAsync(ct) ?? "the company";
             await QueueAsync(company, app.Id, "FILLUP_RECEIVED", $"fillup-received:{app.Id}:{version}",
                 new(p.PersonalEmail, "Thank you for completing your information",
-                    $"Dear {p.FullName},\n\nThank you for completing and submitting your employee fill-up form for application {app.ApplicationNo} with {companyName}.\n\nOur recruitment team has received your information and will be in touch with the next steps.\n\nBest regards,\nRecruitment Team\n{companyName}"), ct);
+                    $"Dear {p.FullName},\n\nThank you for completing and submitting your employee fill-up form for application {app.ApplicationNo} with {companyName}.\n\nOur recruitment team has received your information and will be in touch with the next steps.\n\nBest regards,\nRecruitment Team\n{companyName}",TemplateValues:new Dictionary<string,string>{{"CandidateName",p.FullName??"Candidate"},{"ApplicationNo",app.ApplicationNo},{"CompanyName",companyName}}), ct);
         }
     }
 
@@ -140,7 +155,8 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
                     NotificationEntityType: nameof(JobApplication),
                     NotificationEntityId: app.Id,
                     NotificationState: "job-offers:" + offer.Id,
-                    NotificationAction: true), ct);
+                    NotificationAction: true,TemplateValues:new Dictionary<string,string>{{"OfferNo",offer.OfferNo},{"CandidateName",personName},{"PositionTitle",positionTitle},{"CompanyName",companyName},
+                        {"StepOrder",task.StepOrder.ToString()},{"StepName",task.StepName},{"StartDate",offer.ProposedStartDate?.ToString("dd MMM yyyy")??"TBD"},{"ExpiryDate",offer.ExpiryDate?.ToString("dd MMM yyyy")??"TBD"}}), ct);
         }
     }
 
@@ -226,11 +242,14 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
             $"- Proposed Start Date: {offer.ProposedStartDate?.ToString("dd MMM yyyy") ?? "TBD"}\n" +
             $"- Offer Expiry Date: {offer.ExpiryDate?.ToString("dd MMM yyyy") ?? "TBD"}\n\n" +
             $"Please review your full offer letter and record your acceptance or decline using your secure link:\n{templateUrl}\n\n" +
-            $"Upon accepting the offer, you will be prompted to complete your pre-employment onboarding form.\n\n" +
+            $"Upon accepting the offer, you will be prompted to complete your pre-employment information form.\n\n" +
             $"This private link expires on {invitation.ExpiresAt:dd MMM yyyy}. Please do not forward it.\n\n" +
             $"Best regards,\nHR & Recruitment Team\n{companyName}";
 
-        var mailPayload = new RecruitmentMail(person.PersonalEmail, subject, body);
+        var mailPayload = await ApplyTemplateAsync("OFFER",new RecruitmentMail(person.PersonalEmail, subject, body,TemplateKey:"OFFER_LETTER",TemplateValues:new Dictionary<string,string>{
+            {"CandidateName",person.FullName??"Candidate"},{"PositionTitle",positionTitle},{"CompanyName",companyName},{"OfferNo",offer.OfferNo},{"Salary",salaryText},{"Probation",probationText},
+            {"StartDate",offer.ProposedStartDate?.ToString("dd MMM yyyy")??"TBD"},{"ExpiryDate",offer.ExpiryDate?.ToString("dd MMM yyyy")??"TBD"},{"ActionLink",templateUrl},{"LinkExpiryDate",invitation.ExpiresAt.ToString("dd MMM yyyy")}}),ct);
+        subject=mailPayload.Subject;body=mailPayload.Body;
         var protectedPayload = protection.CreateProtector("Recruitment.Email.v1").Protect(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(mailPayload)));
 
         var outboxRow = await db.Set<RecruitmentEmail>()
@@ -263,7 +282,7 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
             try
             {
                 var liveBody = body.Replace("{{RECRUITMENT_PUBLIC_URL}}", baseUrl);
-                await emailSender.SendAsync(new EmailMessage(person.PersonalEmail, subject, liveBody), ct);
+                await emailSender.SendAsync(new EmailMessage(person.PersonalEmail, subject, liveBody,mailPayload.Html?.Replace("{{RECRUITMENT_PUBLIC_URL}}",baseUrl)), ct);
                 outboxRow.Status = "SENT";
                 outboxRow.SentAt = now;
                 outboxRow.LastError = null;
@@ -295,13 +314,15 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
             new(p.PersonalEmail,"Application received","Thank you. Your application has been received. The recruitment team will contact you about the next steps."),ct);
         await RecruiterNoticeAsync(company,app,"APPLICATION_RECEIVED","received-hr:"+app.Id,"A candidate has submitted application "+app.ApplicationNo+". Review it in Recruitment Management.",ct);
     }
-    public async Task RecruiterNoticeAsync(long company,JobApplication app,string template,string key,string body,CancellationToken ct)
+    public async Task RecruiterNoticeAsync(long company,JobApplication app,string template,string key,string body,CancellationToken ct,IReadOnlyDictionary<string,string>? templateValues=null)
     {
         var userId=await db.Set<JobVacancy>().Where(v=>v.Id==app.VacancyId&&v.CompanyId==company).Select(v=>v.RecruiterUserId).SingleAsync(ct);
         var email=await db.Users.Where(u=>u.Id==userId&&u.IsActive&&u.DeletedAt==null).Select(u=>u.Email).SingleOrDefaultAsync(ct);
+        var fields=new Dictionary<string,string>{{"ApplicationNo",app.ApplicationNo}};
+        foreach(var field in templateValues??new Dictionary<string,string>())fields[field.Key]=field.Value;
         if(email!=null)await QueueAsync(company,app.Id,template,key,new(email,"Recruitment update · "+app.ApplicationNo,body,
             NotificationUserId:userId,NotificationEntityType:nameof(JobApplication),NotificationEntityId:app.Id,
-            NotificationState:template=="DECISION_OVERDUE_REMINDER"?key:""),ct);
+            NotificationState:template=="DECISION_OVERDUE_REMINDER"?key:"",TemplateValues:fields),ct);
     }
     public async Task RequisitionNoticeAsync(long company,JobRequisition request,string action,CancellationToken ct)
     {
@@ -310,7 +331,8 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         if(email!=null)await QueueAsync(company,null,action=="submit"?"REQUISITION_SUBMITTED":"REQUISITION_DECIDED",$"request:{request.Id}:{action}:{request.StatusId}",
             new(email,"Hiring request · "+request.RequisitionNo,$"Hiring request {request.RequisitionNo} has an update ({action}). Sign in to HRMS to review it.",
                 NotificationUserId:target,NotificationEntityType:nameof(JobRequisition),NotificationEntityId:request.Id,
-                NotificationState:action=="submit"?"FIRST":action=="next-level"?"FINAL":"UPDATE",NotificationAction:action is "submit" or "next-level"),ct);
+                NotificationState:action=="submit"?"FIRST":action=="next-level"?"FINAL":"UPDATE",NotificationAction:action is "submit" or "next-level",TemplateValues:new Dictionary<string,string>{
+                    {"RequisitionNo",request.RequisitionNo},{"Stage",action}}),ct);
     }
     public async Task HrRequisitionNoticeAsync(JobRequisition request, RequisitionHrRoute route, string action, CancellationToken ct)
     {
@@ -325,7 +347,8 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
             new(email, "Requisition update · " + request.RequisitionNo,
                 $"Requisition {request.RequisitionNo} is {route.Stage.Replace('_',' ').ToLowerInvariant()}. Sign in to HRMS to review the details.",
                 NotificationUserId: target, NotificationEntityType: nameof(JobRequisition), NotificationEntityId: request.Id,
-                NotificationState: state, NotificationAction: actionable), ct);
+                NotificationState: state, NotificationAction: actionable,TemplateValues:new Dictionary<string,string>{{"RequisitionNo",request.RequisitionNo},
+                    {"Stage",route.Stage.Replace('_',' ').ToLowerInvariant()}}), ct);
     }
 
     public async Task CompanyEmailIssuedAsync(long company, long applicationId, string candidateName, string? personalEmail, string companyLoginEmail, string? loginInstructions, CancellationToken ct)
@@ -349,19 +372,20 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
             $"Best regards,\nHR & IT Team\n{companyName}";
 
         await QueueAsync(company, applicationId, "COMPANY_EMAIL_ISSUED", $"company-email-issued:{applicationId}:{companyLoginEmail.ToLowerInvariant()}",
-            new RecruitmentMail(personalEmail.Trim(), subject, body), ct);
+            new RecruitmentMail(personalEmail.Trim(), subject, body,TemplateValues:new Dictionary<string,string>{{"CandidateName",candidateName},{"CompanyName",companyName},{"LoginEmail",companyLoginEmail},{"LoginInstructions",stepsText}}), ct);
     }
 
     public async Task WelcomeAsync(long company, long application, long? userId, string? delivery, CancellationToken ct)
     {
         var user = await db.Users.SingleOrDefaultAsync(x => x.Id == userId && x.IsActive && x.DeletedAt == null, ct);
-        if (user == null) throw new EmployeeRuleException("A login account is required for onboarding.");
+        if (user == null) throw new EmployeeRuleException("A login account is required for employee conversion.");
         // Password links go only to the account's own login email, read from the user record.
         // The applicant's personal email (the delivery argument) is deliberately not used.
         // Issue the password token at delivery, not while mail may be queued for days.
         var url = "{{RECRUITMENT_PUBLIC_URL}}/ResetPassword?email=" + Uri.EscapeDataString(user.Email) + "&token={{PASSWORD_SETUP_TOKEN}}";
         await QueueAsync(company, application, "WELCOME", "welcome:" + application, new(user.Email, "Welcome — set up your HRMS login",
-            $"Your HRMS login is {user.Email}. Set your password using this private link:\n{url}\n\nIf the link expires, use Forgot password on the sign-in page or contact HR.", PasswordSetupEmail:user.Email), ct);
+            $"Your HRMS login is {user.Email}. Set your password using this private link:\n{url}\n\nIf the link expires, use Forgot password on the sign-in page or contact HR.", PasswordSetupEmail:user.Email,
+                TemplateValues:new Dictionary<string,string>{{"LoginEmail",user.Email},{"ActionLink",url}}), ct);
     }
     public async Task InterviewInvitationAsync(long company, JobApplication a, ApplicationInterview interview, string bookingUrl, CancellationToken ct)
     {
@@ -399,7 +423,8 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
 
         var key = $"interview-invite:{interview.Id}:{now.ToUnixTimeMilliseconds()}:{Convert.ToHexString(Hash(person.PersonalEmail.ToUpperInvariant()))}";
         await QueueAsync(company, a.Id, "INTERVIEW_INVITATION", key,
-            new(person.PersonalEmail, subject, body,
+            new(person.PersonalEmail, subject, body,TemplateValues:new Dictionary<string,string>{{"CandidateName",person.FullName??"Candidate"},{"VacancyTitle",vacancy},{"RoundNo",interview.RoundNo.ToString()},
+                {"InterviewerName",interviewerName??"the interviewer"},{"ActionLink",url}},
                 NotificationEntityType: nameof(ApplicationInterview), NotificationEntityId: interview.Id), ct);
     }
     public async Task InterviewAsync(long company, JobApplication a, ApplicationInterview interview, IReadOnlyCollection<long> employees, CancellationToken ct)
@@ -421,137 +446,13 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
             await QueueAsync(company, a.Id, "INTERVIEW", $"interview:{interview.Id}:{interview.CalendarSequence}:{Convert.ToHexString(Hash(email.ToUpperInvariant()))}",
                 new(email, status == "CANCELLED" ? "Interview cancelled" : "Interview appointment",
                     $"Interview round {interview.RoundNo}.\nCompany timezone: {zone.Id} ({offsetFormatted})\nStart: {TimeZoneInfo.ConvertTime(interview.ScheduledStart,zone):dd MMM yyyy HH:mm} ({offsetFormatted})\nEnd: {TimeZoneInfo.ConvertTime(interview.ScheduledEnd,zone):dd MMM yyyy HH:mm} ({offsetFormatted})\nLocation: {interview.Location}\nMeeting: {interview.MeetingUrl}\n\nThe attached calendar (.ics) displays the time in your local timezone.", calendar,
-                    NotificationUserId:internalUser,NotificationEntityType:nameof(ApplicationInterview),NotificationEntityId:interview.Id), ct);
+                    NotificationUserId:internalUser,NotificationEntityType:nameof(ApplicationInterview),NotificationEntityId:interview.Id,
+                    TemplateKey:status=="CANCELLED"?"INTERVIEW_CANCELLED":"INTERVIEW_APPOINTMENT",TemplateValues:new Dictionary<string,string>{{"RoundNo",interview.RoundNo.ToString()},
+                        {"TimeZone",zone.Id+" ("+offsetFormatted+")"},{"StartTime",TimeZoneInfo.ConvertTime(interview.ScheduledStart,zone).ToString("dd MMM yyyy HH:mm")+" ("+offsetFormatted+")"},
+                        {"EndTime",TimeZoneInfo.ConvertTime(interview.ScheduledEnd,zone).ToString("dd MMM yyyy HH:mm")+" ("+offsetFormatted+")"},{"Location",interview.Location??""},{"MeetingLink",interview.MeetingUrl??""}}), ct);
         }
     }
 
-    public async Task SendWelcomeAboardAsync(long company, OnboardingCase o, CancellationToken ct)
-    {
-        if (!o.EmployeeId.HasValue) throw new EmployeeRuleException("Employee record not attached to onboarding case.");
-        var employee = await db.Employees.SingleOrDefaultAsync(e => e.Id == o.EmployeeId.Value && e.DeletedAt == null, ct)
-            ?? throw new EmployeeRuleException("Employee profile not found.");
-
-        var contact = await db.EmployeeContactDetails.SingleOrDefaultAsync(c => c.EmployeeId == employee.Id && c.DeletedAt == null, ct);
-        var targetEmail = contact?.PersonalEmail;
-        if (string.IsNullOrWhiteSpace(targetEmail) && o.ApplicationId.HasValue)
-        {
-            var personal = await db.Set<ApplicantPersonalDetail>().SingleOrDefaultAsync(p => p.ApplicationId == o.ApplicationId.Value && p.DeletedAt == null, ct);
-            targetEmail = personal?.PersonalEmail;
-        }
-
-        if (string.IsNullOrWhiteSpace(targetEmail))
-            throw new EmployeeRuleException("No personal email found for this employee to send the Welcome Aboard email.");
-
-        var companyObj = await db.Companies.SingleOrDefaultAsync(c => c.Id == company, ct);
-        var companyName = companyObj?.CompanyName ?? "Our Company";
-        var position = await db.Positions.SingleOrDefaultAsync(p => p.Id == employee.PositionId, ct);
-        var positionTitle = position?.PositionTitle ?? "Team Member";
-        var department = await db.Departments.SingleOrDefaultAsync(d => d.Id == employee.DepartmentId, ct);
-        var departmentName = department?.DepartmentName ?? "General";
-        var branch = await db.BranchSites.SingleOrDefaultAsync(b => b.Id == employee.BranchId, ct);
-        var branchName = branch?.SiteName ?? "Main Office";
-        var branchAddress = branch != null
-            ? string.Join(", ", new[] { branch.Address, branch.City, branch.State, branch.Country }.Where(x => !string.IsNullOrWhiteSpace(x)))
-            : "";
-
-        var superior = employee.SuperiorId.HasValue
-            ? await db.Employees.SingleOrDefaultAsync(s => s.Id == employee.SuperiorId.Value, ct)
-            : null;
-        var superiorName = superior?.FullName ?? "Your Department Manager";
-
-        var startDateStr = o.StartDate.ToString("dddd, dd MMMM yyyy");
-        var subject = $"Welcome Aboard to {companyName}, {employee.FullName}! 🎉";
-        var body = $"""
-            <!DOCTYPE html>
-            <html>
-            <head><meta charset="utf-8"/></head>
-            <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 24px;">
-              <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 10px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
-                <div style="background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); padding: 32px 24px; text-align: center; color: #ffffff;">
-                  <h1 style="margin: 0 0 8px 0; font-size: 26px; font-weight: 700;">Welcome Aboard! 🎉</h1>
-                  <p style="margin: 0; font-size: 16px; opacity: 0.95;">We are delighted to welcome you to the <strong>{companyName}</strong> family.</p>
-                </div>
-                
-                <div style="padding: 24px;">
-                  <p style="font-size: 15px; color: #334155; line-height: 1.6; margin-top: 0;">
-                    Hello <strong>{employee.FullName}</strong>,
-                  </p>
-                  <p style="font-size: 15px; color: #334155; line-height: 1.6;">
-                    Congratulations on joining us! Your pre-employment records have been received and your onboarding is now officially underway. Below are key details for your first day:
-                  </p>
-
-                  <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 18px; margin: 20px 0;">
-                    <h3 style="margin: 0 0 12px 0; font-size: 16px; color: #0f172a; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px;">📌 Employment & Reporting Details</h3>
-                    <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-                      <tr><td style="padding: 6px 0; color: #64748b; width: 140px;">Position:</td><td style="color: #0f172a; font-weight: 600;">{positionTitle}</td></tr>
-                      <tr><td style="padding: 6px 0; color: #64748b;">Department:</td><td style="color: #0f172a; font-weight: 600;">{departmentName}</td></tr>
-                      <tr><td style="padding: 6px 0; color: #64748b;">Start Date:</td><td style="color: #1e40af; font-weight: 700;">{startDateStr}</td></tr>
-                      <tr><td style="padding: 6px 0; color: #64748b;">Reporting Location:</td><td style="color: #0f172a; font-weight: 600;">{branchName}{(string.IsNullOrWhiteSpace(branchAddress) ? "" : $" ({branchAddress})")}</td></tr>
-                      <tr><td style="padding: 6px 0; color: #64748b;">Reporting Manager:</td><td style="color: #0f172a; font-weight: 600;">{superiorName}</td></tr>
-                      <tr><td style="padding: 6px 0; color: #64748b;">Arrival Time:</td><td style="color: #0f172a; font-weight: 600;">9:00 AM</td></tr>
-                    </table>
-                  </div>
-
-                  <div style="background-color: #eff6ff; border-left: 4px solid #3b82f6; border-radius: 4px; padding: 16px; margin: 20px 0;">
-                    <h4 style="margin: 0 0 10px 0; font-size: 15px; color: #1e40af;">📋 Day 1 Checklist - What to Bring</h4>
-                    <ul style="margin: 0; padding-left: 20px; color: #1e3a8a; font-size: 14px; line-height: 1.6;">
-                      <li>Original NRIC / Passport for identity verification</li>
-                      <li>Original or certified copy of educational qualifications</li>
-                      <li>Copy of bank statement header (matching submitted bank account)</li>
-                      <li>Smart casual business attire</li>
-                    </ul>
-                  </div>
-
-                  <p style="font-size: 14px; color: #475569; line-height: 1.6;">
-                    Our IT and HR teams are preparing your workstation, credentials, and welcome pack. If you have any questions before your start date, please feel free to reach out to HR.
-                  </p>
-                  
-                  <p style="font-size: 14px; color: #334155; margin-bottom: 0;">
-                    Warm regards,<br/>
-                    <strong>The {companyName} People Team</strong>
-                  </p>
-                </div>
-
-                <div style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px; text-align: center; font-size: 12px; color: #94a3b8;">
-                  {companyName} · Sent via Human Resource Management System
-                </div>
-              </div>
-            </body>
-            </html>
-            """;
-
-        await QueueAsync(company, o.ApplicationId, "WELCOME_ABOARD", $"welcome-aboard:{o.Id}:{DateTimeOffset.UtcNow.Ticks}",
-            new RecruitmentMail(targetEmail, subject, body), ct);
-    }
-
-    public async Task OnboardingTaskAssignedNoticeAsync(long company, OnboardingTask task, string employeeName, long assignedUserId, CancellationToken ct)
-    {
-        var user = await db.Users.SingleOrDefaultAsync(u => u.Id == assignedUserId && u.IsActive && u.DeletedAt == null, ct);
-        if (user == null || string.IsNullOrWhiteSpace(user.Email)) return;
-
-        var companyObj = await db.Companies.SingleOrDefaultAsync(c => c.Id == company, ct);
-        var companyName = companyObj?.CompanyName ?? "HQ HRMS";
-        var dueDateStr = task.DueDate.HasValue ? task.DueDate.Value.ToString("dd MMM yyyy") : "Before start date";
-
-        var subject = $"[Onboarding Task] {task.TaskName} assigned for {employeeName}";
-        var body = $"""
-            Hello {user.Email},
-
-            You have been assigned an onboarding task in {companyName}:
-
-            • Task: {task.TaskName}
-            • Category: {task.Category ?? "General"}
-            • New Hire: {employeeName}
-            • Due Date: {dueDateStr}
-            • Description: {task.Description ?? "No additional description"}
-
-            Please log into the HRMS dashboard to review and manage this checklist task.
-            """;
-
-        await QueueAsync(company, null, "ONBOARDING_TASK_ASSIGNED", $"task-assigned:{task.Id}:{assignedUserId}:{DateTimeOffset.UtcNow.Ticks}",
-            new RecruitmentMail(user.Email, subject, body, NotificationUserId: assignedUserId,
-                NotificationEntityType: "OnboardingTask", NotificationEntityId: task.Id), ct);
-    }
     public static string Calendar(ApplicationInterview i, bool cancel)
     {
         static string Escape(string? s) => (s ?? "").Replace("\\", "\\\\").Replace("\r", "").Replace("\n", "\\n").Replace(";", "\\;").Replace(",", "\\,");
@@ -649,14 +550,16 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
                     }
                 }
                 if(mail.Body.Contains("{{RECRUITMENT_PUBLIC_URL}}"))
-                    mail=mail with {Body=mail.Body.Replace("{{RECRUITMENT_PUBLIC_URL}}",scope.ServiceProvider.GetRequiredService<RecruitmentSettings>().PublicUrl("").TrimEnd('/'))};
+                    mail=mail with {Body=mail.Body.Replace("{{RECRUITMENT_PUBLIC_URL}}",scope.ServiceProvider.GetRequiredService<RecruitmentSettings>().PublicUrl("").TrimEnd('/')),
+                        Html=mail.Html?.Replace("{{RECRUITMENT_PUBLIC_URL}}",scope.ServiceProvider.GetRequiredService<RecruitmentSettings>().PublicUrl("").TrimEnd('/'))};
                 if(mail.PasswordSetupEmail is {} login)
                 {
                     var token=await scope.ServiceProvider.GetRequiredService<IPasswordResetService>().CreateTokenAsync(login,null,ct,PasswordResetService.SetupLifetime);
                     if(token==null){row.Status="CANCELLED";row.UpdatedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync(ct);continue;}
-                    mail=mail with {Body=mail.Body.Replace("{{PASSWORD_SETUP_TOKEN}}",Uri.EscapeDataString(token))};
+                    mail=mail with {Body=mail.Body.Replace("{{PASSWORD_SETUP_TOKEN}}",Uri.EscapeDataString(token)),Html=mail.Html?.Replace("{{PASSWORD_SETUP_TOKEN}}",Uri.EscapeDataString(token))};
                 }
                 await scope.ServiceProvider.GetRequiredService<IHrmsEmailSender>().SendAsync(new(mail.To, mail.Subject, mail.Body,
+                    Html:mail.Html,
                     Attachments: mail.Calendar == null ? [] : [new("interview.ics", "text/calendar", Encoding.UTF8.GetBytes(mail.Calendar))]), ct);
                 row.Status = "SENT"; row.SentAt = DateTimeOffset.UtcNow; row.LastError = null;
             }
