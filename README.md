@@ -45,7 +45,7 @@ Open `http://localhost:7248/Login`. The installer does not print or commit the c
 ## One-command development database
 >>>>>>> origin/hqhrms-upload
 
-The repository includes the complete bigint SQL Server schema and the same development data used by the current application: two companies, fourteen employees, the five role accounts, role assignments, reference data, and the existing recruitment/onboarding/appraisal examples. Passwords are stored only as ASP.NET Core hashes.
+The repository includes the complete bigint SQL Server schema and the same development data used by the current application: two companies, fourteen employees, the five role accounts, role assignments, reference data, and the existing recruitment and appraisal examples. Passwords are stored only as ASP.NET Core hashes.
 
 Docker is the simplest setup for a teammate pulling this branch:
 

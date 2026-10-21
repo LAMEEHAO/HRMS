@@ -153,7 +153,6 @@ public static class RecruitmentModuleSlugs
     public const string Candidates = "recruitment-candidates";
     public const string Interviews = "recruitment-interviews";
     public const string Offers = "recruitment-offers";
-    public const string Onboarding = "recruitment-onboarding";
     public const string Setup = "recruitment-setup";
 
     // Setup hub child modules
@@ -162,7 +161,6 @@ public static class RecruitmentModuleSlugs
     public const string OfferApprovalSetup = "offer-approval-setup";
     public const string InterviewApprovalSetup = "interview-approval-setup";
     public const string InterviewTemplatesSetup = "interview-templates-setup";
-    public const string OnboardingStagesSetup = "onboarding-stages-setup";
     public const string RecruitmentReferenceLists = "recruitment-reference-lists";
     public const string RecruitmentEmailDelivery = "recruitment-email-delivery";
     public const string CareerPageSetup = "career-page-setup";
@@ -177,9 +175,9 @@ public static class RecruitmentModuleSlugs
 
     public static readonly IReadOnlySet<string> AllStageSlugs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        Overview, MyInterviews, Requisitions, Vacancies, Candidates, Interviews, Offers, Onboarding, Setup,
+        Overview, MyInterviews, Requisitions, Vacancies, Candidates, Interviews, Offers, Setup,
         FormFields, RequisitionApprovalSetup, OfferApprovalSetup, InterviewApprovalSetup, InterviewTemplatesSetup,
-        OnboardingStagesSetup, RecruitmentReferenceLists, RecruitmentEmailDelivery, CareerPageSetup
+        RecruitmentReferenceLists, RecruitmentEmailDelivery, CareerPageSetup
     };
 
     public static readonly IReadOnlySet<string> LegacySlugs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -244,7 +242,7 @@ public static class RecruitmentModuleSlugs
                 return true;
             case "onboarding":
             case "recruitment-onboarding":
-                targetPage = "/Dashboard/RecruitmentOnboarding";
+                targetPage = "/Dashboard/RecruitmentOffers";
                 return true;
             case "recruitment-setup":
                 targetPage = "/Dashboard/RecruitmentSetup";
@@ -263,7 +261,7 @@ public static class RecruitmentModuleSlugs
                 targetPage = "/Dashboard/OfferApprovalSetup";
                 return true;
             case "onboarding-stages-setup":
-                targetPage = "/Dashboard/OnboardingStagesSetup";
+                targetPage = "/Dashboard/RecruitmentSetup";
                 return true;
             case "recruitment-reference-lists":
                 targetPage = "/Dashboard/RecruitmentReferenceLists";

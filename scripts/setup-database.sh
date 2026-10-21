@@ -145,6 +145,7 @@ run_sql_file Database/099_JobOfferApprovalWorkflow.sql
 run_sql_file Database/101_OnboardingStagesAndTemplates.sql
 run_sql_file Database/103_RecruitmentFormFieldsSetup.sql
 run_sql_file Database/105_ThreeStepPreHireAndOnboardingWorkflow.sql
+run_sql_file Database/122_RetireOnboarding.sql
 run_sql_file Database/004_VerifyDatabase.sql
 run_sql_file Database/007_VerifyItSetup.sql
 run_sql_file Database/010_VerifySystemSetup.sql
@@ -191,6 +192,7 @@ run_sql_file Database/100_VerifyJobOfferApprovalWorkflow.sql
 run_sql_file Database/102_VerifyOnboardingStagesAndTemplates.sql
 run_sql_file Database/104_VerifyRecruitmentFormFieldsSetup.sql
 run_sql_file Database/106_VerifyThreeStepPreHireAndOnboardingWorkflow.sql
+run_sql_file Database/122_VerifyRetireOnboarding.sql
 
 port="${MSSQL_PORT:-1434}"
 echo

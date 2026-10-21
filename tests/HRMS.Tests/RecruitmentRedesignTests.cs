@@ -71,7 +71,7 @@ public sealed class RecruitmentRedesignTests
         Assert.True(RecruitmentModuleSlugs.IsStageSlug("recruitment-candidates"));
         Assert.True(RecruitmentModuleSlugs.IsStageSlug("recruitment-interviews"));
         Assert.True(RecruitmentModuleSlugs.IsStageSlug("recruitment-offers"));
-        Assert.True(RecruitmentModuleSlugs.IsStageSlug("recruitment-onboarding"));
+        Assert.False(RecruitmentModuleSlugs.IsStageSlug("recruitment-onboarding"));
         Assert.True(RecruitmentModuleSlugs.IsStageSlug("recruitment-setup"));
 
         Assert.True(RecruitmentModuleSlugs.IsLegacySlug("recruitment-management"));

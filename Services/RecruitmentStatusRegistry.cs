@@ -28,7 +28,7 @@ public static class RecruitmentStatusRegistry
         ["READY_FOR_INTERVIEW"] = new("READY_FOR_INTERVIEW", "Ready for Interview", "Candidates", StatusColour.Info),
         ["INTERVIEW"] = new("INTERVIEW", "Interview", "Interviews", StatusColour.Info),
         ["OFFER"] = new("OFFER", "Offer", "Offers", StatusColour.Warning),
-        ["HIRED"] = new("HIRED", "Hired", "Onboarding", StatusColour.Success, IsTerminal: true),
+        ["HIRED"] = new("HIRED", "Hired", "Candidates", StatusColour.Success, IsTerminal: true),
         ["ON_HOLD"] = new("ON_HOLD", "On Hold", "Candidates", StatusColour.Warning),
         ["REJECTED"] = new("REJECTED", "Rejected", "Archived", StatusColour.Danger, IsTerminal: true),
         ["WITHDRAWN"] = new("WITHDRAWN", "Withdrawn", "Archived", StatusColour.Neutral, IsTerminal: true),
@@ -82,10 +82,6 @@ public static class RecruitmentStatusRegistry
         ["OFFER_CONVERTED"] = new("OFFER_CONVERTED", "Converted", "Offers", StatusColour.Success, IsTerminal: true),
         ["DECLINED"] = new("DECLINED", "Declined", "Offers", StatusColour.Danger, IsTerminal: true),
         ["RETURNED_FOR_REVISION"] = new("RETURNED_FOR_REVISION", "Returned for Revision", "Offers", StatusColour.Warning),
-
-        // 7. Onboarding Cases & Tasks
-        ["NOT_STARTED"] = new("NOT_STARTED", "Not Started", "Onboarding", StatusColour.Neutral),
-        ["PENDING"] = new("PENDING", "Pending", "Onboarding", StatusColour.Warning),
 
         // 8. Email Delivery
         ["SENDING"] = new("SENDING", "Sending", "Setup", StatusColour.Info),

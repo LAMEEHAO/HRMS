@@ -42,7 +42,6 @@ public sealed class RecruitmentSetupModel(
         var offApproval = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.OfferApprovalSetup, ct);
         var intApproval = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.InterviewApprovalSetup, ct);
         var intTemplates = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.InterviewTemplatesSetup, ct);
-        var onbStages = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.OnboardingStagesSetup, ct);
         var refLists = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.RecruitmentReferenceLists, ct);
         var emailDelivery = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.RecruitmentEmailDelivery, ct);
         var careerPage = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.CareerPageSetup, ct);
@@ -84,13 +83,6 @@ public sealed class RecruitmentSetupModel(
                 RecruitmentModuleSlugs.InterviewTemplatesSetup,
                 Url.Page("/Dashboard/InterviewTemplatesSetup", new { roleDashboard = Definition.Slug })!,
                 intTemplates != null),
-            new SetupCard(
-                "ONBOARDING_STAGES",
-                "Onboarding stages & templates",
-                "Configure onboarding workflow stages, timeline targets, and task checklists for new hires.",
-                RecruitmentModuleSlugs.OnboardingStagesSetup,
-                Url.Page("/Dashboard/OnboardingStagesSetup", new { roleDashboard = Definition.Slug })!,
-                onbStages != null),
             new SetupCard(
                 "REFERENCE_LISTS",
                 "Recruitment reference lists",

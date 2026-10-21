@@ -10,7 +10,7 @@ public sealed record RecruitmentArchiveEligibility(bool Allowed, string? Reason)
 public sealed partial class RecruitmentArchiveService(HrmsDbContext db, RecruitmentSecurity security,
     RecruitmentService recruitment, EmployeeLifecycleService lifecycle, IHrmsAuditWriter audit)
 {
-    public static readonly string[] Sections = ["requisitions", "job-vacancies", "candidates-applicants", "employee-fill-up-forms", "interviews", "job-offers", "recruitment-records"];
+    public static readonly string[] Sections = ["requisitions", "job-vacancies", "candidates-applicants", "employee-fill-up-forms", "interviews", "job-offers"];
     public async Task<IRecruitmentArchivable> GetAsync(string section, long id, CancellationToken ct)
     {
         var company = security.Company;
@@ -22,7 +22,6 @@ public sealed partial class RecruitmentArchiveService(HrmsDbContext db, Recruitm
             "employee-fill-up-forms" => await db.Set<ApplicantFillUpForm>().SingleOrDefaultAsync(x => x.Id == id && x.DeletedAt == null && db.Set<JobApplication>().Any(a => a.Id == x.ApplicationId && a.AppliedCompanyId == company && a.DeletedAt == null), ct),
             "interviews" => await db.Set<ApplicationInterview>().SingleOrDefaultAsync(x => x.Id == id && x.DeletedAt == null && db.Set<JobApplication>().Any(a => a.Id == x.ApplicationId && a.AppliedCompanyId == company && a.DeletedAt == null), ct),
             "job-offers" => await db.Set<JobOffer>().SingleOrDefaultAsync(x => x.Id == id && x.DeletedAt == null && db.Set<JobApplication>().Any(a => a.Id == x.ApplicationId && a.AppliedCompanyId == company && a.DeletedAt == null), ct),
-            "recruitment-records" => await db.Set<OnboardingCase>().SingleOrDefaultAsync(x => x.Id == id && x.DeletedAt == null && db.Employees.Any(e => e.Id == x.EmployeeId && e.CompanyId == company && e.DeletedAt == null), ct),
             _ => null
         };
         return result ?? throw new EmployeeRuleException("This recruitment record is unavailable in your company.");
@@ -33,7 +32,7 @@ public sealed partial class RecruitmentArchiveService(HrmsDbContext db, Recruitm
         {
             JobRequisition => "requisitions", JobVacancy => "job-vacancies", JobApplication => "candidates-applicants",
             ApplicantFillUpForm => "employee-fill-up-forms", ApplicationInterview => "interviews",
-            JobOffer => "job-offers", OnboardingCase => "recruitment-records", _ => ""
+            JobOffer => "job-offers", _ => ""
         };
         var id = Convert.ToInt64(db.Entry(record).Property("Id").CurrentValue);
         return (await EligibilityBatchAsync(section, [id], ct)).GetValueOrDefault(id)
@@ -79,7 +78,6 @@ public sealed partial class RecruitmentArchiveService(HrmsDbContext db, Recruitm
                         ApplicantFillUpForm f => invitations.Where(x => x.ApplicationId == f.ApplicationId && x.Purpose == "FILLUP"),
                         JobOffer o => invitations.Where(x => x.OfferId == o.Id),
                         JobVacancy v => invitations.Where(x => db.Set<JobApplication>().Any(a => a.Id == x.ApplicationId && a.VacancyId == v.Id)),
-                        OnboardingCase o => invitations.Where(x => x.ApplicationId == o.ApplicationId && x.Purpose == "PREHIRE"),
                         _ => invitations.Where(x => false)
                     };
                     foreach (var invite in await invitations.ToListAsync(ct)) invite.RevokedAt = now;

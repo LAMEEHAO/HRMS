@@ -161,6 +161,12 @@ setupScripts = setupScripts.Append("Database/118_SplitMyInterviewsAndInterviewsM
 verificationScripts = verificationScripts.Append("Database/118_VerifySplitMyInterviewsAndInterviewsModules.sql").ToArray();
 setupScripts = setupScripts.Append("Database/119_RequisitionTwoStepUserGroupApproval.sql").ToArray();
 verificationScripts = verificationScripts.Append("Database/119_VerifyRequisitionTwoStepUserGroupApproval.sql").ToArray();
+setupScripts = setupScripts.Append("Database/120_InterviewOneStepUserGroupApproval.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/120_VerifyInterviewOneStepUserGroupApproval.sql").ToArray();
+setupScripts = setupScripts.Append("Database/121_OfferApprovalDepartmentRouting.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/121_VerifyOfferApprovalDepartmentRouting.sql").ToArray();
+setupScripts = setupScripts.Append("Database/122_RetireOnboarding.sql").ToArray();
+verificationScripts = verificationScripts.Append("Database/122_VerifyRetireOnboarding.sql").ToArray();
 // Interview changes are deliberately opt-in; normal setup must not deploy them implicitly.
 if(interviewOnly)
 {

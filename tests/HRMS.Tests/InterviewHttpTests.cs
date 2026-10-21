@@ -157,7 +157,7 @@ public sealed partial class InterviewWorkflowTests
             client.DefaultRequestHeaders.Add("X-Test-Stage-Only","1");
             await CheckCombinedRequisitionHttpAsync(client,db,s);
             await CheckCandidateDetailsHttpAsync(client,s);
-            foreach(var stage in new[]{"RecruitmentOverview","RecruitmentRequisitions","RecruitmentVacancies","RecruitmentCandidates","RecruitmentInterviews","RecruitmentOffers","RecruitmentOnboarding"})
+            foreach(var stage in new[]{"RecruitmentOverview","RecruitmentRequisitions","RecruitmentVacancies","RecruitmentCandidates","RecruitmentInterviews","RecruitmentOffers"})
             {
                 response=await client.GetAsync($"/Dashboard/{stage}?roleDashboard=hr-manager");
                 html=await response.Content.ReadAsStringAsync();

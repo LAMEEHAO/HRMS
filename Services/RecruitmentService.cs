@@ -28,125 +28,7 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         if (!await db.ReferenceValues.AnyAsync(r => r.Id == id && r.ReferenceType.TypeCode == type && r.IsActive && r.DeletedAt == null
             && (r.CompanyId == null || r.CompanyId == Company), ct)) throw new EmployeeRuleException($"Select a valid {type.Replace('_', ' ').ToLowerInvariant()}.");
     }
-    public Task<bool> SaveOnboardingAsync(OnboardingInput i, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
-    {
-        if (security != null) { await security.RequireAsync("edit", ct, RecruitmentModuleSlugs.Onboarding); await security.RequireAsync("sensitive", ct, RecruitmentModuleSlugs.Onboarding); }
-        var o = await db.Set<OnboardingCase>().SingleOrDefaultAsync(o => o.Id == i.Id && o.DeletedAt == null, ct)
-            ?? throw new EmployeeRuleException("Onboarding is unavailable.");
-        if (!o.EmployeeId.HasValue) throw new EmployeeRuleException("Convert the accepted offer before onboarding.");
-        var e = await lifecycle.EmployeeAsync(o.EmployeeId.Value, i.EmployeeVersion, ct); Version(o, i.RowVersion);
-        if (o.CompletedAt != null) throw new EmployeeRuleException("Onboarding is already completed. Maintain the employee record separately.");
-        if (!e.IsActive) throw new EmployeeRuleException("Onboarding requires an active employee.");
-        await EnsureOnboardingTasksAsync(o, ct);
-        await db.SaveChangesAsync(ct);
-
-        var completedTaskStatusId = await RefAsync("ONBOARDING_TASK_STATUS", "COMPLETED", ct);
-        async Task CompleteTaskByCodeAsync(string code)
-        {
-            var task = await db.Set<OnboardingTask>()
-                .FirstOrDefaultAsync(t => t.OnboardingCaseId == o.Id && t.TaskCode == code && t.DeletedAt == null && t.CompletedAt == null, ct);
-            if (task != null)
-            {
-                task.StatusId = completedTaskStatusId;
-                task.CompletedAt = Now;
-                Stamp(task, false);
-            }
-        }
-
-        switch (i.Operation)
-        {
-            case "bank":
-                await lifecycle.ValidateReferenceAsync(i.BankId, "BANK", ct);
-                if (string.IsNullOrWhiteSpace(i.AccountHolder) || string.IsNullOrWhiteSpace(i.AccountNumber))
-                    throw new EmployeeRuleException("Bank, account holder and account number are required.");
-                var number = string.Concat(i.AccountNumber.Where(char.IsDigit));
-                if (number.Length < 4 || number.Length > 40)
-                    throw new EmployeeRuleException("Enter a valid bank account number.");
-                if (await db.EmployeeBankAccounts.AnyAsync(b => b.EmployeeId == e.Id && b.IsPrimary && b.DeletedAt == null, ct))
-                    throw new EmployeeRuleException("A primary bank account already exists. No duplicate account was added.");
-                db.EmployeeBankAccounts.Add(new()
-                {
-                    EmployeeId = e.Id, BankNameId = i.BankId, AccountHolderName = i.AccountHolder.Trim(),
-                    EncryptedAccountNumber = protector.Encrypt(number), AccountNumberLast4 = number[^4..],
-                    IsPrimary = true, ValidFrom = e.DateOfJoining, CreatedAt = Now, CreatedBy = lifecycle.Actor
-                });
-                await CompleteTaskByCodeAsync("BANK");
-                break;
-
-            case "emergency":
-                if (string.IsNullOrWhiteSpace(i.ContactName) || string.IsNullOrWhiteSpace(i.ContactNumber))
-                    throw new EmployeeRuleException("Emergency contact name and number are required.");
-                await lifecycle.ValidateReferenceAsync(i.RelationshipId, "RELATIONSHIP", ct);
-                db.EmployeeEmergencyContacts.Add(new()
-                {
-                    EmployeeId = e.Id, ContactName = i.ContactName.Trim(), ContactNumber = i.ContactNumber.Trim(),
-                    RelationshipId = i.RelationshipId,
-                    IsPrimary = !await db.EmployeeEmergencyContacts.AnyAsync(c => c.EmployeeId == e.Id && c.IsPrimary, ct),
-                    CreatedAt = Now
-                });
-                await CompleteTaskByCodeAsync("EMERGENCY");
-                break;
-
-            case "dependant":
-                if (string.IsNullOrWhiteSpace(i.DependantName) || !i.DateOfBirth.HasValue || i.DateOfBirth > await lifecycle.TodayAsync(ct))
-                    throw new EmployeeRuleException("Enter a dependant name and valid date of birth.");
-                await lifecycle.ValidateReferenceAsync(i.RelationshipId, "RELATIONSHIP", ct);
-                db.EmployeeDependents.Add(new()
-                {
-                    EmployeeId = e.Id, FullName = i.DependantName.Trim(), RelationshipId = i.RelationshipId,
-                    DateOfBirth = i.DateOfBirth, CreatedAt = Now, CreatedBy = lifecycle.Actor
-                });
-                var personal = await db.EmployeePersonalProfiles.SingleOrDefaultAsync(p => p.EmployeeId == e.Id && p.DeletedAt == null, ct);
-                if (personal != null)
-                {
-                    personal.DependentsCount = await db.EmployeeDependents.CountAsync(d => d.EmployeeId == e.Id && d.DeletedAt == null, ct) + 1;
-                    personal.UpdatedAt = Now;
-                    personal.UpdatedBy = lifecycle.Actor;
-                }
-                o.DependantsReviewed = true;
-                await CompleteTaskByCodeAsync("DEPENDANTS");
-                break;
-
-            case "complete":
-                if (i.DependantsReviewed)
-                {
-                    o.DependantsReviewed = true;
-                    await CompleteTaskByCodeAsync("DEPENDANTS");
-                    await db.SaveChangesAsync(ct);
-                }
-                if (await db.Set<OnboardingTask>().AnyAsync(t => t.OnboardingCaseId == o.Id && t.IsRequired && t.DeletedAt == null && t.CompletedAt == null, ct))
-                    throw new EmployeeRuleException("Complete the required onboarding tasks before closing this case.");
-                if (!o.DependantsReviewed)
-                    throw new EmployeeRuleException("Review dependants before completing onboarding.");
-                if (!await db.EmployeeBankAccounts.AnyAsync(b => b.EmployeeId == e.Id && b.IsPrimary && b.DeletedAt == null, ct))
-                    throw new EmployeeRuleException("Record a primary bank account before completing onboarding.");
-                if (!await db.EmployeeEmergencyContacts.AnyAsync(c => c.EmployeeId == e.Id, ct))
-                    throw new EmployeeRuleException("Record an emergency contact before completing onboarding.");
-                o.StatusId = await lifecycle.ReferenceAsync("ONBOARDING_STATUS", "COMPLETED", ct);
-                o.CompletedAt = Now;
-                var finalStage = await db.Set<OnboardingStageDefinition>()
-                    .Where(s => (s.CompanyId == null || s.CompanyId == Company) && s.IsFinalStage && s.IsActive && s.DeletedAt == null)
-                    .OrderByDescending(s => s.CompanyId)
-                    .FirstOrDefaultAsync(ct);
-                if (finalStage != null) o.CurrentStageId = finalStage.Id;
-                break;
-
-            default:
-                throw new EmployeeRuleException("Choose a valid onboarding action.");
-        }
-
-        lifecycle.Touch(e);
-        Stamp(o, false);
-        await db.SaveChangesAsync(ct);
-        if (o.CompletedAt == null)
-        {
-            await RefreshOnboardingCaseStageAsync(o.Id, ct);
-        }
-        audit.Record("Onboarding", AuditAction.Update, o.Id, "Onboarding information updated.",
-            new { companyId = Company, employeeId = e.Id, operation = i.Operation, dependantsReviewed = o.DependantsReviewed });
-        return true;
-    }, ct);
-    private DateTimeOffset Now => DateTimeOffset.UtcNow;
+private DateTimeOffset Now => DateTimeOffset.UtcNow;
     private void Stamp<T>(T entity, bool create) where T : class
     {
         var entry = db.Entry(entity);
@@ -692,6 +574,11 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
             throw new EmployeeRuleException("Select an HRMS User Group for the new employee.");
         i.LoginEmail = normalizedLoginEmail;
 
+        if (statutory?.BankId == null || statutory.EncryptedBankAccountNo == null || string.IsNullOrWhiteSpace(statutory.BankAccountNoLast4))
+            throw new EmployeeRuleException("The candidate must have valid bank details recorded before conversion to employee.");
+
+        if (emergency.Count == 0)
+            throw new EmployeeRuleException("The candidate must have at least one emergency contact recorded before conversion to employee.");
         var creationInput = new EmployeeCreationInput
         {
             Employment = new NewEmployeeEmployment
@@ -770,39 +657,12 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         }
         await db.SaveChangesAsync(ct);
 
-        var onboarding = await db.Set<OnboardingCase>().Where(value => value.ApplicationId == application.Id && value.DeletedAt == null).ToListAsync(ct);
-        if (onboarding.Count > 1) throw new EmployeeRuleException("Multiple onboarding cases exist. Reconcile them before conversion.");
-        var onboardingCase = onboarding.SingleOrDefault();
-        if (onboardingCase == null)
-        {
-            onboardingCase = new OnboardingCase
-            {
-                ApplicationId = application.Id,
-                OnboardingNo = await lifecycle.NumberAsync("ONBOARDING_NO", "ONB", ct),
-                AssignedHrUserId = lifecycle.Actor!.Value,
-                StatusId = await lifecycle.ReferenceAsync("ONBOARDING_STATUS", "IN_PROGRESS", ct),
-                DependantsReviewed = true
-            };
-            db.Add(onboardingCase);
-            Stamp(onboardingCase, true);
-        }
-        else
-        {
-            onboardingCase.DependantsReviewed = true;
-            Stamp(onboardingCase, false);
-        }
-        if (onboardingCase.EmployeeId.HasValue) throw new EmployeeRuleException("Onboarding is already linked to an employee.");
-        onboardingCase.EmployeeId = result.EmployeeId;
-        onboardingCase.StartDate = offer.ProposedStartDate.Value;
         application.ConvertedEmployeeId = result.EmployeeId;
         application.ConvertedAt = Now;
         await MoveApplicationAsync(application, "HIRED", null, ct);
         Stamp(application, false);
         Stamp(offer, false);
         await db.SaveChangesAsync(ct);
-        await EnsureOnboardingTasksAsync(onboardingCase, ct);
-        await db.SaveChangesAsync(ct);
-        await RefreshOnboardingCaseStageAsync(onboardingCase.Id, ct);
 
         if (messaging != null && result.UserId.HasValue)
         {
@@ -820,7 +680,7 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
             Stamp(vacancy, false);
         }
         audit.Record("JobApplication", AuditAction.Update, application.Id,
-            "Accepted offer converted to employee, company email instructions sent to personal email, HRMS login sent to company email, and transferred to onboarding.",
+            "Accepted offer converted to employee, company email instructions sent to personal email, and HRMS login sent to company email.",
             new { employeeId = result.EmployeeId, offerId = offer.Id, companyId = Company, loginCreated = result.UserId.HasValue, vacancyId = vacancy.Id, vacancyFilled = filled + 1, vacancy.Openings });
         return result;
     }, ct);

@@ -1,4 +1,4 @@
-﻿@page "/Dashboard/{roleDashboard}/recruitment-workflow/{section}"
+@page "/Dashboard/{roleDashboard}/recruitment-workflow/{section}"
 @model HrmsLogin.Pages.Dashboard.RecruitmentWorkflowModel
 @using HrmsLogin.Models
 <link rel="stylesheet" href="~/css/recruitment-history.css" asp-append-version="true"/>
@@ -94,9 +94,6 @@ else{
 <label><span>Recommendation</span><select asp-for="Input.RecommendationId"><option value="">Select…</option>@foreach(var c in Model.Ref("INTERVIEW_RECOMMENDATION")){<option value="@c.Id">@c.ValueName</option>}</select></label>
 <label><span>Strengths</span><textarea asp-for="Input.Strengths" rows="3"></textarea></label><label><span>Concerns</span><textarea asp-for="Input.Concerns" rows="3"></textarea></label>
 <p class="span-two">Only your own feedback is shown here. HR final decisions lock further feedback changes.</p>
-}else if(Model.Section=="onboarding-tasks"){
-@if(Model.TaskDescription!=null){<p class="span-two">@Model.TaskDescription</p>}
-<label><span>Assigned user</span><select asp-for="Input.AssignedUserId"><option value="">Unassigned</option>@foreach(var c in Model.Users){<option value="@c.Id">@c.Label</option>}</select></label><label><span>Due date</span><input asp-for="Input.TargetDate" type="date"/></label>
 }
 @if(Model.Section is "hiring-requests" or "requisitions" or "job-postings" or "my-interviews" or "decisions"){<label class="span-two"><span>@((Model.Section is "hiring-requests" or "requisitions")?"Comment":"Comments / reason")</span><textarea asp-for="Input.Notes" rows="4" maxlength="2000" disabled="@(Model.Section=="requisitions"&&!Model.CanEditRequisition)"></textarea><span asp-validation-for="Input.Notes"></span></label>}
 @if(Model.Section is "requisitions" or "hiring-requests"){
@@ -121,8 +118,6 @@ else{
 @if(Model.Input.Id.HasValue&&Model.CanEditRequisition){<button name="Input.Action" value="cancel" class="dashboard-button company-cancel-button">Cancel request</button>}
 }else if(Model.Section=="decisions"){
 @if(Model.Access.CanApprove){<button name="Input.Action" value="NEXT_ROUND" class="dashboard-button company-cancel-button">Next round</button><button name="Input.Action" value="HOLD" class="dashboard-button company-cancel-button">Hold</button><button name="Input.Action" value="REJECT" class="dashboard-button company-cancel-button">Reject</button><button name="Input.Action" value="OFFER" class="dashboard-button company-primary-button">Proceed to offer</button>}
-}else if(Model.Section=="onboarding-tasks"){
-@if(Model.Access.CanEdit){<button name="Input.Action" value="progress" class="dashboard-button company-cancel-button">Update task</button><button name="Input.Action" value="complete" class="dashboard-button company-primary-button">Complete task</button>}
 }else if(Model.Section=="email-delivery"){
 @if(Model.Access.CanEdit){<button name="Input.Action" value="retry" class="dashboard-button company-primary-button">Retry failed delivery</button>}
 }else if(Model.Input.Id.HasValue?Model.Access.CanEdit:Model.Access.CanCreate){<button name="Input.Action" value="save" class="dashboard-button company-primary-button">@(Model.Section=="invitations"?"Send invitation":"Save changes")</button>@if(Model.Section=="job-postings"&&Model.Input.Id.HasValue){<button name="Input.Action" value="close" class="dashboard-button company-cancel-button">Remove posting</button>}}

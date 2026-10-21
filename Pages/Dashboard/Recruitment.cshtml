@@ -12,7 +12,6 @@
         "candidates-applicants" => Url.Page("/Dashboard/RecruitmentCandidates", new { roleDashboard = role }),
         "employee-fill-up-forms" => Url.Page("/Dashboard/RecruitmentCandidates", new { roleDashboard = role, filter = "fill-up-pending" }),
         "job-vacancies" => Url.Page("/Dashboard/RecruitmentVacancies", new { roleDashboard = role }),
-        "recruitment-records" => Url.Page("/Dashboard/RecruitmentOnboarding", new { roleDashboard = role }),
         "interviews" => Url.Page("/Dashboard/RecruitmentInterviews", new { roleDashboard = role }),
         "form-fields" => Url.Page("/Dashboard/FormFieldsSetup", new { roleDashboard = role }),
         _ => Url.Page("/Dashboard/RecruitmentOverview", new { roleDashboard = role })
@@ -22,7 +21,6 @@
         "job-offers" => "Job Offers",
         "candidates-applicants" or "employee-fill-up-forms" => "Candidates & Applicants",
         "job-vacancies" => "Vacancies & Postings",
-        "recruitment-records" => "Onboarding",
         "interviews" => "Interviews",
         "form-fields" => "Form Fields Setup",
         _ => "Recruitment"
@@ -47,7 +45,7 @@
 </nav>
 @if(!Model.IsRecordOpen){
 <header class="page-heading company-page-heading"><div><span class="page-kicker">Recruitment · @Model.CompanyName</span><h1>@Model.Title</h1></div>
-@if(Model.Access.CanCreate&&Model.Section!="job-vacancies"&&Model.Section!="recruitment-records"&&Model.Section!="candidates-applicants"&&Model.Section!="employee-fill-up-forms"&&Model.Section!="form-fields"&&(Model.Section!="job-offers"||Model.Access.CanViewSensitive)){<a class="dashboard-button company-primary-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-mode="add">@(Model.Section=="job-vacancies"?"+ New vacancy":Model.Section=="interviews"?"+ Schedule interview":"+ Add record")</a>}</header>
+@if(Model.Access.CanCreate&&Model.Section!="job-vacancies"&&Model.Section!="candidates-applicants"&&Model.Section!="employee-fill-up-forms"&&Model.Section!="form-fields"&&(Model.Section!="job-offers"||Model.Access.CanViewSensitive)){<a class="dashboard-button company-primary-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-mode="add">@(Model.Section=="job-vacancies"?"+ New vacancy":Model.Section=="interviews"?"+ Schedule interview":"+ Add record")</a>}</header>
 <nav class="recruitment-tabs" aria-label="Hiring stages"><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentWorkflow" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-section="requisitions">Requisitions</a>@foreach(var pair in Model.AllowedSections){<a class="dashboard-button @(pair.Key==Model.Section?"company-primary-button":"company-cancel-button")" aria-current="@(pair.Key==Model.Section?"page":null)" asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-section="@pair.Key">@pair.Value</a>}</nav>
 }else{
 <nav class="recruitment-tabs" aria-label="Hiring stages" style="display:none;" aria-hidden="true"><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentWorkflow" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-section="requisitions">Requisitions</a>@foreach(var pair in Model.AllowedSections){<a class="dashboard-button @(pair.Key==Model.Section?"company-primary-button":"company-cancel-button")" aria-current="@(pair.Key==Model.Section?"page":null)" asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-section="@pair.Key">@pair.Value</a>}</nav>
@@ -415,7 +413,7 @@ else
     <span asp-validation-for="Input.CompanyEmailLoginInstructions"></span>
 </label>
 <label class="recruitment-check span-two"><input asp-for="Input.AcknowledgeDuplicate"/><span>I reviewed the possible rehire / duplicate-identity warning.</span></label>
-<p class="span-two">Converting transfers all candidate pre-employment information (personal, address, bank, EPF/SOCSO/EIS/tax, emergency contacts, family/dependants, education, and employment history) into HRMS, emails the company email login steps to the candidate's personal email, emails the HRMS account setup link to their new company email, and opens their Onboarding case.</p>
+<p class="span-two">Converting transfers all candidate pre-employment information (personal, address, bank, EPF/SOCSO/EIS/tax, emergency contacts, family/dependants, education, and employment history) into HRMS, emails the company email login steps to the candidate's personal email, emails the HRMS account setup link to their new company email, and completes their employee setup.</p>
 }else if(Model.Section=="job-vacancies"){
 @if(Model.VacancyDetailsLocked){
 <input asp-for="Input.HiringManagerId" type="hidden"/><input asp-for="Input.VacancyBranchId" type="hidden"/><input asp-for="Input.VacancyEmploymentTypeId" type="hidden"/>
@@ -477,7 +475,6 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
 <label><span>Privacy notice version</span><input asp-for="Input.PrivacyNoticeVersion" type="text"/><span asp-validation-for="Input.PrivacyNoticeVersion"></span></label>
 <label class="recruitment-check candidate-review-check"><input asp-for="Input.DataConsent"/><span>The applicant has consented to the stated privacy notice.</span></label>
 </div>
-<p class="candidate-detail-hint">Bank information, emergency contacts and dependants are collected during onboarding, not at application.</p>
 </section>
 <section class="candidate-detail-section span-two">
 <header><div><h3>Internal record review</h3><p>These checks are separate from the applicant's privacy consent.</p></div><span class="candidate-detail-badge">@(Model.Editable?"Internal controls":"Read only")</span></header>
@@ -1076,9 +1073,9 @@ else if(Model.Input.Status == "OFFER" && Model.SelectedArchivedAt == null && Mod
 <form method="post" asp-page-handler="Screening" class="company-form screening-actions-form" style="margin-top:0.75rem;"><input asp-for="ScreeningInput.ApplicationId" type="hidden"/><input asp-for="ScreeningInput.RowVersion" type="hidden"/><label><span>Decision / closure reason</span><textarea asp-for="ScreeningInput.Reason" rows="2" maxlength="2000" required></textarea></label><label class="recruitment-check"><input asp-for="ScreeningInput.SendCandidateEmail"/><span>Send the standard candidate-safe email if rejected.</span></label><footer><button name="ScreeningInput.Action" value="REJECT" class="dashboard-button company-cancel-button">Reject application</button><button name="ScreeningInput.Action" value="WITHDRAW" class="dashboard-button company-cancel-button">Mark withdrawn</button></footer></form>
 }
 else if(Model.Input.Status is "READY_FOR_INTERVIEW" or "INTERVIEW" or "OFFER" or "HIRED"){
-var nextSection=Model.Input.Status=="OFFER"?"job-offers":Model.Input.Status=="HIRED"?"recruitment-records":"interviews";
+var nextSection=Model.Input.Status=="OFFER"?"job-offers":"interviews";
 <div class="screening-stage-message is-complete"><strong>Screening is complete</strong><p>This candidate has moved to the @Model.Input.Status.Replace('_',' ').ToLowerInvariant() stage. Continue the process from the corresponding recruitment tab.</p>
-@if(Model.AllowedSections.ContainsKey(nextSection)){<div class="recruitment-actions"><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-section="@nextSection" asp-route-RecordView="@Model.RecordView">@(nextSection=="job-offers"?"View job offers":nextSection=="recruitment-records"?"View onboarding":"View interviews") →</a></div>}
+@if(Model.AllowedSections.ContainsKey(nextSection)){<div class="recruitment-actions"><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-section="@nextSection" asp-route-RecordView="@Model.RecordView">@(nextSection=="job-offers"?"View job offers":"View interviews") →</a></div>}
 </div>
 }else if(!Model.Access.CanEdit){
 <div class="screening-stage-message"><strong>View-only access</strong><p>Your access rights allow you to review this application, but not record assessments or change its screening stage.</p></div>
@@ -1334,7 +1331,7 @@ var candidateStages = new (string Code, string Label, string Subtitle, string Cs
 else if(Model.Section=="employee-fill-up-forms"){<tr><th>Applicant</th><th>Vacancy / Recruiter</th><th>Progress / Dates</th><th>Status</th><th>Actions</th></tr>}
 else if(Model.Section=="job-vacancies"){<tr><th>Vacancy</th><th>Position / Requisition</th><th>Status</th><th>Actions</th></tr>}
 else if(Model.Section=="interviews"){<tr><th>Candidate &amp; Contact</th><th>Job Vacancy &amp; Position</th><th>Round</th><th>Assigned Interviewer</th><th>Interview Date &amp; Time</th><th>Meeting Format &amp; Location</th><th>Status</th><th>Scorecard / Evaluation</th><th>Actions</th></tr>}
-else if(Model.Section=="recruitment-records"){<tr><th>Employee</th><th>Position / Department</th><th>Start date</th><th>Status</th><th>Actions</th></tr>}
+
 else{<tr><th>Record</th><th>Description</th><th>Status</th><th>Actions</th></tr>}
 </thead><tbody>
 @foreach(var row in Model.Rows){
@@ -1415,37 +1412,10 @@ else{<tr><th>Record</th><th>Description</th><th>Status</th><th>Actions</th></tr>
         </div>
     </td>
 </tr>
-}else if(Model.Section=="recruitment-records"){
-<tr>
-    <td>
-        <strong>@row.Name</strong>
-        <small>@(row.EmployeeNo ?? "Pending ID") · @row.Code</small>
-    </td>
-    <td>
-        <strong>@row.PositionTitle</strong>
-        <small>@(row.DepartmentName ?? "Department not assigned")</small>
-    </td>
-    <td>
-        <span>@(row.StartDate?.ToString("dd MMM yyyy") ?? "—")</span>
-    </td>
-    <td>
-        <span class="recruitment-status-badge @(row.Finished ? "status-completed" : "status-active")">@(row.Finished ? "Completed" : "In Progress")</span>
-    </td>
-    <td>
-        <div class="recruitment-actions">
-            @if(Model.Access.CanViewSensitive){
-                <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Onboarding" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-id="@row.Id">Open onboarding</a>
-            }
-            @if(row.EmployeeId.HasValue){
-                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-mode="details" asp-route-id="@row.EmployeeId">Employee record</a>
-            }
-        </div>
-    </td>
-</tr>
 }else{
 <tr><td><strong>@row.Code</strong><small>@row.Name</small>@if(Model.Section is "candidates-applicants" or "employee-fill-up-forms"&&Model.Access.CanViewSensitive){<small>@row.Email · @row.Mobile</small>}</td><td>@row.Detail@if(Model.Section=="candidates-applicants"){<small>@(row.SiteName??"Site not specified")</small>}else if(Model.Section=="employee-fill-up-forms"){<small>@(row.Recruiter??"Recruiter not assigned")</small>}else if(Model.Section=="job-vacancies"){<small>@(row.RequisitionNo!=null?$"Req: {row.RequisitionNo} · ":"")@row.Openings opening(s)</small>}</td>@if(Model.Section=="candidates-applicants"){<td>@(row.SourceName??"Not provided")<small>@row.ApplicationDateDisplay</small></td>}else if(Model.Section=="employee-fill-up-forms"){<td><strong>@row.ProgressPercent%</strong><small>Submitted: @(row.SubmittedAt?.ToString("dd MMM yyyy")??"—")</small><small>Reviewed: @(row.ReviewedAt?.ToString("dd MMM yyyy")??"—")</small><small>Link expiry: @(row.InvitationExpiry?.ToString("dd MMM yyyy")??"—")</small></td>}<td>@{var stCode=Model.References.FirstOrDefault(r=>r.Id==row.StatusId)?.ValueCode;var stName=Model.References.FirstOrDefault(r=>r.Id==row.StatusId)?.ValueName??"Not provided";}<span class="recruitment-status-badge @(stCode!=null?"status-"+stCode.ToLowerInvariant():"")">@(Model.Section=="employee-fill-up-forms"?row.WorkflowStatus?.Replace('_',' '):stName)</span>@if(row.DecisionNotice!=null){<small>@row.DecisionNotice</small>}</td>
 <td><div class="recruitment-actions @(Model.Section=="job-vacancies"?"vacancy-row-actions":null)">
-@if(Model.Section!="recruitment-records"&&(Model.Section!="candidates-applicants"||Model.Access.CanViewSensitive)){
+@if((Model.Section!="candidates-applicants"||Model.Access.CanViewSensitive)){
 <a class="dashboard-button company-cancel-button recruitment-table-action" asp-route-section="@Model.Section" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-mode="view" asp-route-id="@row.Id" title="View @row.Code" aria-label="View @row.Code"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span class="sr-only">View</span></a>
 @if(row.ArchivedAt!=null){<span class="recruitment-archived-label">Archived @row.ArchivedAt.Value.ToString("dd MMM yyyy")</span>}
 @if(Model.CanManageArchives){
@@ -1457,11 +1427,11 @@ else{<small class="recruitment-archive-note">@row.ArchiveBlockedReason</small>}
 }
 @if(row.ArchivedAt==null&&Model.CanConvert&&row.Locked&&row.EmployeeId==null){<a class="dashboard-button company-primary-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-mode="convert" asp-route-id="@row.Id">Convert to employee</a>}
 @if(row.EmployeeId.HasValue){<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-mode="details" asp-route-id="@row.EmployeeId">Employee record</a>}
-@if(Model.Section=="recruitment-records"&&Model.Access.CanViewSensitive){<a class="dashboard-button company-primary-button" asp-page="/Dashboard/Onboarding" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-id="@row.Id">Open onboarding</a>}
+
 </div></td></tr>
 }
 }
-@if(Model.Rows.Count==0){<tr><td colspan="@(Model.Section=="interviews"?9:Model.Section is "candidates-applicants" or "employee-fill-up-forms" or "recruitment-records"?5:4)">@await Html.PartialAsync("_RecruitmentEmptyState")</td></tr>}
+@if(Model.Rows.Count==0){<tr><td colspan="@(Model.Section=="interviews"?9:Model.Section is "candidates-applicants" or "employee-fill-up-forms"?5:4)">@await Html.PartialAsync("_RecruitmentEmptyState")</td></tr>}
 </tbody></table></div>
 <nav class="recruitment-actions recruitment-pagination" aria-label="Pagination">
 @if(Model.PageNumber>1){<a class="dashboard-button company-cancel-button" asp-route-section="@Model.Section" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-Search="@Model.Search" asp-route-VacancyTab="@Model.VacancyTab" asp-route-VacancyFilter="@Model.VacancyFilter" asp-route-BranchFilter="@Model.BranchFilter" asp-route-DepartmentFilter="@Model.DepartmentFilter" asp-route-SourceFilter="@Model.SourceFilter" asp-route-StatusFilter="@Model.StatusFilter" asp-route-AppliedFrom="@Model.AppliedFrom" asp-route-AppliedTo="@Model.AppliedTo" asp-route-PageNumber="@(Model.PageNumber-1)">Previous</a>}

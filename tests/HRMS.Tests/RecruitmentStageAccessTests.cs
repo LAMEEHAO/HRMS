@@ -17,7 +17,6 @@ public sealed class RecruitmentStageAccessTests
     [InlineData("my-interviews", RecruitmentModuleSlugs.MyInterviews)]
     [InlineData("interviews", RecruitmentModuleSlugs.Interviews)]
     [InlineData("job-offers", RecruitmentModuleSlugs.Offers)]
-    [InlineData("recruitment-records", RecruitmentModuleSlugs.Onboarding)]
     [InlineData("email-delivery", RecruitmentModuleSlugs.RecruitmentEmailDelivery)]
     public void Retained_forms_map_to_their_own_stage(string section, string expected) =>
         Assert.Equal(expected, RecruitmentStageAccess.ForSection(section));

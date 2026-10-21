@@ -187,25 +187,6 @@ public sealed class NotificationTests(SqlServerFixture fixture) : IClassFixture<
     }
 
     [Fact]
-    public async Task OnboardingRemindersAreBoundedAndTaskCompletionResolvesThem()
-    {
-        await using var db = fixture.NewContext(true); var s = await Seed(db);
-        var onboarding = new OnboardingCase { EmployeeId = s.Employee, AssignedHrUserId = s.Requester, OnboardingNo = "ONB-TEST" };
-        db.Add(onboarding); await db.SaveChangesAsync();
-        var task = new OnboardingTask { OnboardingCaseId = onboarding.Id, AssignedToUserId = s.First, DueDate = DateTime.UtcNow.AddDays(-2), TaskCode = "CHECK", TaskName = "Private task" };
-        db.Add(task); await db.SaveChangesAsync(); var services = Services(db); await services.Processor.ProcessAsync(default);
-        var row = await db.NotificationRecipients.SingleAsync(x => x.EntityType == nameof(OnboardingTask) && x.EntityId == task.Id);
-        await db.NotificationRecipients.Where(x => x.Id == row.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedAt, DateTimeOffset.UtcNow.AddDays(-2)));
-        await services.Processor.ProcessAsync(default);
-        Assert.Equal(1, (await db.NotificationRecipients.AsNoTracking().SingleAsync(x => x.Id == row.Id)).ReminderCount);
-        await services.Processor.ProcessAsync(default);
-        Assert.Equal(1, await db.NotificationDeliveries.CountAsync(x => x.RecipientId == row.Id && x.Channel == "REMINDER1"));
-        task = await db.Set<OnboardingTask>().SingleAsync(x => x.Id == task.Id); task.CompletedAt = DateTimeOffset.UtcNow; await db.SaveChangesAsync();
-        await services.Processor.ProcessAsync(default);
-        Assert.NotNull((await db.NotificationRecipients.AsNoTracking().SingleAsync(x => x.Id == row.Id)).ResolvedAt);
-    }
-
-    [Fact]
     public async Task DisabledEmailIsNotFalselyMarkedDelivered()
     {
         await using var db = fixture.NewContext(true); var s = await Seed(db);

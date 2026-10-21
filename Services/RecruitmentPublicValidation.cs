@@ -198,7 +198,7 @@ public static class RecruitmentPublicValidation
                 Require(state, prop, Regex.IsMatch(val.Trim(), "^[A-Za-z0-9 /-]{1,50}$"), $"{label} may contain only letters, digits, spaces, slashes and hyphens.");
         }
 
-        // Bank details are mandatory on PREHIRE so employee conversion and onboarding always succeed
+        // Bank details are mandatory on PREHIRE so employee conversion always succeeds
         Require(state, "Input.BankId", input.BankId.HasValue && input.BankId.Value > 0, "Select your bank for salary disbursement.");
         var acct = input.BankAccountNumber?.Trim() ?? "";
         var digits = string.Concat(acct.Where(char.IsDigit));

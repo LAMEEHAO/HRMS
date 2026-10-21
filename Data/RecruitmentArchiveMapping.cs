@@ -7,7 +7,7 @@ public static class RecruitmentArchiveMapping
 {
     public static void ConfigureRecruitmentArchive(this ModelBuilder b)
     {
-        foreach (var type in new[] { typeof(JobRequisition), typeof(JobVacancy), typeof(JobApplication), typeof(ApplicantFillUpForm), typeof(ApplicationInterview), typeof(JobOffer), typeof(OnboardingCase) })
+        foreach (var type in new[] { typeof(JobRequisition), typeof(JobVacancy), typeof(JobApplication), typeof(ApplicantFillUpForm), typeof(ApplicationInterview), typeof(JobOffer) })
         {
             var entity = b.Entity(type);
             entity.Property(nameof(IRecruitmentArchivable.ArchivedAt)).HasColumnName("archived_at");

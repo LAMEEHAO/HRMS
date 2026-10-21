@@ -124,25 +124,6 @@ public sealed class RecruitmentPipelineService(
                 string.Equals(currentStageCode, "offers", StringComparison.OrdinalIgnoreCase)));
         }
 
-        // 6. Onboarding
-        var onbAccess = await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Onboarding, ct);
-        if (RecruitmentStageAccess.HasCompanyScope(onbAccess))
-        {
-            var count = await (
-                from c in db.Set<OnboardingCase>().AsNoTracking()
-                join a in db.Set<JobApplication>().AsNoTracking() on c.ApplicationId equals a.Id
-                where a.AppliedCompanyId == companyId && a.DeletedAt == null && c.DeletedAt == null && c.ArchivedAt == null
-                select c.Id
-            ).CountAsync(ct);
-
-            items.Add(new PipelineStageItem(
-                "onboarding",
-                "Onboarding",
-                RecruitmentModuleSlugs.Onboarding,
-                count,
-                string.Equals(currentStageCode, "onboarding", StringComparison.OrdinalIgnoreCase)));
-        }
-
         return items;
     }
 

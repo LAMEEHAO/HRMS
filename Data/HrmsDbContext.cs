@@ -136,9 +136,6 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<ApplicationInterviewer>(builder, "application_interviewers");
         builder.Entity<ApplicationInterviewer>().HasQueryFilter(p => p.DeletedAt == null);
         MapLifecycleEntity<ApplicantDocument>(builder, "applicant_documents");
-        MapLifecycleEntity<OnboardingStageDefinition>(builder, "onboarding_stage_definitions");
-        MapLifecycleEntity<OnboardingTaskTemplate>(builder, "onboarding_task_templates");
-        MapLifecycleEntity<OnboardingTask>(builder, "onboarding_tasks");
         MapLifecycleEntity<JobVacancy>(builder, "job_vacancies");
         builder.Entity<JobVacancy>().HasIndex(x => new { x.CompanyId, x.PublicSlug }).IsUnique().HasFilter("[deleted_at] IS NULL AND [public_slug] IS NOT NULL");
         MapLifecycleEntity<CompanyCareerSettings>(builder, "company_career_settings");
@@ -160,7 +157,6 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<ApprovalRequest>(builder, "approval_requests");
         MapLifecycleEntity<ApprovalTask>(builder, "approval_tasks");
         MapLifecycleEntity<JobOfferDocumentVersion>(builder, "job_offer_document_versions");
-        MapLifecycleEntity<OnboardingCase>(builder, "onboarding_cases");
         MapLifecycleEntity<ApplicantPersonalDetail>(builder, "applicant_personal_details");
         MapLifecycleEntity<ApplicantStatutoryInfo>(builder, "applicant_statutory_info");
         MapLifecycleEntity<ApplicantDeclaration>(builder, "applicant_declarations");

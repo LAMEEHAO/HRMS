@@ -198,7 +198,6 @@ foreach (
         typeof(ApplicationDecision),
         typeof(ApplicationInterviewer),
         typeof(ApplicantDocument),
-        typeof(OnboardingTask),
         typeof(JobVacancy),
         typeof(JobApplication),
         typeof(JobOffer),
@@ -799,7 +798,7 @@ try
     await service.SubmitCandidateAsync(offerToken,offerView.Input,"accept",dp,null,ct);
     Check(await db.Set<JobOffer>().AnyAsync(o=>o.Id==offer&&o.AcceptedAt!=null,ct),"Candidate accepts approved offer");
     await Reject(async()=>await service.CandidateViewAsync(offerToken,dp,ct),"Offer response cannot be replayed");
-    var preToken=await Token(app,"PREHIRE");var pre=await service.CandidateViewAsync(preToken,dp,ct);pre.Input.IdentityNumber="TEST"+Guid.NewGuid().ToString("N")[..12];pre.Input.DateOfBirth=new DateOnly(1990,1,1);pre.Input.EpfNo="123456";pre.Input.DataConsent=true;
+    var preToken=await Token(app,"PREHIRE");var pre=await service.CandidateViewAsync(preToken,dp,ct);pre.Input.IdentityNumber="TEST"+Guid.NewGuid().ToString("N")[..12];pre.Input.DateOfBirth=new DateOnly(1990,1,1);pre.Input.EpfNo="123456";pre.Input.DataConsent=true;pre.Input.BankId=await db.ReferenceValues.Where(r=>r.ReferenceType.TypeCode=="BANK"&&r.IsActive&&r.DeletedAt==null).Select(r=>(long?)r.Id).FirstOrDefaultAsync(ct);pre.Input.BankAccountNumber="1234567890";pre.Input.BankAccountHolderName="Converted User";var relId=await db.ReferenceValues.Where(r=>r.ReferenceType.TypeCode=="RELATIONSHIP"&&r.IsActive&&r.DeletedAt==null).Select(r=>r.Id).FirstAsync(ct);pre.Input.EmergencyContacts=[new(){ContactName="Emergency Person",ContactNo="0123456789",RelationshipId=relId,IsPrimary=true}];
     await service.SubmitCandidateAsync(preToken,pre.Input,"submit",dp,null,ct);
     Check(await db.Set<ApplicantPersonalDetail>().AnyAsync(p=>p.ApplicationId==app&&p.EncryptedNricOrPassport!=null&&p.NricOrPassportBlindIndex!=null,ct),"Post-acceptance identity stored encrypted with blind index");
     Check(await db.Set<ApplicantStatutoryInfo>().AnyAsync(p=>p.ApplicationId==app&&p.EncryptedEpfNo!=null,ct),"Post-acceptance statutory data encrypted");
@@ -807,7 +806,6 @@ try
     var targetRole=await db.Roles.Where(r=>r.RoleCode=="EMPLOYEE"&&r.DeletedAt==null&&r.IsActive).Select(r=>r.Id).SingleAsync(ct);
     var result=await service.ConvertAsync(new(){Id=offer,RowVersion=Version(finalOffer.RowVersion),BranchId=employee.BranchId,SuperiorId=employee.Id,EmploymentTypeId=await lifecycle.ReferenceAsync("EMPLOYMENT_TYPE","FULL_TIME",ct),LoginEmail="converted-"+Guid.NewGuid().ToString("N")+"@example.invalid",UserGroupId=targetRole,ProbationMonths=3},ct);
     Check(result.UserId.HasValue,"Conversion creates employee and login through shared workflow");
-    Check(await db.Set<OnboardingTask>().CountAsync(t=>db.Set<OnboardingCase>().Any(o=>o.Id==t.OnboardingCaseId&&o.EmployeeId==result.EmployeeId),ct)==7,"Conversion creates default onboarding tasks");
     Check(await db.Set<RecruitmentEmail>().AnyAsync(m=>m.ApplicationId==app&&m.TemplateCode=="WELCOME",ct),"Conversion queues welcome email without sending inside transaction");
     Check(await db.Set<RecruitmentStatusHistory>().AnyAsync(h=>h.ApplicationId==app&&h.NewStatus=="HIRED",ct),"Conversion records lifecycle audit history");
     var reset=new PasswordResetService(db,hash,Options.Create(new HrmsLogin.Options.AuthenticationOptions()));

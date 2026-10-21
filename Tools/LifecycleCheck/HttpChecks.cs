@@ -362,10 +362,10 @@ static class HttpChecks
     }
     static IEnumerable<string> RecruitmentPaths()
     {
-        foreach(var section in new[]{"job-vacancies","candidates-applicants","interviews","job-offers","recruitment-records"})
+        foreach(var section in new[]{"job-vacancies","candidates-applicants","interviews","job-offers"})
         {
             yield return "/Dashboard/super-admin/recruitment/"+section;
-            if(section!="recruitment-records")yield return "/Dashboard/super-admin/recruitment/"+section+"?mode=add";
+            yield return "/Dashboard/super-admin/recruitment/"+section+"?mode=add";
         }
     }
 }

@@ -58,7 +58,6 @@ internal static class CleanRecruitmentPagesChecks
             "/Dashboard/RecruitmentCandidates",
             "/Dashboard/RecruitmentInterviews",
             "/Dashboard/RecruitmentOffers",
-            "/Dashboard/RecruitmentOnboarding",
             "/Dashboard/RecruitmentEmailDelivery",
             "/Dashboard/RecruitmentSetup",
             "/Dashboard/RecruitmentReferenceLists"

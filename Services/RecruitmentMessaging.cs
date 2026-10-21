@@ -226,7 +226,7 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
             $"- Proposed Start Date: {offer.ProposedStartDate?.ToString("dd MMM yyyy") ?? "TBD"}\n" +
             $"- Offer Expiry Date: {offer.ExpiryDate?.ToString("dd MMM yyyy") ?? "TBD"}\n\n" +
             $"Please review your full offer letter and record your acceptance or decline using your secure link:\n{templateUrl}\n\n" +
-            $"Upon accepting the offer, you will be prompted to complete your pre-employment onboarding form.\n\n" +
+            $"Upon accepting the offer, you will be prompted to complete your pre-employment information form.\n\n" +
             $"This private link expires on {invitation.ExpiresAt:dd MMM yyyy}. Please do not forward it.\n\n" +
             $"Best regards,\nHR & Recruitment Team\n{companyName}";
 
@@ -355,7 +355,7 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
     public async Task WelcomeAsync(long company, long application, long? userId, string? delivery, CancellationToken ct)
     {
         var user = await db.Users.SingleOrDefaultAsync(x => x.Id == userId && x.IsActive && x.DeletedAt == null, ct);
-        if (user == null) throw new EmployeeRuleException("A login account is required for onboarding.");
+        if (user == null) throw new EmployeeRuleException("A login account is required for employee conversion.");
         // Password links go only to the account's own login email, read from the user record.
         // The applicant's personal email (the delivery argument) is deliberately not used.
         // Issue the password token at delivery, not while mail may be queued for days.
@@ -425,133 +425,6 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         }
     }
 
-    public async Task SendWelcomeAboardAsync(long company, OnboardingCase o, CancellationToken ct)
-    {
-        if (!o.EmployeeId.HasValue) throw new EmployeeRuleException("Employee record not attached to onboarding case.");
-        var employee = await db.Employees.SingleOrDefaultAsync(e => e.Id == o.EmployeeId.Value && e.DeletedAt == null, ct)
-            ?? throw new EmployeeRuleException("Employee profile not found.");
-
-        var contact = await db.EmployeeContactDetails.SingleOrDefaultAsync(c => c.EmployeeId == employee.Id && c.DeletedAt == null, ct);
-        var targetEmail = contact?.PersonalEmail;
-        if (string.IsNullOrWhiteSpace(targetEmail) && o.ApplicationId.HasValue)
-        {
-            var personal = await db.Set<ApplicantPersonalDetail>().SingleOrDefaultAsync(p => p.ApplicationId == o.ApplicationId.Value && p.DeletedAt == null, ct);
-            targetEmail = personal?.PersonalEmail;
-        }
-
-        if (string.IsNullOrWhiteSpace(targetEmail))
-            throw new EmployeeRuleException("No personal email found for this employee to send the Welcome Aboard email.");
-
-        var companyObj = await db.Companies.SingleOrDefaultAsync(c => c.Id == company, ct);
-        var companyName = companyObj?.CompanyName ?? "Our Company";
-        var position = await db.Positions.SingleOrDefaultAsync(p => p.Id == employee.PositionId, ct);
-        var positionTitle = position?.PositionTitle ?? "Team Member";
-        var department = await db.Departments.SingleOrDefaultAsync(d => d.Id == employee.DepartmentId, ct);
-        var departmentName = department?.DepartmentName ?? "General";
-        var branch = await db.BranchSites.SingleOrDefaultAsync(b => b.Id == employee.BranchId, ct);
-        var branchName = branch?.SiteName ?? "Main Office";
-        var branchAddress = branch != null
-            ? string.Join(", ", new[] { branch.Address, branch.City, branch.State, branch.Country }.Where(x => !string.IsNullOrWhiteSpace(x)))
-            : "";
-
-        var superior = employee.SuperiorId.HasValue
-            ? await db.Employees.SingleOrDefaultAsync(s => s.Id == employee.SuperiorId.Value, ct)
-            : null;
-        var superiorName = superior?.FullName ?? "Your Department Manager";
-
-        var startDateStr = o.StartDate.ToString("dddd, dd MMMM yyyy");
-        var subject = $"Welcome Aboard to {companyName}, {employee.FullName}! 🎉";
-        var body = $"""
-            <!DOCTYPE html>
-            <html>
-            <head><meta charset="utf-8"/></head>
-            <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 24px;">
-              <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 10px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
-                <div style="background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); padding: 32px 24px; text-align: center; color: #ffffff;">
-                  <h1 style="margin: 0 0 8px 0; font-size: 26px; font-weight: 700;">Welcome Aboard! 🎉</h1>
-                  <p style="margin: 0; font-size: 16px; opacity: 0.95;">We are delighted to welcome you to the <strong>{companyName}</strong> family.</p>
-                </div>
-                
-                <div style="padding: 24px;">
-                  <p style="font-size: 15px; color: #334155; line-height: 1.6; margin-top: 0;">
-                    Hello <strong>{employee.FullName}</strong>,
-                  </p>
-                  <p style="font-size: 15px; color: #334155; line-height: 1.6;">
-                    Congratulations on joining us! Your pre-employment records have been received and your onboarding is now officially underway. Below are key details for your first day:
-                  </p>
-
-                  <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 18px; margin: 20px 0;">
-                    <h3 style="margin: 0 0 12px 0; font-size: 16px; color: #0f172a; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px;">📌 Employment & Reporting Details</h3>
-                    <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-                      <tr><td style="padding: 6px 0; color: #64748b; width: 140px;">Position:</td><td style="color: #0f172a; font-weight: 600;">{positionTitle}</td></tr>
-                      <tr><td style="padding: 6px 0; color: #64748b;">Department:</td><td style="color: #0f172a; font-weight: 600;">{departmentName}</td></tr>
-                      <tr><td style="padding: 6px 0; color: #64748b;">Start Date:</td><td style="color: #1e40af; font-weight: 700;">{startDateStr}</td></tr>
-                      <tr><td style="padding: 6px 0; color: #64748b;">Reporting Location:</td><td style="color: #0f172a; font-weight: 600;">{branchName}{(string.IsNullOrWhiteSpace(branchAddress) ? "" : $" ({branchAddress})")}</td></tr>
-                      <tr><td style="padding: 6px 0; color: #64748b;">Reporting Manager:</td><td style="color: #0f172a; font-weight: 600;">{superiorName}</td></tr>
-                      <tr><td style="padding: 6px 0; color: #64748b;">Arrival Time:</td><td style="color: #0f172a; font-weight: 600;">9:00 AM</td></tr>
-                    </table>
-                  </div>
-
-                  <div style="background-color: #eff6ff; border-left: 4px solid #3b82f6; border-radius: 4px; padding: 16px; margin: 20px 0;">
-                    <h4 style="margin: 0 0 10px 0; font-size: 15px; color: #1e40af;">📋 Day 1 Checklist - What to Bring</h4>
-                    <ul style="margin: 0; padding-left: 20px; color: #1e3a8a; font-size: 14px; line-height: 1.6;">
-                      <li>Original NRIC / Passport for identity verification</li>
-                      <li>Original or certified copy of educational qualifications</li>
-                      <li>Copy of bank statement header (matching submitted bank account)</li>
-                      <li>Smart casual business attire</li>
-                    </ul>
-                  </div>
-
-                  <p style="font-size: 14px; color: #475569; line-height: 1.6;">
-                    Our IT and HR teams are preparing your workstation, credentials, and welcome pack. If you have any questions before your start date, please feel free to reach out to HR.
-                  </p>
-                  
-                  <p style="font-size: 14px; color: #334155; margin-bottom: 0;">
-                    Warm regards,<br/>
-                    <strong>The {companyName} People Team</strong>
-                  </p>
-                </div>
-
-                <div style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px; text-align: center; font-size: 12px; color: #94a3b8;">
-                  {companyName} · Sent via Human Resource Management System
-                </div>
-              </div>
-            </body>
-            </html>
-            """;
-
-        await QueueAsync(company, o.ApplicationId, "WELCOME_ABOARD", $"welcome-aboard:{o.Id}:{DateTimeOffset.UtcNow.Ticks}",
-            new RecruitmentMail(targetEmail, subject, body), ct);
-    }
-
-    public async Task OnboardingTaskAssignedNoticeAsync(long company, OnboardingTask task, string employeeName, long assignedUserId, CancellationToken ct)
-    {
-        var user = await db.Users.SingleOrDefaultAsync(u => u.Id == assignedUserId && u.IsActive && u.DeletedAt == null, ct);
-        if (user == null || string.IsNullOrWhiteSpace(user.Email)) return;
-
-        var companyObj = await db.Companies.SingleOrDefaultAsync(c => c.Id == company, ct);
-        var companyName = companyObj?.CompanyName ?? "HQ HRMS";
-        var dueDateStr = task.DueDate.HasValue ? task.DueDate.Value.ToString("dd MMM yyyy") : "Before start date";
-
-        var subject = $"[Onboarding Task] {task.TaskName} assigned for {employeeName}";
-        var body = $"""
-            Hello {user.Email},
-
-            You have been assigned an onboarding task in {companyName}:
-
-            • Task: {task.TaskName}
-            • Category: {task.Category ?? "General"}
-            • New Hire: {employeeName}
-            • Due Date: {dueDateStr}
-            • Description: {task.Description ?? "No additional description"}
-
-            Please log into the HRMS dashboard to review and manage this checklist task.
-            """;
-
-        await QueueAsync(company, null, "ONBOARDING_TASK_ASSIGNED", $"task-assigned:{task.Id}:{assignedUserId}:{DateTimeOffset.UtcNow.Ticks}",
-            new RecruitmentMail(user.Email, subject, body, NotificationUserId: assignedUserId,
-                NotificationEntityType: "OnboardingTask", NotificationEntityId: task.Id), ct);
-    }
     public static string Calendar(ApplicationInterview i, bool cancel)
     {
         static string Escape(string? s) => (s ?? "").Replace("\\", "\\\\").Replace("\r", "").Replace("\n", "\\n").Replace(";", "\\;").Replace(",", "\\,");

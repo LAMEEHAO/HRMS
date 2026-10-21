@@ -27,7 +27,7 @@ public static class RecruitmentNextStep
         if (appStatus is "WITHDRAWN")
             return new NextStepInfo("Archived", "Candidate withdrew");
         if (appStatus is "HIRED" || isConverted)
-            return new NextStepInfo("Onboarding", "Active onboarding case");
+            return new NextStepInfo("Hired", "Converted to employee");
 
         // Offer stage
         if (appStatus is "OFFER" || (!string.IsNullOrEmpty(offStatus) && offStatus is not "REJECTED" and not "DECLINED" and not "EXPIRED"))

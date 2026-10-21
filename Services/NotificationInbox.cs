@@ -17,7 +17,6 @@ public sealed class NotificationInbox(
         "leave",
         "payroll",
         "assets",
-        "onboarding",
     ];
 
     public sealed record Item(

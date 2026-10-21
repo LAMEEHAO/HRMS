@@ -126,7 +126,7 @@
                                     @await Html.PartialAsync("_StatusPill", pill)
                                 </td>
                                 <td style="padding: 12px; text-align: right;">
-                                    @if (c.Stage is "Interviews" or "Interview" or "Offers" or "Offer" or "Onboarding" || c.StatusCode.StartsWith("OFFER_") || c.StatusCode is "INTERVIEW" or "INTERVIEWED" or "HIRED")
+                                    @if (c.Stage is "Interviews" or "Interview" or "Offers" or "Offer" || c.StatusCode.StartsWith("OFFER_") || c.StatusCode is "INTERVIEW" or "INTERVIEWED" or "HIRED")
                                     {
                                         <span style="color: var(--dash-muted, #94a3b8); font-size: 1rem; font-weight: 500; padding-right: 8px;" aria-hidden="true">—</span>
                                     }

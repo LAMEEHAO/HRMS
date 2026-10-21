@@ -15,7 +15,6 @@ public static class RecruitmentStageAccess
         "my-interviews" => RecruitmentModuleSlugs.MyInterviews,
         "interviews" => RecruitmentModuleSlugs.Interviews,
         "job-offers" => RecruitmentModuleSlugs.Offers,
-        "recruitment-records" or "onboarding-tasks" => RecruitmentModuleSlugs.Onboarding,
         "form-fields" => RecruitmentModuleSlugs.FormFields,
         "email-delivery" => RecruitmentModuleSlugs.RecruitmentEmailDelivery,
         _ => throw new EmployeeRuleException("Unknown recruitment section.")

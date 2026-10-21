@@ -62,7 +62,7 @@ internal static class RecruitmentHttpChecks
                 Console.WriteLine($"PASS Module-route smoke check company {company.Id}: {succeeded} rendered, {unavailable} scoped/unavailable");
                 continue;
             }
-            foreach(var section in new[]{"job-vacancies","candidates-applicants","employee-fill-up-forms","interviews","job-offers","recruitment-records"})
+            foreach(var section in new[]{"job-vacancies","candidates-applicants","employee-fill-up-forms","interviews","job-offers"})
             {
                 var pipelineBody=await Page(client,$"/Dashboard/system-developer/recruitment/{section}");
                 foreach(var view in new[]{"active","history","archived","all"})
@@ -74,7 +74,7 @@ internal static class RecruitmentHttpChecks
                 var tabStart=pipelineBody.IndexOf("<nav class=\"recruitment-tabs\"",StringComparison.Ordinal);
                 var tabs=tabStart>=0?pipelineBody[tabStart..]:"";
                 if(section=="job-vacancies"&&(!tabs.Contains("Requisitions")||tabs.IndexOf("Requisitions",StringComparison.Ordinal)>tabs.IndexOf("Job vacancies",StringComparison.Ordinal)))throw new Exception("Requisitions is not the first Recruitment Management tab.");
-                if(section is not ("recruitment-records" or "employee-fill-up-forms"))
+                if(section is not "employee-fill-up-forms")
                 {
                     var formPath=$"/Dashboard/system-developer/recruitment/{section}?mode=add";
                     var form=await Page(client,formPath);
@@ -103,14 +103,14 @@ internal static class RecruitmentHttpChecks
             foreach(var view in new[]{"active","history","archived","all"})
                 await Page(client,$"/Dashboard/system-developer/recruitment-workflow/requisitions?RecordView={view}&Tab=all");
             var newRequisition=await Page(client,"/Dashboard/system-developer/recruitment-workflow/requisitions?mode=add");
-            if(!newRequisition.Contains("Final approver · Super Admin")||!requisitions.Contains("Job vacancies")||!requisitions.Contains("+ New requisition"))throw new Exception("Requisition creation, approval or Recruitment Management navigation is incomplete.");
+            if(!newRequisition.Contains("Final approver Â· Super Admin")||!requisitions.Contains("Job vacancies")||!requisitions.Contains("+ New requisition"))throw new Exception("Requisition creation, approval or Recruitment Management navigation is incomplete.");
             foreach(var section in new[]{"job-postings","invitations","email-delivery"})
                 await Page(client,$"/Dashboard/system-developer/recruitment-workflow/{section}");
             await Redirect(client,"/Dashboard/system-developer/module/recruitment-tools","recruitment-workflow/job-postings");
             await Redirect(client,"/Dashboard/system-developer/module/hiring-requests","recruitment-workflow/requisitions");
             await Redirect(client,"/Dashboard/system-developer/module/my-interviews","recruitment/interviews");
             await Redirect(client,"/Dashboard/system-developer/recruitment-workflow/decisions","recruitment/candidates-applicants");
-            await Redirect(client,"/Dashboard/system-developer/recruitment-workflow/onboarding-tasks","recruitment/recruitment-records");
+            await Redirect(client,"/Dashboard/system-developer/recruitment-workflow/onboarding-tasks","RecruitmentOffers");
             foreach(var section in new[]{"module-setup","access-right-setup"})
             {
                 var setupBody=await Page(client,$"/Dashboard/system-developer/module/{section}");
