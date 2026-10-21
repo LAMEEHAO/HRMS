@@ -36,7 +36,13 @@
                 <form method="post" asp-page-handler="Switch" asp-route-returnUrl="@Model.ReturnUrl">
                     <input type="hidden" name="companyId" value="@company.Id" />
                     <button type="submit" class="company-choice-option @(isCurrent ? "current" : string.Empty)">
-                        <span class="company-choice-mark" aria-hidden="true">@company.Code[..Math.Min(2, company.Code.Length)].ToUpperInvariant()</span>
+                        <span class="company-choice-mark" aria-hidden="true" data-company-logo>
+                            <span data-company-initials>@company.Code[..Math.Min(2, company.Code.Length)].ToUpperInvariant()</span>
+                            @if (company.DisplayLogoUrl is { } logoUrl)
+                            {
+                                <img src="@logoUrl" alt="" width="80" height="80" decoding="async" referrerpolicy="no-referrer" data-company-logo-image hidden />
+                            }
+                        </span>
                         <span class="company-choice-copy">
                             <strong>@company.Name</strong>
                             <small>@company.Code @(company.IsHomeCompany ? "· Home company" : "· Additional access")</small>
@@ -55,3 +61,7 @@
         </footer>
     </section>
 </main>
+
+@section Scripts {
+    <script src="~/js/company-choice.js" asp-append-version="true"></script>
+}

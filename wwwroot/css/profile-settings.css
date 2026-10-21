@@ -1,0 +1,39 @@
+.my-profile-name-row > .my-profile-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; }
+.my-profile-name-row > .my-profile-actions > .company-status { font-family: inherit; letter-spacing: normal; font-size: .75rem; }
+.profile-settings-pencil { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.profile-settings-pencil svg, .profile-settings-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.profile-settings-page { display: grid; gap: 24px; }
+.profile-settings-page .page-heading { margin-bottom: 0; }
+.profile-settings-jump { display: flex; flex-wrap: wrap; gap: 8px; }
+.profile-settings-jump a { padding: 9px 16px; border: 1px solid var(--dash-border); border-radius: 12px; background: var(--dash-surface, #fff); color: var(--dash-blue); font-weight: 650; font-size: .83rem; text-decoration: none; }
+.profile-settings-card { padding: 26px; scroll-margin-top: 24px; }
+.profile-settings-card > header { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 24px; }
+.profile-settings-icon { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 13px; display: grid; place-items: center; color: var(--dash-blue); background: color-mix(in srgb, var(--dash-blue) 9%, transparent); }
+.profile-settings-card h2 { margin: 4px 0 6px; font-size: 1.24rem; }
+.profile-settings-card h3 { margin: 0 0 6px; font-size: 1rem; }
+.profile-settings-card p, .profile-settings-card small { color: var(--dash-muted); font-size: .82rem; line-height: 1.6; }
+.profile-settings-card p { margin: 0; }
+.profile-settings-picture { display: flex; align-items: center; gap: 22px; padding-bottom: 24px; margin-bottom: 24px; border-bottom: 1px solid var(--dash-border); }
+.profile-settings-picture > div { min-width: 0; }
+.profile-settings-picture .picture-editor { margin-top: 12px; }
+.profile-settings-picture small { display: block; margin-top: 8px; font-size: .74rem; }
+.profile-settings-form { max-width: 100%; }
+.profile-settings-form label { display: grid; gap: 8px; font-size: .83rem; font-weight: 650; }
+.profile-settings-form > label { display: block; margin-bottom: 8px; }
+.profile-settings-form input:not([type="hidden"]) { min-width: 0; width: 100%; border: 1px solid var(--dash-border); border-radius: 12px; background: var(--dash-surface, #fff); color: var(--dash-ink); padding: 12px 14px; font: inherit; font-size: .88rem; }
+.profile-settings-form > input { max-width: 620px; }
+.profile-settings-form > small { display: block; margin-top: 9px; font-size: .76rem; }
+.profile-settings-form .field-validation-message { color: #b42318; font-size: .78rem; font-weight: 400; }
+.profile-settings-form .field-validation-message:empty { display: none; }
+.profile-settings-record { display: flex; flex-wrap: wrap; gap: 20px 36px; margin-top: 20px; padding: 15px 18px; border-radius: 12px; background: var(--dash-background, #f7f8fc); }
+.profile-settings-record span { display: grid; gap: 5px; color: var(--dash-muted); font-size: .73rem; overflow-wrap: anywhere; }
+.profile-settings-record strong { color: var(--dash-ink); font-size: .83rem; font-weight: 600; }
+.profile-settings-form footer { display: flex; justify-content: flex-end; margin-top: 22px; }
+.profile-settings-password-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.profile-settings-password-error { margin-bottom: 14px; }
+.profile-settings-card .profile-settings-security-note { padding: 12px 16px; border: 1px solid var(--dash-border); border-radius: 12px; margin-top: 18px; font-size: .77rem; }
+.profile-settings-bottom { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
+.profile-settings-bottom span { color: var(--dash-muted); font-size: .77rem; }
+.profile-settings-page :is(a,button,input):focus-visible, .profile-settings-pencil:focus-visible { outline: 2px solid var(--dash-blue); outline-offset: 3px; }
+@media (max-width: 800px) { .profile-settings-password-grid { grid-template-columns: 1fr; gap: 16px; } .profile-settings-card { padding: 20px; } }
+@media (max-width: 520px) { .profile-settings-page { gap: 18px; } .profile-settings-picture { align-items: flex-start; gap: 16px; } .profile-settings-picture .my-profile-avatar { width: 72px; height: 72px; flex: 0 0 72px; } .my-profile-actions { justify-content: flex-start; } .profile-settings-page .page-heading { align-items: flex-start; gap: 14px; } .profile-settings-form footer > button { width: 100%; } }

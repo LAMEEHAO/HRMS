@@ -5,6 +5,8 @@
 @inject ISystemThemeService ThemeService
 @inject ISystemParameterService SystemParameters
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@inject HrmsLogin.Data.HrmsDbContext PictureDb
 @{
     var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
     var definition = await Navigation.GetDefinitionAsync(User, Context.RequestAborted)
@@ -52,8 +54,21 @@
                 : profileSections.Where(section => profileSlugs.Contains(section.Slug)).Select(section => section.Key).FirstOrDefault();
         }
     }
+    var avatarUserId = long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedAvatarUserId) ? parsedAvatarUserId : 0;
+    var avatarRecord = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+        from account in PictureDb.Users join staff in PictureDb.Employees on account.EmployeeId equals staff.Id
+        where account.Id == avatarUserId && account.IsActive && account.LockedAt == null && account.DeletedAt == null && staff.DeletedAt == null
+        select new { staff.Id, staff.PhotoUrl, account.DisplayName, staff.FullName, staff.IsActive, staff.CompanyId }, Context.RequestAborted);
+    var avatarUrl = ProfileImageService.SafeSource(avatarRecord?.PhotoUrl);
+    var accountDisplayName = avatarRecord?.DisplayName;
+    if (accountDisplayName is not null) initials = string.Concat(accountDisplayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => char.ToUpperInvariant(x[0])));
+    var accountLabel = accountDisplayName ?? roleName;
+    var activePictureCompany = User.GetCompanyId();
+    var companyPictureUrl = ProfileImageService.SafeSource(await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+        PictureDb.Companies.Where(c => c.Id == activePictureCompany && c.DeletedAt == null).Select(c => c.LogoUrl), Context.RequestAborted));
     var profile = new HrmsLogin.Models.DashboardProfileView(initials, roleName, email, definition?.ScopeLabel,
-        profileSection is not null ? definition?.Slug : null, profileSection);
+        profileSection is not null ? definition?.Slug : null, profileSection, avatarUrl, avatarRecord?.Id, accountDisplayName,
+        profileSection is not null && avatarRecord?.IsActive == true && avatarRecord.CompanyId == activePictureCompany);
     var currentTheme = themeState.Theme;
     var isSystemDeveloper = string.Equals(roleCode, "SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase);
     var isSystemAccount = isSystemDeveloper || Navigation.IsSystemRoleCode(roleCode) || await
@@ -83,6 +98,10 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
     <link rel="stylesheet" href="~/css/dashboard.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/dashboard-toasts.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/dashboard-back-to-top.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/dashboard-panels.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/notifications.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/picture-editor.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/profile-settings.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/leave-record.css" />
     <link rel="stylesheet" href="~/css/approval-flow.css" />
     <link rel="stylesheet" href="~/css/style.css" asp-append-version="true" />
@@ -95,8 +114,8 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                 <div class="sidebar-profile">
                     <details class="profile-menu sidebar-profile-menu">
                         <summary aria-label="Open profile menu" title="@roleName">
-                            <span class="profile-avatar">@initials</span>
-                            <span class="profile-copy"><strong>@roleName</strong></span>
+                            <span class="profile-avatar @(avatarUrl != null ? "has-image" : "")" data-picture-owner="employee-@avatarRecord?.Id">@if(avatarUrl != null){<img src="@avatarUrl" alt="" referrerpolicy="no-referrer" />}else{@initials}</span>
+                            <span class="profile-copy"><strong>@accountLabel</strong>@if(accountDisplayName is not null){<small>@roleName</small>}</span>
                             <span class="sidebar-profile-chevron" aria-hidden="true">⌄</span>
                         </summary>
                         @await Html.PartialAsync("_DashboardProfileDropdown", profile)
@@ -231,9 +250,9 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                     {
                         if (canSwitchCompany)
                         {
-                            <a class="company-context-chip interactive" asp-page="/ChooseCompany"
-                               asp-route-returnUrl="@returnUrl" data-smooth-navigation="off" title="Switch active company">
-                                <span aria-hidden="true">@activeCompanyCode</span>
+                            <a class="company-context-chip interactive" asp-page="/ChooseCompany" asp-route-returnUrl="@returnUrl"
+                               data-smooth-navigation="off" title="Switch active company">
+                                <span aria-hidden="true" class="@(companyPictureUrl != null ? "has-image" : "")" data-picture-owner="company-@activePictureCompany">@if(companyPictureUrl != null){<img src="@companyPictureUrl" alt="" referrerpolicy="no-referrer" />}else{@activeCompanyCode}</span>
                                 <span><small>Working in</small><strong>@activeCompanyName</strong></span>
                                 <b aria-hidden="true">⇄</b>
                             </a>
@@ -241,7 +260,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                         else
                         {
                             <span class="company-context-chip" title="Active company">
-                                <span aria-hidden="true">@activeCompanyCode</span>
+                                <span aria-hidden="true" class="@(companyPictureUrl != null ? "has-image" : "")" data-picture-owner="company-@activePictureCompany">@if(companyPictureUrl != null){<img src="@companyPictureUrl" alt="" referrerpolicy="no-referrer" />}else{@activeCompanyCode}</span>
                                 <span><small>Working in</small><strong>@activeCompanyName</strong></span>
                             </span>
                         }
@@ -358,12 +377,31 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                                     </svg>
                                 </button>
                             </div>
-                        </header>
-
-                        <div class="dashboard-page-content">
-                            @RenderBody()
-                        </div>
-                    </main>
+                        </details>
+                    }
+                    <div class="notification-bell header-panel-root" data-header-panel-root data-notification-root data-notification-url="/Dashboard/@(definition?.Slug)/notifications" data-company="@User.GetCompanyId()" data-token="@Antiforgery.GetAndStoreTokens(Context).RequestToken">
+                    <button class="topbar-icon-button" type="button" title="Notifications" aria-label="Notifications" aria-expanded="false" aria-haspopup="dialog" aria-controls="notification-dropdown" data-header-panel-toggle data-notification-toggle>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg>
+                        <span class="notification-dot" data-notification-count hidden></span>
+                    </button>
+                    <section class="notification-dropdown header-panel" id="notification-dropdown" role="dialog" aria-labelledby="notification-heading" tabindex="-1" data-header-panel hidden>
+                        <header><div><strong id="notification-heading">Notifications</strong><small>Latest updates · current company</small></div><div class="header-panel-actions"><button type="button" data-notification-read-all>Mark all read</button><button type="button" class="header-panel-close" data-header-panel-close aria-label="Close notifications" title="Close notifications">×</button></div></header>
+                        <div class="notification-tabs"><button type="button" data-notification-tab="unread" aria-pressed="true">Unread</button><button type="button" data-notification-tab="all" aria-pressed="false">All</button></div>
+                        <p class="notification-status" data-notification-status role="status"></p>
+                        <div class="notification-preview-list" data-notification-list aria-label="Latest five notifications"></div>
+                        <footer><span>Latest 5</span><a href="/Dashboard/@(definition?.Slug)/notifications">View all notifications <span aria-hidden="true">→</span></a></footer>
+                    </section>
+                    </div>
+                    <div class="header-panel-root" data-header-panel-root>
+                    <button class="topbar-icon-button" type="button" title="Help & support" aria-label="Help & support" aria-expanded="false" aria-haspopup="dialog" aria-controls="dashboard-help-panel" data-header-panel-toggle>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1.2.9-1.2 1.7M12 17h.01"/></svg>
+                    </button>
+                    <section class="header-panel help-panel" id="dashboard-help-panel" role="dialog" aria-labelledby="help-panel-heading" tabindex="-1" data-header-panel hidden>
+                        <header><div><strong id="help-panel-heading">Help & support</strong><small>A little guidance, right where you need it</small></div><button type="button" class="header-panel-close" data-header-panel-close aria-label="Close help" title="Close help">×</button></header>
+                        <div class="help-panel-content" data-help-panel-content></div>
+                        <footer><span>Guidance follows your current page</span></footer>
+                    </section>
+                    </div>
                 </div>
                 <button class="dashboard-back-to-top" type="button" data-back-to-top disabled tabindex="-1" aria-hidden="true"
                         aria-label="Back to top" title="Back to top">
@@ -381,4 +419,25 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                 @await RenderSectionAsync("Scripts", required: false)
             </body>
 
-        </html>
+            <div class="dashboard-page-content">
+                <template data-dashboard-help-content>@await Html.PartialAsync("_DashboardHelpContent", DashboardHelpContent.Build(definition, currentModule ?? (ViewContext.RouteData.Values["page"]?.ToString() == "/Dashboard/Notifications" ? "notifications" : null), ViewData["Title"]?.ToString(), Configuration))</template>
+                @RenderBody()
+            </div>
+        </main>
+    </div>
+    <button class="dashboard-back-to-top" type="button" data-back-to-top disabled tabindex="-1" aria-hidden="true" aria-label="Back to top" title="Back to top">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 12 6-6 6 6M12 6v12" /></svg>
+    </button>
+    <script src="~/js/dashboard-back-to-top.js" asp-append-version="true"></script>
+    <script src="~/js/dashboard-toasts.js" asp-append-version="true"></script>
+    <script src="~/js/dashboard.js" asp-append-version="true"></script>
+    <script src="~/js/dashboard-panels.js" asp-append-version="true"></script>
+    <script src="~/js/picture-editor.js" asp-append-version="true"></script>
+    @await Html.PartialAsync("_ProfilePhotoViewer")
+    <script src="~/js/profile-photo-viewer.js" asp-append-version="true"></script>
+    <script src="~/js/profile-settings.js" asp-append-version="true"></script>
+    <script src="~/vendor/signalr/signalr.min.js" asp-append-version="true"></script>
+    <script src="~/js/notifications.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

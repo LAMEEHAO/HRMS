@@ -206,7 +206,7 @@ public sealed class OnboardingStagesAndTemplatesTests(SqlServerFixture fixture) 
             ["Recruitment:PublicBaseUrl"] = "https://hrms.invalid.test"
         }).Build());
         var protector = PersonalDataProtector.CreateForStandaloneVerifier(_protection, new HostEnvironment());
-        var messaging = new RecruitmentMessaging(db, _protection, settings, null, null);
+        var messaging = new RecruitmentMessaging(db, _protection, settings, null, null,EmailTemplateTestSetup.Renderer(db));
         return new RecruitmentService(db, lifecycle, audit, protector, null!, security, messaging, settings, clock);
     }
 
