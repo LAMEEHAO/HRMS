@@ -7,6 +7,9 @@ namespace HrmsLogin.Models;
 public static class ApprovalProcess
 {
     public const string Claim = "CLAIM";
+    public const string Leave = "LEAVE";
+    public const string Overtime = "OVERTIME";
+    public const string Bonus = "BONUS";
 }
 
 /// <summary>How the approver of one level is chosen.</summary>

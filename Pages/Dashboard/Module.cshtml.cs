@@ -320,6 +320,16 @@ public sealed class ModuleModel(
                 "/Approvals/ApprovalSetup",
                 new { roleDashboard, scope = "full" }
             );
+        if (moduleSlug.Equals("leave-approval-setup", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage(
+                "/Approvals/LeaveApprovalSetup",
+                new { roleDashboard, scope = "full" }
+            );
+        if (moduleSlug.Equals("payroll-approval-setup", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage(
+                "/Approvals/PayrollApprovalSetup",
+                new { roleDashboard, scope = "full" }
+            );
         if (moduleSlug.Equals("my-approvals", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage("/Approvals/MyApprovals", new { roleDashboard, scope = "own" });
 

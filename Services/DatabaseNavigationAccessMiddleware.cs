@@ -50,6 +50,18 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
                 ? context.Request.RouteValues["moduleSlug"]?.ToString()
             : null;
 
+        // The approval setup pages open for every signed-in user and decide for themselves what to
+        // show (nothing, read-only, or editable), so the middleware must not turn people away.
+        if (
+            string.Equals(moduleSlug, "leave-approval-setup", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(
+                moduleSlug,
+                "payroll-approval-setup",
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
+            moduleSlug = null;
+
         // Retired Employee Profile slugs redirect to Employee List, so guard them with
         // Employee List access rather than their (now inactive) module rows.
         if (RetiredModuleSlugs.IsEmployeeProfile(moduleSlug))

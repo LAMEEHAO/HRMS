@@ -48,12 +48,17 @@ public sealed class PayrollCalculationService
         _workingCalendar = workingCalendar;
     }
 
+    /// <param name="payrollRunId">
+    /// The run being (re)calculated, when it already exists. Approved overtime and bonuses are
+    /// locked to a run when it is created, so a refresh of that run must still see its own items.
+    /// </param>
     public async Task<PayrollCalculationResult> CalculateAsync(
         long employeeId,
         DateTime periodStart,
         DateTime periodEnd,
         PayrollSetup setup,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        int? payrollRunId = null
     )
     {
         // ============================================================
@@ -89,15 +94,21 @@ public sealed class PayrollCalculationService
             .ToListAsync(cancellationToken);
 
         var allowanceTotal = 0m;
+        var nonTaxableAllowanceTotal = 0m;
         foreach (var allowance in allowances)
         {
-            allowanceTotal += await CalculateAllowanceAsync(
+            var allowanceAmount = await CalculateAllowanceAsync(
                 allowance,
                 employeeId,
                 periodStart,
                 periodEnd,
                 cancellationToken
             );
+            allowanceTotal += allowanceAmount;
+
+            // Not taxable: counts as pay, but is left out of the PCB base.
+            if (!allowance.IsTaxable)
+                nonTaxableAllowanceTotal += allowanceAmount;
         }
 
         var deductions = await _context
@@ -115,6 +126,7 @@ public sealed class PayrollCalculationService
             otherDeductions += await CalculateRecurringAmountAsync(
                 deduction.Amount,
                 deduction.Frequency,
+                deduction.EffectiveFrom,
                 employeeId,
                 periodStart,
                 periodEnd,
@@ -122,12 +134,18 @@ public sealed class PayrollCalculationService
             );
         }
 
+        // ============================================================
+        // APPROVED OVERTIME
+        // Payable once: not yet locked to a run, or locked to THIS run (refresh). Claims dated up to
+        // the end of the period are included, so overtime that was approved after its own month's
+        // payroll was already prepared is paid in the next run instead of being lost.
+        // ============================================================
+
         var overtimeClaims = await _context
             .EmployeeOvertimePay.Where(x =>
                 x.EmployeeID == employeeId
                 && x.Status == "Approved"
-                && x.PayrollRunID == null
-                && x.OvertimeDate >= periodStart
+                && (x.PayrollRunID == null || x.PayrollRunID == payrollRunId)
                 && x.OvertimeDate <= periodEnd
             )
             .ToListAsync(cancellationToken);
@@ -145,12 +163,35 @@ public sealed class PayrollCalculationService
         decimal overtimeTotal = 0m;
         foreach (var claim in overtimeClaims)
         {
-            var multiplier = GetOtMultiplier(claim.OvertimeType, setup);
-            claim.HourlyRate = RoundMoney(hourlyRate);
-            claim.RateMultiplier = multiplier;
-            claim.Amount = RoundMoney(hourlyRate * claim.Hours * multiplier);
+            // Overtime worked in an earlier month is paid as back-pay at the amount worked out when
+            // it was claimed (that month's salary). Only this period's claims use this period's rate.
+            if (claim.OvertimeDate.Date >= periodStart.Date)
+            {
+                var multiplier = GetOtMultiplier(claim.OvertimeType, setup);
+                claim.HourlyRate = RoundMoney(hourlyRate);
+                claim.RateMultiplier = multiplier;
+                claim.Amount = RoundMoney(hourlyRate * claim.Hours * multiplier);
+            }
+
             overtimeTotal += claim.Amount;
         }
+
+        // ============================================================
+        // APPROVED BONUSES
+        // Same rule as overtime: payable once, for this pay period or an earlier one not yet paid.
+        // ============================================================
+
+        var payPeriodKey = periodStart.ToString("yyyy-MM");
+        var bonuses = await _context
+            .EmployeeBonuses.AsNoTracking()
+            .Where(x =>
+                x.EmployeeId == employeeId
+                && x.Status == "Approved"
+                && (x.PayrollRunID == null || x.PayrollRunID == payrollRunId)
+                && string.Compare(x.PayPeriod, payPeriodKey) <= 0
+            )
+            .ToListAsync(cancellationToken);
+        var bonusTotal = RoundMoney(bonuses.Sum(x => x.Amount));
 
         var unpaidLeave = await CalculateUnpaidLeaveAsync(
             employeeId,
@@ -163,14 +204,15 @@ public sealed class PayrollCalculationService
         var unpaidLeaveDays = unpaidLeave.Days;
         var unpaidLeaveDeduction = unpaidLeave.Amount;
 
-        // Unpaid leave reduces the current month's payable wage. OT and
-        // allowances are then added as earnings for the period.
-        var grossSalary = RoundMoney(salary.BasicSalary + allowanceTotal + overtimeTotal);
+        // Gross pay for the period: unpaid leave is shown as a deduction, not taken off here.
+        var regularEarnings = salary.BasicSalary + allowanceTotal + overtimeTotal;
+        var grossSalary = RoundMoney(regularEarnings + bonusTotal);
 
-        var epfWage =
-            setup.OtEpfApplicable == false
-                ? Math.Max(0m, grossSalary - overtimeTotal)
-                : grossSalary;
+        // Statutory contributions and tax are worked out on the pay the employee is actually
+        // entitled to for the month, so unpaid leave lowers the base (EPF / SOCSO / EIS / PCB are
+        // not charged on wages that were not earned).
+        var payableRegular = Math.Max(0m, regularEarnings - unpaidLeaveDeduction);
+        var payableGross = payableRegular + bonusTotal;
 
         var epfSetting = await _context
             .EmployeeEpfSettings.AsNoTracking()
@@ -181,23 +223,57 @@ public sealed class PayrollCalculationService
             )
             .OrderByDescending(x => x.EffectiveFrom)
             .FirstOrDefaultAsync(cancellationToken);
+        var isMalaysianOrPr = epfSetting?.IsMalaysianOrPr ?? true;
+        var ageUnder60 = epfSetting?.AgeUnder60 ?? true;
+
+        var epfWageRegular = Math.Max(
+            0m,
+            payableRegular - (setup.OtEpfApplicable == false ? overtimeTotal : 0m)
+        );
         var epf = _epf.Calculate(
-            epfWage,
-            epfSetting?.IsMalaysianOrPr ?? true,
-            epfSetting?.AgeUnder60 ?? true,
+            epfWageRegular + bonusTotal,
+            isMalaysianOrPr,
+            ageUnder60,
             setup,
             epfSetting
         );
-        var socso = _socso.Calculate(grossSalary, setup);
-        var eis = _eis.Calculate(grossSalary, setup);
+        var socso = _socso.Calculate(payableGross, setup);
+        var eis = _eis.Calculate(payableGross, setup);
 
-        // PCB receives the configured taxable gross amount and employee EPF.
-        var pcbGross =
-            setup.OtPcbApplicable == false
-                ? Math.Max(0m, grossSalary - overtimeTotal)
-                : grossSalary;
+        // PCB base: taxable pay only (non-taxable allowances and, when configured, OT are left out).
+        var pcbRegularBase = Math.Max(
+            0m,
+            payableRegular
+                - nonTaxableAllowanceTotal
+                - (setup.OtPcbApplicable == false ? overtimeTotal : 0m)
+        );
 
-        var pcb = _pcb.Calculate(pcbGross, epf.Employee, setup);
+        decimal pcb;
+        if (bonusTotal > 0m)
+        {
+            // A bonus is additional remuneration. Feeding it into the monthly figure would be
+            // annualised x12 and over-tax the month, so tax it separately: monthly PCB on regular
+            // pay, plus the extra annual tax the bonus itself causes.
+            var epfRegular = _epf.Calculate(
+                epfWageRegular,
+                isMalaysianOrPr,
+                ageUnder60,
+                setup,
+                epfSetting
+            );
+            var regularPcb = _pcb.Calculate(pcbRegularBase, epfRegular.Employee, setup);
+            var pcbWithBonus = _pcb.Calculate(
+                pcbRegularBase + bonusTotal / 12m,
+                epf.Employee,
+                setup
+            );
+            pcb = regularPcb + Math.Max(0m, (pcbWithBonus - regularPcb) * 12m);
+        }
+        else
+        {
+            pcb = _pcb.Calculate(pcbRegularBase, epf.Employee, setup);
+        }
+        pcb = RoundMoney(pcb);
 
         var totalDeductions = RoundMoney(
             epf.Employee
@@ -217,14 +293,14 @@ public sealed class PayrollCalculationService
             BasicSalary = RoundMoney(salary.BasicSalary),
             Allowance = RoundMoney(allowanceTotal),
             Overtime = RoundMoney(overtimeTotal),
-            Bonus = 0m,
+            Bonus = bonusTotal,
             UnpaidLeaveDays = unpaidLeaveDays,
             UnpaidLeaveDeduction = RoundMoney(unpaidLeaveDeduction),
             GrossSalary = grossSalary,
             EpfEmployee = RoundMoney(epf.Employee),
             SocsoEmployee = RoundMoney(socso.Employee),
             EisEmployee = RoundMoney(eis.Employee),
-            Pcb = RoundMoney(pcb),
+            Pcb = pcb,
             OtherDeductions = RoundMoney(otherDeductions),
             TotalDeductions = totalDeductions,
             NetSalary = RoundMoney(netSalary),
@@ -233,6 +309,46 @@ public sealed class PayrollCalculationService
             EisEmployer = RoundMoney(eis.Employer),
             TotalEmployerContribution = totalEmployer,
         };
+    }
+
+    /// <summary>
+    /// Locks the approved overtime and bonuses that a payroll run has just paid to that run, so
+    /// they can never be paid twice. Uses exactly the same selection as <see cref="CalculateAsync"/>.
+    /// Adds changes to the context; the caller saves.
+    /// </summary>
+    public async Task LockApprovedItemsAsync(
+        int payrollRunId,
+        List<long> employeeIds,
+        DateTime periodStart,
+        DateTime periodEnd,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (employeeIds.Count == 0)
+            return;
+
+        var overtime = await _context
+            .EmployeeOvertimePay.Where(x =>
+                employeeIds.Contains(x.EmployeeID)
+                && x.Status == "Approved"
+                && x.PayrollRunID == null
+                && x.OvertimeDate <= periodEnd
+            )
+            .ToListAsync(cancellationToken);
+        foreach (var claim in overtime)
+            claim.PayrollRunID = payrollRunId;
+
+        var payPeriodKey = periodStart.ToString("yyyy-MM");
+        var bonuses = await _context
+            .EmployeeBonuses.Where(x =>
+                employeeIds.Contains(x.EmployeeId)
+                && x.Status == "Approved"
+                && x.PayrollRunID == null
+                && string.Compare(x.PayPeriod, payPeriodKey) <= 0
+            )
+            .ToListAsync(cancellationToken);
+        foreach (var bonus in bonuses)
+            bonus.PayrollRunID = payrollRunId;
     }
 
     private async Task<decimal> CalculateAllowanceAsync(
@@ -273,6 +389,7 @@ public sealed class PayrollCalculationService
     private async Task<decimal> CalculateRecurringAmountAsync(
         decimal amount,
         string frequency,
+        DateTime effectiveFrom,
         long employeeId,
         DateTime start,
         DateTime end,
@@ -291,11 +408,17 @@ public sealed class PayrollCalculationService
             return amount * workingDays;
         }
 
-        return
+        // A one-time deduction is taken once, in the period it takes effect - the same rule as a
+        // one-time allowance. Before this it was taken again every month while it stayed active.
+        if (
             frequency.Trim().Equals("one-time", StringComparison.OrdinalIgnoreCase)
             || frequency.Trim().Equals("onetime", StringComparison.OrdinalIgnoreCase)
-            ? amount
-            : amount;
+        )
+        {
+            return effectiveFrom.Date >= start.Date && effectiveFrom.Date <= end.Date ? amount : 0m;
+        }
+
+        return amount;
     }
 
     private async Task<decimal> CalculateHourlyRateAsync(

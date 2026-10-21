@@ -267,22 +267,16 @@ namespace HrmsLogin.Pages.Payroll
             _context.PayrollItems.AddRange(payrollItems);
 
             // ============================================================
-            // LOCK APPROVED OT CLAIMS TO THIS PAYROLL RUN
+            // LOCK APPROVED OVERTIME AND BONUSES TO THIS PAYROLL RUN
+            // Only for the employees in this run, using the same rule the calculation used.
             // ============================================================
 
-            var approvedOt = await _context
-                .EmployeeOvertimePay.Where(x =>
-                    x.Status == "Approved"
-                    && x.PayrollRunID == null
-                    && x.OvertimeDate >= periodStart
-                    && x.OvertimeDate <= periodEnd
-                )
-                .ToListAsync();
-
-            foreach (var claim in approvedOt)
-            {
-                claim.PayrollRunID = payrollRun.PayrollRunID;
-            }
+            await _payrollCalculationService.LockApprovedItemsAsync(
+                payrollRun.PayrollRunID,
+                payrollItems.Select(x => x.EmployeeId).ToList(),
+                periodStart,
+                periodEnd
+            );
             await _carry.ApplyAsync(payrollRun, payrollItems);
             // ============================================================
             // UPDATE PAYROLL RUN TOTALS
@@ -356,11 +350,14 @@ namespace HrmsLogin.Pages.Payroll
                 }
                 try
                 {
+                    // payrollRunId: this run's own locked overtime/bonuses must be counted again
+                    // (before this, a refresh silently dropped all overtime to 0).
                     var result = await _payrollCalculationService.CalculateAsync(
                         item.EmployeeId,
                         periodStart,
                         periodEnd,
-                        setup
+                        setup,
+                        payrollRunId: batchId
                     );
 
                     // Recalculate the payroll item
@@ -406,6 +403,14 @@ namespace HrmsLogin.Pages.Payroll
                 return RedirectToPage();
             }
 
+            // overtime / bonuses approved since the run was created are picked up and locked now
+            await _payrollCalculationService.LockApprovedItemsAsync(
+                batchId,
+                recalculated.Select(x => x.EmployeeId).ToList(),
+                periodStart,
+                periodEnd
+            );
+
             // re-adds carry-overs lost by recalculation
             await _carry.ApplyAsync(batch, recalculated);
 
@@ -448,20 +453,22 @@ namespace HrmsLogin.Pages.Payroll
                 return RedirectToPage();
             }
 
-            Records = await _context.PayrollItems
-                .Where(x => x.PayrollRunId == batchId)
+            Records = await _context
+                .PayrollItems.Where(x => x.PayrollRunId == batchId)
                 .ToListAsync();
 
             if (Records.Count == 0)
             {
-                TempData["Toast"] = "Cannot validate this payroll run because it has no payroll items.";
+                TempData["Toast"] =
+                    "Cannot validate this payroll run because it has no payroll items.";
                 return RedirectToPage();
             }
 
             RunValidationCheck();
             if (ValidationErrors.Count > 0)
             {
-                TempData["Toast"] = "Payroll validation failed. Review the listed errors and correct the payroll items.";
+                TempData["Toast"] =
+                    "Payroll validation failed. Review the listed errors and correct the payroll items.";
                 return RedirectToPage();
             }
 
@@ -747,6 +754,18 @@ namespace HrmsLogin.Pages.Payroll
 
             batch.Status = "Paid";
             batch.PayDate = DateTime.Now;
+
+            // The bonuses in this run have now been paid out.
+            var paidBonuses = await _context
+                .EmployeeBonuses.Where(x =>
+                    x.PayrollRunID == batch.PayrollRunID && x.Status == "Approved"
+                )
+                .ToListAsync();
+            foreach (var bonus in paidBonuses)
+            {
+                bonus.Status = "Paid";
+                bonus.PaidAt = DateTime.Now;
+            }
 
             await _context.SaveChangesAsync();
 
@@ -1060,6 +1079,8 @@ namespace HrmsLogin.Pages.Payroll
                 payslip.Allowances = item.Allowance;
 
                 payslip.Overtime = item.Overtime;
+
+                payslip.Bonus = item.Bonus;
 
                 payslip.UnpaidLeaveDays = item.UnpaidLeaveDays;
                 payslip.UnpaidLeaveDeduction = item.UnpaidLeaveDeduction;

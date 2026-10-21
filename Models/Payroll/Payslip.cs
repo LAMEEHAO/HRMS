@@ -21,6 +21,10 @@ public class Payslip
     [Column(TypeName = "decimal(18,2)")]
     public decimal? Overtime { get; set; }
 
+    /// <summary>Approved bonuses paid in this run (also included in GrossPay).</summary>
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal? Bonus { get; set; }
+
     [Column(TypeName = "decimal(18,2)")]
     public decimal? UnpaidLeaveDays { get; set; }
 

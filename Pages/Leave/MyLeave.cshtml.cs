@@ -16,18 +16,21 @@ public class LeaveModel : PageModel
     private readonly WorkingCalendarService _workingCalendar;
     private readonly ILeaveBalanceService _leaveBalances;
     private readonly ICurrentCompanyContext _currentCompany;
+    private readonly ApprovalFlowService _approvals;
 
     public LeaveModel(
         HrmsDbContext context,
         WorkingCalendarService workingCalendar,
         ILeaveBalanceService leaveBalances,
-        ICurrentCompanyContext currentCompany
+        ICurrentCompanyContext currentCompany,
+        ApprovalFlowService approvals
     )
     {
         _context = context;
         _workingCalendar = workingCalendar;
         _leaveBalances = leaveBalances;
         _currentCompany = currentCompany;
+        _approvals = approvals;
     }
 
     // =====================================================
@@ -402,11 +405,47 @@ public class LeaveModel : PageModel
             SubmittedAt = DateTime.Now,
         };
 
-        _context.LeaveApplications.Add(application);
+        // The application and its approval chain are saved together, so a leave request that needs
+        // several approvers can never end up without them. A request that matches no approval flow
+        // keeps the normal single-step approval on the Leave Approvals page.
+        var applicantUserId = user.Id;
+        var applicantEmployeeId = employee!.Id;
+        var approvalCompanyId = employee.CompanyId;
+        var followsFlow = false;
 
-        await _context.SaveChangesAsync();
+        await _context
+            .Database.CreateExecutionStrategy()
+            .ExecuteAsync(async () =>
+            {
+                _context.ChangeTracker.Clear();
+                await using var transaction = await _context.Database.BeginTransactionAsync();
 
-        TempData["Success"] = "Leave application submitted successfully.";
+                _context.LeaveApplications.Add(application);
+                await _context.SaveChangesAsync();
+
+                var request = await _approvals.StartAsync(
+                    new ApprovalStartInput(
+                        approvalCompanyId,
+                        ApprovalProcess.Leave,
+                        application.Id,
+                        applicantUserId,
+                        applicantEmployeeId,
+                        application.LeaveType,
+                        application.Days,
+                        $"{application.LeaveType}: {application.Days:0.#} day(s), "
+                            + $"{application.FromDate:dd/MM/yyyy} - {application.ToDate:dd/MM/yyyy}"
+                    )
+                );
+                followsFlow = request != null;
+                if (request != null)
+                    await _context.SaveChangesAsync();
+
+                await transaction.CommitAsync();
+            });
+
+        TempData["Success"] = followsFlow
+            ? "Leave application submitted. It needs approval from more than one person, in order."
+            : "Leave application submitted successfully.";
 
         return RedirectToPage();
     }

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
@@ -13,18 +14,37 @@ public class LeaveApprovalsModel : PageModel
     private readonly ILeaveBalanceService _leaveBalances;
     private readonly WorkingCalendarService _workingCalendar;
     private readonly ICurrentCompanyContext _currentCompanyContext;
+    private readonly ApprovalFlowService _approvals;
 
     public LeaveApprovalsModel(
         HrmsDbContext context,
         ILeaveBalanceService leaveBalances,
         WorkingCalendarService workingCalendar,
-        ICurrentCompanyContext currentCompanyContext
+        ICurrentCompanyContext currentCompanyContext,
+        ApprovalFlowService approvals
     )
     {
         _context = context;
         _leaveBalances = leaveBalances;
         _workingCalendar = workingCalendar;
         _currentCompanyContext = currentCompanyContext;
+        _approvals = approvals;
+    }
+
+    // A leave that follows a multi-level approval flow is decided level by level in My Approvals.
+    // Deciding it here would skip the other levels, so this page refuses it.
+    private async Task<string?> BlockedDecisionAsync(LeaveApplication application)
+    {
+        if (
+            long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var me)
+            && application.UserId == me.ToString()
+        )
+            return "You cannot decide your own leave application.";
+
+        if (await _approvals.HasRequestAsync(ApprovalProcess.Leave, application.Id))
+            return "This leave follows a multi-level approval flow. Decide it in My Approvals.";
+
+        return null;
     }
 
     // =========================================================
@@ -396,6 +416,13 @@ public class LeaveApprovalsModel : PageModel
             return NotFound();
         }
 
+        var blocked = await BlockedDecisionAsync(application);
+        if (blocked != null)
+        {
+            TempData["Error"] = blocked;
+            return RedirectToPage();
+        }
+
         // Ensure balance records exist for applicant before checking/deducting
         await EnsureBalancesForApplicantAsync(application);
 
@@ -417,10 +444,22 @@ public class LeaveApprovalsModel : PageModel
 
         var balance = FindMatchingBalance(balances, application);
 
-        var isUnpaidLeave = application.LeaveType.Equals(
-            "Unpaid Leave",
-            StringComparison.OrdinalIgnoreCase
-        );
+        // Unpaid is decided by LeaveType.IsPaid (the flag payroll uses to deduct salary), so a
+        // custom unpaid type behaves like "Unpaid Leave" here too.
+        var unpaidTypeNames = await _context
+            .LeaveTypes.AsNoTracking()
+            .Where(t => t.CompanyId == companyId && !t.IsPaid)
+            .Select(t => t.Name)
+            .ToListAsync();
+        var isUnpaidLeave =
+            application.LeaveType.Equals("Unpaid Leave", StringComparison.OrdinalIgnoreCase)
+            || unpaidTypeNames.Any(n =>
+                string.Equals(
+                    n.Trim(),
+                    application.LeaveType.Trim(),
+                    StringComparison.OrdinalIgnoreCase
+                )
+            );
 
         // Unpaid leave does not consume a paid leave entitlement.
         // Paid leave still requires a balance record.
@@ -549,6 +588,13 @@ public class LeaveApprovalsModel : PageModel
         if (application == null)
         {
             return NotFound();
+        }
+
+        var blocked = await BlockedDecisionAsync(application);
+        if (blocked != null)
+        {
+            TempData["Error"] = blocked;
+            return RedirectToPage();
         }
 
         application.Status = "Rejected";

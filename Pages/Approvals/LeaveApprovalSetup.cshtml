@@ -1,0 +1,11 @@
+@page
+@model HrmsLogin.Pages.Approvals.LeaveApprovalSetupModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Leave Approval Setup";
+    ViewData["CurrentModule"] = "leave-approval-setup";
+}
+<partial name="_ApprovalSetupContent" model="Model" />
+@section Scripts {
+    <partial name="_ApprovalSetupScripts" model="Model" />
+}

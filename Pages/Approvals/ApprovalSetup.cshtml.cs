@@ -16,7 +16,7 @@ namespace HrmsLogin.Pages.Approvals;
 /// keeps its normal single-step approval.
 /// </summary>
 [Authorize]
-public class ApprovalSetupModel(
+public abstract class ApprovalSetupBase(
     HrmsDbContext db,
     ICurrentCompanyContext companyContext,
     ApprovalFlowService approvals,
@@ -24,6 +24,17 @@ public class ApprovalSetupModel(
     IHrmsAuditWriter audit
 ) : PageModel
 {
+    // What differs between the setup pages: which module grants access, which approval processes
+    // the page manages, and its wording. Everything else is shared.
+    protected abstract string ModuleSlug { get; }
+    protected abstract string[] ProcessCodes { get; }
+    public abstract string PageTitle { get; }
+    public abstract string PageDescription { get; }
+    public abstract string Example { get; }
+
+    private bool Manages(string? processCode) =>
+        processCode != null && ProcessCodes.Contains(processCode, StringComparer.OrdinalIgnoreCase);
+
     private const int MaxLevels = 8;
 
     // Roles that never approve business requests.
@@ -49,18 +60,45 @@ public class ApprovalSetupModel(
     private long? CurrentUserId() =>
         long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 
-    private async Task<bool> CanManageAsync()
+    /// <summary>May see the approval flows. A module the user has been given at all means they may view it.</summary>
+    public bool CanView { get; private set; }
+
+    /// <summary>May add, change and turn flows on or off.</summary>
+    public bool CanEdit { get; private set; }
+
+    private async Task ResolveAccessAsync()
     {
         if (navigation.IsDatabaseDriven)
-            return (await navigation.GetModuleAccessAsync(User, "approval-setup", HttpContext.RequestAborted))?.CanEdit == true;
-        return User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+        {
+            var access = await navigation.GetModuleAccessAsync(
+                User,
+                ModuleSlug,
+                HttpContext.RequestAborted
+            );
+            CanView = access != null;
+            CanEdit = access?.CanEdit == true;
+        }
+        else
+        {
+            CanEdit = User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+            CanView = CanEdit;
+        }
     }
 
+    // Changing flows needs the Edit right.
+    private async Task<bool> CanManageAsync()
+    {
+        await ResolveAccessAsync();
+        return CanEdit;
+    }
+
+    // Anyone signed in can open the page. Without the View right it only says so and loads no
+    // flows; with View but not Edit it is read-only; with Edit the buttons appear.
     public async Task<IActionResult> OnGetAsync()
     {
-        if (!await CanManageAsync())
-            return Forbid();
-        await LoadAsync();
+        await ResolveAccessAsync();
+        if (CanView)
+            await LoadAsync();
         return Page();
     }
 
@@ -68,11 +106,16 @@ public class ApprovalSetupModel(
     {
         var companyId = CompanyId;
         CurrentCompanyName =
-            await db.Companies.Where(c => c.Id == companyId).Select(c => c.CompanyName).FirstOrDefaultAsync()
+            await db
+                .Companies.Where(c => c.Id == companyId)
+                .Select(c => c.CompanyName)
+                .FirstOrDefaultAsync()
             ?? "Current Company";
 
+        var codes = ProcessCodes;
         Processes = approvals
-            .Processes.Select(p => new ProcessOption
+            .Processes.Where(p => Manages(p.ProcessCode))
+            .Select(p => new ProcessOption
             {
                 Code = p.ProcessCode,
                 Name = p.ProcessName,
@@ -88,7 +131,11 @@ public class ApprovalSetupModel(
             .OrderBy(r => r.RoleName)
             .ToListAsync();
         Roles = roles.Select(r => new RoleOption { Code = r.RoleCode, Name = r.RoleName }).ToList();
-        var roleNames = roles.ToDictionary(r => r.RoleCode, r => r.RoleName, StringComparer.OrdinalIgnoreCase);
+        var roleNames = roles.ToDictionary(
+            r => r.RoleCode,
+            r => r.RoleName,
+            StringComparer.OrdinalIgnoreCase
+        );
 
         var employees = await db
             .Employees.AsNoTracking()
@@ -103,12 +150,15 @@ public class ApprovalSetupModel(
             })
             .ToListAsync();
         var employeeNames = employees.ToDictionary(e => e.Id, e => Label(e.EmployeeNo, e.FullName));
-        Employees = employees.Where(e => e.IsActive).Select(e => new EmployeeOption { Id = e.Id, Name = employeeNames[e.Id] }).ToList();
+        Employees = employees
+            .Where(e => e.IsActive)
+            .Select(e => new EmployeeOption { Id = e.Id, Name = employeeNames[e.Id] })
+            .ToList();
 
         var flows = await db
             .ApprovalFlows.AsNoTracking()
             .Include(f => f.Levels)
-            .Where(f => f.CompanyId == companyId)
+            .Where(f => f.CompanyId == companyId && codes.Contains(f.ProcessCode))
             .OrderByDescending(f => f.IsActive)
             .ThenBy(f => f.ProcessCode)
             .ThenBy(f => f.Name)
@@ -124,7 +174,9 @@ public class ApprovalSetupModel(
                     Flow = f,
                     ProcessName = process?.Name ?? f.ProcessCode,
                     Scope = ScopeText(f, process),
-                    LevelTexts = levels.Select(l => $"{l.LevelName}: {ApproverText(l, roleNames, employeeNames)}").ToList(),
+                    LevelTexts = levels
+                        .Select(l => $"{l.LevelName}: {ApproverText(l, roleNames, employeeNames)}")
+                        .ToList(),
                     Levels = levels,
                 };
             })
@@ -144,11 +196,12 @@ public class ApprovalSetupModel(
     ) =>
         level.ApproverType switch
         {
-            ApprovalApproverType.Role => level.RoleCode != null && roleNames.TryGetValue(level.RoleCode, out var role)
+            ApprovalApproverType.Role => level.RoleCode != null
+            && roleNames.TryGetValue(level.RoleCode, out var role)
                 ? role
                 : level.RoleCode ?? "Role",
             ApprovalApproverType.Employee => level.ApproverEmployeeId.HasValue
-                && employeeNames.TryGetValue(level.ApproverEmployeeId.Value, out var emp)
+            && employeeNames.TryGetValue(level.ApproverEmployeeId.Value, out var emp)
                 ? emp
                 : "Specific employee",
             _ => ApprovalApproverType.Label(level.ApproverType),
@@ -186,6 +239,8 @@ public class ApprovalSetupModel(
 
         var name = Input.Name?.Trim() ?? string.Empty;
         var handler = approvals.HandlerFor(Input.ProcessCode);
+        if (handler != null && !Manages(handler.ProcessCode))
+            handler = null; // a process that belongs to another setup page
         var errors = new List<string>();
 
         if (handler == null)
@@ -200,7 +255,10 @@ public class ApprovalSetupModel(
             handler != null
             && name.Length > 0
             && await db.ApprovalFlows.AnyAsync(f =>
-                f.CompanyId == companyId && f.ProcessCode == processCode && f.Id != Input.Id && f.Name.ToLower() == name.ToLower()
+                f.CompanyId == companyId
+                && f.ProcessCode == processCode
+                && f.Id != Input.Id
+                && f.Name.ToLower() == name.ToLower()
             )
         )
             errors.Add($"A flow named '{name}' already exists for this process.");
@@ -208,7 +266,9 @@ public class ApprovalSetupModel(
         string? category = string.IsNullOrWhiteSpace(Input.Category) ? null : Input.Category.Trim();
         if (category != null && handler != null)
         {
-            category = handler.Categories.FirstOrDefault(c => string.Equals(c, category, StringComparison.OrdinalIgnoreCase));
+            category = handler.Categories.FirstOrDefault(c =>
+                string.Equals(c, category, StringComparison.OrdinalIgnoreCase)
+            );
             if (category == null)
                 errors.Add($"Choose a valid {handler.CategoryLabel.ToLowerInvariant()}.");
         }
@@ -231,13 +291,20 @@ public class ApprovalSetupModel(
             .Select(r => r.RoleCode)
             .ToListAsync();
         var employeeIds = levelInputs
-            .Where(l => l.ApproverType == ApprovalApproverType.Employee && l.ApproverEmployeeId.HasValue)
+            .Where(l =>
+                l.ApproverType == ApprovalApproverType.Employee && l.ApproverEmployeeId.HasValue
+            )
             .Select(l => l.ApproverEmployeeId!.Value)
             .Distinct()
             .ToList();
         var validEmployees = await db
             .Employees.AsNoTracking()
-            .Where(e => e.CompanyId == companyId && e.DeletedAt == null && e.IsActive && employeeIds.Contains(e.Id))
+            .Where(e =>
+                e.CompanyId == companyId
+                && e.DeletedAt == null
+                && e.IsActive
+                && employeeIds.Contains(e.Id)
+            )
             .Select(e => e.Id)
             .ToListAsync();
 
@@ -245,7 +312,9 @@ public class ApprovalSetupModel(
         for (var i = 0; i < levelInputs.Count; i++)
         {
             var input = levelInputs[i];
-            var levelName = string.IsNullOrWhiteSpace(input.LevelName) ? $"Level {i + 1}" : input.LevelName.Trim();
+            var levelName = string.IsNullOrWhiteSpace(input.LevelName)
+                ? $"Level {i + 1}"
+                : input.LevelName.Trim();
             if (levelName.Length > 100)
                 levelName = levelName[..100];
             var level = new ApprovalFlowLevel
@@ -258,14 +327,19 @@ public class ApprovalSetupModel(
                 errors.Add($"Level {i + 1}: choose who approves.");
             else if (input.ApproverType == ApprovalApproverType.Role)
             {
-                var code = activeRoles.FirstOrDefault(r => string.Equals(r, input.RoleCode, StringComparison.OrdinalIgnoreCase));
+                var code = activeRoles.FirstOrDefault(r =>
+                    string.Equals(r, input.RoleCode, StringComparison.OrdinalIgnoreCase)
+                );
                 if (code == null)
                     errors.Add($"Level {i + 1}: choose a role.");
                 level.RoleCode = code;
             }
             else if (input.ApproverType == ApprovalApproverType.Employee)
             {
-                if (!input.ApproverEmployeeId.HasValue || !validEmployees.Contains(input.ApproverEmployeeId.Value))
+                if (
+                    !input.ApproverEmployeeId.HasValue
+                    || !validEmployees.Contains(input.ApproverEmployeeId.Value)
+                )
                     errors.Add($"Level {i + 1}: choose an active employee of this company.");
                 level.ApproverEmployeeId = input.ApproverEmployeeId;
             }
@@ -275,7 +349,11 @@ public class ApprovalSetupModel(
         ApprovalFlow? flow = null;
         if (Input.Id != 0)
         {
-            flow = await db.ApprovalFlows.Include(f => f.Levels).FirstOrDefaultAsync(f => f.Id == Input.Id && f.CompanyId == companyId);
+            flow = await db
+                .ApprovalFlows.Include(f => f.Levels)
+                .FirstOrDefaultAsync(f => f.Id == Input.Id && f.CompanyId == companyId);
+            if (flow != null && !Manages(flow.ProcessCode))
+                flow = null;
             if (flow == null)
                 errors.Add("That approval flow no longer exists.");
         }
@@ -293,7 +371,9 @@ public class ApprovalSetupModel(
             };
             var clash = await FindOverlapAsync(companyId, candidate);
             if (clash != null)
-                errors.Add($"It overlaps with the active flow '{clash.Name}' (same scope and an overlapping range). Change the range or turn one of them off.");
+                errors.Add(
+                    $"It overlaps with the active flow '{clash.Name}' (same scope and an overlapping range). Change the range or turn one of them off."
+                );
         }
 
         if (errors.Count > 0)
@@ -345,7 +425,9 @@ public class ApprovalSetupModel(
                 "ApprovalFlow",
                 isCreate ? AuditAction.Create : AuditAction.Update,
                 flow.Id,
-                isCreate ? $"Created approval flow '{flow.Name}'." : $"Updated approval flow '{flow.Name}'.",
+                isCreate
+                    ? $"Created approval flow '{flow.Name}'."
+                    : $"Updated approval flow '{flow.Name}'.",
                 new { Before = before, After = Describe(flow) }
             );
             await db.SaveChangesAsync();
@@ -353,7 +435,8 @@ public class ApprovalSetupModel(
         catch (DbUpdateException)
         {
             IsSuccess = false;
-            Message = "The approval flow could not be saved. A flow with that name may already exist.";
+            Message =
+                "The approval flow could not be saved. A flow with that name may already exist.";
             db.ChangeTracker.Clear();
             await LoadAsync();
             return Page();
@@ -370,7 +453,11 @@ public class ApprovalSetupModel(
         if (!await CanManageAsync())
             return Forbid();
         var companyId = CompanyId;
-        var flow = await db.ApprovalFlows.Include(f => f.Levels).FirstOrDefaultAsync(f => f.Id == id && f.CompanyId == companyId);
+        var flow = await db
+            .ApprovalFlows.Include(f => f.Levels)
+            .FirstOrDefaultAsync(f => f.Id == id && f.CompanyId == companyId);
+        if (flow != null && !Manages(flow.ProcessCode))
+            flow = null;
         if (flow == null)
         {
             IsSuccess = false;
@@ -384,7 +471,8 @@ public class ApprovalSetupModel(
             if (clash != null)
             {
                 IsSuccess = false;
-                Message = $"Cannot turn '{flow.Name}' on: it overlaps with the active flow '{clash.Name}'.";
+                Message =
+                    $"Cannot turn '{flow.Name}' on: it overlaps with the active flow '{clash.Name}'.";
                 return RedirectToPage();
             }
         }
@@ -412,7 +500,10 @@ public class ApprovalSetupModel(
         var others = await db
             .ApprovalFlows.AsNoTracking()
             .Where(f =>
-                f.CompanyId == companyId && f.IsActive && f.ProcessCode == candidate.ProcessCode && f.Id != candidate.Id
+                f.CompanyId == companyId
+                && f.IsActive
+                && f.ProcessCode == candidate.ProcessCode
+                && f.Id != candidate.Id
             )
             .ToListAsync();
         return others.FirstOrDefault(o =>
@@ -496,4 +587,67 @@ public class ApprovalSetupModel(
         public string? RoleCode { get; set; }
         public long? ApproverEmployeeId { get; set; }
     }
+}
+
+// ---------------------------------------------------------------------
+// The setup pages. Each manages only its own processes, under its own module (so access can be
+// granted separately in Access Right Setup).
+// ---------------------------------------------------------------------
+
+/// <summary>Leave approval flows.</summary>
+public sealed class LeaveApprovalSetupModel(
+    HrmsDbContext db,
+    ICurrentCompanyContext companyContext,
+    ApprovalFlowService approvals,
+    INavigationPermissionService navigation,
+    IHrmsAuditWriter audit
+) : ApprovalSetupBase(db, companyContext, approvals, navigation, audit)
+{
+    protected override string ModuleSlug => "leave-approval-setup";
+    protected override string[] ProcessCodes => [ApprovalProcess.Leave];
+    public override string PageTitle => "Leave Approval Setup";
+    public override string PageDescription =>
+        "Decide which leave requests need approval from more than one person, and who approves at each level";
+    public override string Example => "require two levels only for leave of 3 days and above";
+}
+
+/// <summary>Payroll approval flows: claims, overtime claims and bonuses.</summary>
+public sealed class PayrollApprovalSetupModel(
+    HrmsDbContext db,
+    ICurrentCompanyContext companyContext,
+    ApprovalFlowService approvals,
+    INavigationPermissionService navigation,
+    IHrmsAuditWriter audit
+) : ApprovalSetupBase(db, companyContext, approvals, navigation, audit)
+{
+    protected override string ModuleSlug => "payroll-approval-setup";
+    protected override string[] ProcessCodes =>
+        [ApprovalProcess.Claim, ApprovalProcess.Overtime, ApprovalProcess.Bonus];
+    public override string PageTitle => "Payroll Approval Setup";
+    public override string PageDescription =>
+        "Decide which claims, overtime claims and bonuses need approval from more than one person, and who approves at each level";
+    public override string Example => "require two levels only for claims of RM 100 and above";
+}
+
+/// <summary>The original combined page (every process). Kept so old links and bookmarks still work.</summary>
+public sealed class ApprovalSetupModel(
+    HrmsDbContext db,
+    ICurrentCompanyContext companyContext,
+    ApprovalFlowService approvals,
+    INavigationPermissionService navigation,
+    IHrmsAuditWriter audit
+) : ApprovalSetupBase(db, companyContext, approvals, navigation, audit)
+{
+    protected override string ModuleSlug => "approval-setup";
+    protected override string[] ProcessCodes =>
+        [
+            ApprovalProcess.Claim,
+            ApprovalProcess.Leave,
+            ApprovalProcess.Overtime,
+            ApprovalProcess.Bonus,
+        ];
+    public override string PageTitle => "Approval Setup";
+    public override string PageDescription =>
+        "Decide which requests need approval from more than one person, and who approves at each level";
+    public override string Example => "require two levels only for claims of RM 100 and above";
 }

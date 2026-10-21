@@ -1,0 +1,233 @@
+@using System.Text.Json
+@using HrmsLogin.Models
+@model HrmsLogin.Pages.Approvals.ApprovalSetupBase
+@{
+
+    var setupJson = JsonSerializer.Serialize(new
+    {
+        processes = Model.Processes.Select(p => new
+        {
+            code = p.Code,
+            name = p.Name,
+            valueLabel = p.ValueLabel,
+            categoryLabel =
+p.CategoryLabel,
+            categories = p.Categories
+        }),
+        roles = Model.Roles.Select(r => new { code = r.Code, name = r.Name }),
+        employees = Model.Employees.Select(e => new { id = e.Id, name = e.Name }),
+    });
+}
+<link rel="stylesheet" href="~/css/approval-flow.css" />
+<link rel="stylesheet" href="~/css/style.css" asp-append-version="true" />
+
+<div class="approval-setup-page">
+    <header class="employee-list-header approval-setup-header">
+        <div>
+            <div class="page-title h3">@Model.PageTitle</div>
+            <div class="page-subtitle">
+                @Model.PageDescription — @Model.CurrentCompanyName
+            </div>
+        </div>
+        @if (Model.CanEdit)
+        {
+            <button type="button" class="btn btn-primary approval-add-flow-btn" onclick="openFlowPopup(null)">
+                + Add approval flow
+            </button>
+        }
+    </header>
+    @if (!Model.CanView)
+    {
+        <div class="alert alert-warning">
+            You do not have access to view the approval flows on this page. Ask your HR Manager or administrator to
+            give you access to <strong>@Model.PageTitle</strong>.
+        </div>
+        return;
+    }
+    @if (!Model.CanEdit)
+    {
+        <div class="alert alert-info small">You can view these approval flows but not change them.</div>
+    }
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger")">@Model.Message</div>
+    }
+
+    <div class="alert alert-info small approval-setup-info">
+        A request goes to <strong>level 1</strong> first. Only when that approver approves does it move to level 2, and
+        so
+        on.
+        It is approved only after the <strong>last level</strong> approves; a rejection at any level ends it.
+        Approvers decide in <strong>My Approvals</strong>. A request that matches no flow keeps its normal single
+        approval,
+        so you can, for example, @Model.Example.
+        If a level's approver cannot be found (no department head set, or the applicant is that person), HR Manager
+        takes
+        that level.
+    </div>
+
+    <div class="leave-table-wrapper table-responsive approval-setup-table-card">
+        <table class="leave-table table-hover approval-setup-table">
+            <thead>
+                <tr>
+                    <th>Flow</th>
+                    <th>Applies to</th>
+                    <th>Approval levels, in order</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Flows.Count == 0)
+                {
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-4">No approval flows yet. Click “Add approval flow”
+                            to
+                            create one.</td>
+                        </tr>
+                    }
+                    @foreach (var row in Model.Flows)
+                    {
+                        var flow = row.Flow;
+                        var json = JsonSerializer.Serialize(new
+                        {
+                            id = flow.Id,
+                            processCode = flow.ProcessCode,
+                            name = flow.Name,
+                            category = flow.Category,
+                            min = flow.MinValue,
+                            max = flow.MaxValue,
+                            active = flow.IsActive,
+                            levels = row.Levels.Select(l => new
+                            {
+                                name = l.LevelName,
+                                type = l.ApproverType,
+                                roleCode = l.RoleCode,
+                                employeeId = l.ApproverEmployeeId
+                            }),
+                        });
+                        <tr>
+                            <td>
+                                <div class="fw-bold approval-flow-name">@flow.Name</div>
+                                <div class="text-muted small approval-flow-process">@row.ProcessName</div>
+                            </td>
+                            <td class="small approval-flow-scope">@row.Scope</td>
+                            <td class="small approval-flow-levels">
+                                <ol class="mb-0 ps-3">
+                                    @foreach (var text in row.LevelTexts)
+                                    {
+                                        <li>@text</li>
+                                    }
+                                </ol>
+                            </td>
+                            <td>
+                                @if (flow.IsActive)
+                                {
+                                    <span class="badge approval-flow-status approval-flow-status-active">Active</span>
+                                }
+                                else
+                                {
+                                    <span class="badge approval-flow-status approval-flow-status-inactive">Inactive</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                @if (Model.CanEdit)
+                                {
+                                    <div class="approval-flow-actions">
+                                        <button type="button" class="approval-btn btn-edit-flow" data-flow="@json">Edit</button>
+                                        <form method="post" asp-page-handler="Toggle" class="d-inline">
+                                            <input type="hidden" name="id" value="@flow.Id" />
+                                            <button type="submit" class="approval-btn @(flow.IsActive ? "btn-delete" : "")">
+                                                @(flow.IsActive? "Turn off" : "Turn on")
+                                            </button>
+                                        </form>
+                                    </div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div id="flowPopup" class="employee-popup-overlay"
+             style="display:none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1050; justify-content: center; align-items: center; overflow-y: auto;">
+            <div class="employee-popup bg-white p-4 rounded shadow-lg"
+                 style="width: 100%; max-width: 820px; max-height: 92vh; overflow-y: auto;">
+                <div class="employee-popup-header d-flex justify-content-between align-items-center mb-3">
+                    <h2 id="flowPopupTitle">Add approval flow</h2>
+                    <button type="button" class="btn close-btn" onclick="closeFlowPopup()"> x </button>
+                </div>
+
+                <form method="post" asp-page-handler="Save" id="flowForm">
+                    <input type="hidden" name="Input.Id" id="Input_Id" value="0" />
+
+                    <div class="row mb-3">
+                        <div class="col-md-8">
+                            <label class="form-label" for="Input_Name">Flow name</label>
+                            <input name="Input.Name" id="Input_Name" class="form-control" maxlength="100"
+                                   placeholder="e.g. Claims of RM 100 and above" required />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="Input_ProcessCode">Applies to</label>
+                            <select name="Input.ProcessCode" id="Input_ProcessCode" class="form-select"></select>
+                        </div>
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label" for="Input_Category" id="categoryLabel">Type</label>
+                            <select name="Input.Category" id="Input_Category" class="form-select"></select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="Input_MinValue">
+                                <span class="value-label">Amount</span> from
+                                (inclusive)
+                            </label>
+                            <input name="Input.MinValue" id="Input_MinValue" class="form-control" type="number" step="0.01"
+                                   min="0" placeholder="No lower limit" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="Input_MaxValue">
+                                <span class="value-label">Amount</span> up to (not
+                                including)
+                            </label>
+                            <input name="Input.MaxValue" id="Input_MaxValue" class="form-control" type="number" step="0.01"
+                                   min="0" placeholder="No upper limit" />
+                        </div>
+                        <div class="form-text">Leave both limits empty to apply to every request. Example: from 100 and no
+                            upper
+                            limit = every claim of RM 100 or more.</div>
+                        </div>
+
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label mb-0">Approval levels (level 1 approves first)</label>
+                                <button type="button" class="btn btn-outline-primary btn-sm" id="addLevelButton">+ Add
+                                    level
+                                </button>
+                            </div>
+                            <div id="levelList"></div>
+                        </div>
+
+                        <div class="form-check form-switch mb-4">
+                            <input class="form-check-input" type="checkbox" name="Input.IsActive" id="Input_IsActive"
+                                   value="true" checked />
+                            <label class="form-check-label" for="Input_IsActive">Active</label>
+                            <input type="hidden" name="Input.IsActive" value="false" />
+                            <div class="form-text">Only active flows apply to new requests. Two active flows cannot overlap.
+                            </div>
+                        </div>
+
+                        <div class="employee-popup-actions d-flex justify-content-end gap-2">
+                            <button type="button" class="btn btn-secondary" onclick="closeFlowPopup()">Cancel</button>
+                            <button type="submit" class="btn btn-primary" id="flowSaveButton">Save flow</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="application/json" id="setupData">@Html.Raw(setupJson)</script>
+
