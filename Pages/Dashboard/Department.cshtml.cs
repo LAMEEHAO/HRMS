@@ -147,12 +147,8 @@ public sealed class DepartmentModel(
 
         if (isNew)
         {
-            var nextId = await db.Database
-                .SqlQueryRaw<long>("SELECT NEXT VALUE FOR dbo.seq_departments AS [Value]")
-                .SingleAsync(cancellationToken);
             department = new Department
             {
-                Id = nextId,
                 CreatedAt = now,
                 CreatedBy = userId
             };
@@ -226,17 +222,10 @@ public sealed class DepartmentModel(
         if (department is null) return NotFound();
 
         if (string.IsNullOrWhiteSpace(rowVersion)) { ErrorMessage = "Refresh this record before changing its status."; return RedirectToPage("/Dashboard/Department", new { roleDashboard }); }
-        if (!string.IsNullOrWhiteSpace(rowVersion))
+        if (!HrMasterConcurrency.Apply(db.Entry(department), rowVersion))
         {
-            try
-            {
-                db.Entry(department).Property(value => value.RowVersion).OriginalValue = Convert.FromBase64String(rowVersion);
-            }
-            catch (FormatException)
-            {
-                ErrorMessage = "The department record is out of date. Refresh and try again.";
-                return RedirectToPage("/Dashboard/Department", new { roleDashboard });
-            }
+            ErrorMessage = "Refresh this record before changing its status. A valid version is required.";
+            return RedirectToPage("/Dashboard/Department", new { roleDashboard });
         }
 
         department.IsActive = !department.IsActive;
@@ -515,17 +504,9 @@ public sealed class DepartmentModel(
 
     private bool TrySetSubmittedRowVersion(Department department)
     {
-        if (string.IsNullOrWhiteSpace(Input.RowVersion)) { ModelState.AddModelError(string.Empty, "Refresh this record before saving."); return false; }
-        try
-        {
-            db.Entry(department).Property(value => value.RowVersion).OriginalValue = Convert.FromBase64String(Input.RowVersion);
-            return true;
-        }
-        catch (FormatException)
-        {
-            ModelState.AddModelError(string.Empty, "The department record is out of date. Refresh and try again.");
-            return false;
-        }
+        if (HrMasterConcurrency.Apply(db.Entry(department), Input.RowVersion)) return true;
+        ModelState.AddModelError(string.Empty, "Refresh this record before saving. A valid version is required.");
+        return false;
     }
 
     private long? GetAuthenticatedUserId() =>

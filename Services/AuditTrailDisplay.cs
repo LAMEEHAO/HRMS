@@ -31,11 +31,13 @@ public static class AuditTrailDisplay
     };
     private static readonly HashSet<string> ScalarFields = new(StringComparer.OrdinalIgnoreCase)
     {
-        "oldStatus", "newStatus", "status", "IsActive", "Version", "VersionNo", "stepCount", "ReviewerUserId", "AlternateUserId", "employeeId", "applicationId", "offerId", "recordId", "companyId", "roleId", "revision", "stage", "action", "IsConfigured", "Scope", "basicSalary", "startDate"
+        "oldStatus", "newStatus", "status", "IsActive", "Version", "VersionNo", "stepCount", "ReviewerUserId", "AlternateUserId", "employeeId", "applicationId", "offerId", "recordId", "companyId", "roleId", "revision", "stage", "action", "IsConfigured", "Scope", "basicSalary", "startDate", "clearanceId", "assignmentId", "exitId", "Code", "oldVersion", "newVersion", "versionId", "sourceVersionId"
     };
 
     private static bool Permitted(string entity, string field)
     {
+        if (HrSetupAudit.Permitted(entity, field) || (entity == "Asset" && AssetAudit.Permitted(field))) return true;
+        if (entity == "UserAccount" && field.Equals("DisplayName", StringComparison.OrdinalIgnoreCase)) return true;
         // Entity-specific schemas: a LeaveType payload cannot smuggle salary fields into a leave viewer.
         var allowed = entity switch
         {
@@ -44,6 +46,8 @@ public static class AuditTrailDisplay
             "LeaveType" => new HashSet<string>(["Name", "Code", "DefaultDays", "IsPaid", "CarryForwardAllowed", "MaxCarryForwardDays", "IsActive", "ColorCode"], StringComparer.OrdinalIgnoreCase),
             "PublicHoliday" => new HashSet<string>(["Name", "Date", "Applicable state", "Paid", "Recurring yearly"], StringComparer.OrdinalIgnoreCase),
             "WorkingShift" => new HashSet<string>(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], StringComparer.OrdinalIgnoreCase),
+            "AssetExitClearance" or "AssetExitClearanceItem" => new HashSet<string>(["Status", "AssetStatus", "ReturnDate", "employeeId", "exitId", "assignmentId", "clearanceId"], StringComparer.OrdinalIgnoreCase),
+            "EmailTemplate" => new HashSet<string>(["Code","oldVersion","newVersion","versionId","sourceVersionId"],StringComparer.OrdinalIgnoreCase),
             "Job offer" or "Recruitment offer" => new HashSet<string>(["basicSalary", "startDate", "oldStatus", "newStatus", "status", "companyId", "offerId", "VersionNo"], StringComparer.OrdinalIgnoreCase),
             _ => new HashSet<string>(["Status", "IsActive", "Code", "PositionId", "DepartmentId", "BranchId", "JobGradeId", "SuperiorId", "Version", "VersionNo", "stepCount", "ReviewerUserId", "AlternateUserId", "employeeId", "applicationId", "offerId", "recordId", "companyId", "roleId", "revision", "stage", "oldStatus", "newStatus", "IsConfigured"], StringComparer.OrdinalIgnoreCase)
         };
@@ -73,6 +77,8 @@ public static class AuditTrailDisplay
                 var root = document.RootElement;
                 if (root.ValueKind != JsonValueKind.Object) throw new JsonException();
                 if (!log.UserId.HasValue && Get(root, "candidateAction") is { ValueKind: JsonValueKind.True }) actor = "Candidate (no authenticated staff account)";
+                if(log.EntityType=="EmailTemplate" && Get(root,"operation") is {ValueKind:JsonValueKind.String} operation)
+                    action=operation.GetString() switch{"draft"=>"Draft saved","publish"=>"Published","restore"=>"Default copied to draft","rollback"=>"Revision copied to draft","test"=>"Test requested",_=>action};
                 if (Get(root, "action") is { ValueKind: JsonValueKind.String } a)
                     action = a.GetString() switch { "archive" => "Archived", "restore" => "Restored", _ => action };
                 if (Get(root, "outcome") is { ValueKind: JsonValueKind.String } result)
@@ -82,6 +88,8 @@ public static class AuditTrailDisplay
                         "Failed" or "AccountCreated_SetupFailed" => "Delivery failed",
                         "NotEligible" or "AccountCreated_SetupNotEligible" => "Not eligible",
                         "RejectedOrFailed" => "Rejected or failed",
+                        "Succeeded" => "Succeeded",
+                        "Queued" => "Queued (not confirmed delivered)",
                         _ => "Not recorded"
                     };
                 if (sensitive)

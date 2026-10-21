@@ -164,6 +164,10 @@ builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 if (string.IsNullOrWhiteSpace(builder.Configuration["Recruitment:Smtp:Host"])) builder.Services.AddScoped<IHrmsEmailSender, NotConfiguredEmailSender>();
 else builder.Services.AddScoped<IHrmsEmailSender, SmtpHrmsEmailSender>();
 builder.Services.AddScoped<PasswordLinkService>();
+builder.Services.AddScoped<EmailTemplateRenderer>();
+builder.Services.AddScoped<EmailTemplateAdminService>();
+builder.Services.AddScoped<ProfileImageService>();
+builder.Services.AddScoped<ProfileDisplayNameService>();
 builder.Services.AddSingleton<PasswordResetThrottle>();
 builder.Services.AddScoped<ISystemThemeService, SystemThemeService>();
 builder.Services.AddScoped<ICompanySchemaService, CompanySchemaService>();
@@ -196,6 +200,7 @@ if (builder.Configuration.GetValue("Recruitment:BackgroundProcessingEnabled", tr
     builder.Services.AddHostedService<RecruitmentReminderWorker>();
 }
 builder.Services.AddScoped<AssetService>();
+builder.Services.AddScoped<AssetExitClearanceService>();
 builder.Services.AddScoped<EmployeeCreationService>();
 builder.Services.AddScoped<AddEmployeeAccessService>();
 builder.Services.AddScoped<FormSubmissionTokenService>();

@@ -72,3 +72,32 @@ public sealed class AssetMaintenance
     public long? ClosedBy { get; set; }
     public byte[] RowVersion { get; set; } = [];
 }
+
+// Separate from EmployeeExit.CompletedAt, which finalizes employment, not asset custody.
+public sealed class AssetExitClearance
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public long EmployeeExitId { get; set; }
+    [MaxLength(20)] public string Status { get; set; } = "OPEN";
+    public DateTimeOffset CreatedAt { get; set; }
+    public long CreatedBy { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+    public long? CompletedBy { get; set; }
+    [MaxLength(2000)] public string? CompletionNote { get; set; }
+    public byte[]? CompletedExitVersion { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
+
+public sealed class AssetExitClearanceItem
+{
+    public long Id { get; set; }
+    public long ClearanceId { get; set; }
+    public long AssignmentId { get; set; }
+    [MaxLength(20)] public string Resolution { get; set; } = "PENDING";
+    [MaxLength(2000)] public string? Notes { get; set; }
+    public long? ReviewedBy { get; set; }
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}

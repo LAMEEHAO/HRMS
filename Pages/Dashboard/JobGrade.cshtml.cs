@@ -19,7 +19,8 @@ public sealed class JobGradeModel(
     IRoleDashboardResolver dashboardResolver,
     INavigationPermissionService navigation,
     IJobGradeSchemaService jobGradeSchema,
-    ISystemParameterService systemParameters) : PageModel
+    ISystemParameterService systemParameters,
+    HrSetupWriteService setupWriter) : PageModel
 {
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private string _roleCode = string.Empty;
@@ -165,7 +166,12 @@ public sealed class JobGradeModel(
 
         try
         {
-            await db.SaveChangesAsync(cancellationToken);
+            await setupWriter.SaveAsync(cancellationToken);
+        }
+        catch (EmployeeRuleException ex)
+        {
+            db.ChangeTracker.Clear(); ErrorMessage = ex.Message;
+            return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard });
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -204,17 +210,10 @@ public sealed class JobGradeModel(
         var jobGrade = await FindJobGradeAsync(jobGradeId, cancellationToken);
         if (jobGrade is null) return NotFound();
 
-        if (!string.IsNullOrWhiteSpace(rowVersion))
+        if (!HrMasterConcurrency.Apply(db.Entry(jobGrade), rowVersion))
         {
-            try
-            {
-                db.Entry(jobGrade).Property(value => value.RowVersion).OriginalValue = Convert.FromBase64String(rowVersion);
-            }
-            catch (FormatException)
-            {
-                ErrorMessage = "The Job Grade record is out of date. Refresh and try again.";
-                return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard });
-            }
+            ErrorMessage = "Refresh this record before changing its status. A valid version is required.";
+            return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard });
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -230,8 +229,13 @@ public sealed class JobGradeModel(
 
         try
         {
-            await db.SaveChangesAsync(cancellationToken);
+            await setupWriter.SaveAsync(cancellationToken);
             SuccessMessage = $"{jobGrade.GradeCode} is now {(companyAssignment.IsActive ? "active" : "inactive")} for the active company.";
+        }
+        catch (EmployeeRuleException ex)
+        {
+            db.ChangeTracker.Clear(); ErrorMessage = ex.Message;
+            return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard });
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -437,17 +441,9 @@ public sealed class JobGradeModel(
 
     private bool TrySetSubmittedRowVersion(JobGrade jobGrade)
     {
-        if (string.IsNullOrWhiteSpace(Input.RowVersion)) return true;
-        try
-        {
-            db.Entry(jobGrade).Property(value => value.RowVersion).OriginalValue = Convert.FromBase64String(Input.RowVersion);
-            return true;
-        }
-        catch (FormatException)
-        {
-            ModelState.AddModelError(string.Empty, "The Job Grade record is out of date. Refresh and try again.");
-            return false;
-        }
+        if (HrMasterConcurrency.Apply(db.Entry(jobGrade), Input.RowVersion)) return true;
+        ModelState.AddModelError(string.Empty, "Refresh this record before saving. A valid version is required.");
+        return false;
     }
 
     private long? GetAuthenticatedUserId() =>

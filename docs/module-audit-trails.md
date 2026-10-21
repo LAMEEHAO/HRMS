@@ -1,6 +1,18 @@
 # Module Audit Trail viewers
 
-Implemented in the Main_New_UI working tree, 19 October 2026. Development implementation only; **119 has not been applied to the current HRMS database**. No commit/push, named access grants, live business changes or real email tests are part of this change.
+Initial implementation: 19 October 2026, published on Main_New_UI as 7c34b8d. Navigation migration 119 was subsequently applied to the configured HRMS database on 19 October with separate user approval; all seven registrations and preserved role grants were verified. The 20 October routing fix below requires no further database migration or access-right changes.
+
+## 20 October 2026 — audit menu routing fix
+
+The e-Leave and Payroll sidebar entries appended legacy business-page query values (`scope=full` and `scope=Own`). With no `Filter.*` query present, Razor's complex-property binding fell back to unprefixed query keys and bound those values into `Filter.Scope`. The audit reader correctly rejected them because it accepts only `company` or explicitly authorized `global` scope. Prior HTTP tests opened clean direct URLs and missed the menu redirect.
+
+- Removed the legacy scope arguments from those two menu redirects; existing URLs and menu identities are retained.
+- Explicitly named the audit model-binding prefix `Filter`, so old bookmarks with unprefixed `scope` cannot override audit filters. `Filter.Scope=global` still requires platform-admin authorization; no permission check was relaxed.
+- Extended real Razor HTTP checks to follow every module's actual sidebar redirect, open old bookmarks, load two pages of events, search a record and render permitted changes for a platform admin while ordinary readers remain summary-only. No audit data was manufactured in HRMS; populated HTTP fixtures use disposable databases.
+- Read-only verification against the configured HRMS database confirms all seven registrations are active and the existing account's menu/read/sensitive-detail checks pass. Payslip & Claims has no recorded events at this inspection and correctly remains an empty state.
+- Restart the local application after updating the source/build. No additional SQL migration, employee/account change, role grant or audit-history rewrite is required for this fix.
+
+Verification for the routing fix: the new menu-following HTTP test first reproduced the e-Leave 403 on the original code. After the fix, 27 audit/Leave/Payroll regression tests and 69 UI logic checks passed; the application compiled successfully. Live HRMS checks were SELECT/read-service only. Real browser visual/click testing was not performed, and this update has not been committed or pushed as part of the routing-fix request.
 
 ## Scope
 

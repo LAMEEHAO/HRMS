@@ -79,6 +79,8 @@ public static class NotificationMapping
         });
         b.Entity<NotificationDelivery>(e =>
         {
+            e.Property(x=>x.EmailTemplateKey).HasMaxLength(80);
+            e.HasOne<SystemEmailTemplateVersion>().WithMany().HasForeignKey(x=>x.EmailTemplateVersionId).OnDelete(DeleteBehavior.Restrict);
             e.ToTable("notification_delivery_outbox");
             e.HasKey(x => x.Id);
             e.Property(x => x.Channel).HasMaxLength(20);

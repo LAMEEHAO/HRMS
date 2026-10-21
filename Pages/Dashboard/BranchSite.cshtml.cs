@@ -140,12 +140,8 @@ public sealed class BranchSiteModel(
 
         if (isNew)
         {
-            var nextId = await db.Database
-                .SqlQueryRaw<long>("SELECT NEXT VALUE FOR dbo.seq_branches AS [Value]")
-                .SingleAsync(cancellationToken);
             site = new BranchSite
             {
-                Id = nextId,
                 CreatedAt = now,
                 CreatedBy = userId
             };
@@ -219,17 +215,10 @@ public sealed class BranchSiteModel(
         if (site is null) return NotFound();
 
         if (string.IsNullOrWhiteSpace(rowVersion)) { ErrorMessage = "Refresh this record before changing its status."; return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard }); }
-        if (!string.IsNullOrWhiteSpace(rowVersion))
+        if (!HrMasterConcurrency.Apply(db.Entry(site), rowVersion))
         {
-            try
-            {
-                db.Entry(site).Property(value => value.RowVersion).OriginalValue = Convert.FromBase64String(rowVersion);
-            }
-            catch (FormatException)
-            {
-                ErrorMessage = "The branch / site record is out of date. Refresh and try again.";
-                return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard });
-            }
+            ErrorMessage = "Refresh this record before changing its status. A valid version is required.";
+            return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard });
         }
 
         site.IsActive = !site.IsActive;
@@ -464,17 +453,9 @@ public sealed class BranchSiteModel(
 
     private bool TrySetSubmittedRowVersion(BranchSite site)
     {
-        if (string.IsNullOrWhiteSpace(Input.RowVersion)) { ModelState.AddModelError(string.Empty, "Refresh this record before saving."); return false; }
-        try
-        {
-            db.Entry(site).Property(value => value.RowVersion).OriginalValue = Convert.FromBase64String(Input.RowVersion);
-            return true;
-        }
-        catch (FormatException)
-        {
-            ModelState.AddModelError(string.Empty, "The branch / site record is out of date. Refresh and try again.");
-            return false;
-        }
+        if (HrMasterConcurrency.Apply(db.Entry(site), Input.RowVersion)) return true;
+        ModelState.AddModelError(string.Empty, "Refresh this record before saving. A valid version is required.");
+        return false;
     }
 
     private long? GetAuthenticatedUserId() =>

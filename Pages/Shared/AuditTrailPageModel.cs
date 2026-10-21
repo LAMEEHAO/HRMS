@@ -8,7 +8,9 @@ namespace HrmsLogin.Pages.Shared;
 
 public abstract class AuditTrailPageModel(AuditTrailReadService reader, INavigationPermissionService navigation) : PageModel
 {
-    [BindProperty(SupportsGet = true)] public AuditTrailFilter Filter { get; set; } = new();
+    // An explicit prefix prevents legacy query keys such as scope=Own/full from
+    // being treated as audit filters when no Filter.* values were supplied.
+    [BindProperty(Name = nameof(Filter), SupportsGet = true)] public AuditTrailFilter Filter { get; set; } = new();
     public AuditTrailResult Result { get; private set; } = null!;
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public string? FilterError { get; private set; }

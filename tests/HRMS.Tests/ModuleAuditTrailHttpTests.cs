@@ -20,14 +20,15 @@ namespace HRMS.Tests;
 public sealed partial class ModuleAuditTrailTests
 {
     // These fictional authentication headers exist only in this test host, never in HRMS.
-    private sealed record FixtureIdentity(ModuleAuditTestSetup.Bundle Allowed, ModuleAuditTestSetup.Bundle Denied);
+    private sealed record FixtureIdentity(ModuleAuditTestSetup.Bundle Allowed, ModuleAuditTestSetup.Bundle Denied, ModuleAuditTestSetup.Bundle Admin);
     private sealed class AuditAuthentication(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, FixtureIdentity identity)
         : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
     {
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
             if (Request.Headers.ContainsKey("X-Audit-Anonymous")) return Task.FromResult(AuthenticateResult.NoResult());
-            var principal = Request.Headers.ContainsKey("X-Audit-Denied") ? identity.Denied.User : identity.Allowed.User;
+            var principal = Request.Headers.ContainsKey("X-Audit-Admin") ? identity.Admin.User
+                : Request.Headers.ContainsKey("X-Audit-Denied") ? identity.Denied.User : identity.Allowed.User;
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
         }
     }
@@ -43,16 +44,24 @@ public sealed partial class ModuleAuditTrailTests
     {
         await using var db = fixture.NewContext(); var co = ModuleAuditTestSetup.Company(); db.Add(co); await db.SaveChangesAsync();
         var allowed = await ModuleAuditTestSetup.CreateAsync(db, co.Id); var denied = await ModuleAuditTestSetup.CreateAsync(db, co.Id);
+        var admin = await ModuleAuditTestSetup.CreateAsync(db, co.Id, admin: true);
+        var recordIds = new Dictionary<string, long>(); var recordId = 700000L;
         foreach (var item in AuditTrailCatalog.All)
         {
             await ModuleAuditTestSetup.Grant(db, allowed, item.Slug, co.Id);
-            db.Add(Event(co.Id, item.EntityTypes.First(t => t != "Recruitment"), "{\"password\":\"NEVER_SHOW_PASSWORD\",\"reason\":\"NEVER_SHOW_REASON\",\"changes\":[{\"field\":\"Rate\",\"newValue\":12345}]}"));
+            recordIds[item.Slug] = ++recordId;
+            for (var i = 0; i < 27; i++)
+            {
+                var log = Event(co.Id, item.EntityTypes.First(t => t != "Recruitment"),
+                    "{\"password\":\"NEVER_SHOW_PASSWORD\",\"reason\":\"NEVER_SHOW_REASON\",\"changes\":[{\"field\":\"Rate\",\"newValue\":12345},{\"field\":\"Status\",\"newValue\":\"AUDIT_CONTENT_CHECK\"},{\"field\":\"IsActive\",\"newValue\":true}]}", entity: recordId);
+                log.UserId = allowed.UserId; db.Add(log); recordId++;
+            }
         }
         await db.SaveChangesAsync(); var before = await db.AuditLogs.CountAsync();
         var root = ModuleAuditNavigationMigrationTests.Root();
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName = typeof(AuditTrailModel).Assembly.GetName().Name, ContentRootPath = root, WebRootPath = Path.Combine(root, "wwwroot"), EnvironmentName = "Development" });
         builder.Logging.ClearProviders(); builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Services.AddSingleton(new FixtureIdentity(allowed, denied));
+        builder.Services.AddSingleton(new FixtureIdentity(allowed, denied, admin));
         builder.Services.AddAuthentication("AuditFixture").AddScheme<AuthenticationSchemeOptions, AuditAuthentication>("AuditFixture", _ => { }); builder.Services.AddAuthorization();
         builder.Services.AddHttpContextAccessor(); builder.Services.AddRazorPages().AddApplicationPart(typeof(AuditTrailModel).Assembly);
         builder.Services.AddScoped(_ => fixture.NewContext()); builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
@@ -67,7 +76,8 @@ public sealed partial class ModuleAuditTrailTests
         try
         {
             using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = new Uri(host.Urls.Single()) };
-            foreach (var module in AuditTrailCatalog.All)
+            var dashboard = (await allowed.Navigation.GetDefinitionAsync(allowed.User))!.Slug;
+            foreach (var module in AuditTrailCatalog.All.OrderByDescending(m => m.Reused))
             {
                 var path = module.Slug == "payroll-audit" ? "/Payroll/PayrollAudit" : module.Slug == "leave-setup-audit" ? "/Leave/LeaveSetupAudit" : "/Dashboard/audit-fixture/audit-trail/" + module.Slug;
                 var response = await client.GetAsync(path); var html = await response.Content.ReadAsStringAsync(); Assert.True(response.StatusCode == HttpStatusCode.OK, html);
@@ -75,6 +85,32 @@ public sealed partial class ModuleAuditTrailTests
                 Assert.Contains("Audit Trail", html); Assert.Contains("Coverage notice", html); Assert.Contains("Summaries only", html); Assert.Contains("Asia/Kuala_Lumpur", html);
                 Assert.Contains("View event", html); Assert.DoesNotContain("NEVER_SHOW", html); Assert.DoesNotContain("12345", html); Assert.DoesNotContain("Global System Setup only", html);
                 Assert.Contains("name=\"Filter.From\"", html); Assert.Contains("scope=\"col\"", html); Assert.Contains("aria-label=\"Audit events\"", html);
+                // Follow the actual sidebar entry, including its redirect/query, not only a clean direct URL.
+                var menu = await client.GetAsync("/Dashboard/" + dashboard + "/module/" + module.Slug);
+                Assert.Equal(HttpStatusCode.Redirect, menu.StatusCode);
+                var opened = await client.GetAsync(menu.Headers.Location);
+                Assert.True(opened.StatusCode == HttpStatusCode.OK, module.Slug + " menu redirected to " + menu.Headers.Location + " and returned " + opened.StatusCode);
+                Assert.Contains("View event", await opened.Content.ReadAsStringAsync());
+                Assert.Equal(25, Regex.Matches(html, "data-audit-key=").Count);
+                var next = await client.GetStringAsync(path + "?Filter.Scope=company&Filter.PageNumber=2");
+                Assert.Equal(2, Regex.Matches(next, "data-audit-key=").Count);
+                var filtered = await client.GetStringAsync(path + "?Filter.Scope=company&Filter.Search=" + recordIds[module.Slug]);
+                Assert.Single(Regex.Matches(filtered, "data-audit-key=").Cast<Match>());
+                Assert.Contains("Record " + recordIds[module.Slug], filtered);
+                using var detailsRequest = new HttpRequestMessage(HttpMethod.Get, path + "?Filter.Search=" + recordIds[module.Slug]);
+                detailsRequest.Headers.Add("X-Audit-Admin", "true");
+                var detailsResponse = await client.SendAsync(detailsRequest);
+                Assert.Equal(HttpStatusCode.OK, detailsResponse.StatusCode);
+                var detailsHtml = await detailsResponse.Content.ReadAsStringAsync();
+                Assert.Contains("Permitted recorded changes", detailsHtml);
+                Assert.DoesNotContain("NEVER_SHOW", detailsHtml);
+                if (module.Slug == "payroll-audit") Assert.Contains(">12345<", detailsHtml);
+                // Old bookmarks must not bind another page's unprefixed Scope into Filter.Scope.
+                foreach (var legacyScope in new[] { "Own", "full", "global" })
+                {
+                    var oldLink = await client.GetAsync(path + "?roleDashboard=" + dashboard + "&scope=" + legacyScope);
+                    Assert.True(oldLink.StatusCode == HttpStatusCode.OK, module.Slug + " rejected legacy scope=" + legacyScope);
+                }
                 var csrf = await client.GetStringAsync("/fixture-csrf");
                 Assert.Equal(HttpStatusCode.MethodNotAllowed, (await client.PostAsync(path, new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = csrf }))).StatusCode);
                 using var deny = new HttpRequestMessage(HttpMethod.Get, path); deny.Headers.Add("X-Audit-Denied", "true"); Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(deny)).StatusCode);

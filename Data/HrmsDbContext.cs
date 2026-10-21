@@ -82,6 +82,8 @@ public sealed partial class HrmsDbContext(
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.ConfigureAssets();
+        builder.ConfigureEmailTemplates();
+        builder.ConfigureProfileImages();
         builder.ConfigureNotifications();
         MapLifecycleEntity<RecruitmentStatusHistory>(builder, "application_status_history");
         MapLifecycleEntity<JobRequisition>(builder, "job_requisitions");
@@ -233,6 +235,7 @@ public sealed partial class HrmsDbContext(
                 .ValueGeneratedOnAdd();
             entity.Property(x => x.EmployeeId).HasColumnName("employee_id");
             entity.Property(x => x.Email).HasColumnName("email").HasMaxLength(320);
+            entity.Property(x => x.DisplayName).HasColumnName("display_name").HasMaxLength(60);
             entity.Property(x => x.PasswordHash).HasColumnName("password_hash");
             entity.Property(x => x.StatusId).HasColumnName("status_id");
             entity.Property(x => x.FailedLoginAttempts).HasColumnName("failed_login_attempts");

@@ -18,7 +18,8 @@ public sealed class CompanyModel(
     INavigationPermissionService navigation,
     ICompanyContextService companyContext,
     ICompanySchemaService companySchema,
-    ISystemParameterService systemParameters) : PageModel
+    ISystemParameterService systemParameters,
+    HrSetupWriteService setupWriter) : PageModel
 {
     private HashSet<long> _authorizedCompanyIds = [];
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
@@ -105,6 +106,8 @@ public sealed class CompanyModel(
         await LoadRuntimeParametersAsync(cancellationToken);
         NormalizeInput();
         ValidateLogoUrl();
+        if (ProfileImageService.IsManaged(Input.LogoUrl) && (!Input.Id.HasValue || !await db.Companies.AnyAsync(x => x.Id == Input.Id && x.LogoUrl == Input.LogoUrl && x.DeletedAt == null, cancellationToken)))
+            ModelState.AddModelError("Input.LogoUrl", "Upload a logo for this company using Change logo; managed images cannot be copied between companies.");
 
         if (!Input.IsActive && Input.Id is { } companyToDeactivateId
             && !await CanDeactivateAsync(companyToDeactivateId, cancellationToken))
@@ -182,7 +185,12 @@ public sealed class CompanyModel(
 
         try
         {
-            await db.SaveChangesAsync(cancellationToken);
+            await setupWriter.SaveAsync(cancellationToken);
+        }
+        catch (EmployeeRuleException ex)
+        {
+            db.ChangeTracker.Clear(); ErrorMessage = ex.Message;
+            return RedirectToPage("/Dashboard/Company", new { roleDashboard });
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -228,17 +236,10 @@ public sealed class CompanyModel(
             return RedirectToPage("/Dashboard/Company", new { roleDashboard });
         }
 
-        if (!string.IsNullOrWhiteSpace(rowVersion))
+        if (!HrMasterConcurrency.Apply(db.Entry(company), rowVersion))
         {
-            try
-            {
-                db.Entry(company).Property(x => x.RowVersion).OriginalValue = Convert.FromBase64String(rowVersion);
-            }
-            catch (FormatException)
-            {
-                ErrorMessage = "The company record is out of date. Refresh the page and try again.";
-                return RedirectToPage("/Dashboard/Company", new { roleDashboard });
-            }
+            ErrorMessage = "Refresh this record before changing its status. A valid version is required.";
+            return RedirectToPage("/Dashboard/Company", new { roleDashboard });
         }
 
         company.IsActive = !company.IsActive;
@@ -247,8 +248,13 @@ public sealed class CompanyModel(
 
         try
         {
-            await db.SaveChangesAsync(cancellationToken);
+            await setupWriter.SaveAsync(cancellationToken);
             SuccessMessage = $"{company.CompanyName} is now {(company.IsActive ? "active" : "inactive")}.";
+        }
+        catch (EmployeeRuleException ex)
+        {
+            db.ChangeTracker.Clear(); ErrorMessage = ex.Message;
+            return RedirectToPage("/Dashboard/Company", new { roleDashboard });
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -419,18 +425,9 @@ public sealed class CompanyModel(
 
     private bool TrySetSubmittedRowVersion(Company company)
     {
-        if (string.IsNullOrWhiteSpace(Input.RowVersion)) return true;
-
-        try
-        {
-            db.Entry(company).Property(x => x.RowVersion).OriginalValue = Convert.FromBase64String(Input.RowVersion);
-            return true;
-        }
-        catch (FormatException)
-        {
-            ModelState.AddModelError(string.Empty, "The company record is out of date. Refresh the page and try again.");
-            return false;
-        }
+        if (HrMasterConcurrency.Apply(db.Entry(company), Input.RowVersion)) return true;
+        ModelState.AddModelError(string.Empty, "Refresh this record before saving. A valid version is required.");
+        return false;
     }
 
     /// <summary>
@@ -442,6 +439,7 @@ public sealed class CompanyModel(
     private void ValidateLogoUrl()
     {
         if (Input.LogoUrl is null) return;
+        if (ProfileImageService.IsManaged(Input.LogoUrl)) return;
         if (Input.LogoUrl.StartsWith("/uploads/company-logos/", StringComparison.OrdinalIgnoreCase)
             && !Input.LogoUrl.Contains("..", StringComparison.Ordinal)) return;
 

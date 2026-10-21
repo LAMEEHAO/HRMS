@@ -38,6 +38,16 @@ test('existing Leave and Payroll URLs reuse the same viewer and do not keep the 
   }
 });
 
+test('audit menu redirects do not send business-page scopes and audit filters require their own prefix', () => {
+  const redirect = read('Pages/Dashboard/Module.cshtml.cs');
+  for (const page of ['/Leave/LeaveSetupAudit', '/Payroll/PayrollAudit']) {
+    assert.ok(redirect.includes(`RedirectToPage("${page}", new { roleDashboard })`));
+    assert.doesNotMatch(redirect, new RegExp(`RedirectToPage\\("${page}", new \\{[^}]*scope`));
+  }
+  assert.match(read('Pages/Shared/AuditTrailPageModel.cs'), /BindProperty\(Name = nameof\(Filter\), SupportsGet = true\)/);
+  assert.match(view, /asp-for="Filter.Scope"/);
+});
+
 test('navigation migration grants nothing, requires separate approval and leaves KPI/LMS deferred', () => {
   const sql = read('Database/119_ModuleAuditTrailNavigation.sql');
   assert.match(sql, /ApproveModuleAuditTrailNavigation/);

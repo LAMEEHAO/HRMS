@@ -217,6 +217,7 @@
     const pageContent = shell.querySelector(".dashboard-page-content");
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let navigationController = null;
+    let renderedNavigationUrl = window.location.href;
     let navigationSequence = 0;
     let pendingNavigationUrl = null;
     let scrollStateQueued = false;
@@ -420,6 +421,12 @@
         }
 
         if (navigationController && pendingNavigationUrl === requestedUrl.href) return;
+        if (document.dispatchEvent(new CustomEvent("hrms:before-navigate", { cancelable: true, detail: { url: requestedUrl.href } })) === false) {
+            // A canceled browser Back/Forward has already changed the address. Keep it aligned with the unsaved page.
+            if (options.historyMode === "pop" && window.location.href !== renderedNavigationUrl)
+                window.history.pushState({ hrmsDashboard: true, scroll: captureScrollState() }, "", renderedNavigationUrl);
+            return;
+        }
 
         const samePath = requestedUrl.pathname === window.location.pathname;
         const currentScroll = captureScrollState();
@@ -486,6 +493,7 @@
                 }
 
                 syncSidebarSelection(responseUrl);
+                renderedNavigationUrl = responseUrl.href;
                 const returnUrl = shell.querySelector("[data-theme-form] input[name='returnUrl']");
                 if (returnUrl) returnUrl.value = responseUrl.pathname + responseUrl.search;
                 return true;
@@ -637,6 +645,7 @@
                 }
 
                 syncSidebarSelection(responseUrl);
+                renderedNavigationUrl = responseUrl.href;
                 const returnUrl = shell.querySelector("[data-theme-form] input[name='returnUrl']");
                 if (returnUrl) returnUrl.value = responseUrl.pathname + responseUrl.search;
             };

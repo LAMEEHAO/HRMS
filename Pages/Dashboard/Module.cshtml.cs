@@ -41,6 +41,9 @@ public sealed class ModuleModel(
         if (moduleSlug.Equals("add-employee", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage("/Dashboard/AddEmployee", new { roleDashboard });
 
+        if (RetiredModuleSlugs.IsTeamProfile(moduleSlug))
+            return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "team" });
+
         // The Employee Profile pages were retired; Employee List → View details shows
         // every section. Employee List performs its own access check.
         if (RetiredModuleSlugs.IsEmployeeProfile(moduleSlug))
@@ -96,9 +99,14 @@ public sealed class ModuleModel(
         Access = await navigation.GetModuleAccessAsync(User, moduleSlug, cancellationToken);
         if (Access is null)
             return Forbid();
+        if(moduleSlug.Equals(EmailTemplateAdminService.Slug,StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Dashboard/EmailTemplates",new{roleDashboard});
 
         if (AuditTrailCatalog.Find(moduleSlug) is { Reused: false })
             return RedirectToPage("/Dashboard/AuditTrail", new { roleDashboard, auditModule = moduleSlug });
+
+        if (moduleSlug.Equals(AssetExitClearanceService.Slug, StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Dashboard/AssetExitClearance", new { roleDashboard });
 
         if (AssetService.Sections.ContainsKey(moduleSlug))
             return RedirectToPage("/Dashboard/Assets", new { roleDashboard, section = moduleSlug });
@@ -269,7 +277,7 @@ public sealed class ModuleModel(
 
         if (moduleSlug.Equals("payroll-audit", StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage("/Payroll/PayrollAudit", new { roleDashboard, scope = "Own" });
+            return RedirectToPage("/Payroll/PayrollAudit", new { roleDashboard });
         }
 
         if (moduleSlug.Equals("payroll-records", StringComparison.OrdinalIgnoreCase))
@@ -300,7 +308,7 @@ public sealed class ModuleModel(
             
         if (moduleSlug.Equals("leave-setup-audit", StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage("/Leave/LeaveSetupAudit", new { roleDashboard, scope = "full" });
+            return RedirectToPage("/Leave/LeaveSetupAudit", new { roleDashboard });
         }
 
         //If no page rendered

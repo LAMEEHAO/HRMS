@@ -1,10 +1,14 @@
 @model HrmsLogin.Models.DashboardProfileView
 <div class="profile-dropdown">
-    <div><span class="profile-avatar">@Model.Initials</span><p><strong>@Model.RoleName</strong><small>@Model.Email</small></p></div>
+    <div>@await Html.PartialAsync("_ProfilePhoto", new HrmsLogin.Models.ProfilePhotoView(Model.PhotoUrl, Model.DisplayName ?? Model.RoleName, "profile-avatar", Model.EmployeeId))<p><strong>@(Model.DisplayName ?? Model.RoleName)</strong>@if(Model.DisplayName is not null){<small>@Model.RoleName</small>}<small>@Model.Email</small></p></div>
     <a asp-page="/Dashboard/Index">My dashboard <span>↗</span></a>
     @if (Model.ProfileDashboardSlug is not null)
     {
         <a asp-page="/Dashboard/MyProfile" asp-route-roleDashboard="@Model.ProfileDashboardSlug" asp-route-section="@Model.ProfileSection">My Profile <span>↗</span></a>
+        @if (Model.CanCustomize)
+        {
+            <a asp-page="/Dashboard/ProfileSettings" asp-route-roleDashboard="@Model.ProfileDashboardSlug" asp-route-section="@Model.ProfileSection">Profile settings <span>↗</span></a>
+        }
     }
     <span class="profile-role-row">Access scope <b>@Model.ScopeLabel</b></span>
     <form method="post" asp-page="/Logout"><button type="submit">Sign out <span>↗</span></button></form>

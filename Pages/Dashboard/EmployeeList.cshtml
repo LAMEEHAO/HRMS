@@ -144,8 +144,8 @@
         <section class="employee-profile-view" id="employee-details" aria-labelledby="employee-details-title">
             <article class="content-card employee-profile-hero">
                 <div class="company-details-hero">
-                    <span class="company-detail-logo @(string.IsNullOrWhiteSpace(employee.PhotoUrl) ? "initials" : string.Empty)">@if (!string.IsNullOrWhiteSpace(employee.PhotoUrl)){<img src="@employee.PhotoUrl" alt="" />}else{@initials}</span>
-                    <div><span class="employee-profile-kicker">@employee.EmployeeNo · Employee details</span><strong id="employee-details-title">@employee.FullName</strong><small>@employee.PositionTitle · @employee.DepartmentName · @(employee.WorkEmail ?? "No login account")</small></div>
+                    @await Html.PartialAsync("_ProfilePhoto", new HrmsLogin.Models.ProfilePhotoView(employee.PhotoUrl, employee.FullName, "company-detail-logo", employee.Id))
+                    <div><span class="employee-profile-kicker">@employee.EmployeeNo · Employee details</span><strong id="employee-details-title">@employee.FullName</strong><small>@employee.PositionTitle · @employee.DepartmentName · @(employee.EmailLabel)</small></div>
                     <span class="company-status @(employee.IsActive ? "active" : "inactive")"><i></i>@employee.EmploymentStatusName</span>
                 </div>
             </article>
@@ -269,6 +269,10 @@
                                     <small>Emails a new 48-hour link to @login.Email. This account has not set a password yet.</small>
                                 </div>
                             }
+                        }
+                        else if (employee.LoginAccountArchived)
+                        {
+                            <div class="my-profile-empty"><strong>Archived login — review recovery</strong><span>An existing archived account is linked to this employee. Ask an authorized login administrator to review it. A duplicate account will not be created; payroll records are unchanged.</span></div>
                         }
                         else
                         {
@@ -463,7 +467,7 @@
                         <input asp-for="Search" placeholder="Employee ID, name or work email" autocomplete="off" />
                     </span>
                 </label>
-                <label class="employee-filter-field"><span class="employee-filter-label">Login access</span><select asp-for="LoginAccess"><option value="all">All login access</option><option value="with-account">Has account</option><option value="no-account">No account</option><option value="disabled">Disabled / locked</option></select></label>
+                <label class="employee-filter-field"><span class="employee-filter-label">Login access</span><select asp-for="LoginAccess"><option value="all">All login access</option><option value="with-account">Has account</option><option value="no-account">No account</option><option value="disabled">Disabled / locked</option><option value="archived">Archived login</option></select></label>
                 <div class="company-filter-actions">
                     <button class="company-filter-button" type="submit">Apply filters</button>
                     <a class="company-clear-filter" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-DirectoryView="@Model.DirectoryView">Reset</a>
@@ -500,9 +504,7 @@
                             <tr>
                                 <td>
                                     <div class="company-identity employee-identity">
-                                        <span class="company-logo @(string.IsNullOrWhiteSpace(employee.PhotoUrl) ? "initials" : string.Empty)">
-                                            @if (!string.IsNullOrWhiteSpace(employee.PhotoUrl)){<img src="@employee.PhotoUrl" alt="" />}else{@initials}
-                                        </span>
+                                        @await Html.PartialAsync("_ProfilePhoto", new HrmsLogin.Models.ProfilePhotoView(employee.PhotoUrl, employee.FullName, "company-logo", employee.Id))
                                         <div class="employee-identity-copy"><strong>@employee.FullName</strong><small class="employee-account-meta"><span>@employee.EmployeeNo</span><span class="employee-login-badge @employee.LoginAccessStyle" title="Login access: @employee.LoginAccessLabel">@employee.LoginAccessLabel</span></small>@if (employee.WorkEmail is not null) { <small class="employee-login-email">@employee.WorkEmail</small> }</div>
                                     </div>
                                 </td>

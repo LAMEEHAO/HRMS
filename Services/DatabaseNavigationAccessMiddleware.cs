@@ -31,6 +31,8 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         ["/Payroll/PayrollRecords"] = "payroll-records",
         ["/Leave/LeaveSetupAudit"] = "leave-setup-audit",
         ["/Payroll/PayrollAudit"] = "payroll-audit",
+        ["/Dashboard/AssetExitClearance"] = AssetExitClearanceService.Slug,
+        ["/Dashboard/EmailTemplates"] = EmailTemplateAdminService.Slug,
     };
 
     public async Task InvokeAsync(HttpContext context, INavigationPermissionService navigation)
@@ -52,6 +54,8 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
 
         // Retired Employee Profile slugs redirect to Employee List, so guard them with
         // Employee List access rather than their (now inactive) module rows.
+        if (RetiredModuleSlugs.IsTeamProfile(moduleSlug))
+            moduleSlug = "team-employee-list";
         if (RetiredModuleSlugs.IsEmployeeProfile(moduleSlug))
             moduleSlug = RetiredModuleSlugs.EmployeeListSlug;
         // The four legacy employment links now share one consolidated page. Keep old

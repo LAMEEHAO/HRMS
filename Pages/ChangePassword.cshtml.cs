@@ -71,20 +71,7 @@ public sealed class ChangePasswordModel(
         // Re-issue the cookie without the must-change flag and with the new password stamp,
         // so this session survives the change while every other session of the account ends.
         // Every other claim (role, employee and company context) and the cookie lifetime are kept.
-        var authentication = await HttpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-        if (authentication.Succeeded && authentication.Principal is not null)
-        {
-            var changedAt = await db.Users.AsNoTracking().Where(user => user.Id == userId)
-                .Select(user => user.PasswordChangedAt).FirstOrDefaultAsync(cancellationToken);
-            var identity = new ClaimsIdentity(
-                authentication.Principal.Claims
-                    .Where(claim => claim.Type != MustChangePasswordMiddleware.ClaimType && claim.Type != SessionStamp.ClaimType)
-                    .Append(SessionStamp.ClaimFor(changedAt)),
-                CookieAuthenticationDefaults.AuthenticationScheme);
-            var principal = new ClaimsPrincipal(identity);
-            await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, authentication.Properties);
-            HttpContext.User = principal;
-        }
+        await PasswordChangeSession.RefreshAsync(HttpContext, db, userId, cancellationToken);
         HttpContext.Items[MustChangePasswordMiddleware.ItemKey] = false;
 
         // Same destination Login uses: the requested local page, otherwise the role dashboard.

@@ -86,6 +86,16 @@ public sealed class MyProfileModel(
     public string Section { get; private set; } = "employment";
     public bool HasEmployee => Employee is not null;
     public bool CanEditCurrent { get; private set; }
+    public bool CanEditPhoto { get; private set; }
+    public async Task<IActionResult> OnPostChangeDisplayNameAsync(string roleDashboard, string? section, CancellationToken cancellationToken)
+    {
+        var result = await PrepareAsync(roleDashboard, section, cancellationToken);
+        if (result is not null) return result;
+        if (!CanEditPhoto || Employee?.IsActive != true) return Forbid();
+        // Stale tabs/bookmarks must not silently save or discard a name on the overview.
+        ErrorMessage = "Profile customization has moved. Review and save your changes in Profile settings.";
+        return RedirectToPage("/Dashboard/ProfileSettings", new { roleDashboard, section = Section });
+    }
     public bool CanCreateCurrent { get; private set; }
     public bool CanDeleteCurrent { get; private set; }
     public SystemParameterRuntimeValues RuntimeParameters { get; private set; } = SystemParameterRuntimeValues.Defaults;
@@ -697,6 +707,7 @@ public sealed class MyProfileModel(
         if (!tabs.Any(tab => tab.Key == Section && tab.Allowed)) return Forbid();
 
         var actionAccess = selectedAccess ?? umbrella;
+        CanEditPhoto = await ProfileImageService.MayEditOwnAsync(navigation, User, cancellationToken);
         CanViewSensitiveCurrent = actionAccess?.CanViewSensitive == true;
         var sectionSupportsEdit = Section is "personal" or "contact" or "emergency" or "bank" or "dependants" or "documents";
         CanEditCurrent = sectionSupportsEdit && (navigation.IsDatabaseDriven ? actionAccess?.CanEdit == true : true);
