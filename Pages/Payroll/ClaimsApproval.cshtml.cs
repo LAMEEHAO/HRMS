@@ -10,15 +10,23 @@ using Microsoft.EntityFrameworkCore;
 namespace HrmsLogin.Pages.Payroll;
 
 [Authorize]
-public class ClaimsApprovalModel(HrmsDbContext context, ICurrentCompanyContext companyContext) : PageModel
+public class ClaimsApprovalModel(
+    HrmsDbContext context,
+    ICurrentCompanyContext companyContext,
+    ApprovalFlowService? approvals = null
+) : PageModel
 {
     public List<ClaimApplication> Claims { get; set; } = new();
     public Dictionary<long, string> Names { get; set; } = new();
 
-    private bool CanApprove() => User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
-    private IQueryable<long> CompanyEmployees() => context.Employees
-        .Where(x => x.CompanyId == companyContext.RequireCompanyId() && x.DeletedAt == null)
-        .Select(x => x.Id);
+    private bool CanApprove() => User.IsInRole("HR_MANAGER") || User.IsInRole("SYSTEM_DEVELOPER");
+
+    private IQueryable<long> CompanyEmployees() =>
+        context
+            .Employees.Where(x =>
+                x.CompanyId == companyContext.RequireCompanyId() && x.DeletedAt == null
+            )
+            .Select(x => x.Id);
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -61,6 +69,14 @@ public class ClaimsApprovalModel(HrmsDbContext context, ICurrentCompanyContext c
         if (c.UserId == uid)
         {
             TempData["Toast"] = "You cannot decide your own claim.";
+            return RedirectToPage();
+        }
+        // A claim that follows a multi-level approval flow is decided level by level in My
+        // Approvals; deciding it here would skip the other levels.
+        if (approvals != null && await approvals.HasRequestAsync(ApprovalProcess.Claim, c.Id))
+        {
+            TempData["Toast"] =
+                "This claim follows a multi-level approval flow. Decide it in My Approvals.";
             return RedirectToPage();
         }
         c.Status = approve ? "Approved" : "Rejected";

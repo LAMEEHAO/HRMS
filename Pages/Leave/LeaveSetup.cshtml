@@ -1,4 +1,5 @@
 @page
+@using HrmsLogin.Models
 @model HrmsLogin.Pages.Leave.LeaveSetup.LeaveSetupModel
 @{
     Layout = "_DashboardLayout";
@@ -35,6 +36,7 @@
                 <th>Leave Name</th>
                 <th>Default Entitlement</th>
                 <th>Paid / Unpaid</th>
+                <th>Salary Proration</th>
                 <th>Carry Forward</th>
                 <th>Status</th>
                 <th class="text-end">Actions</th>
@@ -58,6 +60,20 @@
                         {
 
                             <span class="badge bg-warning text-dark">Unpaid</span>
+                        }
+                    </td>
+                    <td>
+                        @if (leave.IsPaid)
+                        {
+                            <span class="text-muted">—</span>
+                        }
+                        else
+                        {
+                            <span>@LeaveProrationBasis.Label(leave.ProrationBasis)</span>
+                            @if (LeaveProrationBasis.Normalize(leave.ProrationBasis) == LeaveProrationBasis.FixedDays)
+                            {
+                                <span class="text-muted small">(@leave.ProrationFixedDays days)</span>
+                            }
                         }
                     </td>
                     <td>
@@ -88,19 +104,31 @@
                                 data-is-paid="@leave.IsPaid.ToString().ToLower()"
                                 data-carry-forward="@leave.CarryForwardAllowed.ToString().ToLower()"
                                 data-max-carry-forward="@leave.MaxCarryForwardDays"
-                                data-is-active="@leave.IsActive.ToString().ToLower()"
-                                data-is-standard="@leave.IsStandardLeave.ToString().ToLower()" data-color="@leave.ColorCode">
+                                data-is-standard="@leave.IsStandardLeave.ToString().ToLower()" data-color="@leave.ColorCode"
+                                data-proration-basis="@LeaveProrationBasis.Normalize(leave.ProrationBasis)"
+                                data-proration-days="@leave.ProrationFixedDays">
                             Edit
                         </button>
-                        <form method="post" asp-page-handler="Delete" class="d-inline"
-                              onsubmit="return confirm('Are you sure you want to deactivate this leave type?');">
-
-                            <input type="hidden" name="id" value="@leave.LeaveTypeID" />
-
-                            <button type="submit" class="approval-btn btn-delete">
-                                Deactivate
-                            </button>
-                        </form>
+                        @if (leave.IsActive)
+                        {
+                            <form method="post" asp-page-handler="Delete" class="d-inline"
+                                  onsubmit="return confirm('Are you sure you want to deactivate this leave type?');">
+                                <input type="hidden" name="id" value="@leave.LeaveTypeID" />
+                                <button type="submit" class="approval-btn btn-delete">
+                                    Deactivate
+                                </button>
+                            </form>
+                        }
+                        else
+                        {
+                            <form method="post" asp-page-handler="Delete" class="d-inline"
+                                  onsubmit="return confirm('Are you sure you want to reactivate this leave type?');">
+                                <input type="hidden" name="id" value="@leave.LeaveTypeID" />
+                                <button type="submit" class="approval-btn btn-edit">
+                                    Reactivate
+                                </button>
+                            </form>
+                        }
                     </td>
                 </tr>
             }
@@ -152,6 +180,32 @@
                     <label class="form-check-label" for="Input_IsPaid">Paid Leave</label>
                 </div>
 
+                <!--salary proration (unpaid leave only)-->
+                <div id="prorationDiv" class="mb-3 p-3 border rounded" style="display:none;">
+                    <div class="form-group mb-2">
+                        <label asp-for="Input.ProrationBasis" class="form-label">Salary Deduction Basis</label>
+                        <select asp-for="Input.ProrationBasis" id="Input_ProrationBasis" class="form-select"
+                                onchange="toggleProration()">
+                            <option value="PayrollDefault">Payroll default (follow Payroll Setup)</option>
+                            <option value="WorkingDays">Working days (employee's shift, excl. rest days &amp; holidays)
+                            </option>
+                            <option value="FixedDays">Fixed days</option>
+                            <option value="CalendarDays">Calendar days (all days in the month)</option>
+                        </select>
+                        <div class="form-text">
+                            Daily rate = monthly salary &divide; the days above. Each day of this leave is deducted at
+                            that
+                            daily rate. Rest days / holidays inside the leave follow the employee's department shift.
+                        </div>
+                    </div>
+                    <div class="form-group" id="prorationFixedDaysDiv" style="display:none;">
+                        <label asp-for="Input.ProrationFixedDays" class="form-label">Fixed Days Per Month</label>
+                        <input asp-for="Input.ProrationFixedDays" id="Input_ProrationFixedDays" type="number" min="1"
+                               max="31" class="form-control" placeholder="e.g. 26" />
+                        <span asp-validation-for="Input.ProrationFixedDays" class="text-danger"></span>
+                    </div>
+                </div>
+
                 <!--set as standard leave toggle-->
                 <div class="form-check form-switch mb-3">
                     <input asp-for="Input.IsStandardLeave" class="form-check-input" type="checkbox"
@@ -197,13 +251,6 @@
                     <input asp-for="Input.MaxCarryForwardDays" id="Input_MaxCarryForwardDays" type="number" min="0"
                            class="form-control" />
                 </div>
-
-                <div class="form-check form-switch mb-4">
-                    <input asp-for="Input.IsActive" class="form-check-input" type="checkbox" id="Input_IsActive"
-                           checked>
-                    <label class="form-check-label" for="Input_IsActive">Active Status</label>
-                </div>
-
             </div>
 
             <div class="employee-popup-actions d-flex justify-content-end gap-2">
@@ -218,7 +265,82 @@
     <partial name="_ValidationScriptsPartial" />
 
     <script>
-        function openPopup(
+        function closePopup() {
+            document.getElementById('leavePopup').style.display = 'none';
+        }
+
+        function toggleStandardLeave() {
+            const isStandard = document.getElementById('Input_IsStandardLeave').checked;
+            const colorDiv = document.getElementById('standardLeaveColorDiv');
+
+            colorDiv.style.display = isStandard ? 'block' : 'none';
+
+            if (!isStandard) {
+                document.getElementById('Input_ColorCode').value = '';
+            }
+        }
+
+        function toggleProration() {
+            const unpaid = !document.getElementById('Input_IsPaid').checked;
+            document.getElementById('prorationDiv').style.display = unpaid ? 'block' : 'none';
+
+            const fixed = document.getElementById('Input_ProrationBasis').value === 'FixedDays';
+            document.getElementById('prorationFixedDaysDiv').style.display =
+                unpaid && fixed ? 'block' : 'none';
+        }
+
+        function toggleCarryForward() {
+            const checked = document.getElementById('Input_CarryForwardAllowed').checked;
+            document.getElementById('carryForwardDaysDiv').style.display =
+                checked ? 'block' : 'none';
+        }
+
+        function isColorUnavailable(color, currentLeaveId = 0) {
+            if (!color) return false;
+
+            const normalizedColor = color.toUpperCase();
+            const reservedColors = ['#DC2626', '#2563EB'];
+
+            if (reservedColors.includes(normalizedColor)) return true;
+
+            const usedColors = [
+                        @foreach (var leave in Model.LeaveTypes.Where(x => x.IsStandardLeave && !string.IsNullOrWhiteSpace(x.ColorCode)))
+                {
+                    <text>{id: @leave.LeaveTypeID, color: "@leave.ColorCode.ToUpperInvariant()" },</text>
+                        }
+                    ];
+
+            return usedColors.some(x =>
+                x.id !== currentLeaveId && x.color === normalizedColor
+            );
+        }
+
+        function validateLeaveColor(currentLeaveId = 0) {
+            const colorInput = document.getElementById('Input_ColorCode');
+
+            if (!colorInput) return true;
+
+            const color = colorInput.value.toUpperCase();
+
+            if (isColorUnavailable(color, currentLeaveId)) {
+                const message =
+                    'This color cannot be used. Please choose a different color. ' +
+                    'The selected color is reserved or already being used by another leave type.';
+
+                if (window.hrmsToast) {
+                    window.hrmsToast.show({ type: 'error', message });
+                } else {
+                    alert(message);
+                }
+
+                return false;
+            }
+
+            return true;
+        }
+
+        // Global function used by the Add button and Edit buttons.
+        window.openPopup = function (
             id = 0,
             name = '',
             desc = '',
@@ -226,15 +348,16 @@
             isPaid = true,
             isCarryForward = false,
             maxCf = 0,
-            isActive = true,
             isStandardLeave = false,
-            colorCode = '#7C3AED'
+            colorCode = '#7C3AED',
+            prorationBasis = 'PayrollDefault',
+            prorationDays = ''
         ) {
             document.getElementById('popupTitle').innerText =
-                id === 0 ? "Add Leave Type" : "Edit Leave Type";
+                id === 0 ? 'Add Leave Type' : 'Edit Leave Type';
 
             document.getElementById('saveButton').innerText =
-                id === 0 ? "Add Leave Type" : "Update Leave Type";
+                id === 0 ? 'Save Leave Type' : 'Update Leave Type';
 
             document.getElementById('Input_LeaveTypeID').value = id;
             document.getElementById('Input_Name').value = name;
@@ -244,196 +367,75 @@
             document.getElementById('Input_IsPaid').checked = isPaid;
             document.getElementById('Input_CarryForwardAllowed').checked = isCarryForward;
             document.getElementById('Input_MaxCarryForwardDays').value = maxCf;
-            document.getElementById('Input_IsActive').checked = isActive;
-
             document.getElementById('Input_IsStandardLeave').checked = isStandardLeave;
+            document.getElementById('Input_ColorCode').value = colorCode || '#7C3AED';
+            document.getElementById('Input_ProrationBasis').value = prorationBasis;
+            document.getElementById('Input_ProrationFixedDays').value = prorationDays;
 
-            document.getElementById('Input_ColorCode').value =
-                colorCode || '#7C3AED';
-
-            document.getElementById('colorCodeText').innerText =
-                (colorCode || '#7C3AED').toUpperCase();
-
-            toggleCarryForward();
             toggleStandardLeave();
+            toggleProration();
+            toggleCarryForward();
 
             document.getElementById('leavePopup').style.display = 'flex';
-        }
-        function closePopup() {
-            document.getElementById('leavePopup').style.display = 'none';
-        }
-        function toggleStandardLeave() {
-            const isStandard =
-                document.getElementById('Input_IsStandardLeave').checked;
+        };
 
-            const colorDiv =
-                document.getElementById('standardLeaveColorDiv');
-
-            colorDiv.style.display = isStandard ? 'block' : 'none';
-
-            if (!isStandard) {
-                document.getElementById('Input_ColorCode').value = '';
-            }
-        }
-        function toggleCarryForward() {
-            var isChecked = document.getElementById('Input_CarryForwardAllowed').checked;
-            document.getElementById('carryForwardDaysDiv').style.display = isChecked ? 'block' : 'none';
-        }
-        function isColorUnavailable(color, currentLeaveId = 0) {
-            if (!color) {
-                return false;
-            }
-
-            const normalizedColor = color.toUpperCase();
-
-            // Reserved for grouped leave cards
-            const reservedColors = [
-                "#DC2626", // Unpaid Leave
-                "#2563EB"  // Other Leaves
-            ];
-
-            if (reservedColors.includes(normalizedColor)) {
-                return true;
-            }
-
-            // Check colors used by other standard leave types
-            const usedColors = [
-                                            @foreach (var leave in Model.LeaveTypes.Where(x => x.IsStandardLeave && !string.IsNullOrWhiteSpace(x.ColorCode)))
-                {
-                    <text>
-                            {
-                                id: @leave.LeaveTypeID,
-                            color: "@leave.ColorCode.ToUpperInvariant()"
-                                                                                                                        },
-                    </text>
-                                            }
-                                        ];
-
-            return usedColors.some(x =>
-                x.id !== currentLeaveId &&
-                x.color === normalizedColor
-            );
-        }
-        function validateLeaveColor(currentLeaveId = 0) {
-
-            const colorInput = document.getElementById("Input_ColorCode");
-
-            if (!colorInput) {
-                return true;
-            }
-
-            const color = colorInput.value.toUpperCase();
-
-            if (isColorUnavailable(color, currentLeaveId)) {
-
-                const message = "This color cannot be used.\n\n" +
-                    "Please choose a different color. " +
-                    "The selected color is reserved or already being used by another leave type.";
-                if (window.hrmsToast) window.hrmsToast.show({ type: "error", message });
-                else alert(message);
-
-                return false;
-            }
-
-            return true;
-        }
-
-        document.querySelectorAll('.btn-edit').forEach(function (button) {
-
-            button.addEventListener('click', function () {
-
-                const id = parseInt(this.dataset.id);
-
-                const name = this.dataset.name || '';
-                const description = this.dataset.description || '';
-
-                const days = parseInt(this.dataset.days) || 0;
-
-                const isPaid =
-                    this.dataset.isPaid === 'true';
-
-                const isCarryForward =
-                    this.dataset.carryForward === 'true';
-
-                const maxCarryForward =
-                    parseInt(this.dataset.maxCarryForward) || 0;
-
-                const isActive =
-                    this.dataset.isActive === 'true';
-
-                const isStandardLeave =
-                    this.dataset.isStandard === 'true';
-
-                const colorCode =
-                    this.dataset.color || '#7C3AED';
-
-                openPopup(
-                    id,
-                    name,
-                    description,
-                    days,
-                    isPaid,
-                    isCarryForward,
-                    maxCarryForward,
-                    isActive,
-                    isStandardLeave,
-                    colorCode
-                );
-            });
-        });
-
-        document.getElementById('Input_ColorCode')
-            .addEventListener('input', function () {
-                document.getElementById('colorCodeText').innerText =
-                    this.value.toUpperCase();
-            });
-        // Close modal when clicking outside of it
-        document.getElementById("leavePopup").addEventListener("click", function (event) {
-            if (event.target === this) {
-                closePopup();
-            }
-        });
-
-        document.addEventListener("DOMContentLoaded", function () {
-
-            const form = document.getElementById("leaveTypeForm");
-
-            if (!form) {
-                return;
-            }
-
-            form.addEventListener("submit", function (event) {
-
-                const leaveId =
-                    parseInt(
-                        document.getElementById("Input_LeaveTypeID")?.value || "0"
+        document.addEventListener('DOMContentLoaded', function () {
+            document.querySelectorAll('button.btn-edit[data-id]').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    window.openPopup(
+                        parseInt(this.dataset.id, 10) || 0,
+                        this.dataset.name || '',
+                        this.dataset.description || '',
+                        parseInt(this.dataset.days, 10) || 0,
+                        this.dataset.isPaid === 'true',
+                        this.dataset.carryForward === 'true',
+                        parseInt(this.dataset.maxCarryForward, 10) || 0,
+                        this.dataset.isStandard === 'true',
+                        this.dataset.color || '#7C3AED',
+                        this.dataset.prorationBasis || 'PayrollDefault',
+                        this.dataset.prorationDays || ''
                     );
-
-                const isStandard =
-                    document.getElementById("Input_IsStandardLeave")?.checked;
-
-                // Color restriction only applies to standard leaves
-                if (isStandard && !validateLeaveColor(leaveId)) {
-                    event.preventDefault();
-                    return;
-                }
-
+                });
             });
 
+            document.getElementById('Input_IsPaid')
+                .addEventListener('change', toggleProration);
+
+            document.getElementById('Input_ProrationBasis')
+                .addEventListener('change', toggleProration);
+
+            document.getElementById('Input_IsStandardLeave')
+                .addEventListener('change', toggleStandardLeave);
+
+            document.getElementById('Input_CarryForwardAllowed')
+                .addEventListener('change', toggleCarryForward);
+
+            document.getElementById('Input_ColorCode')
+                .addEventListener('input', function () {
+                    document.getElementById('colorCodeText').innerText =
+                        this.value.toUpperCase();
+                });
+
+            document.getElementById('leavePopup')
+                .addEventListener('click', function (event) {
+                    if (event.target === this) closePopup();
+                });
+
+            const form = document.getElementById('leaveTypeForm');
+
+            if (form) {
+                form.addEventListener('submit', function (event) {
+                    const leaveId =
+                        parseInt(document.getElementById('Input_LeaveTypeID').value || '0', 10);
+
+                    const isStandard =
+                        document.getElementById('Input_IsStandardLeave').checked;
+
+                    if (isStandard && !validateLeaveColor(leaveId)) {
+                        event.preventDefault();
+                    }
+                });
+            }
         });
-
-        const reservedLeaveColors = [
-            "#DC2626",
-            "#2563EB"
-        ];
-
-        const usedLeaveColors = [@foreach (var leave in Model.LeaveTypes.Where(x => x.IsStandardLeave && !string.IsNullOrWhiteSpace(x.ColorCode)))
-            {
-                <text>
-                        "@leave.ColorCode.ToUpperInvariant()",
-                </text>
-                                                }
-                                            ];
-
     </script>
 }

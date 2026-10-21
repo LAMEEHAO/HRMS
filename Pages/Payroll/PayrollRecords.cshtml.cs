@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Payroll
 {
-    [Authorize(Roles = "HR_MANAGER,SUPER_ADMIN")]
+    [Authorize]
     public class HistoryModel : PageModel
     {
         private readonly HrmsDbContext _context;

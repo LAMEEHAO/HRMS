@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
@@ -13,18 +14,37 @@ public class LeaveApprovalsModel : PageModel
     private readonly ILeaveBalanceService _leaveBalances;
     private readonly WorkingCalendarService _workingCalendar;
     private readonly ICurrentCompanyContext _currentCompanyContext;
+    private readonly ApprovalFlowService _approvals;
 
     public LeaveApprovalsModel(
         HrmsDbContext context,
         ILeaveBalanceService leaveBalances,
         WorkingCalendarService workingCalendar,
-        ICurrentCompanyContext currentCompanyContext
+        ICurrentCompanyContext currentCompanyContext,
+        ApprovalFlowService approvals
     )
     {
         _context = context;
         _leaveBalances = leaveBalances;
         _workingCalendar = workingCalendar;
         _currentCompanyContext = currentCompanyContext;
+        _approvals = approvals;
+    }
+
+    // A leave that follows a multi-level approval flow is decided level by level in My Approvals.
+    // Deciding it here would skip the other levels, so this page refuses it.
+    private async Task<string?> BlockedDecisionAsync(LeaveApplication application)
+    {
+        if (
+            long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var me)
+            && application.UserId == me.ToString()
+        )
+            return "You cannot decide your own leave application.";
+
+        if (await _approvals.HasRequestAsync(ApprovalProcess.Leave, application.Id))
+            return "This leave follows a multi-level approval flow. Decide it in My Approvals.";
+
+        return null;
     }
 
     // =========================================================
@@ -48,9 +68,16 @@ public class LeaveApprovalsModel : PageModel
 
     public List<LeaveEntry> LeaveEntries { get; set; } = new();
 
-    // Branch selector for the Leave Approvals calendar.
+    // Branch selector for the Leave Approvals calendar. Null means "All branches": every
+    // approved leave of the current company. A value narrows the calendar to that branch.
     [BindProperty(SupportsGet = true)]
     public long? SelectedBranchId { get; set; }
+
+    public string SelectedBranchName =>
+        SelectedBranchId.HasValue
+            ? Branches.FirstOrDefault(b => b.Id == SelectedBranchId.Value)?.SiteName
+                ?? "Selected branch"
+            : "All branches";
 
     public List<BranchSite> Branches { get; set; } = new();
 
@@ -68,12 +95,6 @@ public class LeaveApprovalsModel : PageModel
             .Where(b => b.CompanyId == companyId && b.IsActive && b.DeletedAt == null)
             .OrderBy(b => b.SiteName)
             .ToListAsync();
-
-        // Default to the logged-in employee's own branch on first load.
-        if (!SelectedBranchId.HasValue)
-        {
-            SelectedBranchId = await GetLoggedInEmployeeBranchIdAsync(companyId);
-        }
 
         // Reject a branch ID that is not in the current company's branch list.
         if (SelectedBranchId.HasValue && !Branches.Any(b => b.Id == SelectedBranchId.Value))
@@ -121,26 +142,6 @@ public class LeaveApprovalsModel : PageModel
             where employee.CompanyId == companyId
             select account.Id.ToString()
         ).ToListAsync();
-    }
-
-    // Branch of the logged-in employee, only when that employee belongs to the given company.
-    private async Task<long?> GetLoggedInEmployeeBranchIdAsync(long companyId)
-    {
-        var accountIdText = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-
-        if (!long.TryParse(accountIdText, out var accountId))
-            return null;
-
-        return await (
-            from account in _context.Users.AsNoTracking()
-            join employee in _context.Employees.AsNoTracking()
-                on account.EmployeeId equals (long?)employee.Id
-            where
-                account.Id == accountId
-                && employee.CompanyId == companyId
-                && employee.DeletedAt == null
-            select (long?)employee.BranchId
-        ).FirstOrDefaultAsync();
     }
 
     private async Task EnsureBalancesForApplicantAsync(LeaveApplication application)
@@ -343,35 +344,35 @@ public class LeaveApprovalsModel : PageModel
     }
 
     // =========================================================
-    // LOAD TEAM LEAVE CALENDAR — SELECTED BRANCH OF THE CURRENT COMPANY
+    // LOAD LEAVE CALENDAR — CURRENT COMPANY, OPTIONALLY NARROWED TO ONE BRANCH
     // =========================================================
 
     private async Task LoadLeaveCalendar(long companyId, long? branchId)
     {
         LeaveEntries = new List<LeaveEntry>();
 
-        // No branch selected: show nothing rather than every company's leave.
-        if (!branchId.HasValue)
-            return;
+        // Accounts linked to active employees of this company only (never another company),
+        // limited to one branch of the company when a branch is selected.
+        var employees = _context
+            .Employees.AsNoTracking()
+            .Where(e => e.CompanyId == companyId && e.DeletedAt == null);
 
-        // Accounts linked to active employees of this company AND this branch.
-        var branchUserIds = await (
+        if (branchId.HasValue)
+            employees = employees.Where(e => e.BranchId == branchId.Value);
+
+        var calendarUserIds = await (
             from account in _context.Users.AsNoTracking()
-            join employee in _context.Employees.AsNoTracking()
-                on account.EmployeeId equals (long?)employee.Id
-            where
-                employee.CompanyId == companyId
-                && employee.BranchId == branchId.Value
-                && employee.DeletedAt == null
+            join employee in employees on account.EmployeeId equals (long?)employee.Id
             select account.Id.ToString()
         ).ToListAsync();
 
-        if (branchUserIds.Count == 0)
+        if (calendarUserIds.Count == 0)
             return;
 
+        // Only leave that was successfully applied for (approved).
         var approvedLeaves = await _context
             .LeaveApplications.AsNoTracking()
-            .Where(x => x.Status == "Approved" && branchUserIds.Contains(x.UserId))
+            .Where(x => x.Status == "Approved" && calendarUserIds.Contains(x.UserId))
             .OrderBy(x => x.FromDate)
             .ToListAsync();
 
@@ -415,6 +416,13 @@ public class LeaveApprovalsModel : PageModel
             return NotFound();
         }
 
+        var blocked = await BlockedDecisionAsync(application);
+        if (blocked != null)
+        {
+            TempData["Error"] = blocked;
+            return RedirectToPage();
+        }
+
         // Ensure balance records exist for applicant before checking/deducting
         await EnsureBalancesForApplicantAsync(application);
 
@@ -436,10 +444,22 @@ public class LeaveApprovalsModel : PageModel
 
         var balance = FindMatchingBalance(balances, application);
 
-        var isUnpaidLeave = application.LeaveType.Equals(
-            "Unpaid Leave",
-            StringComparison.OrdinalIgnoreCase
-        );
+        // Unpaid is decided by LeaveType.IsPaid (the flag payroll uses to deduct salary), so a
+        // custom unpaid type behaves like "Unpaid Leave" here too.
+        var unpaidTypeNames = await _context
+            .LeaveTypes.AsNoTracking()
+            .Where(t => t.CompanyId == companyId && !t.IsPaid)
+            .Select(t => t.Name)
+            .ToListAsync();
+        var isUnpaidLeave =
+            application.LeaveType.Equals("Unpaid Leave", StringComparison.OrdinalIgnoreCase)
+            || unpaidTypeNames.Any(n =>
+                string.Equals(
+                    n.Trim(),
+                    application.LeaveType.Trim(),
+                    StringComparison.OrdinalIgnoreCase
+                )
+            );
 
         // Unpaid leave does not consume a paid leave entitlement.
         // Paid leave still requires a balance record.
@@ -488,8 +508,8 @@ public class LeaveApprovalsModel : PageModel
         decimal requestedDays;
         try
         {
-            requestedDays = await _workingCalendar.CalculateLeaveDaysAsync(
-                applicantEmployee.CompanyId,
+            requestedDays = await _workingCalendar.CalculateLeaveDaysForEmployeeAsync(
+                applicantEmployee.Id,
                 application.FromDate,
                 application.ToDate,
                 application.Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase),
@@ -505,12 +525,12 @@ public class LeaveApprovalsModel : PageModel
         if (requestedDays <= 0)
         {
             TempData["Error"] =
-                "This leave contains no company working days because weekends and public holidays are excluded.";
+                "This leave contains no working days for the employee's shift because rest days and public holidays are excluded.";
             return RedirectToPage();
         }
 
         // Refresh the stored Days value before approval so the balance and
-        // payroll always use the current company working calendar.
+        // payroll always use the employee's current shift / working calendar.
         application.Days = requestedDays;
 
         // -----------------------------------------------------
@@ -568,6 +588,13 @@ public class LeaveApprovalsModel : PageModel
         if (application == null)
         {
             return NotFound();
+        }
+
+        var blocked = await BlockedDecisionAsync(application);
+        if (blocked != null)
+        {
+            TempData["Error"] = blocked;
+            return RedirectToPage();
         }
 
         application.Status = "Rejected";

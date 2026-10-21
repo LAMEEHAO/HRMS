@@ -33,6 +33,9 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         ["/Payroll/PayrollAudit"] = "payroll-audit",
         ["/Dashboard/AssetExitClearance"] = AssetExitClearanceService.Slug,
         ["/Dashboard/EmailTemplates"] = EmailTemplateAdminService.Slug,
+        ["/Leave/ShiftSetup"] = "department-shifts",
+        ["/Approvals/ApprovalSetup"] = "approval-setup",
+        ["/Approvals/MyApprovals"] = "my-approvals",
     };
 
     public async Task InvokeAsync(HttpContext context, INavigationPermissionService navigation)
@@ -51,6 +54,18 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
             : string.Equals(protectedPage, "/Dashboard/AuditTrail", StringComparison.OrdinalIgnoreCase)
                 ? context.Request.RouteValues["auditModule"]?.ToString()
             : null;
+
+        // The approval setup pages open for every signed-in user and decide for themselves what to
+        // show (nothing, read-only, or editable), so the middleware must not turn people away.
+        if (
+            string.Equals(moduleSlug, "leave-approval-setup", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(
+                moduleSlug,
+                "payroll-approval-setup",
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
+            moduleSlug = null;
 
         // Retired Employee Profile slugs redirect to Employee List, so guard them with
         // Employee List access rather than their (now inactive) module rows.
@@ -73,8 +88,10 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
             || string.Equals(moduleSlug, "my-interviews", StringComparison.OrdinalIgnoreCase)
         )
             moduleSlug = RecruitmentStageAccess.ForSection(moduleSlug!);
-        if (moduleSlug == RecruitmentModuleSlugs.Canonical) moduleSlug = RecruitmentModuleSlugs.Overview;
-        if (moduleSlug == RecruitmentModuleSlugs.Tools) moduleSlug = RecruitmentModuleSlugs.Vacancies;
+        if (moduleSlug == RecruitmentModuleSlugs.Canonical)
+            moduleSlug = RecruitmentModuleSlugs.Overview;
+        if (moduleSlug == RecruitmentModuleSlugs.Tools)
+            moduleSlug = RecruitmentModuleSlugs.Vacancies;
 
         if (
             navigation.IsDatabaseDriven
@@ -110,6 +127,31 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
                     "add" => access.CanCreate,
                     "delete" => access.CanDelete,
                     "edit" or "saveshifts" => access.CanEdit,
+                    _ => false,
+                };
+                if (!allowed)
+                {
+                    await context.ForbidAsync();
+                    return;
+                }
+            }
+
+            if (
+                string.Equals(
+                    protectedPage,
+                    "/Leave/ShiftSetup",
+                    StringComparison.OrdinalIgnoreCase
+                ) && HttpMethods.IsPost(context.Request.Method)
+            )
+            {
+                var handler =
+                    context.Request.RouteValues["handler"]?.ToString()
+                    ?? context.Request.Query["handler"].ToString();
+                // Save creates a new shift (Id = 0) or edits one, so either right is enough.
+                var allowed = handler.ToLowerInvariant() switch
+                {
+                    "save" => access.CanCreate || access.CanEdit,
+                    "delete" => access.CanDelete,
                     _ => false,
                 };
                 if (!allowed)

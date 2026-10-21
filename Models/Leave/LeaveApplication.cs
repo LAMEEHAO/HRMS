@@ -34,6 +34,12 @@ public class LeaveApplication
     public DateTime ToDate { get; set; }
     public decimal Days { get; set; }
 
+    /// <summary>
+    /// Company the employee belonged to when the leave was applied for. Null only on rows that
+    /// pre-date this column; those are treated as belonging to the employee's current company.
+    /// </summary>
+    public long? CompanyId { get; set; }
+
     [Required, MaxLength(1000)]
     public string Reason { get; set; } = string.Empty;
 

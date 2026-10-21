@@ -1,0 +1,180 @@
+@model HrmsLogin.Pages.Approvals.ApprovalSetupBase
+@* Only when the flows are shown; otherwise the page has no form for this script to find. *@
+@if (Model.CanView)
+{
+    <script>
+        const setup = JSON.parse(document.getElementById('setupData').textContent);
+        const APPROVER_TYPES = [
+            { value: 'ROLE', label: 'Anyone with a role' },
+            { value: 'DEPARTMENT_HEAD', label: 'Department head of the applicant' },
+            { value: 'SUPERVISOR', label: 'Direct supervisor of the applicant' },
+            { value: 'EMPLOYEE', label: 'A specific employee' }
+        ];
+
+        function option(value, text) {
+            const o = document.createElement('option');
+            o.value = value;
+            o.textContent = text;
+            return o;
+        }
+
+        // ---------- process / category ----------
+        function currentProcess() {
+            const code = document.getElementById('Input_ProcessCode').value;
+            return setup.processes.find(p => p.code === code) || setup.processes[0];
+        }
+
+        function applyProcess(selectedCategory) {
+            const process = currentProcess();
+            document.getElementById('categoryLabel').textContent = process ? process.categoryLabel : 'Type';
+            document.querySelectorAll('.value-label').forEach(el => { el.textContent = process ? process.valueLabel : 'Value'; });
+            const select = document.getElementById('Input_Category');
+            select.innerHTML = '';
+            select.appendChild(option('', 'All'));
+            (process ? process.categories : []).forEach(c => select.appendChild(option(c, c)));
+            select.value = selectedCategory || '';
+        }
+
+        // ---------- levels ----------
+        function levelRows() { return Array.from(document.querySelectorAll('#levelList .approval-level-row')); }
+
+        function syncRow(row) {
+            const type = row.querySelector('.level-type').value;
+            row.querySelector('.level-role').style.display = type === 'ROLE' ? '' : 'none';
+            row.querySelector('.level-employee').style.display = type === 'EMPLOYEE' ? '' : 'none';
+            row.querySelector('.level-auto').style.display = (type === 'DEPARTMENT_HEAD' || type === 'SUPERVISOR') ? '' : 'none';
+        }
+
+        function renumber() {
+            levelRows().forEach(function (row, i) {
+                row.querySelector('.approval-level-number').textContent = i + 1;
+                row.querySelector('.level-name').name = 'Input.Levels[' + i + '].LevelName';
+                row.querySelector('.level-type').name = 'Input.Levels[' + i + '].ApproverType';
+                row.querySelector('.level-role').name = 'Input.Levels[' + i + '].RoleCode';
+                row.querySelector('.level-employee').name = 'Input.Levels[' + i + '].ApproverEmployeeId';
+                row.querySelector('.level-up').disabled = i === 0;
+                row.querySelector('.level-down').disabled = i === levelRows().length - 1;
+            });
+        }
+
+        function addLevel(data) {
+            const d = data || { name: '', type: 'ROLE', roleCode: '', employeeId: null };
+            const row = document.createElement('div');
+            row.className = 'approval-level-row';
+
+            const number = document.createElement('span');
+            number.className = 'approval-level-number';
+            row.appendChild(number);
+
+            const name = document.createElement('input');
+            name.className = 'form-control form-control-sm level-name';
+            name.maxLength = 100;
+            name.placeholder = 'Level name, e.g. HR Manager';
+            name.value = d.name || '';
+            row.appendChild(name);
+
+            const type = document.createElement('select');
+            type.className = 'form-select form-select-sm level-type';
+            APPROVER_TYPES.forEach(t => type.appendChild(option(t.value, t.label)));
+            type.value = d.type || 'ROLE';
+            type.addEventListener('change', function () { syncRow(row); });
+            row.appendChild(type);
+
+            const who = document.createElement('div');
+            const role = document.createElement('select');
+            role.className = 'form-select form-select-sm level-role';
+            role.appendChild(option('', 'Select a role…'));
+            setup.roles.forEach(r => role.appendChild(option(r.code, r.name)));
+            role.value = d.roleCode || '';
+            who.appendChild(role);
+
+            const employee = document.createElement('select');
+            employee.className = 'form-select form-select-sm level-employee';
+            employee.appendChild(option('', 'Select an employee…'));
+            setup.employees.forEach(e => employee.appendChild(option(e.id, e.name)));
+            employee.value = d.employeeId ? String(d.employeeId) : '';
+            who.appendChild(employee);
+
+            const auto = document.createElement('span');
+            auto.className = 'small text-muted level-auto';
+            auto.textContent = 'Found automatically from the employee’s record';
+            who.appendChild(auto);
+            row.appendChild(who);
+
+            const actions = document.createElement('div');
+            actions.className = 'approval-level-actions';
+            [['level-up', '↑', 'Move up'], ['level-down', '↓', 'Move down'], ['level-remove', '×', 'Remove']].forEach(function (def) {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'btn btn-outline-secondary btn-sm ' + def[0];
+                b.textContent = def[1];
+                b.title = def[2];
+                b.setAttribute('aria-label', def[2]);
+                actions.appendChild(b);
+            });
+            row.appendChild(actions);
+
+            actions.querySelector('.level-up').addEventListener('click', function () {
+                if (row.previousElementSibling) row.parentNode.insertBefore(row, row.previousElementSibling);
+                renumber();
+            });
+            actions.querySelector('.level-down').addEventListener('click', function () {
+                if (row.nextElementSibling) row.parentNode.insertBefore(row.nextElementSibling, row);
+                renumber();
+            });
+            actions.querySelector('.level-remove').addEventListener('click', function () {
+                row.remove();
+                renumber();
+            });
+
+            document.getElementById('levelList').appendChild(row);
+            syncRow(row);
+            renumber();
+        }
+
+        // ---------- popup ----------
+        function openFlowPopup(flow) {
+            const f = flow || { id: 0, processCode: setup.processes.length ? setup.processes[0].code : '', name: '', category: '', min: null, max: null, active: true, levels: [] };
+            document.getElementById('flowPopupTitle').innerText = f.id === 0 ? 'Add approval flow' : 'Edit approval flow';
+            document.getElementById('flowSaveButton').innerText = f.id === 0 ? 'Add flow' : 'Update flow';
+            document.getElementById('Input_Id').value = f.id;
+            document.getElementById('Input_Name').value = f.name || '';
+
+            const process = document.getElementById('Input_ProcessCode');
+            process.innerHTML = '';
+            setup.processes.forEach(p => process.appendChild(option(p.code, p.name)));
+            process.value = f.processCode;
+            applyProcess(f.category);
+
+            document.getElementById('Input_MinValue').value = f.min === null || f.min === undefined ? '' : f.min;
+            document.getElementById('Input_MaxValue').value = f.max === null || f.max === undefined ? '' : f.max;
+            document.getElementById('Input_IsActive').checked = !!f.active;
+
+            document.getElementById('levelList').innerHTML = '';
+            if (f.levels.length === 0) {
+                addLevel({ name: 'Level 1', type: 'ROLE', roleCode: '', employeeId: null });
+            } else {
+                f.levels.forEach(addLevel);
+            }
+            document.getElementById('flowPopup').style.display = 'flex';
+        }
+
+        function closeFlowPopup() {
+            document.getElementById('flowPopup').style.display = 'none';
+        }
+
+        document.querySelectorAll('.btn-edit-flow').forEach(function (button) {
+            button.addEventListener('click', function () {
+                openFlowPopup(JSON.parse(this.dataset.flow));
+            });
+        });
+        document.getElementById('addLevelButton').addEventListener('click', function () {
+            addLevel({ name: 'Level ' + (levelRows().length + 1), type: 'ROLE', roleCode: '', employeeId: null });
+        });
+        document.getElementById('Input_ProcessCode').addEventListener('change', function () { applyProcess(''); });
+        document.getElementById('flowForm').addEventListener('submit', renumber);
+        document.getElementById('flowPopup').addEventListener('click', function (event) {
+            if (event.target === this) closeFlowPopup();
+        });
+    </script>
+}

@@ -290,6 +290,8 @@ public class PayslipModel : PageModel
 
             Overtime = payrollItem.Overtime,
 
+            Bonus = payrollItem.Bonus,
+
             UnpaidLeaveDays = payrollItem.UnpaidLeaveDays,
 
             UnpaidLeaveDeduction = payrollItem.UnpaidLeaveDeduction,
@@ -463,6 +465,13 @@ public class PayslipModel : PageModel
                                 table.Cell().Text("Overtime");
 
                                 table.Cell().AlignRight().Text($"RM {payslip.Overtime:N2}");
+
+                                if (payslip.Bonus > 0m)
+                                {
+                                    table.Cell().Text("Bonus");
+
+                                    table.Cell().AlignRight().Text($"RM {payslip.Bonus:N2}");
+                                }
 
                                 table.Cell().PaddingTop(8).Text("Gross Pay").Bold();
 
@@ -754,6 +763,8 @@ public class PayslipModel : PageModel
 
             Overtime = payslip.Overtime ?? 0m,
 
+            Bonus = payslip.Bonus ?? 0m,
+
             GrossPay = payslip.GrossPay,
 
             EpfEmployee = payslip.EPF_Deduction ?? 0m,
@@ -787,7 +798,7 @@ public class PayslipModel : PageModel
             EpfEmployerRate =
                 $"{GetEmployerEpfRate
                 (payrollSetup, 
-                payslip.BasicSalary + (payslip.Allowances ?? 0m) + (payslip.Overtime ?? 0m)) 
+                payslip.BasicSalary + (payslip.Allowances ?? 0m) + (payslip.Overtime ?? 0m) + (payslip.Bonus ?? 0m)) 
                 * 100m:0.##}%",
         };
     }
@@ -840,6 +851,8 @@ public class PayslipModel : PageModel
         public decimal FixedAllowance { get; set; }
 
         public decimal Overtime { get; set; }
+
+        public decimal Bonus { get; set; }
 
         public decimal GrossPay { get; set; }
 

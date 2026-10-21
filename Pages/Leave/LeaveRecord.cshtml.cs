@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Leave;
 
-[Authorize(Roles = "HR_MANAGER,SUPER_ADMIN")]
+[Authorize]
 public class LeaveRecordModel : PageModel
 {
     private readonly HrmsDbContext _context;

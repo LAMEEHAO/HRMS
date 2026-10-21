@@ -1,0 +1,20 @@
+@using HrmsLogin.Models
+@model IEnumerable<ApprovalFlowRequestStep>
+<ol class="approval-progress">
+    @foreach (var step in Model.OrderBy(x => x.LevelOrder))
+    {
+        var css = step.Status switch
+        {
+            ApprovalStatuses.Approved => "done",
+            ApprovalStatuses.Rejected => "rejected",
+            ApprovalStatuses.Pending => "current",
+            ApprovalStatuses.Skipped => "skipped",
+            _ => "waiting",
+        };
+        <li class="approval-step @css" title="@step.Comment">
+            <span class="approval-step-name">@step.LevelOrder. @step.LevelName</span>
+            <span class="approval-step-who">@(step.DecidedByName ?? step.AssignedLabel)</span>
+            <span class="approval-step-state">@step.Status</span>
+        </li>
+    }
+</ol>
