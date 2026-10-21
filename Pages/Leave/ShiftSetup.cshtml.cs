@@ -595,15 +595,23 @@ public class ShiftSetupModel : PageModel
         _context.DepartmentShiftDepartments.RemoveRange(shift.Departments);
         _context.DepartmentShiftEmployees.RemoveRange(shift.Employees);
 
+        // The Delete button deactivates (the shift and its history stay), but to the user it is a
+        // deletion, so it is recorded as one.
         if (wasActive)
             _audit.RecordChanges(
                 "DepartmentShift",
-                AuditAction.Update,
+                AuditAction.Delete,
                 shift.Id,
-                $"Deactivated shift '{shift.Name}'",
+                $"Deleted (deactivated) shift '{shift.Name}'",
                 "Department Shift",
                 new List<AuditChange>
                 {
+                    new() { Field = "Name", OldValue = shift.Name },
+                    new()
+                    {
+                        Field = "Assignment",
+                        OldValue = ShiftAssignmentType.Label(shift.AssignmentType),
+                    },
                     new()
                     {
                         Field = "Active",
@@ -636,6 +644,28 @@ public class ShiftSetupModel : PageModel
     // AUDIT HELPERS
     // =========================================================
 
+    // Department names for the audit trail. The audit page shows nothing longer than 180
+    // characters, so a long list is cut to "A, B, C and 7 more" instead of being hidden.
+    private static string AuditNames(IEnumerable<string> names)
+    {
+        var sorted = names.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+        if (sorted.Count == 0)
+            return "None";
+        var text = string.Join(", ", sorted);
+        if (text.Length <= 170)
+            return text;
+        var kept = new List<string>();
+        var length = 0;
+        foreach (var name in sorted)
+        {
+            if (length + name.Length + 2 > 140)
+                break;
+            kept.Add(name);
+            length += name.Length + 2;
+        }
+        return $"{string.Join(", ", kept)} and {sorted.Count - kept.Count} more";
+    }
+
     private static string DayText(bool working, TimeSpan? start, TimeSpan? end, decimal hours) =>
         !working ? "Rest day"
         : start.HasValue && end.HasValue
@@ -660,11 +690,7 @@ public class ShiftSetupModel : PageModel
         };
         if (type == ShiftAssignmentType.Department)
             list.Add(
-                new AuditChange
-                {
-                    Field = "Departments",
-                    NewValue = string.Join(", ", departmentNames.OrderBy(x => x)),
-                }
+                new AuditChange { Field = "Departments", NewValue = AuditNames(departmentNames) }
             );
         if (type == ShiftAssignmentType.Employee)
             list.Add(new AuditChange { Field = "Employee", NewValue = employeeName });
@@ -745,7 +771,18 @@ public class ShiftSetupModel : PageModel
         var oldIds = before.Departments.Select(x => x.DepartmentId).OrderBy(x => x).ToList();
         var newIds = newDepartmentIds.OrderBy(x => x).ToList();
         if (!oldIds.SequenceEqual(newIds))
-            Add("Departments", $"{oldIds.Count} department(s)", $"{newIds.Count} department(s)");
+        {
+            var allIds = oldIds.Concat(newIds).Distinct().ToList();
+            var departmentNames = await _context
+                .Departments.AsNoTracking()
+                .Where(d => d.CompanyId == companyId && allIds.Contains(d.Id))
+                .ToDictionaryAsync(d => d.Id, d => d.DepartmentName);
+            string Names(IEnumerable<long> ids) =>
+                AuditNames(
+                    ids.Select(id => departmentNames.GetValueOrDefault(id) ?? $"Department #{id}")
+                );
+            Add("Departments", Names(oldIds), Names(newIds));
+        }
 
         if (before.AssignmentType == ShiftAssignmentType.Employee || newEmployeeId.HasValue)
         {

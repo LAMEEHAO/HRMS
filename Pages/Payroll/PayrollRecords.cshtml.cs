@@ -103,7 +103,69 @@ namespace HrmsLogin.Pages.Payroll
             return Page();
         }
 
-        public Task<IActionResult> OnPostDeleteTestRunAsync(int id) =>
-            Task.FromResult<IActionResult>(Forbid());
+        public async Task<IActionResult> OnPostDeletePayrollRunAsync(int payrollRunId)
+        {
+            if (!User.IsInRole("SUPER_ADMIN") && !User.IsInRole("HR_MANAGER"))
+            {
+                return Forbid();
+            }
+
+            var strategy = _context.Database.CreateExecutionStrategy();
+
+            try
+            {
+                await strategy.ExecuteAsync(async () =>
+                {
+                    await using var transaction = await _context.Database.BeginTransactionAsync();
+
+                    var payrollRun = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
+                        x.PayrollRunID == payrollRunId
+                    );
+
+                    if (payrollRun == null)
+                    {
+                        throw new InvalidOperationException(
+                            $"Payroll run {payrollRunId} was not found."
+                        );
+                    }
+
+                    // Protect payroll records that have already been finalized.
+                    if (payrollRun.Status is "Paid" or "Bank File Sent")
+                    {
+                        throw new InvalidOperationException(
+                            "Paid or submitted payroll runs cannot be deleted."
+                        );
+                    }
+
+                    await _context
+                        .EmployeeOvertimePay.Where(x => x.PayrollRunID == payrollRunId)
+                        .ExecuteDeleteAsync();
+
+                    await _context
+                        .PayrollItems.Where(x => x.PayrollRunId == payrollRunId)
+                        .ExecuteDeleteAsync();
+
+                    await _context
+                        .Payslips.Where(x => x.PayrollRunID == payrollRunId)
+                        .ExecuteDeleteAsync();
+
+                    await _context
+                        .PayrollRuns.Where(x => x.PayrollRunID == payrollRunId)
+                        .ExecuteDeleteAsync();
+
+                    await transaction.CommitAsync();
+                });
+
+                TempData["SuccessMessage"] =
+                    "Payroll run and associated records deleted successfully.";
+
+                return RedirectToPage();
+            }
+            catch (InvalidOperationException ex)
+            {
+                TempData["ErrorMessage"] = ex.Message;
+                return RedirectToPage();
+            }
+        }
     }
 }
