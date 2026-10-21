@@ -461,4 +461,3 @@ public sealed class CareerPortalService(
         public DateOnly PostedDate { get; set; }
     }
 }
-

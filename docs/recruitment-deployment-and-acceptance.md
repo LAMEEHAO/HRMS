@@ -227,4 +227,3 @@ dotnet run --project Tools/DatabaseSetup -- --verify-only
    - [ ] Click "Career details": update summary, benefits, and enable salary display. Verify warning appears.
    - [ ] Click "Copy link": verify clipboard receives the public URL.
    - [ ] Navigate to Recruitment Setup Hub -> Career Page Settings (`/Dashboard/hr-manager/career-page-setup`): update intro headline and accent colour, save and verify audit log.
-
