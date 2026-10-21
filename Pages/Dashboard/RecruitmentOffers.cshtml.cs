@@ -23,6 +23,11 @@ public sealed class RecruitmentOffersModel(
     [BindProperty(SupportsGet = true)] public string? Filter { get; set; }
     [BindProperty(SupportsGet = true)] public string? Search { get; set; }
 
+    [BindProperty(SupportsGet=true)] public int PageNumber {get;set;}=1;
+    public const int PageSize=25;
+    public int TotalCount {get;private set;}
+    public int TotalPages=>Math.Max(1,(int)Math.Ceiling(TotalCount/(double)PageSize));
+
     [TempData] public string? Message { get; set; }
     [TempData] public string? ErrorMessage { get; set; }
 
@@ -42,8 +47,9 @@ public sealed class RecruitmentOffersModel(
         DateTimeOffset? AcceptedAt,
         bool CanConvert,
         bool IsArchived,
-        bool PreHireFormSubmitted = true,
-        bool IsConverted = false);
+        bool PreHireFormSubmitted = false,
+        bool IsConverted = false,
+        bool NeedsReplacement = false);
 
     public List<OfferRow> Offers { get; private set; } = [];
 
@@ -68,23 +74,19 @@ public sealed class RecruitmentOffersModel(
 
         if (string.IsNullOrWhiteSpace(roleDashboard) || !string.Equals(roleDashboard, Definition.Slug, StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage(new { roleDashboard = Definition.Slug, Filter, Search });
+            return RedirectToPage(new { roleDashboard = Definition.Slug, Filter, Search, PageNumber });
         }
 
         var companyId = security.Company;
         PipelineStages = await pipeline.GetPipelineStagesAsync(User, companyId, "offers", ct);
 
-        // Check if current user has employee conversion rights (requires employee-list Create + View sensitive)
-        var empListAccess = await navigation.GetModuleAccessAsync(User, "employee-list", ct);
-        var canConvertGeneral = Access.IsSystemAccount || (Access.CanDo("offers.convert_to_employee")
-            && empListAccess != null && empListAccess.CanCreate && empListAccess.CanViewSensitive);
-
+        var canConvertGeneral = await RecruitmentConversionReadiness.CanConvertAsync(navigation,User,ct);
+        var readyApplications = RecruitmentConversionReadiness.ReadyApplicationIds(db);
+        var readyOffers = RecruitmentConversionReadiness.ReadyOfferIds(db);
         var query = from o in db.Set<JobOffer>().AsNoTracking()
                     join a in db.Set<JobApplication>().AsNoTracking() on o.ApplicationId equals a.Id
                     join p in db.Set<ApplicantPersonalDetail>().AsNoTracking() on a.Id equals p.ApplicationId into pers
                     from p in pers.DefaultIfEmpty()
-                    join stat in db.Set<ApplicantStatutoryInfo>().AsNoTracking() on a.Id equals stat.ApplicationId into stats
-                    from stat in stats.DefaultIfEmpty()
                     join pos in db.Positions.AsNoTracking() on o.PositionId equals pos.Id into poss
                     from pos in poss.DefaultIfEmpty()
                     join st in db.ReferenceValues.AsNoTracking() on o.StatusId equals st.Id into sts
@@ -105,7 +107,10 @@ public sealed class RecruitmentOffersModel(
                         o.AcceptedAt,
                         IsConverted = a.ConvertedEmployeeId != null,
                         o.ArchivedAt,
-                        IsPreHireSubmitted = (stat != null && stat.PrehireSubmittedAt != null) || (p != null && p.EncryptedNricOrPassport != null && p.DateOfBirth != null)
+                        IsPreHireSubmitted = readyApplications.Contains(a.Id),
+                        ReadyForConversion=readyOffers.Contains(o.Id),
+                        IsLatest = !db.Set<JobOffer>().Any(later=>later.ApplicationId==a.Id&&later.DeletedAt==null&&later.Id>o.Id),
+                        ApplicationOpen = a.ConvertedEmployeeId==null && a.ArchivedAt==null && db.ReferenceValues.Any(r=>r.Id==a.StatusId&&r.ValueCode=="OFFER")
                     };
 
         if (!string.IsNullOrWhiteSpace(Search))
@@ -150,87 +155,25 @@ public sealed class RecruitmentOffersModel(
             {
                 query = query.Where(x => x.StatusCode == "DECLINED" || x.StatusCode == "REJECTED");
             }
+            else if (filter == "expired")
+            {
+                query=query.Where(x=>x.StatusCode=="EXPIRED"&&!x.IsConverted);
+            }
             else if (filter == "needs-action")
             {
                 query = query.Where(x => x.StatusCode == "PENDING_APPROVAL"
                     || x.StatusCode == "DRAFT"
                     || x.StatusCode == "APPROVED"
                     || x.StatusCode == "RETURNED_FOR_REVISION"
-                    || (x.StatusCode == "ACCEPTED" && !x.IsConverted));
+                    || x.ReadyForConversion
+                    || (x.IsLatest && x.ApplicationOpen && (x.StatusCode=="REJECTED"||x.StatusCode=="DECLINED"||x.StatusCode=="EXPIRED")));
             }
         }
 
-        var items = await query.OrderByDescending(x => x.Id).Take(100).ToListAsync(ct);
-        var offerIds = items.Select(x => x.Id).ToList();
-
-        // Get approval task progress
-        var approvalTasks = await db.Set<ApprovalTask>().AsNoTracking()
-            .Where(t => offerIds.Contains(t.OfferId) && t.DeletedAt == null)
-            .OrderBy(t => t.StepOrder)
-            .ToListAsync(ct);
-
-        var tasksByOffer = approvalTasks.GroupBy(t => t.OfferId).ToDictionary(g => g.Key, g => g.ToList());
-
-        var draftedOffers = items.Select(x =>
-        {
-            tasksByOffer.TryGetValue(x.Id, out var tasks);
-            var totalSteps = tasks?.Count ?? 0;
-            var currentTask = tasks?.FirstOrDefault(t => t.Status == "PENDING");
-            var currentStep = currentTask?.StepOrder ?? (totalSteps > 0 ? totalSteps : 1);
-            var approver = currentTask != null ? (currentTask.AssignedRoleCode ?? "Approver") : null;
-
-            var approvalProgress = totalSteps switch
-            {
-                0 => "No workflow",
-                1 => currentTask != null ? $"Step 1 of 1 ({approver})" : "Approved",
-                _ => currentTask != null ? $"Step {currentStep} of {totalSteps} ({approver})" : "Approved"
-            };
-
-            var isPreHireSubmitted = x.IsPreHireSubmitted;
-            var next = RecruitmentNextStep.ForOffer(
-                x.StatusCode,
-                currentStep,
-                totalSteps,
-                approver,
-                "DELIVERED",
-                x.AcceptedAt != null ? "ACCEPTED" : null,
-                preHireFormSubmitted: isPreHireSubmitted,
-                isConverted: x.IsConverted);
-
-            var canConvertRow = canConvertGeneral && x.AcceptedAt != null && !x.IsConverted && isPreHireSubmitted;
-
-            var displayStatusCode = x.StatusCode;
-            if (x.IsConverted)
-            {
-                displayStatusCode = "CONVERTED";
-            }
-            else if (x.AcceptedAt != null)
-            {
-                displayStatusCode = isPreHireSubmitted ? "OFFER_ACCEPTED" : "OFFER_ACCEPTED_PENDING_FORM";
-            }
-
-            return new OfferRow(
-                x.Id,
-                x.OfferNo,
-                x.ApplicationId,
-                x.CandidateName,
-                x.PositionTitle,
-                x.BasicSalary,
-                displayStatusCode,
-                next.Stage,
-                next.NextStep,
-                approvalProgress,
-                x.OfferDate,
-                x.ExpiryDate,
-                x.AcceptedAt,
-                canConvertRow,
-                x.ArchivedAt != null,
-                isPreHireSubmitted,
-                x.IsConverted
-            );
-        }).ToList();
-
         var pendingDraftOffers = new List<OfferRow>();
+        var draftCount=0;
+        var offerCount=await query.CountAsync(ct);
+        TotalCount=offerCount;
         if (filter is "all" or "needs-action" or "draft-pending")
         {
             var offerStatusId = await db.ReferenceValues
@@ -240,7 +183,7 @@ public sealed class RecruitmentOffersModel(
 
             if (offerStatusId.HasValue)
             {
-                var draftNeededApps = await (
+                var draftNeededQuery = (
                     from a in db.Set<JobApplication>().AsNoTracking()
                     join p in db.Set<ApplicantPersonalDetail>().AsNoTracking() on a.Id equals p.ApplicationId into pers
                     from p in pers.DefaultIfEmpty()
@@ -260,16 +203,15 @@ public sealed class RecruitmentOffersModel(
                         PositionTitle = pos != null ? pos.PositionTitle : (v != null ? v.Title : "Unspecified Position"),
                         a.ApplicationDate
                     }
-                ).ToListAsync(ct);
+                );
 
-                if (!string.IsNullOrWhiteSpace(Search))
-                {
-                    var s = Search.Trim().ToLower();
-                    draftNeededApps = draftNeededApps
-                        .Where(x => x.ApplicationNo.ToLower().Contains(s) || x.CandidateName.ToLower().Contains(s) || x.PositionTitle.ToLower().Contains(s))
-                        .ToList();
+                if (!string.IsNullOrWhiteSpace(Search)){
+                    var search=Search.Trim().ToLower();
+                    draftNeededQuery=draftNeededQuery.Where(x=>x.ApplicationNo.ToLower().Contains(search)||x.CandidateName.ToLower().Contains(search)||x.PositionTitle.ToLower().Contains(search));
                 }
-
+                draftCount=await draftNeededQuery.CountAsync(ct);
+                TotalCount=offerCount+draftCount;PageNumber=Math.Clamp(PageNumber,1,TotalPages);
+                var draftNeededApps=await draftNeededQuery.OrderByDescending(x=>x.Id).Skip((PageNumber-1)*PageSize).Take(PageSize).ToListAsync(ct);
                 pendingDraftOffers = draftNeededApps.Select(a => new OfferRow(
                     0,
                     "(Draft required)",
@@ -289,6 +231,71 @@ public sealed class RecruitmentOffersModel(
                 )).ToList();
             }
         }
+
+        PageNumber=Math.Clamp(PageNumber,1,TotalPages);
+        var items = await query.OrderByDescending(x=>x.Id).Skip(Math.Max(0,(PageNumber-1)*PageSize-draftCount)).Take(PageSize-pendingDraftOffers.Count).ToListAsync(ct);
+        var offerIds = items.Select(x => x.Id).ToList();
+
+        // Get approval task progress
+        var approvalTasks = await db.Set<ApprovalTask>().AsNoTracking()
+            .Where(t => offerIds.Contains(t.OfferId) && t.DeletedAt == null)
+            .OrderBy(t => t.StepOrder)
+            .ToListAsync(ct);
+
+        var tasksByOffer = approvalTasks.GroupBy(t => t.OfferId).ToDictionary(g => g.Key, g => g.ToList());
+
+        var draftedOffers = items.Select(x =>
+        {
+            tasksByOffer.TryGetValue(x.Id, out var tasks);
+            var totalSteps = tasks?.Count ?? 0;
+            var currentTask = tasks?.FirstOrDefault(t => t.Status == "PENDING");
+            var currentStep = currentTask?.StepOrder ?? (totalSteps > 0 ? totalSteps : 1);
+            var approver = currentTask != null ? (currentTask.AssignedRoleCode ?? "Approver") : null;
+
+            var approvalProgress = x.StatusCode is "REJECTED" or "RETURNED_FOR_REVISION" ? (x.StatusCode=="REJECTED"?"Rejected":"Returned for revision") : totalSteps switch
+            {
+                0 => "No workflow",
+                1 => currentTask != null ? $"Step 1 of 1 ({approver})" : tasks!.All(t=>t.Status=="APPROVED")?"Approved":"No pending approval",
+                _ => currentTask != null ? $"Step {currentStep} of {totalSteps} ({approver})" : tasks!.All(t=>t.Status=="APPROVED")?"Approved":"No pending approval"
+            };
+
+            var isPreHireSubmitted = x.IsPreHireSubmitted;
+            var next = RecruitmentNextStep.ForOffer(
+                x.StatusCode,
+                currentStep,
+                totalSteps,
+                approver,
+                null,
+                x.AcceptedAt != null ? "ACCEPTED" : null,
+                preHireFormSubmitted: x.StatusCode=="ACCEPTED" ? x.ReadyForConversion : isPreHireSubmitted,
+                isConverted: x.IsConverted);
+
+            var canConvertRow = canConvertGeneral && x.ReadyForConversion;
+
+            var displayStatusCode = RecruitmentOfferState.DisplayCode(x.StatusCode,isPreHireSubmitted,x.IsConverted);
+
+            return new OfferRow(
+                x.Id,
+                x.OfferNo,
+                x.ApplicationId,
+                x.CandidateName,
+                x.PositionTitle,
+                x.BasicSalary,
+                displayStatusCode,
+                next.Stage,
+                next.NextStep,
+                approvalProgress,
+                x.OfferDate,
+                x.ExpiryDate,
+                x.AcceptedAt,
+                canConvertRow,
+                x.ArchivedAt != null,
+                isPreHireSubmitted,
+                x.IsConverted,
+                x.IsLatest && x.ApplicationOpen && RecruitmentOfferState.NeedsReplacement(x.StatusCode)
+            );
+        }).ToList();
+
 
         Offers = pendingDraftOffers.Concat(draftedOffers).ToList();
 

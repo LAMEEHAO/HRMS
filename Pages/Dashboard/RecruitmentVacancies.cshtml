@@ -63,7 +63,7 @@
     {
         <section class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
             <div style="font-weight: 600; font-size: 1.05rem; margin-bottom: 16px;">
-                External Postings (@Model.Postings.Count)
+                External Postings (@Model.TotalCount)
             </div>
             <div class="table-scroll-wrapper" style="overflow-x: auto;">
                 <table class="recruitment-table" style="width: 100%; border-collapse: collapse;">
@@ -109,7 +109,7 @@
         <section class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
                 <div style="font-weight: 600; font-size: 1.05rem;">
-                    Vacancies (@Model.Vacancies.Count)
+                    Vacancies (@Model.TotalCount)
                 </div>
                 <form method="get" style="display: flex; gap: 8px;">
                     <input type="hidden" name="roleDashboard" value="@role" />
@@ -448,3 +448,5 @@ if (!window._careerActionDelegationBound) {
     });
 }
 </script>
+
+@await Html.PartialAsync("_RecruitmentPager",new RecruitmentPageWindow(Model.PageNumber,Model.TotalPages,Model.TotalCount))

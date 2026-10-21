@@ -23,6 +23,11 @@ public sealed class RecruitmentInterviewsModel(
     [BindProperty(SupportsGet = true)] public string? Filter { get; set; }
     [BindProperty(SupportsGet = true)] public string? Search { get; set; }
 
+    [BindProperty(SupportsGet=true)] public int PageNumber {get;set;}=1;
+    public const int PageSize=25;
+    public int TotalCount {get;private set;}
+    public int TotalPages=>Math.Max(1,(int)Math.Ceiling(TotalCount/(double)PageSize));
+
     [TempData] public string? Message { get; set; }
     [TempData] public string? ErrorMessage { get; set; }
 
@@ -68,7 +73,7 @@ public sealed class RecruitmentInterviewsModel(
 
         if (string.IsNullOrWhiteSpace(roleDashboard) || !string.Equals(roleDashboard, Definition.Slug, StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage(new { roleDashboard = Definition.Slug, Filter, Search });
+            return RedirectToPage(new { roleDashboard = Definition.Slug, Filter, Search, PageNumber });
         }
 
         var companyId = security.Company;
@@ -130,7 +135,8 @@ public sealed class RecruitmentInterviewsModel(
             }
         }
 
-        var items = await query.OrderByDescending(x => x.ScheduledStart).Take(100).ToListAsync(ct);
+        TotalCount=await query.CountAsync(ct);PageNumber=Math.Clamp(PageNumber,1,TotalPages);
+        var items = await query.OrderByDescending(x=>x.ScheduledStart).ThenByDescending(x=>x.Id).Skip((PageNumber-1)*PageSize).Take(PageSize).ToListAsync(ct);
         var interviewIds = items.Select(x => x.Id).ToList();
 
         var feedbackCounts = await db.Set<InterviewFeedback>().AsNoTracking()

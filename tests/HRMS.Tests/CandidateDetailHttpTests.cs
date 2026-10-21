@@ -10,6 +10,9 @@ public sealed partial class InterviewWorkflowTests
     {
         client.DefaultRequestHeaders.Remove("X-Interview-Test-User");
         client.DefaultRequestHeaders.Add("X-Interview-Test-User",s.Hr.ToString());
+        var careers=await client.GetAsync("/careers");
+        Assert.Equal(HttpStatusCode.OK,careers.StatusCode);
+        Assert.DoesNotContain("/Recruitment/PrivacyNotice",await careers.Content.ReadAsStringAsync());
         var response=await client.GetAsync($"/Dashboard/hr-manager/recruitment/candidates-applicants?mode=view&id={s.Application}");
         var html=await response.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.OK,response.StatusCode);
@@ -23,6 +26,11 @@ public sealed partial class InterviewWorkflowTests
         Assert.True(Regex.Matches(html,"/Dashboard/recruitment-document/").Count>=2);
         Assert.Contains("/css/recruitment-ui.css",html);
         Assert.Matches("aria-current=\"page\"[^>]*href=\"[^\"]*/recruitment/candidates-applicants",html);
+        foreach(var stage in new[]{"RecruitmentCandidates","RecruitmentOffers","RecruitmentInterviews","RecruitmentRequisitions","RecruitmentVacancies"})
+        {
+            response=await client.GetAsync($"/Dashboard/{stage}?roleDashboard=hr-manager");
+            Assert.True(response.StatusCode==HttpStatusCode.OK,await response.Content.ReadAsStringAsync());
+        }
         // Render every tab's empty archive with the real Razor application.
         // Search-query translation has a separate pre-existing backend defect.
         foreach(var section in new[]{"job-vacancies","candidates-applicants","employee-fill-up-forms","interviews","job-offers"})

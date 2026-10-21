@@ -529,7 +529,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
 
     public Task<EmployeeCreationResult> ConvertAsync(RecruitmentInput i, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
-        if (security != null) { await security.RequireAsync("create", ct, RecruitmentModuleSlugs.Offers); await security.RequireAsync("edit", ct, RecruitmentModuleSlugs.Offers); await security.RequireAsync("sensitive", ct, RecruitmentModuleSlugs.Offers); }
+        if (security != null) await security.RequireConversionAsync(ct);
         var offer = await db.Set<JobOffer>().SingleOrDefaultAsync(value => value.Id == i.Id && value.DeletedAt == null, ct)
             ?? throw new EmployeeRuleException("Offer is unavailable.");
         var application = await ApplicationAsync(offer.ApplicationId, ct); Version(offer, i.RowVersion);
@@ -543,7 +543,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         var personal = await db.Set<ApplicantPersonalDetail>().SingleOrDefaultAsync(value => value.ApplicationId == application.Id && value.DeletedAt == null, ct)
             ?? throw new EmployeeRuleException("Complete the applicant's personal information first.");
         if (personal.EncryptedNricOrPassport is null || personal.NricOrPassportBlindIndex is null || !personal.DateOfBirth.HasValue || string.IsNullOrWhiteSpace(personal.MobileNo))
-            throw new EmployeeRuleException("The candidate must submit the Pre-Employment Information form (identity, date of birth, address, bank, and emergency contact) before HR can convert them to an employee.");
+            throw new EmployeeRuleException("Complete identity number, date of birth and mobile number in the pre-employment information form before conversion.");
         if (!await db.Set<ApplicantDeclaration>().AnyAsync(value => value.ApplicationId == application.Id && value.DataConsent && value.DeletedAt == null, ct))
             throw new EmployeeRuleException("Record the applicant's PDPA consent first.");
 
@@ -573,6 +573,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         if (!i.UserGroupId.HasValue || i.UserGroupId <= 0)
             throw new EmployeeRuleException("Select an HRMS User Group for the new employee.");
         i.LoginEmail = normalizedLoginEmail;
+        await RecruitmentConversionReadiness.RequireAsync(db,application.Id,ct);
 
         if (statutory?.BankId == null || statutory.EncryptedBankAccountNo == null || string.IsNullOrWhiteSpace(statutory.BankAccountNoLast4))
             throw new EmployeeRuleException("The candidate must have valid bank details recorded before conversion to employee.");

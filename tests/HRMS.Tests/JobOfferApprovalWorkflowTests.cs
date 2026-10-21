@@ -14,7 +14,7 @@ using Xunit;
 
 namespace HRMS.Tests;
 
-public sealed class JobOfferApprovalWorkflowTests(SqlServerFixture fixture) : IClassFixture<SqlServerFixture>
+public sealed partial class JobOfferApprovalWorkflowTests(SqlServerFixture fixture) : IClassFixture<SqlServerFixture>
 {
     private static long _seed = 6500000;
     private readonly IDataProtectionProvider _protection = new EphemeralDataProtectionProvider();
@@ -48,7 +48,7 @@ public sealed class JobOfferApprovalWorkflowTests(SqlServerFixture fixture) : IC
         public HttpContext? HttpContext { get; set; }
     }
 
-    private sealed class OfferNavigation(bool canCreate, bool canEdit, bool canApprove, bool canSensitive, string scope = "COMPANY") : INavigationPermissionService
+    private sealed class OfferNavigation(bool canCreate, bool canEdit, bool canApprove, bool canSensitive, string scope = "COMPANY", bool? employeeCreate = null, bool? employeeSensitive = null) : INavigationPermissionService
     {
         public bool IsDatabaseDriven => true;
         public IReadOnlyList<string> SystemRoleCodes => [];
@@ -58,7 +58,8 @@ public sealed class JobOfferApprovalWorkflowTests(SqlServerFixture fixture) : IC
             => Task.FromResult<RoleDashboardDefinition?>(new RoleDashboardCatalog().FindByRoleCode("HR_MANAGER"));
         public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal user, string? slug, CancellationToken ct = default)
             => Task.FromResult<ModuleAccess?>(new(1, "RECRUITMENT", "Recruitment", slug ?? "recruitment-management", "Recruitment",
-                canCreate, canEdit, false, canApprove, false, canSensitive, scope));
+                slug=="employee-list" ? employeeCreate??canCreate : canCreate, canEdit, false, canApprove, false,
+                slug=="employee-list" ? employeeSensitive??canSensitive : canSensitive, scope));
         public Task<IReadOnlyDictionary<long, ModuleAccess>?> GetEffectiveAccessByModuleIdAsync(ClaimsPrincipal user, CancellationToken ct = default)
             => Task.FromResult<IReadOnlyDictionary<long, ModuleAccess>?>(null);
     }
@@ -236,7 +237,9 @@ public sealed class JobOfferApprovalWorkflowTests(SqlServerFixture fixture) : IC
         bool canCreate = true,
         bool canEdit = true,
         bool canSensitive = true,
-        IHrmsEmailSender? emailSender = null)
+        IHrmsEmailSender? emailSender = null,
+        bool? employeeCreate = null,
+        bool? employeeSensitive = null)
     {
         var http = new FixedHttpContext
         {
@@ -252,7 +255,7 @@ public sealed class JobOfferApprovalWorkflowTests(SqlServerFixture fixture) : IC
         var companyCtx = new CurrentCompanyContext(http);
         var audit = new HrmsAuditWriter(db, http);
         var clock = new CompanyTimeService(db, companyCtx);
-        var nav = new OfferNavigation(canCreate, canEdit, canApprove, canSensitive);
+        var nav = new OfferNavigation(canCreate, canEdit, canApprove, canSensitive,employeeCreate:employeeCreate,employeeSensitive:employeeSensitive);
         var lifecycle = new EmployeeLifecycleService(db, audit, http, companyCtx, new SystemParameterService(db, companyCtx), clock);
         var security = new RecruitmentSecurity(db, nav, http, companyCtx, new CompanyContextService(db));
         var settings = new RecruitmentSettings(db, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>

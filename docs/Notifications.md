@@ -50,7 +50,7 @@ npm run vendor --prefix Tools/NotificationAssets
 | Interview | Assigned interviewers; schedule/cancel updates, pending feedback task, obsolete sequence resolves |
 | Hiring decision | Assigned recruiter once the completed interview has all feedback; resolves when locked/decided |
 | Offer | Assigned recruiter for status/accept/decline; existing candidate emails unchanged |
-| Conversion/onboarding | Assigned HR and individual task assignees; task completion/overdue updates |
+| Recruitment conversion | Assigned HR; conversion links to the employee record. Legacy onboarding notifications are hidden after module retirement. |
 | Leave | Named approver for pending requests; requester for decisions/cancellation |
 | Payroll | Published paid-run payslips to their own employees; stage updates to an unambiguous creator for a single-company run |
 | Assets | Assignment/return to the assignee; maintenance update to its creator |
@@ -71,7 +71,7 @@ Use test accounts/records, not real approvals or payroll runs:
 2. Submit a test requisition. Only its first approver gets an approval task. Mark it read; the task must still be actionable. The final approver must not get that task yet.
 3. First-approve, then final-approve. First/final tasks resolve in order; requester receives the decision. Old notifications must not authorize a stale approval.
 4. Submit a test candidate/fill-up form; check only the assigned recruiter. Start screening/review; the old task resolves. Schedule/reschedule/cancel a test interview and submit feedback; check interviewer tasks and recruiter decision task.
-5. Check an assigned onboarding task/leave request/asset assignment. Completion, approval/rejection/cancellation/return updates the intended recipient only.
+5. Check an assigned leave request/asset assignment. Completion, approval/rejection/cancellation/return updates the intended recipient only. Retired onboarding notifications must not appear.
 6. On a disposable payroll dataset, publishing a paid run creates one notification per employee payslip; pre-publication does not.
 7. Switch company/user and revoke test module/sensitive rights; foreign notifications/counts/links must disappear or be denied. Required tasks cannot be muted by unchecking optional in-app updates.
 8. Disconnect/reconnect or use browser back/forward; inbox reloads without duplicate subscriptions. Check keyboard Escape/focus, narrow viewport, and reduced-motion setting.

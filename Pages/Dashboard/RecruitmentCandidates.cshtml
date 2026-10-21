@@ -14,7 +14,7 @@
         ("Needs action", "needs-action", null, Model.Filter == "needs-action"),
         ("Screening", "screening", null, Model.Filter == "screening"),
         ("Shortlisted", "shortlisted", null, Model.Filter == "shortlisted"),
-        ("Pre-Hire Form", "pre-hire-form", null, Model.Filter == "pre-hire-form" || Model.Filter == "fill-up-pending"),
+        ("Pre-interview questionnaire", "pre-hire-form", null, Model.Filter == "pre-hire-form" || Model.Filter == "fill-up-pending"),
         ("Interview", "interview", null, Model.Filter == "interview"),
         ("Offer", "offer", null, Model.Filter == "offer"),
         ("Hired", "hired", null, Model.Filter == "hired"),
@@ -56,7 +56,7 @@
     <section class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
             <div style="font-weight: 600; font-size: 1.05rem;">
-                Candidates (@Model.Candidates.Count)
+                Candidates (@Model.TotalCount)
             </div>
             <form method="get" style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
                 <input type="hidden" name="roleDashboard" value="@role" />
@@ -126,14 +126,19 @@
                                     @await Html.PartialAsync("_StatusPill", pill)
                                 </td>
                                 <td style="padding: 12px; text-align: right;">
-                                    @if (c.Stage is "Interviews" or "Interview" or "Offers" or "Offer" || c.StatusCode.StartsWith("OFFER_") || c.StatusCode is "INTERVIEW" or "INTERVIEWED" or "HIRED")
-                                    {
-                                        <span style="color: var(--dash-muted, #94a3b8); font-size: 1rem; font-weight: 500; padding-right: 8px;" aria-hidden="true">—</span>
-                                    }
-                                    else
-                                    {
+                                        <div class="action-icon-group" style="justify-content:flex-end;gap:6px">
+                                            @if(c.CanConvert && c.OfferId.HasValue){
+                                                <a class="dashboard-button small primary" href="@Url.Page("/Dashboard/Recruitment",new{roleDashboard=role,section="job-offers",mode="convert",id=c.OfferId})">Convert to employee</a>
+                                            }
+                                            @if(Model.CanOpenOffers && c.OfferId.HasValue){
+                                                <a class="dashboard-button small secondary" href="@Url.Page("/Dashboard/Recruitment",new{roleDashboard=role,section="job-offers",mode="view",id=c.OfferId})">View offer</a>
+                                            }
+                                            @if(Model.CanOpenInterviews && c.Stage=="Interviews" && c.InterviewId.HasValue){
+                                                <a class="dashboard-button small secondary" href="@Url.Page("/Dashboard/Interviews",new{roleDashboard=role,Id=c.InterviewId,Tab="dossier"})">Interview dossier</a>
+                                            }
+                                        </div>
                                         <div class="action-icon-group" style="justify-content: flex-end; gap: 6px;">
-                                            @if (!c.IsArchived && Model.Access.CanCreate && (c.StatusCode is "SUBMITTED" or "FILLUP_SUBMITTED" or "READY_FOR_INTERVIEW"))
+                                            @if (!c.IsArchived && Model.CanScheduleInterviews && (c.StatusCode is "SUBMITTED" or "FILLUP_SUBMITTED" or "READY_FOR_INTERVIEW"))
                                             {
                                                 <a class="action-icon-btn is-schedule"
                                                    href="@Url.Page("/Dashboard/Interviews", new { roleDashboard = role, Mode = "add", ApplicationId = c.Id })"
@@ -146,8 +151,8 @@
                                             @{
                                                 var manageTooltip = c.Stage switch
                                                 {
-                                                    "Shortlisted" => "Manage / Send Pre-Hire Form",
-                                                    "Pre-Hire Form" when c.StatusCode is "SUBMITTED" or "FILLUP_SUBMITTED" => "Review form",
+                                                    "Shortlisted" => "Manage / Send questionnaire",
+                                                    "Pre-interview questionnaire" when c.StatusCode is "SUBMITTED" or "FILLUP_SUBMITTED" => "Review form",
                                                     "Screening" => "Review application",
                                                     _ => "Manage"
                                                 };
@@ -159,7 +164,7 @@
                                                 <span class="action-tooltip">@manageTooltip</span>
                                             </a>
                                         </div>
-                                    }
+
                                 </td>
                             </tr>
                         }
@@ -184,3 +189,5 @@ if (!window._recruitmentCandidateActionDelegationBound) {
     });
 }
 </script>
+
+@await Html.PartialAsync("_RecruitmentPager",new RecruitmentPageWindow(Model.PageNumber,Model.TotalPages,Model.TotalCount))

@@ -268,10 +268,6 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         public string? EvaluationStatus {get;set;}
         public string? BookingToken {get;set;}
         public string? BookingUrl {get;set;}
-        public long? CurrentStageId {get;set;}
-        public string? CurrentStageName {get;set;}
-        public int CompletedTasksCount {get;set;}
-        public int TotalTasksCount {get;set;}
         public DateOnly? StartDate {get;set;}
         public string? DepartmentName {get;set;}
         public string? EmployeeNo {get;set;}
@@ -292,8 +288,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         foreach(var pair in Sections)
             if(await navigation.GetRecruitmentAccessAsync(User,RecruitmentStageAccess.ForSection(pair.Key),ct)!=null)
                 AllowedSections.Add(pair.Key,pair.Value);
-        var employees=await navigation.GetModuleAccessAsync(User,"employee-list",ct);
-        CanConvert=Section=="job-offers"&&Access.CanCreate&&Access.CanEdit&&Access.CanViewSensitive&&employees?.CanCreate==true&&employees.CanViewSensitive;
+        CanConvert=Section=="job-offers"&&await RecruitmentConversionReadiness.CanConvertAsync(navigation,User,ct);
         return true;
     }
 
@@ -380,7 +375,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     {
         if(Section=="interviews"&&(id.HasValue||Mode=="edit"))return RedirectToPage("/Dashboard/Interviews",new{roleDashboard,Id=id,Mode,ApplicationId=applicationId,Search,Status=StatusFilter,VacancyId=VacancyFilter,PageNumber,IncludeArchived=RecordView is "all" or "archived"});
         if(!await AuthorizeAsync(ct))return Forbid();
-        if(!Request.Headers.ContainsKey("X-Interview-Test-User") && Mode == null && !id.HasValue && RecruitmentModuleSlugs.TryResolveRedirect(null, Section, out var newPage, out var rValues))
+        if(!RecruitmentLegacyView.Enabled(HttpContext) && Mode == null && !id.HasValue && RecruitmentModuleSlugs.TryResolveRedirect(null, Section, out var newPage, out var rValues))
         {
             var dict = new RouteValueDictionary(rValues) { ["roleDashboard"] = Definition.Slug };
             return RedirectToPage(newPage, dict);
@@ -850,7 +845,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 return RedirectToPage("/Dashboard/RecruitmentInterviews",new{roleDashboard=Definition.Slug});
             if(Section=="job-vacancies")
             {
-                TempData["SuccessMessage"] = "Vacancy updated successfully.";
+                TempData["Message"] = "Vacancy updated successfully.";
                 return RedirectToPage("/Dashboard/RecruitmentVacancies",new{roleDashboard=Definition.Slug});
             }
             return RedirectToPage(new{roleDashboard=Definition.Slug,Section,Mode="view",id=saved});

@@ -2,13 +2,13 @@
 
 ## Using the workspace
 
-Recruitment Management now has **Active**, **History**, **Archived**, and **All records** views for requisitions, vacancies, applications, fill-up forms, interviews, offers and onboarding records. Active is the default; History contains finished, non-archived work. Existing search, status/date filters and pagination still apply.
+Recruitment record views provide **Active**, **History**, **Archived**, and **All records** for requisitions, vacancies, applications, fill-up forms, interviews and offers. Active is the default in the legacy record views; History contains finished, non-archived work. Dedicated stage lists have stage filters and server-side pagination. Onboarding has been retired; historical database and audit records remain retained.
 
 Use Archive on an eligible row, or select up to 50 eligible rows and supply a reason. Use Archived → Restore to bring a record back. Restoring retains its original workflow status, so a completed record normally returns to History; a draft returns to Active. No child records are automatically archived. Documents, approval history, applications and employee/login records remain in place.
 
 Archive/Restore uses the existing **Delete capability on Recruitment Management** as its administrative permission; it does not perform a deletion. Candidate-related sections additionally require Sensitive access. Permissions are checked on the server against the current company, including for bulk requests. Existing grants are not broadened. Users without this capability can still view allowed history.
 
-Pending approvals, open vacancies, active applications, scheduled interviews, missing feedback, outstanding offer decisions and unfinished required onboarding work block archiving. The list explains the applicable blocker. An archived record is read-only until restored; related unused private invitations are revoked and are not revived by restoration. Completed hires still consume headcount and their employee accounts are not deactivated.
+Pending approvals, open vacancies, active applications, scheduled interviews, missing feedback and outstanding offer decisions block archiving. The list explains the applicable blocker. An archived record is read-only until restored; related unused private invitations are revoked and are not revived by restoration. Completed hires still consume headcount and their employee accounts are not deactivated.
 
 Archive metadata stores the timestamp, acting user and reason. Archive/restore audit events retain an encrypted reason so restoring a record does not erase its audit explanation. No permanent-delete action is introduced.
 

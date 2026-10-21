@@ -15,7 +15,7 @@ public static class RecruitmentNextStep
         int offerStep = 1,
         int offerTotalSteps = 1,
         string? offerApprover = null,
-        bool preHireFormSubmitted = true,
+        bool preHireFormSubmitted = false,
         bool isConverted = false)
     {
         var appStatus = (applicationStatus ?? "").Trim().ToUpperInvariant();
@@ -28,32 +28,13 @@ public static class RecruitmentNextStep
             return new NextStepInfo("Archived", "Candidate withdrew");
         if (appStatus is "HIRED" || isConverted)
             return new NextStepInfo("Hired", "Converted to employee");
+        if(appStatus=="ON_HOLD") return new("Screening","Application on hold · Review before resuming");
+        if(appStatus=="INVITED") return new("Screening","Application invited · Awaiting candidate submission");
 
         // Offer stage
         if (appStatus is "OFFER" || (!string.IsNullOrEmpty(offStatus) && offStatus is not "REJECTED" and not "DECLINED" and not "EXPIRED"))
         {
-            if (offStatus == "ACCEPTED")
-            {
-                if (preHireFormSubmitted)
-                    return new NextStepInfo("Offers", "Pre-hire form received · Convert to employee");
-                return new NextStepInfo("Offers", "Offer accepted · Awaiting pre-hire details");
-            }
-            if (offStatus == "SENT")
-                return new NextStepInfo("Offers", "Offer sent · Awaiting candidate response");
-            if (offStatus is "PENDING_APPROVAL" or "DRAFT" or "RETURNED_FOR_REVISION")
-            {
-                var stepText = offerTotalSteps switch
-                {
-                    1 => "Step 1 of 1",
-                    > 1 => $"Step {offerStep} of {offerTotalSteps}",
-                    _ => "Pending approval"
-                };
-                var who = !string.IsNullOrWhiteSpace(offerApprover) ? $"waiting on {offerApprover}" : "under review";
-                return new NextStepInfo("Offers", $"Offer {stepText} ({who})", offerApprover);
-            }
-            if (offStatus == "APPROVED")
-                return new NextStepInfo("Offers", "Offer approved · Send offer to candidate");
-            return new NextStepInfo("Offers", "Hiring decision: Offer · Prepare job offer");
+            return ForOffer(offStatus,offerStep,offerTotalSteps,offerApprover,preHireFormSubmitted:preHireFormSubmitted,isConverted:isConverted);
         }
 
         // Interview stage
@@ -70,22 +51,23 @@ public static class RecruitmentNextStep
         if (formStatus is "FORM_INVITED" or "FILLUP_INVITED" or "FILLUP_IN_PROGRESS" or "SUBMITTED" or "FILLUP_SUBMITTED" or "FILLUP_CORRECTION_REQUIRED" || appStatus is "SHORTLISTED" or "READY_FOR_INTERVIEW")
         {
             if (formStatus is "SUBMITTED" or "FILLUP_SUBMITTED")
-                return new NextStepInfo("Pre-Hire Form", "Pre-hire form submitted · Review details");
+                return new NextStepInfo("Pre-interview questionnaire", "Questionnaire submitted · Review details");
             if (formStatus == "FILLUP_CORRECTION_REQUIRED")
-                return new NextStepInfo("Pre-Hire Form", "Correction requested · Awaiting candidate");
+                return new NextStepInfo("Pre-interview questionnaire", "Correction requested · Awaiting candidate");
+            if(formStatus=="EXPIRED")return new("Pre-interview questionnaire","Questionnaire expired · Send a new invitation");
             if (fillUpExpiresAt.HasValue)
             {
                 var remaining = fillUpExpiresAt.Value - DateTimeOffset.UtcNow;
                 var expiryText = remaining.TotalHours <= 0 ? "Expired" : $"{Math.Max(1, (int)remaining.TotalDays)}d remaining";
-                return new NextStepInfo("Pre-Hire Form", $"Fill-up form pending ({expiryText})");
+                return new NextStepInfo("Pre-interview questionnaire", $"Questionnaire pending ({expiryText})");
             }
             if (formStatus is "FORM_INVITED" or "FILLUP_INVITED" or "FILLUP_IN_PROGRESS")
-                return new NextStepInfo("Pre-Hire Form", "Fill-up form invited · Awaiting candidate");
+                return new NextStepInfo("Pre-interview questionnaire", "Questionnaire invited · Awaiting candidate");
             if (appStatus == "READY_FOR_INTERVIEW")
                 return new NextStepInfo("Ready for Interview", "Ready for interview · Schedule round 1");
             if (appStatus == "SHORTLISTED")
-                return new NextStepInfo("Shortlisted", "Shortlisted · Send pre-hire form");
-            return new NextStepInfo("Pre-Hire Form", "Fill-up form pending");
+                return new NextStepInfo("Shortlisted", "Shortlisted · Send pre-interview questionnaire");
+            return new NextStepInfo("Pre-interview questionnaire", "Questionnaire pending");
         }
 
         // Screening / New
@@ -121,15 +103,17 @@ public static class RecruitmentNextStep
         string? approverName,
         string? emailDeliveryStatus = null,
         string? candidateResponse = null,
-        bool preHireFormSubmitted = true,
+        bool preHireFormSubmitted = false,
         bool isConverted = false)
     {
         var status = (offerStatus ?? "").Trim().ToUpperInvariant();
         if (isConverted || status is "CONVERTED" or "OFFER_CONVERTED")
             return new NextStepInfo("Offers", "Converted to employee");
+        if(status.Length==0)return new("Offers","Hiring decision: Offer · Prepare job offer");
         if (status == "DRAFT")
             return new NextStepInfo("Offers", "Draft offer · Submit for approval");
-        if (status is "PENDING_APPROVAL" or "RETURNED_FOR_REVISION")
+        if(status=="RETURNED_FOR_REVISION") return new("Offers","Returned for revision · Update and resubmit offer");
+        if (status == "PENDING_APPROVAL")
         {
             var stepText = approvalTotalSteps switch
             {
@@ -150,13 +134,14 @@ public static class RecruitmentNextStep
         if (status == "ACCEPTED")
         {
             if (preHireFormSubmitted)
-                return new NextStepInfo("Offers", "Pre-hire form received · Convert to employee");
-            return new NextStepInfo("Offers", "Offer accepted · Awaiting pre-hire details");
+                return new NextStepInfo("Offers", "Pre-employment information complete · Convert to employee");
+            return new NextStepInfo("Offers", "Offer accepted · Complete or review pre-employment information");
         }
         if (status == "DECLINED")
-            return new NextStepInfo("Offers", "Candidate declined offer");
+            return new NextStepInfo("Offers", "Candidate declined · Review and prepare a replacement offer if appropriate");
         if (status == "REJECTED")
-            return new NextStepInfo("Offers", "Offer rejected");
+            return new NextStepInfo("Offers", "Offer rejected · Review and prepare a replacement offer if appropriate");
+        if(status=="EXPIRED") return new("Offers","Offer expired · Review and prepare a replacement offer if appropriate");
 
         return new NextStepInfo("Offers", "Offer processing");
     }

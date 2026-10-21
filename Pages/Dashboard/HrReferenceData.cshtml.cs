@@ -442,7 +442,7 @@ public sealed class HrReferenceDataModel(
         if (typeCode.StartsWith("APPLICATION_", StringComparison.OrdinalIgnoreCase)
             || typeCode.StartsWith("INTERVIEW_", StringComparison.OrdinalIgnoreCase)
             || typeCode is "OFFER_STATUS" or "VACANCY_STATUS" or "ONBOARDING_STATUS" or "TASK_STATUS")
-            return (3, "Recruitment & onboarding", "Candidates, interviews, offers and joining workflows");
+            return (3, "Recruitment", "Candidates, interviews and offers; retained legacy reference values");
 
         if (typeCode.StartsWith("EMPLOYMENT_", StringComparison.OrdinalIgnoreCase)
             || typeCode.StartsWith("EMPLOYEE_", StringComparison.OrdinalIgnoreCase)

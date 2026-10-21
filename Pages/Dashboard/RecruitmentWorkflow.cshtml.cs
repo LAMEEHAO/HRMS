@@ -125,7 +125,7 @@ public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, Recruitme
         try
         {
             await AuthorizeAsync(ct);
-            if (!Request.Headers.ContainsKey("X-Interview-Test-User") && !id.HasValue && !string.Equals(Mode, "add", StringComparison.OrdinalIgnoreCase) && RecruitmentModuleSlugs.TryResolveRedirect(null, Section, out var stagePage, out var stageVals))
+            if (!RecruitmentLegacyView.Enabled(HttpContext) && !id.HasValue && !string.Equals(Mode, "add", StringComparison.OrdinalIgnoreCase) && RecruitmentModuleSlugs.TryResolveRedirect(null, Section, out var stagePage, out var stageVals))
             {
                 var dict = new RouteValueDictionary(stageVals) { ["roleDashboard"] = Definition.Slug };
                 return RedirectToPage(stagePage, dict);
@@ -185,7 +185,7 @@ public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, Recruitme
             }
             Message="Changes saved. Any emails are queued for delivery.";
             if(Section=="requisitions"&&savedRequisitionId.HasValue&&Input.Action is not ("cancel" or "reject"))return RedirectToPage(new{roleDashboard=Definition.Slug,Section,id=savedRequisitionId.Value,Tab});
-            if(!Request.Headers.ContainsKey("X-Interview-Test-User") && RecruitmentModuleSlugs.TryResolveRedirect(null,Section,out var postPage,out var postVals))
+            if(!RecruitmentLegacyView.Enabled(HttpContext) && RecruitmentModuleSlugs.TryResolveRedirect(null,Section,out var postPage,out var postVals))
             {
                 var dict=new RouteValueDictionary(postVals){["roleDashboard"]=Definition.Slug};
                 return RedirectToPage(postPage,dict);
