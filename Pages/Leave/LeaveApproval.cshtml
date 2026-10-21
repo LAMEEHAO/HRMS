@@ -243,8 +243,9 @@
 
     <div class="section-header">
         <h2 class="section-title">
-            Team Leave Calendar — @DateTime.Today.ToString("Y")
+            Leave Calendar — @DateTime.Today.ToString("Y")
         </h2>
+        <span class="text-muted small">@Model.SelectedBranchName</span>
     </div>
 
     <div class="px-3 pb-3">
@@ -256,7 +257,7 @@
             <select id="SelectedBranchId" name="SelectedBranchId" class="form-select" style="max-width: 280px;"
                     onchange="this.form.submit()">
 
-                <option value="">Select a branch</option>
+                <option value="">All branches</option>
 
                 @foreach (var branch in Model.Branches)
                 {
@@ -336,7 +337,7 @@
                             .Where(x => x.Date.Date == currentDate.Date)
                             .ToList();
 
-                    <div class="calendar-day">
+                    <div class="calendar-day @(day == DateTime.Today.Day ? "today" : "")">
 
                         <div class="day-number
                             @(day == DateTime.Today.Day ? "today" : "")">

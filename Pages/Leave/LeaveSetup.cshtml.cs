@@ -124,6 +124,28 @@ public class LeaveSetupModel : PageModel
             }
         }
 
+        // SALARY PRORATION VALIDATION (only meaningful for unpaid leave)
+        Input.ProrationBasis = LeaveProrationBasis.Normalize(Input.ProrationBasis);
+        if (Input.IsPaid)
+        {
+            Input.ProrationBasis = LeaveProrationBasis.PayrollDefault;
+            Input.ProrationFixedDays = null;
+        }
+        else if (Input.ProrationBasis == LeaveProrationBasis.FixedDays)
+        {
+            if (Input.ProrationFixedDays is null or < 1 or > 31)
+            {
+                ModelState.AddModelError(
+                    "Input.ProrationFixedDays",
+                    "Enter the fixed number of days (1 to 31) used to prorate this leave."
+                );
+            }
+        }
+        else
+        {
+            Input.ProrationFixedDays = null;
+        }
+
         if (!ModelState.IsValid)
         {
             IsSuccess = false;
@@ -150,6 +172,8 @@ public class LeaveSetupModel : PageModel
                 ColorCode = Input.IsStandardLeave
                     ? Input.ColorCode?.Trim().ToUpperInvariant()
                     : null,
+                ProrationBasis = Input.ProrationBasis,
+                ProrationFixedDays = Input.ProrationFixedDays,
             };
 
             _context.LeaveTypes.Add(newLeave);
@@ -190,11 +214,13 @@ public class LeaveSetupModel : PageModel
             existing.MaxCarryForwardDays = Input.CarryForwardAllowed
                 ? Input.MaxCarryForwardDays
                 : 0;
-            existing.IsActive = Input.IsActive;
+            existing.IsActive = true;
             existing.IsStandardLeave = Input.IsStandardLeave;
             existing.ColorCode = Input.IsStandardLeave
                 ? Input.ColorCode?.Trim().ToUpperInvariant()
                 : null;
+            existing.ProrationBasis = Input.ProrationBasis;
+            existing.ProrationFixedDays = Input.ProrationFixedDays;
 
             _audit.RecordChanges(
                 "LeaveType",
@@ -214,12 +240,13 @@ public class LeaveSetupModel : PageModel
         return RedirectToPage();
     }
 
-    // DEACTIVATE
+    // DEACTIVATE & REACTIVATE
+
     public async Task<IActionResult> OnPostDeleteAsync(int id)
     {
         var companyId = GetCompanyId();
 
-        // Only find leave types belonging to the active company.
+        // Only find leave types belonging to the current company.
         var leaveType = await _context.LeaveTypes.FirstOrDefaultAsync(x =>
             x.LeaveTypeID == id && x.CompanyId == companyId
         );
@@ -231,34 +258,32 @@ public class LeaveSetupModel : PageModel
             return RedirectToPage();
         }
 
-        // Preserve historical leave application references.
         var wasActive = leaveType.IsActive;
-        leaveType.IsActive = false;
+        leaveType.IsActive = !wasActive;
 
-        if (wasActive)
-        {
-            _audit.RecordChanges(
-                "LeaveType",
-                AuditAction.Update,
-                leaveType.LeaveTypeID,
-                $"Deactivated leave type '{leaveType.Name}'",
-                "Leave Type",
-                new List<AuditChange>
+        _audit.RecordChanges(
+            "LeaveType",
+            AuditAction.Update,
+            leaveType.LeaveTypeID,
+            $"{(leaveType.IsActive ? "Reactivated" : "Deactivated")} leave type '{leaveType.Name}'",
+            "Leave Type",
+            new List<AuditChange>
+            {
+                new()
                 {
-                    new()
-                    {
-                        Field = "Active",
-                        OldValue = true,
-                        NewValue = false,
-                    },
-                }
-            );
-        }
+                    Field = "Active",
+                    OldValue = wasActive,
+                    NewValue = leaveType.IsActive,
+                },
+            }
+        );
 
         await _context.SaveChangesAsync();
 
         IsSuccess = true;
-        Message = $"Leave type '{leaveType.Name}' has been deactivated.";
+        Message = leaveType.IsActive
+            ? $"Leave type '{leaveType.Name}' has been reactivated."
+            : $"Leave type '{leaveType.Name}' has been deactivated.";
 
         return RedirectToPage();
     }
@@ -281,6 +306,8 @@ public class LeaveSetupModel : PageModel
             IsActive = x.IsActive,
             IsStandardLeave = x.IsStandardLeave,
             ColorCode = x.ColorCode,
+            ProrationBasis = x.ProrationBasis,
+            ProrationFixedDays = x.ProrationFixedDays,
         };
 
     // before == null lists every value (create); otherwise only fields that changed.
@@ -311,6 +338,12 @@ public class LeaveSetupModel : PageModel
         Add("Active", before?.IsActive, after.IsActive);
         Add("Standard leave", before?.IsStandardLeave, after.IsStandardLeave);
         Add("Colour", before?.ColorCode, after.ColorCode);
+        Add(
+            "Salary proration basis",
+            before == null ? null : LeaveProrationBasis.Label(before.ProrationBasis),
+            LeaveProrationBasis.Label(after.ProrationBasis)
+        );
+        Add("Salary proration fixed days", before?.ProrationFixedDays, after.ProrationFixedDays);
 
         return changes;
     }
@@ -340,5 +373,10 @@ public class LeaveSetupModel : PageModel
 
         [MaxLength(7)]
         public string? ColorCode { get; set; } = "#7C3AED";
+
+        // How salary is prorated when this leave is unpaid: PayrollDefault, WorkingDays, FixedDays, CalendarDays.
+        public string ProrationBasis { get; set; } = LeaveProrationBasis.PayrollDefault;
+
+        public int? ProrationFixedDays { get; set; }
     }
 }

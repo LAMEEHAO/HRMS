@@ -1,0 +1,11 @@
+@page
+@model HrmsLogin.Pages.Approvals.ApprovalSetupModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Approval Setup";
+    ViewData["CurrentModule"] = "approval-setup";
+}
+<partial name="_ApprovalSetupContent" model="Model" />
+@section Scripts {
+    <partial name="_ApprovalSetupScripts" model="Model" />
+}

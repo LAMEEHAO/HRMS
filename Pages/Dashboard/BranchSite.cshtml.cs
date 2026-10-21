@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -19,7 +20,8 @@ public sealed class BranchSiteModel(
     IBranchSiteSchemaService branchSiteSchema,
     ISystemParameterService systemParameters,
     HrSetupWriteService setupWriter,
-    ICompanyTimeService companyTime) : PageModel
+    ICompanyTimeService companyTime
+) : PageModel
 {
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private SystemParameterRuntimeValues _runtimeParameters = SystemParameterRuntimeValues.Defaults;
@@ -70,10 +72,12 @@ public sealed class BranchSiteModel(
         string roleDashboard,
         string? mode,
         long? id,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
-        if (accessResult is not null) return accessResult;
+        if (accessResult is not null)
+            return accessResult;
 
         await branchSiteSchema.EnsureReadyAsync(cancellationToken);
         await LoadRuntimeParametersAsync(cancellationToken);
@@ -83,24 +87,35 @@ public sealed class BranchSiteModel(
         SelectedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
         if (SelectedMode == "add")
         {
-            if (!CanCreate) return Forbid();
-            var defaultCompanyId = CompanyFilter
-                ?? Companies.FirstOrDefault(company => company.Id == _runtimeParameters.DefaultCompanyId && company.IsActive)?.Id
+            if (!CanCreate)
+                return Forbid();
+            var defaultCompanyId =
+                CompanyFilter
+                ?? Companies
+                    .FirstOrDefault(company =>
+                        company.Id == _runtimeParameters.DefaultCompanyId && company.IsActive
+                    )
+                    ?.Id
                 ?? Companies.FirstOrDefault(company => company.IsActive)?.Id
                 ?? 0;
             Input = new BranchSiteInput
             {
                 IsActive = true,
                 Country = _runtimeParameters.DefaultCountry,
-                EffectiveDate = await companyTime.GetTodayForCompanyAsync(defaultCompanyId, cancellationToken),
-                CompanyId = defaultCompanyId
+                EffectiveDate = await companyTime.GetTodayForCompanyAsync(
+                    defaultCompanyId,
+                    cancellationToken
+                ),
+                CompanyId = defaultCompanyId,
             };
         }
         else if (SelectedMode is "edit" or "details")
         {
-            if (SelectedMode == "edit" && !CanEdit) return Forbid();
+            if (SelectedMode == "edit" && !CanEdit)
+                return Forbid();
             SelectedSite = await FindSiteAsync(id, cancellationToken);
-            if (SelectedSite is null) return NotFound();
+            if (SelectedSite is null)
+                return NotFound();
             Input = BranchSiteInput.From(SelectedSite);
         }
         else
@@ -111,13 +126,19 @@ public sealed class BranchSiteModel(
         return Page();
     }
 
-    public async Task<IActionResult> OnPostSaveAsync(string roleDashboard, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnPostSaveAsync(
+        string roleDashboard,
+        CancellationToken cancellationToken
+    )
     {
         var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
-        if (accessResult is not null) return accessResult;
-        if (Input.Id.HasValue ? !CanEdit : !CanCreate) return Forbid();
+        if (accessResult is not null)
+            return accessResult;
+        if (Input.Id.HasValue ? !CanEdit : !CanCreate)
+            return Forbid();
 
-        if (_companyId.HasValue) Input.CompanyId = _companyId.Value;
+        if (_companyId.HasValue)
+            Input.CompanyId = _companyId.Value;
 
         await branchSiteSchema.EnsureReadyAsync(cancellationToken);
         await LoadRuntimeParametersAsync(cancellationToken);
@@ -129,7 +150,8 @@ public sealed class BranchSiteModel(
             SelectedMode = Input.Id.HasValue ? "edit" : "add";
             await LoadReferenceDataAsync(cancellationToken);
             await LoadListAsync(cancellationToken);
-            if (Input.Id.HasValue) SelectedSite = await FindSiteAsync(Input.Id, cancellationToken);
+            if (Input.Id.HasValue)
+                SelectedSite = await FindSiteAsync(Input.Id, cancellationToken);
             return Page();
         }
 
@@ -140,16 +162,43 @@ public sealed class BranchSiteModel(
 
         if (isNew)
         {
+            long nextId;
+
+            await db.Database.OpenConnectionAsync(cancellationToken);
+
+            try
+            {
+                await using var command = db.Database.GetDbConnection().CreateCommand();
+
+                command.CommandText = "SELECT NEXT VALUE FOR dbo.seq_branches";
+
+                var currentTransaction = db.Database.CurrentTransaction;
+
+                if (currentTransaction is not null)
+                {
+                    command.Transaction = currentTransaction.GetDbTransaction();
+                }
+
+                var result = await command.ExecuteScalarAsync(cancellationToken);
+                nextId = Convert.ToInt64(result);
+            }
+            finally
+            {
+                await db.Database.CloseConnectionAsync();
+            }
+
             site = new BranchSite
             {
                 CreatedAt = now,
-                CreatedBy = userId
+                CreatedBy = userId,
             };
+
             db.BranchSites.Add(site);
         }
         else
         {
-            site = await FindSiteAsync(Input.Id, cancellationToken)
+            site =
+                await FindSiteAsync(Input.Id, cancellationToken)
                 ?? throw new InvalidOperationException("Branch / Site no longer exists.");
             if (!TrySetSubmittedRowVersion(site))
             {
@@ -177,7 +226,10 @@ public sealed class BranchSiteModel(
         }
         catch (DbUpdateConcurrencyException)
         {
-            ModelState.AddModelError(string.Empty, "This branch / site was updated by another user. Refresh and try again.");
+            ModelState.AddModelError(
+                string.Empty,
+                "This branch / site was updated by another user. Refresh and try again."
+            );
             await LoadReferenceDataAsync(cancellationToken);
             await LoadListAsync(cancellationToken);
             SelectedMode = "edit";
@@ -186,7 +238,10 @@ public sealed class BranchSiteModel(
         }
         catch (DbUpdateException exception) when (IsDuplicateSiteCode(exception))
         {
-            ModelState.AddModelError("Input.SiteCode", "This Site Code already exists for the selected company.");
+            ModelState.AddModelError(
+                "Input.SiteCode",
+                "This Site Code already exists for the selected company."
+            );
             await LoadReferenceDataAsync(cancellationToken);
             await LoadListAsync(cancellationToken);
             SelectedMode = isNew ? "add" : "edit";
@@ -204,15 +259,19 @@ public sealed class BranchSiteModel(
         string roleDashboard,
         long siteId,
         string? rowVersion,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
-        if (accessResult is not null) return accessResult;
-        if (!CanEdit) return Forbid();
+        if (accessResult is not null)
+            return accessResult;
+        if (!CanEdit)
+            return Forbid();
 
         await branchSiteSchema.EnsureReadyAsync(cancellationToken);
         var site = await FindSiteAsync(siteId, cancellationToken);
-        if (site is null) return NotFound();
+        if (site is null)
+            return NotFound();
 
         if (string.IsNullOrWhiteSpace(rowVersion)) { ErrorMessage = "Refresh this record before changing its status."; return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard }); }
         if (!HrMasterConcurrency.Apply(db.Entry(site), rowVersion))
@@ -246,12 +305,15 @@ public sealed class BranchSiteModel(
 
     private async Task<IActionResult?> ValidateDashboardAccessAsync(
         string roleDashboard,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         _roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        Definition = (await navigation.GetDefinitionAsync(User, cancellationToken))
+        Definition =
+            (await navigation.GetDefinitionAsync(User, cancellationToken))
             ?? catalog.FindByRoleCode(_roleCode)!;
-        if (Definition is null) return Forbid();
+        if (Definition is null)
+            return Forbid();
 
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
         {
@@ -260,35 +322,49 @@ public sealed class BranchSiteModel(
 
         if (navigation.IsDatabaseDriven)
         {
-            var access = await navigation.GetModuleAccessAsync(User, "branch-site", cancellationToken);
-            if (access is null) return Forbid();
+            var access = await navigation.GetModuleAccessAsync(
+                User,
+                "branch-site",
+                cancellationToken
+            );
+            if (access is null)
+                return Forbid();
             CanCreate = access.CanCreate;
             CanEdit = access.CanEdit;
         }
         else
         {
-            if (_roleCode is not ("SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER" or "MANAGER_SUPERVISOR")) return Forbid();
+            if (
+                _roleCode
+                is not ("SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER" or "MANAGER_SUPERVISOR")
+            )
+                return Forbid();
             CanCreate = CanEdit = _roleCode is "SUPER_ADMIN" or "HR_MANAGER";
         }
 
         IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER" && !CanManage;
         IsOwnSiteOnly = _roleCode == "MANAGER_SUPERVISOR";
-        AccessLabel = CanManage
-            ? "View / Manage"
-            : IsSupportOnly
-                ? "Technical support / View"
-                : IsOwnSiteOnly ? "Own site / View" : "View only";
+        AccessLabel =
+            CanManage ? "View / Manage"
+            : IsSupportOnly ? "Technical support / View"
+            : IsOwnSiteOnly ? "Own site / View"
+            : "View only";
 
         _companyId = User.GetCompanyId();
-        if (!_companyId.HasValue) return Forbid();
-        if (_companyId.HasValue) CompanyFilter = _companyId.Value;
+        if (!_companyId.HasValue)
+            return Forbid();
+        if (_companyId.HasValue)
+            CompanyFilter = _companyId.Value;
 
         if (IsOwnSiteOnly)
         {
             var employeeId = GetAuthenticatedEmployeeId();
             _ownBranchId = employeeId.HasValue
-                ? await db.Employees.AsNoTracking()
-                    .Where(employee => employee.Id == employeeId.Value && employee.DeletedAt == null)
+                ? await db
+                    .Employees.AsNoTracking()
+                    .Where(employee =>
+                        employee.Id == employeeId.Value && employee.DeletedAt == null
+                    )
                     .Select(employee => (long?)employee.BranchId)
                     .SingleOrDefaultAsync(cancellationToken)
                 : null;
@@ -299,23 +375,30 @@ public sealed class BranchSiteModel(
 
     private async Task LoadReferenceDataAsync(CancellationToken cancellationToken)
     {
-        Companies = await db.Companies.AsNoTracking()
-            .Where(company => company.DeletedAt == null
-                && (_companyId == null || company.Id == _companyId))
+        Companies = await db
+            .Companies.AsNoTracking()
+            .Where(company =>
+                company.DeletedAt == null && (_companyId == null || company.Id == _companyId)
+            )
             .OrderByDescending(company => company.IsActive)
             .ThenBy(company => company.CompanyName)
             .ToListAsync(cancellationToken);
 
-        SiteManagers = await db.Employees.AsNoTracking()
-            .Where(employee => employee.DeletedAt == null && employee.IsActive
-                && (_companyId == null || employee.CompanyId == _companyId))
+        SiteManagers = await db
+            .Employees.AsNoTracking()
+            .Where(employee =>
+                employee.DeletedAt == null
+                && employee.IsActive
+                && (_companyId == null || employee.CompanyId == _companyId)
+            )
             .OrderBy(employee => employee.FullName)
             .ToListAsync(cancellationToken);
     }
 
     private IQueryable<BranchSite> ApplyRoleScope(IQueryable<BranchSite> query)
     {
-        if (_companyId.HasValue) query = query.Where(site => site.CompanyId == _companyId.Value);
+        if (_companyId.HasValue)
+            query = query.Where(site => site.CompanyId == _companyId.Value);
         if (IsOwnSiteOnly)
         {
             query = _ownBranchId.HasValue
@@ -328,10 +411,12 @@ public sealed class BranchSiteModel(
 
     private async Task LoadListAsync(CancellationToken cancellationToken)
     {
-        var allSites = ApplyRoleScope(db.BranchSites.AsNoTracking()
-            .Include(site => site.Company)
-            .Include(site => site.SiteManager)
-            .Where(site => site.DeletedAt == null));
+        var allSites = ApplyRoleScope(
+            db.BranchSites.AsNoTracking()
+                .Include(site => site.Company)
+                .Include(site => site.SiteManager)
+                .Where(site => site.DeletedAt == null)
+        );
 
         TotalSites = await allSites.CountAsync(cancellationToken);
         ActiveSites = await allSites.CountAsync(site => site.IsActive, cancellationToken);
@@ -348,7 +433,8 @@ public sealed class BranchSiteModel(
                 || (site.City != null && EF.Functions.Like(site.City, pattern))
                 || (site.State != null && EF.Functions.Like(site.State, pattern))
                 || (site.Email != null && EF.Functions.Like(site.Email, pattern))
-                || EF.Functions.Like(site.Company.CompanyName, pattern));
+                || EF.Functions.Like(site.Company.CompanyName, pattern)
+            );
         }
 
         if (string.Equals(Status, "active", StringComparison.OrdinalIgnoreCase))
@@ -379,44 +465,69 @@ public sealed class BranchSiteModel(
 
     private Task<BranchSite?> FindSiteAsync(long? id, CancellationToken cancellationToken)
     {
-        if (!id.HasValue) return Task.FromResult<BranchSite?>(null);
-        return ApplyRoleScope(db.BranchSites
-                .Include(site => site.Company)
-                .Include(site => site.SiteManager)
-                .Where(site => site.DeletedAt == null))
+        if (!id.HasValue)
+            return Task.FromResult<BranchSite?>(null);
+        return ApplyRoleScope(
+                db.BranchSites.Include(site => site.Company)
+                    .Include(site => site.SiteManager)
+                    .Where(site => site.DeletedAt == null)
+            )
             .FirstOrDefaultAsync(site => site.Id == id.Value, cancellationToken);
     }
 
     private async Task ValidateBusinessRulesAsync(CancellationToken cancellationToken)
     {
-        var company = await db.Companies.AsNoTracking()
-            .FirstOrDefaultAsync(value => (!_companyId.HasValue || value.Id == _companyId.Value)
-                && value.Id == Input.CompanyId && value.DeletedAt == null, cancellationToken);
+        var company = await db
+            .Companies.AsNoTracking()
+            .FirstOrDefaultAsync(
+                value =>
+                    (!_companyId.HasValue || value.Id == _companyId.Value)
+                    && value.Id == Input.CompanyId
+                    && value.DeletedAt == null,
+                cancellationToken
+            );
         if (company is null)
             ModelState.AddModelError("Input.CompanyId", "Select an existing company.");
         else if (!company.IsActive && !Input.Id.HasValue)
-            ModelState.AddModelError("Input.CompanyId", "New sites can only be added to an active company.");
+            ModelState.AddModelError(
+                "Input.CompanyId",
+                "New sites can only be added to an active company."
+            );
 
-        if (await db.BranchSites.AnyAsync(site =>
-                site.DeletedAt == null
-                && site.CompanyId == Input.CompanyId
-                && site.SiteCode == Input.SiteCode
-                && site.Id != Input.Id,
-                cancellationToken))
+        if (
+            await db.BranchSites.AnyAsync(
+                site =>
+                    site.DeletedAt == null
+                    && site.CompanyId == Input.CompanyId
+                    && site.SiteCode == Input.SiteCode
+                    && site.Id != Input.Id,
+                cancellationToken
+            )
+        )
         {
-            ModelState.AddModelError("Input.SiteCode", "This Site Code already exists for the selected company.");
+            ModelState.AddModelError(
+                "Input.SiteCode",
+                "This Site Code already exists for the selected company."
+            );
         }
 
         if (Input.SiteManagerId.HasValue)
         {
-            var validManager = await db.Employees.AsNoTracking().AnyAsync(employee =>
-                employee.Id == Input.SiteManagerId.Value
-                && employee.CompanyId == Input.CompanyId
-                && employee.IsActive
-                && employee.DeletedAt == null,
-                cancellationToken);
+            var validManager = await db
+                .Employees.AsNoTracking()
+                .AnyAsync(
+                    employee =>
+                        employee.Id == Input.SiteManagerId.Value
+                        && employee.CompanyId == Input.CompanyId
+                        && employee.IsActive
+                        && employee.DeletedAt == null,
+                    cancellationToken
+                );
             if (!validManager)
-                ModelState.AddModelError("Input.SiteManagerId", "Select an active employee from the chosen company.");
+                ModelState.AddModelError(
+                    "Input.SiteManagerId",
+                    "Select an active employee from the chosen company."
+                );
         }
     }
 
@@ -447,7 +558,10 @@ public sealed class BranchSiteModel(
         site.Email = Input.Email;
         site.SiteManagerId = Input.SiteManagerId;
         site.EffectiveDate = Input.EffectiveDate;
-        site.IsHeadOffice = Input.SiteType.Equals("Head Office", StringComparison.OrdinalIgnoreCase);
+        site.IsHeadOffice = Input.SiteType.Equals(
+            "Head Office",
+            StringComparison.OrdinalIgnoreCase
+        );
         site.IsActive = Input.IsActive;
     }
 
@@ -465,8 +579,14 @@ public sealed class BranchSiteModel(
         long.TryParse(User.FindFirstValue("employee_id"), out var value) ? value : null;
 
     private static bool IsDuplicateSiteCode(DbUpdateException exception) =>
-        exception.InnerException?.Message.Contains("UQ_branches_company_code", StringComparison.OrdinalIgnoreCase) == true
-        || exception.InnerException?.Message.Contains("duplicate", StringComparison.OrdinalIgnoreCase) == true;
+        exception.InnerException?.Message.Contains(
+            "UQ_branches_company_code",
+            StringComparison.OrdinalIgnoreCase
+        ) == true
+        || exception.InnerException?.Message.Contains(
+            "duplicate",
+            StringComparison.OrdinalIgnoreCase
+        ) == true;
 
     public sealed class BranchSiteInput
     {
@@ -474,7 +594,10 @@ public sealed class BranchSiteModel(
 
         [Required(ErrorMessage = "Site Code is required.")]
         [StringLength(50)]
-        [RegularExpression("^[A-Za-z0-9][A-Za-z0-9-]*$", ErrorMessage = "Use letters, numbers and hyphens only.")]
+        [RegularExpression(
+            "^[A-Za-z0-9][A-Za-z0-9-]*$",
+            ErrorMessage = "Use letters, numbers and hyphens only."
+        )]
         public string SiteCode { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Site Name is required.")]
@@ -522,23 +645,24 @@ public sealed class BranchSiteModel(
         public bool IsActive { get; set; } = true;
         public string? RowVersion { get; set; }
 
-        public static BranchSiteInput From(BranchSite site) => new()
-        {
-            Id = site.Id,
-            SiteCode = site.SiteCode,
-            SiteName = site.SiteName,
-            CompanyId = site.CompanyId,
-            SiteType = site.SiteType ?? string.Empty,
-            Address = site.Address ?? string.Empty,
-            Country = site.Country ?? string.Empty,
-            State = site.State ?? string.Empty,
-            City = site.City ?? string.Empty,
-            Phone = site.Phone ?? string.Empty,
-            Email = site.Email ?? string.Empty,
-            SiteManagerId = site.SiteManagerId,
-            EffectiveDate = site.EffectiveDate,
-            IsActive = site.IsActive,
-            RowVersion = Convert.ToBase64String(site.RowVersion)
-        };
+        public static BranchSiteInput From(BranchSite site) =>
+            new()
+            {
+                Id = site.Id,
+                SiteCode = site.SiteCode,
+                SiteName = site.SiteName,
+                CompanyId = site.CompanyId,
+                SiteType = site.SiteType ?? string.Empty,
+                Address = site.Address ?? string.Empty,
+                Country = site.Country ?? string.Empty,
+                State = site.State ?? string.Empty,
+                City = site.City ?? string.Empty,
+                Phone = site.Phone ?? string.Empty,
+                Email = site.Email ?? string.Empty,
+                SiteManagerId = site.SiteManagerId,
+                EffectiveDate = site.EffectiveDate,
+                IsActive = site.IsActive,
+                RowVersion = Convert.ToBase64String(site.RowVersion),
+            };
     }
 }
