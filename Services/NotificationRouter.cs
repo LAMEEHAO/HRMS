@@ -12,7 +12,7 @@ namespace HrmsLogin.Services;
 public sealed class NotificationRouter(
     HrmsDbContext db,
     NotificationAccess access,
-    IOptions<NotificationOptions>? options = null,EmailTemplateRenderer? templates=null
+    IOptions<NotificationOptions>? options = null
 )
 {
     public async Task RouteAsync(NotificationEvent e, CancellationToken ct)
@@ -933,8 +933,6 @@ public sealed class NotificationRouter(
                 {
                     RecipientId = row.Id,
                     Channel = "EMAIL",
-                    EmailTemplateKey=templates==null?null:EmailTemplateCatalog.NotificationKey(category,false),
-                    EmailTemplateVersionId=templates==null?null:await templates.PublishedVersionAsync(EmailTemplateCatalog.NotificationKey(category,false),ct),
                     NextAttemptAt = DateTimeOffset.UtcNow,
                 }
             );

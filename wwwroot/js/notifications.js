@@ -6,7 +6,7 @@
     const endpoint = root.dataset.notificationUrl;
     const toggle = root.querySelector('[data-notification-toggle]');
     const dropdown = root.querySelector('.notification-dropdown');
-    let connection, tab = 'unread', page = 1, pages = 1, seq = 0, centreSeq = 0, timer, debounced, refreshing = false, latestUnread = null;
+    let connection, tab = 'unread', page = 1, pages = 1, seq = 0, centreSeq = 0, timer, debounced, refreshing = false;
     const node = (tag, text, cls) => { const el = document.createElement(tag); if (text) el.textContent = text; if (cls) el.className = cls; return el; };
     async function request(handler, params = {}, post = false) {
         const query = new URLSearchParams({ handler, ...(!post ? params : {}) });
@@ -16,103 +16,39 @@
         if (!response.ok || response.redirected || !response.headers.get('content-type')?.includes('application/json')) throw new Error('unavailable');
         return response.json();
     }
-    const categoryNames = { recruitment: 'Recruitment', leave: 'Leave', payroll: 'Payroll', assets: 'Assets', onboarding: 'Onboarding' };
-    const iconPaths = {
-        recruitment: 'M8 6V4h8v2M3 7h18v13H3zM3 12h18M10 12v3h4v-3',
-        leave: 'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 14h3M8 17h6',
-        payroll: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h3',
-        assets: 'm3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
-        onboarding: 'M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0M4 21v-2a6 6 0 0 1 12 0v2M17 11l2 2 4-4',
-        general: 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4'
-    };
-    function relativeTime(date) {
-        if (Number.isNaN(date.getTime())) return 'Date unavailable';
-        const minutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60000));
-        if (minutes < 1) return 'Just now';
-        if (minutes < 60) return minutes + ' min ago';
-        const hours = Math.floor(minutes / 60);
-        if (hours < 24) return hours + (hours === 1 ? ' hour ago' : ' hours ago');
-        const days = Math.floor(hours / 24);
-        return days < 7 ? days + (days === 1 ? ' day ago' : ' days ago') : date.toLocaleDateString();
-    }
-    function icon(path) {
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
-        const shape = document.createElementNS('http://www.w3.org/2000/svg', 'path'); shape.setAttribute('d', path); svg.append(shape); return svg;
-    }
-    function recordUrl(value) {
-        try { const url = new URL(value, location.origin); return url.origin === location.origin && url.pathname.startsWith('/Dashboard/') ? url.href : null; }
-        catch { return null; }
-    }
-    function focusReadAction(list, id, index, preview) {
-        const rows = [...list.querySelectorAll('[data-notification-id]')];
-        const next = rows.find(x => x.dataset.notificationId === id) || rows[Math.min(index, rows.length - 1)];
-        (next?.querySelector('.notification-read') || (preview ? root.querySelector('[data-notification-tab="unread"]') : document.querySelector('[data-notification-filters] button')))?.focus({ preventScroll: true });
-    }
-    function render(list, items, preview = false) {
-        const focused = list.contains(document.activeElement) ? document.activeElement?.closest('[data-notification-id]') : null;
-        const oldIndex = focused ? [...list.children].indexOf(focused) : -1;
+    function render(list, items) {
         list.replaceChildren();
-        if (!items.length) {
-            const empty = node('div', '', 'notification-empty');
-            empty.append(icon('m5 12 4 4L19 6'), node('strong', 'You’re all caught up'), node('p', preview ? 'No notifications in this view. Your full inbox is one click away.' : 'No notifications match this view. Try another filter.'));
-            list.append(empty);
-        }
-        for (const item of preview ? items.slice(0, 5) : items) {
+        if (!items.length) { list.append(node('p', 'You’re all caught up. No notifications here.', 'notification-status')); return; }
+        for (const item of items) {
             const row = node('article', '', 'notification-item' + (!item.read ? ' is-unread' : ''));
-            row.dataset.notificationId = String(item.id);
-            const url = recordUrl(item.url), link = node(url ? 'a' : 'div', '', 'notification-record');
-            if (url) link.href = url;
-            const symbol = node('span', '', 'notification-symbol'); symbol.append(icon(iconPaths[item.category] || iconPaths.general));
-            const main = node('div', '', 'notification-copy');
-            if (!item.read) main.append(node('span', 'Unread. ', 'sr-only'));
-            main.append(node('h3', item.title), node('p', item.summary));
-            const meta = node('div', '', 'notification-meta');
-            const category = node('span', (preview ? '' : item.company + ' · ') + (categoryNames[item.category] || 'General'));
-            category.title = item.company;
-            const date = new Date(item.createdAt), time = node('time', relativeTime(date));
-            if (!Number.isNaN(date.getTime())) { time.dateTime = date.toISOString(); time.title = date.toLocaleString(); }
-            meta.append(category, time); main.append(meta);
-            if (item.actionRequired || item.resolved) main.append(node('span', item.actionRequired ? 'Action required' : 'Resolved', 'notification-task' + (item.resolved ? ' is-resolved' : '')));
+            const main = node('div'); main.append(node('h3', item.title), node('p', item.summary));
+            const date = new Date(item.createdAt); main.append(node('small', item.company + ' · ' + item.category + ' · ' + date.toLocaleString()));
+            if (item.actionRequired || item.resolved) main.append(node('span', item.actionRequired ? 'Action required' : 'Task resolved', 'notification-task' + (item.resolved ? ' is-resolved' : '')));
+            main.append(document.createElement('br'));
+            const link = node('a', 'View record');
+            const url = new URL(item.url, location.origin);
+            if (url.origin === location.origin && url.pathname.startsWith('/Dashboard/')) link.href = url.href;
             // Opening is intentionally a read-only GET. Mark-read is a separate action.
-            link.append(symbol, main);
-            const read = node('button', '', 'notification-read'); read.type = 'button';
-            const label = item.read ? 'Mark unread' : 'Mark read'; read.title = label; read.setAttribute('aria-label', label + ': ' + item.title);
-            read.append(icon(item.read ? 'M4 6h16v14H4zM4 7l8 6 8-6M17 3h4v4' : 'm5 12 4 4L19 6'));
+            main.append(link);
+            const read = node('button', item.read ? 'Mark unread' : 'Mark read', 'notification-read'); read.type = 'button';
             read.addEventListener('click', async () => {
-                const hadFocus = document.activeElement === read, index = [...list.children].indexOf(row);
                 read.disabled = true;
-                try {
-                    await request('Read', { id: item.id, read: !item.read }, true); await refresh();
-                    // Disabling a focused button can move browser focus to body before the response.
-                    // Restore a nearby action after removal from Unread, but never pull focus out of Help.
-                    if (hadFocus && list.isConnected && (document.activeElement === read || document.activeElement === document.body)
-                        && (!preview || toggle.getAttribute('aria-expanded') === 'true')) focusReadAction(list, String(item.id), index, preview);
-                }
-                catch { read.title = 'Could not update. Try again.'; read.setAttribute('aria-label', 'Retry ' + label.toLowerCase() + ': ' + item.title); statusFor(list).textContent = 'Could not update this notification. Please try again.'; }
-                finally { read.disabled = false; }
-            }); row.append(link, read); list.append(row);
-        }
-        if (oldIndex >= 0) {
-            focusReadAction(list, focused.dataset.notificationId, oldIndex, preview);
+                try { await request('Read', { id: item.id, read: !item.read }, true); await refresh(); }
+                catch { read.textContent = 'Retry'; } finally { read.disabled = false; }
+            }); row.append(main, read); list.append(row);
         }
     }
-    function statusFor(list) { return list.closest('[data-notification-centre]')?.querySelector('[data-notification-centre-status]') || root.querySelector('[data-notification-status]'); }
     async function refresh() {
         const current = ++seq;
         try {
-            const isOpen = toggle.getAttribute('aria-expanded') === 'true';
-            const data = !isOpen ? await request('Count') : await request('Inbox', { read: tab === 'unread' ? 'unread' : '', size: 5 });
+            const data = dropdown.hidden ? await request('Count') : await request('Inbox', { read: tab === 'unread' ? 'unread' : '', size: 8 });
             if (current !== seq) return;
             const count = root.querySelector('[data-notification-count]'); count.hidden = data.unreadCount === 0; count.textContent = data.unreadCount > 99 ? '99+' : String(data.unreadCount);
             toggle.setAttribute('aria-label', 'Notifications, ' + data.unreadCount + ' unread');
             root.querySelector('[data-notification-status]').textContent = '';
-            if (isOpen) render(root.querySelector('[data-notification-list]'), data.items, true);
-            latestUnread = data.unreadCount;
-            for (const button of document.querySelectorAll('[data-notification-read-all]')) button.disabled = latestUnread === 0;
+            if (!dropdown.hidden) render(root.querySelector('[data-notification-list]'), data.items);
             await refreshCentre();
         } catch {
-            if (current !== seq) return;
             root.querySelector('[data-notification-count]').hidden = true;
             toggle.setAttribute('aria-label', 'Notifications unavailable');
             root.querySelector('[data-notification-list]').replaceChildren();
@@ -133,7 +69,7 @@
             centre.querySelector('[data-notification-previous]').disabled = page <= 1;
             centre.querySelector('[data-notification-next]').disabled = page >= pages;
             centre.querySelector('[data-notification-centre-status]').textContent = 'Reading a notification does not complete its task.';
-        } catch { if (current !== centreSeq || !centre.isConnected) return; centre.querySelector('[data-notification-centre-list]').replaceChildren(); centre.querySelector('[data-notification-centre-status]').textContent = 'Could not load notifications. Please try again.'; }
+        } catch { centre.querySelector('[data-notification-centre-list]').replaceChildren(); centre.querySelector('[data-notification-centre-status]').textContent = 'Could not load notifications. Please try again.'; }
     }
     function attachCentre() {
         const centre = document.querySelector('[data-notification-centre]');
@@ -164,12 +100,14 @@
         refreshCentre();
     }
     function scheduleRefresh() { clearTimeout(debounced); debounced = setTimeout(refresh, 150); }
-    document.addEventListener('hrms:panel-open', event => { if (event.detail.id === dropdown.id) refresh(); });
+    toggle.addEventListener('click', () => { dropdown.hidden = !dropdown.hidden; toggle.setAttribute('aria-expanded', String(!dropdown.hidden)); if (!dropdown.hidden) refresh(); });
     for (const button of root.querySelectorAll('[data-notification-tab]')) button.addEventListener('click', () => { tab = button.dataset.notificationTab; for (const b of root.querySelectorAll('[data-notification-tab]')) b.setAttribute('aria-pressed', String(b === button)); refresh(); });
     document.addEventListener('click', async event => {
         const button = event.target.closest('[data-notification-read-all]');
-        if (button) { button.disabled = true; try { await request('ReadAll', {}, true); await refresh(); } catch { (button.closest('[data-notification-centre]')?.querySelector('[data-notification-centre-status]') || root.querySelector('[data-notification-status]')).textContent = 'Could not mark notifications read.'; } finally { button.disabled = latestUnread === 0; } }
+        if (button) { button.disabled = true; try { await request('ReadAll', {}, true); await refresh(); } catch { root.querySelector('[data-notification-status]').textContent = 'Could not mark notifications read.'; } finally { button.disabled = false; } }
+        else if (!root.contains(event.target)) { dropdown.hidden = true; toggle.setAttribute('aria-expanded', 'false'); }
     });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && !dropdown.hidden) { dropdown.hidden = true; toggle.setAttribute('aria-expanded', 'false'); toggle.focus(); } });
     document.addEventListener('hrms:page-ready', attachCentre);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleRefresh(); });
     window.addEventListener('online', scheduleRefresh);

@@ -58,6 +58,4 @@ DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false DOTNET_USE_POLLING_FILE_WATCHER=1
 
 ## Scope
 
-The original inventory delivery did not block employment exit on outstanding assets. The later **Exit Clearance** page adds a separate custody review, documented in [asset-exit-clearance.md](asset-exit-clearance.md); it does not finalize employment or authorize payroll deductions. Export, reservations, depreciation, procurement, QR scanning and attachments remain outside this version. Financial amounts use the owning company's currency; all asset activity times use its configured timezone.
-
-21 October maintenance: clearance register/detail status and review filtering use the same outstanding-item rules, and new inventory edit events contain structured changed-field before/after values. See [three-module-maintenance.md](three-module-maintenance.md).
+This delivery changes Asset Management and its required model/service/navigation registration only. Employee List, My Profile and employee-exit workflows are not extended in this delivery, following the request to avoid changes to other modules. Consequently, employee exit is not currently blocked by outstanding assets; authorized staff must review Assignments & Returns before exit. Export, reservations, depreciation, procurement, QR scanning and attachments are outside this first version. Financial amounts use the owning company's currency; all asset activity times use its configured timezone.

@@ -19,8 +19,7 @@ public sealed class HrReferenceDataModel(
     IRoleDashboardResolver dashboardResolver,
     INavigationPermissionService navigation,
     IReferenceDataSchemaService referenceDataSchema,
-    ISystemParameterService systemParameters,
-    HrSetupWriteService setupWriter) : PageModel
+    ISystemParameterService systemParameters) : PageModel
 {
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private string _roleCode = string.Empty;
@@ -171,12 +170,7 @@ public sealed class HrReferenceDataModel(
 
         try
         {
-            await setupWriter.SaveAsync(cancellationToken);
-        }
-        catch (EmployeeRuleException ex)
-        {
-            db.ChangeTracker.Clear(); ErrorMessage = ex.Message;
-            return RedirectToPage("/Dashboard/HrReferenceData", new { roleDashboard });
+            await db.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -212,10 +206,17 @@ public sealed class HrReferenceDataModel(
         if (referenceValue is null) return NotFound();
         if (!CanEditReference(referenceValue)) return Forbid();
 
-        if (!HrMasterConcurrency.Apply(db.Entry(referenceValue), rowVersion))
+        if (!string.IsNullOrWhiteSpace(rowVersion))
         {
-            ErrorMessage = "Refresh this record before changing its status. A valid version is required.";
-            return RedirectToPage("/Dashboard/HrReferenceData", new { roleDashboard });
+            try
+            {
+                db.Entry(referenceValue).Property(value => value.RowVersion).OriginalValue = Convert.FromBase64String(rowVersion);
+            }
+            catch (FormatException)
+            {
+                ErrorMessage = "The reference value is out of date. Refresh and try again.";
+                return RedirectToPage("/Dashboard/HrReferenceData", new { roleDashboard });
+            }
         }
 
         referenceValue.IsActive = !referenceValue.IsActive;
@@ -224,13 +225,8 @@ public sealed class HrReferenceDataModel(
 
         try
         {
-            await setupWriter.SaveAsync(cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
             SuccessMessage = $"{referenceValue.ValueCode} is now {(referenceValue.IsActive ? "active" : "inactive")}.";
-        }
-        catch (EmployeeRuleException ex)
-        {
-            db.ChangeTracker.Clear(); ErrorMessage = ex.Message;
-            return RedirectToPage("/Dashboard/HrReferenceData", new { roleDashboard });
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -422,9 +418,17 @@ public sealed class HrReferenceDataModel(
 
     private bool TrySetSubmittedRowVersion(ReferenceValue referenceValue)
     {
-        if (HrMasterConcurrency.Apply(db.Entry(referenceValue), Input.RowVersion)) return true;
-        ModelState.AddModelError(string.Empty, "Refresh this record before saving. A valid version is required.");
-        return false;
+        if (string.IsNullOrWhiteSpace(Input.RowVersion)) return true;
+        try
+        {
+            db.Entry(referenceValue).Property(value => value.RowVersion).OriginalValue = Convert.FromBase64String(Input.RowVersion);
+            return true;
+        }
+        catch (FormatException)
+        {
+            ModelState.AddModelError(string.Empty, "The reference value is out of date. Refresh and try again.");
+            return false;
+        }
     }
 
     private long? GetAuthenticatedUserId() =>

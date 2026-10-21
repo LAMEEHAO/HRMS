@@ -134,7 +134,7 @@ public sealed class AssetService(HrmsDbContext db, INavigationPermissionService 
                 var asset=action=="create"?new CompanyAsset{CompanyId=CompanyId,CreatedBy=Actor,CreatedAt=DateTimeOffset.UtcNow}:
                     await CompanyAssets.SingleOrDefaultAsync(a=>a.Id==input.Id,ct) ?? throw new AssetRuleException("Asset is unavailable in this company.");
                 if(action!="create")Version(asset.RowVersion,input.RowVersion);
-                var before=AssetAudit.Snapshot(asset);
+                var before=JsonSerializer.Serialize(asset);
                 var active=action=="create"?null:await db.Set<AssetAssignment>().SingleOrDefaultAsync(a=>a.AssetId==asset.Id && a.ReturnDate==null,ct);
                 var maintenance=action=="create"?null:await db.Set<AssetMaintenance>().SingleOrDefaultAsync(m=>m.AssetId==asset.Id && (m.Status=="SCHEDULED" || m.Status=="IN_PROGRESS"),ct);
                 if(action is "create" or "edit")
@@ -156,11 +156,6 @@ public sealed class AssetService(HrmsDbContext db, INavigationPermissionService 
                 {
                     if(asset.Status!="AVAILABLE" || active!=null || maintenance!=null)throw new AssetRuleException("Only an available asset can be assigned.");
                     var employee=await db.Employees.SingleOrDefaultAsync(e=>e.Id==input.EmployeeId && e.CompanyId==CompanyId && e.IsActive && e.DeletedAt==null,ct) ?? throw new AssetRuleException("Select an active employee in this company.");
-                    if(await (from clearance in db.Set<AssetExitClearance>()
-                        join exit in db.Set<EmployeeExit>() on clearance.EmployeeExitId equals exit.Id
-                        where exit.EmployeeId==employee.Id && exit.DeletedAt==null && exit.LastWorkingDate==employee.LastWorkingDate
-                            && clearance.Status=="COMPLETED" select clearance.Id).AnyAsync(ct))
-                        throw new AssetRuleException("Reopen this employee's completed exit clearance before issuing another asset.");
                     CheckDate(input.Date,today);if(input.Date<employee.DateOfJoining || input.Date<asset.PurchaseDate || input.ExpectedReturnDate<input.Date)throw new AssetRuleException("Assignment must follow joining/purchase dates; expected return must follow assignment.");
                     var lastReturn=await db.Set<AssetAssignment>().Where(a=>a.AssetId==asset.Id).MaxAsync(a=>a.ReturnDate,ct);
                     var lastService=await db.Set<AssetMaintenance>().Where(a=>a.AssetId==asset.Id).MaxAsync(a=>a.CompletionDate,ct);
@@ -172,7 +167,7 @@ public sealed class AssetService(HrmsDbContext db, INavigationPermissionService 
                     if(active==null)throw new AssetRuleException("This asset has no active assignment.");
                     CheckDate(input.Date,today);if(input.Date<active.AssignedDate)throw new AssetRuleException("Return date cannot precede assignment.");
                     if(input.Outcome is not ("AVAILABLE" or "DAMAGED" or "UNDER_MAINTENANCE" or "LOST"))throw new AssetRuleException("Choose a valid return outcome.");
-                    RecordReturn(active,asset,input.Date,Required(input.Condition,"Describe the condition on return."),Actor,input.Notes,input.Outcome!);
+                    active.ReturnDate=input.Date;active.ReturnCondition=Required(input.Condition,"Describe the condition on return.");active.ReceivedBy=Actor;active.ReturnRemarks=input.Notes;asset.Status=input.Outcome;
                     if(input.Outcome=="UNDER_MAINTENANCE")db.Add(new AssetMaintenance{AssetId=asset.Id,ReportedDate=input.Date,Description=active.ReturnCondition,CreatedBy=Actor,PreviousAssetStatus="DAMAGED",Remarks=input.Notes});
                 }
                 else if(action=="maintain")
@@ -214,19 +209,13 @@ public sealed class AssetService(HrmsDbContext db, INavigationPermissionService 
                 }
                 asset.UpdatedAt=DateTimeOffset.UtcNow;
                 await db.SaveChangesAsync(ct);id=asset.Id;
-                Audit("Asset",id,action,new {changes=AssetAudit.Changes(before,asset,action=="create"),action,Reason=input.Notes,outcome="Succeeded"});
+                Audit("Asset",id,action,new {Before=before,After=new {asset.Code,asset.Name,asset.Status},Reason=input.Notes});
             }
             await db.SaveChangesAsync(ct);if(tx!=null)await tx.CommitAsync(ct);return id;
         });
     }
 
     private void Audit(string type,long id,string action,object details)=>db.AuditLogs.Add(new AuditLog{CompanyId=CompanyId,UserId=Actor,EntityType=type,EntityId=id,ActionDescription=$"Asset management: {action}",MetadataJson=JsonSerializer.Serialize(details),CreatedAt=DateTimeOffset.UtcNow});
-    // Callers validate module rights, versions and dates inside their write transaction.
-    internal static void RecordReturn(AssetAssignment assignment,CompanyAsset asset,DateOnly date,string condition,long actor,string? notes,string outcome)
-    {
-        assignment.ReturnDate=date;assignment.ReturnCondition=condition;assignment.ReceivedBy=actor;assignment.ReturnRemarks=notes;
-        asset.Status=outcome;asset.UpdatedAt=DateTimeOffset.UtcNow;
-    }
     private static string Required(string? value,string message)=>!string.IsNullOrWhiteSpace(value)?value.Trim():throw new AssetRuleException(message);
     private static void CheckDate(DateOnly value,DateOnly today){if(value==default || value>today)throw new AssetRuleException("Choose a date on or before today.");}
     private static void Version(byte[] actual,string? supplied)

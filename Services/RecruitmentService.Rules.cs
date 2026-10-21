@@ -229,7 +229,7 @@ public sealed partial class RecruitmentService
         }
         o.StatusId=await RefAsync("OFFER_STATUS",decision,ct);Stamp(o,false);Stamp(a,false);
         if(decision=="ACCEPTED"&&messaging!=null)preHireToken=await messaging.PreHireAsync(Company,a,o,ct);
-        if(messaging!=null)await messaging.RecruiterNoticeAsync(Company,a,"OFFER_RESPONSE_RECEIVED",$"offer-response:{o.Id}:{decision}","The candidate's offer response is "+decision+". Review the application in HRMS.",ct,new Dictionary<string,string>{{"Decision",decision}});
+        if(messaging!=null)await messaging.RecruiterNoticeAsync(Company,a,"OFFER_RESPONSE_RECEIVED",$"offer-response:{o.Id}:{decision}","The candidate's offer response is "+decision+". Review the application in HRMS.",ct);
         return preHireToken;
     }
     public Task<bool> EnsureOnboardingCaseReadyAsync(long caseId, CancellationToken ct) => lifecycle.TransactionAsync(async () =>

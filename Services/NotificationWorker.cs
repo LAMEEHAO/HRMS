@@ -90,7 +90,7 @@ public sealed class NotificationProcessor(
     NotificationAccess access,
     IHubContext<NotificationHub> hub,
     IHrmsEmailSender sender,
-    IOptions<NotificationOptions> options,EmailTemplateRenderer? templates=null
+    IOptions<NotificationOptions> options
 )
 {
     private const int MaxAttempts = 6;
@@ -268,8 +268,6 @@ public sealed class NotificationProcessor(
                         {
                             RecipientId = row.Id,
                             Channel = channel,
-                            EmailTemplateKey=templates==null?null:EmailTemplateCatalog.NotificationKey(row.Category,true),
-                            EmailTemplateVersionId=templates==null?null:await templates.PublishedVersionAsync(EmailTemplateCatalog.NotificationKey(row.Category,true),ct),
                             NextAttemptAt = now,
                         }
                     );
@@ -412,7 +410,8 @@ public sealed class NotificationProcessor(
                             ) == 0
                     )
                         continue;
-                    var outgoing = new EmailMessage(
+                    await sender.SendAsync(
+                        new EmailMessage(
                             address,
                             "HRMS notification",
                             "You have an HRMS update"
@@ -424,13 +423,9 @@ public sealed class NotificationProcessor(
                                 + ". Sign in to review your notifications: "
                                 + origin.ToString().TrimEnd('/')
                                 + "/Dashboard/notifications"
-                        );
-                    if(templates!=null && delivery.EmailTemplateKey is {} templateKey)
-                    {
-                        var rendered=await templates.RenderPinnedAsync(templateKey,delivery.EmailTemplateVersionId,new Dictionary<string,string>{{"ActionLink",origin.ToString().TrimEnd('/')+"/Dashboard/notifications"}},timeout.Token);
-                        outgoing=outgoing with{Subject=rendered.Subject,Text=rendered.Text,Html=rendered.Html};
-                    }
-                    await sender.SendAsync(outgoing,timeout.Token);
+                        ),
+                        timeout.Token
+                    );
                     delivery.Status = "DELIVERED";
                     delivery.DeliveredAt = now;
                     delivery.ErrorCode = null;

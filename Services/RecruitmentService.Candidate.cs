@@ -749,8 +749,7 @@ public sealed partial class RecruitmentService
                 if (messaging != null)
                 {
                     await messaging.RecruiterNoticeAsync(a.AppliedCompanyId, a, "PREHIRE_SUBMITTED", $"prehire-submitted:{a.Id}:{inv.OfferId}",
-                        $"Candidate {p.FullName} ({a.ApplicationNo}) has submitted their Pre-Employment Information Form (personal, address, bank, statutory, emergency contacts, and family/dependants). Open Job Offers -> Convert to employee to create their company email, HRMS account, and transfer their records into Onboarding.", ct,
-                        new Dictionary<string,string>{{"CandidateName",p.FullName},{"ReviewInstructions","Open Job Offers → Convert to employee to create their company email, HRMS account and transfer their records into Onboarding."}});
+                        $"Candidate {p.FullName} ({a.ApplicationNo}) has submitted their Pre-Employment Information Form (personal, address, bank, statutory, emergency contacts, and family/dependants). Open Job Offers -> Convert to employee to create their company email, HRMS account, and transfer their records into Onboarding.", ct);
                 }
             }
             else if (inv.Purpose == "FILLUP")
@@ -766,7 +765,7 @@ public sealed partial class RecruitmentService
                 if (messaging != null)
                 {
                     await messaging.RecruiterNoticeAsync(Company, a, "FILLUP_SUBMITTED", $"fillup-submitted:{form.Id}:{form.CurrentSubmissionVersion}",
-                        $"Employee fill-up form version {form.CurrentSubmissionVersion} was submitted for {a.ApplicationNo}. Review it in Recruitment Management.", ct,new Dictionary<string,string>{{"SubmissionVersion",form.CurrentSubmissionVersion.ToString()}});
+                        $"Employee fill-up form version {form.CurrentSubmissionVersion} was submitted for {a.ApplicationNo}. Review it in Recruitment Management.", ct);
                     await messaging.FillUpSubmittedAsync(Company, a, form.CurrentSubmissionVersion, ct);
                 }
             }
@@ -956,8 +955,7 @@ public sealed partial class RecruitmentService
             if (messaging != null)
             {
                 await messaging.RecruiterNoticeAsync(a.AppliedCompanyId, a, "PREHIRE_SUBMITTED", $"prehire-pending-hr:{a.Id}:{offer.Id}",
-                    $"Candidate {personal.FullName} ({a.ApplicationNo}) submitted pre-employment details, but automatic conversion requires HR supervisor/branch selection ({ex.Message}). Open Job Offers -> Convert to employee.", ct,
-                    new Dictionary<string,string>{{"CandidateName",personal.FullName},{"ReviewInstructions",$"Automatic conversion requires HR supervisor/branch selection ({ex.Message}). Open Job Offers → Convert to employee."}});
+                    $"Candidate {personal.FullName} ({a.ApplicationNo}) submitted pre-employment details, but automatic conversion requires HR supervisor/branch selection ({ex.Message}). Open Job Offers -> Convert to employee.", ct);
             }
             return false;
         }
@@ -1026,8 +1024,7 @@ public sealed partial class RecruitmentService
         if (messaging != null)
         {
             await messaging.RecruiterNoticeAsync(a.AppliedCompanyId, a, "PREHIRE_CONVERTED", $"prehire-converted:{a.Id}:{onboardingCase.Id}",
-                $"Candidate {personal.FullName} ({a.ApplicationNo}) submitted pre-employment details and has been transferred to Onboarding ({onboardingCase.OnboardingNo}).", ct,
-                new Dictionary<string,string>{{"CandidateName",personal.FullName},{"OnboardingNo",onboardingCase.OnboardingNo}});
+                $"Candidate {personal.FullName} ({a.ApplicationNo}) submitted pre-employment details and has been transferred to Onboarding ({onboardingCase.OnboardingNo}).", ct);
         }
         audit.Record("JobApplication", AuditAction.Update, a.Id,
             "Candidate completed pre-hire information and was automatically converted to employee and transferred to onboarding.",

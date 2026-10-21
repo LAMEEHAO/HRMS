@@ -38,7 +38,7 @@ public sealed class RecruitmentReminderWorker(IServiceScopeFactory scopes,ILogge
                             >=Math.Clamp(notificationOptions?.Value.MaxReminders??3,0,5))
                         {await transaction.CommitAsync(ct);return;}
                         await messaging.RecruiterNoticeAsync(row.a.AppliedCompanyId,row.a,"DECISION_OVERDUE_REMINDER",$"overdue:{row.i.Id}:{today:yyyyMMdd}",
-                            $"A hiring decision for application {row.a.ApplicationNo}, interview round {row.i.RoundNo}, is overdue. Review feedback and record the next step in HRMS.",ct,new Dictionary<string,string>{{"RoundNo",row.i.RoundNo.ToString()}});
+                            $"A hiring decision for application {row.a.ApplicationNo}, interview round {row.i.RoundNo}, is overdue. Review feedback and record the next step in HRMS.",ct);
                         await db.SaveChangesAsync(ct);await transaction.CommitAsync(ct);
                     });
                 }

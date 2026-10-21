@@ -110,9 +110,8 @@
             }
             @if (Model.IsExitWorkflow)
             {
-                <header class="company-card-header"><div><span>Departure record</span><h2>Employee exit history</h2></div>@if(Model.CanViewAssetClearance){<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/AssetExitClearance" asp-route-roleDashboard="@role" asp-route-Search="@employee.EmployeeNo">Review asset clearance</a>}<small>@Model.Exits.Count record@(Model.Exits.Count == 1 ? "" : "s")</small></header>
-                <p class="company-support-note">Overall employee clearance is separate from asset clearance. Asset returns and missing-item approvals are managed in Asset Management → Exit Clearance.</p>
-                <div class="company-table-wrap"><table class="company-table"><thead><tr><th>Exit dates</th><th>Type and reason</th><th>Overall clearance</th><th>Status</th><th>Notes</th></tr></thead><tbody>
+                <header class="company-card-header"><div><span>Departure record</span><h2>Employee exit history</h2></div><small>@Model.Exits.Count record@(Model.Exits.Count == 1 ? "" : "s")</small></header>
+                <div class="company-table-wrap"><table class="company-table"><thead><tr><th>Exit dates</th><th>Type and reason</th><th>Clearance</th><th>Status</th><th>Notes</th></tr></thead><tbody>
                 @foreach(var x in Model.Exits){<tr><td><strong>@(x.NoticeDate?.ToString("dd MMM yyyy") ?? "Not recorded")</strong><small>Last day: @(x.LastWorkingDate?.ToString("dd MMM yyyy") ?? "Not recorded")</small></td><td><strong>@(x.ExitType ?? "Not provided")</strong><small>@(x.Reason ?? "No reason recorded")</small></td><td>@(x.ClearanceStatus ?? "Not started")</td><td><span class="company-status @(x.CompletedAt.HasValue ? "inactive" : "active")"><i></i>@(x.CompletedAt.HasValue ? "Finalized" : "Notice recorded")</span></td><td>@(string.IsNullOrWhiteSpace(x.Notes) ? "—" : x.Notes)</td></tr>}
                 @if(Model.Exits.Count == 0){<tr><td colspan="5"><div class="company-empty"><span>◎</span><strong>No exit history</strong><small>No notice or finalized exit has been recorded for this employee.</small></div></td></tr>}
                 </tbody></table></div>

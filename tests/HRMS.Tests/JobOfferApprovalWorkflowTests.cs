@@ -256,7 +256,7 @@ public sealed class JobOfferApprovalWorkflowTests(SqlServerFixture fixture) : IC
             ["Recruitment:PublicBaseUrl"] = "https://hrms.invalid.test"
         }).Build());
         var protector = PersonalDataProtector.CreateForStandaloneVerifier(_protection, new HostEnvironment());
-        var messaging = new RecruitmentMessaging(db, _protection, settings, null, emailSender,EmailTemplateTestSetup.Renderer(db));
+        var messaging = new RecruitmentMessaging(db, _protection, settings, null, emailSender);
         return new RecruitmentService(db, lifecycle, audit, protector, null!, security, messaging, settings, clock);
     }
 

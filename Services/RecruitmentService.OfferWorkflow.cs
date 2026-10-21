@@ -626,7 +626,7 @@ public sealed partial class RecruitmentService
                 if (messaging != null)
                 {
                     await messaging.RecruiterNoticeAsync(Company, app, "OFFER_APPROVED", $"offer-approved:{offer.Id}:{request.Id}",
-                        $"Job offer {offer.OfferNo} has completed all required approvals and is ready for HR to review and send.", ct,new Dictionary<string,string>{{"OfferNo",offer.OfferNo}});
+                        $"Job offer {offer.OfferNo} has completed all required approvals and is ready for HR to review and send.", ct);
                 }
             }
             else if (decision == "RETURN_FOR_REVISION")
@@ -658,7 +658,7 @@ public sealed partial class RecruitmentService
                 if (messaging != null)
                 {
                     await messaging.RecruiterNoticeAsync(Company, app, "OFFER_RETURNED", $"offer-returned:{offer.Id}:{request.Id}",
-                        $"Job offer {offer.OfferNo} was returned for revision: {input.Comment.Trim()}", ct,new Dictionary<string,string>{{"OfferNo",offer.OfferNo},{"DecisionReason",input.Comment.Trim()}});
+                        $"Job offer {offer.OfferNo} was returned for revision: {input.Comment.Trim()}", ct);
                 }
             }
             else // REJECT
@@ -691,7 +691,7 @@ public sealed partial class RecruitmentService
                 if (messaging != null)
                 {
                     await messaging.RecruiterNoticeAsync(Company, app, "OFFER_APPROVAL_REJECTED", $"offer-rejected:{offer.Id}:{request.Id}",
-                        $"Job offer {offer.OfferNo} was rejected during approval: {input.Comment.Trim()}", ct,new Dictionary<string,string>{{"OfferNo",offer.OfferNo},{"DecisionReason",input.Comment.Trim()}});
+                        $"Job offer {offer.OfferNo} was rejected during approval: {input.Comment.Trim()}", ct);
                 }
             }
 

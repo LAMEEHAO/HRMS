@@ -8,7 +8,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Dashboard;
 
-[ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
 public sealed class NotificationsModel(NotificationInbox inbox, HrmsDbContext db, INavigationPermissionService navigation,
     IHubContext<NotificationHub> hub) : PageModel
 {
@@ -27,7 +26,7 @@ public sealed class NotificationsModel(NotificationInbox inbox, HrmsDbContext db
         Preferences = await db.NotificationPreferences.AsNoTracking().Where(x => x.UserId == owner.User && x.CompanyId == owner.Company).ToListAsync(ct);
         return Page();
     }
-    public async Task<IActionResult> OnGetInboxAsync(string? category, string? kind, string? read, bool actions, [FromQuery] int page = 1, int size = 20, CancellationToken ct = default)
+    public async Task<IActionResult> OnGetInboxAsync(string? category, string? kind, string? read, bool actions, int page = 1, int size = 20, CancellationToken ct = default)
     {
         if (!await Ready(ct)) return Forbid();
         return new JsonResult(await inbox.ListAsync(User, Definition.Slug, category, kind, read, actions, page, size, ct));

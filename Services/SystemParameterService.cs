@@ -215,16 +215,9 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
     {
         if (_runtimeValues is not null) return _runtimeValues;
 
-        // Reading a dashboard/master page must not insert defaults or backfill data.
-        // Missing company rows still inherit Global; explicit setup actions own initialization.
-        var scope = companyContext.CompanyId;
-        var candidates = await db.SystemSettings.AsNoTracking()
-            .Where(s => SafeKeys.Contains(s.SettingKey) && !s.IsSensitive && s.DeletedAt == null
-                && (s.CompanyId == null || s.CompanyId == scope)).ToListAsync(cancellationToken);
-        var active = candidates.GroupBy(s => s.SettingKey, StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.FirstOrDefault(s => s.CompanyId == scope && scope.HasValue && s.IsOverride)
-                ?? g.FirstOrDefault(s => s.CompanyId == null) ?? g.First())
-            .Select(s => ToView(s)).Where(value => value is not null && value.IsActive).Select(value => value!)
+        await EnsureReadyAsync(cancellationToken);
+        var active = (await GetSafeParametersAsync(cancellationToken))
+            .Where(value => value.IsActive)
             .ToDictionary(value => value.Code, value => value.Value, StringComparer.OrdinalIgnoreCase);
 
         static string Read(

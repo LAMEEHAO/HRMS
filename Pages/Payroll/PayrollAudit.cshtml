@@ -1,10 +1,304 @@
 @page
 @model HrmsLogin.Pages.Payroll.PayrollAuditModel
+
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Audit Trail";
-    ViewData["DashboardDefinition"] = Model.Definition;
+
+    ViewData["Title"] = "Payroll Audit Log";
     ViewData["CurrentModule"] = "payroll-audit";
 }
-<partial name="_ModuleAuditTrail" model="Model" />
+
+
+
+
+    <!-- =====================================================
+         PAGE HEADER
+         ===================================================== -->
+
+    <div class="payroll-page-header">
+
+        <h1 class="payroll-page-title">
+            Payroll Audit Log
+        </h1>
+
+        <p class="payroll-page-subtitle">
+            Review payroll configuration changes, field updates,
+            and administrative activities.
+        </p>
+
+    </div>
+
+
+    <!-- =====================================================
+         FILTER CARD
+         ===================================================== -->
+
+    <div class="settings-card">
+
+        <div class="settings-card-header">
+
+            <div>
+                <h2 class="settings-card-title">
+                    Audit Filters
+                </h2>
+
+                <p class="settings-card-description">
+                    Narrow the audit history by field, user,
+                    section, or date range.
+                </p>
+            </div>
+
+        </div>
+
+        <div class="settings-card-body">
+
+            <form method="get">
+
+                <div class="filter-grid">
+
+                    <div>
+                        <label asp-for="FieldName"
+                               class="form-label">
+                            Field Name
+                        </label>
+
+                        <select asp-for="FieldName"
+                                asp-items="Model.FieldNameOptions"
+                                class="form-select">
+
+                            <option value="">
+                                All Fields
+                            </option>
+
+                        </select>
+                    </div>
+
+
+                    <div>
+                        <label asp-for="SearchTerm"
+                               class="form-label">
+                            Search
+                        </label>
+
+                        <input asp-for="SearchTerm"
+                               class="form-control"
+                               placeholder="User, section, or field..." />
+                    </div>
+
+
+                    <div>
+                        <label asp-for="FromDate"
+                               class="form-label">
+                            From Date
+                        </label>
+
+                        <input asp-for="FromDate"
+                               class="form-control"
+                               type="date" />
+                    </div>
+
+
+                    <div>
+                        <label asp-for="ToDate"
+                               class="form-label">
+                            To Date
+                        </label>
+
+                        <input asp-for="ToDate"
+                               class="form-control"
+                               type="date" />
+                    </div>
+
+
+                    <div class="filter-actions">
+
+                        <button type="submit"
+                                class="btn-payroll-primary">
+
+                            <i class="bi bi-funnel me-1"></i>
+                            Filter
+
+                        </button>
+
+                        <a asp-page="./PayrollAudit"
+                           class="btn-payroll-secondary">
+
+                            Reset
+
+                        </a>
+
+                    </div>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+
+    <!-- =====================================================
+         AUDIT HISTORY CARD
+         ===================================================== -->
+
+    <div class="settings-card">
+
+        <div class="settings-card-header">
+
+            <div>
+                <h2 class="settings-card-title">
+                    Audit History
+                </h2>
+
+                <p class="settings-card-description">
+                    Payroll settings modification history.
+                </p>
+            </div>
+
+            <span class="audit-count">
+                @Model.AuditLogs.Count records
+            </span>
+
+        </div>
+
+
+        <div class="audit-table-wrapper">
+
+            <table class="audit-table">
+
+                <thead>
+
+                    <tr>
+                        <th>Modified At</th>
+                        <th>Modified By</th>
+                        <th>Section</th>
+                        <th>Field Name</th>
+                        <th>Change</th>
+                        <th>Action</th>
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    @if (Model.AuditLogs.Any())
+                    {
+                        foreach (var log in Model.AuditLogs)
+                        {
+                            <tr>
+
+                                <td class="audit-date">
+                                    @log.ModifiedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")
+                                </td>
+
+
+                                <td>
+                                    <span class="audit-user">
+                                        @log.ModifiedBy
+                                    </span>
+                                </td>
+
+
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(log.Section))
+                                    {
+                                        <span class="section-badge">
+                                            @log.Section.ToUpperInvariant()
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+
+
+                                <td>
+                                    <span class="field-name">
+                                        @log.FieldName
+                                    </span>
+                                </td>
+
+
+                                <td>
+                                    <div class="change-value">
+
+                                        <span class="old-value">
+                                            @(string.IsNullOrWhiteSpace(log.OldValue)
+                                                ? "—"
+                                                : log.OldValue)
+                                        </span>
+
+                                        <span class="change-arrow">
+                                            →
+                                        </span>
+
+                                        <span class="new-value">
+                                            @(string.IsNullOrWhiteSpace(log.NewValue)
+                                                ? "—"
+                                                : log.NewValue)
+                                        </span>
+
+                                    </div>
+                                </td>
+
+
+                                <td>
+
+                                    @if (log.Action == "Create")
+                                    {
+                                        <span class="action-badge action-create">
+                                            Create
+                                        </span>
+                                    }
+                                    else if (log.Action == "Delete")
+                                    {
+                                        <span class="action-badge action-delete">
+                                            Delete
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="action-badge action-update">
+                                            Update
+                                        </span>
+                                    }
+
+                                </td>
+
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr>
+                            <td colspan="6">
+
+                                <div class="empty-state">
+
+                                    <i class="bi bi-clock-history"></i>
+
+                                    <div class="empty-state-title">
+                                        No payroll audit logs found
+                                    </div>
+
+                                    <div class="empty-state-text">
+                                        No changes match the selected
+                                        filters.
+                                    </div>
+
+                                </div>
+
+                            </td>
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
 

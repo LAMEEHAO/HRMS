@@ -17,8 +17,7 @@ public sealed class PositionModel(
     IRoleDashboardResolver dashboardResolver,
     INavigationPermissionService navigation,
     IPositionSchemaService positionSchema,
-    ISystemParameterService systemParameters,
-    HrSetupWriteService setupWriter) : PageModel
+    ISystemParameterService systemParameters) : PageModel
 {
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
     private SystemParameterRuntimeValues _runtimeParameters = SystemParameterRuntimeValues.Defaults;
@@ -153,8 +152,12 @@ public sealed class PositionModel(
 
         if (isNew)
         {
+            var nextId = await db.Database
+                .SqlQueryRaw<long>("SELECT NEXT VALUE FOR dbo.seq_positions AS [Value]")
+                .SingleAsync(cancellationToken);
             position = new Position
             {
+                Id = nextId,
                 CreatedAt = now,
                 CreatedBy = userId
             };
@@ -180,12 +183,7 @@ public sealed class PositionModel(
 
         try
         {
-            await setupWriter.SaveAsync(cancellationToken);
-        }
-        catch (EmployeeRuleException ex)
-        {
-            db.ChangeTracker.Clear(); ErrorMessage = ex.Message;
-            return RedirectToPage("/Dashboard/Position", new { roleDashboard });
+            await db.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -226,10 +224,17 @@ public sealed class PositionModel(
         var position = await FindPositionAsync(positionId, cancellationToken);
         if (position is null) return NotFound();
 
-        if (!HrMasterConcurrency.Apply(db.Entry(position), rowVersion))
+        if (!string.IsNullOrWhiteSpace(rowVersion))
         {
-            ErrorMessage = "Refresh this record before changing its status. A valid version is required.";
-            return RedirectToPage("/Dashboard/Position", new { roleDashboard });
+            try
+            {
+                db.Entry(position).Property(value => value.RowVersion).OriginalValue = Convert.FromBase64String(rowVersion);
+            }
+            catch (FormatException)
+            {
+                ErrorMessage = "The position record is out of date. Refresh and try again.";
+                return RedirectToPage("/Dashboard/Position", new { roleDashboard });
+            }
         }
 
         position.IsActive = !position.IsActive;
@@ -238,13 +243,8 @@ public sealed class PositionModel(
 
         try
         {
-            await setupWriter.SaveAsync(cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
             SuccessMessage = $"{position.PositionTitle} is now {(position.IsActive ? "active" : "inactive")}.";
-        }
-        catch (EmployeeRuleException ex)
-        {
-            db.ChangeTracker.Clear(); ErrorMessage = ex.Message;
-            return RedirectToPage("/Dashboard/Position", new { roleDashboard });
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -509,9 +509,17 @@ public sealed class PositionModel(
 
     private bool TrySetSubmittedRowVersion(Position position)
     {
-        if (HrMasterConcurrency.Apply(db.Entry(position), Input.RowVersion)) return true;
-        ModelState.AddModelError(string.Empty, "Refresh this record before saving. A valid version is required.");
-        return false;
+        if (string.IsNullOrWhiteSpace(Input.RowVersion)) return true;
+        try
+        {
+            db.Entry(position).Property(value => value.RowVersion).OriginalValue = Convert.FromBase64String(Input.RowVersion);
+            return true;
+        }
+        catch (FormatException)
+        {
+            ModelState.AddModelError(string.Empty, "The position record is out of date. Refresh and try again.");
+            return false;
+        }
     }
 
     private long? GetAuthenticatedUserId() =>
