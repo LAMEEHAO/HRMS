@@ -6,6 +6,7 @@ using HrmsLogin.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.EntityFrameworkCore;
@@ -45,12 +46,14 @@ public sealed class LeavePayrollMergeTests(SqlServerFixture fixture)
     private static HolidayCalendarModel CalendarModel(
         HrmsLogin.Data.HrmsDbContext db,
         long companyId,
-        DefaultHttpContext http
+        DefaultHttpContext http,
+        INavigationPermissionService? navigation = null
     ) =>
         new(
             db,
             new CompanyScope(companyId),
-            new HrmsAuditWriter(db, new HttpContextAccessor { HttpContext = http })
+            new HrmsAuditWriter(db, new HttpContextAccessor { HttpContext = http }),
+            navigation
         )
         {
             PageContext = new PageContext { HttpContext = http },
@@ -66,7 +69,8 @@ public sealed class LeavePayrollMergeTests(SqlServerFixture fixture)
         db.Companies.AddRange(company, other);
         await db.SaveChangesAsync();
         var http = Context();
-        var model = CalendarModel(db, company.Id, http);
+        var model = CalendarModel(db, company.Id, http, new MergeNavigation(Grant("holiday-calendar")));
+        await InitializePermissions(model);
         // A branch specific row for the same weekday must not make Monday appear twice.
         db.CompanyWorkingDays.Add(
             new CompanyWorkingDay
@@ -106,6 +110,7 @@ public sealed class LeavePayrollMergeTests(SqlServerFixture fixture)
         await db.SaveChangesAsync();
         var http = Context();
         var model = CalendarModel(db, company.Id, http);
+        await InitializePermissions(model);
         var mon = (int)DayOfWeek.Monday;
         var sat = (int)DayOfWeek.Saturday;
 
@@ -269,13 +274,15 @@ public sealed class LeavePayrollMergeTests(SqlServerFixture fixture)
     [Theory]
     [InlineData("Production", "HR_MANAGER")]
     [InlineData("Development", "EMPLOYEE")]
+    [InlineData("Development", "SUPER_ADMIN")]
+    [InlineData("Production", "SYSTEM_DEVELOPER")]
     public async Task PayrollDeletionFailsClosedOutsideExplicitDisposableTestAccess(
         string environment,
         string role
     )
     {
         await using var db = fixture.NewContext();
-        var run = new PayrollRun { PayPeriod = "TEST", Status = "Paid" };
+        var run = new PayrollRun { PayPeriod = "TEST", Status = "Calculated" };
         db.PayrollRuns.Add(run);
         await db.SaveChangesAsync();
         var http = Context(role);
@@ -285,6 +292,7 @@ public sealed class LeavePayrollMergeTests(SqlServerFixture fixture)
         };
         Assert.False(model.CanDeleteTestRuns);
         Assert.IsType<ForbidResult>(await model.OnPostDeleteTestRunAsync(run.PayrollRunID));
+        Assert.IsType<ForbidResult>(await model.OnPostDeletePayrollRunAsync(run.PayrollRunID));
         Assert.True(await db.PayrollRuns.AnyAsync(r => r.PayrollRunID == run.PayrollRunID));
     }
 
@@ -339,6 +347,7 @@ public sealed class LeavePayrollMergeTests(SqlServerFixture fixture)
         ((ClaimsIdentity)http.User.Identity!).AddClaim(new Claim(ClaimTypes.NameIdentifier, uid.ToString()));
         var scope = new CompanyScope(company.Id);
         var approvals = new ClaimsApprovalModel(db, scope) { PageContext = new PageContext { HttpContext = http }, TempData = new TempDataDictionary(http, new EmptyTempData()) };
+        await InitializePermissions(approvals);
         await approvals.OnGetAsync();
         Assert.Equal(new[] { ownClaim.Id }, approvals.Claims.Select(x => x.Id));
         await approvals.OnPostApproveAsync(foreignClaim.Id, "forged");
@@ -349,6 +358,7 @@ public sealed class LeavePayrollMergeTests(SqlServerFixture fixture)
         await approvals.OnPostApproveAsync(ownClaim.Id, "retry");
         Assert.Single(await db.PayrollCarryOverItems.Where(x => x.ClaimId == ownClaim.Id).ToListAsync());
         var carry = new CarryOverModel(db, scope) { PageContext = new PageContext { HttpContext = http }, TempData = new TempDataDictionary(http, new EmptyTempData()) };
+        await InitializePermissions(carry);
         await carry.OnGetAsync();
         Assert.DoesNotContain(carry.Items, x => x.EmployeeId == foreign.Id);
         await carry.OnPostCancelAsync(foreignCarry.Id);
@@ -376,6 +386,123 @@ public sealed class LeavePayrollMergeTests(SqlServerFixture fixture)
         var monday = new DateTime(2026, 10, 19);
         Assert.Equal(1, await service.CountWorkingDaysAsync(company.Id, monday, monday));
         Assert.Equal(0, await service.CountWorkingDaysAsync(company.Id, monday, monday, branchId: 123));
+    }
+
+    [Theory]
+    [InlineData("HR_MANAGER")]
+    [InlineData("SUPER_ADMIN")]
+    [InlineData("SYSTEM_DEVELOPER")]
+    public async Task DatabaseViewOnlyRightsCannotBeBypassedByRoleNames(string role)
+    {
+        await using var db = fixture.NewContext();
+        var company = Company(); db.Companies.Add(company); await db.SaveChangesAsync();
+        var http = Context(role);
+        var navigation = new MergeNavigation(Grant("holiday-calendar"), Grant("claims-approval"),
+            Grant("payroll-carry-over"), Grant("employee-epf"));
+        var calendar = CalendarModel(db, company.Id, http, navigation);
+        await InitializePermissions(calendar);
+        Assert.False(calendar.CanChangeShifts);
+        Assert.IsType<ForbidResult>(await calendar.OnPostAddAsync(company.Id, 2026, 10));
+        var scope = new CompanyScope(company.Id);
+        var claims = new ClaimsApprovalModel(db, scope, navigation: navigation)
+        { PageContext = new PageContext { HttpContext = http } };
+        await InitializePermissions(claims);
+        Assert.IsType<ForbidResult>(await claims.OnPostApproveAsync(1, "denied"));
+        var carry = new CarryOverModel(db, scope, navigation)
+        { PageContext = new PageContext { HttpContext = http } };
+        await InitializePermissions(carry);
+        Assert.IsType<ForbidResult>(await carry.OnPostCancelAsync(1));
+        var epf = new EmployeeEpfModel(db, scope, navigation)
+        { PageContext = new PageContext { HttpContext = http } };
+        await InitializePermissions(epf);
+        Assert.True(epf.CanView);
+        Assert.False(epf.CanEdit);
+        Assert.IsType<ForbidResult>(await epf.OnPostSaveAsync(1, false, true, true,
+            .11m, .13m, DateTime.Today, null, null));
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, true)]
+    public async Task CustomRoleUsesItsDatabaseGrant(bool view, bool edit, bool expected)
+    {
+        var navigation = new MergeNavigation(view ? [Grant("claims-approval") with { CanEdit = edit }] : []);
+        Assert.Equal(expected, await PayrollPageAccess.HasAsync(navigation, Context("CUSTOM_ROLE").User,
+            "claims-approval", a => a.CanEdit, default, "HR_MANAGER"));
+    }
+
+    [Fact]
+    public async Task AnonymousRoleClaimAndMissingModuleCannotGrantPayrollActions()
+    {
+        var anonymous = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, "HR_MANAGER")]));
+        Assert.False(await PayrollPageAccess.HasAsync(null, anonymous, "claims-approval", a => a.CanEdit,
+            default, "HR_MANAGER"));
+        Assert.False(await PayrollPageAccess.HasAsync(new MergeNavigation(), Context().User,
+            "claims-approval", a => a.CanEdit, default, "HR_MANAGER"));
+    }
+
+    [Fact]
+    public async Task EmployeeEpfSaveIsCompanyScopedAndVisibleInPayrollAudit()
+    {
+        await using var db = fixture.NewContext();
+        var company = Company(); var other = Company();
+        db.Companies.AddRange(company, other); await db.SaveChangesAsync();
+        var local = new Employee { CompanyId = company.Id, FullName = "EPF local", IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
+        var foreign = new Employee { CompanyId = other.Id, FullName = "EPF other", IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
+        db.Employees.AddRange(local, foreign); await db.SaveChangesAsync();
+        var uid = await fixture.AddUserAsync($"epf-{Guid.NewGuid():N}@example.invalid");
+        var http = Context("CUSTOM_ROLE");
+        ((ClaimsIdentity)http.User.Identity!).AddClaims([
+            new Claim(ClaimTypes.NameIdentifier, uid.ToString()),
+            new Claim("company_id", company.Id.ToString())]);
+        var model = new EmployeeEpfModel(db, new CompanyScope(company.Id),
+            new MergeNavigation(Grant("employee-epf") with { CanEdit = true }),
+            new HrmsAuditWriter(db, new HttpContextAccessor { HttpContext = http }))
+        { PageContext = new PageContext { HttpContext = http }, TempData = new TempDataDictionary(http, new EmptyTempData()) };
+        await InitializePermissions(model);
+        Assert.True(model.CanEdit);
+        Assert.IsType<NotFoundResult>(await model.OnPostSaveAsync(foreign.Id, false, true, true,
+            .11m, .13m, DateTime.Today, null, null));
+        Assert.IsType<RedirectToPageResult>(await model.OnPostSaveAsync(local.Id, false, true, true,
+            .11m, .13m, DateTime.Today, null, "Private remarks must not appear in audit"));
+        var setting = await db.EmployeeEpfSettings.SingleAsync(x => x.EmployeeId == local.Id);
+        Assert.Equal(.11m, setting.EmployeeRateOverride);
+        Assert.False(await db.EmployeeEpfSettings.AnyAsync(x => x.EmployeeId == foreign.Id));
+        var log = await db.AuditLogs.SingleAsync(x => x.EntityType == "EmployeeEpfSetting" && x.EntityId == setting.Id);
+        Assert.Equal(uid, log.UserId);
+        Assert.Equal(company.Id, log.CompanyId);
+        Assert.Contains("EmployeeEpfSetting", AuditTrailCatalog.Find("payroll-audit")!.EntityTypes);
+        var rendered = AuditTrailDisplay.Render(log, TimeZoneInfo.Utc, "Tester", true);
+        Assert.Contains(rendered.Changes, x => x.Field == "Employee rate");
+        Assert.DoesNotContain("Private remarks", log.MetadataJson);
+        Assert.Empty(AuditTrailDisplay.Render(log, TimeZoneInfo.Utc, "Tester", false).Changes);
+    }
+
+    private static Task InitializePermissions(PageModel page)
+    {
+        page.PageContext.RouteData ??= new Microsoft.AspNetCore.Routing.RouteData();
+        page.PageContext.ActionDescriptor ??= new CompiledPageActionDescriptor();
+        var executing = new PageHandlerExecutingContext(page.PageContext, [], null,
+            new Dictionary<string, object?>(), page);
+        return page.OnPageHandlerExecutionAsync(executing,
+            () => Task.FromResult(new PageHandlerExecutedContext(page.PageContext, [], null, page)));
+    }
+
+    private static ModuleAccess Grant(string slug) => new(1, "MERGE_TEST", "Merge test", slug,
+        "Test", false, false, false, false, false, false);
+
+    private sealed class MergeNavigation(params ModuleAccess[] grants) : INavigationPermissionService
+    {
+        public bool IsDatabaseDriven => true;
+        public IReadOnlyList<string> SystemRoleCodes => [];
+        public bool IsSystemRoleCode(string? roleCode) => false;
+        public Task<bool> IsSystemAccountAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default) => Task.FromResult<RoleDashboardDefinition?>(null);
+        public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal user, string? moduleSlug, CancellationToken cancellationToken = default) =>
+            Task.FromResult(grants.SingleOrDefault(x => x.RouteSlug == moduleSlug));
+        public Task<IReadOnlyDictionary<long, ModuleAccess>?> GetEffectiveAccessByModuleIdAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyDictionary<long, ModuleAccess>?>(null);
     }
 
     private sealed class TestEnvironment : IWebHostEnvironment

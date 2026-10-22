@@ -56,17 +56,13 @@ public class HolidayCalendarModel : PageModel
         PageHandlerExecutionDelegate next
     )
     {
-        if (_navigation == null)
-        {
-            // Built without navigation (tests): no rights are enforced.
-            CanCreateHolidays = CanEditHolidays = CanDeleteHolidays = true;
-        }
-        else if (!_navigation.IsDatabaseDriven)
+        if (_navigation?.IsDatabaseDriven != true)
         {
             CanCreateHolidays =
                 CanEditHolidays =
                 CanDeleteHolidays =
-                    User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+                    User.Identity?.IsAuthenticated == true
+                    && (User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN"));
         }
         else
         {

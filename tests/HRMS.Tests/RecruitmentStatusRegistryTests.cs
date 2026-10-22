@@ -147,12 +147,12 @@ public sealed class RecruitmentStatusRegistryTests
         // 2a. Shortlisted (unsent fill-up form)
         var nextShortlisted = RecruitmentNextStep.ForCandidate("SHORTLISTED");
         Assert.Equal("Shortlisted", nextShortlisted.Stage);
-        Assert.Contains("Send pre-hire form", nextShortlisted.NextStep);
+        Assert.Contains("Send pre-interview questionnaire", nextShortlisted.NextStep);
 
         // 2b. Pre-hire form pending
         var expiry = DateTimeOffset.UtcNow.AddDays(3);
         var next2 = RecruitmentNextStep.ForCandidate("SHORTLISTED", preHireFormStatus: "FORM_INVITED", fillUpExpiresAt: expiry);
-        Assert.Equal("Pre-Hire Form", next2.Stage);
+        Assert.Equal("Pre-interview questionnaire", next2.Stage);
         Assert.Contains("pending", next2.NextStep);
 
         // 3. Interview with missing scorecards
@@ -166,7 +166,7 @@ public sealed class RecruitmentStatusRegistryTests
         Assert.Contains("Finance Director", next4.NextStep);
 
         // 5. Accepted offer ready for conversion
-        var next5 = RecruitmentNextStep.ForCandidate("OFFER", offerStatus: "ACCEPTED");
+        var next5 = RecruitmentNextStep.ForCandidate("OFFER", offerStatus: "ACCEPTED",preHireFormSubmitted:true);
         Assert.Equal("Offers", next5.Stage);
         Assert.Contains("Convert to employee", next5.NextStep);
 

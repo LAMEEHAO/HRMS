@@ -37,11 +37,12 @@ public class EmployeeEpfModel(
         PageHandlerExecutionDelegate next
     )
     {
-        if (User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN"))
+        if (navigation?.IsDatabaseDriven != true)
         {
-            CanView = CanEdit = true;
+            CanView = CanEdit = User.Identity?.IsAuthenticated == true
+                && (User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN"));
         }
-        else if (navigation != null)
+        else
         {
             // The Employee EPF module, or failing that Payroll Setup (EPF settings are payroll setup).
             var ct = HttpContext.RequestAborted;

@@ -83,10 +83,6 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
     var activeCompanyName = User.FindFirstValue(CompanyClaims.CompanyName);
     var activeCompanyCode = User.FindFirstValue(CompanyClaims.CompanyCode);
-    var canSwitchCompany = string.Equals(
-        User.FindFirstValue(CompanyClaims.CanSwitch),
-        "true",
-        StringComparison.OrdinalIgnoreCase);
 }
 <!DOCTYPE html>
 <html lang="en" data-theme="@currentTheme" data-employee-id-prefix="@runtimeParameters.EmployeeIdPrefix"
@@ -124,11 +120,9 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                         <summary aria-label="Open profile menu" title="@roleName">
                             <span class="profile-avatar @(avatarUrl != null ? "has-image" : "")"
                                   data-picture-owner="employee-@avatarRecord?.Id">@if(avatarUrl != null){
-                                <img
-                                src="@avatarUrl" alt="" referrerpolicy="no-referrer" />
+                                <img src="@avatarUrl" alt="" referrerpolicy="no-referrer" />
                             }else
                             {
-
                                 @initials
                             }
                         </span>
@@ -210,7 +204,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                                         }
                                     </a>
                                     @if (item.Slug == RecruitmentModuleSlugs.Canonical && !isSystemAccount && !group.Items.Any(i =>
-                    i.Slug == RecruitmentModuleSlugs.MyInterviews))
+                        i.Slug == RecruitmentModuleSlugs.MyInterviews))
                                     {
                                         <a class="@(currentModule == RecruitmentModuleSlugs.MyInterviews || currentModule == "interview-schedules" ? "active" : "")"
                                            asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@definition.Slug"
@@ -267,15 +261,14 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
             <div class="topbar-actions">
                 @if (!string.IsNullOrWhiteSpace(activeCompanyName))
                 {
-                    if (canSwitchCompany)
+                    if (User.Identity?.IsAuthenticated == true)
                     {
                         <a class="company-context-chip interactive" asp-page="/ChooseCompany"
-                           asp-route-returnUrl="@returnUrl" data-smooth-navigation="off" title="Switch active company">
+                           asp-route-returnUrl="@returnUrl" data-smooth-navigation="off" title="Switch active company"
+                           aria-label="Choose company workspace">
                             <span aria-hidden="true" class="@(companyPictureUrl != null ? "has-image" : "")"
                                   data-picture-owner="company-@activePictureCompany">@if(companyPictureUrl != null){
-                                <img
-                                src="@companyPictureUrl" alt=""
-                                referrerpolicy="no-referrer" />
+                                <img src="@companyPictureUrl" alt="" referrerpolicy="no-referrer" />
                             }else
                             {
 
@@ -291,9 +284,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                     <span class="company-context-chip" title="Active company">
                         <span aria-hidden="true" class="@(companyPictureUrl != null ? "has-image" : "")"
                               data-picture-owner="company-@activePictureCompany">@if(companyPictureUrl != null){
-                            <img
-                            src="@companyPictureUrl" alt=""
-                            referrerpolicy="no-referrer" />
+                            <img src="@companyPictureUrl" alt="" referrerpolicy="no-referrer" />
                         }else
                         {
 
@@ -337,7 +328,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                                     aria-pressed="@isSelected.ToString().ToLowerInvariant()" data-theme-option>
                                 <span class="theme-preview theme-preview-@theme"
                                       aria-hidden="true"><i></i><b></b><em></em></span>
-                                <span><strong>@themeLabel</strong><small>@(theme == "blue" ? $"Original         {systemName}" : $"{themeLabel} preset")</small></span>
+                                <span><strong>@themeLabel</strong><small>@(theme == "blue" ? $"Original                                            {systemName}" : $"{themeLabel} preset")</small></span>
                                 <svg viewBox="0 0 24 24" aria-hidden="true">
                                     <path d="m7 12 3.2 3.2L17.5 8" />
                                 </svg>
@@ -443,9 +434,9 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
 
                         <div class="dashboard-page-content">
                             <template data-dashboard-help-content>@await Html.PartialAsync("_DashboardHelpContent",
-                                                    DashboardHelpContent.Build(definition, currentModule ??
-                                                    (ViewContext.RouteData.Values["page"]?.ToString() == "/Dashboard/Notifications" ? "notifications" :
-                                                    null), ViewData["Title"]?.ToString(), Configuration))</template>
+                                                                                                                                                    DashboardHelpContent.Build(definition, currentModule ??
+                                                                                                                                                    (ViewContext.RouteData.Values["page"]?.ToString() == "/Dashboard/Notifications" ? "notifications" :
+                                                                                                                                                    null), ViewData["Title"]?.ToString(), Configuration))</template>
                                 @RenderBody()
                             </div>
                         </main>

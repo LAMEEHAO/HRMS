@@ -33,6 +33,7 @@ public sealed partial class InterviewWorkflowTests
     {
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
+            Context.Items[typeof(RecruitmentLegacyView)]=true;
             var supplied=Request.Headers["X-Interview-Test-User"].FirstOrDefault()??Request.Query["testUser"].FirstOrDefault()??Request.Cookies["InterviewTestUser"];
             var id=long.TryParse(supplied,out var value)&&new[]{identity.First,identity.Second,identity.Hr}.Contains(value)?value:identity.Second;
             if(Request.Query.ContainsKey("testUser"))Response.Cookies.Append("InterviewTestUser",id.ToString(),new CookieOptions{HttpOnly=true,SameSite=SameSiteMode.Strict});
@@ -84,6 +85,7 @@ public sealed partial class InterviewWorkflowTests
         builder.Services.AddAuthentication("InterviewTest").AddScheme<AuthenticationSchemeOptions,TestAuthentication>("InterviewTest",_=>{});
         builder.Services.AddAuthorization();builder.Services.AddHttpContextAccessor();
         builder.Services.AddRateLimiter(options=>options.AddPolicy("recruitment-public",_=>RateLimitPartition.GetNoLimiter("isolated-public-form-test")));
+        builder.Services.AddRateLimiter(options=>options.AddPolicy("careers-browse",_=>RateLimitPartition.GetNoLimiter("isolated-careers-test")));
         builder.Services.AddRazorPages().AddApplicationPart(typeof(InterviewsModel).Assembly);
         builder.Services.AddScoped(_=>fixture.NewContext());builder.Services.AddSingleton(protection);
         builder.Services.AddScoped<ICurrentCompanyContext,CurrentCompanyContext>();builder.Services.AddScoped<ICompanyContextService,CompanyContextService>();
@@ -96,6 +98,7 @@ public sealed partial class InterviewWorkflowTests
         builder.Services.AddScoped<RecruitmentService>(sp=>new(sp.GetRequiredService<HrmsDbContext>(),sp.GetRequiredService<EmployeeLifecycleService>(),sp.GetRequiredService<IHrmsAuditWriter>(),sp.GetRequiredService<PersonalDataProtector>(),null!,sp.GetRequiredService<RecruitmentSecurity>(),sp.GetRequiredService<RecruitmentMessaging>(),sp.GetRequiredService<RecruitmentSettings>(),sp.GetRequiredService<ICompanyTimeService>()));
         builder.Services.AddScoped<RecruitmentArchiveService>();
         builder.Services.AddScoped<RecruitmentPipelineService>();
+        builder.Services.AddScoped<CareerPortalService>();
         builder.Services.AddMemoryCache();
         builder.Services.AddScoped<IRecruitmentFormConfigService, RecruitmentFormConfigService>();
         await using var host=builder.Build();host.UseStaticFiles();host.UseRouting();host.UseRateLimiter();host.UseAuthentication();host.UseMiddleware<DatabaseNavigationAccessMiddleware>();host.UseAuthorization();host.MapRazorPages();await host.StartAsync().WaitAsync(TimeSpan.FromSeconds(45));

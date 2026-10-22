@@ -133,6 +133,11 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
             "delete" => a.CanDelete, "export" => a.CanExport, "sensitive" => a.CanViewSensitive, _ => false }))
             throw new EmployeeRuleException("You do not have permission for this action.");
     }
+    public async Task RequireConversionAsync(CancellationToken ct)
+    {
+        if(!await RecruitmentConversionReadiness.CanConvertAsync(navigation,http.HttpContext?.User??new(),ct))
+            throw new EmployeeRuleException("Employee conversion requires company offer Create, Edit and View sensitive rights plus Employee List Create and View sensitive rights.");
+    }
     public Task<long?> EmployeeIdAsync(CancellationToken ct) =>
         (from u in db.Users join e in db.Employees on u.EmployeeId equals e.Id
          where u.Id == Actor && u.IsActive && u.DeletedAt == null && e.CompanyId == Company && e.IsActive && e.DeletedAt == null

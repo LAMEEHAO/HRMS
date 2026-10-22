@@ -164,7 +164,7 @@ public sealed class RecruitmentPipelineService(
                     "Requisition",
                     "HR Review",
                     "Review requisition and approve/assign recruiter",
-                    $"/Dashboard/RecruitmentWorkflow?roleDashboard={roleDashboard}&section=requisitions&id={rev.Id}",
+                    $"/Dashboard/{Uri.EscapeDataString(roleDashboard)}/recruitment-workflow/requisitions?id={rev.Id}",
                     "warning"));
             }
 
@@ -192,7 +192,7 @@ public sealed class RecruitmentPipelineService(
                     "Requisition",
                     "Management Approval",
                     "Review and approve requisition headcount request",
-                    $"/Dashboard/RecruitmentWorkflow?roleDashboard={roleDashboard}&section=requisitions&id={app.Id}",
+                    $"/Dashboard/{Uri.EscapeDataString(roleDashboard)}/recruitment-workflow/requisitions?id={app.Id}",
                     "warning"));
             }
         }
@@ -226,7 +226,7 @@ public sealed class RecruitmentPipelineService(
                     "Offer",
                     "Approval Pending",
                     "Approve or reject job offer package",
-                    $"/Dashboard/RecruitmentOffers?roleDashboard={roleDashboard}&id={off.Id}",
+                    $"/Dashboard/{Uri.EscapeDataString(roleDashboard)}/recruitment/job-offers?mode=view&id={off.Id}",
                     "warning"));
             }
         }
@@ -254,7 +254,7 @@ public sealed class RecruitmentPipelineService(
             {
                 items.Add(new NeedsActionItem(
                     $"FORM-{form.Id}",
-                    $"Pre-Hire Form: {form.CandidateName}",
+                    $"Pre-interview questionnaire: {form.CandidateName}",
                     "Candidate",
                     "Fill-Up Pending",
                     $"Form invited, awaiting candidate completion",
@@ -294,7 +294,7 @@ public sealed class RecruitmentPipelineService(
                     "Interview",
                     "Scorecard Due",
                     "Submit interview scorecard evaluation",
-                    $"/Dashboard/RecruitmentInterviews?roleDashboard={roleDashboard}&id={sc.Id}",
+                    $"/Dashboard/{Uri.EscapeDataString(roleDashboard)}/interviews?Tab=scorecard&Id={sc.Id}",
                     "danger"));
             }
         }

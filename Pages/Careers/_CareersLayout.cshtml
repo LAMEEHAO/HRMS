@@ -8,7 +8,7 @@
     var accentColour = ViewData["AccentColour"]?.ToString() ?? "#0f766e";
     var companyName = ViewData["CompanyName"]?.ToString() ?? "Careers";
     var companyLogo = ViewData["CompanyLogo"]?.ToString();
-    var privacyUrl = ViewData["PrivacyNoticeUrl"]?.ToString() ?? "/Recruitment/PrivacyNotice";
+    var privacyUrl = ViewData["PrivacyNoticeUrl"]?.ToString();
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -56,7 +56,10 @@
         <footer class="careers-footer" role="contentinfo">
             <p>
                 &copy; @DateTime.UtcNow.Year @companyName. All rights reserved.
-                &middot; <a href="@privacyUrl" target="_blank" rel="noopener">Privacy Notice</a>
+                @if (!string.IsNullOrWhiteSpace(privacyUrl))
+                {
+                    <span>&middot; <a href="@privacyUrl" target="_blank" rel="noopener noreferrer">Privacy Notice</a></span>
+                }
             </p>
         </footer>
     </div>

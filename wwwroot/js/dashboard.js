@@ -229,18 +229,20 @@
         navigationNotice = null;
     };
 
-    const showNavigationNotice = (message, retry) => {
+    const showNavigationNotice = (message, retry, options = {}) => {
         clearNavigationNotice();
+        const { title: noticeTitle = "Connection interrupted", type = "error", actionLabel = "Try again" } = options;
         if (window.hrmsToast) {
             navigationNotice = window.hrmsToast.show({
-                type: "error", title: "Connection interrupted", message, action: retry
+                type, title: noticeTitle, message, action: retry, actionLabel
             });
             return;
         }
         const notice = document.createElement("div");
         notice.className = "dashboard-navigation-notice";
-        notice.setAttribute("role", "alert");
-        notice.setAttribute("aria-live", "assertive");
+        notice.dataset.noticeType = type;
+        notice.setAttribute("role", type === "error" ? "alert" : "status");
+        notice.setAttribute("aria-live", type === "error" ? "assertive" : "polite");
 
         const icon = document.createElement("span");
         icon.className = "dashboard-navigation-notice-icon";
@@ -249,7 +251,7 @@
 
         const copy = document.createElement("div");
         const title = document.createElement("strong");
-        title.textContent = "Connection interrupted";
+        title.textContent = noticeTitle;
         const detail = document.createElement("small");
         detail.textContent = message;
         copy.append(title, detail);
@@ -258,7 +260,7 @@
         if (retry) {
             const retryButton = document.createElement("button");
             retryButton.type = "button";
-            retryButton.textContent = "Try again";
+            retryButton.textContent = actionLabel;
             retryButton.addEventListener("click", () => {
                 clearNavigationNotice();
                 retry();
@@ -269,7 +271,7 @@
         const closeButton = document.createElement("button");
         closeButton.type = "button";
         closeButton.className = "dashboard-navigation-notice-close";
-        closeButton.setAttribute("aria-label", "Dismiss connection message");
+        closeButton.setAttribute("aria-label", "Dismiss navigation message");
         closeButton.textContent = "×";
         closeButton.addEventListener("click", clearNavigationNotice, { once: true });
         actions.appendChild(closeButton);
@@ -442,6 +444,7 @@
         dashboardMain?.classList.add("is-navigating");
         pageContent.setAttribute("aria-busy", "true");
 
+        let contentUpdated = false;
         try {
             const response = await window.fetch(requestedUrl.href, {
                 method: "GET",
@@ -453,7 +456,23 @@
                 }
             });
             if (sequence !== navigationSequence || controller.signal.aborted) return;
-            if (!response.ok) throw new Error(`Navigation failed with ${response.status}`);
+            if (!response.ok) {
+                const status = response.status;
+                const message = status === 401
+                    ? "Your session has expired. Sign in again to open this page."
+                    : status === 403
+                        ? "Your account does not have access to this page in the current company. Ask an administrator to review your assigned permissions."
+                        : status === 404
+                            ? "This page is no longer available. Refresh your dashboard to update the menu."
+                            : status >= 500
+                                ? "The server could not open this page. Your current page is still here. Please try again later."
+                                : "This page could not be opened. Your current page is still here.";
+                showNavigationNotice(message, status >= 500 ? () => navigateDashboard(requestedUrl.href, options) : null, {
+                    title: status === 401 ? "Sign-in required" : status === 403 ? "Access unavailable" : status === 404 ? "Page unavailable" : "Page could not open",
+                    type: status >= 500 ? "error" : "warning"
+                });
+                return;
+            }
 
             const responseUrl = new URL(response.url, window.location.origin);
             if (!isDashboardUrl(responseUrl)) {
@@ -524,13 +543,19 @@
             }
 
             if (!updateApplied || sequence !== navigationSequence || controller.signal.aborted) return;
+            contentUpdated = true;
             await runPageScripts(scripts);
             if (sequence !== navigationSequence || controller.signal.aborted) return;
             restoreScrollState(destinationScroll);
             focusUpdatedContent(samePath);
             document.dispatchEvent(new CustomEvent("hrms:page-ready", { detail: { url: responseUrl.href } }));
         } catch (error) {
-            if (error?.name === "AbortError") return;
+            if (error?.name === "AbortError" || sequence !== navigationSequence) return;
+            if (contentUpdated) {
+                showNavigationNotice("The page opened, but some controls could not load. Reload the page before using them.",
+                    () => window.location.reload(), { title: "Page controls unavailable", type: "warning", actionLabel: "Reload page" });
+                return;
+            }
             showNavigationNotice(
                 "The HRMS server did not respond. Your current page is still open, so no information was lost.",
                 () => navigateDashboard(requestedUrl.href, options));

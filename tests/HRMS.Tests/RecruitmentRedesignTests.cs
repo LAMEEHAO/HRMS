@@ -206,10 +206,10 @@ public sealed class RecruitmentRedesignTests
         Assert.Equal("Screening", candScreening.Stage);
         Assert.Contains("Review", candScreening.NextStep);
 
-        // Candidate: Pre-hire form pending
+        // Candidate: Pre-interview questionnaire pending
         var expiry = DateTimeOffset.UtcNow.AddDays(3);
         var candForm = RecruitmentNextStep.ForCandidate("SHORTLISTED", "FORM_INVITED", expiry);
-        Assert.Equal("Pre-Hire Form", candForm.Stage);
+        Assert.Equal("Pre-interview questionnaire", candForm.Stage);
         Assert.Contains("remaining", candForm.NextStep);
 
         // Candidate: Interview in progress
@@ -218,7 +218,7 @@ public sealed class RecruitmentRedesignTests
         Assert.Contains("1/2", candInterview.NextStep);
 
         // Candidate: Offer accepted
-        var candOffer = RecruitmentNextStep.ForCandidate("INTERVIEW", offerStatus: "ACCEPTED");
+        var candOffer = RecruitmentNextStep.ForCandidate("INTERVIEW", offerStatus: "ACCEPTED",preHireFormSubmitted:true);
         Assert.Equal("Offers", candOffer.Stage);
         Assert.Contains("Convert to employee", candOffer.NextStep);
 

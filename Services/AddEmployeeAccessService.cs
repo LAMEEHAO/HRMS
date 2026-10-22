@@ -6,6 +6,11 @@ public sealed record AddEmployeeAccess(bool IsSystemAccount, bool CanCreate, boo
 {
     public bool Allowed => IsSystemAccount || (CanCreate && CanViewSensitive);
     public static readonly AddEmployeeAccess None = new(false, false, false);
+
+    // Shared by the creation endpoint and menu visibility; a View-only grant cannot open this form.
+    public static AddEmployeeAccess FromModule(ModuleAccess? access) =>
+        access is null || access.DataScope is "SELF" or "TEAM"
+            ? None : new(false, access.CanCreate, access.CanViewSensitive);
 }
 
 /// <summary>
@@ -27,7 +32,6 @@ public sealed class AddEmployeeAccessService(INavigationPermissionService naviga
         if (await navigation.IsSystemAccountAsync(user, ct)) return new(true, true, true);
 
         var access = await navigation.GetModuleAccessAsync(user, ModuleSlug, ct);
-        if (access is null || access.DataScope is "SELF" or "TEAM") return AddEmployeeAccess.None;
-        return new(false, access.CanCreate, access.CanViewSensitive);
+        return AddEmployeeAccess.FromModule(access);
     }
 }

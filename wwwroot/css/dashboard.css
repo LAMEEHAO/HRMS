@@ -2153,6 +2153,12 @@ summary {
   opacity: 1;
   transform: translateY(0);
 }
+.dashboard-navigation-notice[data-notice-type="warning"] {
+  color: #805b18;
+  background: #fff9e9;
+  border-color: #efdaad;
+  box-shadow: 0 18px 45px rgba(95, 70, 26, 0.12);
+}
 .dashboard-navigation-notice-icon {
   display: grid;
   place-items: center;

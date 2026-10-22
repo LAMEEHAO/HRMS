@@ -108,7 +108,7 @@ test('reduced motion removes dismissed messages immediately and stacks are bound
 class Form extends Element {
     matches(selector) { return selector === '[data-requisition-form]' && this.requisition || selector === '[data-interview-form]' && this.interview; }
 }
-function dashboardFixture({ requisition = true, interview = false, redirected = true, validation = '', anchorShift = 0, failure = false, pending = false } = {}) {
+function dashboardFixture({ requisition = true, interview = false, redirected = true, validation = '', anchorShift = 0, failure = false, pending = false, status = 200, scriptFailure = false } = {}) {
     const events = new Element(), shell = new Element(), main = new Element(), content = new Element(), editor = new Element();
     main.scrollTop = 640; main.scrollLeft = 0;
     main.scrollTo = ({ top, left }) => { main.scrollTop = top; main.scrollLeft = left; };
@@ -129,6 +129,8 @@ function dashboardFixture({ requisition = true, interview = false, redirected = 
     content.querySelector = selector => selector === '.recruitment-page' ? currentEditorPage : selector === '[data-requisition-form] .company-form-grid' ? afterGrid : selector === '#requisition-editor' ? editor : selector === '.company-validation-summary' ? { textContent: validation, dataset: { hrmsToastProcessed: 'true' } } : null;
     shell.querySelector = selector => selector === '.dashboard-main' ? main : selector === '.dashboard-page-content' ? content : null;
     const document = {
+        body: { style: {}, appendChild(script) { script.onerror(); } },
+        createElement: () => new Element(),
         querySelector: selector => selector === '[data-dashboard-shell]' ? shell : null, querySelectorAll: () => [],
         documentElement: { dataset: {} }, activeElement: button,
         addEventListener: (...args) => events.addEventListener(...args),
@@ -136,11 +138,11 @@ function dashboardFixture({ requisition = true, interview = false, redirected = 
         importNode: node => node,
         startViewTransition: fn => { transitions++; fn(); return { finished: Promise.resolve(), updateCallbackDone: Promise.resolve() }; }
     };
-    const nextDocument = { title: 'Requisition', scripts: [], querySelector: () => nextContent };
+    const nextDocument = { title: 'Requisition', scripts: scriptFailure ? [{ type: '', src: 'https://hrms.test/js/missing.js', textContent: '' }] : [], querySelector: () => nextContent };
     const requests = []; let resolveRequest;
-    const response = { ok: true, redirected, url: form.action + '?mode=view&id=11', text: async () => '<html>' };
+    const response = { ok: status >= 200 && status < 300, status, redirected, url: form.action + '?mode=view&id=11', text: async () => '<html>' };
     const window = {
-        location: { href: form.action, origin: 'https://hrms.test', pathname: new URL(form.action).pathname, assign: () => { throw new Error('Unexpected full navigation'); } },
+        location: { href: form.action, origin: 'https://hrms.test', pathname: new URL(form.action).pathname, reload() { this.reloaded = true; }, assign: () => { throw new Error('Unexpected full navigation'); } },
         history: { state: {}, replaceState() {}, pushState() {} }, localStorage: { getItem: () => null },
         matchMedia: () => ({ matches: false }), requestAnimationFrame: fn => fn(), addEventListener() {},
         fetch: async (url, options) => {
@@ -157,6 +159,11 @@ function dashboardFixture({ requisition = true, interview = false, redirected = 
     });
     return { main, editor, button, form, requests, window,
         submit() { events.emit('submit', { target: form, submitter: button, preventDefault() {} }); },
+        navigate() {
+            const link = new Element(); link.href = 'https://hrms.test/Dashboard/hr/module/employee-list';
+            link.closest = selector => selector === 'a[href]' ? link : null;
+            events.emit('click', { target: link, button: 0, preventDefault() {} });
+        },
         stats: () => ({ replaced, transitions, ready, toastProcessed, notice }),
         resolve() { resolveRequest(response); }, flush: () => new Promise(resolve => setImmediate(resolve)) };
 }
@@ -195,4 +202,37 @@ test('scroll is restored immediately before page-ready and delayed scripts canno
     const h = dashboardFixture({ pending: true }); h.submit();
     assert.equal(h.stats().replaced, 0); assert.equal(h.button.disabled, true);
     h.resolve(); await h.flush(); assert.equal(h.main.scrollTop, 640); assert.equal(h.stats().ready, 1);
+});
+
+for (const [status, title] of [[401, 'Sign-in required'], [403, 'Access unavailable'], [404, 'Page unavailable']]) {
+    test(`navigation ${status} preserves the current page and shows access information, not a connection failure`, async () => {
+        const h = dashboardFixture({ status }); h.navigate(); await h.flush();
+        assert.equal(h.stats().replaced, 0); assert.equal(h.stats().notice.type, 'warning');
+        assert.equal(h.stats().notice.title, title); assert.equal(h.stats().notice.action, null);
+        assert.doesNotMatch(h.stats().notice.message, /server did not respond/i);
+        assert.equal(h.main.classList.contains('is-navigating'), false);
+    });
+}
+test('HTTP server failures offer retry without claiming the server did not respond', async () => {
+    const h = dashboardFixture({ status: 500 }); h.navigate(); await h.flush();
+    assert.equal(h.stats().replaced, 0); assert.equal(h.stats().notice.title, 'Page could not open');
+    assert.match(h.stats().notice.message, /server could not open/); assert.equal(typeof h.stats().notice.action, 'function');
+});
+test('a real network failure retains the connection warning and retry', async () => {
+    const h = dashboardFixture({ failure: true }); h.navigate(); await h.flush();
+    assert.equal(h.stats().replaced, 0); assert.equal(h.stats().notice.title, 'Connection interrupted');
+    assert.equal(typeof h.stats().notice.action, 'function');
+});
+test('a failed page script identifies the partially loaded page instead of a lost connection', async () => {
+    const h = dashboardFixture({ scriptFailure: true }); h.navigate(); await h.flush();
+    assert.equal(h.stats().replaced, 1); assert.equal(h.stats().notice.title, 'Page controls unavailable');
+    assert.equal(h.stats().notice.type, 'warning'); assert.equal(h.stats().notice.actionLabel, 'Reload page');
+    h.stats().notice.action(); assert.equal(h.window.location.reloaded, true);
+});
+test('the no-toast fallback also presents denied navigation as a polite warning', async () => {
+    const h = dashboardFixture({ status: 403 }); delete h.window.hrmsToast;
+    h.navigate(); await h.flush();
+    const notice = h.main.children[0];
+    assert.equal(notice.dataset.noticeType, 'warning'); assert.equal(notice.getAttribute('role'), 'status');
+    assert.match(notice.textContent, /Access unavailable/); assert.doesNotMatch(notice.textContent, /Connection interrupted/);
 });

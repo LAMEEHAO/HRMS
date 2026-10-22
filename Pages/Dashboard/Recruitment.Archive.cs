@@ -29,8 +29,6 @@ public sealed partial class RecruitmentModel
     }
     private static IQueryable<Row> RecordViewQuery(IQueryable<Row> q,string? view)=>view switch
     {"archived"=>q.Where(x=>x.ArchivedAt!=null),"history"=>q.Where(x=>x.ArchivedAt==null&&x.Finished),"all"=>q,_=>q.Where(x=>x.ArchivedAt==null&&!x.Finished)};
-    private async Task ArchiveCountsAsync(IQueryable<Row> q,CancellationToken ct)
-    {ActiveRecordCount=await RecordViewQuery(q,"active").CountAsync(ct);HistoryRecordCount=await RecordViewQuery(q,"history").CountAsync(ct);ArchivedRecordCount=await RecordViewQuery(q,"archived").CountAsync(ct);AllRecordCount=await q.CountAsync(ct);}
     public async Task<IActionResult> OnPostArchiveAsync(string roleDashboard,string[] selections,bool restore,string reason,CancellationToken ct)
     {
         if(!await AuthorizeAsync(ct)||!CanManageArchives||archive==null)return Forbid();

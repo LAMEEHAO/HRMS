@@ -17,12 +17,12 @@ namespace HrmsLogin.Pages.Payroll
     {
         private readonly HrmsDbContext _context;
         private readonly IWebHostEnvironment _environment;
-        private readonly INavigationPermissionService _navigation;
+        private readonly INavigationPermissionService? _navigation;
 
         public HistoryModel(
             HrmsDbContext context,
             IWebHostEnvironment environment,
-            INavigationPermissionService navigation
+            INavigationPermissionService? navigation = null
         )
         {
             _context = context;
@@ -50,7 +50,7 @@ namespace HrmsLogin.Pages.Payroll
         {
             // Employee-level payroll amounts require the module's Sensitive grant.
             // Fail closed if database-driven permissions are unavailable.
-            if (_navigation.IsDatabaseDriven)
+            if (_navigation?.IsDatabaseDriven == true)
             {
                 var access = await _navigation.GetModuleAccessAsync(
                     User,
@@ -103,80 +103,8 @@ namespace HrmsLogin.Pages.Payroll
             return Page();
         }
 
-        public async Task<IActionResult> OnPostDeletePayrollRunAsync(int payrollRunId)
-        {
-            // SUPER_ADMIN / HR_MANAGER, or the Delete right on the Payroll Records module.
-            if (
-                !await PayrollPageAccess.HasAsync(
-                    _navigation,
-                    User,
-                    "payroll-records",
-                    a => a.CanDelete,
-                    HttpContext.RequestAborted,
-                    "SUPER_ADMIN",
-                    "HR_MANAGER"
-                )
-            )
-            {
-                return Forbid();
-            }
-
-            var strategy = _context.Database.CreateExecutionStrategy();
-
-            try
-            {
-                await strategy.ExecuteAsync(async () =>
-                {
-                    await using var transaction = await _context.Database.BeginTransactionAsync();
-
-                    var payrollRun = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
-                        x.PayrollRunID == payrollRunId
-                    );
-
-                    if (payrollRun == null)
-                    {
-                        throw new InvalidOperationException(
-                            $"Payroll run {payrollRunId} was not found."
-                        );
-                    }
-
-                    // Protect payroll records that have already been finalized.
-                    if (payrollRun.Status is "Paid" or "Bank File Sent")
-                    {
-                        throw new InvalidOperationException(
-                            "Paid or submitted payroll runs cannot be deleted."
-                        );
-                    }
-
-                    await _context
-                        .EmployeeOvertimePay.Where(x => x.PayrollRunID == payrollRunId)
-                        .ExecuteDeleteAsync();
-
-                    await _context
-                        .PayrollItems.Where(x => x.PayrollRunId == payrollRunId)
-                        .ExecuteDeleteAsync();
-
-                    await _context
-                        .Payslips.Where(x => x.PayrollRunID == payrollRunId)
-                        .ExecuteDeleteAsync();
-
-                    await _context
-                        .PayrollRuns.Where(x => x.PayrollRunID == payrollRunId)
-                        .ExecuteDeleteAsync();
-
-                    await transaction.CommitAsync();
-                });
-
-                TempData["SuccessMessage"] =
-                    "Payroll run and associated records deleted successfully.";
-
-                return RedirectToPage();
-            }
-            catch (InvalidOperationException ex)
-            {
-                TempData["ErrorMessage"] = ex.Message;
-                return RedirectToPage();
-            }
-        }
+        // Payroll and its history must not be hard-deleted through either legacy or incoming URLs.
+        public Task<IActionResult> OnPostDeleteTestRunAsync(int id) => Task.FromResult<IActionResult>(Forbid());
+        public Task<IActionResult> OnPostDeletePayrollRunAsync(int payrollRunId) => Task.FromResult<IActionResult>(Forbid());
     }
 }

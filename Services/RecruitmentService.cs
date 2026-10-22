@@ -7,7 +7,8 @@ namespace HrmsLogin.Services;
 public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecycleService lifecycle, IHrmsAuditWriter audit,
     PersonalDataProtector protector, EmployeeCreationService employeeCreation,
     RecruitmentSecurity? security = null, RecruitmentMessaging? messaging = null, RecruitmentSettings? settings = null,
-    ICompanyTimeService? companyTime = null)
+    ICompanyTimeService? companyTime = null,
+    IRecruitmentFormConfigService? formConfigService = null)
 {
     private long? publicCompany;
     private long Company => publicCompany ?? lifecycle.CompanyId;
@@ -150,7 +151,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         if (!i.Id.HasValue && (!vacancy.IsActive || vacancy.ClosingDate < today)) throw new EmployeeRuleException("This vacancy is closed.");
         var candidateIdentity = await CandidateIdentityAsync(i.PersonalEmail, ct);
         await ValidateDuplicatesAsync(i, ct);
-        var a = i.Id.HasValue ? await ApplicationAsync(i.Id.Value,ct) : new JobApplication { AppliedCompanyId=Company,ApplicationNo=await lifecycle.NumberAsync("APPLICATION_NO","APP",ct),ApplicationDate=Now };
+        var a = i.Id.HasValue ? await ApplicationAsync(i.Id.Value,ct) : new JobApplication { AppliedCompanyId=Company,ApplicationNo=await lifecycle.NumberAsync("APPLICATION_NO","APP",ct),ApplicationDate=Now,FormConfigVersion=formConfigService != null ? formConfigService.GetFormConfigAsync(Company, "apply", ct).GetAwaiter().GetResult().Version : 1 };
         if (a.ConvertedEmployeeId.HasValue) throw new EmployeeRuleException("This application has been converted. Maintain its employee profile instead.");
         if (publicCompany.HasValue && i.Id.HasValue)
         {
@@ -529,7 +530,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
 
     public Task<EmployeeCreationResult> ConvertAsync(RecruitmentInput i, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
-        if (security != null) { await security.RequireAsync("create", ct, RecruitmentModuleSlugs.Offers); await security.RequireAsync("edit", ct, RecruitmentModuleSlugs.Offers); await security.RequireAsync("sensitive", ct, RecruitmentModuleSlugs.Offers); }
+        if (security != null) await security.RequireConversionAsync(ct);
         var offer = await db.Set<JobOffer>().SingleOrDefaultAsync(value => value.Id == i.Id && value.DeletedAt == null, ct)
             ?? throw new EmployeeRuleException("Offer is unavailable.");
         var application = await ApplicationAsync(offer.ApplicationId, ct); Version(offer, i.RowVersion);
@@ -543,7 +544,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         var personal = await db.Set<ApplicantPersonalDetail>().SingleOrDefaultAsync(value => value.ApplicationId == application.Id && value.DeletedAt == null, ct)
             ?? throw new EmployeeRuleException("Complete the applicant's personal information first.");
         if (personal.EncryptedNricOrPassport is null || personal.NricOrPassportBlindIndex is null || !personal.DateOfBirth.HasValue || string.IsNullOrWhiteSpace(personal.MobileNo))
-            throw new EmployeeRuleException("The candidate must submit the Pre-Employment Information form (identity, date of birth, address, bank, and emergency contact) before HR can convert them to an employee.");
+            throw new EmployeeRuleException("Complete identity number, date of birth and mobile number in the pre-employment information form before conversion.");
         if (!await db.Set<ApplicantDeclaration>().AnyAsync(value => value.ApplicationId == application.Id && value.DataConsent && value.DeletedAt == null, ct))
             throw new EmployeeRuleException("Record the applicant's PDPA consent first.");
 
@@ -573,6 +574,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         if (!i.UserGroupId.HasValue || i.UserGroupId <= 0)
             throw new EmployeeRuleException("Select an HRMS User Group for the new employee.");
         i.LoginEmail = normalizedLoginEmail;
+        await RecruitmentConversionReadiness.RequireAsync(db,application.Id,ct);
 
         if (statutory?.BankId == null || statutory.EncryptedBankAccountNo == null || string.IsNullOrWhiteSpace(statutory.BankAccountNoLast4))
             throw new EmployeeRuleException("The candidate must have valid bank details recorded before conversion to employee.");
@@ -667,7 +669,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         if (messaging != null && result.UserId.HasValue)
         {
             // 1. Send Company Email account & login instructions to Candidate's PERSONAL email
-            await messaging.CompanyEmailIssuedAsync(Company, application.Id, personal.FullName, personal.PersonalEmail, result.LoginEmail ?? i.LoginEmail!, i.CompanyEmailLoginInstructions, ct);
+            await messaging.CompanyEmailIssuedAsync(Company, application.Id, personal.FullName, personal.PersonalEmail, result.LoginEmail ?? i.LoginEmail!, ct: ct);
             // 2. Send HRMS Account setup link to Candidate's new COMPANY email
             await messaging.WelcomeAsync(Company, application.Id, result.UserId.Value, personal.PersonalEmail, ct);
         }

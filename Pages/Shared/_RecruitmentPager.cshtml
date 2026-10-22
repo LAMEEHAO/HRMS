@@ -1,0 +1,18 @@
+@model HrmsLogin.Services.RecruitmentPageWindow
+@using Microsoft.AspNetCore.WebUtilities
+@{
+    string Link(int number) {
+        var query=Context.Request.Query.ToDictionary(p=>p.Key,p=>(string?)p.Value.ToString(),StringComparer.OrdinalIgnoreCase);
+        query["PageNumber"]=number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return QueryHelpers.AddQueryString(Context.Request.Path.ToString(),query);
+    }
+}
+@if(Model.Count>0){
+    <nav aria-label="Recruitment pages" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px 0">
+        <span>Page @Model.Number of @Model.TotalPages · @Model.Count records</span>
+        <div style="display:flex;gap:8px">
+            @if(Model.Number>1){<a class="dashboard-button secondary small" href="@Link(Model.Number-1)" rel="prev">Previous</a>}
+            @if(Model.Number<Model.TotalPages){<a class="dashboard-button secondary small" href="@Link(Model.Number+1)" rel="next">Next</a>}
+        </div>
+    </nav>
+}

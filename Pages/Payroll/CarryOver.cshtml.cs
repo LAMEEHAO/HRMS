@@ -25,19 +25,9 @@ public class CarryOverModel(
         PageHandlerExecutionDelegate next
     )
     {
-        _canManage =
-            User.IsInRole("HR_MANAGER")
-            || User.IsInRole("SUPER_ADMIN")
-            || (
-                navigation != null
-                && (
-                    await navigation.GetModuleAccessAsync(
-                        User,
-                        "payroll-carry-over",
-                        HttpContext.RequestAborted
-                    )
-                )?.CanEdit == true
-            );
+        _canManage = await PayrollPageAccess.HasAsync(
+            navigation, User, "payroll-carry-over", a => a.CanEdit,
+            HttpContext.RequestAborted, "HR_MANAGER", "SUPER_ADMIN");
         await next();
     }
 

@@ -56,7 +56,7 @@
     <section class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
             <div style="font-weight: 600; font-size: 1.05rem;">
-                Interviews (@Model.Interviews.Count)
+                Interviews (@Model.TotalCount)
             </div>
             <form method="get" style="display: flex; gap: 8px;">
                 <input type="hidden" name="roleDashboard" value="@role" />
@@ -151,3 +151,5 @@ if (!window._recruitmentInterviewActionDelegationBound) {
     });
 }
 </script>
+
+@await Html.PartialAsync("_RecruitmentPager",new RecruitmentPageWindow(Model.PageNumber,Model.TotalPages,Model.TotalCount))

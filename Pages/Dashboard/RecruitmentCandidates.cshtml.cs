@@ -24,6 +24,11 @@ public sealed class RecruitmentCandidatesModel(
     [BindProperty(SupportsGet = true)] public string? Search { get; set; }
     [BindProperty(SupportsGet = true)] public long? PositionId { get; set; }
 
+    [BindProperty(SupportsGet=true)] public int PageNumber {get;set;}=1;
+    public const int PageSize=25;
+    public int TotalCount {get;private set;}
+    public int TotalPages=>Math.Max(1,(int)Math.Ceiling(TotalCount/(double)PageSize));
+
     [TempData] public string? Message { get; set; }
     [TempData] public string? ErrorMessage { get; set; }
 
@@ -42,9 +47,13 @@ public sealed class RecruitmentCandidatesModel(
         DateTimeOffset ApplicationDate,
         bool IsArchived,
         long? OfferId = null,
-        bool CanConvert = false);
+        bool CanConvert = false,
+        long? InterviewId = null);
 
     public List<CandidateRow> Candidates { get; private set; } = [];
+    public bool CanOpenOffers {get;private set;}
+    public bool CanOpenInterviews {get;private set;}
+    public bool CanScheduleInterviews {get;private set;}
     public List<PositionOption> Positions { get; private set; } = [];
 
     public bool CanViewSensitiveContact => Access.IsSystemAccount || Access.CanDo("candidates.view_sensitive_contact") || Access.CanViewSensitive;
@@ -68,10 +77,17 @@ public sealed class RecruitmentCandidatesModel(
 
         if (string.IsNullOrWhiteSpace(roleDashboard) || !string.Equals(roleDashboard, Definition.Slug, StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage(new { roleDashboard = Definition.Slug, Filter, Search, PositionId });
+            return RedirectToPage(new { roleDashboard = Definition.Slug, Filter, Search, PositionId,PageNumber });
         }
 
         var companyId = security.Company;
+        var readyApplications=RecruitmentConversionReadiness.ReadyApplicationIds(db);
+        var readyOffers=RecruitmentConversionReadiness.ReadyOfferIds(db);
+        var canConvertGeneral=await RecruitmentConversionReadiness.CanConvertAsync(navigation,User,ct);
+        CanOpenOffers=RecruitmentStageAccess.HasCompanyScope(await navigation.GetRecruitmentAccessAsync(User,RecruitmentModuleSlugs.Offers,ct));
+        var interviewAccess=await navigation.GetRecruitmentAccessAsync(User,RecruitmentModuleSlugs.Interviews,ct);
+        CanOpenInterviews=RecruitmentStageAccess.HasCompanyScope(interviewAccess);
+        CanScheduleInterviews=CanOpenInterviews&&interviewAccess!.CanCreate;
         PipelineStages = await pipeline.GetPipelineStagesAsync(User, companyId, "candidates", ct);
 
         Positions = await db.Positions.AsNoTracking()
@@ -96,7 +112,11 @@ public sealed class RecruitmentCandidatesModel(
                         a.ApplicationNo,
                         a.ConvertedEmployeeId,
                         FullName = p != null ? p.FullName : a.ApplicationNo,
-                        p.EncryptedNricOrPassport,
+                        ReadyToConvert=readyApplications.Contains(a.Id),
+                        ReadyLatestOffer=db.Set<JobOffer>().Where(o=>o.ApplicationId==a.Id&&o.DeletedAt==null).OrderByDescending(o=>o.Id).Select(o=>readyOffers.Contains(o.Id)).FirstOrDefault(),
+                        LatestInterviewId=db.Set<ApplicationInterview>().Where(i=>i.ApplicationId==a.Id&&i.DeletedAt==null&&i.ArchivedAt==null).OrderByDescending(i=>i.Id).Select(i=>(long?)i.Id).FirstOrDefault(),
+                        LatestOfferStatus=(from offer in db.Set<JobOffer>() join state in db.ReferenceValues on offer.StatusId equals state.Id where offer.ApplicationId==a.Id&&offer.DeletedAt==null orderby offer.Id descending select state.ValueCode).FirstOrDefault(),
+                        NeedsInterviewDecision=db.Set<ApplicationInterview>().Any(i=>i.ApplicationId==a.Id&&i.DeletedAt==null&&i.ArchivedAt==null&&i.CancelledAt==null&&i.EvaluationsReleasedAt!=null&&!db.Set<ApplicationDecision>().Any(d=>d.InterviewId==i.Id&&d.DeletedAt==null)),
                         VacancyTitle = v != null ? v.Title : "General Application",
                         AppliedPositionId = (long?)a.AppliedPositionId,
                         VacancyPositionId = v != null ? (long?)v.PositionId : null,
@@ -174,11 +194,13 @@ public sealed class RecruitmentCandidatesModel(
                     || x.StatusCode == "READY_FOR_INTERVIEW"
                     || (x.StatusCode == "SHORTLISTED" && !db.Set<ApplicationInterview>().Any(i => i.ApplicationId == x.Id && i.DeletedAt == null && i.CancelledAt == null)
                         && db.Set<ApplicantFillUpForm>().Any(f => f.ApplicationId == x.Id && f.DeletedAt == null && (f.Status == "SUBMITTED" || f.Status == "FILLUP_SUBMITTED")))
-                    || (x.StatusCode == "OFFER" && !db.Set<JobOffer>().Any(o => o.ApplicationId == x.Id && o.DeletedAt == null)));
+                    || (x.StatusCode=="INTERVIEW"&&x.NeedsInterviewDecision)
+                    || (x.StatusCode=="OFFER"&&(x.LatestOfferStatus==null||x.LatestOfferStatus=="REJECTED"||x.LatestOfferStatus=="DECLINED"||x.LatestOfferStatus=="EXPIRED"||x.ReadyLatestOffer)));
             }
         }
 
-        var items = await query.OrderByDescending(x => x.Id).Take(100).ToListAsync(ct);
+        TotalCount=await query.CountAsync(ct);PageNumber=Math.Clamp(PageNumber,1,TotalPages);
+        var items = await query.OrderByDescending(x=>x.Id).Skip((PageNumber-1)*PageSize).Take(PageSize).ToListAsync(ct);
         var appIds = items.Select(x => x.Id).ToList();
 
         var formDict = await db.Set<ApplicantFillUpForm>().AsNoTracking()
@@ -206,15 +228,10 @@ public sealed class RecruitmentCandidatesModel(
         var tasksByOffer = approvalTasks.GroupBy(t => t.OfferId).ToDictionary(g => g.Key, g => g.ToList());
 
         var interviewCounts = await db.Set<ApplicationInterview>().AsNoTracking()
-            .Where(i => appIds.Contains(i.ApplicationId) && i.DeletedAt == null)
+            .Where(i => appIds.Contains(i.ApplicationId) && i.DeletedAt == null && i.CancelledAt==null && i.ArchivedAt==null)
             .GroupBy(i => i.ApplicationId)
             .Select(g => new { ApplicationId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.ApplicationId, x => x.Count, ct);
-
-        var preHireSubmittedAppIds = await db.Set<ApplicantStatutoryInfo>().AsNoTracking()
-            .Where(s => appIds.Contains(s.ApplicationId) && s.PrehireSubmittedAt != null && s.DeletedAt == null)
-            .Select(s => s.ApplicationId)
-            .ToHashSetAsync(ct);
 
         Candidates = items.Select(x =>
         {
@@ -228,7 +245,7 @@ public sealed class RecruitmentCandidatesModel(
             var currentTask = tasks?.FirstOrDefault(t => t.Status == "PENDING");
             var currentStep = currentTask?.StepOrder ?? (totalSteps > 0 ? totalSteps : 1);
             var approver = currentTask != null ? (currentTask.AssignedRoleCode ?? "Approver") : null;
-            var isPreHireSubmitted = preHireSubmittedAppIds.Contains(x.Id) || (x.EncryptedNricOrPassport != null);
+            var isPreHireSubmitted = x.ReadyToConvert;
 
             var next = RecruitmentNextStep.ForCandidate(
                 x.StatusCode,
@@ -241,25 +258,19 @@ public sealed class RecruitmentCandidatesModel(
                 currentStep,
                 totalSteps,
                 approver,
-                preHireFormSubmitted: isPreHireSubmitted
+                preHireFormSubmitted: offStatusCode=="ACCEPTED" ? x.ReadyLatestOffer : isPreHireSubmitted,
+                isConverted:x.ConvertedEmployeeId!=null
             );
 
+            if(x.NeedsInterviewDecision&&next.Stage=="Interviews")next=next with{NextStep="Interview evaluations released · Record hiring decision"};
             var displayStatusCode = x.StatusCode;
-            if (x.StatusCode == "HIRED")
+            if (x.StatusCode == "HIRED" || x.ConvertedEmployeeId!=null)
             {
                 displayStatusCode = "HIRED";
             }
             else if (offer != null)
             {
-                displayStatusCode = offStatusCode switch
-                {
-                    "PENDING_APPROVAL" => "OFFER_PENDING_APPROVAL",
-                    "APPROVED" => "OFFER_APPROVED",
-                    "SENT" => "OFFER_EXTENDED",
-                    "ACCEPTED" => isPreHireSubmitted ? "OFFER_ACCEPTED" : "OFFER_ACCEPTED_PENDING_FORM",
-                    "DECLINED" => "DECLINED",
-                    _ => "OFFER_PREPARATION"
-                };
+                displayStatusCode=RecruitmentOfferState.DisplayCode(offStatusCode,isPreHireSubmitted,x.ConvertedEmployeeId!=null);
             }
             else if (x.StatusCode == "OFFER")
             {
@@ -276,8 +287,7 @@ public sealed class RecruitmentCandidatesModel(
                 else if (form.Status is "FILLUP_INVITED" or "FILLUP_IN_PROGRESS" or "FORM_INVITED") displayStatusCode = "FORM_INVITED";
             }
 
-            var canConvertGeneral = Access.CanCreate || Access.CanEdit || Access.IsSystemAccount;
-            var canConvertRow = canConvertGeneral && offer != null && (offer.AcceptedAt != null || offStatusCode == "ACCEPTED") && x.ConvertedEmployeeId == null;
+            var canConvertRow = canConvertGeneral && x.ReadyLatestOffer;
 
             return new CandidateRow(
                 x.Id,
@@ -292,7 +302,8 @@ public sealed class RecruitmentCandidatesModel(
                 x.ApplicationDate,
                 x.ArchivedAt != null,
                 offer?.Id,
-                canConvertRow
+                canConvertRow,
+                x.LatestInterviewId
             );
         }).ToList();
 

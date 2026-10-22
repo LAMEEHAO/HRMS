@@ -50,6 +50,7 @@ public sealed partial class JobApplication
     public long? SourceId { get; set; }
     public decimal? ExpectedSalary { get; set; }
     public int? NoticePeriodDays { get; set; }
+    public int? FormConfigVersion { get; set; }
     public long? ConvertedEmployeeId { get; set; }
     public DateTimeOffset? ConvertedAt { get; set; }
     public bool IsActive { get; set; } = true;
