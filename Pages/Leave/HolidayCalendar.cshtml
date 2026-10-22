@@ -258,34 +258,46 @@
                             @(holiday.Branch?.SiteName ?? "Branch unavailable")
                         </div>
 
-                        <!-- ACTIONS -->
-                        <div class="holiday-actions">
-                            <!-- EDIT -->
-                            <button type="button" class="edit-holiday" data-id="@holiday.Id" data-name="@holiday.Name"
-                                    data-date="@holiday.Date.ToString("yyyy-MM-dd")" data-branch-id="@holiday.BranchId"
-                                    data-recurring="@holiday.IsRecurringYearly.ToString().ToLower()">
-                                ✎
-                                <span>Edit</span>
-                            </button>
-                            <!-- DELETE -->
-                            <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Delete this holiday?');">
-                                <input type="hidden" name="id" value="@holiday.Id" />
-                                <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
-                                <input type="hidden" name="year" value="@Model.SelectedYear" />
-                                <input type="hidden" name="month" value="@Model.SelectedMonth" />
-                                <button type="submit" class="delete-holiday" title="Delete holiday">
-                                    ×
-                                </button>
-                            </form>
-                        </div>
+                        @if (Model.CanEditHolidays || Model.CanDeleteHolidays)
+                        {
+                            <!-- ACTIONS -->
+                            <div class="holiday-actions">
+                                @if (Model.CanEditHolidays)
+                                {
+                                    <!-- EDIT -->
+                                    <button type="button" class="edit-holiday" data-id="@holiday.Id" data-name="@holiday.Name"
+                                            data-date="@holiday.Date.ToString("yyyy-MM-dd")" data-branch-id="@holiday.BranchId"
+                                            data-recurring="@holiday.IsRecurringYearly.ToString().ToLower()">
+                                        ✎
+                                        <span>Edit</span>
+                                    </button>
+                                }
+                                @if (Model.CanDeleteHolidays)
+                                {
+                                    <!-- DELETE -->
+                                    <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Delete this holiday?');">
+                                        <input type="hidden" name="id" value="@holiday.Id" />
+                                        <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
+                                        <input type="hidden" name="year" value="@Model.SelectedYear" />
+                                        <input type="hidden" name="month" value="@Model.SelectedMonth" />
+                                        <button type="submit" class="delete-holiday" title="Delete holiday">
+                                            ×
+                                        </button>
+                                    </form>
+                                }
+                            </div>
+                        }
 
                     </div>
                 }
             </div>
             <!--ADD HOLIDAY BUTTON-->
-            <button type="button" class="holiday-add-button" id="openHolidayButton">
-                + Add holiday
-            </button>
+            @if (Model.CanCreateHolidays)
+            {
+                <button type="button" class="holiday-add-button" id="openHolidayButton">
+                    + Add holiday
+                </button>
+            }
         }
         else
         {
@@ -300,12 +312,15 @@
                 </strong>
 
                 <span>
-                    Click "Add holiday" to create one.
+                    @(Model.CanCreateHolidays ? "Click “Add holiday” to create one." : "No holidays have been set up for this company yet.")
                 </span>
 
-                <button type="button" class="holiday-add-button" id="openHolidayButton">
-                    + Add holiday
-                </button>
+                @if (Model.CanCreateHolidays)
+                {
+                    <button type="button" class="holiday-add-button" id="openHolidayButton">
+                        + Add holiday
+                    </button>
+                }
             </div>
 
         }
@@ -317,7 +332,10 @@
     <!-- ===================================================== -->
     <div class="settings-card shift-card">
 
-        <form method="post" asp-page-handler="SaveShifts" id="shiftForm">
+        <form method="post" asp-page-handler="SaveShifts" id="shiftForm"
+              data-can-create="@Model.CanCreateHolidays.ToString().ToLowerInvariant()"
+              data-can-edit="@Model.CanEditHolidays.ToString().ToLowerInvariant()"
+              data-can-delete="@Model.CanDeleteHolidays.ToString().ToLowerInvariant()">
             <div class="settings-card-header">
                 <div>
                     <h3>Company Working Shifts</h3>
@@ -327,12 +345,15 @@
                         earlier than it starts runs overnight.
                     </p>
                 </div>
-                <div class="settings-actions">
-                    <button type="submit" class="btn-primary submit-btn">
-                        <i class="bi bi-check-lg"></i>
-                        Save Shifts
-                    </button>
-                </div>
+                @if (Model.CanChangeShifts)
+                {
+                    <div class="settings-actions">
+                        <button type="submit" class="btn-primary submit-btn">
+                            <i class="bi bi-check-lg"></i>
+                            Save Shifts
+                        </button>
+                    </div>
+                }
             </div>
             <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
             <input type="hidden" name="year" value="@Model.SelectedYear" />
@@ -553,25 +574,28 @@
 
                                 </div>
 
-                                <!-- DELETE -->
+                                @if (Model.CanDeleteHolidays)
+                                {
+                                    <!-- DELETE -->
 
-                                <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Delete this holiday?');">
+                                    <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Delete this holiday?');">
 
-                                    <input type="hidden" name="id" value="@holiday.Id" />
+                                        <input type="hidden" name="id" value="@holiday.Id" />
 
-                                    <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
+                                        <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
 
-                                    <input type="hidden" name="month" value="@Model.SelectedMonth" />
+                                        <input type="hidden" name="month" value="@Model.SelectedMonth" />
 
-                                    <input type="hidden" name="year" value="@Model.SelectedYear" />
+                                        <input type="hidden" name="year" value="@Model.SelectedYear" />
 
-                                    <button type="submit" class="delete-holiday" title="Delete holiday">
+                                        <button type="submit" class="delete-holiday" title="Delete holiday">
 
-                                        ×
+                                            ×
 
-                                    </button>
+                                        </button>
 
-                                </form>
+                                    </form>
+                                }
 
                             </div>
                         }
@@ -973,6 +997,12 @@
 
         const days = JSON.parse(dataEl.textContent);
 
+        // Access rights: Create adds shifts, Edit changes the stored ones, Delete removes them.
+        // Without any of them the shifts are shown read-only. The server checks the same rights.
+        const canCreate = form.dataset.canCreate === "true";
+        const canEdit = form.dataset.canEdit === "true";
+        const canDelete = form.dataset.canDelete === "true";
+
         function el(tag, attrs, children) {
             const node = document.createElement(tag);
             Object.entries(attrs || {}).forEach(([k, v]) => {
@@ -992,8 +1022,11 @@
         }
 
         function span(row) {
-            const start = minutes(row.querySelector('[name="shiftStart"]').value);
-            let end = minutes(row.querySelector('[name="shiftEnd"]').value);
+            const startInput = row.querySelector('[name="shiftStart"]');
+            const endInput = row.querySelector('[name="shiftEnd"]');
+            if (!startInput || !endInput) return null;
+            const start = minutes(startInput.value);
+            let end = minutes(endInput.value);
             if (isNaN(start) || isNaN(end)) return null;
             if (end < start) end += 1440;
             const brk = parseInt(row.querySelector('[name="shiftBreak"]').value || "0", 10) || 0;
@@ -1014,22 +1047,29 @@
                 : "Non-working day";
         }
 
-        function addRow(dayEl, shift) {
+        // isNew: a row the user just added (always editable and removable); stored rows follow the
+        // Edit and Delete rights. Read-only inputs are still submitted, so a stored shift is never
+        // mistaken for a removed one.
+        function addRow(dayEl, shift, isNew) {
             const day = dayEl.dataset.day;
+            const lock = isNew ? {} : (canEdit ? {} : { readonly: "readonly", style: "pointer-events:none;background:#f1f5f9;" });
             const rows = dayEl.querySelector(".shift-rows");
             const n = rows.children.length + 1;
             shift = shift || { name: "Shift " + n, start: "09:00", end: "17:00", breakMinutes: 0 };
 
             const row = el("div", { class: "shift-row" }, [
                 el("input", { type: "hidden", name: "shiftDay", value: day }),
-                field("Shift name", el("input", { type: "text", name: "shiftName", maxlength: "60", required: "required", value: shift.name })),
-                field("From", el("input", { type: "time", name: "shiftStart", required: "required", value: shift.start })),
-                field("To", el("input", { type: "time", name: "shiftEnd", required: "required", value: shift.end })),
-                field("Break (min)", el("input", { type: "number", name: "shiftBreak", min: "0", max: "1439", step: "5", value: String(shift.breakMinutes || 0) })),
-                el("button", { type: "button", class: "shift-remove-btn", "aria-label": "Remove shift", text: "Remove" })
+                field("Shift name", el("input", Object.assign({ type: "text", name: "shiftName", maxlength: "60", required: "required", value: shift.name }, lock))),
+                field("From", el("input", Object.assign({ type: "time", name: "shiftStart", required: "required", value: shift.start }, lock))),
+                field("To", el("input", Object.assign({ type: "time", name: "shiftEnd", required: "required", value: shift.end }, lock))),
+                field("Break (min)", el("input", Object.assign({ type: "number", name: "shiftBreak", min: "0", max: "1439", step: "5", value: String(shift.breakMinutes || 0) }, lock))),
+                (isNew || canDelete)
+                    ? el("button", { type: "button", class: "shift-remove-btn", "aria-label": "Remove shift", text: "Remove" })
+                    : el("span", {})
             ]);
 
-            row.querySelector(".shift-remove-btn").addEventListener("click", function () {
+            const removeButton = row.querySelector(".shift-remove-btn");
+            if (removeButton) removeButton.addEventListener("click", function () {
                 row.remove();
                 refresh(dayEl);
             });
@@ -1043,14 +1083,15 @@
                 el("div", { class: "shift-day-head" }, [
                     el("span", { class: "working-day-label", text: d.name }),
                     el("span", { class: "shift-day-status" }),
-                    el("button", { type: "button", class: "shift-add-btn", text: "+ Add shift" })
+                    canCreate ? el("button", { type: "button", class: "shift-add-btn", text: "+ Add shift" }) : el("span", {})
                 ]),
                 el("div", { class: "shift-rows" }),
                 el("div", { class: "shift-empty", text: "No shifts – this is a non-working day." })
             ]);
-            dayEl.querySelector(".shift-add-btn").addEventListener("click", () => addRow(dayEl));
+            const addButton = dayEl.querySelector(".shift-add-btn");
+            if (addButton) addButton.addEventListener("click", () => addRow(dayEl, null, true));
             list.appendChild(dayEl);
-            d.shifts.forEach(s => addRow(dayEl, s));
+            d.shifts.forEach(s => addRow(dayEl, s, false));
             refresh(dayEl);
         });
 

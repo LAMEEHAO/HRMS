@@ -6,6 +6,7 @@ using HrmsLogin.Models.EmployeeDetails;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,14 +19,17 @@ public sealed class BonusesModel : PageModel
     private readonly ICurrentCompanyContext _companyContext;
     private readonly IHrmsAuditWriter _audit;
     private readonly ApprovalFlowService _approvals;
+    private readonly INavigationPermissionService _navigation;
 
     public BonusesModel(
         HrmsDbContext context,
         ICurrentCompanyContext companyContext,
         IHrmsAuditWriter audit,
-        ApprovalFlowService approvals
+        ApprovalFlowService approvals,
+        INavigationPermissionService navigation
     )
     {
+        _navigation = navigation;
         _context = context;
         _companyContext = companyContext;
         _audit = audit;
@@ -64,12 +68,41 @@ public sealed class BonusesModel : PageModel
         public string? Reason { get; set; }
     }
 
-    private bool CanManageBonuses =>
-        User.IsInRole("SUPER_ADMIN")
-        || User.IsInRole("HR_MANAGER")
-        || User.IsInRole("SYSTEM_DEVELOPER");
+    // The named roles, or the rights given on the Bonus module in Access Right Setup.
+    private bool _canManage;
+    private bool _canApprove;
 
-    private bool CanApproveBonuses => User.IsInRole("SUPER_ADMIN") || User.IsInRole("HR_MANAGER");
+    public override async Task OnPageHandlerExecutionAsync(
+        PageHandlerExecutingContext handlerContext,
+        PageHandlerExecutionDelegate next
+    )
+    {
+        var ct = HttpContext.RequestAborted;
+        _canApprove = await PayrollPageAccess.HasAsync(
+            _navigation,
+            User,
+            "bonus",
+            a => a.CanApprove,
+            ct,
+            "SUPER_ADMIN",
+            "HR_MANAGER"
+        );
+        _canManage =
+            _canApprove
+            || await PayrollPageAccess.HasAsync(
+                _navigation,
+                User,
+                "bonus",
+                a => a.CanEdit || a.CanCreate,
+                ct,
+                "SYSTEM_DEVELOPER"
+            );
+        await next();
+    }
+
+    private bool CanManageBonuses => _canManage;
+
+    private bool CanApproveBonuses => _canApprove;
 
     private string CurrentActor =>
         User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "System";

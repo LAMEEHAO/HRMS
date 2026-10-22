@@ -105,7 +105,18 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task<IActionResult> OnPostDeletePayrollRunAsync(int payrollRunId)
         {
-            if (!User.IsInRole("SUPER_ADMIN") && !User.IsInRole("HR_MANAGER"))
+            // SUPER_ADMIN / HR_MANAGER, or the Delete right on the Payroll Records module.
+            if (
+                !await PayrollPageAccess.HasAsync(
+                    _navigation,
+                    User,
+                    "payroll-records",
+                    a => a.CanDelete,
+                    HttpContext.RequestAborted,
+                    "SUPER_ADMIN",
+                    "HR_MANAGER"
+                )
+            )
             {
                 return Forbid();
             }
