@@ -144,7 +144,9 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
 
             var usedDays = balance.UsedDays ?? 0m;
 
-            if (balance.TotalDays < usedDays)
+            // Unpaid leave may exceed its entitlement (it is never blocked by balance), so its
+            // entitlement must not be inflated to match the days taken.
+            if (leaveType.IsPaid && balance.TotalDays < usedDays)
             {
                 balance.TotalDays = usedDays;
             }

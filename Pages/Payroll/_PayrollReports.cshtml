@@ -10,28 +10,7 @@
         border-radius:10px;
         padding:16px;
         margin-bottom:24px;">
-        <div style="display:flex;
-            justify-content:space-between;
-            align-items:center;
-            flex-wrap:wrap;
-            gap:8px;">
-            <h3 style="margin:0;font-size:18px;color:#92400e;">
-                Employee payroll reports
-                @if (Model.PendingReportCount > 0)
-                {
-                    <span style="background:#f59e0b;
-                        color:#fff;
-                        border-radius:999px;
-                        padding:2px 10px;
-                        font-size:13px;margin-left:6px;">
-                        @Model.PendingReportCount to review
-                    </span>
-                }
-            </h3>
-            <a asp-page="/Payroll/CarryOver" style="color:#92400e;font-size:13px;">
-                Carry-overs waiting for the next run: @Model.PendingCarryOverCount &rarr;
-            </a>
-        </div>
+  
         <p style="margin:6px 0 12px;
             color:#78350f;
             font-size:13px;">

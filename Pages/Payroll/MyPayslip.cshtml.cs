@@ -516,6 +516,30 @@ public class PayslipModel : PageModel
 
                                 table.Cell().AlignRight().Text($"RM {payslip.Pcb:N2}");
 
+                                if (payslip.UnpaidLeaveDeduction > 0m)
+                                {
+                                    table
+                                        .Cell()
+                                        .Text(
+                                            $"Unpaid Leave ({payslip.UnpaidLeaveDays:0.##} day(s))"
+                                        );
+
+                                    table
+                                        .Cell()
+                                        .AlignRight()
+                                        .Text($"RM {payslip.UnpaidLeaveDeduction:N2}");
+                                }
+
+                                if (payslip.OtherDeductions > 0m)
+                                {
+                                    table.Cell().Text("Other Deductions");
+
+                                    table
+                                        .Cell()
+                                        .AlignRight()
+                                        .Text($"RM {payslip.OtherDeductions:N2}");
+                                }
+
                                 table.Cell().PaddingTop(8).Text("Total Deductions").Bold();
 
                                 table
@@ -767,6 +791,12 @@ public class PayslipModel : PageModel
 
             GrossPay = payslip.GrossPay,
 
+            UnpaidLeaveDays = payslip.UnpaidLeaveDays ?? 0m,
+
+            UnpaidLeaveDeduction = payslip.UnpaidLeaveDeduction ?? 0m,
+
+            OtherDeductions = payrollItem?.OtherDeductions ?? 0m,
+
             EpfEmployee = payslip.EPF_Deduction ?? 0m,
 
             SocsoEmployee = payslip.SOCSO_Deduction ?? 0m,
@@ -855,6 +885,12 @@ public class PayslipModel : PageModel
         public decimal Bonus { get; set; }
 
         public decimal GrossPay { get; set; }
+
+        public decimal UnpaidLeaveDays { get; set; }
+
+        public decimal UnpaidLeaveDeduction { get; set; }
+
+        public decimal OtherDeductions { get; set; }
 
         public decimal EpfEmployee { get; set; }
 

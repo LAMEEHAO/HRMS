@@ -347,6 +347,18 @@
                         </div>
 
 
+                        <div class="payslip-line" id="modalUnpaidLeaveRow" style="display:none;">
+                            <span>Unpaid Leave (<span id="modalUnpaidLeaveDays">0</span> day(s))</span>
+                            <strong id="modalUnpaidLeave"></strong>
+                        </div>
+
+
+                        <div class="payslip-line" id="modalOtherDedRow" style="display:none;">
+                            <span>Other Deductions</span>
+                            <strong id="modalOtherDed"></strong>
+                        </div>
+
+
                         <div class="payslip-line total-line">
                             <span>Total Deductions</span>
                             <strong id="modalTotalDeductions"></strong>
@@ -557,6 +569,27 @@
 
             document.getElementById("modalPcb").textContent =
                 formatRM(payslip.pcb);
+
+            // Unpaid leave / other deductions: only shown when there is an amount
+            const unpaidRow = document.getElementById("modalUnpaidLeaveRow");
+            if ((payslip.unpaidLeaveDeduction || 0) > 0) {
+                document.getElementById("modalUnpaidLeaveDays").textContent =
+                    Number(payslip.unpaidLeaveDays || 0).toString();
+                document.getElementById("modalUnpaidLeave").textContent =
+                    formatRM(payslip.unpaidLeaveDeduction);
+                unpaidRow.style.display = "";
+            } else {
+                unpaidRow.style.display = "none";
+            }
+
+            const otherRow = document.getElementById("modalOtherDedRow");
+            if ((payslip.otherDeductions || 0) > 0) {
+                document.getElementById("modalOtherDed").textContent =
+                    formatRM(payslip.otherDeductions);
+                otherRow.style.display = "";
+            } else {
+                otherRow.style.display = "none";
+            }
 
             document.getElementById("modalTotalDeductions").textContent =
                 `− ${formatRM(payslip.totalDeductions)}`;
