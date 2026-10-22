@@ -475,7 +475,46 @@
         <!-- =========================================================
          PAYROLL REGISTER
          ========================================================= -->
+        <!--Search Bar-->
+        <form method="get" asp-page="./PayrollRun" class="employee-search-form">
+            <div>
+                <label for="BranchId">Branch</label>
+                <select id="BranchId" name="BranchId">
+                    <option value="">All branches</option>
+                    @foreach (var branch in Model.Branches)
+                    {
+                        <option value="@branch.Id" selected="@(Model.BranchId == branch.Id)">
+                            @branch.SiteName
+                        </option>
+                    }
+                </select>
+            </div>
 
+            <div>
+                <label for="DepartmentId">Department</label>
+                <select id="DepartmentId" name="DepartmentId">
+                    <option value="">All departments</option>
+                    @foreach (var department in Model.Departments)
+                    {
+                        <option value="@department.Id" selected="@(Model.DepartmentId == department.Id)">
+                            @department.DepartmentName
+                        </option>
+                    }
+                </select>
+            </div>
+
+            <div>
+                <label for="Search">Search employee</label>
+                <input id="Search" name="Search" type="search" value="@Model.Search"
+                       placeholder="Name or employee number" />
+            </div>
+
+            <input type="hidden" name="PageNumber" value="1" />
+
+            <button type="submit">Search</button>
+
+            <a asp-page="./PayrollRun">Clear</a>
+        </form>
 
         <div style="overflow-x:auto;background:white;border:1px solid #e5e7eb;border-radius:8px;">
             <table style="width:100%;border-collapse:collapse;">
@@ -505,7 +544,7 @@
                     }
                     else
                     {
-                        @foreach (var record in Model.Records)
+                        @foreach (var record in Model.DisplayedRecords)
                         {
                             var anyFlag = Model.FlaggedByItem.ContainsKey(record.Id);
                             var rowReport = Model.ReportRows.FirstOrDefault(x => x.ItemId == record.Id && x.Report.Status ==
@@ -518,66 +557,75 @@
                                         <div style="margin-top:2px;">
                                             <a href="#payroll-reports"
                                                style="background:#f59e0b;color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;text-decoration:none;">⚑
-                                                Employee reported a problem</a>
-                                            </div>
-                                        }
-                                        @if (Model.CarryOverIncluded.TryGetValue(record.EmployeeId, out var carried) && carried != 0)
-                                        {
-                                            <div style="color:#1d4ed8;font-size:11px;margin-top:2px;">
-                                                Includes carry-over from a previous run: RM @carried.ToString("N2")
-                                            </div>
-                                        }
-                                    </td>
-                                    <td style="padding:12px;">@record.EmployeeNumber</td>
-                                    <td style="padding:12px;">@record.Department</td>
-                                    <td style="padding:12px;@(Model.IsFlagged(record, "BASIC") ? flagCell : "")">
-                                        @record.BasicSalary.ToString("N2")</td>
-                                        <td style="padding:12px;color:#16a34a;@(Model.IsFlagged(record, "ALLOWANCE") ? flagCell : "")">
-                                            @record.Allowance.ToString("N2")</td>
-                                            <td style="padding:12px;@(Model.IsFlagged(record, "OVERTIME") ? flagCell : "")">
-                                                @record.Overtime.ToString("N2")</td>
-                                                <td style="padding:12px;@(Model.IsFlagged(record, "BONUS") ? flagCell : "")">
-                                                    @record.Bonus.ToString("N2")</td>
-                                                    <td style="padding:12px;font-weight:600;">@record.GrossSalary.ToString("N2")</td>
-                                                    <td
-                                                        style="padding:12px;color:#dc2626;@(Model.IsFlagged(record, "UNPAID_LEAVE", "EPF", "SOCSO", "EIS", "PCB", "OTHER_DED") ? flagCell : "")">
-                                                        @record.TotalDeductions.ToString("N2")
-                                                        @if (Model.IsFlagged(record, "UNPAID_LEAVE", "EPF", "SOCSO", "EIS", "PCB", "OTHER_DED"))
-                                                        {
-                                                            <div style="color:#92400e;font-size:11px;">
-                                                                @string.Join(", ", new[] { "UNPAID_LEAVE", "EPF", "SOCSO", "EIS", "PCB", "OTHER_DED"                          }.Where(c => Model.IsFlagged(record, c)).Select(HrmsLogin.Services.PayrollReview.LabelFor))
-                                                            </div>
-                                                        }
-                                                    </td>
-                                                    <td style="padding:12px;font-weight:bold;">@record.NetSalary.ToString("N2")</td>
-                                                    <td style="padding:12px;">
-                                                        @if (currentStatus == "Calculated" && (!record.EmployeeConfirmed || anyFlag))
-                                                        {
-                                                            <form method="post" asp-page-handler="PrepareEdit" style="display:inline;">
-                                                                <input type="hidden" name="recordId" value="@record.Id" />
-                                                                @if (rowReport != null)
-                                                                {
-                                                                    <input type="hidden" name="reportId" value="@rowReport.Report.Id" />
-                                                                }
-                                                                <button type="submit"
-                                                                        style="background:none;border:none;color:#2563eb;cursor:pointer;text-decoration:underline;">Edit</button>
-                                                            </form>
-                                                        }
-                                                        else if (record.EmployeeConfirmed)
-                                                        {
-                                                            <span style="color:#16a34a;font-size:12px;font-weight:600;">✓ Confirmed & Locked</span>
-                                                        }
-                                                        else
-                                                        {
-                                                            <span style="color:#94a3b8;font-size:12px;">Locked</span>
-                                                        }
-                                                    </td>
-                                                </tr>
+                                                Employee reported a problem
+                                            </a>
+                                        </div>
+                                    }
+                                    @if (Model.CarryOverIncluded.TryGetValue(record.EmployeeId, out var carried) && carried != 0)
+                                    {
+                                        <div style="color:#1d4ed8;font-size:11px;margin-top:2px;">
+                                            Includes carry-over from a previous run: RM @carried.ToString("N2")
+                                        </div>
+                                    }
+                                </td>
+                                <td style="padding:12px;">@record.EmployeeNumber</td>
+                                <td style="padding:12px;">@record.Department</td>
+                                <td style="padding:12px;@(Model.IsFlagged(record, "BASIC") ? flagCell : "")">
+                                    @record.BasicSalary.ToString("N2")
+                                </td>
+                                <td style="padding:12px;color:#16a34a;@(Model.IsFlagged(record, "ALLOWANCE") ? flagCell : "")">
+                                    @record.Allowance.ToString("N2")
+                                </td>
+                                <td style="padding:12px;@(Model.IsFlagged(record, "OVERTIME") ? flagCell : "")">
+                                    @record.Overtime.ToString("N2")
+                                </td>
+                                <td style="padding:12px;@(Model.IsFlagged(record, "BONUS") ? flagCell : "")">
+                                    @record.Bonus.ToString("N2")
+                                </td>
+                                <td style="padding:12px;font-weight:600;">@record.GrossSalary.ToString("N2")</td>
+                                <td
+                                    style="padding:12px;color:#dc2626;@(Model.IsFlagged(record, "UNPAID_LEAVE", "EPF", "SOCSO", "EIS", "PCB", "OTHER_DED") ? flagCell : "")">
+                                    @record.TotalDeductions.ToString("N2")
+                                    @if (Model.IsFlagged(record, "UNPAID_LEAVE", "EPF", "SOCSO", "EIS", "PCB", "OTHER_DED"))
+                                    {
+                                        <div style="color:#92400e;font-size:11px;">
+                                            @string.Join(", ", new[] { "UNPAID_LEAVE", "EPF", "SOCSO", "EIS", "PCB", "OTHER_DED" }.Where(c => Model.IsFlagged(record, c)).Select(HrmsLogin.Services.PayrollReview.LabelFor))
+                                        </div>
+                                    }
+                                </td>
+                                <td style="padding:12px;font-weight:bold;">@record.NetSalary.ToString("N2")</td>
+                                <td style="padding:12px;">
+                                    @if (currentStatus == "Calculated" && (!record.EmployeeConfirmed || anyFlag))
+                                    {
+                                        <form method="post" asp-page-handler="PrepareEdit" style="display:inline;">
+                                            <input type="hidden" name="recordId" value="@record.Id" />
+                                            @if (rowReport != null)
+                                            {
+                                                <input type="hidden" name="reportId" value="@rowReport.Report.Id" />
                                             }
-                                        }
-                                    </tbody>
-                                </table>
-                            </div>
+                                            <button type="submit"
+                                                    style="background:none;border:none;color:#2563eb;cursor:pointer;text-decoration:underline;">Edit</button>
+                                        </form>
+                                    }
+                                    else if (record.EmployeeConfirmed)
+                                    {
+                                        <span style="color:#16a34a;font-size:12px;font-weight:600;">
+                                            ✓ Confirmed & Locked
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span style="color:#94a3b8;font-size:12px;">
+                                            Locked
+                                        </span>
+                                    }
+                                </td>
+                            </tr>
                         }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
 
-                    </div>
+</div>

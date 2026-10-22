@@ -19,6 +19,31 @@ namespace HrmsLogin.Pages.Payroll
         private readonly ICurrentCompanyContext _companyContext;
         public List<PayrollErrorReport> Disputes { get; set; } = new();
 
+        //for search panel
+        public const int PageSize = 20;
+
+        [BindProperty(SupportsGet = true)]
+        public long? BranchId { get; set; }
+
+        [BindProperty(SupportsGet = true)]
+        public long? DepartmentId { get; set; }
+
+        [BindProperty(SupportsGet = true)]
+        public string? Search { get; set; }
+
+        [BindProperty(SupportsGet = true)]
+        public int PageNumber { get; set; } = 1;
+
+        public List<BranchSite> Branches { get; private set; } = new();
+
+        public List<Department> Departments { get; private set; } = new();
+
+        public List<PayrollItem> DisplayedRecords { get; private set; } = new();
+
+        public int FilteredTotal { get; private set; }
+
+        public int Pages => Math.Max(1, (int)Math.Ceiling(FilteredTotal / (double)PageSize));
+
         public PayrollRunModel(
             HrmsDbContext context,
             PayrollCalculationService payrollCalculationService,
@@ -164,6 +189,68 @@ namespace HrmsLogin.Pages.Payroll
             );
         }
 
+        //Search Panel
+        private async Task LoadRegisterFiltersAsync()
+        {
+            var companyId = _companyContext.RequireCompanyId();
+
+            Branches = await _context
+                .BranchSites.AsNoTracking()
+                .Where(x => x.CompanyId == companyId && x.IsActive && x.DeletedAt == null)
+                .OrderBy(x => x.SiteName)
+                .ToListAsync();
+
+            Departments = await _context
+                .Departments.AsNoTracking()
+                .Where(x => x.CompanyId == companyId && x.IsActive)
+                .OrderBy(x => x.DepartmentName)
+                .ToListAsync();
+
+            // Start with employees belonging to the current company.
+            var employeeQuery = _context
+                .Employees.AsNoTracking()
+                .Where(x => x.CompanyId == companyId && x.DeletedAt == null);
+
+            if (BranchId.HasValue)
+            {
+                employeeQuery = employeeQuery.Where(x => x.BranchId == BranchId.Value);
+            }
+
+            if (DepartmentId.HasValue)
+            {
+                employeeQuery = employeeQuery.Where(x => x.DepartmentId == DepartmentId.Value);
+            }
+
+            var employeeIds = await employeeQuery.Select(x => x.Id).ToListAsync();
+
+            var employeeIdSet = employeeIds.ToHashSet();
+
+            IEnumerable<PayrollItem> query = Records.Where(x =>
+                employeeIdSet.Contains(x.EmployeeId)
+            );
+
+            var term = Search?.Trim();
+
+            if (!string.IsNullOrWhiteSpace(term))
+            {
+                query = query.Where(x =>
+                    (x.EmployeeName ?? "").Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || (x.EmployeeNumber ?? "").Contains(term, StringComparison.OrdinalIgnoreCase)
+                );
+            }
+
+            var filteredRecords = query.ToList();
+
+            FilteredTotal = filteredRecords.Count;
+
+            PageNumber = Math.Clamp(PageNumber, 1, Pages);
+
+            DisplayedRecords = filteredRecords
+                .Skip((PageNumber - 1) * PageSize)
+                .Take(PageSize)
+                .ToList();
+        }
+
         public PayrollRun? CurrentBatch { get; set; }
 
         public List<PayrollItem> Records { get; set; } = new();
@@ -203,6 +290,7 @@ namespace HrmsLogin.Pages.Payroll
         public async Task OnGetAsync()
         {
             await LoadCurrentBatchAsync();
+            await LoadRegisterFiltersAsync();
 
             ComputeConfirmationStatus();
 
