@@ -6,5 +6,5 @@ public enum PayrollStatus
     Validated,
     Approved,
     BankFileSent,
-    Rejected
+    Rejected,
 }

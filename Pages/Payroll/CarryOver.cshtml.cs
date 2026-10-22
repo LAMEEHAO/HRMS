@@ -4,20 +4,48 @@ using HrmsLogin.Models;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Payroll;
 
 [Authorize]
-public class CarryOverModel(HrmsDbContext context, ICurrentCompanyContext companyContext)
-    : PageModel
+public class CarryOverModel(
+    HrmsDbContext context,
+    ICurrentCompanyContext companyContext,
+    INavigationPermissionService? navigation = null
+) : PageModel
 {
+    // HR_MANAGER / SUPER_ADMIN, or anyone given Edit on this module in Access Right Setup.
+    private bool _canManage;
+
+    public override async Task OnPageHandlerExecutionAsync(
+        PageHandlerExecutingContext handlerContext,
+        PageHandlerExecutionDelegate next
+    )
+    {
+        _canManage =
+            User.IsInRole("HR_MANAGER")
+            || User.IsInRole("SUPER_ADMIN")
+            || (
+                navigation != null
+                && (
+                    await navigation.GetModuleAccessAsync(
+                        User,
+                        "payroll-carry-over",
+                        HttpContext.RequestAborted
+                    )
+                )?.CanEdit == true
+            );
+        await next();
+    }
+
     public List<PayrollCarryOverItem> Items { get; set; } = new();
     public Dictionary<long, string> Names { get; set; } = new();
     public List<(long Id, string Name)> Employees { get; set; } = new();
 
-    private bool IsHrOrAdmin() => User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+    private bool IsHrOrAdmin() => _canManage;
 
     private IQueryable<long> CompanyEmployees() =>
         context

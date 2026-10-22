@@ -292,14 +292,7 @@
                                     <small>(EE / ER)</small>
                                 </span>
                                 <span class="payroll-financial-value">
-                                    RM @(
-
-                                    Model.SelectedRun.TotalEpfEmployee +
-
-                                    Model.SelectedRun.TotalEpfEmployer
-
-).ToString("N2")
-
+                                    RM @(Model.SelectedRun.TotalEpfEmployee + Model.SelectedRun.TotalEpfEmployer)
                                 </span>
 
 
@@ -352,13 +345,7 @@
 
                                 <span class="payroll-financial-value">
 
-                                    RM @(
-
-                                    Model.SelectedRun.TotalSocsoEmployee +
-
-                                    Model.SelectedRun.TotalSocsoEmployer
-
-).ToString("N2")
+                                    RM @(Model.SelectedRun.TotalSocsoEmployee + Model.SelectedRun.TotalSocsoEmployer)
 
                                 </span>
 
