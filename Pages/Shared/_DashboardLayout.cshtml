@@ -75,10 +75,6 @@
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
     var activeCompanyName = User.FindFirstValue(CompanyClaims.CompanyName);
     var activeCompanyCode = User.FindFirstValue(CompanyClaims.CompanyCode);
-    var canSwitchCompany = string.Equals(
-        User.FindFirstValue(CompanyClaims.CanSwitch),
-        "true",
-        StringComparison.OrdinalIgnoreCase);
 }
 <!DOCTYPE html>
 <html lang="en" data-theme="@currentTheme" data-employee-id-prefix="@runtimeParameters.EmployeeIdPrefix"
@@ -223,10 +219,10 @@
                 <div class="topbar-actions">
                     @if (!string.IsNullOrWhiteSpace(activeCompanyName))
                     {
-                        if (canSwitchCompany)
+                        if (User.Identity?.IsAuthenticated == true)
                         {
                             <a class="company-context-chip interactive" asp-page="/ChooseCompany" asp-route-returnUrl="@returnUrl"
-                               data-smooth-navigation="off" title="Switch active company">
+                               data-smooth-navigation="off" title="Switch active company" aria-label="Choose company workspace">
                                 <span aria-hidden="true" class="@(companyPictureUrl != null ? "has-image" : "")" data-picture-owner="company-@activePictureCompany">@if(companyPictureUrl != null){<img src="@companyPictureUrl" alt="" referrerpolicy="no-referrer" />}else{@activeCompanyCode}</span>
                                 <span><small>Working in</small><strong>@activeCompanyName</strong></span>
                                 <b aria-hidden="true">⇄</b>

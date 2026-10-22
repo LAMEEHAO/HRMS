@@ -5,7 +5,7 @@
     Layout = "_DashboardLayout";
     ViewData["Title"] = "Company";
     ViewData["DashboardDefinition"] = Model.Definition;
-    ViewData["CurrentModule"] = "company";
+    ViewData["CurrentModule"] = "my-companies";
     var roleDashboard = Model.Definition.Slug;
     var editorOpen = Model.SelectedMode is "add" or "edit" or "details";
     var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted);
@@ -24,6 +24,7 @@
             <p>Maintain company identity, contact information, branding and operating status.</p>
         </div>
         <div class="company-heading-actions">
+            <a class="dashboard-button secondary" asp-page="/Dashboard/MyCompanies" asp-route-roleDashboard="@roleDashboard">My Companies</a>
             <span class="access-badge">@Model.AccessLabel</span>
             @if (Model.CanCreate)
             {
@@ -60,7 +61,7 @@
     <div class="company-workspace @(editorOpen ? "editor-open" : string.Empty)">
         <section class="content-card company-list-card">
             <header class="company-card-header">
-                <div><span>Company directory</span><h2>Companies</h2></div>
+                <div><span>Assigned company records</span><h2>Companies</h2></div>
                 <small>@Model.FilteredCount result@(Model.FilteredCount == 1 ? string.Empty : "s")</small>
             </header>
 
@@ -169,7 +170,7 @@
             <aside class="content-card company-editor" aria-label="@(Model.SelectedMode == "add" ? "Add company" : "Edit company")">
                 <header>
                     <div><span>@(Model.SelectedMode == "add" ? "New record" : Model.Input.CompanyCode)</span><h2>@(Model.SelectedMode == "add" ? "Add company" : "Edit company")</h2></div>
-                    <a asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard" aria-label="Close company form">×</a>
+                    <a asp-page="/Dashboard/MyCompanies" asp-route-roleDashboard="@roleDashboard" aria-label="Close company form">×</a>
                 </header>
                 @if (Model.SelectedMode == "edit" && Model.SelectedCompany is { } pictureCompany)
                 {
@@ -208,7 +209,7 @@
                     </label>
 
                     <footer>
-                        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard">Cancel</a>
+                        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/MyCompanies" asp-route-roleDashboard="@roleDashboard">Cancel</a>
                         <button class="dashboard-button company-primary-button" type="submit">@(Model.SelectedMode == "add" ? "Add company" : "Save changes")</button>
                     </footer>
                 </form>
@@ -225,7 +226,7 @@
             <aside class="content-card company-editor company-details" aria-label="Company details">
                 <header>
                     <div><span>Company details</span><h2>@company.CompanyName</h2></div>
-                    <a asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard" aria-label="Close company details">×</a>
+                    <a asp-page="/Dashboard/MyCompanies" asp-route-roleDashboard="@roleDashboard" aria-label="Close company details">×</a>
                 </header>
                 <div class="company-details-hero">
                     @if (!string.IsNullOrWhiteSpace(company.LogoUrl))
@@ -250,7 +251,7 @@
                     <div><dt>Updated Date</dt><dd>@(company.UpdatedAt.HasValue ? runtimeParameters.FormatDateTime(company.UpdatedAt.Value) : "Not updated")</dd></div>
                 </dl>
                 <footer>
-                    <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard">Close</a>
+                    <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/MyCompanies" asp-route-roleDashboard="@roleDashboard">Close</a>
                     @if (Model.CanEdit)
                     {
                         <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Company" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@company.Id">Edit company</a>

@@ -11,7 +11,7 @@ namespace HrmsLogin.Services;
 public sealed record SavedPicture(string Url, string Version, string Kind, long Id);
 
 public sealed class ProfileImageService(HrmsDbContext db, INavigationPermissionService navigation, ICompanyContextService companies,
-    IDataProtectionProvider protection, IHttpContextAccessor http)
+    IDataProtectionProvider protection, IHttpContextAccessor http, CompanyBrowseAccess? companyDirectory = null)
 {
     public static string Url(Guid id) => "/ProfileImages/" + id.ToString("N");
     public static bool IsManaged(string? value) => value != null && Regex.IsMatch(value, "^/ProfileImages/[a-f0-9]{32}$", RegexOptions.CultureInvariant);
@@ -88,7 +88,8 @@ public sealed class ProfileImageService(HrmsDbContext db, INavigationPermissionS
         var metadata = await db.Set<ProfileImage>().AsNoTracking().Where(x => x.Id == key).Select(x => new { x.CompanyId, x.EmployeeId, x.Kind }).SingleOrDefaultAsync(ct);
         if (metadata == null) return null;
         var url = Url(key); bool allowed;
-        if (metadata.Kind == "COMPANY") allowed = (await companies.GetAuthorizedCompanyIdsAsync(actor.Id, true, ct)).Contains(metadata.CompanyId)
+        if (metadata.Kind == "COMPANY") allowed = ((await companies.GetAuthorizedCompanyIdsAsync(actor.Id, true, ct)).Contains(metadata.CompanyId)
+            || companyDirectory != null && await companyDirectory.CanViewDirectoryAsync(user, ct))
             && await db.Companies.AnyAsync(x => x.Id == metadata.CompanyId && x.DeletedAt == null && x.LogoUrl == url, ct);
         else
         {

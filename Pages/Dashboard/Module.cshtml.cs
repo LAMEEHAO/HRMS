@@ -126,6 +126,11 @@ public sealed class ModuleModel(
             return RedirectToPage("/Dashboard/Company", new { roleDashboard });
         }
 
+        if (moduleSlug.Equals(CompanyBrowseAccess.DirectorySlug, StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Dashboard/CompanyDirectory", new { roleDashboard });
+        if (moduleSlug.Equals(CompanyBrowseAccess.MineSlug, StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Dashboard/MyCompanies", new { roleDashboard });
+
         if (moduleSlug.Equals("branch-site", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard });

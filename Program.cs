@@ -228,6 +228,8 @@ builder.Services.AddScoped<ILeaveBalanceService, LeaveBalanceService>();
 builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();
 builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
 builder.Services.AddScoped<ICompanyContextService, CompanyContextService>();
+builder.Services.AddScoped<CompanyBrowseAccess>();
+builder.Services.AddScoped<CompanyBrowseService>();
 builder.Services.AddScoped<ICurrentCompanyContext, CurrentCompanyContext>();
 builder.Services.AddScoped<ICompanyTimeService, CompanyTimeService>();
 builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();

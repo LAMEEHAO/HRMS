@@ -1,0 +1,20 @@
+@page "/Dashboard/{roleDashboard}/company-directory"
+@model HrmsLogin.Pages.Dashboard.CompanyDirectoryModel
+@using HrmsLogin.Services
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Company Directory";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = CompanyBrowseAccess.DirectorySlug;
+}
+<link rel="stylesheet" href="~/css/company-browse.css" asp-append-version="true" />
+<div class="dashboard-enter company-browse">
+    <nav class="breadcrumb" aria-label="Breadcrumb"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">Dashboard</a><span>›</span><span>HR Setup</span><span>›</span><strong>Company Directory</strong></nav>
+    <header class="page-heading">
+        <div><span class="page-kicker">HR Setup · Company directory</span><h1>Company Directory</h1><p>A clear overview of company identities, branding and operating status.</p></div>
+        <a class="dashboard-button secondary" asp-page="/Dashboard/MyCompanies" asp-route-roleDashboard="@Model.Definition.Slug">My Companies</a>
+    </header>
+    <nav class="company-browse-tabs" aria-label="Company views"><a asp-page="/Dashboard/MyCompanies" asp-route-roleDashboard="@Model.Definition.Slug">My Companies</a><a class="is-selected" aria-current="page" asp-page="/Dashboard/CompanyDirectory" asp-route-roleDashboard="@Model.Definition.Slug">Company Directory</a></nav>
+    <div class="company-browse-notice"><span class="company-browse-notice-icon" aria-hidden="true">i</span><div><strong>Discover, without changing access</strong><span>Directory visibility does not unlock company records. Unassigned workspaces stay restricted.</span></div></div>
+    @await Html.PartialAsync("_CompanyBrowse", new CompanyBrowseView(Model.Results, Model.Definition.Slug, true, Model.Search, Model.Status))
+</div>

@@ -1,0 +1,24 @@
+@page "/Dashboard/{roleDashboard}/my-companies"
+@model HrmsLogin.Pages.Dashboard.MyCompaniesModel
+@using HrmsLogin.Services
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "My Companies";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = CompanyBrowseAccess.MineSlug;
+}
+<link rel="stylesheet" href="~/css/company-browse.css" asp-append-version="true" />
+<div class="dashboard-enter company-browse">
+    <nav class="breadcrumb" aria-label="Breadcrumb"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">Dashboard</a><span>›</span><span>HR Setup</span><span>›</span><strong>My Companies</strong></nav>
+    <header class="page-heading">
+        <div><span class="page-kicker">HR Setup · Your workspaces</span><h1>My Companies</h1><p>Manage the companies assigned to you. Your current workspace is highlighted.</p></div>
+        <div class="company-browse-heading-actions">
+            <a class="dashboard-button secondary" asp-page="/ChooseCompany" asp-route-returnUrl="@Url.Page("/Dashboard/MyCompanies", new { roleDashboard = Model.Definition.Slug })"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/></svg><span>Switch company</span></a>
+            @if (Model.CanCreateCompany) { <a class="dashboard-button" asp-page="/Dashboard/Company" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-mode="add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add company</span></a> }
+        </div>
+    </header>
+    @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage)) { <div class="company-alert success" role="status"><span aria-hidden="true">✓</span><p>@Model.SuccessMessage</p></div> }
+    <nav class="company-browse-tabs" aria-label="Company views"><a class="is-selected" aria-current="page" asp-page="/Dashboard/MyCompanies" asp-route-roleDashboard="@Model.Definition.Slug">My Companies</a>@if (Model.CanViewDirectory) { <a asp-page="/Dashboard/CompanyDirectory" asp-route-roleDashboard="@Model.Definition.Slug">Company Directory</a> }</nav>
+    <div class="company-browse-notice"><span class="company-browse-notice-icon" aria-hidden="true">✓</span><div><strong>Your company access</strong><span>Only your home company and valid assignments appear here. Use the company chip in the header to switch workspaces.</span></div></div>
+    @await Html.PartialAsync("_CompanyBrowse", new CompanyBrowseView(Model.Results, Model.Definition.Slug, false, Model.Search, Model.Status, Model.CanViewCompany, Model.CanEditCompany))
+</div>

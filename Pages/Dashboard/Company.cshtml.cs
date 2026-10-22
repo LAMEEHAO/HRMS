@@ -213,7 +213,7 @@ public sealed class CompanyModel(
             ? $"{company.CompanyName} was added successfully."
             : $"{company.CompanyName} was updated successfully.";
 
-        return RedirectToPage("/Dashboard/Company", new { roleDashboard });
+        return RedirectToPage("/Dashboard/MyCompanies", new { roleDashboard });
     }
 
     public async Task<IActionResult> OnPostToggleStatusAsync(

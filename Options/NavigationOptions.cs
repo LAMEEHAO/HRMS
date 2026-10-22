@@ -23,7 +23,8 @@ public sealed class NavigationOptions
     /// table says. This is a visibility-only lockout guard: saved permission rows
     /// still determine Create/Edit/Delete and other actions. System accounts
     /// (<see cref="SystemAccountRoleCodes"/>) already see and do everything, so this
-    /// only matters for other roles listed here.
+    /// only matters for other roles listed here. Company Directory is excluded from
+    /// both automatic visibility paths and requires an explicit saved View grant.
     /// </summary>
     public string[] BypassRoleCodes { get; set; } = ["SYSTEM_DEVELOPER"];
 

@@ -283,12 +283,12 @@ public sealed class NavigationPermissionService(
 
             // The version stamp means an Access Right Setup save invalidates every
             // cached menu at once, so changes are visible on the next page load.
-            // A system-account snapshot does not depend on group ids, so it has its
-            // own key and can never be served to (or from) an ordinary group union.
+            // Directory access requires explicit grants even for system accounts, so include
+            // their group ids too. One administrator's directory grant must never reach another.
             var workspaceKey = $"company:{companyId}";
             var profileKey = hasEmployeeProfile ? "employee" : "account";
             var cacheKey = isSystemAccount
-                ? $"navigation:v{cacheSignal.Version}:{workspaceKey}:{profileKey}:system-account"
+                ? $"navigation:v{cacheSignal.Version}:{workspaceKey}:{profileKey}:system-account:roles:" + string.Join(',', roleIds)
                 : bypass
                     ? $"navigation:v{cacheSignal.Version}:{workspaceKey}:{profileKey}:bypass:" + string.Join(',', roleIds)
                     : $"navigation:v{cacheSignal.Version}:{workspaceKey}:{profileKey}:roles:" + string.Join(',', roleIds);
@@ -435,7 +435,7 @@ public sealed class NavigationPermissionService(
         // is whether the permission table holds anything at all.
         // A system-account snapshot is derived from the module table alone, so it is
         // always authoritative (never replaced by the built-in fallback menu).
-        var configured = isSystemAccount || await db.RoleModulePermissions
+        var configured = isSystemAccount || modules.Any(m => m.ModuleCode == CompanyBrowseAccess.MineCode) || await db.RoleModulePermissions
             .AnyAsync(permission => permission.CompanyId == null || permission.CompanyId == companyId, cancellationToken);
 
         if (isSystemAccount)
@@ -444,14 +444,16 @@ public sealed class NavigationPermissionService(
             // supports. BuildAccess still ANDs these with the module's supports_*
             // and is_sensitive flags, so nothing beyond the module definition is
             // granted. Saved permission rows are deliberately not read.
-            foreach (var module in modules)
+            foreach (var module in modules.Where(m => m.ModuleCode != CompanyBrowseAccess.DirectoryCode))
                 rights[module.Id] = Rights.Full();
         }
-        else if (roleIds.Count > 0)
+        if (roleIds.Count > 0)
         {
+            var explicitDirectoryIds = modules.Where(m => m.ModuleCode == CompanyBrowseAccess.DirectoryCode).Select(m => m.Id).ToArray();
             var grants = await db.RoleModulePermissions
                 .AsNoTracking()
                 .Where(x => roleIds.Contains(x.RoleId) && x.CanView
+                    && (!isSystemAccount || explicitDirectoryIds.Contains(x.ModuleId))
                     && ((x.CompanyId == null && systemModuleIds.Contains(x.ModuleId))
                         || (x.CompanyId == companyId && companyModuleIds.Contains(x.ModuleId))))
                 .Select(x => new
@@ -482,9 +484,14 @@ public sealed class NavigationPermissionService(
             // Visibility-only safety net. Saved permission rows still decide every
             // action capability, so HR pages remain read-only unless explicitly
             // granted Create/Edit/etc.
-            foreach (var module in modules)
+            foreach (var module in modules.Where(m => m.ModuleCode != CompanyBrowseAccess.DirectoryCode))
                 rights.TryAdd(module.Id, new Rights());
         }
+
+        // Like the company chooser, this read-only self-service page reveals only the caller's
+        // existing assignments. It is not an administrator grant and cannot confer membership.
+        foreach (var module in modules.Where(m => m.ModuleCode == CompanyBrowseAccess.MineCode))
+            rights.TryAdd(module.Id, new Rights());
 
         var allowedActionsByModule = new Dictionary<long, HashSet<string>>();
         if (isSystemAccount)
@@ -570,7 +577,8 @@ public sealed class NavigationPermissionService(
             var routeSlug = page.RouteSlug!;
             var pageAccess = BuildAccess(page, rights[page.Id], "Workspace", allowedActionsByModule.GetValueOrDefault(page.Id));
             access.TryAdd(routeSlug, pageAccess);
-            if (!page.ModuleCode.Equals("DASHBOARD", StringComparison.OrdinalIgnoreCase)
+            if (!page.ModuleCode.Equals("COMPANY", StringComparison.OrdinalIgnoreCase)
+                && !page.ModuleCode.Equals("DASHBOARD", StringComparison.OrdinalIgnoreCase)
                 && !routeSlug.Equals("dashboard", StringComparison.OrdinalIgnoreCase))
             {
                 topLevelItems.Add(new DashboardNavItem(
@@ -622,7 +630,10 @@ public sealed class NavigationPermissionService(
             if (!rights.TryGetValue(child.Id, out var childRights)) continue;
             if (string.IsNullOrWhiteSpace(child.RouteSlug)) continue;
 
-            items.Add(new DashboardNavItem(child.ModuleName, child.RouteSlug, AccessNote(child, childRights)));
+            // Company master remains an authorization boundary and editor destination,
+            // but My Companies owns its user-facing Add/Edit entry points.
+            if (!child.ModuleCode.Equals("COMPANY", StringComparison.OrdinalIgnoreCase))
+                items.Add(new DashboardNavItem(child.ModuleName, child.RouteSlug, AccessNote(child, childRights)));
             access.TryAdd(child.RouteSlug, BuildAccess(child, childRights, groupTitle, allowedActionsByModule.GetValueOrDefault(child.Id)));
         }
 

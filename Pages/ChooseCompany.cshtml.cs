@@ -41,9 +41,9 @@ public sealed class ChooseCompanyModel(
         Choices = await LoadAsync(cancellationToken);
         if (Choices.Count == 0) return Forbid();
 
-        // A single-company user has no decision to make. The company was
-        // already placed in their signed authentication cookie at login.
-        return Choices.Count == 1 ? LocalRedirect(SafeReturnUrl()) : Page();
+        // The header opens this selector explicitly, including for a sole company.
+        // Login still selects its starting workspace without this extra stop.
+        return Page();
     }
 
     public async Task<IActionResult> OnPostSwitchAsync(long companyId, CancellationToken cancellationToken)
