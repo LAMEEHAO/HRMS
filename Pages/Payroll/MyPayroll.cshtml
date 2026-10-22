@@ -505,7 +505,7 @@
                                                 <tr>
                                                     <td>@rep.ReportedAt.ToString("dd/MM/yyyy")</td>
                                                     <td>@string.Join(", ", rep.Sections.Split(',').Select(c =>
-                                                                                                                                                                    HrmsLogin.Services.PayrollReview.Sections.FirstOrDefault(x => x.Code == c).Label ?? c))</td>
+                                                                                                                                                                                                                            HrmsLogin.Services.PayrollReview.Sections.FirstOrDefault(x => x.Code == c).Label ?? c))</td>
                                                         <td>
                                                             @(rep.Status switch
                                                             {
