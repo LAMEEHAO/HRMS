@@ -100,9 +100,11 @@ public sealed class BonusesModel : PageModel
         await next();
     }
 
-    private bool CanManageBonuses => _canManage;
+    // Public so the page can hide actions the signed-in user has no right to (the handlers still
+    // enforce the same checks on every POST).
+    public bool CanManageBonuses => _canManage;
 
-    private bool CanApproveBonuses => _canApprove;
+    public bool CanApproveBonuses => _canApprove;
 
     private string CurrentActor =>
         User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "System";
