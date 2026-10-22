@@ -5,6 +5,15 @@
     Layout = "_DashboardLayout";
     ViewData["Title"] = "My Payroll";
     ViewData["CurrentModule"] = "my-payroll";
+
+    // The sections this employee has reported and HR has not answered yet are highlighted below.
+    var reported = Model.MyReports
+        .Where(r => r.Status == "Pending")
+        .SelectMany(r => r.Sections.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        .ToHashSet();
+    string Mark(params string[] codes) =>
+        codes.Any(reported.Contains) ? "background:#fef3c7;box-shadow:0 0 0 2px #f59e0b;border-radius:6px;padding:4px 8px;" :
+"";
 }
 
 <div class="container-fluid my-payroll-page">
@@ -51,19 +60,47 @@
                 <hr />
 
                 <div class="row">
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <strong>Basic Salary</strong>
-                        <p>RM @Model.MyRecord.BasicSalary.ToString("N2")</p>
+                        <p style="@Mark("BASIC")">RM @Model.MyRecord.BasicSalary.ToString("N2")</p>
                     </div>
 
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <strong>Allowance</strong>
-                        <p>RM @Model.MyRecord.Allowance.ToString("N2")</p>
+                        <p style="@Mark("ALLOWANCE")">RM @Model.MyRecord.Allowance.ToString("N2")</p>
                     </div>
 
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <strong>Overtime</strong>
-                        <p>RM @Model.MyRecord.Overtime.ToString("N2")</p>
+                        <p style="@Mark("OVERTIME")">RM @Model.MyRecord.Overtime.ToString("N2")</p>
+                    </div>
+
+                    <div class="col-md-3">
+                        <strong>Bonus</strong>
+                        <p style="@Mark("BONUS")">RM @Model.MyRecord.Bonus.ToString("N2")</p>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-3"><strong>EPF</strong>
+                        <p style="@Mark("EPF")">RM @Model.MyRecord.EpfEmployee.ToString("N2")</p>
+                    </div>
+                    <div class="col-md-3"><strong>SOCSO</strong>
+                        <p style="@Mark("SOCSO")">RM @Model.MyRecord.SocsoEmployee.ToString("N2")</p>
+                    </div>
+                    <div class="col-md-3"><strong>EIS</strong>
+                        <p style="@Mark("EIS")">RM @Model.MyRecord.EisEmployee.ToString("N2")</p>
+                    </div>
+                    <div class="col-md-3"><strong>PCB</strong>
+                        <p style="@Mark("PCB")">RM @Model.MyRecord.Pcb.ToString("N2")</p>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-md-3"><strong>Unpaid leave</strong>
+                        <p style="@Mark("UNPAID_LEAVE")">RM @Model.MyRecord.UnpaidLeaveDeduction.ToString("N2")</p>
+                    </div>
+                    <div class="col-md-3"><strong>Other deductions</strong>
+                        <p style="@Mark("OTHER_DED")">RM @Model.MyRecord.OtherDeductions.ToString("N2")</p>
                     </div>
                 </div>
 
@@ -134,8 +171,17 @@
                                 <tr>
                                     <td>@rep.ReportedAt.ToString("dd/MM/yyyy")</td>
                                     <td>@string.Join(", ", rep.Sections.Split(',').Select(c =>
-                                                                    HrmsLogin.Services.PayrollReview.Sections.FirstOrDefault(x => x.Code == c).Label ?? c))</td>
-                                        <td>@rep.Status</td>
+                                                                                                            HrmsLogin.Services.PayrollReview.Sections.FirstOrDefault(x => x.Code == c).Label ?? c))</td>
+                                        <td>
+                                            @(rep.Status switch
+                                            {
+                                                "Pending" => "Waiting for payroll to review",
+                                                "Amended" => "Corrected in this payroll",
+                                                "CarriedOver" => "Will be paid / deducted in your next payroll",
+                                                "Rejected" => "Not accepted",
+                                                _ => rep.Status,
+                                            })
+                                        </td>
                                         <td>@rep.AdminRemarks</td>
                                     </tr>
                                 }

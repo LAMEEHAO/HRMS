@@ -6,6 +6,7 @@ using HrmsLogin.Models.EmployeeDetails;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,11 +16,37 @@ public class OvertimeClaimModel : PageModel
 {
     private readonly HrmsDbContext _context;
     private readonly ApprovalFlowService _approvals;
+    private readonly INavigationPermissionService _navigation;
 
-    public OvertimeClaimModel(HrmsDbContext context, ApprovalFlowService approvals)
+    public OvertimeClaimModel(
+        HrmsDbContext context,
+        ApprovalFlowService approvals,
+        INavigationPermissionService navigation
+    )
     {
         _context = context;
         _approvals = approvals;
+        _navigation = navigation;
+    }
+
+    private bool _isApprover;
+
+    public override async Task OnPageHandlerExecutionAsync(
+        PageHandlerExecutingContext handlerContext,
+        PageHandlerExecutionDelegate next
+    )
+    {
+        // HR_MANAGER / SUPER_ADMIN, or the Approve / Edit right on the Overtime Approval module.
+        _isApprover = await PayrollPageAccess.HasAsync(
+            _navigation,
+            User,
+            "overtime-approval",
+            a => a.CanApprove || a.CanEdit,
+            HttpContext.RequestAborted,
+            "HR_MANAGER",
+            "SUPER_ADMIN"
+        );
+        await next();
     }
 
     // =========================================================
@@ -28,7 +55,7 @@ public class OvertimeClaimModel : PageModel
 
     public List<EmployeeOvertimePay> Claims { get; set; } = new();
 
-    public bool IsApprover => User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+    public bool IsApprover => _isApprover;
 
     public decimal CurrentBasicSalary { get; set; }
 

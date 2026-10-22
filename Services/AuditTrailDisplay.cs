@@ -8,8 +8,21 @@ using HrmsLogin.Models;
 namespace HrmsLogin.Services;
 
 public sealed record AuditTrailChange(string Field, string Before, string After);
-public sealed record AuditTrailRow(long Id, string EntityType, long? EntityId, DateTimeOffset When, string Actor,
-    long? UserId, string Action, long? RecordedActionCode, string Outcome, string RequestGroup, IReadOnlyList<AuditTrailChange> Changes, string DetailNote)
+
+public sealed record AuditTrailRow(
+    long Id,
+    string EntityType,
+    long? EntityId,
+    DateTimeOffset When,
+    string Actor,
+    long? UserId,
+    string Action,
+    long? RecordedActionCode,
+    string Outcome,
+    string RequestGroup,
+    IReadOnlyList<AuditTrailChange> Changes,
+    string DetailNote
+)
 {
     public string Source => "audit_logs";
     public string Key => "audit:" + Id;
@@ -20,18 +33,120 @@ public static class AuditTrailDisplay
 {
     private static readonly HashSet<string> Fields = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Status", "IsActive", "Name", "Code", "GradeCode", "GradeName", "PositionId", "DepartmentId", "BranchId", "JobGradeId", "SuperiorId",
-        "DefaultDays", "IsPaid", "CarryForwardAllowed", "MaxCarryForwardDays", "ColorCode", "Date", "Applicable state", "Paid", "Recurring yearly",
-        "Amount", "BasicSalary", "SalaryMinimum", "SalaryMaximum", "MinimumSalary", "MaximumSalary", "Allowance", "Allowances", "Deductions", "GrossSalary", "NetSalary",
-        "Rate", "EmployeeId", "PayPeriod", "BonusEnabled", "BonusCalculationMethod", "BonusDefaultAmount", "BonusPercentage", "BonusSalaryMonths", "BonusRequireApproval",
-        "EpfEmployeeRate", "EpfEmployerRateBelowThreshold", "EpfEmployerRateAboveThreshold", "EpfEmployerRateThreshold", "EpfPercentageCalculationThreshold",
-        "SocsoEmployeeRate", "SocsoEmployerRate", "SocsoWageCeiling", "EisEmployeeRate", "EisEmployerRate", "EisWageCeiling", "PcbIndividualRelief", "PcbEpfReliefLimit", "PcbMinimumAmount", "PcbRoundingUnit", "PcbSpecificationVersion",
-        "IncompleteMonthBasis", "IncompleteMonthFixedDays", "NormalHoursPerDay", "OrdinaryRateBasis", "OrdinaryRateFixedDays", "OtEpfApplicable", "OtEligibleWage", "OtPcbApplicable", "OtRateNormalDay", "OtRatePublicHoliday", "OtRateRestDay", "PublicHolidayWorkedDays", "RestDayFullDayFactor", "RestDayHalfDayFactor", "UnpaidLeaveBasis", "UnpaidLeaveFixedDays", "WorkingDaysPerMonth", "WorkingHoursPerDay",
-        "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"
+        "Status",
+        "IsActive",
+        "Name",
+        "Code",
+        "GradeCode",
+        "GradeName",
+        "PositionId",
+        "DepartmentId",
+        "BranchId",
+        "JobGradeId",
+        "SuperiorId",
+        "DefaultDays",
+        "IsPaid",
+        "CarryForwardAllowed",
+        "MaxCarryForwardDays",
+        "ColorCode",
+        "Date",
+        "Applicable state",
+        "Paid",
+        "Recurring yearly",
+        "Amount",
+        "BasicSalary",
+        "SalaryMinimum",
+        "SalaryMaximum",
+        "MinimumSalary",
+        "MaximumSalary",
+        "Allowance",
+        "Allowances",
+        "Deductions",
+        "GrossSalary",
+        "NetSalary",
+        "Rate",
+        "EmployeeId",
+        "PayPeriod",
+        "BonusEnabled",
+        "BonusCalculationMethod",
+        "BonusDefaultAmount",
+        "BonusPercentage",
+        "BonusSalaryMonths",
+        "BonusRequireApproval",
+        "EpfEmployeeRate",
+        "EpfEmployerRateBelowThreshold",
+        "EpfEmployerRateAboveThreshold",
+        "EpfEmployerRateThreshold",
+        "EpfPercentageCalculationThreshold",
+        "SocsoEmployeeRate",
+        "SocsoEmployerRate",
+        "SocsoWageCeiling",
+        "EisEmployeeRate",
+        "EisEmployerRate",
+        "EisWageCeiling",
+        "PcbIndividualRelief",
+        "PcbEpfReliefLimit",
+        "PcbMinimumAmount",
+        "PcbRoundingUnit",
+        "PcbSpecificationVersion",
+        "IncompleteMonthBasis",
+        "IncompleteMonthFixedDays",
+        "NormalHoursPerDay",
+        "OrdinaryRateBasis",
+        "OrdinaryRateFixedDays",
+        "OtEpfApplicable",
+        "OtEligibleWage",
+        "OtPcbApplicable",
+        "OtRateNormalDay",
+        "OtRatePublicHoliday",
+        "OtRateRestDay",
+        "PublicHolidayWorkedDays",
+        "RestDayFullDayFactor",
+        "RestDayHalfDayFactor",
+        "UnpaidLeaveBasis",
+        "UnpaidLeaveFixedDays",
+        "WorkingDaysPerMonth",
+        "WorkingHoursPerDay",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
     };
     private static readonly HashSet<string> ScalarFields = new(StringComparer.OrdinalIgnoreCase)
     {
-        "oldStatus", "newStatus", "status", "IsActive", "Version", "VersionNo", "stepCount", "ReviewerUserId", "AlternateUserId", "employeeId", "applicationId", "offerId", "recordId", "companyId", "roleId", "revision", "stage", "action", "IsConfigured", "Scope", "basicSalary", "startDate", "clearanceId", "assignmentId", "exitId", "Code", "oldVersion", "newVersion", "versionId", "sourceVersionId"
+        "oldStatus",
+        "newStatus",
+        "status",
+        "IsActive",
+        "Version",
+        "VersionNo",
+        "stepCount",
+        "ReviewerUserId",
+        "AlternateUserId",
+        "employeeId",
+        "applicationId",
+        "offerId",
+        "recordId",
+        "companyId",
+        "roleId",
+        "revision",
+        "stage",
+        "action",
+        "IsConfigured",
+        "Scope",
+        "basicSalary",
+        "startDate",
+        "clearanceId",
+        "assignmentId",
+        "exitId",
+        "Code",
+        "oldVersion",
+        "newVersion",
+        "versionId",
+        "sourceVersionId",
     };
 
     private static bool Permitted(string entity, string field)
@@ -43,45 +158,199 @@ public static class AuditTrailDisplay
         var allowed = entity switch
         {
             "PayrollSetup" => Fields,
-            "EmployeeBonus" => new HashSet<string>(["EmployeeId", "Amount", "Status", "PayPeriod", "companyId"], StringComparer.OrdinalIgnoreCase),
-            "LeaveType" => new HashSet<string>(["Name", "Code", "DefaultDays", "IsPaid", "CarryForwardAllowed", "MaxCarryForwardDays", "IsActive", "ColorCode"], StringComparer.OrdinalIgnoreCase),
-            "PublicHoliday" => new HashSet<string>(["Name", "Date", "Applicable state", "Paid", "Recurring yearly"], StringComparer.OrdinalIgnoreCase),
-            "WorkingShift" => new HashSet<string>(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], StringComparer.OrdinalIgnoreCase),
-            "AssetExitClearance" or "AssetExitClearanceItem" => new HashSet<string>(["Status", "AssetStatus", "ReturnDate", "employeeId", "exitId", "assignmentId", "clearanceId"], StringComparer.OrdinalIgnoreCase),
-            "EmailTemplate" => new HashSet<string>(["Code","oldVersion","newVersion","versionId","sourceVersionId"],StringComparer.OrdinalIgnoreCase),
-            "Job offer" or "Recruitment offer" => new HashSet<string>(["basicSalary", "startDate", "oldStatus", "newStatus", "status", "companyId", "offerId", "VersionNo"], StringComparer.OrdinalIgnoreCase),
-            _ => new HashSet<string>(["Status", "IsActive", "Code", "PositionId", "DepartmentId", "BranchId", "JobGradeId", "SuperiorId", "Version", "VersionNo", "stepCount", "ReviewerUserId", "AlternateUserId", "employeeId", "applicationId", "offerId", "recordId", "companyId", "roleId", "revision", "stage", "oldStatus", "newStatus", "IsConfigured"], StringComparer.OrdinalIgnoreCase)
+            "EmployeeEpfSetting" => new HashSet<string>(
+                ["EmployeeId", "Exempt", "Malaysian or PR", "Under 60", "Employee rate",
+                 "Employer rate", "Effective from", "Effective to"],
+                StringComparer.OrdinalIgnoreCase
+            ),
+            "EmployeeBonus" => new HashSet<string>(
+                ["EmployeeId", "Amount", "Status", "PayPeriod", "companyId"],
+                StringComparer.OrdinalIgnoreCase
+            ),
+            "LeaveType" => new HashSet<string>(
+                [
+                    "Name",
+                    "Code",
+                    "DefaultDays",
+                    "IsPaid",
+                    "CarryForwardAllowed",
+                    "MaxCarryForwardDays",
+                    "IsActive",
+                    "ColorCode",
+                ],
+                StringComparer.OrdinalIgnoreCase
+            ),
+            "PublicHoliday" => new HashSet<string>(
+                ["Name", "Date", "Applicable state", "Paid", "Recurring yearly"],
+                StringComparer.OrdinalIgnoreCase
+            ),
+            "WorkingShift" => new HashSet<string>(
+                ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+                StringComparer.OrdinalIgnoreCase
+            ),
+            // Shift events are recorded under "DepartmentShift" (ShiftSetup page and the Employee List
+            // shift assignment); "ShiftSetup" is kept so nothing recorded under that name is lost.
+            "DepartmentShift" or "ShiftSetup" => new HashSet<string>(
+                [
+                    "Name",
+                    "Assignment",
+                    "Departments",
+                    "Employee",
+                    "Shift",
+                    "Active",
+                    "Observe public holidays",
+                    "Rest day deduction (days)",
+                    "Holiday deduction (days)",
+                    "Departments released",
+                    "Employees released",
+                    "Monday",
+                    "Tuesday",
+                    "Wednesday",
+                    "Thursday",
+                    "Friday",
+                    "Saturday",
+                    "Sunday",
+                ],
+                StringComparer.OrdinalIgnoreCase
+            ),
+
+            "AssetExitClearance" or "AssetExitClearanceItem" => new HashSet<string>(
+                [
+                    "Status",
+                    "AssetStatus",
+                    "ReturnDate",
+                    "employeeId",
+                    "exitId",
+                    "assignmentId",
+                    "clearanceId",
+                ],
+                StringComparer.OrdinalIgnoreCase
+            ),
+            "EmailTemplate" => new HashSet<string>(
+                ["Code", "oldVersion", "newVersion", "versionId", "sourceVersionId"],
+                StringComparer.OrdinalIgnoreCase
+            ),
+            "Job offer" or "Recruitment offer" => new HashSet<string>(
+                [
+                    "basicSalary",
+                    "startDate",
+                    "oldStatus",
+                    "newStatus",
+                    "status",
+                    "companyId",
+                    "offerId",
+                    "VersionNo",
+                ],
+                StringComparer.OrdinalIgnoreCase
+            ),
+            _ => new HashSet<string>(
+                [
+                    "Status",
+                    "IsActive",
+                    "Code",
+                    "PositionId",
+                    "DepartmentId",
+                    "BranchId",
+                    "JobGradeId",
+                    "SuperiorId",
+                    "Version",
+                    "VersionNo",
+                    "stepCount",
+                    "ReviewerUserId",
+                    "AlternateUserId",
+                    "employeeId",
+                    "applicationId",
+                    "offerId",
+                    "recordId",
+                    "companyId",
+                    "roleId",
+                    "revision",
+                    "stage",
+                    "oldStatus",
+                    "newStatus",
+                    "IsConfigured",
+                ],
+                StringComparer.OrdinalIgnoreCase
+            ),
         };
         return allowed.Contains(field);
     }
 
     public static string Clean(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value)) return "—";
+        if (string.IsNullOrWhiteSpace(value))
+            return "—";
         // Also guard unexpected secrets in otherwise permitted textual values. Unknown payloads never render.
-        if (value.Length > 180 || Regex.IsMatch(value, @"(?i)password|token|secret|bearer|https?://|resetpassword|[\r\n<>]")) return "Restricted";
+        if (
+            value.Length > 180
+            || Regex.IsMatch(
+                value,
+                @"(?i)password|token|secret|bearer|https?://|resetpassword|[\r\n<>]"
+            )
+        )
+            return "Restricted";
         return value.Trim();
     }
 
-    public static AuditTrailRow Render(AuditLog log, TimeZoneInfo zone, string? actorName, bool sensitive)
+    public static AuditTrailRow Render(
+        AuditLog log,
+        TimeZoneInfo zone,
+        string? actorName,
+        bool sensitive
+    )
     {
-        var action = log.ActionTypeId switch { 158 => "Created", 159 => "Updated", 160 => "Deleted", _ => "Not recorded" };
+        var action = log.ActionTypeId switch
+        {
+            158 => "Created",
+            159 => "Updated",
+            160 => "Deleted",
+            _ => "Not recorded",
+        };
         var outcome = "Not recorded";
-        var actor = log.UserId is { } user ? (string.IsNullOrWhiteSpace(actorName) ? $"User #{user}" : $"{Clean(actorName)} · User #{user}") : "Not recorded";
+        var actor = log.UserId is { } user
+            ? (
+                string.IsNullOrWhiteSpace(actorName)
+                    ? $"User #{user}"
+                    : $"{Clean(actorName)} · User #{user}"
+            )
+            : "Not recorded";
         var changes = new List<AuditTrailChange>();
-        var note = sensitive ? "No permitted change details were recorded." : "Sensitive change details require View sensitive permission.";
+        var note = sensitive
+            ? "No permitted change details were recorded."
+            : "Sensitive change details require View sensitive permission.";
         if (log.MetadataJson?.Length <= 131072)
         {
             try
             {
                 using var document = JsonDocument.Parse(log.MetadataJson ?? "{}");
                 var root = document.RootElement;
-                if (root.ValueKind != JsonValueKind.Object) throw new JsonException();
-                if (!log.UserId.HasValue && Get(root, "candidateAction") is { ValueKind: JsonValueKind.True }) actor = "Candidate (no authenticated staff account)";
-                if(log.EntityType=="EmailTemplate" && Get(root,"operation") is {ValueKind:JsonValueKind.String} operation)
-                    action=operation.GetString() switch{"draft"=>"Draft saved","publish"=>"Published","restore"=>"Default copied to draft","rollback"=>"Revision copied to draft","test"=>"Test requested",_=>action};
+                if (root.ValueKind != JsonValueKind.Object)
+                    throw new JsonException();
+                if (
+                    !log.UserId.HasValue
+                    && Get(root, "candidateAction") is { ValueKind: JsonValueKind.True }
+                )
+                    actor = "Candidate (no authenticated staff account)";
+                if (
+                    log.EntityType == "EmailTemplate"
+                    && Get(root, "operation") is { ValueKind: JsonValueKind.String } operation
+                )
+                    action = operation.GetString() switch
+                    {
+                        "draft" => "Draft saved",
+                        "publish" => "Published",
+                        "restore" => "Default copied to draft",
+                        "rollback" => "Revision copied to draft",
+                        "test" => "Test requested",
+                        _ => action,
+                    };
                 if (Get(root, "action") is { ValueKind: JsonValueKind.String } a)
-                    action = a.GetString() switch { "archive" => "Archived", "restore" => "Restored", _ => action };
+                    action = a.GetString() switch
+                    {
+                        "archive" => "Archived",
+                        "restore" => "Restored",
+                        _ => action,
+                    };
                 if (Get(root, "outcome") is { ValueKind: JsonValueKind.String } result)
                     outcome = result.GetString() switch
                     {
@@ -91,36 +360,103 @@ public static class AuditTrailDisplay
                         "RejectedOrFailed" => "Rejected or failed",
                         "Succeeded" => "Succeeded",
                         "Queued" => "Queued (not confirmed delivered)",
-                        _ => "Not recorded"
+                        _ => "Not recorded",
                     };
                 if (sensitive)
                 {
                     if (Get(root, "changes") is { ValueKind: JsonValueKind.Array } list)
                         foreach (var item in list.EnumerateArray().Take(100))
-                            if (item.ValueKind == JsonValueKind.Object && Get(item, "field") is { ValueKind: JsonValueKind.String } field && Permitted(log.EntityType, field.GetString() ?? ""))
-                                changes.Add(new(field.GetString()!, Value(Get(item, "oldValue")), Value(Get(item, "newValue"))));
-                    var before = Get(root, "before"); var after = Get(root, "after");
+                            if (
+                                item.ValueKind == JsonValueKind.Object
+                                && Get(item, "field") is { ValueKind: JsonValueKind.String } field
+                                && Permitted(log.EntityType, field.GetString() ?? "")
+                            )
+                                changes.Add(
+                                    new(
+                                        field.GetString()!,
+                                        Value(Get(item, "oldValue")),
+                                        Value(Get(item, "newValue"))
+                                    )
+                                );
+                    var before = Get(root, "before");
+                    var after = Get(root, "after");
                     if (after is { ValueKind: JsonValueKind.Object } snapshot)
-                        foreach (var property in snapshot.EnumerateObject().Where(p => Permitted(log.EntityType, p.Name)).Take(30))
-                            changes.Add(new(property.Name, before is { ValueKind: JsonValueKind.Object } b ? Value(Get(b, property.Name)) : "—", Value(property.Value)));
-                    foreach (var p in root.EnumerateObject().Where(p => ScalarFields.Contains(p.Name) && Permitted(log.EntityType, p.Name)).Take(30))
+                        foreach (
+                            var property in snapshot
+                                .EnumerateObject()
+                                .Where(p => Permitted(log.EntityType, p.Name))
+                                .Take(30)
+                        )
+                            changes.Add(
+                                new(
+                                    property.Name,
+                                    before is { ValueKind: JsonValueKind.Object } b
+                                        ? Value(Get(b, property.Name))
+                                        : "—",
+                                    Value(property.Value)
+                                )
+                            );
+                    foreach (
+                        var p in root.EnumerateObject()
+                            .Where(p =>
+                                ScalarFields.Contains(p.Name) && Permitted(log.EntityType, p.Name)
+                            )
+                            .Take(30)
+                    )
                         changes.Add(new(p.Name, "—", Value(p.Value)));
-                    if (changes.Count > 100) changes.RemoveRange(100, changes.Count - 100);
-                    if (changes.Count > 0) note = "Only permitted recorded fields are shown. Missing values are not reconstructed; display is limited to 100 field changes.";
+                    if (changes.Count > 100)
+                        changes.RemoveRange(100, changes.Count - 100);
+                    if (changes.Count > 0)
+                        note =
+                            "Only permitted recorded fields are shown. Missing values are not reconstructed; display is limited to 100 field changes.";
                 }
             }
-            catch (JsonException) { note = "Details unavailable: legacy metadata is invalid."; }
+            catch (JsonException)
+            {
+                note = "Details unavailable: legacy metadata is invalid.";
+            }
         }
-        else note = "Details unavailable: metadata is missing or exceeds the display limit.";
-        var group = string.IsNullOrWhiteSpace(log.RequestId) ? "Not recorded" : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(log.RequestId)))[..12];
-        return new(log.Id, log.EntityType, log.EntityId, TimeZoneInfo.ConvertTime(log.CreatedAt, zone), actor, log.UserId, action, log.ActionTypeId, outcome, group, changes, note);
+        else
+            note = "Details unavailable: metadata is missing or exceeds the display limit.";
+        var group = string.IsNullOrWhiteSpace(log.RequestId)
+            ? "Not recorded"
+            : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(log.RequestId)))[..12];
+        return new(
+            log.Id,
+            log.EntityType,
+            log.EntityId,
+            TimeZoneInfo.ConvertTime(log.CreatedAt, zone),
+            actor,
+            log.UserId,
+            action,
+            log.ActionTypeId,
+            outcome,
+            group,
+            changes,
+            note
+        );
     }
 
-    private static string Value(JsonElement? value) => value is null ? "—" : value.Value.ValueKind switch
-    {
-        JsonValueKind.Number => value.Value.TryGetDecimal(out var number) ? number.ToString(CultureInfo.InvariantCulture) : "Unavailable",
-        JsonValueKind.True => "Yes", JsonValueKind.False => "No", JsonValueKind.String => Clean(value.Value.GetString()), _ => "—"
-    };
-    private static JsonElement? Get(JsonElement value, string name) => value.ValueKind == JsonValueKind.Object
-        ? value.EnumerateObject().Where(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Select(p => (JsonElement?)p.Value).FirstOrDefault() : null;
+    private static string Value(JsonElement? value) =>
+        value is null
+            ? "—"
+            : value.Value.ValueKind switch
+            {
+                JsonValueKind.Number => value.Value.TryGetDecimal(out var number)
+                    ? number.ToString(CultureInfo.InvariantCulture)
+                    : "Unavailable",
+                JsonValueKind.True => "Yes",
+                JsonValueKind.False => "No",
+                JsonValueKind.String => Clean(value.Value.GetString()),
+                _ => "—",
+            };
+
+    private static JsonElement? Get(JsonElement value, string name) =>
+        value.ValueKind == JsonValueKind.Object
+            ? value
+                .EnumerateObject()
+                .Where(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                .Select(p => (JsonElement?)p.Value)
+                .FirstOrDefault()
+            : null;
 }

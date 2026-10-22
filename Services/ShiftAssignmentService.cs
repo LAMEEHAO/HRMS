@@ -140,11 +140,14 @@ public sealed class ShiftAssignmentService
             shift.Id,
             $"Assigned shift '{shift.Name}' to {employee.FullName}",
             "Department Shift",
+            // Fixed field names (the employee's name is a value, not part of the field name) so the
+            // audit page can show these changes.
             new List<AuditChange>
             {
+                new() { Field = "Employee", NewValue = employee.FullName },
                 new()
                 {
-                    Field = $"Shift of {employee.FullName}",
+                    Field = "Shift",
                     OldValue = previousName,
                     NewValue = shift.Name,
                 },
@@ -192,9 +195,10 @@ public sealed class ShiftAssignmentService
             "Department Shift",
             new List<AuditChange>
             {
+                new() { Field = "Employee", OldValue = employee.FullName },
                 new()
                 {
-                    Field = $"Shift of {employee.FullName}",
+                    Field = "Shift",
                     OldValue = existing.Shift.Name,
                     NewValue = null,
                 },

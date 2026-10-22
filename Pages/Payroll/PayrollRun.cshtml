@@ -12,6 +12,10 @@
     var currentStepIdx = string.IsNullOrEmpty(currentStatus)
         ? -1
         : PayrollRunModel.Stages.IndexOf(currentStatus);
+
+
+    const string flagCell = "background:#fef3c7;box-shadow:inset 0 0 0 2px #f59e0b;";
+
 }
 
 
@@ -64,6 +68,7 @@
             </form>
         }
     </div>
+
 
     @if (Model.CurrentBatch == null)
     {
@@ -155,7 +160,6 @@
             border:1px solid #e2e8f0;
             padding:16px;
             border-radius:8px;
-            margin-bottom:24px;
             display:flex;
             justify-content:space-between;
             align-items:center;
@@ -218,23 +222,6 @@
             <div>
                 @if (currentStatus == "Calculated")
                 {
-                    <form method="post" asp-page-handler="RefreshBatch" style="display:inline; margin-right:8px;">
-
-                        <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
-
-                        <button type="submit" style="
-                            background:#16a34a;
-                            color:white;
-                            border:none;
-                            padding:10px 18px;
-                            border-radius:6px;
-                            font-weight:600;
-                            cursor:pointer;
-                            ">
-                            ↻ Refresh
-                        </button>
-                    </form>
-
                     <form method="post" asp-page-handler="ValidateBatch" style="display:inline;">
 
                         <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
@@ -388,85 +375,78 @@
 
         @if (Model.EditForm != null && currentStatus == "Calculated")
         {
-            <div style="
-                background:#eff6ff;
-                border:1px solid #bfdbfe;
-                padding:16px;
-                border-radius:8px;
-                margin-bottom:24px;
-                ">
-                <h4>
-                    Adjust Payslip:
-                    <strong>@Model.EditForm.EmployeeName</strong>
-                </h4>
+            var ef = Model.EditForm;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var lines = new (string Label, string Name, decimal Value, string Code, bool Deduction)[]
+            {
+                ("Basic salary", "BasicSalary", ef.BasicSalary, "BASIC", false),
+                ("Allowance", "Allowances", ef.Allowances, "ALLOWANCE", false),
+                ("Overtime", "Overtime", ef.Overtime, "OVERTIME", false),
+                ("Bonus", "Bonus", ef.Bonus, "BONUS", false),
+                ("Unpaid leave deduction", "UnpaidLeaveDeduction", ef.UnpaidLeaveDeduction, "UNPAID_LEAVE", true),
+                ("EPF", "EpfEmployee", ef.EpfEmployee, "EPF", true),
+                ("SOCSO", "SocsoEmployee", ef.SocsoEmployee, "SOCSO", true),
+                ("EIS", "EisEmployee", ef.EisEmployee, "EIS", true),
+                ("PCB / tax", "Pcb", ef.Pcb, "PCB", true),
+                ("Other deductions", "OtherDeductions", ef.OtherDeductions, "OTHER_DED", true),
+            };
+            <div style="background:#eff6ff;border:1px solid #bfdbfe;padding:16px;border-radius:8px;margin-bottom:24px;">
+                <h4>Adjust Payslip: <strong>@ef.EmployeeName</strong></h4>
 
-                <form method="post" asp-page-handler="UpdateRecord" style="
-                    display:flex;
-                    gap:16px;
-                    align-items:flex-end;
-                    margin-top:12px;
-                    ">
-
-                    <input type="hidden" asp-for="EditForm.RecordId" />
-
-                    <div>
-                        <label asp-for="EditForm.Allowances" style="
-                            display:block;
-                            font-size:12px;
-                            font-weight:bold;
-                            ">
-                        </label>
-
-                        <input asp-for="EditForm.Allowances" type="number" step="0.01"
-                               style="padding:8px: border:1px solid #ccc; border-radius:4px;" />
+                @foreach (var rep in Model.EditReports)
+                {
+                    <div style="background:#fffbeb;border:1px solid #f59e0b;border-radius:6px;padding:10px;margin:8px 0;">
+                        <strong>Reported by the employee:</strong>
+                        @string.Join(", ", rep.Sections.Split(',',
+            StringSplitOptions.RemoveEmptyEntries).Select(HrmsLogin.Services.PayrollReview.LabelFor))
+                        <div style="white-space:pre-wrap;margin-top:4px;">@rep.Description</div>
                     </div>
-                    <div>
-                        <label>EPF</label>
-                        <span>
-                            RM @Model.Records.FirstOrDefault(x => x.Id == Model.EditForm!.RecordId)?.EpfEmployee.ToString("N2")
-                        </span>
+                }
+                <p style="color:#475569;font-size:13px;margin:6px 0;">
+                    Gross, total deductions and net pay are recalculated when you save. Highlighted lines are the ones the
+                    employee reported.
+                    If the cause is a wrong salary or allowance record, fixing that record and using Refresh is better than
+                    typing over the figure here.
+                </p>
+
+                <form method="post" asp-page-handler="UpdateRecord">
+                    <input type="hidden" name="EditForm.RecordId" value="@ef.RecordId" />
+                    <input type="hidden" name="EditForm.ReportId" value="@ef.ReportId" />
+                    <input type="hidden" name="EditForm.EmployeeName" value="@ef.EmployeeName" />
+
+                    <div
+                        style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:12px;">
+                        @foreach (var line in lines)
+                        {
+                            var flagged = Model.EditFlagged.Contains(line.Code);
+                            <div
+                                style="@(flagged ? "background:#fef3c7;box-shadow:0 0 0 2px #f59e0b;" : "")padding:8px;border-radius:6px;">
+                                <label style="display:block;font-size:12px;font-weight:bold;">
+                                    @line.Label @(line.Deduction ? "(-)" : "")
+                                    @if (flagged)
+                                    {
+                                        <span style="color:#b45309;"> · reported</span>
+                                    }
+                                </label>
+                                <input type="number" step="0.01" min="0" name="EditForm.@line.Name"
+                                       value="@line.Value.ToString("0.00", inv)"
+                                       style="width:100%;padding:8px;border:1px solid #ccc;border-radius:4px;" />
+                            </div>
+                        }
                     </div>
 
-                    <div>
-                        <label>SOCSO</label>
-                        <span>
-                            RM @Model.Records.FirstOrDefault(x => x.Id == Model.EditForm!.RecordId)?.SocsoEmployee.ToString("N2")
-                        </span>
+                    <div style="margin-top:12px;">
+                        <label style="display:block;font-size:12px;font-weight:bold;">Note to the employee (optional)</label>
+                        <input type="text" name="EditForm.Remarks" maxlength="500" placeholder="What was corrected"
+                               style="width:100%;max-width:520px;padding:8px;border:1px solid #ccc;border-radius:4px;" />
                     </div>
 
-                    <div>
-                        <label>EIS</label>
-                        <span>
-                            RM @Model.Records.FirstOrDefault(x => x.Id == Model.EditForm!.RecordId)?.EisEmployee.ToString("N2")
-                        </span>
-                    </div>
-
-                    <div>
-                        <label>PCB</label>
-                        <span>
-                            RM @Model.Records.FirstOrDefault(x => x.Id == Model.EditForm!.RecordId)?.Pcb.ToString("N2")
-                        </span>
-                    </div>
-                    
-                    <div>
-                        <button type="submit" style="
-                            background:#2563eb;
-                            color:white;
-                            padding:8px 16px;
-                            border:none;
-                            border-radius:4px;
-                            cursor:pointer;
-                            ">
-                            Save
+                    <div style="margin-top:12px;">
+                        <button type="submit"
+                                style="background:#2563eb;color:white;padding:8px 16px;border:none;border-radius:4px;cursor:pointer;">
+                            @(ef.ReportId.HasValue ? "Save and mark report corrected" : "Save")
                         </button>
-
-                        <a href="?" style="
-                            margin-left:12px;
-                            color:#475569;
-                            text-decoration:none;
-                            ">
-                            Cancel
-                        </a>
+                        <a href="?" style="margin-left:12px;color:#475569;text-decoration:none;">Cancel</a>
                     </div>
                 </form>
             </div>
@@ -477,155 +457,159 @@
          PAYROLL REGISTER
          ========================================================= -->
 
-        <div style="
-            overflow-x:auto;
-            background:white;
-            border:1px solid #e5e7eb;
-            border-radius:8px;
-            ">
 
-            <table style="
-                width:100%;
-                border-collapse:collapse;
-                ">
+        <!--Error Report List-->
+        <details class="employee-payroll-reports">
+            <summary class="employee-payroll-reports__header">
+                <span>Employee Payroll Reports</span>
+                <span class="employee-payroll-reports__toggle" aria-hidden="true"></span>
+            </summary>
 
-                <thead style="
-                    background:#f8fafc;
-                    border-bottom:2px solid #e5e7eb;
-                    text-align:left;
-                    ">
+            <div class="employee-payroll-reports__content">
+                <partial name="_PayrollReports" model="Model" />
+            </div>
+        </details>
+        <!--Search Bar-->
+        <form method="get" asp-page="./PayrollRun" class="employee-search-form">
+            <div>
+                <label for="BranchId">Branch</label>
+                <select id="BranchId" name="BranchId">
+                    <option value="">All branches</option>
+                    @foreach (var branch in Model.Branches)
+                    {
+                        <option value="@branch.Id" selected="@(Model.BranchId == branch.Id)">
+                            @branch.SiteName
+                        </option>
+                    }
+                </select>
+            </div>
+
+            <div>
+                <label for="DepartmentId">Department</label>
+                <select id="DepartmentId" name="DepartmentId">
+                    <option value="">All departments</option>
+                    @foreach (var department in Model.Departments)
+                    {
+                        <option value="@department.Id" selected="@(Model.DepartmentId == department.Id)">
+                            @department.DepartmentName
+                        </option>
+                    }
+                </select>
+            </div>
+
+            <div>
+                <label for="Search">Search employee</label>
+                <input id="Search" name="Search" type="search" value="@Model.Search"
+                       placeholder="Name or employee number" />
+            </div>
+
+            <input type="hidden" name="PageNumber" value="1" />
+
+            <button type="submit">Search</button>
+
+            <a asp-page="./PayrollRun">Clear</a>
+        </form>
+        <!--Register-->
+        <div style="overflow-x:auto;background:white;border:1px solid #e5e7eb;border-radius:8px;">
+            <table style="width:100%;border-collapse:collapse;">
+                <thead style="background:#f8fafc;border-bottom:2px solid #e5e7eb;text-align:left;">
                     <tr>
                         <th style="padding:12px;">Employee</th>
                         <th style="padding:12px;">Employee No.</th>
                         <th style="padding:12px;">Department</th>
                         <th style="padding:12px;">Basic (RM)</th>
-                        <th style="padding:12px; color:#16a34a;">
-                            Allowance
-                        </th>
-                        <th style="padding:12px;">
-                            Overtime
-                        </th>
-                        <th style="padding:12px;">
-                            Gross (RM)
-                        </th>
-                        <th style="padding:12px; color:#dc2626;">
-                            Deductions
-                        </th>
-                        <th style="padding:12px;">
-                            Net Pay (RM)
-                        </th>
-                        <th style="padding:12px;">
-                            Action
-                        </th>
+                        <th style="padding:12px; color:#16a34a;">Allowance</th>
+                        <th style="padding:12px;">Overtime</th>
+                        <th style="padding:12px;">Bonus</th>
+                        <th style="padding:12px;">Gross (RM)</th>
+                        <th style="padding:12px; color:#dc2626;">Deductions</th>
+                        <th style="padding:12px;">Net Pay (RM)</th>
+                        <th style="padding:12px;">Action</th>
                     </tr>
                 </thead>
-
                 <tbody>
                     @if (!Model.Records.Any())
                     {
                         <tr>
-                            <td colspan="10" style="
-                                text-align:center;
-                                padding:30px;
-                                color:#64748b;
-                                ">
+                            <td colspan="11" style="text-align:center;padding:30px;color:#64748b;">
                                 No payroll employee records have been generated yet.
                             </td>
                         </tr>
                     }
                     else
                     {
-                        @foreach (var record in Model.Records)
+                        @foreach (var record in Model.DisplayedRecords)
                         {
-                            <tr style="
-                                border-bottom:1px solid #e5e7eb;
-                                ">
-
-                                <td style="
-                                    padding:12px;
-                                    font-weight:500;
-                                    ">
+                            var anyFlag = Model.FlaggedByItem.ContainsKey(record.Id);
+                            var rowReport = Model.ReportRows.FirstOrDefault(x => x.ItemId == record.Id && x.Report.Status ==
+            "Pending");
+                            <tr style="border-bottom:1px solid #e5e7eb;@(anyFlag ? "background:#fffbeb;" : "")">
+                                <td style="padding:12px;font-weight:500;">
                                     @record.EmployeeName
+                                    @if (anyFlag)
+                                    {
+                                        <div style="margin-top:2px;">
+                                            <a href="#payroll-reports"
+                                               style="background:#f59e0b;color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;text-decoration:none;">⚑
+                                                Employee reported a problem
+                                            </a>
+                                        </div>
+                                    }
+                                    @if (Model.CarryOverIncluded.TryGetValue(record.EmployeeId, out var carried) && carried != 0)
+                                    {
+                                        <div style="color:#1d4ed8;font-size:11px;margin-top:2px;">
+                                            Includes carry-over from a previous run: RM @carried.ToString("N2")
+                                        </div>
+                                    }
                                 </td>
-
-                                <td style="padding:12px;">
-                                    @record.EmployeeNumber
-                                </td>
-
-                                <td style="padding:12px;">
-                                    @record.Department
-                                </td>
-
-                                <td style="padding:12px;">
+                                <td style="padding:12px;">@record.EmployeeNumber</td>
+                                <td style="padding:12px;">@record.Department</td>
+                                <td style="padding:12px;@(Model.IsFlagged(record, "BASIC") ? flagCell : "")">
                                     @record.BasicSalary.ToString("N2")
                                 </td>
-
-                                <td style="
-                                    padding:12px;
-                                    color:#16a34a;
-                                    ">
+                                <td style="padding:12px;color:#16a34a;@(Model.IsFlagged(record, "ALLOWANCE") ? flagCell : "")">
                                     @record.Allowance.ToString("N2")
                                 </td>
-
-                                <td style="padding:12px;">
+                                <td style="padding:12px;@(Model.IsFlagged(record, "OVERTIME") ? flagCell : "")">
                                     @record.Overtime.ToString("N2")
                                 </td>
-
-                                <td style="
-                                    padding:12px;
-                                    font-weight:600;
-                                    ">
-                                    @record.GrossSalary.ToString("N2")
+                                <td style="padding:12px;@(Model.IsFlagged(record, "BONUS") ? flagCell : "")">
+                                    @record.Bonus.ToString("N2")
                                 </td>
-
-                                <td style="
-                                    padding:12px;
-                                    color:#dc2626;
-                                    ">
+                                <td style="padding:12px;font-weight:600;">@record.GrossSalary.ToString("N2")</td>
+                                <td
+                                    style="padding:12px;color:#dc2626;@(Model.IsFlagged(record, "UNPAID_LEAVE", "EPF", "SOCSO", "EIS", "PCB", "OTHER_DED") ? flagCell : "")">
                                     @record.TotalDeductions.ToString("N2")
-                                </td>
-
-                                <td style="
-                                    padding:12px;
-                                    font-weight:bold;
-                                    ">
-                                    @record.NetSalary.ToString("N2")
-                                </td>
-
-                                <td style="padding:12px;">
-                                    @if (record.EmployeeConfirmed)
+                                    @if (Model.IsFlagged(record, "UNPAID_LEAVE", "EPF", "SOCSO", "EIS", "PCB", "OTHER_DED"))
                                     {
-                                        <span style="
-                                            color:#16a34a;
-                                            font-size:12px;
-                                            font-weight:600;
-                                            ">
+                                        <div style="color:#92400e;font-size:11px;">
+                                            @string.Join(", ", new[] { "UNPAID_LEAVE", "EPF", "SOCSO", "EIS", "PCB", "OTHER_DED" }.Where(c => Model.IsFlagged(record, c)).Select(HrmsLogin.Services.PayrollReview.LabelFor))
+                                        </div>
+                                    }
+                                </td>
+                                <td style="padding:12px;font-weight:bold;">@record.NetSalary.ToString("N2")</td>
+                                <td style="padding:12px;">
+                                    @if (currentStatus == "Calculated" && (!record.EmployeeConfirmed || anyFlag))
+                                    {
+                                        <form method="post" asp-page-handler="PrepareEdit" style="display:inline;">
+                                            <input type="hidden" name="recordId" value="@record.Id" />
+                                            @if (rowReport != null)
+                                            {
+                                                <input type="hidden" name="reportId" value="@rowReport.Report.Id" />
+                                            }
+                                            <button type="submit"
+                                                    style="background:none;border:none;color:#2563eb;cursor:pointer;text-decoration:underline;">Edit</button>
+                                        </form>
+                                    }
+                                    else if (record.EmployeeConfirmed)
+                                    {
+                                        <span style="color:#16a34a;font-size:12px;font-weight:600;">
                                             ✓ Confirmed & Locked
                                         </span>
                                     }
-                                    else if (currentStatus == "Calculated")
-                                    {
-                                        <form method="post" asp-page-handler="PrepareEdit" style="display:inline;">
-
-                                            <input type="hidden" name="recordId" value="@record.Id" />
-
-                                            <button type="submit" style="
-                                                background:none;
-                                                border:none;
-                                                color:#2563eb;
-                                                cursor:pointer;
-                                                text-decoration:underline;
-                                                ">
-                                                Edit
-                                            </button>
-                                        </form>
-                                    }
                                     else
                                     {
-                                        <span style="
-                                            color:#94a3b8;
-                                            font-size:12px;
-                                            ">
+                                        <span style="color:#94a3b8;font-size:12px;">
                                             Locked
                                         </span>
                                     }
@@ -636,6 +620,8 @@
                 </tbody>
             </table>
         </div>
+
+
     }
 
 </div>

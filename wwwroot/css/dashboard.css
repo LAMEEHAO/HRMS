@@ -12495,13 +12495,15 @@ body.modal-open {
   width: 100%;
   max-width: 1550px;
   margin: 0 auto;
-  padding: 30px;
   box-sizing: border-box;
+  padding-top: 1.25rem;
+  padding-bottom: 2rem;
 }
 
 .payslip-page .page-header {
   width: 100%;
   margin-bottom: 20px;
+  padding-bottom: 1.75rem;
 }
 
 .payslip-page .summary-grid {
@@ -12837,8 +12839,9 @@ body.modal-open {
 
 .page-title {
   margin: 0;
-  font-size: 28px;
-  font-weight: 700;
+  font-size: 1.8rem;
+  font-weight: 750;
+  letter-spacing: -0.035em;
   color: #1e293b;
   letter-spacing: -0.5px;
   line-height: 1.2;

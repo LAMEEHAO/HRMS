@@ -5,6 +5,7 @@ using HrmsLogin.Models;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
@@ -34,6 +35,48 @@ public class HolidayCalendarModel : PageModel
         _audit = audit;
         _navigation = navigation;
         _calendarService = calendarService ?? new WorkingCalendarService(context);
+    }
+
+    // =========================================================
+    // ACCESS RIGHTS (Access Right Setup > Holiday Calendar)
+    // View only sees the holiday list and the company shifts. Create adds holidays and shifts, Edit
+    // changes them, Delete removes them. The page hides what the user cannot do, and every handler
+    // checks the same rights again on the server.
+    // =========================================================
+
+    public bool CanCreateHolidays { get; private set; }
+    public bool CanEditHolidays { get; private set; }
+    public bool CanDeleteHolidays { get; private set; }
+
+    /// <summary>May use the shift form at all (to add, change or remove shifts).</summary>
+    public bool CanChangeShifts => CanCreateHolidays || CanEditHolidays || CanDeleteHolidays;
+
+    public override async Task OnPageHandlerExecutionAsync(
+        PageHandlerExecutingContext handlerContext,
+        PageHandlerExecutionDelegate next
+    )
+    {
+        if (_navigation?.IsDatabaseDriven != true)
+        {
+            CanCreateHolidays =
+                CanEditHolidays =
+                CanDeleteHolidays =
+                    User.Identity?.IsAuthenticated == true
+                    && (User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN"));
+        }
+        else
+        {
+            var access = await _navigation.GetModuleAccessAsync(
+                User,
+                "holiday-calendar",
+                HttpContext.RequestAborted
+            );
+            CanCreateHolidays = access != null && (access.IsSystemAccount || access.CanCreate);
+            CanEditHolidays = access != null && (access.IsSystemAccount || access.CanEdit);
+            CanDeleteHolidays = access != null && (access.IsSystemAccount || access.CanDelete);
+        }
+
+        await next();
     }
 
     // =========================================================
@@ -322,7 +365,7 @@ public class HolidayCalendarModel : PageModel
 
     public async Task<IActionResult> OnPostAddAsync(long companyId, int? year, int? month)
     {
-        if (companyId != _companyContext.RequireCompanyId())
+        if (companyId != _companyContext.RequireCompanyId() || !CanCreateHolidays)
             return Forbid();
 
         if (!await IsValidBranchAsync(companyId, Input.BranchId))
@@ -393,7 +436,7 @@ public class HolidayCalendarModel : PageModel
     // =========================================================
     public async Task<IActionResult> OnPostEditAsync(Guid id, long companyId)
     {
-        if (companyId != _companyContext.RequireCompanyId())
+        if (companyId != _companyContext.RequireCompanyId() || !CanEditHolidays)
             return Forbid();
 
         var holiday = await _context.PublicHolidays.FirstOrDefaultAsync(h =>
@@ -473,7 +516,7 @@ public class HolidayCalendarModel : PageModel
         int? month
     )
     {
-        if (companyId != _companyContext.RequireCompanyId())
+        if (companyId != _companyContext.RequireCompanyId() || !CanDeleteHolidays)
             return Forbid();
         var holiday = await _context.PublicHolidays.FirstOrDefaultAsync(h =>
             h.Id == id && h.CompanyId == companyId
@@ -628,7 +671,7 @@ public class HolidayCalendarModel : PageModel
         List<int>? shiftBreak
     )
     {
-        if (companyId != _companyContext.RequireCompanyId())
+        if (companyId != _companyContext.RequireCompanyId() || !CanChangeShifts)
             return Forbid();
 
         shiftDay ??= new();
@@ -692,6 +735,46 @@ public class HolidayCalendarModel : PageModel
         // Describe the "before" state for the audit trail.
         SelectedCompanyId = companyId;
         await LoadCompanyCalendar();
+
+        // What the save does decides which right it needs. Per day, a posted shift that matches a
+        // stored one is unchanged; a stored shift that is gone and a new one in its place is a change
+        // (Edit); shifts only added are Create; shifts only removed are Delete.
+        static string ShiftKey(string? name, string start, string end, int breakMinutes) =>
+            $"{(name ?? "").Trim()}|{start}|{end}|{breakMinutes}";
+        var modified = 0;
+        var added = 0;
+        var removed = 0;
+        foreach (var (day, posted) in week)
+        {
+            var left = (ShiftDays.FirstOrDefault(d => d.Day == day)?.Shifts ?? new())
+                .Select(s => ShiftKey(s.Name, s.Start, s.End, s.BreakMinutes))
+                .ToList();
+            var extra = new List<string>();
+            foreach (var shift in posted)
+            {
+                var key = ShiftKey(
+                    shift.Name,
+                    shift.Start.ToString("HH:mm", CultureInfo.InvariantCulture),
+                    shift.End.ToString("HH:mm", CultureInfo.InvariantCulture),
+                    shift.BreakMinutes
+                );
+                if (!left.Remove(key))
+                    extra.Add(key);
+            }
+            var paired = Math.Min(left.Count, extra.Count);
+            modified += paired;
+            added += extra.Count - paired;
+            removed += left.Count - paired;
+        }
+        if (
+            (modified > 0 && !CanEditHolidays)
+            || (added > 0 && !CanCreateHolidays)
+            || (removed > 0 && !CanDeleteHolidays)
+        )
+            return Back(
+                "You do not have permission to make this kind of change to the company shifts.",
+                false
+            );
         var before = ShiftDays.ToDictionary(d => d.Day, d => Describe(d.Shifts));
         var after = week.ToDictionary(
             d => d.Key,

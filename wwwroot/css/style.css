@@ -129,6 +129,7 @@
 .my-claims-page .claims-field .form-control,
 .my-claims-page .claims-field .form-select {
   min-height: 43px;
+  width: 100%;
   border: 1px solid #dce3ec;
   border-radius: 8px;
   background-color: #ffffff;

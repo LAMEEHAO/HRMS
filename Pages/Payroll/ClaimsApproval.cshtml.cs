@@ -4,6 +4,7 @@ using HrmsLogin.Models;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,13 +14,35 @@ namespace HrmsLogin.Pages.Payroll;
 public class ClaimsApprovalModel(
     HrmsDbContext context,
     ICurrentCompanyContext companyContext,
-    ApprovalFlowService? approvals = null
+    ApprovalFlowService? approvals = null,
+    INavigationPermissionService? navigation = null
 ) : PageModel
 {
+    private bool _canApprove;
+
+    public override async Task OnPageHandlerExecutionAsync(
+        PageHandlerExecutingContext handlerContext,
+        PageHandlerExecutionDelegate next
+    )
+    {
+        // HR_MANAGER / SUPER_ADMIN / SYSTEM_DEVELOPER, or the Approve / Edit right on Claims Approval.
+        _canApprove = await PayrollPageAccess.HasAsync(
+            navigation,
+            User,
+            "claims-approval",
+            a => a.CanApprove || a.CanEdit,
+            HttpContext.RequestAborted,
+            "HR_MANAGER",
+            "SUPER_ADMIN",
+            "SYSTEM_DEVELOPER"
+        );
+        await next();
+    }
+
     public List<ClaimApplication> Claims { get; set; } = new();
     public Dictionary<long, string> Names { get; set; } = new();
 
-    private bool CanApprove() => User.IsInRole("HR_MANAGER") || User.IsInRole("SYSTEM_DEVELOPER");
+    private bool CanApprove() => _canApprove;
 
     private IQueryable<long> CompanyEmployees() =>
         context

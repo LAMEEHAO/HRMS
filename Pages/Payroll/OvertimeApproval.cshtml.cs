@@ -5,6 +5,7 @@ using HrmsLogin.Models.EmployeeDetails;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,13 +17,16 @@ public class OvertimeApprovalModel : PageModel
     private readonly HrmsDbContext _context;
     private readonly ICurrentCompanyContext _companyContext;
     private readonly ApprovalFlowService _approvals;
+    private readonly INavigationPermissionService _navigation;
 
     public OvertimeApprovalModel(
         HrmsDbContext context,
         ICurrentCompanyContext companyContext,
-        ApprovalFlowService approvals
+        ApprovalFlowService approvals,
+        INavigationPermissionService navigation
     )
     {
+        _navigation = navigation;
         _context = context;
         _companyContext = companyContext;
         _approvals = approvals;
@@ -34,7 +38,27 @@ public class OvertimeApprovalModel : PageModel
 
     public List<EmployeeOvertimePay> Claims { get; set; } = new();
 
-    private bool CanApprove() => User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+    private bool _canApprove;
+
+    public override async Task OnPageHandlerExecutionAsync(
+        PageHandlerExecutingContext handlerContext,
+        PageHandlerExecutionDelegate next
+    )
+    {
+        // HR_MANAGER / SUPER_ADMIN, or the Approve / Edit right on the Overtime Approval module.
+        _canApprove = await PayrollPageAccess.HasAsync(
+            _navigation,
+            User,
+            "overtime-approval",
+            a => a.CanApprove || a.CanEdit,
+            HttpContext.RequestAborted,
+            "HR_MANAGER",
+            "SUPER_ADMIN"
+        );
+        await next();
+    }
+
+    private bool CanApprove() => _canApprove;
 
     // =========================================================
     // GET

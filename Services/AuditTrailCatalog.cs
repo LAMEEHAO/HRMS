@@ -19,11 +19,11 @@ public static class AuditTrailCatalog
         new("asset-audit-trail", "ASSET_AUDIT_TRAIL", "ASSET_MANAGEMENT", "Asset Management",
             ["Asset", "AssetCategory", "AssetExitClearance", "AssetExitClearanceItem"], "Existing asset events and exit-clearance decisions are reused. Some details were not recorded in older events."),
         new("leave-setup-audit", "LEAVE_SETUP_AUDIT", "LEAVE", "e-Leave",
-            ["LeaveType", "PublicHoliday", "WorkingShift"], "Setup history only: leave submissions and decisions do not yet have complete audit capture. Existing setup permissions do not expose private leave transactions.", true),
+            ["LeaveType", "PublicHoliday", "WorkingShift", "DepartmentShift", "LeaveSetup"], "Setup history only: leave submissions and decisions do not yet have complete audit capture. Existing setup permissions do not expose private leave transactions.", true),
         new("payslip-claims-audit-trail", "PAYSLIP_CLAIMS_AUDIT_TRAIL", "PAYSLIP", "Payslip & Claims",
             ["EmployeeBonus"], "Audit capture is incomplete: claims, overtime, allowances, deductions and payslip creation do not yet have complete immutable event histories."),
         new("payroll-audit", "PAYROLL_AUDIT", "PAYROLL", "Payroll",
-            ["PayrollSetup"], "Audit capture is incomplete for payroll transactions. Legacy calculation rows lack recorded company and timezone attribution and are excluded from company views; existing records are preserved.", true)
+            ["PayrollSetup", "EmployeeEpfSetting"], "Audit capture is incomplete for payroll transactions. Legacy calculation rows lack recorded company and timezone attribution and are excluded from company views; existing records are preserved.", true)
     ];
 
     public static AuditTrailModule? Find(string? slug) => All.SingleOrDefault(m => string.Equals(m.Slug, slug, StringComparison.OrdinalIgnoreCase));

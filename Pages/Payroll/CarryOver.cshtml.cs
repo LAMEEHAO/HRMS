@@ -4,19 +4,38 @@ using HrmsLogin.Models;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Payroll;
 
 [Authorize]
-public class CarryOverModel(HrmsDbContext context, ICurrentCompanyContext companyContext)
-    : PageModel
+public class CarryOverModel(
+    HrmsDbContext context,
+    ICurrentCompanyContext companyContext,
+    INavigationPermissionService? navigation = null
+) : PageModel
 {
+    // HR_MANAGER / SUPER_ADMIN, or anyone given Edit on this module in Access Right Setup.
+    private bool _canManage;
+
+    public override async Task OnPageHandlerExecutionAsync(
+        PageHandlerExecutingContext handlerContext,
+        PageHandlerExecutionDelegate next
+    )
+    {
+        _canManage = await PayrollPageAccess.HasAsync(
+            navigation, User, "payroll-carry-over", a => a.CanEdit,
+            HttpContext.RequestAborted, "HR_MANAGER", "SUPER_ADMIN");
+        await next();
+    }
+
     public List<PayrollCarryOverItem> Items { get; set; } = new();
     public Dictionary<long, string> Names { get; set; } = new();
+    public List<(long Id, string Name)> Employees { get; set; } = new();
 
-    private bool IsHrOrAdmin() => User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+    private bool IsHrOrAdmin() => _canManage;
 
     private IQueryable<long> CompanyEmployees() =>
         context
@@ -38,6 +57,16 @@ public class CarryOverModel(HrmsDbContext context, ICurrentCompanyContext compan
         Names = await context
             .Employees.Where(x => ids.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.FullName);
+        Employees = (
+            await context
+                .Employees.AsNoTracking()
+                .Where(x => employees.Contains(x.Id))
+                .OrderBy(x => x.FullName)
+                .Select(x => new { x.Id, x.FullName })
+                .ToListAsync()
+        )
+            .Select(x => (x.Id, x.FullName))
+            .ToList();
         return Page();
     }
 
@@ -50,9 +79,10 @@ public class CarryOverModel(HrmsDbContext context, ICurrentCompanyContext compan
     {
         if (!IsHrOrAdmin())
             return Forbid();
+        section = PayrollReview.NormalizeSection(section);
         if (
             amount == 0
-            || string.IsNullOrWhiteSpace(section)
+            || !PayrollReview.Sections.Any(s => s.Code == section)
             || string.IsNullOrWhiteSpace(description)
             || !await CompanyEmployees().ContainsAsync(employeeId)
         )
@@ -61,13 +91,20 @@ public class CarryOverModel(HrmsDbContext context, ICurrentCompanyContext compan
                 "Employee, section, description and a non-zero amount are required.";
             return RedirectToPage();
         }
+        // Added now, it belongs to the NEXT payroll run: stamping the latest run keeps an open run
+        // from picking it up on Refresh.
+        var latestRun = await context
+            .PayrollRuns.OrderByDescending(x => x.PayrollRunID)
+            .Select(x => (int?)x.PayrollRunID)
+            .FirstOrDefaultAsync();
         context.PayrollCarryOverItems.Add(
             new PayrollCarryOverItem
             {
                 EmployeeId = employeeId,
-                Section = section.Trim(),
+                SourceRunId = latestRun,
+                Section = section,
                 Description = description.Trim(),
-                Amount = amount,
+                Amount = decimal.Round(amount, 2),
                 CreatedBy = User.FindFirstValue(ClaimTypes.Name) ?? "System",
                 CreatedAt = DateTime.Now,
             }

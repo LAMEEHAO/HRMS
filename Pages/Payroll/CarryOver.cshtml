@@ -1,58 +1,500 @@
 @page
 @model HrmsLogin.Pages.Payroll.CarryOverModel
+
 @{
-    Layout = "_DashboardLayout"; ViewData["Title"] = "Payroll Carry-Over"; ViewData["CurrentModule"] =
-    "payroll-carry-over";
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Payroll Carry-Over";
+    ViewData["CurrentModule"] = "payroll-carry-over";
 }
-<div class="container-fluid">
-    <h1>Carry-over items</h1>
-    <p>Amounts here are added to the employee's next payroll run (positive = pay, negative = deduct).</p>
-    <form method="post" asp-page-handler="Add" class="row g-2 mb-4">
-        <div class="col-md-2"><input name="employeeId" type="number" class="form-control" placeholder="Employee ID" />
-        </div>
-        <div class="col-md-2">
-            <input name="section" class="form-control" placeholder="Section (e.g. Allowance)" />
-        </div>
-        <div class="col-md-4">
-            <input name="description" class="form-control" placeholder="Description" />
-        </div>
-        <div class="col-md-2">
-            <input name="amount" type="number" step="0.01" class="form-control" placeholder="+/- RM" />
-        </div>
-        <div class="col-md-2">
-            <button class="btn btn-primary w-100">Add</button>
-        </div>
-    </form>
-    <table class="table">
-        <thead>
-            <tr>
-                <th>Employee</th>
-                <th>Section</th>
-                <th>Description</th>
-                <th>Amount (RM)</th>
-                <th>Status</th>
-                <th>Applied to run</th>
-                <th></th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var i in Model.Items)
-            {
-                <tr>
-                    <td>@(Model.Names.GetValueOrDefault(i.EmployeeId, i.EmployeeId.ToString()))</td>
-                    <td>@i.Section</td>
-                    <td>@i.Description</td>
-                    <td>@i.Amount.ToString("N2")</td>
-                    <td>@i.Status</td>
-                    <td>@i.TargetRunId</td>
-                    <td>@if (i.Status == "Pending") {
-                        <form method="post" asp-page-handler="Cancel"><input type="hidden" name="id" value="@i.Id" /><button
-                            class="btn btn-sm btn-outline-danger">Cancel</button>
-                        </form>
-                    }
-                </td>
-            </tr>
+
+<style>
+    .carryover-page {
+        width: 100%;
+        min-width: 0;
+        color: #1e293b;
+    }
+
+    .carryover-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin-bottom: 24px;
+    }
+
+    .carryover-header h1 {
+        margin: 0 0 8px;
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: -0.5px;
+        color: #0f1535;
+    }
+
+    .carryover-header p {
+        margin: 0;
+        color: #64748b;
+        font-size: 14px;
+        line-height: 1.6;
+    }
+
+    .carryover-info {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 13px 16px;
+        margin-bottom: 24px;
+        border: 1px solid #c7d2fe;
+        border-radius: 10px;
+        background: #eef2ff;
+        color: #3730a3;
+        font-size: 13px;
+        line-height: 1.6;
+    }
+
+    .carryover-info strong {
+        display: block;
+        margin-bottom: 2px;
+    }
+
+    .carryover-card {
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.035);
+        margin-bottom: 24px;
+        overflow: hidden;
+    }
+
+    .carryover-card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 20px 24px;
+        border-bottom: 1px solid #edf0f5;
+    }
+
+    .carryover-card-header h2 {
+        margin: 0;
+        color: #0f1535;
+        font-size: 17px;
+        font-weight: 700;
+    }
+
+    .carryover-card-header p {
+        margin: 5px 0 0;
+        color: #64748b;
+        font-size: 13px;
+    }
+
+    .carryover-form-body {
+        padding: 24px;
+    }
+
+    .carryover-form-body .form-label {
+        margin-bottom: 8px;
+        color: #334155;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .carryover-form-body .form-control,
+    .carryover-form-body .form-select {
+        min-height: 43px;
+        border-color: #dbe2ea;
+        border-radius: 8px;
+        color: #1e293b;
+        font-size: 13px;
+        box-shadow: none;
+    }
+
+    .carryover-form-body .form-control:focus,
+    .carryover-form-body .form-select:focus {
+        border-color: #818cf8;
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.10);
+    }
+
+    .carryover-form-body .form-control::placeholder {
+        color: #94a3b8;
+    }
+
+    .carryover-submit {
+        min-height: 43px;
+        padding: 9px 20px;
+        border: 1px solid #4f46e5;
+        border-radius: 8px;
+        background: #4f46e5;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        transition: background .15s ease;
+    }
+
+    .carryover-submit:hover {
+        background: #4338ca;
+        border-color: #4338ca;
+        color: #fff;
+    }
+
+    .carryover-table-wrap {
+        width: 100%;
+        overflow-x: auto;
+    }
+
+    .carryover-table {
+        width: 100%;
+        min-width: 760px;
+        margin: 0;
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+
+    .carryover-table thead th {
+        padding: 13px 20px;
+        background: #f8fafc;
+        border-bottom: 1px solid #e2e8f0;
+        color: #64748b;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: .45px;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+    .carryover-table tbody td {
+        padding: 16px 20px;
+        border-bottom: 1px solid #edf0f5;
+        color: #334155;
+        font-size: 13px;
+        vertical-align: middle;
+    }
+
+    .carryover-table tbody tr:last-child td {
+        border-bottom: 0;
+    }
+
+    .carryover-table tbody tr:hover {
+        background: #fafbff;
+    }
+
+    .carryover-employee {
+        color: #0f1535;
+        font-weight: 600;
+    }
+
+    .carryover-description {
+        max-width: 280px;
+        overflow-wrap: anywhere;
+    }
+
+    .carryover-section {
+        display: inline-block;
+        padding: 5px 9px;
+        border: 1px solid #e0e7ff;
+        border-radius: 6px;
+        background: #eef2ff;
+        color: #4338ca;
+        font-size: 11px;
+        font-weight: 600;
+    }
+
+    .carryover-amount {
+        font-variant-numeric: tabular-nums;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    .carryover-positive {
+        color: #15803d;
+    }
+
+    .carryover-negative {
+        color: #dc2626;
+    }
+
+    .carryover-neutral {
+        color: #475569;
+    }
+
+    .carryover-status {
+        display: inline-flex;
+        align-items: center;
+        padding: 5px 9px;
+        border-radius: 20px;
+        background: #f1f5f9;
+        color: #475569;
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .carryover-status.pending {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .carryover-status.applied {
+        background: #dcfce7;
+        color: #166534;
+    }
+
+    .carryover-status.cancelled {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .carryover-cancel {
+        padding: 6px 11px;
+        border: 1px solid #fecaca;
+        border-radius: 7px;
+        background: #fff;
+        color: #dc2626;
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .carryover-cancel:hover {
+        background: #fef2f2;
+        border-color: #f87171;
+        color: #b91c1c;
+    }
+
+    .carryover-empty {
+        padding: 44px 20px !important;
+        text-align: center;
+    }
+
+    .carryover-empty strong {
+        display: block;
+        margin-bottom: 6px;
+        color: #334155;
+        font-size: 14px;
+    }
+
+    .carryover-empty span {
+        color: #64748b;
+        font-size: 13px;
+    }
+
+    .carryover-table-footer {
+        padding: 13px 20px;
+        border-top: 1px solid #edf0f5;
+        color: #64748b;
+        font-size: 12px;
+    }
+
+    @@media (max-width: 767.98px) {
+        .carryover-header h1 {
+            font-size: 23px;
         }
-    </tbody>
-</table>
+
+        .carryover-card-header,
+        .carryover-form-body {
+            padding: 18px;
+        }
+
+        .carryover-table thead th,
+        .carryover-table tbody td {
+            padding-right: 14px;
+            padding-left: 14px;
+        }
+    }
+</style>
+
+<div class="container-fluid carryover-page px-0">
+
+    <div class="carryover-header">
+        <div>
+            <h1>Payroll Carry-Over</h1>
+            <p>Manage outstanding employee payroll adjustments and amounts carried into future runs.</p>
+        </div>
+    </div>
+
+    <div class="carryover-info">
+        <span aria-hidden="true">ⓘ</span>
+        <div>
+            <strong>How carry-over works</strong>
+            Positive amounts add to employee pay; negative amounts deduct from pay.
+            Pending items have not yet been applied to a payroll run.
+        </div>
+    </div>
+
+    <section class="carryover-card">
+        <div class="carryover-card-header">
+            <div>
+                <h2>Add carry-over item</h2>
+                <p>Enter an employee adjustment for a future payroll run.</p>
+            </div>
+        </div>
+
+        <form method="post" asp-page-handler="Add" class="carryover-form-body">
+            <div class="row g-3">
+
+                <div class="col-12 col-md-6 col-xl-3">
+                    <label for="employeeId" class="form-label">Employee <span class="text-danger">*</span></label>
+                    <select id="employeeId" name="employeeId" class="form-select" required>
+                        <option value="">Select employee</option>
+                        @foreach (var e in Model.Employees)
+                        {
+                            <option value="@e.Id">@e.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-12 col-md-6 col-xl-3">
+                    <label for="section" class="form-label">Payroll section <span class="text-danger">*</span></label>
+                    <select id="section" name="section" class="form-select" required>
+                        @foreach (var s in HrmsLogin.Services.PayrollReview.Sections)
+                        {
+                            <option value="@s.Code">@s.Label</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-12 col-md-6 col-xl-3">
+                    <label for="description" class="form-label">Description</label>
+                    <input id="description" name="description" class="form-control" maxlength="2000"
+                           placeholder="e.g. Previous month overtime" />
+                </div>
+
+                <div class="col-12 col-md-6 col-xl-3">
+                    <label for="amount" class="form-label">Amount (RM) <span class="text-danger">*</span></label>
+                    <input id="amount" name="amount" type="number" step="0.01" class="form-control"
+                           placeholder="e.g. 150.00 or -50.00" required />
+                </div>
+
+                <div class="col-12 d-flex justify-content-end">
+                    <button type="submit" class="btn carryover-submit">
+                        + Add carry-over item
+                    </button>
+                </div>
+
+            </div>
+        </form>
+    </section>
+
+    <section class="carryover-card">
+        <div class="carryover-card-header">
+            <div>
+                <h2>Carry-over records</h2>
+                <p>Review adjustments and check whether they have been applied.</p>
+            </div>
+            <span class="carryover-status">
+                @Model.Items.Count item(s)
+            </span>
+        </div>
+
+        <div class="carryover-table-wrap">
+            <table class="table carryover-table">
+                <thead>
+                    <tr>
+                        <th>Employee</th>
+                        <th>Section</th>
+                        <th>Description</th>
+                        <th>Amount (RM)</th>
+                        <th>Status</th>
+                        <th>Applied to run</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Items.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="7" class="carryover-empty">
+                                <strong>No carry-over items yet</strong>
+                                <span>Add an employee adjustment using the form above.</span>
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var i in Model.Items)
+                        {
+                            var normalizedStatus = (i.Status ?? "").Trim();
+                            var statusClass = normalizedStatus.Equals("Pending", StringComparison.OrdinalIgnoreCase)
+                                ? "pending"
+                                : normalizedStatus.Equals("Applied", StringComparison.OrdinalIgnoreCase)
+                                    ? "applied"
+                                    : normalizedStatus.Equals("Cancelled", StringComparison.OrdinalIgnoreCase)
+                                        ? "cancelled"
+                                        : "";
+
+                            var amountClass = i.Amount > 0
+                                ? "carryover-positive"
+                                : i.Amount < 0
+                                    ? "carryover-negative"
+                                    : "carryover-neutral";
+
+                            <tr>
+                                <td>
+                                    <span class="carryover-employee">
+                                        @(Model.Names.GetValueOrDefault(i.EmployeeId, i.EmployeeId.ToString()))
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="carryover-section">
+                                        @HrmsLogin.Services.PayrollReview.LabelFor(
+                                            HrmsLogin.Services.PayrollReview.NormalizeSection(i.Section))
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="carryover-description">
+                                        @(string.IsNullOrWhiteSpace(i.Description) ? "—" : i.Description)
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="carryover-amount @amountClass">
+                                        @(i.Amount > 0 ? "+" : "")@i.Amount.ToString("N2")
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="carryover-status @statusClass">
+                                        @i.Status
+                                    </span>
+                                </td>
+                                <td>
+                                    @if (i.TargetRunId.HasValue)
+                                    {
+                                        <span class="carryover-employee">#@i.TargetRunId</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">Not yet applied</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    @if (i.Status == "Pending")
+                                    {
+                                        <form method="post" asp-page-handler="Cancel"
+                                              onsubmit="return confirm('Cancel this pending carry-over item?');">
+                                            <input type="hidden" name="id" value="@i.Id" />
+                                            <button type="submit" class="btn carryover-cancel">
+                                                Cancel
+                                            </button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.Items.Count > 0)
+        {
+            <div class="carryover-table-footer">
+                Showing @Model.Items.Count carry-over item(s)
+            </div>
+        }
+    </section>
+
 </div>

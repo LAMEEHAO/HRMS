@@ -1,9 +1,9 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
@@ -17,58 +17,84 @@ namespace HrmsLogin.Pages.Payroll
     {
         private readonly HrmsDbContext _context;
         private readonly IWebHostEnvironment _environment;
+        private readonly INavigationPermissionService? _navigation;
 
-        public HistoryModel(HrmsDbContext context, IWebHostEnvironment environment)
+        public HistoryModel(
+            HrmsDbContext context,
+            IWebHostEnvironment environment,
+            INavigationPermissionService? navigation = null
+        )
         {
             _context = context;
             _environment = environment;
+            _navigation = navigation;
         }
 
-        // Never expose audit-destructive cleanup through the application, even for test data.
-        public bool CanDeleteTestRuns => false; // Audit history is append-only, including development UI.
+        // Audit history is append-only, including development UI.
+        public bool CanDeleteTestRuns => false;
 
-        // List of completed runs
         public List<PayrollRun> CompletedRuns { get; set; } = new();
-
-        // Selected run for detail drawer/modal view
         public PayrollRun? SelectedRun { get; set; }
-
         public List<PayrollItem> SelectedRunItems { get; set; } = new();
-
         public List<PayrollAuditLog> AuditLogs { get; set; } = new();
+        public bool CanViewEmployeeBreakdown { get; private set; }
 
-        public async Task<IActionResult> OnGetAsync(int? selectedRunId)
+        // Explicit query-bound properties make run selection independent of handler argument binding.
+        [BindProperty(SupportsGet = true)]
+        public int? SelectedRunId { get; set; }
+
+        [BindProperty(SupportsGet = true)]
+        public bool CloseDetails { get; set; }
+
+        public async Task<IActionResult> OnGetAsync()
         {
+            // Employee-level payroll amounts require the module's Sensitive grant.
+            // Fail closed if database-driven permissions are unavailable.
+            if (_navigation?.IsDatabaseDriven == true)
+            {
+                var access = await _navigation.GetModuleAccessAsync(
+                    User,
+                    "payroll-records",
+                    HttpContext.RequestAborted
+                );
+                CanViewEmployeeBreakdown = access?.CanViewSensitive == true;
+            }
+
             CompletedRuns = await _context
-                .PayrollRuns.Where(x => x.Status == "Paid")
+                .PayrollRuns.AsNoTracking()
+                .Where(x => x.Status == "Paid")
                 .OrderByDescending(x => x.PayPeriod)
                 .ThenByDescending(x => x.PayDate)
                 .ToListAsync();
 
-            // Select the run the user clicked.
-            // If none was specified, select the latest paid run.
-            int? runId = selectedRunId;
-
-            if (!runId.HasValue && CompletedRuns.Count > 0)
+            // Closing the detail panel intentionally leaves no run selected.
+            // Otherwise, use the clicked run ID, or default to the latest paid run.
+            int? runId = SelectedRunId;
+            if (!CloseDetails && !runId.HasValue && CompletedRuns.Count > 0)
             {
                 runId = CompletedRuns[0].PayrollRunID;
             }
 
             if (runId.HasValue)
             {
-                SelectedRun = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
-                    x.PayrollRunID == runId.Value && x.Status == "Paid"
-                );
+                SelectedRun = await _context
+                    .PayrollRuns.AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.PayrollRunID == runId.Value && x.Status == "Paid");
 
                 if (SelectedRun != null)
                 {
-                    SelectedRunItems = await _context
-                        .PayrollItems.Where(x => x.PayrollRunId == SelectedRun.PayrollRunID)
-                        .OrderBy(x => x.EmployeeName)
-                        .ToListAsync();
+                    if (CanViewEmployeeBreakdown)
+                    {
+                        SelectedRunItems = await _context
+                            .PayrollItems.AsNoTracking()
+                            .Where(x => x.PayrollRunId == SelectedRun.PayrollRunID)
+                            .OrderBy(x => x.EmployeeName)
+                            .ToListAsync();
+                    }
 
                     AuditLogs = await _context
-                        .PayrollAuditLogs.Where(x => x.PayrollRunId == SelectedRun.PayrollRunID)
+                        .PayrollAuditLogs.AsNoTracking()
+                        .Where(x => x.PayrollRunId == SelectedRun.PayrollRunID)
                         .OrderByDescending(x => x.ModifiedAt)
                         .ToListAsync();
                 }
@@ -77,6 +103,8 @@ namespace HrmsLogin.Pages.Payroll
             return Page();
         }
 
+        // Payroll and its history must not be hard-deleted through either legacy or incoming URLs.
         public Task<IActionResult> OnPostDeleteTestRunAsync(int id) => Task.FromResult<IActionResult>(Forbid());
+        public Task<IActionResult> OnPostDeletePayrollRunAsync(int payrollRunId) => Task.FromResult<IActionResult>(Forbid());
     }
 }

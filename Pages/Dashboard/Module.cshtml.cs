@@ -109,11 +109,14 @@ public sealed class ModuleModel(
         Access = await navigation.GetModuleAccessAsync(User, moduleSlug, cancellationToken);
         if (Access is null)
             return Forbid();
-        if(moduleSlug.Equals(EmailTemplateAdminService.Slug,StringComparison.OrdinalIgnoreCase))
-            return RedirectToPage("/Dashboard/EmailTemplates",new{roleDashboard});
+        if (moduleSlug.Equals(EmailTemplateAdminService.Slug, StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Dashboard/EmailTemplates", new { roleDashboard });
 
         if (AuditTrailCatalog.Find(moduleSlug) is { Reused: false })
-            return RedirectToPage("/Dashboard/AuditTrail", new { roleDashboard, auditModule = moduleSlug });
+            return RedirectToPage(
+                "/Dashboard/AuditTrail",
+                new { roleDashboard, auditModule = moduleSlug }
+            );
 
         if (moduleSlug.Equals(AssetExitClearanceService.Slug, StringComparison.OrdinalIgnoreCase))
             return RedirectToPage("/Dashboard/AssetExitClearance", new { roleDashboard });
@@ -348,6 +351,9 @@ public sealed class ModuleModel(
             );
         if (moduleSlug.Equals("my-approvals", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage("/Approvals/MyApprovals", new { roleDashboard, scope = "own" });
+
+        if (moduleSlug.Equals("employee-epf", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Payroll/EmployeeEPF", new { roleDashboard, scope = "own" });
 
         //If no page rendered
 
