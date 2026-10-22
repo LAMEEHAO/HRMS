@@ -552,7 +552,9 @@ public class LeaveApprovalsModel : PageModel
         // SUFFICIENT BALANCE
         // -----------------------------------------------------
 
-        if (!isUnpaidLeave && balance != null)
+        // Paid leave is checked against the balance above. Unpaid leave is never blocked by the
+        // balance, but it is still counted as used so the Unpaid Leave summary card goes down.
+        if (balance != null)
             balance.UsedDays = (balance.UsedDays ?? 0) + requestedDays;
 
         application.Status = "Approved";

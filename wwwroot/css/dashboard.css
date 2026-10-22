@@ -10688,7 +10688,7 @@ body.holiday-modal-open {
 }
 
 .leave-popup {
-  width: auto;
+  width: 50%;
   max-height: calc(100vh - 2rem);
   height: 600px;
   overflow-y: auto;

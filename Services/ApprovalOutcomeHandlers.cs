@@ -173,6 +173,20 @@ public sealed class LeaveApprovalOutcomeHandler(
 
             balance.UsedDays = (balance.UsedDays ?? 0m) + requestedDays;
         }
+        else if (leaveType != null)
+        {
+            // Unpaid leave is never blocked by the balance, but it is still counted as used so
+            // the Unpaid Leave summary card goes down.
+            var unpaidBalance = await db.LeaveBalances.FirstOrDefaultAsync(
+                b =>
+                    b.EmployeeID == employee.Id
+                    && b.LeaveTypeID == leaveType.LeaveTypeID
+                    && b.Year == application.FromDate.Year,
+                ct
+            );
+            if (unpaidBalance != null)
+                unpaidBalance.UsedDays = (unpaidBalance.UsedDays ?? 0m) + requestedDays;
+        }
 
         application.Status = "Approved";
         application.ApprovedAt = DateTime.Now;
