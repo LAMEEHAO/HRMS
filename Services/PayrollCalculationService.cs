@@ -28,6 +28,51 @@ public sealed class PayrollCalculationResult
     public decimal TotalEmployerContribution { get; init; }
 }
 
+/// <summary>One allowance as it contributed to the pay period.</summary>
+public sealed record AllowanceBreakdownLine(
+    string Name,
+    string Frequency,
+    decimal Rate,
+    decimal? Quantity,
+    decimal Amount,
+    bool IsTaxable
+);
+
+/// <summary>One recurring / one-time deduction as it contributed to the pay period.</summary>
+public sealed record DeductionBreakdownLine(
+    string Name,
+    string Frequency,
+    decimal Rate,
+    decimal? Quantity,
+    decimal Amount
+);
+
+/// <summary>One approved unpaid leave application and the salary it removed in the period.</summary>
+public sealed record UnpaidLeaveBreakdownLine(
+    string LeaveType,
+    DateTime From,
+    DateTime To,
+    bool HalfDay,
+    decimal Days,
+    string BasisLabel,
+    decimal Divisor,
+    decimal DailyRate,
+    decimal Amount
+);
+
+/// <summary>Explains how the allowance, other-deduction and unpaid-leave figures were reached.</summary>
+public sealed class PayrollBreakdown
+{
+    public decimal MonthlySalary { get; init; }
+    public IReadOnlyList<AllowanceBreakdownLine> Allowances { get; init; } = [];
+    public IReadOnlyList<DeductionBreakdownLine> Deductions { get; init; } = [];
+    public IReadOnlyList<UnpaidLeaveBreakdownLine> UnpaidLeave { get; init; } = [];
+    public decimal AllowanceTotal { get; init; }
+    public decimal DeductionTotal { get; init; }
+    public decimal UnpaidLeaveDays { get; init; }
+    public decimal UnpaidLeaveTotal { get; init; }
+}
+
 /// <summary>
 /// Single source of truth for payroll calculation.
 /// Company policy/rates come from PayrollSetup; statutory calculators remain
@@ -84,14 +129,12 @@ public sealed class PayrollCalculationService
         // ALLOWANCES
         // ============================================================
 
-        var allowances = await _context
-            .EmployeeAllowance.Where(x =>
-                x.EmployeeID == employeeId
-                && x.IsActive
-                && x.EffectiveFrom <= periodEnd
-                && (x.EffectiveTo == null || x.EffectiveTo >= periodStart)
-            )
-            .ToListAsync(cancellationToken);
+        var allowances = await LoadActiveAllowancesAsync(
+            employeeId,
+            periodStart,
+            periodEnd,
+            cancellationToken
+        );
 
         var allowanceTotal = 0m;
         var nonTaxableAllowanceTotal = 0m;
@@ -111,14 +154,12 @@ public sealed class PayrollCalculationService
                 nonTaxableAllowanceTotal += allowanceAmount;
         }
 
-        var deductions = await _context
-            .EmployeeDeduction.Where(x =>
-                x.EmployeeID == employeeId
-                && x.IsActive
-                && x.EffectiveFrom <= periodEnd
-                && (x.EffectiveTo == null || x.EffectiveTo >= periodStart)
-            )
-            .ToListAsync(cancellationToken);
+        var deductions = await LoadActiveDeductionsAsync(
+            employeeId,
+            periodStart,
+            periodEnd,
+            cancellationToken
+        );
 
         var otherDeductions = 0m;
         foreach (var deduction in deductions)
@@ -351,6 +392,189 @@ public sealed class PayrollCalculationService
             bonus.PayrollRunID = payrollRunId;
     }
 
+    private Task<List<EmployeeAllowance>> LoadActiveAllowancesAsync(
+        long employeeId,
+        DateTime periodStart,
+        DateTime periodEnd,
+        CancellationToken cancellationToken
+    ) =>
+        _context
+            .EmployeeAllowance.Where(x =>
+                x.EmployeeID == employeeId
+                && x.IsActive
+                && x.EffectiveFrom <= periodEnd
+                && (x.EffectiveTo == null || x.EffectiveTo >= periodStart)
+            )
+            .ToListAsync(cancellationToken);
+
+    private Task<List<EmployeeDeduction>> LoadActiveDeductionsAsync(
+        long employeeId,
+        DateTime periodStart,
+        DateTime periodEnd,
+        CancellationToken cancellationToken
+    ) =>
+        _context
+            .EmployeeDeduction.Where(x =>
+                x.EmployeeID == employeeId
+                && x.IsActive
+                && x.EffectiveFrom <= periodEnd
+                && (x.EffectiveTo == null || x.EffectiveTo >= periodStart)
+            )
+            .ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// Read-only explanation of the allowance, other-deduction and unpaid-leave figures for a
+    /// period. It runs the same calculations as <see cref="CalculateAsync"/> (same queries, same
+    /// helpers), so the lines add up to the amounts payroll produces from the current records.
+    /// </summary>
+    public async Task<PayrollBreakdown> GetBreakdownAsync(
+        long employeeId,
+        DateTime periodStart,
+        DateTime periodEnd,
+        PayrollSetup setup,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var salary = await GetEffectiveSalaryAsync(
+            employeeId,
+            periodStart,
+            periodEnd,
+            cancellationToken
+        );
+        var monthlySalary = salary?.BasicSalary ?? 0m;
+
+        // Allowances
+        var allowanceLines = new List<AllowanceBreakdownLine>();
+        foreach (
+            var allowance in await LoadActiveAllowancesAsync(
+                employeeId,
+                periodStart,
+                periodEnd,
+                cancellationToken
+            )
+        )
+        {
+            var amount = await CalculateAllowanceAsync(
+                allowance,
+                employeeId,
+                periodStart,
+                periodEnd,
+                cancellationToken
+            );
+            if (amount == 0m)
+                continue;
+
+            decimal? quantity = IsDaily(allowance.Frequency)
+                ? await _workingCalendar.CountWorkingDaysForEmployeeAsync(
+                    employeeId,
+                    periodStart,
+                    periodEnd,
+                    cancellationToken
+                )
+                : null;
+
+            allowanceLines.Add(
+                new AllowanceBreakdownLine(
+                    allowance.AllowanceName,
+                    allowance.Frequency,
+                    allowance.Amount,
+                    quantity,
+                    RoundMoney(amount),
+                    allowance.IsTaxable
+                )
+            );
+        }
+
+        // Other deductions
+        var deductionLines = new List<DeductionBreakdownLine>();
+        foreach (
+            var deduction in await LoadActiveDeductionsAsync(
+                employeeId,
+                periodStart,
+                periodEnd,
+                cancellationToken
+            )
+        )
+        {
+            var amount = await CalculateRecurringAmountAsync(
+                deduction.Amount,
+                deduction.Frequency,
+                deduction.EffectiveFrom,
+                employeeId,
+                periodStart,
+                periodEnd,
+                cancellationToken
+            );
+            if (amount == 0m)
+                continue;
+
+            decimal? quantity = IsDaily(deduction.Frequency)
+                ? await _workingCalendar.CountWorkingDaysForEmployeeAsync(
+                    employeeId,
+                    periodStart,
+                    periodEnd,
+                    cancellationToken
+                )
+                : null;
+
+            deductionLines.Add(
+                new DeductionBreakdownLine(
+                    deduction.DeductionName,
+                    deduction.Frequency,
+                    deduction.Amount,
+                    quantity,
+                    RoundMoney(amount)
+                )
+            );
+        }
+
+        // Unpaid leave (same routine payroll uses, so the lines match the deduction)
+        var unpaid = await CalculateUnpaidLeaveAsync(
+            employeeId,
+            monthlySalary,
+            periodStart,
+            periodEnd,
+            setup,
+            cancellationToken
+        );
+
+        return new PayrollBreakdown
+        {
+            MonthlySalary = RoundMoney(monthlySalary),
+            Allowances = allowanceLines,
+            Deductions = deductionLines,
+            UnpaidLeave = unpaid.Lines ?? [],
+            AllowanceTotal = RoundMoney(allowanceLines.Sum(x => x.Amount)),
+            DeductionTotal = RoundMoney(deductionLines.Sum(x => x.Amount)),
+            UnpaidLeaveDays = unpaid.Days,
+            UnpaidLeaveTotal = unpaid.Amount,
+        };
+    }
+
+    private static bool IsDaily(string? frequency) =>
+        (frequency ?? "").Trim().Equals("daily", StringComparison.OrdinalIgnoreCase);
+
+    private static string DescribeUnpaidBasis(string basis, int? fixedDays, PayrollSetup setup)
+    {
+        switch (basis)
+        {
+            case LeaveProrationBasis.CalendarDays:
+                return "Calendar days in the month";
+            case LeaveProrationBasis.FixedDays:
+                return $"Fixed {(fixedDays is > 0 ? fixedDays.Value : 26)} days";
+            case LeaveProrationBasis.WorkingDays:
+                return "Working days in the month";
+            default:
+                return setup.UnpaidLeaveBasis switch
+                {
+                    "Fixed" =>
+                        $"Fixed {setup.UnpaidLeaveFixedDays.GetValueOrDefault(26)} days (company default)",
+                    "WorkingDays" => "Working days in the month (company default)",
+                    _ => "Calendar days in the month (company default)",
+                };
+        }
+    }
+
     private async Task<decimal> CalculateAllowanceAsync(
         EmployeeAllowance allowance,
         long employeeId,
@@ -472,7 +696,11 @@ public sealed class PayrollCalculationService
         };
     }
 
-    private sealed record UnpaidLeaveResult(decimal Days, decimal Amount);
+    private sealed record UnpaidLeaveResult(
+        decimal Days,
+        decimal Amount,
+        List<UnpaidLeaveBreakdownLine>? Lines = null
+    );
 
     /// <summary>
     /// Unpaid leave deduction. Each approved unpaid application is prorated by its own leave
@@ -539,8 +767,9 @@ public sealed class PayrollCalculationService
         var divisors = new Dictionary<(string Basis, int? Fixed), decimal>();
         decimal totalDays = 0m;
         decimal totalAmount = 0m;
+        var lines = new List<UnpaidLeaveBreakdownLine>();
 
-        foreach (var application in applications)
+        foreach (var application in applications.OrderBy(a => a.FromDate))
         {
             if (!unpaidTypes.TryGetValue(application.LeaveType, out var leaveType))
                 continue;
@@ -588,11 +817,26 @@ public sealed class PayrollCalculationService
 
             totalDays += days;
             totalAmount += monthlySalary / divisor * days;
+
+            lines.Add(
+                new UnpaidLeaveBreakdownLine(
+                    application.LeaveType,
+                    application.FromDate.Date,
+                    application.ToDate.Date,
+                    application.Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase),
+                    Math.Round(days, 2, MidpointRounding.AwayFromZero),
+                    DescribeUnpaidBasis(basis, leaveType.ProrationFixedDays, setup),
+                    divisor,
+                    RoundMoney(monthlySalary / divisor),
+                    RoundMoney(monthlySalary / divisor * days)
+                )
+            );
         }
 
         return new UnpaidLeaveResult(
             Math.Round(totalDays, 2, MidpointRounding.AwayFromZero),
-            RoundMoney(totalAmount)
+            RoundMoney(totalAmount),
+            lines
         );
     }
 

@@ -17,6 +17,153 @@
 }
 
 <div class="container-fluid my-payroll-page">
+    <style>
+            .my-payroll-page .pay-items {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 12px;
+                align-items: start;
+                /* opening one box never stretches its neighbour */
+                margin-bottom: 20px;
+            }
+
+            .my-payroll-page .pay-items-heading {
+                grid-column: 1 / -1;
+                margin: 8px 0 0;
+                font-size: .8rem;
+                font-weight: 700;
+                letter-spacing: .05em;
+                text-transform: uppercase;
+                color: var(--dash-muted, #6b7280);
+            }
+
+            .my-payroll-page .pay-box {
+                border: 1px solid var(--dash-border, #e5e7eb);
+                border-radius: 10px;
+                background: var(--dash-surface, #fff);
+                min-width: 0;
+            }
+
+            .my-payroll-page .pay-box-head {
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+                padding: 12px 14px;
+                list-style: none;
+            }
+
+            .my-payroll-page .pay-box-head::-webkit-details-marker {
+                display: none;
+            }
+
+            .my-payroll-page summary.pay-box-head {
+                cursor: pointer;
+                position: relative;
+                padding-right: 36px;
+            }
+
+            .my-payroll-page summary.pay-box-head::after {
+                content: "";
+                position: absolute;
+                right: 14px;
+                top: 50%;
+                width: 8px;
+                height: 8px;
+                border-right: 2px solid var(--dash-muted, #6b7280);
+                border-bottom: 2px solid var(--dash-muted, #6b7280);
+                transform: translateY(-70%) rotate(45deg);
+                transition: transform .15s;
+            }
+
+            .my-payroll-page details[open]>summary.pay-box-head::after {
+                transform: translateY(-30%) rotate(-135deg);
+            }
+
+            .my-payroll-page summary.pay-box-head:hover {
+                background: var(--dash-surface-soft, #f9fafb);
+                border-radius: 10px;
+            }
+
+            .my-payroll-page .pay-box-label {
+                font-weight: 600;
+            }
+
+            .my-payroll-page .pay-box-value {
+                font-size: 1.05rem;
+                align-self: flex-start;
+            }
+
+            .my-payroll-page .pay-box-detail {
+                border-top: 1px solid var(--dash-border, #e5e7eb);
+                padding: 12px 14px;
+                font-size: .875rem;
+                overflow-x: auto;
+            }
+
+            .my-payroll-page .pay-detail-table {
+                width: 100%;
+                border-collapse: collapse;
+            }
+
+            .my-payroll-page .pay-detail-table th,
+            .my-payroll-page .pay-detail-table td {
+                padding: 5px 6px;
+                text-align: left;
+                vertical-align: top;
+            }
+
+            .my-payroll-page .pay-detail-table thead th {
+                color: var(--dash-muted, #6b7280);
+                font-weight: 600;
+                border-bottom: 1px solid var(--dash-border, #e5e7eb);
+            }
+
+            .my-payroll-page .pay-detail-table tfoot td {
+                font-weight: 700;
+                border-top: 1px solid var(--dash-border, #e5e7eb);
+            }
+
+            .my-payroll-page .pay-detail-table .num {
+                text-align: right;
+                white-space: nowrap;
+            }
+
+            .my-payroll-page .pay-leave-line {
+                padding: 8px 0;
+                border-bottom: 1px dashed var(--dash-border, #e5e7eb);
+            }
+
+            .my-payroll-page .pay-leave-title {
+                font-weight: 600;
+            }
+
+            .my-payroll-page .pay-leave-math {
+                margin-top: 2px;
+            }
+
+            .my-payroll-page .pay-leave-basis {
+                color: var(--dash-muted, #6b7280);
+                font-size: .8rem;
+                margin-top: 2px;
+            }
+
+            .my-payroll-page .pay-note {
+                margin: 8px 0 0;
+                color: var(--dash-muted, #6b7280);
+                font-size: .8rem;
+            }
+
+            .my-payroll-page .pay-note-warn {
+                color: #b45309;
+            }
+
+            @@media (max-width: 420px) {
+                .my-payroll-page .pay-items {
+                    grid-template-columns: minmax(0, 1fr);
+                }
+            }
+    </style>
+
     <div class="page-header">
         <h1>My Payroll</h1>
         <p>Review and confirm your payroll information.</p>
@@ -59,178 +206,365 @@
 
                 <hr />
 
-                <div class="row">
-                    <div class="col-md-3">
-                        <strong>Basic Salary</strong>
-                        <p style="@Mark("BASIC")">RM @Model.MyRecord.BasicSalary.ToString("N2")</p>
+                @{
+                    var b = Model.Breakdown;
+                    string Rm(decimal v) => "RM " + v.ToString("N2");
+                    string Qty(decimal v) => v.ToString("0.##");
+                    string FreqText(string f) => (f ?? "").Trim().ToLowerInvariant() switch
+                    {
+                        "daily" => "Daily",
+                        "monthly" => "Monthly",
+                        "one-time" or "onetime" => "One-time",
+                        _ => f,
+                    };
+                }
+
+                <div class="pay-items">
+                    <h6 class="pay-items-heading">Earnings</h6>
+
+                    <div class="pay-box">
+                        <div class="pay-box-head">
+                            <span class="pay-box-label">Basic Salary</span>
+                            <span class="pay-box-value" style="@Mark("BASIC")">@Rm(Model.MyRecord.BasicSalary)</span>
+                        </div>
                     </div>
 
-                    <div class="col-md-3">
-                        <strong>Allowance</strong>
-                        <p style="@Mark("ALLOWANCE")">RM @Model.MyRecord.Allowance.ToString("N2")</p>
-                    </div>
+                    <details class="pay-box">
+                        <summary class="pay-box-head">
+                            <span class="pay-box-label">Allowance</span>
+                            <span class="pay-box-value" style="@Mark("ALLOWANCE")">@Rm(Model.MyRecord.Allowance)</span>
+                        </summary>
+                        <div class="pay-box-detail">
+                            @if (b == null || b.Allowances.Count == 0)
+                            {
+                                <p class="pay-note">No allowance breakdown is available for this period.</p>
+                            }
+                            else
+                            {
+                                <table class="pay-detail-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Allowance</th>
+                                            <th>How it is worked out</th>
+                                            <th class="num">Amount</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var line in b.Allowances)
+                                        {
+                                            <tr>
+                                                <td>@(line.Name + (line.IsTaxable ? "" : " (non-taxable)"))</td>
+                                                <td>
+                                                    @if (line.Quantity.HasValue)
+                                                    {
+                                                        <text>@Rm(line.Rate) &times; @Qty(line.Quantity.Value) working day(s)</text>
+                                                    }
+                                                    else
+                                                    {
+                                                        <text>@FreqText(line.Frequency) @Rm(line.Rate)</text>
+                                                    }
+                                                </td>
+                                                <td class="num">@Rm(line.Amount)</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                    <tfoot>
+                                        <tr>
+                                            <td colspan="2">Total allowance</td>
+                                            <td class="num">@Rm(b.AllowanceTotal)</td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                                @if (Model.AllowanceDiffers)
+                                {
+                                    <p class="pay-note pay-note-warn">This breakdown is based on your current allowance records and
+                                        does not match the figure above. The figure above is the one used in this payroll.</p>
+                                    }
+                                }
+                            </div>
+                        </details>
 
-                    <div class="col-md-3">
-                        <strong>Overtime</strong>
-                        <p style="@Mark("OVERTIME")">RM @Model.MyRecord.Overtime.ToString("N2")</p>
-                    </div>
+                        <div class="pay-box">
+                            <div class="pay-box-head">
+                                <span class="pay-box-label">Overtime</span>
+                                <span class="pay-box-value" style="@Mark("OVERTIME")">@Rm(Model.MyRecord.Overtime)</span>
+                            </div>
+                        </div>
 
-                    <div class="col-md-3">
-                        <strong>Bonus</strong>
-                        <p style="@Mark("BONUS")">RM @Model.MyRecord.Bonus.ToString("N2")</p>
-                    </div>
-                </div>
+                        <div class="pay-box">
+                            <div class="pay-box-head">
+                                <span class="pay-box-label">Bonus</span>
+                                <span class="pay-box-value" style="@Mark("BONUS")">@Rm(Model.MyRecord.Bonus)</span>
+                            </div>
+                        </div>
 
-                <div class="row">
-                    <div class="col-md-3"><strong>EPF</strong>
-                        <p style="@Mark("EPF")">RM @Model.MyRecord.EpfEmployee.ToString("N2")</p>
-                    </div>
-                    <div class="col-md-3"><strong>SOCSO</strong>
-                        <p style="@Mark("SOCSO")">RM @Model.MyRecord.SocsoEmployee.ToString("N2")</p>
-                    </div>
-                    <div class="col-md-3"><strong>EIS</strong>
-                        <p style="@Mark("EIS")">RM @Model.MyRecord.EisEmployee.ToString("N2")</p>
-                    </div>
-                    <div class="col-md-3"><strong>PCB</strong>
-                        <p style="@Mark("PCB")">RM @Model.MyRecord.Pcb.ToString("N2")</p>
-                    </div>
-                </div>
-                <div class="row">
-                    <div class="col-md-3"><strong>Unpaid leave</strong>
-                        <p style="@Mark("UNPAID_LEAVE")">RM @Model.MyRecord.UnpaidLeaveDeduction.ToString("N2")</p>
-                    </div>
-                    <div class="col-md-3"><strong>Other deductions</strong>
-                        <p style="@Mark("OTHER_DED")">RM @Model.MyRecord.OtherDeductions.ToString("N2")</p>
-                    </div>
-                </div>
+                        <h6 class="pay-items-heading">Deductions</h6>
 
-                <div class="row">
-                    <div class="col-md-4">
-                        <strong>Gross Salary</strong>
-                        <p>RM @Model.MyRecord.GrossSalary.ToString("N2")</p>
-                    </div>
+                        <div class="pay-box">
+                            <div class="pay-box-head">
+                                <span class="pay-box-label">EPF</span>
+                                <span class="pay-box-value" style="@Mark("EPF")">@Rm(Model.MyRecord.EpfEmployee)</span>
+                            </div>
+                        </div>
 
-                    <div class="col-md-4">
-                        <strong>Total Deductions</strong>
-                        <p>RM @Model.MyRecord.TotalDeductions.ToString("N2")</p>
-                    </div>
+                        <div class="pay-box">
+                            <div class="pay-box-head">
+                                <span class="pay-box-label">SOCSO</span>
+                                <span class="pay-box-value" style="@Mark("SOCSO")">@Rm(Model.MyRecord.SocsoEmployee)</span>
+                            </div>
+                        </div>
 
-                    <div class="col-md-4">
-                        <strong>Net Salary</strong>
-                        <p>
-                            <strong>
-                                RM @Model.MyRecord.NetSalary.ToString("N2")
-                            </strong>
-                        </p>
-                    </div>
-                </div>
+                        <div class="pay-box">
+                            <div class="pay-box-head">
+                                <span class="pay-box-label">EIS</span>
+                                <span class="pay-box-value" style="@Mark("EIS")">@Rm(Model.MyRecord.EisEmployee)</span>
+                            </div>
+                        </div>
 
-                <hr />
+                        <div class="pay-box">
+                            <div class="pay-box-head">
+                                <span class="pay-box-label">PCB</span>
+                                <span class="pay-box-value" style="@Mark("PCB")">@Rm(Model.MyRecord.Pcb)</span>
+                            </div>
+                        </div>
 
-                <div class="alert alert-info">
-                    @(Model.AmendableNow
-                        ? "Payroll has not been paid out yet. If something is wrong, report it below and it will be corrected in this run."
-                        : "The bank file has already been generated. If something is wrong, report it below and the correction will be carried over to the next payroll run.")
-                </div>
+                        <details class="pay-box">
+                            <summary class="pay-box-head">
+                                <span class="pay-box-label">Unpaid leave</span>
+                                <span class="pay-box-value"
+                                      style="@Mark("UNPAID_LEAVE")">@Rm(Model.MyRecord.UnpaidLeaveDeduction)</span>
+                            </summary>
+                            <div class="pay-box-detail">
+                                @if (b == null || b.UnpaidLeave.Count == 0)
+                                {
+                                    <p class="pay-note">No unpaid leave was deducted in this period.</p>
+                                }
+                                else
+                                {
+                                    <p class="pay-note">Monthly basic salary: <strong>@Rm(b.MonthlySalary)</strong></p>
+                                    @foreach (var line in b.UnpaidLeave)
+                                    {
+                                        <div class="pay-leave-line">
+                                            <div class="pay-leave-title">
+                                                @line.LeaveType &middot;
+                                                @(line.From == line.To
+                                                    ? line.From.ToString("dd MMM yyyy")
+                                                    : line.From.ToString("dd MMM") + " – " + line.To.ToString("dd MMM yyyy"))
+                                                @(line.HalfDay ? "(half day)" : "")
+                                            </div>
+                                            <div class="pay-leave-math">
+                                                @Rm(b.MonthlySalary) &divide; @Qty(line.Divisor) day(s)
+                                                = @Rm(line.DailyRate) per day<br />
+                                                @Rm(line.DailyRate) &times; @Qty(line.Days) day(s)
+                                                = <strong>@Rm(line.Amount)</strong>
+                                            </div>
+                                            <div class="pay-leave-basis">Divisor: @line.BasisLabel</div>
+                                        </div>
+                                    }
+                                    <table class="pay-detail-table">
+                                        <tfoot>
+                                            <tr>
+                                                <td>Total unpaid leave (@Qty(b.UnpaidLeaveDays) day(s))</td>
+                                                <td class="num">@Rm(b.UnpaidLeaveTotal)</td>
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                    <p class="pay-note">Days exclude rest days and public holidays unless your shift deducts for
+                                        those inside a leave period. EPF, SOCSO, EIS and PCB are worked out on pay after this
+                                        deduction.</p>
+                                        @if (Model.UnpaidLeaveDiffers)
+                                        {
+                                            <p class="pay-note pay-note-warn">This breakdown is based on your current leave records and does
+                                                not match the figure above. The figure above is the one used in this payroll.</p>
+                                            }
+                                        }
+                                    </div>
+                                </details>
 
-                <form method="post" asp-page-handler="ReportError" class="card card-body mb-3">
-                    <input type="hidden" name="recordId" value="@Model.MyRecord.Id" />
-                    <h5>Report a payroll error</h5>
-                    <p class="mb-2">Which sections look wrong?</p>
-                    <div class="row mb-3">
-                        @foreach (var s in HrmsLogin.Services.PayrollReview.Sections)
-                        {
-                            <div class="col-6 col-md-4">
-                                <label class="form-check">
-                                    <input class="form-check-input" type="checkbox" name="sections" value="@s.Code" />
-                                    <span class="form-check-label">@s.Label</span>
-                                </label>
+                                <details class="pay-box">
+                                    <summary class="pay-box-head">
+                                        <span class="pay-box-label">Other deductions</span>
+                                        <span class="pay-box-value"
+                                              style="@Mark("OTHER_DED")">@Rm(Model.MyRecord.OtherDeductions)</span>
+                                    </summary>
+                                    <div class="pay-box-detail">
+                                        @if (b == null || b.Deductions.Count == 0)
+                                        {
+                                            <p class="pay-note">No other deductions apply to this period.</p>
+                                        }
+                                        else
+                                        {
+                                            <table class="pay-detail-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Deduction</th>
+                                                        <th>How it is worked out</th>
+                                                        <th class="num">Amount</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var line in b.Deductions)
+                                                    {
+                                                        <tr>
+                                                            <td>@line.Name</td>
+                                                            <td>
+                                                                @if (line.Quantity.HasValue)
+                                                                {
+                                                                    <text>@Rm(line.Rate) &times; @Qty(line.Quantity.Value) working day(s)</text>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <text>@FreqText(line.Frequency) @Rm(line.Rate)</text>
+                                                                }
+                                                            </td>
+                                                            <td class="num">@Rm(line.Amount)</td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                                <tfoot>
+                                                    <tr>
+                                                        <td colspan="2">Total other deductions</td>
+                                                        <td class="num">@Rm(b.DeductionTotal)</td>
+                                                    </tr>
+                                                </tfoot>
+                                            </table>
+                                            @if (Model.DeductionsDiffer)
+                                            {
+                                                <p class="pay-note pay-note-warn">This breakdown is based on your current deduction records and
+                                                    does not match the figure above. The figure above is the one used in this payroll.</p>
+                                                }
+                                            }
+                                        </div>
+                                    </details>
+                                </div>
+
+                                <div class="row">
+                                    <div class="col-md-4">
+                                        <strong>Gross Salary</strong>
+                                        <p>RM @Model.MyRecord.GrossSalary.ToString("N2")</p>
+                                    </div>
+
+                                    <div class="col-md-4">
+                                        <strong>Total Deductions</strong>
+                                        <p>RM @Model.MyRecord.TotalDeductions.ToString("N2")</p>
+                                    </div>
+
+                                    <div class="col-md-4">
+                                        <strong>Net Salary</strong>
+                                        <p>
+                                            <strong>
+                                                RM @Model.MyRecord.NetSalary.ToString("N2")
+                                            </strong>
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <hr />
+
+                                <div class="alert alert-info">
+                                    @(Model.AmendableNow
+                                        ? "Payroll has not been paid out yet. If something is wrong, report it below and it will be corrected in this run."
+                                        : "The bank file has already been generated. If something is wrong, report it below and the correction will be carried over to the next payroll run.")
+                                </div>
+
+                                <form method="post" asp-page-handler="ReportError" class="card card-body mb-3">
+                                    <input type="hidden" name="recordId" value="@Model.MyRecord.Id" />
+                                    <h5>Report a payroll error</h5>
+                                    <p class="mb-2">Which sections look wrong?</p>
+                                    <div class="row mb-3">
+                                        @foreach (var s in HrmsLogin.Services.PayrollReview.Sections)
+                                        {
+                                            <div class="col-6 col-md-4">
+                                                <label class="form-check">
+                                                    <input class="form-check-input" type="checkbox" name="sections" value="@s.Code" />
+                                                    <span class="form-check-label">@s.Label</span>
+                                                </label>
+                                            </div>
+                                        }
+                                    </div>
+                                    <textarea name="description" class="form-control mb-3" rows="3" maxlength="2000"
+                                              placeholder="Describe what is incorrect and what you expected"></textarea>
+                                    <button type="submit" class="btn btn-outline-danger">Submit report</button>
+                                </form>
+
+                                @if (Model.MyReports.Count > 0)
+                                {
+                                    <h5>My reports</h5>
+                                    <table class="table">
+                                        <thead>
+                                            <tr>
+                                                <th>Date</th>
+                                                <th>Sections</th>
+                                                <th>Status</th>
+                                                <th>Remarks</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var rep in Model.MyReports)
+                                            {
+                                                <tr>
+                                                    <td>@rep.ReportedAt.ToString("dd/MM/yyyy")</td>
+                                                    <td>@string.Join(", ", rep.Sections.Split(',').Select(c =>
+                                                                                                                                                                    HrmsLogin.Services.PayrollReview.Sections.FirstOrDefault(x => x.Code == c).Label ?? c))</td>
+                                                        <td>
+                                                            @(rep.Status switch
+                                                            {
+                                                                "Pending" => "Waiting for payroll to review",
+                                                                "Amended" => "Corrected in this payroll",
+                                                                "CarriedOver" => "Will be paid / deducted in your next payroll",
+                                                                "Rejected" => "Not accepted",
+                                                                _ => rep.Status,
+                                                            })
+                                                        </td>
+                                                        <td>@rep.AdminRemarks</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    }
+                                </div>
                             </div>
                         }
                     </div>
-                    <textarea name="description" class="form-control mb-3" rows="3" maxlength="2000"
-                              placeholder="Describe what is incorrect and what you expected"></textarea>
-                    <button type="submit" class="btn btn-outline-danger">Submit report</button>
-                </form>
 
-                @if (Model.MyReports.Count > 0)
-                {
-                    <h5>My reports</h5>
-                    <table class="table">
-                        <thead>
-                            <tr>
-                                <th>Date</th>
-                                <th>Sections</th>
-                                <th>Status</th>
-                                <th>Remarks</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var rep in Model.MyReports)
-                            {
-                                <tr>
-                                    <td>@rep.ReportedAt.ToString("dd/MM/yyyy")</td>
-                                    <td>@string.Join(", ", rep.Sections.Split(',').Select(c =>
-                                                                                                            HrmsLogin.Services.PayrollReview.Sections.FirstOrDefault(x => x.Code == c).Label ?? c))</td>
-                                        <td>
-                                            @(rep.Status switch
-                                            {
-                                                "Pending" => "Waiting for payroll to review",
-                                                "Amended" => "Corrected in this payroll",
-                                                "CarriedOver" => "Will be paid / deducted in your next payroll",
-                                                "Rejected" => "Not accepted",
-                                                _ => rep.Status,
-                                            })
-                                        </td>
-                                        <td>@rep.AdminRemarks</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    }
-                </div>
-            </div>
-        }
-    </div>
+                    <script>
+                        (() => {
+                            const toggleButton =
+                                document.getElementById('togglePayrollErrorForm');
 
-    <script>
-        (() => {
-            const toggleButton =
-                document.getElementById('togglePayrollErrorForm');
+                            const cancelButton =
+                                document.getElementById('cancelPayrollErrorForm');
 
-            const cancelButton =
-                document.getElementById('cancelPayrollErrorForm');
+                            const errorForm =
+                                document.getElementById('payrollErrorForm');
 
-            const errorForm =
-                document.getElementById('payrollErrorForm');
+                            if (!toggleButton || !errorForm) {
+                                return;
+                            }
 
-            if (!toggleButton || !errorForm) {
-                return;
-            }
+                            function setFormVisible(visible) {
+                                errorForm.style.display = visible ? 'block' : 'none';
 
-            function setFormVisible(visible) {
-                errorForm.style.display = visible ? 'block' : 'none';
+                                toggleButton.setAttribute(
+                                    'aria-expanded',
+                                    String(visible));
 
-                toggleButton.setAttribute(
-                    'aria-expanded',
-                    String(visible));
+                                toggleButton.textContent = visible
+                                    ? 'Close Error Report'
+                                    : 'Report a Payroll Error';
+                            }
 
-                toggleButton.textContent = visible
-                    ? 'Close Error Report'
-                    : 'Report a Payroll Error';
-            }
+                            toggleButton.addEventListener('click', () => {
+                                const isVisible =
+                                    errorForm.style.display !== 'none';
 
-            toggleButton.addEventListener('click', () => {
-                const isVisible =
-                    errorForm.style.display !== 'none';
+                                setFormVisible(!isVisible);
+                            });
 
-                setFormVisible(!isVisible);
-            });
-
-            if (cancelButton) {
-                cancelButton.addEventListener('click', () => {
-                    setFormVisible(false);
-                });
-            }
-        })();
-    </script>
+                            if (cancelButton) {
+                                cancelButton.addEventListener('click', () => {
+                                    setFormVisible(false);
+                                });
+                            }
+                        })();
+                    </script>

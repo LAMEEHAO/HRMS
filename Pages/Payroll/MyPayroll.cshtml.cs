@@ -10,10 +10,29 @@ using Microsoft.EntityFrameworkCore;
 namespace HrmsLogin.Pages.Payroll;
 
 [Authorize]
-public class MyPayrollModel(HrmsDbContext context) : PageModel
+public class MyPayrollModel(HrmsDbContext context, PayrollCalculationService calculation)
+    : PageModel
 {
     public PayrollRun? CurrentBatch { get; set; }
     public PayrollItem? MyRecord { get; set; }
+
+    // How the allowance / other deductions / unpaid leave figures were reached. Null when it
+    // could not be worked out (the page then simply shows no breakdown).
+    public PayrollBreakdown? Breakdown { get; set; }
+
+    // The breakdown is rebuilt from the employee's current records. If HR adjusted the figure by
+    // hand, or the underlying records changed after the run was calculated, it can differ from
+    // the stored amount; the page warns when that happens.
+    public bool AllowanceDiffers =>
+        Breakdown != null && MyRecord != null && Breakdown.AllowanceTotal != MyRecord.Allowance;
+    public bool DeductionsDiffer =>
+        Breakdown != null
+        && MyRecord != null
+        && Breakdown.DeductionTotal != MyRecord.OtherDeductions;
+    public bool UnpaidLeaveDiffers =>
+        Breakdown != null
+        && MyRecord != null
+        && Breakdown.UnpaidLeaveTotal != MyRecord.UnpaidLeaveDeduction;
     public List<PayrollErrorReport> MyReports { get; set; } = new();
 
     // Before the bank file: corrected inside this run. After: carried over to the next run.
@@ -48,7 +67,47 @@ public class MyPayrollModel(HrmsDbContext context) : PageModel
             .Where(x => x.PayrollItemId == MyRecord.Id)
             .OrderByDescending(x => x.Id)
             .ToListAsync();
+
+        await LoadBreakdownAsync();
         return Page();
+    }
+
+    private async Task LoadBreakdownAsync()
+    {
+        if (CurrentBatch == null || MyRecord == null)
+            return;
+
+        // The breakdown is an explanation only: if it cannot be built, the page still works.
+        try
+        {
+            if (
+                !DateTime.TryParseExact(
+                    CurrentBatch.PayPeriod + "-01",
+                    "yyyy-MM-dd",
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None,
+                    out var periodStart
+                )
+            )
+                return;
+
+            var setup = await context.PayrollSetup.AsNoTracking().FirstOrDefaultAsync();
+            if (setup == null)
+                return;
+
+            var periodEnd = periodStart.AddMonths(1).AddDays(-1);
+            Breakdown = await calculation.GetBreakdownAsync(
+                MyRecord.EmployeeId,
+                periodStart,
+                periodEnd,
+                setup,
+                HttpContext.RequestAborted
+            );
+        }
+        catch (Exception) when (!HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            Breakdown = null;
+        }
     }
 
     public async Task<IActionResult> OnPostReportErrorAsync(
