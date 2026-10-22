@@ -39,7 +39,7 @@ namespace HrmsLogin.Pages.Payroll
         public List<Department> Departments { get; private set; } = new();
 
         public List<PayrollItem> DisplayedRecords { get; private set; } = new();
-
+        public Dictionary<long, string> DepartmentNameByEmployeeId { get; private set; } = new();
         public int FilteredTotal { get; private set; }
 
         public int Pages => Math.Max(1, (int)Math.Ceiling(FilteredTotal / (double)PageSize));
@@ -190,6 +190,7 @@ namespace HrmsLogin.Pages.Payroll
         }
 
         //Search Panel
+
         private async Task LoadRegisterFiltersAsync()
         {
             var companyId = _companyContext.RequireCompanyId();
@@ -206,20 +207,31 @@ namespace HrmsLogin.Pages.Payroll
                 .OrderBy(x => x.DepartmentName)
                 .ToListAsync();
 
-            // Start with employees belonging to the current company.
+            // Reuse the department list loaded for the search dropdown.
+            var departmentNames = Departments.ToDictionary(x => x.Id, x => x.DepartmentName);
+
+            // Map each employee to their department name.
+            var employeeDepartments = await _context
+                .Employees.AsNoTracking()
+                .Where(x => x.CompanyId == companyId && x.DeletedAt == null)
+                .Select(x => new { EmployeeId = x.Id, x.DepartmentId })
+                .ToListAsync();
+
+            DepartmentNameByEmployeeId = employeeDepartments.ToDictionary(
+                x => x.EmployeeId,
+                x => departmentNames.TryGetValue(x.DepartmentId, out var name) ? name : "Unassigned"
+            );
+
+            // Keep the existing employee filters.
             var employeeQuery = _context
                 .Employees.AsNoTracking()
                 .Where(x => x.CompanyId == companyId && x.DeletedAt == null);
 
             if (BranchId.HasValue)
-            {
                 employeeQuery = employeeQuery.Where(x => x.BranchId == BranchId.Value);
-            }
 
             if (DepartmentId.HasValue)
-            {
                 employeeQuery = employeeQuery.Where(x => x.DepartmentId == DepartmentId.Value);
-            }
 
             var employeeIds = await employeeQuery.Select(x => x.Id).ToListAsync();
 

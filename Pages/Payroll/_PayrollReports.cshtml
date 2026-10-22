@@ -5,9 +5,16 @@
 @if (Model.ReportRows.Count > 0)
 {
     var shown = Model.ReportRows;
-    <div id="payroll-reports"
-         style="background:#fffbeb;border:1px solid #fcd34d;border-radius:10px;padding:16px;margin-bottom:24px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+    <div id="payroll-reports" style="background:#fffbeb;
+        border:1px solid #fcd34d;
+        border-radius:10px;
+        padding:16px;
+        margin-bottom:24px;">
+        <div style="display:flex;
+            justify-content:space-between;
+            align-items:center;
+            flex-wrap:wrap;
+            gap:8px;">
             <h3 style="margin:0;font-size:18px;color:#92400e;">
                 Employee payroll reports
                 @if (Model.PendingReportCount > 0)
@@ -25,7 +32,9 @@
                 Carry-overs waiting for the next run: @Model.PendingCarryOverCount &rarr;
             </a>
         </div>
-        <p style="margin:6px 0 12px;color:#78350f;font-size:13px;">
+        <p style="margin:6px 0 12px;
+            color:#78350f;
+            font-size:13px;">
             For each report, <strong>edit the payslip</strong> in the current run, or <strong>carry the correction
             over</strong>
             so it is paid or deducted in the <strong>next</strong> payroll run. The reported lines are highlighted on the
