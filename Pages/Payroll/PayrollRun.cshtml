@@ -224,23 +224,6 @@
             <div>
                 @if (currentStatus == "Calculated")
                 {
-                    <form method="post" asp-page-handler="RefreshBatch" style="display:inline; margin-right:8px;">
-
-                        <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
-
-                        <button type="submit" style="
-                            background:#16a34a;
-                            color:white;
-                            border:none;
-                            padding:10px 18px;
-                            border-radius:6px;
-                            font-weight:600;
-                            cursor:pointer;
-                            ">
-                            ↻ Refresh
-                        </button>
-                    </form>
-
                     <form method="post" asp-page-handler="ValidateBatch" style="display:inline;">
 
                         <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />

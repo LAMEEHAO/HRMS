@@ -293,7 +293,6 @@ namespace HrmsLogin.Pages.Payroll
             await LoadRegisterFiltersAsync();
 
             ComputeConfirmationStatus();
-
             RunValidationCheck();
 
             await LoadReportsAsync();
@@ -1252,18 +1251,22 @@ namespace HrmsLogin.Pages.Payroll
         private async Task LoadCurrentBatchAsync()
         {
             CurrentBatch = await _context
-                .PayrollRuns.Where(x => x.Status != "Paid")
+                .PayrollRuns.AsNoTracking()
+                .Where(x => x.Status != "Paid")
                 .OrderByDescending(x => x.PayrollRunID)
                 .FirstOrDefaultAsync();
 
             if (CurrentBatch == null)
             {
                 Records = new List<PayrollItem>();
+                Disputes = new List<PayrollErrorReport>();
                 return;
             }
 
             Records = await _context
-                .PayrollItems.Where(x => x.PayrollRunId == CurrentBatch.PayrollRunID)
+                .PayrollItems.AsNoTracking()
+                .Where(x => x.PayrollRunId == CurrentBatch.PayrollRunID)
+                .OrderBy(x => x.EmployeeName)
                 .ToListAsync();
 
             Disputes = await _context
