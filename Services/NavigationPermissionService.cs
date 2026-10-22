@@ -561,7 +561,7 @@ public sealed class NavigationPermissionService(
 
             groups.Add(new DashboardNavGroup(
                 group.ModuleName,
-                string.IsNullOrWhiteSpace(group.IconKey) ? "settings" : group.IconKey,
+                DashboardIconCatalog.ForModule(group.ModuleCode, group.IconKey),
                 items));
         }
 
@@ -579,7 +579,8 @@ public sealed class NavigationPermissionService(
             access.TryAdd(routeSlug, pageAccess);
             if (!page.ModuleCode.Equals("COMPANY", StringComparison.OrdinalIgnoreCase)
                 && !page.ModuleCode.Equals("DASHBOARD", StringComparison.OrdinalIgnoreCase)
-                && !routeSlug.Equals("dashboard", StringComparison.OrdinalIgnoreCase))
+                && !routeSlug.Equals("dashboard", StringComparison.OrdinalIgnoreCase)
+                && CanOpenMenuPage(pageAccess))
             {
                 topLevelItems.Add(new DashboardNavItem(
                     page.ModuleName,
@@ -632,9 +633,10 @@ public sealed class NavigationPermissionService(
 
             // Company master remains an authorization boundary and editor destination,
             // but My Companies owns its user-facing Add/Edit entry points.
-            if (!child.ModuleCode.Equals("COMPANY", StringComparison.OrdinalIgnoreCase))
+            var childAccess = BuildAccess(child, childRights, groupTitle, allowedActionsByModule.GetValueOrDefault(child.Id));
+            if (!child.ModuleCode.Equals("COMPANY", StringComparison.OrdinalIgnoreCase) && CanOpenMenuPage(childAccess))
                 items.Add(new DashboardNavItem(child.ModuleName, child.RouteSlug, AccessNote(child, childRights)));
-            access.TryAdd(child.RouteSlug, BuildAccess(child, childRights, groupTitle, allowedActionsByModule.GetValueOrDefault(child.Id)));
+            access.TryAdd(child.RouteSlug, childAccess);
         }
 
         foreach (var child in children)
@@ -662,6 +664,13 @@ public sealed class NavigationPermissionService(
             items.AddRange(nested);
         }
     }
+
+    // Retain effective rights for permission administration, but do not advertise a creation-only
+    // destination that the same account cannot open. Other View-capable pages remain visible.
+    private static bool CanOpenMenuPage(ModuleAccess access) =>
+        !access.RouteSlug.Equals(AddEmployeeAccessService.ModuleSlug, StringComparison.OrdinalIgnoreCase)
+        || access.IsSystemAccount
+        || AddEmployeeAccess.FromModule(access).Allowed;
 
     private static ModuleAccess BuildAccess(
         ModuleRow module,

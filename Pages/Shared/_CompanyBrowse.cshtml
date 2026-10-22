@@ -1,7 +1,6 @@
 @model HrmsLogin.Services.CompanyBrowseView
 @{
     var pagePath = Model.Directory ? "/Dashboard/CompanyDirectory" : "/Dashboard/MyCompanies";
-    var returnUrl = Url.Page("/Dashboard/Role", new { roleDashboard = Model.Role });
 }
 <section class="content-card company-browse-panel">
     <form method="get" class="company-browse-filters">
@@ -30,17 +29,12 @@
                         <div><span class="company-browse-code">@c.Code</span><h2>@c.Name</h2></div>
                     </div>
                     <div class="company-browse-card-bottom">
-                        @if (c.IsCurrent && c.CanOpen)
-                        { <span class="company-browse-current">✓ Current workspace</span><a class="dashboard-button secondary small" asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Role"><span>Open dashboard</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a> }
-                        else if (c.CanOpen)
-                        {
-                            <form method="post" asp-page="/ChooseCompany" asp-page-handler="Switch" data-smooth-navigation="off">
-                                <input type="hidden" name="companyId" value="@c.Id" /><input type="hidden" name="ReturnUrl" value="@returnUrl" />
-                                <button class="dashboard-button small" type="submit" aria-label="Open @c.Name workspace"><span>Open workspace</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
-                            </form>
-                        }
+                        @if (c.IsCurrent)
+                        { <span class="company-browse-current">✓ Current company</span> }
+                        else if (c.IsAssigned && c.IsActive)
+                        { <span class="company-browse-tag">Access assigned</span> }
                         else
-                        { <span class="company-browse-locked">@(c.IsAssigned ? "Inactive · Workspace unavailable" : "Not assigned")</span> }
+                        { <span class="company-browse-locked">@(c.IsAssigned ? "Inactive company" : "Not assigned")</span> }
                     </div>
                     @if (!Model.Directory && c.IsAssigned && Model.CanViewCompany)
                     {

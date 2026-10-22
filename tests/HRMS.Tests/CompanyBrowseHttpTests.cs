@@ -88,9 +88,10 @@ public sealed partial class CompanyBrowseTests
             var response = await viewer.GetAsync(directory + "?Search=" + s.Prefix); var html = await response.Content.ReadAsStringAsync(); Assert.True(response.StatusCode == HttpStatusCode.OK, html);
             Assert.Contains(s.Other.CompanyName, html); Assert.Contains("Not assigned", html); Assert.Contains("Inactive", html);
             Assert.DoesNotContain("never-expose-contact", html); Assert.DoesNotContain("NEVER_EXPOSE_REGISTRATION", html); Assert.DoesNotContain(s.Prefix + " Deleted", html);
-            Assert.Contains("company-browse-grid", html); Assert.Contains("/ChooseCompany?handler=Switch", html);
+            Assert.Contains("company-browse-grid", html); Assert.DoesNotContain("/ChooseCompany?handler=Switch", html);
             Assert.Contains("company-browse-input-wrap", html); Assert.Contains("company-browse-select-wrap", html);
-            Assert.Contains("<span>Open workspace</span><svg", html);
+            Assert.DoesNotContain("Open workspace", html); Assert.DoesNotContain("Open dashboard", html);
+            Assert.Contains("Current company", html); Assert.Contains("Access assigned", html);
             var styles = await viewer.GetStringAsync("/css/company-browse.css");
             Assert.Contains("background:var(--dash-blue-dark", styles); Assert.Contains("appearance:none", styles);
             Assert.Contains(".company-browse-filters .dashboard-input:focus", styles);
@@ -101,6 +102,8 @@ public sealed partial class CompanyBrowseTests
             Assert.Contains(s.Home.CompanyName, mineHtml); Assert.Contains(s.Assigned.CompanyName, mineHtml); Assert.DoesNotContain(s.Other.CompanyName, mineHtml);
             Assert.Contains("Add company", mineHtml); Assert.Contains("mode=edit", mineHtml); Assert.Contains("Company details", mineHtml);
             Assert.Contains("company-browse-tabs", mineHtml);
+            Assert.DoesNotContain("Open workspace", mineHtml); Assert.DoesNotContain("Open dashboard", mineHtml);
+            Assert.DoesNotContain("<span>Switch company</span>", mineHtml);
             Assert.Matches("class=\"company-context-chip interactive\"[^>]*href=\"/ChooseCompany", mineHtml);
             Assert.DoesNotContain("data-nav-search=\"System Setup Company Full\"", mineHtml);
             var details = await viewer.GetAsync($"/Dashboard/super-admin/module/company?mode=details&id={s.Home.Id}");
@@ -109,16 +112,19 @@ public sealed partial class CompanyBrowseTests
             Assert.Equal(HttpStatusCode.OK, editor.StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync("/Dashboard/super-admin/module/company?mode=add")).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await viewer.GetAsync($"/Dashboard/super-admin/module/company?mode=details&id={s.Other.Id}")).StatusCode);
-            var token = WebUtility.HtmlDecode(Regex.Match(mineHtml, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value); Assert.NotEmpty(token);
-            var returnTo = WebUtility.HtmlDecode(Regex.Match(mineHtml, "name=\"ReturnUrl\" value=\"([^\"]+)\"").Groups[1].Value);
-            Assert.Equal("/Dashboard/super-admin", returnTo);
+            // Switch only through the real selector reached from the header, not company cards.
+            var chooserUrl = WebUtility.HtmlDecode(Regex.Match(mineHtml, "class=\"company-context-chip interactive\"[^>]*href=\"([^\"]+)\"").Groups[1].Value);
+            var choiceHtml = await viewer.GetStringAsync(chooserUrl);
+            Assert.Contains("company-choice-list", choiceHtml);
+            var token = WebUtility.HtmlDecode(Regex.Match(choiceHtml, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value); Assert.NotEmpty(token);
+            var switchAction = WebUtility.HtmlDecode(Regex.Match(choiceHtml, "<form[^>]*action=\"([^\"]+)\"").Groups[1].Value); Assert.NotEmpty(switchAction);
             var before = await db.UserCompanyAccesses.CountAsync();
-            Task<HttpResponseMessage> Switch(long id, string? csrf) { var fields = new Dictionary<string, string> { ["companyId"] = id.ToString(), ["ReturnUrl"] = returnTo }; if (csrf != null) fields["__RequestVerificationToken"] = csrf; return viewer.PostAsync("/ChooseCompany?handler=Switch", new FormUrlEncodedContent(fields)); }
+            Task<HttpResponseMessage> Switch(long id, string? csrf) { var fields = new Dictionary<string, string> { ["companyId"] = id.ToString() }; if (csrf != null) fields["__RequestVerificationToken"] = csrf; return viewer.PostAsync(switchAction, new FormUrlEncodedContent(fields)); }
             Assert.Equal(HttpStatusCode.BadRequest, (await Switch(s.Assigned.Id, null)).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await Switch(s.Other.Id, token)).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await Switch(s.Inactive.Id, token)).StatusCode);
             Assert.Equal(s.Home.Id.ToString(), await viewer.GetStringAsync("/_company-fixture/company"));
-            var switched = await Switch(s.Assigned.Id, token); Assert.Equal(HttpStatusCode.Redirect, switched.StatusCode); Assert.Equal("/Dashboard/super-admin", switched.Headers.Location!.ToString());
+            var switched = await Switch(s.Assigned.Id, token); Assert.Equal(HttpStatusCode.Redirect, switched.StatusCode); Assert.Equal(mine, switched.Headers.Location!.ToString());
             Assert.Equal(s.Assigned.Id.ToString(), await viewer.GetStringAsync("/_company-fixture/company"));
             Assert.Equal(before, await db.UserCompanyAccesses.CountAsync());
             Assert.Contains(await db.AuditLogs.Where(a => a.UserId == s.Viewer.Id).ToListAsync(), a => a.EntityType == "CompanySwitch");

@@ -5,10 +5,11 @@ const path=require('node:path');
 const root=path.resolve(__dirname,'../..');
 const read=file=>fs.readFileSync(path.join(root,file),'utf8');
 
-test('company browsing uses a shared responsive card layout and reuses the protected switcher',()=>{
+test('company cards show access context without duplicating the header workspace switcher',()=>{
   const view=read('Pages/Shared/_CompanyBrowse.cshtml');
-  assert.match(view,/asp-page="\/ChooseCompany" asp-page-handler="Switch"/);
-  assert.match(view,/else if \(c.CanOpen\)/);
+  assert.doesNotMatch(view,/Open workspace|Open dashboard|asp-page="\/ChooseCompany"|method="post"|name="companyId"/);
+  assert.match(view,/Current company/);
+  assert.match(view,/Access assigned/);
   assert.match(view,/Not assigned/);
   assert.match(view,/data-company-logo-image/);
   assert.match(view,/data-company-initials/);
@@ -22,6 +23,8 @@ test('company chip opens the original selector and authorized management is cons
   assert.match(layout, /class="company-context-chip interactive" asp-page="\/ChooseCompany" asp-route-returnUrl="@returnUrl"/);
   assert.doesNotMatch(layout,/myCompaniesAvailable/);
   const mine=read('Pages/Dashboard/MyCompanies.cshtml');
+  assert.doesNotMatch(mine,/Switch company|asp-page="\/ChooseCompany"/);
+  assert.match(mine,/company chip in the header to switch/);
   assert.match(mine,/Model.CanCreateCompany/);
   assert.match(mine,/asp-route-mode="add"/);
   const cards=read('Pages/Shared/_CompanyBrowse.cshtml');
@@ -47,9 +50,7 @@ test('company controls have complete theme-aware styling instead of native butto
   const cards=read('Pages/Shared/_CompanyBrowse.cshtml');
   assert.match(cards,/company-browse-input-wrap/);
   assert.match(cards,/company-browse-select-wrap/);
-  assert.match(cards,/<span>Open workspace<\/span><svg[^>]*aria-hidden="true"/);
   const mine=read('Pages/Dashboard/MyCompanies.cshtml');
-  assert.match(mine,/<span>Switch company<\/span>/);
   assert.match(mine,/<span>Add company<\/span>/);
 });
 test('global directory has its own explicit permission and no company-access mutation',()=>{
