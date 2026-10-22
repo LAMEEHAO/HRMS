@@ -114,6 +114,12 @@
                                 <td>@(bonus.PayrollRunID?.ToString() ?? "Not assigned")</td>
                                 <td>
                                     @if (bonus.Status == "PendingApproval" &&
+                                         bonus.PayrollRunID == null &&
+                                         !Model.CanApproveBonuses)
+                                    {
+                                        <span class="text-muted">Awaiting approval</span>
+                                    }
+                                    else if (bonus.Status == "PendingApproval" &&
                                          bonus.PayrollRunID == null)
                                     {
                                         <div class="inline-actions">
