@@ -351,13 +351,27 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
                     {"Stage",route.Stage.Replace('_',' ').ToLowerInvariant()}}), ct);
     }
 
-    public async Task CompanyEmailIssuedAsync(long company, long applicationId, string candidateName, string? personalEmail, string companyLoginEmail, string? loginInstructions, CancellationToken ct)
+    public async Task CompanyEmailIssuedAsync(long company, long applicationId, string candidateName, string? personalEmail, string companyLoginEmail, string? loginInstructions = null, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(personalEmail)) return;
         var companyName = await db.Companies.Where(c => c.Id == company).Select(c => c.CompanyName).FirstOrDefaultAsync(ct) ?? "Our Company";
+        var domain = "company.com";
+        if (!string.IsNullOrWhiteSpace(companyLoginEmail))
+        {
+            var atIdx = companyLoginEmail.IndexOf('@');
+            if (atIdx >= 0 && atIdx < companyLoginEmail.Length - 1)
+                domain = companyLoginEmail[(atIdx + 1)..].Trim();
+        }
+        var sampleWebmail = $"https://mail.{domain}";
+        var sampleHrms = $"https://hrms.{domain}";
         var stepsText = !string.IsNullOrWhiteSpace(loginInstructions)
             ? loginInstructions.Trim()
-            : "1. Open your company email portal (Webmail / Microsoft 365 / Google Workspace).\n2. Sign in using your new Company Email address above and the initial credentials provided by IT/HR.\n3. Complete any required security/MFA prompt.";
+            : $"1. Corporate Email Portal ({sampleWebmail}):\n" +
+              $"   Sign in with your new company email ({companyLoginEmail}) using the initial credentials provided by IT/HR.\n\n" +
+              $"2. Company HRMS Portal ({sampleHrms}):\n" +
+              $"   A welcome email containing your secure password setup link has been sent to your new company email.\n" +
+              $"   Once logged into your company email, click the password setup link in that email to activate your HRMS account and access your employee profile.\n\n" +
+              $"If you need assistance, please contact HR or IT Support.";
 
         var subject = $"Your New Company Email Account & Login Steps · {companyName}";
         var body =

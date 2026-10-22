@@ -110,7 +110,6 @@ public sealed class RecruitmentInput
     public bool AcknowledgeDuplicate { get; set; }
     [StringLength(1024)] public string? DuplicateAcknowledgementToken { get; set; }
     [EmailAddress, StringLength(320)] public string? LoginEmail { get; set; }
-    [StringLength(2000)] public string? CompanyEmailLoginInstructions { get; set; }
     public long? UserGroupId { get; set; }
 }
 

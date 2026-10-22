@@ -38,6 +38,7 @@ public static class AuditTrailDisplay
     {
         if (HrSetupAudit.Permitted(entity, field) || (entity == "Asset" && AssetAudit.Permitted(field))) return true;
         if (entity == "UserAccount" && field.Equals("DisplayName", StringComparison.OrdinalIgnoreCase)) return true;
+        if (entity == "RecruitmentFormConfig") return true;
         // Entity-specific schemas: a LeaveType payload cannot smuggle salary fields into a leave viewer.
         var allowed = entity switch
         {

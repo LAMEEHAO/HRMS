@@ -7,7 +7,8 @@ namespace HrmsLogin.Services;
 public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecycleService lifecycle, IHrmsAuditWriter audit,
     PersonalDataProtector protector, EmployeeCreationService employeeCreation,
     RecruitmentSecurity? security = null, RecruitmentMessaging? messaging = null, RecruitmentSettings? settings = null,
-    ICompanyTimeService? companyTime = null)
+    ICompanyTimeService? companyTime = null,
+    IRecruitmentFormConfigService? formConfigService = null)
 {
     private long? publicCompany;
     private long Company => publicCompany ?? lifecycle.CompanyId;
@@ -150,7 +151,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         if (!i.Id.HasValue && (!vacancy.IsActive || vacancy.ClosingDate < today)) throw new EmployeeRuleException("This vacancy is closed.");
         var candidateIdentity = await CandidateIdentityAsync(i.PersonalEmail, ct);
         await ValidateDuplicatesAsync(i, ct);
-        var a = i.Id.HasValue ? await ApplicationAsync(i.Id.Value,ct) : new JobApplication { AppliedCompanyId=Company,ApplicationNo=await lifecycle.NumberAsync("APPLICATION_NO","APP",ct),ApplicationDate=Now };
+        var a = i.Id.HasValue ? await ApplicationAsync(i.Id.Value,ct) : new JobApplication { AppliedCompanyId=Company,ApplicationNo=await lifecycle.NumberAsync("APPLICATION_NO","APP",ct),ApplicationDate=Now,FormConfigVersion=formConfigService != null ? formConfigService.GetFormConfigAsync(Company, "apply", ct).GetAwaiter().GetResult().Version : 1 };
         if (a.ConvertedEmployeeId.HasValue) throw new EmployeeRuleException("This application has been converted. Maintain its employee profile instead.");
         if (publicCompany.HasValue && i.Id.HasValue)
         {
@@ -668,7 +669,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         if (messaging != null && result.UserId.HasValue)
         {
             // 1. Send Company Email account & login instructions to Candidate's PERSONAL email
-            await messaging.CompanyEmailIssuedAsync(Company, application.Id, personal.FullName, personal.PersonalEmail, result.LoginEmail ?? i.LoginEmail!, i.CompanyEmailLoginInstructions, ct);
+            await messaging.CompanyEmailIssuedAsync(Company, application.Id, personal.FullName, personal.PersonalEmail, result.LoginEmail ?? i.LoginEmail!, ct: ct);
             // 2. Send HRMS Account setup link to Candidate's new COMPANY email
             await messaging.WelcomeAsync(Company, application.Id, result.UserId.Value, personal.PersonalEmail, ct);
         }
