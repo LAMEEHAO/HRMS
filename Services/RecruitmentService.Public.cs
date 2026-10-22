@@ -109,7 +109,8 @@ public sealed partial class RecruitmentService
                 var app=new JobApplication{VacancyId=vacancy.Id,AppliedCompanyId=Company,AppliedPositionId=vacancy.PositionId,
                     CandidateIdentityId=identity.Id,ApplicationNo=await PublicApplicationNumberAsync(ct),ApplicationDate=Now,
                     StatusId=await RefAsync("APPLICATION_STATUS","INVITED",ct),SourceId=input.SourceId,
-                    ExpectedSalary=input.ExpectedSalary,NoticePeriodDays=input.NoticePeriodDays,CoverNote=input.CoverNote,CreatedAt=Now};
+                    ExpectedSalary=input.ExpectedSalary,NoticePeriodDays=input.NoticePeriodDays,CoverNote=input.CoverNote,
+                    FormConfigVersion=formConfigService != null ? formConfigService.GetFormConfigAsync(Company, "apply", ct).GetAwaiter().GetResult().Version : 1,CreatedAt=Now};
                 db.Add(app);await db.SaveChangesAsync(ct);
                 db.Add(new ApplicantPersonalDetail{ApplicationId=app.Id,FullName=input.FullName.Trim(),PersonalEmail=input.PersonalEmail.Trim(),MobileNo=input.MobileNo.Trim(),
                     Address=input.Address,AddressCity=input.AddressCity,AddressPostcode=input.AddressPostcode,AddressState=input.AddressState,AddressCountry=input.AddressCountry,CreatedAt=Now});

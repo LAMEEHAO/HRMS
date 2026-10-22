@@ -37,7 +37,7 @@ public sealed class FormFieldsSetupModel(
         return Access != null;
     }
 
-    private async Task LoadConfigsAsync(CancellationToken ct)
+    private async Task LoadConfigsAsync(CancellationToken ct, bool preserveInput = false)
     {
         var companyId = security.Company;
         AllFormConfigs = await formConfigService.GetAllFormConfigsAsync(companyId, ct);
@@ -48,7 +48,7 @@ public sealed class FormFieldsSetupModel(
         }
 
         ActiveFormConfig = AllFormConfigs.GetValueOrDefault(FormTab);
-        if (ActiveFormConfig != null && (FormFieldsInput == null || FormFieldsInput.Count == 0))
+        if (ActiveFormConfig != null && (!preserveInput || FormFieldsInput == null || FormFieldsInput.Count == 0))
         {
             FormFieldsInput = ActiveFormConfig.Fields.Select(f => new FormFieldDefinition
             {
@@ -59,7 +59,10 @@ public sealed class FormFieldsSetupModel(
                 IsRequired = f.IsRequired,
                 HelpText = f.HelpText,
                 LockVisible = f.LockVisible,
-                LockRequired = f.LockRequired
+                LockRequired = f.LockRequired,
+                Section = f.Section,
+                LockReason = f.LockReason,
+                IsReadOnly = f.IsReadOnly
             }).ToList();
         }
     }
@@ -87,13 +90,14 @@ public sealed class FormFieldsSetupModel(
             var actorId = long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : (long?)null;
             await formConfigService.SaveFormConfigAsync(companyId, FormTab, FormFieldsInput, actorId, ct);
             Message = "Form field configuration saved successfully.";
+            return RedirectToPage(new { roleDashboard = Definition.Slug, FormTab });
         }
         catch (Exception ex)
         {
             ErrorMessage = ex.Message;
+            await LoadConfigsAsync(ct, preserveInput: true);
+            return Page();
         }
-
-        return RedirectToPage(new { roleDashboard = Definition.Slug, FormTab });
     }
 
     public async Task<IActionResult> OnPostResetAsync(string roleDashboard, CancellationToken ct)

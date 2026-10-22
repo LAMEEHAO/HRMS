@@ -112,7 +112,7 @@
                                     <small style="color: var(--dash-muted, #677287);">@o.PositionTitle</small>
                                 </td>
                                 <td style="padding: 12px; font-weight: 600;">
-                                    @(o.BasicSalary?.ToString("C") ?? "Restricted")
+                                    @(o.BasicSalary.HasValue ? $"RM {o.BasicSalary.Value:N2}" : "Restricted")
                                 </td>
                                 <td style="padding: 12px; font-size: 0.85rem;">
                                     <div>@o.ApprovalProgress</div>
