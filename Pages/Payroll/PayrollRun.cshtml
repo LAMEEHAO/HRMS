@@ -69,7 +69,6 @@
         }
     </div>
 
-    <partial name="_PayrollReports" model="Model" />
 
     @if (Model.CurrentBatch == null)
     {
@@ -161,7 +160,6 @@
             border:1px solid #e2e8f0;
             padding:16px;
             border-radius:8px;
-            margin-bottom:24px;
             display:flex;
             justify-content:space-between;
             align-items:center;
@@ -458,6 +456,19 @@
         <!-- =========================================================
          PAYROLL REGISTER
          ========================================================= -->
+  
+
+        <!--Error Report List-->
+        <details class="employee-payroll-reports">
+            <summary class="employee-payroll-reports__header">
+                <span>Employee Payroll Reports</span>
+                <span class="employee-payroll-reports__toggle" aria-hidden="true"></span>
+            </summary>
+
+            <div class="employee-payroll-reports__content">
+                <partial name="_PayrollReports" model="Model" />
+            </div>
+        </details>
         <!--Search Bar-->
         <form method="get" asp-page="./PayrollRun" class="employee-search-form">
             <div>
@@ -498,7 +509,7 @@
 
             <a asp-page="./PayrollRun">Clear</a>
         </form>
-
+        <!--Register-->
         <div style="overflow-x:auto;background:white;border:1px solid #e5e7eb;border-radius:8px;">
             <table style="width:100%;border-collapse:collapse;">
                 <thead style="background:#f8fafc;border-bottom:2px solid #e5e7eb;text-align:left;">
@@ -609,6 +620,8 @@
                 </tbody>
             </table>
         </div>
+
+
     }
 
 </div>
