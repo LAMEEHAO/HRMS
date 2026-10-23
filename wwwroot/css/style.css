@@ -1998,29 +1998,42 @@ body:has(.approval-setup-page) {
   opacity: 0.8;
 }
 
-/* Calendar days — match the legend colours */
+/* Calendar days — one palette for the company default and shift views:
+   working day = blue, rest day = grey, holiday (day off) = orange. */
+.calendar-day.working-day,
+.calendar-day.non-working-day:not(.empty-day),
+.calendar-day.holiday-off {
+  border-radius: 10px;
+}
+
 .calendar-day.working-day:not(.today) {
   background-color: rgba(16, 95, 185, 0.192);
   border: 1px solid rgba(16, 67, 185, 0.879);
-  border-radius: 10px;
   padding: 12px 14px;
 }
 
 .calendar-day.non-working-day:not(.today):not(.empty-day) {
   background-color: rgba(107, 114, 128, 0.25);
   border: 1px solid rgba(107, 114, 128, 0.6);
-  border-radius: 10px;
 }
 
 .calendar-day.holiday-off:not(.today) {
   background-color: rgba(245, 158, 11, 0.25);
-  border: 1px solid rgba(245, 158, 11, 0.6);
-  border-radius: 10px;
+  border: 1px solid rgba(181, 115, 0, 0.797);
 }
 
-/* Today's working day */
+/* Today keeps its ring but still shows what kind of day it is */
 .calendar-day.today.working-day {
+  background-color: rgba(16, 95, 185, 0.192);
   border: 2px solid rgba(59, 130, 246, 0.8);
+}
+
+.calendar-day.today.non-working-day {
+  background-color: rgba(107, 114, 128, 0.25);
+}
+
+.calendar-day.today.holiday-off {
+  background-color: rgba(245, 158, 11, 0.25);
 }
 
 .day-pattern-label {
@@ -2040,11 +2053,11 @@ body:has(.approval-setup-page) {
 }
 
 .legend-colour.rest {
-  background-color: rgba(245, 158, 11, 0.25);
-  border: 1px solid rgba(181, 115, 0, 0.797);
+  background-color: rgba(107, 114, 128, 0.25);
+  border: 1px solid rgba(107, 114, 128, 0.6);
 }
 
 .legend-colour.holiday-off {
-  background-color: rgba(107, 114, 128, 0.25);
-  border: 1px solid rgba(107, 114, 128, 0.6);
+  background-color: rgba(245, 158, 11, 0.25);
+  border: 1px solid rgba(181, 115, 0, 0.797);
 }

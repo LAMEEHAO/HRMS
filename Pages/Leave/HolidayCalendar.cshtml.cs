@@ -269,7 +269,19 @@ public class HolidayCalendarModel : PageModel
             _navigation == null
                 ? null
                 : await _navigation.GetModuleAccessAsync(User, "holiday-calendar");
-        CanPickEmployee = access == null || access.DataScope is "COMPANY" or "ORGANIZATION";
+        // Only people who manage the calendar (HR / admin / holiday-calendar create, edit or delete
+        // rights) may look at other employees. DataScope defaults to COMPANY for every role, so it
+        // cannot be the only test: a normal employee gets their own calendar and the company
+        // default calendar, nothing else.
+        var isCalendarManager =
+            User.IsInRole("HR_MANAGER")
+            || User.IsInRole("SUPER_ADMIN")
+            || CanCreateHolidays
+            || CanEditHolidays
+            || CanDeleteHolidays
+            || access?.IsSystemAccount == true;
+        var scopeAllowsOthers = access == null || access.DataScope is "COMPANY" or "ORGANIZATION";
+        CanPickEmployee = isCalendarManager && scopeAllowsOthers;
 
         long? ownEmployeeId = null;
         if (long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))

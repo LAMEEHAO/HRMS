@@ -81,7 +81,7 @@
         <table class="approval-table">
             <thead>
                 <tr>
-                    <th>Staff</th>
+                    <th style='text-align: center'>Staff</th>
                     <th>Type</th>
                     <th>Dates</th>
                     <th>Days</th>
@@ -109,16 +109,15 @@
                                     </div>
 
                                     <div class="approval-staff-role">
-                                        @application.EmployeePosition
+                                        @(application.EmployeePosition ?? "unassigned")
                                     </div>
                                 </div>
                             </div>
                         </td>
 
                         <!-- TYPE -->
-                        <td>
+                        <td style="text-align: left">
                             <span class="approval-leave-type">
-                                <span class="approval-type-dot"></span>
                                 @application.LeaveType
                             </span>
                         </td>
@@ -201,310 +200,363 @@
                             }
                             else
                             {
-                                <div class="approval-actions">
+                                var flow = Model.FlowRequests.GetValueOrDefault(application.Id);
 
-                                    <div>
-                                        <!-- APPROVE FORM -->
-                                        <form method="post" asp-page-handler="Approve" class="d-inline">
-                                            <input type="hidden" name="id" value="@application.Id" />
-                                            <button type="submit" class="approval-btn btn-approve">
-                                                <span>✓</span> Approve
-                                            </button>
-                                        </form>
-
-                                        <!-- REJECT FORM -->
-                                        <form method="post" asp-page-handler="Reject"
-                                              class="d-inline-flex gap-1 align-items-center">
-                                            <button type="submit" class="approval-btn btn-reject">
-                                                <span>✕</span> Reject
-                                            </button>
-                                            <input type="hidden" name="id" value="@application.Id" />
-                                            <input type="text" name="comment" placeholder="Reason"
-                                                   class="form-control form-control-sm" required />
-                                        </form>
-
+                                if (flow != null)
+                                {
+                                    <!-- APPROVAL FLOW PROGRESS -->
+                                    <div class="small mb-2 approval-flow">
+                                        <div>
+                                            <strong>@flow.FlowName</strong>
+                                            &middot; level @flow.CurrentLevel of @flow.TotalLevels
+                                        </div>
+                                        <ul class="list-unstyled mb-0 approval-flow-steps">
+                                            @foreach (var step in flow.Steps)
+                                            {
+                                                <li class="@(step.Status == "Pending" ? "fw-semibold" : "text-muted")">
+                                                    @(step.Status switch
+                                                    {
+                                                        "Approved" => "✓",
+                                                        "Pending" => "●",
+                                                        "Rejected" => "✕",
+                                                        "Skipped" => "–",
+                                                        _ => "○",
+                                                    })
+                                                    L@(step.LevelOrder) @step.LevelName
+                                                    <span>(@step.AssignedLabel)</span>
+                                                    @if (!string.IsNullOrEmpty(step.DecidedByName))
+                                                    {
+                                                        <span>&mdash; @step.DecidedByName</span>
+                                                    }
+                                                </li>
+                                            }
+                                        </ul>
                                     </div>
-                                </div>
-                            }
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
-</section>
+                                }
+
+                                if (flow != null && !Model.CanDecide.Contains(application.Id))
+                                {
+                                    var waitingOn = flow.Steps.FirstOrDefault(x => x.LevelOrder == flow.CurrentLevel);
+                                    <div class="small text-muted approval-flow-note">
+                                        @if (Model.DecidedEarlier.Contains(application.Id))
+                                        {
+                                            <text>You already approved an earlier level. A different approver must decide level
+                                                @flow.CurrentLevel (@(waitingOn?.AssignedLabel ?? "the next approver")).</text>
+                                            }
+                                        else
+                                            {
+                                                <text>Waiting for @(waitingOn?.AssignedLabel ?? "the next approver"). Only the approver at
+                                                    this level can decide it.</text>
+                                                }
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="approval-actions">
+
+                                                <div>
+                                                    <!-- APPROVE FORM -->
+                                                    <form method="post" asp-page-handler="Approve" class="d-inline">
+                                                        <input type="hidden" name="id" value="@application.Id" />
+                                                        <button type="submit" class="approval-btn btn-approve">
+                                                            <span>✓</span> Approve
+                                                        </button>
+                                                    </form>
+
+                                                    <!-- REJECT FORM -->
+                                                    <form method="post" asp-page-handler="Reject"
+                                                          class="d-inline-flex gap-1 align-items-center">
+                                                        <button type="submit" class="approval-btn btn-reject">
+                                                            <span>✕</span> Reject
+                                                        </button>
+                                                        <input type="hidden" name="id" value="@application.Id" />
+                                                        <input type="text" name="comment" placeholder="Reason"
+                                                               class="form-control form-control-sm" required />
+                                                    </form>
+
+                                                </div>
+                                            </div>
+                                        }
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
 
 
-<!-- ==================================
+        <!-- ==================================
     TEAM LEAVE CALENDAR
     ================================== -->
 
-<div class="card calendar-card">
+        <div class="card calendar-card">
 
-    <div class="section-header">
-        <h2 class="section-title">
-            Leave Calendar — @DateTime.Today.ToString("Y")
-        </h2>
-        <span class="text-muted small">@Model.SelectedBranchName</span>
-    </div>
+            <div class="section-header">
+                <h2 class="section-title">
+                    Leave Calendar — @DateTime.Today.ToString("Y")
+                </h2>
+                <span class="text-muted small">@Model.SelectedBranchName</span>
+            </div>
 
-    <div class="px-3 pb-3">
-        <form method="get" class="d-flex align-items-center gap-2 flex-wrap">
-            <label for="SelectedBranchId" class="fw-semibold">
-                Branch:
-            </label>
+            <div class="px-3 pb-3">
+                <form method="get" class="d-flex align-items-center gap-2 flex-wrap">
+                    <label for="SelectedBranchId" class="fw-semibold">
+                        Branch:
+                    </label>
 
-            <select id="SelectedBranchId" name="SelectedBranchId" class="form-select" style="max-width: 280px;"
-                    onchange="this.form.submit()">
+                    <select id="SelectedBranchId" name="SelectedBranchId" class="form-select" style="max-width: 280px;"
+                            onchange="this.form.submit()">
 
-                <option value="">All branches</option>
+                        <option value="">All branches</option>
 
-                @foreach (var branch in Model.Branches)
-                {
-                    if (Model.SelectedBranchId == branch.Id)
-                    {
-                        <option value="@branch.Id" selected>
-                            @branch.SiteName
-                        </option>
-                    }
-                    else
-                    {
-                        <option value="@branch.Id">
-                            @branch.SiteName
-                        </option>
-                    }
-                }
-            </select>
-
-            <noscript>
-                <button type="submit" class="btn btn-primary">
-                    View Calendar
-                </button>
-            </noscript>
-        </form>
-    </div>
-
-
-    <div class="calendar-body">
-
-
-        <!-- WEEKDAYS -->
-
-        <div class="calendar-weekdays">
-
-            <div class="weekday">MON</div>
-            <div class="weekday">TUE</div>
-            <div class="weekday">WED</div>
-            <div class="weekday">THU</div>
-            <div class="weekday">FRI</div>
-            <div class="weekday">SAT</div>
-            <div class="weekday">SUN</div>
-
-        </div>
-
-
-        <!-- CALENDAR -->
-
-        <div class="calendar-grid">
-
-            @{
-                var year = DateTime.Today.Year;
-                var month = DateTime.Today.Month;
-
-                var firstDay =
-                    new DateTime(year, month, 1);
-
-                // Convert Sunday=0 to Monday=0
-                var startOffset =
-                    ((int)firstDay.DayOfWeek + 6) % 7;
-
-                var daysInMonth =
-                    DateTime.DaysInMonth(year, month);
-
-                // Empty cells before June 1
-                for (int i = 0; i < startOffset; i++)
-                {
-                    <div class="calendar-day empty"></div>
-                }
-
-                for (int day = 1; day <= daysInMonth; day++)
-                {
-                    var currentDate =
-                        new DateTime(year, month, day);
-
-                    var leaves =
-                        Model.LeaveEntries
-                            .Where(x => x.Date.Date == currentDate.Date)
-                            .ToList();
-
-                    <div class="calendar-day @(day == DateTime.Today.Day ? "today" : "")">
-
-                        <div class="day-number
-                            @(day == DateTime.Today.Day ? "today" : "")">
-
-                            @day
-
-                            @if (day == DateTime.Today.Day)
-                            {
-                                <span>•</span>
-                            }
-
-                        </div>
-
-
-                        @foreach (var leave in leaves)
+                        @foreach (var branch in Model.Branches)
                         {
-                            var leaveTypeConfig = Model.LeaveTypes
-                                .FirstOrDefault(x =>
-                                    string.Equals(
-                                        x.Name?.Trim(),
-                                        leave.LeaveType?.Trim(),
-                                        StringComparison.OrdinalIgnoreCase));
-
-                            string leaveColor;
-
-                            // -------------------------------------------------
-                            // STANDARD LEAVE
-                            // Use the color configured in Leave Setup.
-                            // -------------------------------------------------
-                            if (leaveTypeConfig?.IsStandardLeave == true)
+                            if (Model.SelectedBranchId == branch.Id)
                             {
-                                leaveColor = leaveTypeConfig.ColorCode;
-
-                                if (string.IsNullOrWhiteSpace(leaveColor))
-                                {
-                                    leaveColor = "#64748B";
-                                }
+                                <option value="@branch.Id" selected>
+                                    @branch.SiteName
+                                </option>
                             }
-
-                            // -------------------------------------------------
-                            // UNPAID LEAVE
-                            // Hard-coded color.
-                            // -------------------------------------------------
-                            else if (leaveTypeConfig?.IsPaid == false)
-                            {
-                                leaveColor = "#DC2626";
-                            }
-
-                            // -------------------------------------------------
-                            // OTHER PAID LEAVE
-                            // Hard-coded color.
-                            // -------------------------------------------------
                             else
                             {
-                                leaveColor = "#2563EB";
+                                <option value="@branch.Id">
+                                    @branch.SiteName
+                                </option>
                             }
-
-                            <div class="leave-entry" style="
-                                background-color: @leaveColor;
-                                border-left-color: @leaveColor;
-                                ">
-
-                                @leave.EmployeeName · @leave.ShortCode
-
-                            </div>
                         }
-                    </div>
-                }
+                    </select>
 
-                // Fill remaining cells
-                var totalCells =
-                    startOffset + daysInMonth;
-
-                var remaining =
-                    (7 - (totalCells % 7)) % 7;
-
-                for (int i = 0; i < remaining; i++)
-                {
-                    <div class="calendar-day empty"></div>
-                }
-            }
-
-        </div>
+                    <noscript>
+                        <button type="submit" class="btn btn-primary">
+                            View Calendar
+                        </button>
+                    </noscript>
+                </form>
+            </div>
 
 
-        <!-- LEGEND -->
+            <div class="calendar-body">
 
-        <div class="calendar-legend">
 
-            @foreach (var leaveType in Model.LeaveTypes
-                .Where(x => x.IsStandardLeave && x.IsActive)
-                .OrderBy(x => x.Name))
-            {
-                var color = string.IsNullOrWhiteSpace(leaveType.ColorCode)
-                    ? "#64748B"
-                    : leaveType.ColorCode;
+                <!-- WEEKDAYS -->
 
-                <div class="legend-item">
+                <div class="calendar-weekdays">
 
-                    <span class="legend-box" style="background-color: @color;">
-                    </span>
-
-                    @leaveType.Name
+                    <div class="weekday">MON</div>
+                    <div class="weekday">TUE</div>
+                    <div class="weekday">WED</div>
+                    <div class="weekday">THU</div>
+                    <div class="weekday">FRI</div>
+                    <div class="weekday">SAT</div>
+                    <div class="weekday">SUN</div>
 
                 </div>
-            }
 
-            <!-- OTHER PAID LEAVES -->
 
-            <div class="legend-item">
+                <!-- CALENDAR -->
 
-                <span class="legend-box" style="background-color: #2563EB;">
-                </span>
+                <div class="calendar-grid">
 
-                Other Leaves
+                    @{
+                        var year = DateTime.Today.Year;
+                        var month = DateTime.Today.Month;
 
-            </div>
+                        var firstDay =
+                            new DateTime(year, month, 1);
 
-            <!-- UNPAID LEAVES -->
+                        // Convert Sunday=0 to Monday=0
+                        var startOffset =
+                            ((int)firstDay.DayOfWeek + 6) % 7;
 
-            <div class="legend-item">
+                        var daysInMonth =
+                            DateTime.DaysInMonth(year, month);
 
-                <span class="legend-box" style="background-color: #DC2626;">
-                </span>
+                        // Empty cells before June 1
+                        for (int i = 0; i < startOffset; i++)
+                        {
+                            <div class="calendar-day empty"></div>
+                        }
 
-                Unpaid Leaves
+                        for (int day = 1; day <= daysInMonth; day++)
+                        {
+                            var currentDate =
+                                new DateTime(year, month, day);
 
+                            var leaves =
+                                Model.LeaveEntries
+                                    .Where(x => x.Date.Date == currentDate.Date)
+                                    .ToList();
+
+                            <div class="calendar-day @(day == DateTime.Today.Day ? "today" : "")">
+
+                                <div class="day-number
+                                    @(day == DateTime.Today.Day ? "today" : "")">
+
+                                    @day
+
+                                    @if (day == DateTime.Today.Day)
+                                    {
+                                        <span>•</span>
+                                    }
+
+                                </div>
+
+
+                                @foreach (var leave in leaves)
+                                {
+                                    var leaveTypeConfig = Model.LeaveTypes
+                                        .FirstOrDefault(x =>
+                                            string.Equals(
+                                                x.Name?.Trim(),
+                                                leave.LeaveType?.Trim(),
+                                                StringComparison.OrdinalIgnoreCase));
+
+                                    string leaveColor;
+
+                                    // -------------------------------------------------
+                                    // STANDARD LEAVE
+                                    // Use the color configured in Leave Setup.
+                                    // -------------------------------------------------
+                                    if (leaveTypeConfig?.IsStandardLeave == true)
+                                    {
+                                        leaveColor = leaveTypeConfig.ColorCode;
+
+                                        if (string.IsNullOrWhiteSpace(leaveColor))
+                                        {
+                                            leaveColor = "#64748B";
+                                        }
+                                    }
+
+                                    // -------------------------------------------------
+                                    // UNPAID LEAVE
+                                    // Hard-coded color.
+                                    // -------------------------------------------------
+                                    else if (leaveTypeConfig?.IsPaid == false)
+                                    {
+                                        leaveColor = "#DC2626";
+                                    }
+
+                                    // -------------------------------------------------
+                                    // OTHER PAID LEAVE
+                                    // Hard-coded color.
+                                    // -------------------------------------------------
+                                    else
+                                    {
+                                        leaveColor = "#2563EB";
+                                    }
+
+                                    <div class="leave-entry" style="
+                                        background-color: @leaveColor;
+                                        border-left-color: @leaveColor;
+                                        ">
+
+                                        @leave.EmployeeName · @leave.ShortCode
+
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        // Fill remaining cells
+                        var totalCells =
+                            startOffset + daysInMonth;
+
+                        var remaining =
+                            (7 - (totalCells % 7)) % 7;
+
+                        for (int i = 0; i < remaining; i++)
+                        {
+                            <div class="calendar-day empty"></div>
+                        }
+                    }
+
+                </div>
+
+
+                <!-- LEGEND -->
+
+                <div class="calendar-legend">
+
+                    @foreach (var leaveType in Model.LeaveTypes
+                        .Where(x => x.IsStandardLeave && x.IsActive)
+                        .OrderBy(x => x.Name))
+                    {
+                        var color = string.IsNullOrWhiteSpace(leaveType.ColorCode)
+                            ? "#64748B"
+                            : leaveType.ColorCode;
+
+                        <div class="legend-item">
+
+                            <span class="legend-box" style="background-color: @color;">
+                            </span>
+
+                            @leaveType.Name
+
+                        </div>
+                    }
+
+                    <!-- OTHER PAID LEAVES -->
+
+                    <div class="legend-item">
+
+                        <span class="legend-box" style="background-color: #2563EB;">
+                        </span>
+
+                        Other Leaves
+
+                    </div>
+
+                    <!-- UNPAID LEAVES -->
+
+                    <div class="legend-item">
+
+                        <span class="legend-box" style="background-color: #DC2626;">
+                        </span>
+
+                        Unpaid Leaves
+
+                    </div>
+
+                </div>
             </div>
 
         </div>
-    </div>
 
-</div>
+        @if (TempData["Error"] != null)
+        {
+            <div id="leaveErrorMessage" data-toast="error" data-message="@TempData["Error"]">
+            </div>
+        }
 
-@if (TempData["Error"] != null)
-{
-    <div id="leaveErrorMessage" data-toast="error" data-message="@TempData["Error"]">
-    </div>
-}
+        @if (TempData["Success"] != null)
+        {
+            <div id="leaveSuccessMessage" data-toast="success" data-message="@TempData["Success"]">
+            </div>
+        }
 
-@if (TempData["Success"] != null)
-{
-    <div id="leaveSuccessMessage" data-toast="success" data-message="@TempData["Success"]">
-    </div>
-}
+        @section Scripts {
+            <script>
 
-@section Scripts {
-    <script>
+                document.addEventListener("DOMContentLoaded", function () {
 
-        document.addEventListener("DOMContentLoaded", function () {
+                    const errorMessage =
+                        document.getElementById("leaveErrorMessage");
 
-            const errorMessage =
-                document.getElementById("leaveErrorMessage");
-
-            if (errorMessage) {
-                if (!errorMessage.dataset.hrmsToastProcessed) window.hrmsToast?.process();
-            }
+                    if (errorMessage) {
+                        if (!errorMessage.dataset.hrmsToastProcessed) window.hrmsToast?.process();
+                    }
 
 
-            const successMessage =
-                document.getElementById("leaveSuccessMessage");
+                    const successMessage =
+                        document.getElementById("leaveSuccessMessage");
 
-            if (successMessage) {
-                if (!successMessage.dataset.hrmsToastProcessed) window.hrmsToast?.process();
-            }
+                    if (successMessage) {
+                        if (!successMessage.dataset.hrmsToastProcessed) window.hrmsToast?.process();
+                    }
 
-        });
+                });
 
-    </script>
-}
+            </script>
+        }

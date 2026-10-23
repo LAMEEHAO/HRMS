@@ -63,7 +63,7 @@
         <div class="page-title"> My Leave</div>
         <div class="page-subtitle">
             <strong>@Model.CurrentUserName</strong>
-            · Building Executive
+            · @Model.CurrentUserPosition
             · entitlements for @DateTime.Today.Year
         </div>
     </div>
@@ -351,7 +351,7 @@
                                     }
                                     else
                                     {
-                                        <p>@application.ApproverComment</p>
+                                        <p>@(application.ApproverComment ?? "-")</p>
                                     }
                                 </td>
                             </tr>

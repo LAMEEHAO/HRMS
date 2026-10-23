@@ -149,7 +149,7 @@
         <nav class="epf-pagination" aria-label="Employee pages">
           @if (Model.PageNumber > 1)
           {
-            <a class="btn btn-sm btn-outline-secondary" asp-page="./EmployeeEpf" asp-route-BranchId="@Model.BranchId"
+            <a class="btn btn-outline-secondary" asp-page="./EmployeeEpf" asp-route-BranchId="@Model.BranchId"
                asp-route-DepartmentId="@Model.DepartmentId" asp-route-Search="@Model.Search"
                asp-route-employee="@Model.SelectedEmployeeId" asp-route-PageNumber="@(Model.PageNumber - 1)">
               Previous
@@ -162,7 +162,7 @@
 
           @if (Model.PageNumber < Model.Pages)
           {
-            <a class="btn btn-sm btn-outline-secondary" asp-page="./EmployeeEpf" asp-route-BranchId="@Model.BranchId"
+            <a class="btn btn-outline-secondary" asp-page="./EmployeeEpf" asp-route-BranchId="@Model.BranchId"
                asp-route-DepartmentId="@Model.DepartmentId" asp-route-Search="@Model.Search"
                asp-route-employee="@Model.SelectedEmployeeId" asp-route-PageNumber="@(Model.PageNumber + 1)">
               Next
@@ -335,7 +335,7 @@
                       </div>
 
                       <div class="col-12">
-                        <button type="submit" class="btn btn-sm btn-primary">
+                        <button type="submit" class="btn btn-primary">
                           Save changes
                         </button>
                       </div>
@@ -354,7 +354,7 @@
 
                         <input type="date" name="endDate" class="form-control form-control-sm" aria-label="End date" required />
 
-                        <button type="submit" class="btn btn-sm btn-outline-secondary">
+                        <button type="submit" class="btn btn-outline-secondary">
                           End setting
                         </button>
                       </form>
@@ -430,7 +430,7 @@
                 </div>
 
                 <div class="col-12">
-                  <button type="submit" class="btn btn-sm btn-primary">
+                  <button type="submit" class="btn btn-primary">
                     Add setting
                   </button>
                 </div>

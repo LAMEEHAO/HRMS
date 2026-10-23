@@ -408,7 +408,11 @@
                                                         <tr>
                                                             <td>@line.Name</td>
                                                             <td>
-                                                                @if (line.Quantity.HasValue)
+                                                                @if (!string.IsNullOrEmpty(line.Note))
+                                                                {
+                                                                    <text>@line.Note</text>
+                                                                }
+                                                                else if (line.Quantity.HasValue)
                                                                 {
                                                                     <text>@Rm(line.Rate) &times; @Qty(line.Quantity.Value) working day(s)</text>
                                                                 }
@@ -505,7 +509,7 @@
                                                 <tr>
                                                     <td>@rep.ReportedAt.ToString("dd/MM/yyyy")</td>
                                                     <td>@string.Join(", ", rep.Sections.Split(',').Select(c =>
-                                                                                                                                                                                                                            HrmsLogin.Services.PayrollReview.Sections.FirstOrDefault(x => x.Code == c).Label ?? c))</td>
+                                                                                                                                                                    HrmsLogin.Services.PayrollReview.Sections.FirstOrDefault(x => x.Code == c).Label ?? c))</td>
                                                         <td>
                                                             @(rep.Status switch
                                                             {

@@ -47,9 +47,12 @@ public class LeaveModel : PageModel
 
         var companyId = _currentCompany.RequireCompanyId();
 
-        return await _context.Employees.FirstOrDefaultAsync(x =>
-            x.Id == user.EmployeeId.Value && x.CompanyId == companyId && x.DeletedAt == null
-        );
+        return await _context
+            .Employees.Include(x => x.Position)
+            .FirstOrDefaultAsync(x =>
+                x.Id == user.EmployeeId.Value && x.CompanyId == companyId && x.DeletedAt == null
+            );
+        
     }
 
     // =====================================================
@@ -129,7 +132,7 @@ public class LeaveModel : PageModel
     // =====================================================
 
     public string CurrentUserName { get; set; } = "";
-
+    public string CurrentUserPosition { get; set; } = "";
     public List<LeaveApplication> MyLeaveApplications { get; set; } = new();
 
     public List<LeaveSummary> LeaveSummaries { get; set; } = new();
@@ -380,7 +383,7 @@ public class LeaveModel : PageModel
 
             EmployeeInitials = GetInitials(employee?.FullName ?? user.Email),
 
-            EmployeePosition = "",
+            EmployeePosition = employee?.Position?.PositionTitle ?? "",
 
             ApproverUserId = hrManager!.Id.ToString(),
 
@@ -475,6 +478,8 @@ public class LeaveModel : PageModel
             }
 
             CurrentUserName = employee?.FullName ?? user.Email;
+            CurrentUserPosition = employee?.Position.PositionTitle;
+            
         }
 
         await LoadLeaveSummaryAsync(userId);

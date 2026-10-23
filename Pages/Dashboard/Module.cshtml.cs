@@ -129,7 +129,9 @@ public sealed class ModuleModel(
             return RedirectToPage("/Dashboard/Company", new { roleDashboard });
         }
 
-        if (moduleSlug.Equals(CompanyBrowseAccess.DirectorySlug, StringComparison.OrdinalIgnoreCase))
+        if (
+            moduleSlug.Equals(CompanyBrowseAccess.DirectorySlug, StringComparison.OrdinalIgnoreCase)
+        )
             return RedirectToPage("/Dashboard/CompanyDirectory", new { roleDashboard });
         if (moduleSlug.Equals(CompanyBrowseAccess.MineSlug, StringComparison.OrdinalIgnoreCase))
             return RedirectToPage("/Dashboard/MyCompanies", new { roleDashboard });
@@ -354,6 +356,9 @@ public sealed class ModuleModel(
 
         if (moduleSlug.Equals("employee-epf", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage("/Payroll/EmployeeEPF", new { roleDashboard, scope = "own" });
+        
+        if (moduleSlug.Equals("employee-tabung-haji", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Payroll/EmployeeTabungHaji", new { roleDashboard, scope = "own" });
 
         //If no page rendered
 

@@ -52,7 +52,10 @@ public sealed class ClaimApprovalOutcomeHandler(HrmsDbContext db) : IApprovalOut
         CancellationToken ct
     )
     {
-        var claim = await db.ClaimApplications.FirstOrDefaultAsync(x => x.Id == (int)request.EntityId, ct);
+        var claim = await db.ClaimApplications.FirstOrDefaultAsync(
+            x => x.Id == (int)request.EntityId,
+            ct
+        );
         if (claim == null)
             return "The claim no longer exists.";
         if (claim.Status != "Pending")
@@ -145,19 +148,28 @@ public sealed class ApprovalFlowService
     public IReadOnlyList<IApprovalOutcomeHandler> Processes => _handlers;
 
     public IApprovalOutcomeHandler? HandlerFor(string? processCode) =>
-        _handlers.FirstOrDefault(x => string.Equals(x.ProcessCode, processCode, StringComparison.OrdinalIgnoreCase));
+        _handlers.FirstOrDefault(x =>
+            string.Equals(x.ProcessCode, processCode, StringComparison.OrdinalIgnoreCase)
+        );
 
     // =========================================================
     // MATCHING A REQUEST TO A FLOW
     // =========================================================
 
     public static bool Matches(ApprovalFlow flow, string? category, decimal value) =>
-        (flow.Category == null || string.Equals(flow.Category, category, StringComparison.OrdinalIgnoreCase))
+        (
+            flow.Category == null
+            || string.Equals(flow.Category, category, StringComparison.OrdinalIgnoreCase)
+        )
         && (!flow.MinValue.HasValue || value >= flow.MinValue.Value)
         && (!flow.MaxValue.HasValue || value < flow.MaxValue.Value);
 
     /// <summary>The flow that applies: a category-specific flow beats a general one, then the highest lower limit wins.</summary>
-    public static ApprovalFlow? PickFlow(IEnumerable<ApprovalFlow> flows, string? category, decimal value) =>
+    public static ApprovalFlow? PickFlow(
+        IEnumerable<ApprovalFlow> flows,
+        string? category,
+        decimal value
+    ) =>
         flows
             .Where(f => f.IsActive && f.Levels.Count > 0 && Matches(f, category, value))
             .OrderByDescending(f => f.Category != null)
@@ -199,9 +211,18 @@ public sealed class ApprovalFlowService
     /// Starts the approval chain for a submitted item. Returns null when no flow applies (the caller
     /// keeps its normal single-step approval). Adds the request to the context; the caller saves.
     /// </summary>
-    public async Task<ApprovalFlowRequest?> StartAsync(ApprovalStartInput input, CancellationToken ct = default)
+    public async Task<ApprovalFlowRequest?> StartAsync(
+        ApprovalStartInput input,
+        CancellationToken ct = default
+    )
     {
-        var flow = await FindFlowAsync(input.CompanyId, input.ProcessCode, input.Category, input.Value, ct);
+        var flow = await FindFlowAsync(
+            input.CompanyId,
+            input.ProcessCode,
+            input.Category,
+            input.Value,
+            ct
+        );
         if (flow == null)
             return null;
 
@@ -210,18 +231,24 @@ public sealed class ApprovalFlowService
             .Where(e => e.Id == input.ApplicantEmployeeId && e.CompanyId == input.CompanyId)
             .Select(e => new { e.DepartmentId, e.SuperiorId })
             .FirstOrDefaultAsync(ct);
-        long? departmentHead = applicant == null
-            ? null
-            : await _db
-                .Departments.AsNoTracking()
-                .Where(d => d.Id == applicant.DepartmentId)
-                .Select(d => d.DepartmentHeadId)
-                .FirstOrDefaultAsync(ct);
+        long? departmentHead =
+            applicant == null
+                ? null
+                : await _db
+                    .Departments.AsNoTracking()
+                    .Where(d => d.Id == applicant.DepartmentId)
+                    .Select(d => d.DepartmentHeadId)
+                    .FirstOrDefaultAsync(ct);
 
         var roleNames = await _db
             .Roles.AsNoTracking()
             .Where(r => r.IsActive && r.DeletedAt == null)
-            .ToDictionaryAsync(r => r.RoleCode, r => r.RoleName, StringComparer.OrdinalIgnoreCase, ct);
+            .ToDictionaryAsync(
+                r => r.RoleCode,
+                r => r.RoleName,
+                StringComparer.OrdinalIgnoreCase,
+                ct
+            );
         string RoleName(string code) => roleNames.TryGetValue(code, out var n) ? n : code;
 
         var levels = flow.Levels.OrderBy(l => l.LevelOrder).ToList();
@@ -241,6 +268,8 @@ public sealed class ApprovalFlowService
             TotalLevels = levels.Count,
             SubmittedAt = DateTime.UtcNow,
         };
+
+        var assignedSoFar = new HashSet<long>();
 
         for (var i = 0; i < levels.Count; i++)
         {
@@ -271,17 +300,28 @@ public sealed class ApprovalFlowService
                     ? await UserForEmployeeAsync(approverEmployee.Value, input.CompanyId, ct)
                     : null;
 
-                if (user != null && user.Value.UserId != input.ApplicantUserId)
+                var sameAsEarlierLevel = user != null && assignedSoFar.Contains(user.Value.UserId);
+
+                if (
+                    user != null
+                    && user.Value.UserId != input.ApplicantUserId
+                    && !sameAsEarlierLevel
+                )
                 {
                     step.AssignedUserId = user.Value.UserId;
                     step.AssignedLabel = user.Value.Name;
+                    assignedSoFar.Add(user.Value.UserId);
                 }
                 else
                 {
-                    // No usable approver (not set up, no login, or the applicant themself): HR takes the level.
+                    // No usable approver (not set up, no login, the applicant themself, or someone who
+                    // already approves an earlier level, since one person cannot decide two levels):
+                    // HR takes the level.
                     step.IsFallback = true;
                     step.RoleCode = FallbackRoleCode;
-                    step.AssignedLabel = $"{RoleName(FallbackRoleCode)} (no {ApprovalApproverType.Label(level.ApproverType).ToLowerInvariant()} available)";
+                    step.AssignedLabel = sameAsEarlierLevel
+                        ? $"{RoleName(FallbackRoleCode)} (same {ApprovalApproverType.Label(level.ApproverType).ToLowerInvariant()} as an earlier level)"
+                        : $"{RoleName(FallbackRoleCode)} (no {ApprovalApproverType.Label(level.ApproverType).ToLowerInvariant()} available)";
                 }
             }
             request.Steps.Add(step);
@@ -349,14 +389,22 @@ public sealed class ApprovalFlowService
             )
             .Select(r => r.Role.RoleCode)
             .ToListAsync(ct);
-        return new ApproverContext(userId, employeeId, codes.ToHashSet(StringComparer.OrdinalIgnoreCase));
+        return new ApproverContext(
+            userId,
+            employeeId,
+            codes.ToHashSet(StringComparer.OrdinalIgnoreCase)
+        );
     }
 
     /// <summary>
     /// The current level's approver may decide it, or anyone holding its role, or a Super Admin.
     /// Nobody can decide their own request.
     /// </summary>
-    public static bool CanAct(ApproverContext me, ApprovalFlowRequest request, ApprovalFlowRequestStep step)
+    public static bool CanAct(
+        ApproverContext me,
+        ApprovalFlowRequest request,
+        ApprovalFlowRequestStep step
+    )
     {
         if (request.Status != ApprovalStatuses.Pending || step.Status != ApprovalStatuses.Pending)
             return false;
@@ -364,12 +412,22 @@ public sealed class ApprovalFlowService
             return false;
         if (me.EmployeeId.HasValue && me.EmployeeId.Value == request.ApplicantEmployeeId)
             return false;
+        // One person cannot decide two levels of the same request, whatever role they hold.
+        if (DecidedEarlierLevel(request, step, me.UserId))
+            return false;
         if (step.AssignedUserId == me.UserId)
             return true;
         if (step.RoleCode != null && me.RoleCodes.Contains(step.RoleCode))
             return true;
         return me.RoleCodes.Contains(AdminRoleCode);
     }
+
+    /// <summary>True when this user already decided a lower level of the same request.</summary>
+    public static bool DecidedEarlierLevel(
+        ApprovalFlowRequest request,
+        ApprovalFlowRequestStep step,
+        long userId
+    ) => request.Steps.Any(s => s.DecidedByUserId == userId && s.LevelOrder < step.LevelOrder);
 
     // =========================================================
     // DECIDING
@@ -399,6 +457,11 @@ public sealed class ApprovalFlowService
             return new(false, "This request has no level waiting for a decision.");
 
         var me = await GetContextAsync(userId, ct);
+        if (DecidedEarlierLevel(request, step, userId))
+            return new(
+                false,
+                "You already decided an earlier level of this request. A different approver must decide this level."
+            );
         if (!CanAct(me, request, step))
             return new(false, "You are not an approver for the current level of this request.");
 
@@ -460,8 +523,18 @@ public sealed class ApprovalFlowService
             "Approval",
             new List<AuditChange>
             {
-                new() { Field = "Request status", OldValue = oldStatus, NewValue = request.Status },
-                new() { Field = $"Level {step.LevelOrder} ({step.LevelName})", OldValue = ApprovalStatuses.Pending, NewValue = step.Status },
+                new()
+                {
+                    Field = "Request status",
+                    OldValue = oldStatus,
+                    NewValue = request.Status,
+                },
+                new()
+                {
+                    Field = $"Level {step.LevelOrder} ({step.LevelName})",
+                    OldValue = ApprovalStatuses.Pending,
+                    NewValue = step.Status,
+                },
             }
         );
 
@@ -472,7 +545,10 @@ public sealed class ApprovalFlowService
         catch (DbUpdateConcurrencyException)
         {
             _db.ChangeTracker.Clear();
-            return new(false, "Someone else has just decided this request. Refresh to see its current state.");
+            return new(
+                false,
+                "Someone else has just decided this request. Refresh to see its current state."
+            );
         }
         return new(true, message, request.Status);
     }
@@ -486,14 +562,21 @@ public sealed class ApprovalFlowService
         var request = await _db
             .ApprovalFlowRequests.Include(r => r.Steps)
             .FirstOrDefaultAsync(
-                r => r.ProcessCode == processCode && r.EntityId == entityId && r.Status == ApprovalStatuses.Pending,
+                r =>
+                    r.ProcessCode == processCode
+                    && r.EntityId == entityId
+                    && r.Status == ApprovalStatuses.Pending,
                 ct
             );
         if (request == null)
             return;
         request.Status = ApprovalStatuses.Cancelled;
         request.CompletedAt = DateTime.UtcNow;
-        foreach (var step in request.Steps.Where(s => s.Status is ApprovalStatuses.Pending or ApprovalStatuses.Waiting))
+        foreach (
+            var step in request.Steps.Where(s =>
+                s.Status is ApprovalStatuses.Pending or ApprovalStatuses.Waiting
+            )
+        )
             step.Status = ApprovalStatuses.Skipped;
     }
 
@@ -514,15 +597,26 @@ public sealed class ApprovalFlowService
         var requests = await _db
             .ApprovalFlowRequests.AsNoTracking()
             .Include(r => r.Steps)
-            .Where(r => r.CompanyId == companyId && r.ProcessCode == processCode && entityIds.Contains(r.EntityId))
+            .Where(r =>
+                r.CompanyId == companyId
+                && r.ProcessCode == processCode
+                && entityIds.Contains(r.EntityId)
+            )
             .ToListAsync(ct);
         foreach (var r in requests)
             r.Steps = r.Steps.OrderBy(s => s.LevelOrder).ToList();
         return requests.ToDictionary(r => r.EntityId);
     }
 
-    public async Task<bool> HasRequestAsync(string processCode, long entityId, CancellationToken ct = default) =>
-        await _db.ApprovalFlowRequests.AnyAsync(r => r.ProcessCode == processCode && r.EntityId == entityId, ct);
+    public async Task<bool> HasRequestAsync(
+        string processCode,
+        long entityId,
+        CancellationToken ct = default
+    ) =>
+        await _db.ApprovalFlowRequests.AnyAsync(
+            r => r.ProcessCode == processCode && r.EntityId == entityId,
+            ct
+        );
 
     /// <summary>Requests whose current level this user may decide.</summary>
     public async Task<List<ApprovalInboxItem>> GetInboxAsync(
@@ -533,7 +627,8 @@ public sealed class ApprovalFlowService
     {
         var rows = await (
             from step in _db.ApprovalFlowRequestSteps.AsNoTracking()
-            join request in _db.ApprovalFlowRequests.AsNoTracking() on step.RequestId equals request.Id
+            join request in _db.ApprovalFlowRequests.AsNoTracking()
+                on step.RequestId equals request.Id
             where
                 request.CompanyId == companyId
                 && request.Status == ApprovalStatuses.Pending
@@ -542,7 +637,21 @@ public sealed class ApprovalFlowService
             select new { Request = request, Step = step }
         ).ToListAsync(ct);
 
-        var mine = rows.Where(x => CanAct(me, x.Request, x.Step)).ToList();
+        // The rows carry only the current step, so find the requests this user already decided a
+        // level of (the current step is pending, so any such decision is at an earlier level).
+        var decidedByMe = (
+            await _db
+                .ApprovalFlowRequestSteps.AsNoTracking()
+                .Where(s => s.DecidedByUserId == me.UserId)
+                .Select(s => s.RequestId)
+                .Distinct()
+                .ToListAsync(ct)
+        ).ToHashSet();
+
+        var mine = rows.Where(x =>
+                !decidedByMe.Contains(x.Request.Id) && CanAct(me, x.Request, x.Step)
+            )
+            .ToList();
         if (mine.Count == 0)
             return new();
 
@@ -553,12 +662,14 @@ public sealed class ApprovalFlowService
             .ToListAsync(ct);
         var names = await ApplicantNamesAsync(mine.Select(x => x.Request.ApplicantEmployeeId), ct);
 
-        return mine
-            .Select(x => new ApprovalInboxItem
+        return mine.Select(x => new ApprovalInboxItem
             {
                 Request = x.Request,
                 Step = x.Step,
-                Steps = allSteps.Where(s => s.RequestId == x.Request.Id).OrderBy(s => s.LevelOrder).ToList(),
+                Steps = allSteps
+                    .Where(s => s.RequestId == x.Request.Id)
+                    .OrderBy(s => s.LevelOrder)
+                    .ToList(),
                 ApplicantName = names.GetValueOrDefault(x.Request.ApplicantEmployeeId, "Employee"),
             })
             .ToList();
@@ -574,7 +685,8 @@ public sealed class ApprovalFlowService
     {
         var rows = await (
             from step in _db.ApprovalFlowRequestSteps.AsNoTracking()
-            join request in _db.ApprovalFlowRequests.AsNoTracking() on step.RequestId equals request.Id
+            join request in _db.ApprovalFlowRequests.AsNoTracking()
+                on step.RequestId equals request.Id
             where request.CompanyId == companyId && step.DecidedByUserId == userId
             orderby step.DecidedAt descending
             select new { Request = request, Step = step }
@@ -603,11 +715,18 @@ public sealed class ApprovalFlowService
             if (!string.IsNullOrWhiteSpace(fullName))
                 return fullName;
         }
-        return await _db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Email).FirstOrDefaultAsync(ct)
+        return await _db
+                .Users.AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => u.Email)
+                .FirstOrDefaultAsync(ct)
             ?? "User";
     }
 
-    private async Task<Dictionary<long, string>> ApplicantNamesAsync(IEnumerable<long> employeeIds, CancellationToken ct)
+    private async Task<Dictionary<long, string>> ApplicantNamesAsync(
+        IEnumerable<long> employeeIds,
+        CancellationToken ct
+    )
     {
         var ids = employeeIds.Distinct().ToList();
         return await _db
@@ -616,5 +735,6 @@ public sealed class ApprovalFlowService
             .ToDictionaryAsync(e => e.Id, e => e.FullName ?? "Employee", ct);
     }
 
-    private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
+    private static string Truncate(string value, int max) =>
+        value.Length <= max ? value : value[..max];
 }

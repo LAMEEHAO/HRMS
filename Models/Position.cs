@@ -27,4 +27,9 @@ public sealed class Position
     public Position? ReportsToPosition { get; set; }
     public ICollection<Position> DirectReports { get; set; } = [];
     public ReferenceValue? EmploymentCategory { get; set; }
+
+    public static implicit operator string?(Position? v)
+    {
+        throw new NotImplementedException();
+    }
 }

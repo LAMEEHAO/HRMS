@@ -87,6 +87,7 @@ public sealed partial class HrmsDbContext(
     public DbSet<DepartmentShiftEmployee> DepartmentShiftEmployees =>
         Set<DepartmentShiftEmployee>();
     public DbSet<EmployeeEpfSetting> EmployeeEpfSettings { get; set; } = null!;
+    public DbSet<EmployeeTabungHajiSetting> EmployeeTabungHajiSettings { get; set; } = null!;
     public DbSet<ApprovalFlow> ApprovalFlows => Set<ApprovalFlow>();
     public DbSet<ApprovalFlowLevel> ApprovalFlowLevels => Set<ApprovalFlowLevel>();
     public DbSet<ApprovalFlowRequest> ApprovalFlowRequests => Set<ApprovalFlowRequest>();
@@ -106,26 +107,110 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<RequisitionHrRoute>(builder, "requisition_hr_routes");
         MapLifecycleEntity<RequisitionHrEvent>(builder, "requisition_hr_events");
         MapLifecycleEntity<InterviewApprovalRule>(builder, "interview_approval_rules");
-        builder.Entity<InterviewApprovalRule>().HasIndex(x => new { x.CompanyId, x.DepartmentId }).IsUnique().HasFilter("[department_id] IS NOT NULL");
-        builder.Entity<InterviewApprovalRule>().HasIndex(x => x.CompanyId).IsUnique().HasFilter("[department_id] IS NULL");
-        builder.Entity<InterviewApprovalRule>().Property(x => x.IsActive).HasColumnName("is_active");
-        builder.Entity<InterviewApprovalRule>().HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
-        builder.Entity<InterviewApprovalRule>().HasOne<Department>().WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
-        builder.Entity<InterviewApprovalRule>().HasOne<Role>().WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Restrict);
-        builder.Entity<InterviewApprovalRule>().HasOne<UserAccount>().WithMany().HasForeignKey(x => x.ApproverUserId).OnDelete(DeleteBehavior.Restrict);
-        builder.Entity<InterviewApprovalRule>().HasOne<UserAccount>().WithMany().HasForeignKey(x => x.AlternateUserId).OnDelete(DeleteBehavior.Restrict);
-        builder.Entity<RequisitionHrRule>().HasIndex(x => new { x.CompanyId, x.DepartmentId }).IsUnique().HasFilter("[department_id] IS NOT NULL");
-        builder.Entity<RequisitionHrRule>().HasIndex(x => x.CompanyId).IsUnique().HasFilter("[department_id] IS NULL");
+        builder
+            .Entity<InterviewApprovalRule>()
+            .HasIndex(x => new { x.CompanyId, x.DepartmentId })
+            .IsUnique()
+            .HasFilter("[department_id] IS NOT NULL");
+        builder
+            .Entity<InterviewApprovalRule>()
+            .HasIndex(x => x.CompanyId)
+            .IsUnique()
+            .HasFilter("[department_id] IS NULL");
+        builder
+            .Entity<InterviewApprovalRule>()
+            .Property(x => x.IsActive)
+            .HasColumnName("is_active");
+        builder
+            .Entity<InterviewApprovalRule>()
+            .HasOne<Company>()
+            .WithMany()
+            .HasForeignKey(x => x.CompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .Entity<InterviewApprovalRule>()
+            .HasOne<Department>()
+            .WithMany()
+            .HasForeignKey(x => x.DepartmentId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .Entity<InterviewApprovalRule>()
+            .HasOne<Role>()
+            .WithMany()
+            .HasForeignKey(x => x.RoleId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .Entity<InterviewApprovalRule>()
+            .HasOne<UserAccount>()
+            .WithMany()
+            .HasForeignKey(x => x.ApproverUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .Entity<InterviewApprovalRule>()
+            .HasOne<UserAccount>()
+            .WithMany()
+            .HasForeignKey(x => x.AlternateUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .Entity<RequisitionHrRule>()
+            .HasIndex(x => new { x.CompanyId, x.DepartmentId })
+            .IsUnique()
+            .HasFilter("[department_id] IS NOT NULL");
+        builder
+            .Entity<RequisitionHrRule>()
+            .HasIndex(x => x.CompanyId)
+            .IsUnique()
+            .HasFilter("[department_id] IS NULL");
         builder.Entity<RequisitionHrRoute>().HasIndex(x => x.RequisitionId).IsUnique();
         builder.Entity<RequisitionHrRule>().Property(x => x.IsActive).HasColumnName("is_active");
-        builder.Entity<RequisitionHrRule>().HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
-        builder.Entity<RequisitionHrRule>().HasOne<Department>().WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
-        builder.Entity<RequisitionHrRule>().HasOne<Role>().WithMany().HasForeignKey(x => x.Step1RoleId).OnDelete(DeleteBehavior.Restrict);
-        builder.Entity<RequisitionHrRule>().HasOne<Role>().WithMany().HasForeignKey(x => x.Step2RoleId).OnDelete(DeleteBehavior.Restrict);
-        builder.Entity<RequisitionHrRoute>().HasOne<JobRequisition>().WithOne().HasForeignKey<RequisitionHrRoute>(x => x.RequisitionId).OnDelete(DeleteBehavior.Restrict);
-        builder.Entity<RequisitionHrRoute>().HasOne<Role>().WithMany().HasForeignKey(x => x.Step1RoleId).OnDelete(DeleteBehavior.Restrict);
-        builder.Entity<RequisitionHrRoute>().HasOne<Role>().WithMany().HasForeignKey(x => x.Step2RoleId).OnDelete(DeleteBehavior.Restrict);
-        builder.Entity<RequisitionHrEvent>().HasOne<JobRequisition>().WithMany().HasForeignKey(x => x.RequisitionId).OnDelete(DeleteBehavior.Restrict);
+        builder
+            .Entity<RequisitionHrRule>()
+            .HasOne<Company>()
+            .WithMany()
+            .HasForeignKey(x => x.CompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .Entity<RequisitionHrRule>()
+            .HasOne<Department>()
+            .WithMany()
+            .HasForeignKey(x => x.DepartmentId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .Entity<RequisitionHrRule>()
+            .HasOne<Role>()
+            .WithMany()
+            .HasForeignKey(x => x.Step1RoleId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .Entity<RequisitionHrRule>()
+            .HasOne<Role>()
+            .WithMany()
+            .HasForeignKey(x => x.Step2RoleId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .Entity<RequisitionHrRoute>()
+            .HasOne<JobRequisition>()
+            .WithOne()
+            .HasForeignKey<RequisitionHrRoute>(x => x.RequisitionId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .Entity<RequisitionHrRoute>()
+            .HasOne<Role>()
+            .WithMany()
+            .HasForeignKey(x => x.Step1RoleId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .Entity<RequisitionHrRoute>()
+            .HasOne<Role>()
+            .WithMany()
+            .HasForeignKey(x => x.Step2RoleId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .Entity<RequisitionHrEvent>()
+            .HasOne<JobRequisition>()
+            .WithMany()
+            .HasForeignKey(x => x.RequisitionId)
+            .OnDelete(DeleteBehavior.Restrict);
         // Multi-level approval flows.
         builder.Entity<ApprovalFlow>(entity =>
         {
@@ -204,11 +289,28 @@ public sealed partial class HrmsDbContext(
         builder.Entity<ApplicationInterviewer>().HasQueryFilter(p => p.DeletedAt == null);
         MapLifecycleEntity<ApplicantDocument>(builder, "applicant_documents");
         MapLifecycleEntity<JobVacancy>(builder, "job_vacancies");
-        builder.Entity<JobVacancy>().HasIndex(x => new { x.CompanyId, x.PublicSlug }).IsUnique().HasFilter("[deleted_at] IS NULL AND [public_slug] IS NOT NULL");
+        builder
+            .Entity<JobVacancy>()
+            .HasIndex(x => new { x.CompanyId, x.PublicSlug })
+            .IsUnique()
+            .HasFilter("[deleted_at] IS NULL AND [public_slug] IS NOT NULL");
         MapLifecycleEntity<CompanyCareerSettings>(builder, "company_career_settings");
-        builder.Entity<CompanyCareerSettings>().HasIndex(x => x.CompanyId).IsUnique().HasFilter("[deleted_at] IS NULL");
-        builder.Entity<CompanyCareerSettings>().HasIndex(x => x.PublicSlug).IsUnique().HasFilter("[deleted_at] IS NULL");
-        builder.Entity<CompanyCareerSettings>().HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        builder
+            .Entity<CompanyCareerSettings>()
+            .HasIndex(x => x.CompanyId)
+            .IsUnique()
+            .HasFilter("[deleted_at] IS NULL");
+        builder
+            .Entity<CompanyCareerSettings>()
+            .HasIndex(x => x.PublicSlug)
+            .IsUnique()
+            .HasFilter("[deleted_at] IS NULL");
+        builder
+            .Entity<CompanyCareerSettings>()
+            .HasOne<Company>()
+            .WithMany()
+            .HasForeignKey(x => x.CompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
         MapLifecycleEntity<JobApplication>(builder, "job_applications");
         MapLifecycleEntity<ApplicationScreeningAssessment>(
             builder,

@@ -154,6 +154,47 @@ public class LeaveRecordModel : PageModel
             .ThenByDescending(x => x.SubmittedAt)
             .ToListAsync();
 
+        await FillMissingPositionsAsync(LeaveApplications);
+
         return Page();
+    }
+
+    // Applications submitted before the position was stored have an empty EmployeePosition.
+    // Fill it in from the employee's current position so the page never shows a blank.
+    private async Task FillMissingPositionsAsync(IEnumerable<LeaveApplication> applications)
+    {
+        var missingUserIds = applications
+            .Where(x => string.IsNullOrWhiteSpace(x.EmployeePosition))
+            .Select(x => x.UserId)
+            .Distinct()
+            .ToList();
+
+        if (missingUserIds.Count == 0)
+            return;
+
+        var titles = await (
+            from account in _context.Users.AsNoTracking()
+            join employee in _context.Employees.AsNoTracking()
+                on account.EmployeeId equals (long?)employee.Id
+            join position in _context.Positions.AsNoTracking()
+                on employee.PositionId equals position.Id
+            where missingUserIds.Contains(account.Id.ToString())
+            select new { UserId = account.Id.ToString(), position.PositionTitle }
+        ).ToListAsync();
+
+        var lookup = titles
+            .GroupBy(x => x.UserId)
+            .ToDictionary(g => g.Key, g => g.First().PositionTitle);
+
+        foreach (var application in applications)
+        {
+            if (
+                string.IsNullOrWhiteSpace(application.EmployeePosition)
+                && lookup.TryGetValue(application.UserId, out var title)
+            )
+            {
+                application.EmployeePosition = title;
+            }
+        }
     }
 }
