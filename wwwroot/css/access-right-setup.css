@@ -1,0 +1,123 @@
+/* Module-specific action grants belong to Access Right Setup, not recruitment. */
+.access-right-page .ar-actions-row > td {
+  padding: 12px 22px 18px;
+  text-align: left;
+  background: var(--dash-surface-soft, #f7f8fc);
+  border-bottom: 1px solid var(--dash-border);
+}
+
+.access-right-page .ar-actions-wrapper {
+  min-width: 0;
+  padding-left: calc(var(--ms-depth, 0) * 22px);
+}
+
+.access-right-page .ar-actions-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.access-right-page .ar-actions-title {
+  color: var(--dash-muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.access-right-page .ar-actions-count {
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--dash-surface, #fff);
+  color: var(--dash-muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.access-right-page .ar-actions-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 8px;
+}
+
+.access-right-page .ar-action-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--dash-border);
+  border-radius: 10px;
+  background: var(--dash-surface, #fff);
+  color: var(--dash-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.access-right-page .ar-action-item:not(.is-readonly):hover {
+  border-color: var(--dash-blue);
+}
+
+.access-right-page .ar-action-item:has(input:checked),
+.access-right-page .ar-action-item.is-readonly.is-allowed {
+  border-color: var(--dash-accent-border, var(--dash-blue));
+  background: var(--dash-blue-soft);
+}
+
+.access-right-page .ar-action-item:has(input:focus-visible) {
+  outline: 2px solid var(--dash-blue);
+  outline-offset: 2px;
+}
+
+.access-right-page .ar-action-item input[type="checkbox"],
+.access-right-page .ar-action-item > .ar-static {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--dash-blue);
+}
+
+.access-right-page .ar-action-item.is-readonly {
+  cursor: default;
+}
+
+.access-right-page .ar-action-item > .ar-static {
+  color: var(--dash-muted);
+  text-align: center;
+  line-height: 18px;
+}
+
+.access-right-page .ar-action-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.access-right-page .ar-action-label {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.access-right-page .ar-action-code {
+  padding: 0;
+  background: transparent;
+  color: var(--dash-muted);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .access-right-page .ar-actions-row > td {
+    padding-inline: 12px;
+  }
+
+  .access-right-page .ar-actions-wrapper {
+    padding-left: 0;
+  }
+}

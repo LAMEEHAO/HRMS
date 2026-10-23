@@ -1,0 +1,34 @@
+.asset-page .asset-workflow-stats {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+.asset-page .asset-workflow-stats small {
+  color: var(--dash-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.asset-page .asset-workflow-filters {
+  grid-template-columns: minmax(190px, 1.5fr) repeat(3, minmax(140px, 1fr)) auto;
+  align-items: end;
+}
+.asset-page .asset-workflow-table td {
+  vertical-align: top;
+}
+.asset-page .asset-workflow-table td:nth-child(2) {
+  max-width: 280px;
+  overflow-wrap: anywhere;
+}
+.asset-page .asset-workflow-table .asset-inline-actions {
+  justify-content: flex-start;
+  max-width: 300px;
+}
+.asset-page .asset-workflow-table .dashboard-button {
+  min-height: 36px;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+@media (max-width: 1200px) {
+  .asset-page .asset-workflow-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 650px) {
+  .asset-page .asset-workflow-filters, .asset-page .asset-workflow-stats { grid-template-columns: 1fr; }
+}

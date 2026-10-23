@@ -21,6 +21,17 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
     [BindProperty(SupportsGet=true)] public long? Category {get;set;}
     [BindProperty(SupportsGet=true)] public long? Employee {get;set;}
     [BindProperty(SupportsGet=true)] public string? Sort {get;set;}="code";
+    [BindProperty(SupportsGet=true)] public bool ChooseAsset {get;set;}
+    [BindProperty(SupportsGet=true)] public string? WorkStatus {get;set;}
+    [BindProperty(SupportsGet=true)] public string? Provider {get;set;}
+    public bool WorkflowRegister => Mode==null && !ChooseAsset && Section is "asset-assignments" or "asset-maintenance";
+    public DateOnly Today {get;private set;}
+    public int AssignmentTotal {get;private set;}
+    public int ActiveAssignments {get;private set;}
+    public int OverdueAssignments {get;private set;}
+    public int MaintenanceTotal {get;private set;}
+    public int OpenJobs {get;private set;}
+    public Dictionary<long,CompanyAsset> MaintenanceAssets {get;private set;}=[];
     [BindProperty(SupportsGet=true)] public int PageNumber {get;set;}=1;
     [BindProperty(SupportsGet=true)] public int HistoryPage {get;set;}=1;
     [BindProperty(SupportsGet=true)] public int MaintenancePage {get;set;}=1;
@@ -65,8 +76,9 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
         public long Id {get;set;} public string Code {get;set;}="";public string Name {get;set;}="";
         public string Category {get;set;}="";public string Status {get;set;}="";public string? Employee {get;set;}
         public string? Branch {get;set;}public DateOnly? AssignedDate {get;set;}public DateOnly? ExpectedReturnDate {get;set;}
+        public string? SerialNumber {get;set;} public DateOnly? WarrantyExpiryDate {get;set;}
     }
-    public sealed record HistoryRow(AssetAssignment Record,string Employee,string AssignedBy,string? ReceivedBy,string AssetCode);
+    public sealed record HistoryRow(AssetAssignment Record,string Employee,string AssignedBy,string? ReceivedBy,string AssetCode,string AssetName,string AssetStatus);
     private List<long>? _scope;
 
     private async Task<bool> InitializeAsync(CancellationToken ct)
@@ -149,6 +161,7 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
     }
     private async Task LoadAsync(CancellationToken ct)
     {
+        Today=await time.GetTodayAsync(ct);
         Currency=await db.Companies.Where(c=>c.Id==service.CompanyId).Select(c=>c.DefaultCurrencyCode).SingleAsync(ct);
         Categories=await db.Set<AssetCategory>().AsNoTracking().Where(c=>c.CompanyId==service.CompanyId && c.DeletedAt==null).OrderBy(c=>c.Name).ToListAsync(ct);
         var staff=db.Employees.AsNoTracking().Where(e=>e.CompanyId==service.CompanyId && e.DeletedAt==null);
@@ -168,7 +181,7 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
         assets=Sort=="name"?assets.OrderBy(a=>a.Name).ThenBy(a=>a.Id):Sort=="newest"?assets.OrderByDescending(a=>a.Id):assets.OrderBy(a=>a.Code);
         Rows=await (from a in assets.Skip((PageNumber-1)*20).Take(20)
             join c in db.Set<AssetCategory>() on a.CategoryId equals c.Id
-            select new AssetRow{Id=a.Id,Code=a.Code,Name=a.Name,Category=c.Name,Status=a.Status,
+            select new AssetRow{Id=a.Id,Code=a.Code,Name=a.Name,Category=c.Name,Status=a.Status,SerialNumber=a.SerialNumber,WarrantyExpiryDate=a.WarrantyExpiryDate,
                 Employee=(from x in db.Set<AssetAssignment>() join e in db.Employees on x.EmployeeId equals e.Id where x.AssetId==a.Id && x.ReturnDate==null select e.EmployeeNo+" · "+e.FullName).FirstOrDefault(),
                 Branch=db.BranchSites.Where(b=>b.Id==a.BranchId).Select(b=>b.SiteName).FirstOrDefault(),
                 AssignedDate=db.Set<AssetAssignment>().Where(x=>x.AssetId==a.Id && x.ReturnDate==null).Select(x=>(DateOnly?)x.AssignedDate).FirstOrDefault(),
@@ -176,21 +189,43 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
         // Scoped users see only their own/team assignment records, never another custodian's history.
         var detailId=Detail?.Id;
         var assignmentQuery=from x in db.Set<AssetAssignment>().AsNoTracking() join a in service.CompanyAssets on x.AssetId equals a.Id select x;
+        assignmentQuery=assignmentQuery.Where(x=>db.Employees.Any(e=>e.Id==x.EmployeeId && e.CompanyId==service.CompanyId));
         if(_scope!=null)assignmentQuery=assignmentQuery.Where(x=>_scope.Contains(x.EmployeeId));
         if(detailId.HasValue)assignmentQuery=assignmentQuery.Where(x=>x.AssetId==detailId);
         if(Employee.HasValue)assignmentQuery=assignmentQuery.Where(x=>x.EmployeeId==Employee);
         if(Detail==null)assignmentQuery=assignmentQuery.Where(x=>historyAssets.Select(a=>a.Id).Contains(x.AssetId));
-        HistoryPages=Math.Max(1,((await assignmentQuery.CountAsync(ct))+19)/20);
+        if(WorkflowRegister && Section=="asset-assignments")
+        {
+            ActiveAssignments=await assignmentQuery.CountAsync(x=>x.ReturnDate==null,ct);
+            OverdueAssignments=await assignmentQuery.CountAsync(x=>x.ReturnDate==null && x.ExpectedReturnDate<Today,ct);
+            assignmentQuery=WorkStatus switch {
+                "ACTIVE"=>assignmentQuery.Where(x=>x.ReturnDate==null),
+                "OVERDUE"=>assignmentQuery.Where(x=>x.ReturnDate==null && x.ExpectedReturnDate<Today),
+                "RETURNED"=>assignmentQuery.Where(x=>x.ReturnDate!=null), _=>assignmentQuery};
+        }
+        AssignmentTotal=await assignmentQuery.CountAsync(ct);
+        HistoryPages=Math.Max(1,(AssignmentTotal+19)/20);
         HistoryPage=Math.Clamp(HistoryPage,1,HistoryPages);
         History=await (from x in assignmentQuery orderby x.Id descending
-            join e in db.Employees on x.EmployeeId equals e.Id
-            join u in db.Users on x.AssignedBy equals u.Id
-            select new HistoryRow(x,e.EmployeeNo+" · "+e.FullName,u.Email,db.Users.Where(u=>u.Id==x.ReceivedBy).Select(u=>u.Email).FirstOrDefault(),db.Set<CompanyAsset>().Where(a=>a.Id==x.AssetId).Select(a=>a.Code).First())).Skip((HistoryPage-1)*20).Take(20).ToListAsync(ct);
+            join e in db.Employees.Where(e=>e.CompanyId==service.CompanyId) on x.EmployeeId equals e.Id
+            join a in service.CompanyAssets on x.AssetId equals a.Id
+            select new HistoryRow(x,e.EmployeeNo+" · "+e.FullName,db.Users.Where(u=>u.Id==x.AssignedBy).Select(u=>u.Email).FirstOrDefault()??"Historical user",db.Users.Where(u=>u.Id==x.ReceivedBy).Select(u=>u.Email).FirstOrDefault(),a.Code,a.Name,a.Status)).Skip((HistoryPage-1)*20).Take(20).ToListAsync(ct);
         if(!Scoped)
         {
             var maintenanceQuery=db.Set<AssetMaintenance>().AsNoTracking().Where(m=>service.CompanyAssets.Select(a=>a.Id).Contains(m.AssetId) && (detailId==null || m.AssetId==detailId));
-            MaintenancePages=Math.Max(1,((await maintenanceQuery.CountAsync(ct))+19)/20);MaintenancePage=Math.Clamp(MaintenancePage,1,MaintenancePages);
+            if(WorkflowRegister && Section=="asset-maintenance")
+            {
+                // Workflow status is separate from the asset's condition/status.
+                maintenanceQuery=maintenanceQuery.Where(m=>historyAssets.Select(a=>a.Id).Contains(m.AssetId));
+                if(!string.IsNullOrWhiteSpace(Provider))maintenanceQuery=maintenanceQuery.Where(m=>m.Provider!=null && m.Provider.Contains(Provider));
+                OpenJobs=await maintenanceQuery.CountAsync(m=>m.Status=="SCHEDULED" || m.Status=="IN_PROGRESS",ct);
+                if(WorkStatus is "SCHEDULED" or "IN_PROGRESS" or "COMPLETED" or "CANCELLED")maintenanceQuery=maintenanceQuery.Where(m=>m.Status==WorkStatus);
+            }
+            MaintenanceTotal=await maintenanceQuery.CountAsync(ct);
+            MaintenancePages=Math.Max(1,(MaintenanceTotal+19)/20);MaintenancePage=Math.Clamp(MaintenancePage,1,MaintenancePages);
             Maintenance=await maintenanceQuery.OrderByDescending(m=>m.Id).Skip((MaintenancePage-1)*20).Take(20).ToListAsync(ct);
+            var jobAssets=Maintenance.Select(m=>m.AssetId).Distinct().ToArray();
+            MaintenanceAssets=await service.CompanyAssets.AsNoTracking().Where(a=>jobAssets.Contains(a.Id)).ToDictionaryAsync(a=>a.Id,ct);
             if(Detail!=null)
             {
                 var auditQuery=db.AuditLogs.AsNoTracking().Where(a=>a.CompanyId==service.CompanyId && a.EntityType=="Asset" && a.EntityId==detailId);
@@ -202,7 +237,8 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
         }
     }
     public string Link(string section,string? mode=null,long? id=null,string? status=null)=>Url.Page("/Dashboard/Assets",new{roleDashboard=Definition.Slug,section,mode,id,status})!;
-    public string HistoryLink(string kind,int number)=>Url.Page("/Dashboard/Assets",new{roleDashboard=Definition.Slug,Section,Mode,id=Detail?.Id,Search,Status,Category,Employee,Sort,PageNumber,historyPage=kind=="history"?number:HistoryPage,maintenancePage=kind=="maintenance"?number:MaintenancePage,activityPage=kind=="activity"?number:ActivityPage})!;
+    public string ChooseLink()=>Url.Page("/Dashboard/Assets",new{roleDashboard=Definition.Slug,Section,ChooseAsset=true,status="AVAILABLE"})!;
+    public string HistoryLink(string kind,int number)=>Url.Page("/Dashboard/Assets",new{roleDashboard=Definition.Slug,Section,Mode,id=Detail?.Id,Search,Status,Category,Employee,Sort,PageNumber,WorkStatus,Provider,ChooseAsset,historyPage=kind=="history"?number:HistoryPage,maintenancePage=kind=="maintenance"?number:MaintenancePage,activityPage=kind=="activity"?number:ActivityPage})!;
     private static string ActivityText(AuditLog log)
     {
         var action=log.ActionDescription?.Replace("Asset management: ","")??"edit";

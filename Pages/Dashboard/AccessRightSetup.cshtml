@@ -11,7 +11,9 @@
     var canEdit = Model.CanEdit;
 }
 
-<div class="dashboard-enter setup-page it-setup-page">
+<link rel="stylesheet" href="~/css/access-right-setup.css" asp-append-version="true" />
+
+<div class="dashboard-enter setup-page it-setup-page access-right-page">
     <nav class="breadcrumb" aria-label="Breadcrumb">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
         <span>›</span><span>System Setup</span><span>›</span><span>IT Setup</span><span>›</span><strong>Access Right Setup</strong>
@@ -244,22 +246,27 @@
                                     <tr class="ar-actions-row @(row.IsModuleActive ? string.Empty : "ar-row-inactive")" data-ar-parent-module-id="@row.ModuleId">
                                         <td colspan="8">
                                             <div class="ar-actions-wrapper" style="--ms-depth: @(row.Depth + 1);">
-                                                <span class="ar-actions-title">Named actions:</span>
-                                                <div class="ar-actions-items">
+                                                <div class="ar-actions-heading">
+                                                    <span class="ar-actions-title">Specific actions</span>
+                                                    <span class="ar-actions-count">@row.Actions.Count @(row.Actions.Count == 1 ? "action" : "actions")</span>
+                                                </div>
+                                                <div class="ar-actions-items" role="group" aria-label="@(row.ModuleName + " specific actions")">
                                                     @foreach (var act in row.Actions)
                                                     {
-                                                        <label class="ar-action-item" title="@act.Description">
+                                                        <label class="ar-action-item @(!canEdit ? "is-readonly" : string.Empty) @(!canEdit && act.IsAllowed ? "is-allowed" : string.Empty)" title="@act.Description">
                                                             @if (canEdit)
                                                             {
                                                                 <input type="checkbox" name="actionIds" value="@act.ActionId"
-                                                                       checked="@act.IsAllowed" data-ar-action data-ar-module-id="@row.ModuleId" />
+                                                                       checked="@act.IsAllowed" data-ar-action data-ar-module-id="@row.ModuleId" data-ar-row="@row.ModuleId" />
                                                             }
                                                             else
                                                             {
                                                                 <span class="ar-static">@(act.IsAllowed ? "✓" : "—")</span>
                                                             }
-                                                            <span class="ar-action-label">@act.Label</span>
-                                                            <code class="ar-action-code">@act.ActionCode</code>
+                                                            <span class="ar-action-copy">
+                                                                <span class="ar-action-label">@act.Label</span>
+                                                                <code class="ar-action-code">@act.ActionCode</code>
+                                                            </span>
                                                         </label>
                                                     }
                                                 </div>

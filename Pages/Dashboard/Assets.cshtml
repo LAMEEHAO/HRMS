@@ -10,6 +10,7 @@
     var editing = Model.Mode != null && Model.Mode != "view";
 }
 <link rel="stylesheet" href="~/css/assets.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/asset-registers.css" asp-append-version="true" />
 <div class="company-page setup-page asset-page">
     <nav class="breadcrumb"><a asp-page="/Dashboard/Role"
                                    asp-route-roleDashboard="@role">Dashboard</a><span>›</span><span>Asset
@@ -37,13 +38,13 @@
                         {
                             <a
                             class="dashboard-button company-primary-button"
-                            href="@Model.Link("asset-assignments",status:"AVAILABLE")">Choose available asset</a>
+                            href="@Model.ChooseLink()">Assign an asset</a>
                         }
                         @if (Model.Section == "asset-maintenance" && Model.Can("asset-maintenance", "create"))
                         {
                             <a
                             class="dashboard-button company-cancel-button"
-                            href="@Model.Link("asset-maintenance",status:"AVAILABLE")">Find serviceable asset</a>
+                            href="@Model.ChooseLink()">Schedule maintenance</a>
                         }
                         @if (Model.Section == "asset-setup" && Model.Can("asset-setup", "create"))
                         {
@@ -207,6 +208,26 @@
                                                     </form>
                                                 </section>
                                             }
+                                            @if(Model.Section=="assets" && Model.Mode=="edit" && Model.Detail!=null)
+                                            {
+                                                <section class="content-card asset-panel asset-lifecycle-actions" aria-label="Asset lifecycle actions">
+                                                    <header class="asset-section-heading"><div><span>Asset lifecycle</span><h2>Condition & retirement</h2><p>Save your edits before opening a lifecycle action. Each action is validated and recorded separately.</p></div></header>
+                                                    <div class="asset-actions">
+                                                        @if(Model.Detail.Status is not ("ASSIGNED" or "UNDER_MAINTENANCE" or "DISPOSED") && Model.Can("assets","edit"))
+                                                        {
+                                                            <a class="dashboard-button company-cancel-button" href="@Model.Link("assets","status",Model.Detail.Id)">Change condition / retire</a>
+                                                        }
+                                                        else
+                                                        {
+                                                            <p class="ms-field-hint">Return assigned assets or close maintenance before changing their condition. Disposed assets cannot change status.</p>
+                                                        }
+                                                        @if(Model.Can("assets","delete") && Model.History.Count==0 && Model.Maintenance.Count==0)
+                                                        {
+                                                            <a class="dashboard-button company-cancel-button" href="@Model.Link("assets","archive",Model.Detail.Id)">Remove unused asset</a>
+                                                        }
+                                                    </div>
+                                                </section>
+                                            }
                                             @if (Model.Detail != null && Model.Mode == "view")
                                             {
                                                 <section class="content-card asset-panel asset-details">
@@ -234,30 +255,30 @@
                                                             }
                                                         </div>
                                                         <div class="asset-actions">
-                                                            @if (Model.Can("assets", "edit"))
+                                                            @if (Model.Section == "assets" && Model.Can("assets", "edit"))
                                                             {
                                                                 <a class="dashboard-button company-cancel-button"
                                                                    href="@Model.Link("assets","edit",Model.Detail.Id)">Edit asset</a>
                                                             }
-                                                            @if (Model.Detail.Status == "AVAILABLE" && Model.Can("asset-assignments", "create"))
+                                                            @if (Model.Section == "asset-assignments" && Model.Detail.Status == "AVAILABLE" && Model.Can("asset-assignments", "create"))
                                                             {
                                                                 <a
                                                                 class="dashboard-button company-primary-button"
                                                                 href="@Model.Link("asset-assignments","assign",Model.Detail.Id)">Assign asset</a>
                                                             }
-                                                            @if (Model.Detail.Status == "ASSIGNED" && Model.Can("asset-assignments", "edit"))
+                                                            @if (Model.Section == "asset-assignments" && Model.Detail.Status == "ASSIGNED" && Model.Can("asset-assignments", "edit"))
                                                             {
                                                                 <a
                                                                 class="dashboard-button company-primary-button"
                                                                 href="@Model.Link("asset-assignments","return",Model.Detail.Id)">Return asset</a>
                                                             }
-                                                            @if (Model.Detail.Status is "AVAILABLE" or "DAMAGED" && Model.Can("asset-maintenance", "create"))
+                                                            @if (Model.Section == "asset-maintenance" && Model.Detail.Status is "AVAILABLE" or "DAMAGED" && Model.Can("asset-maintenance", "create"))
                                                             {
                                                                 <a
                                                                 class="dashboard-button company-cancel-button"
                                                                 href="@Model.Link("asset-maintenance","maintain",Model.Detail.Id)">Send for maintenance</a>
                                                             }
-                                                            @if (Model.Detail.Status == "UNDER_MAINTENANCE" && Model.Can("asset-maintenance", "edit"))
+                                                            @if (Model.Section == "asset-maintenance" && Model.Detail.Status == "UNDER_MAINTENANCE" && Model.Can("asset-maintenance", "edit"))
                                                             {
                                                                 @if (Model.Maintenance.Any(m => m.Status == "SCHEDULED"))
                                                                 {
@@ -268,18 +289,6 @@
                                                                    href="@Model.Link("asset-maintenance","complete",Model.Detail.Id)">Complete maintenance</a><a
                                                                 class="dashboard-button company-cancel-button"
                                                                 href="@Model.Link("asset-maintenance","cancel",Model.Detail.Id)">Cancel maintenance</a>
-                                                            }
-                                                            @if (Model.Detail.Status is not ("ASSIGNED" or "UNDER_MAINTENANCE" or "DISPOSED") &&
-                                                                        Model.Can("assets", "edit"))
-                                                            {
-                                                                <a class="dashboard-button company-cancel-button"
-                                                                   href="@Model.Link("assets","status",Model.Detail.Id)">Change condition / retire</a>
-                                                            }
-                                                            @if (Model.Can("assets", "delete") && Model.History.Count == 0 && Model.Maintenance.Count == 0)
-                                                            {
-                                                                <a
-                                                                class="dashboard-button company-cancel-button"
-                                                                href="@Model.Link("assets","archive",Model.Detail.Id)">Remove asset</a>
                                                             }
                                                             <a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">Back to list</a>
                                                         </div>
@@ -350,15 +359,21 @@
                                                 </div>
                                             </section>
                                         }
+                                        else if (Model.WorkflowRegister)
+                                        {
+                                            @await Html.PartialAsync("_AssetWorkflowRegister", Model)
+                                        }
                                         else if (Model.Mode == null && Model.Section != "asset-dashboard")
                                         {
                                             <section class="content-card asset-panel">
                                                 <header class="asset-section-heading">
                                                     <div><span>@(Model.Scoped?"Assigned inventory":"Company inventory")</span>
-                                                        <h2>@(Model.Section=="asset-assignments"?"Assets and custodians":Model.Section=="asset-maintenance"?"Assets and service status":"Asset records")</h2>
+                                                        <h2>@(Model.ChooseAsset?"Choose an asset":"Asset records")</h2>
+                                                        @if(Model.ChooseAsset){<p>Select an asset to continue. No new asset record will be created.</p><a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">Back to register</a>}
                                                     </div><small>@Model.Count record@(Model.Count==1?"":"s")</small>
                                                 </header>
                                                 <form method="get" class="asset-filters" aria-label="Filter assets">
+                                                    @if(Model.ChooseAsset){<input type="hidden" name="ChooseAsset" value="true"/>}
                                                     <label class="asset-search-field"><span>Search assets</span><input name="Search" value="@Model.Search"
                                                                                                                            placeholder="Name, code, serial number or plate" type="search" /></label>
                                                         <label><span>Status</span><select name="Status">
@@ -397,6 +412,7 @@
                                                                 <tr>
                                                                     <th>Asset</th>
                                                                     <th>Category / Site</th>
+                                                                    @if(Model.Section=="assets"){<th>Identification / Warranty</th>}
                                                                     <th>Assigned employee</th>
                                                                     <th>Status</th>
                                                                     <th><span class="visually-hidden">Actions</span></th>
@@ -408,6 +424,7 @@
                                                                     <tr>
                                                                         <td><strong class="asset-name">@a.Name</strong><small>@a.Code</small></td>
                                                                         <td><strong>@a.Category</strong><small>@(a.Branch??"Company inventory")</small></td>
+                                                                        @if(Model.Section=="assets"){<td><strong>@(a.SerialNumber??"No serial number")</strong><small>Warranty @(a.WarrantyExpiryDate?.ToString("dd MMM yyyy")??"Not recorded")</small>@if(a.WarrantyExpiryDate<Model.Today){<span class="asset-status is-warning">Warranty expired</span>}</td>}
                                                                         <td><strong>@(a.Employee??"Unassigned")</strong>@if(a.AssignedDate!=null){
                                                                             <small>Assigned
                                                                                 @a.AssignedDate?.ToString("dd MMM yyyy")</small>
@@ -421,9 +438,14 @@
                                                                             <td><span
                                                                                 class="asset-status @HrmsLogin.Pages.Dashboard.AssetsModel.StatusClass(a.Status)"><i></i>@HrmsLogin.Pages.Dashboard.AssetsModel.Label(a.Status)</span>
                                                                             </td>
-                                                                            <td class="asset-action-cell"><a class="asset-row-action"
+                                                                            <td class="asset-action-cell">
+                                                                                @if(Model.ChooseAsset && a.Status=="AVAILABLE" && Model.Section=="asset-assignments" && Model.Can("asset-assignments","create")){
+                                                                                    <a class="asset-row-action" href="@Model.Link(Model.Section,"assign",a.Id)">Select & assign →</a>
+                                                                                }else if(Model.ChooseAsset && a.Status is "AVAILABLE" or "DAMAGED" && Model.Section=="asset-maintenance" && Model.Can("asset-maintenance","create")){
+                                                                                    <a class="asset-row-action" href="@Model.Link(Model.Section,"maintain",a.Id)">Select for service →</a>
+                                                                                }else{<a class="asset-row-action"
                                                                                                              href="@Model.Link(Model.Section,"view",a.Id)">View details <span
-                                                                                aria-hidden="true">→</span></a></td>
+                                                                                aria-hidden="true">→</span></a>}</td>
                                                                             </tr>
                                                                         }
                                                                     </tbody>
@@ -460,7 +482,7 @@
                                                         </nav>
                                                     </section>
                                                 }
-                                                @if (!editing && Model.Section != "asset-setup")
+                                                @if (!editing && Model.Section != "asset-setup" && (Model.Detail!=null || Model.Scoped))
                                                 {
                                                     @if (Model.History.Count > 0)
                                                     {
@@ -515,7 +537,7 @@
                                                         </nav>
                                                     </section>
                                                 }
-                                                @if (!Model.Scoped && (Model.Section == "asset-maintenance" || Model.Detail != null) && Model.Maintenance.Count > 0)
+                                                @if (!Model.Scoped && Model.Detail != null && Model.Maintenance.Count > 0)
                                                 {
                                                     <section class="content-card asset-panel">
                                                         <header class="asset-section-heading">

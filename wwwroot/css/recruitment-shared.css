@@ -200,59 +200,6 @@
   color: var(--dash-muted, #677287);
 }
 
-/* Access Right Named Actions Rows */
-.ar-actions-row td {
-  padding: 8px 16px 14px !important;
-  background: var(--dash-surface-soft, #fafbfe);
-  border-bottom: 1px solid var(--dash-border, #e1e6f0);
-}
-
-.ar-actions-wrapper {
-  padding-left: calc(14px + var(--ms-depth, 0) * 22px);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.ar-actions-title {
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--dash-muted, #677287);
-}
-
-.ar-actions-items {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 20px;
-}
-
-.ar-action-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.85rem;
-  font-weight: 500;
-  color: var(--dash-ink, #1b2533);
-  cursor: pointer;
-}
-
-.ar-action-item input[type="checkbox"] {
-  width: 17px;
-  height: 17px;
-  accent-color: var(--dash-accent, #4354e8);
-}
-
-.ar-action-code {
-  font-size: 0.75rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--dash-accent, #4354e8);
-  background: rgba(67, 84, 232, 0.08);
-  padding: 1px 6px;
-  border-radius: 4px;
-}
-
 /* Table Action Icon Buttons & Floating Tooltips */
 .action-icon-group {
   display: inline-flex;

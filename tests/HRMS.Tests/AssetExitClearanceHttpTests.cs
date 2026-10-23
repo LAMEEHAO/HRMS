@@ -47,6 +47,20 @@ public sealed partial class AssetExitClearanceTests
                     DataScope=section.Key=="my-assets"?"SELF":section.Key=="team-assets"?"TEAM":"COMPANY",
                     SupportsCreate=true,SupportsEdit=true,SupportsDelete=true,IsActive=true});
         await db.SaveChangesAsync();
+        var registerCategory=await db.Set<AssetCategory>().SingleAsync(c=>c.CompanyId==s.Company);
+        var serviceAsset=new CompanyAsset{CompanyId=s.Company,CategoryId=registerCategory.Id,Code="SERVICE-REGISTER",Name="Service register printer",Status="UNDER_MAINTENANCE",CreatedBy=s.Admin.UserId,CreatedAt=DateTimeOffset.UtcNow};
+        var availableAsset=new CompanyAsset{CompanyId=s.Company,CategoryId=registerCategory.Id,Code="AVAILABLE-DETAIL",Name="Unassigned fixture equipment",Status="AVAILABLE",CreatedBy=s.Admin.UserId,CreatedAt=DateTimeOffset.UtcNow};
+        var foreignCompany=ModuleAuditTestSetup.Company();db.Add(foreignCompany);await db.SaveChangesAsync();
+        var foreignAsset=new CompanyAsset{CompanyId=foreignCompany.Id,CategoryId=registerCategory.Id,Code="FOREIGN-REGISTER",Name="FOREIGN_REGISTER_NEVER_SHOW",Status="UNDER_MAINTENANCE",CreatedBy=s.Admin.UserId,CreatedAt=DateTimeOffset.UtcNow};
+        db.AddRange(serviceAsset,foreignAsset,availableAsset);await db.SaveChangesAsync();
+        var registerToday=DateOnly.FromDateTime(DateTime.UtcNow);
+        db.AddRange(
+            new AssetMaintenance{AssetId=serviceAsset.Id,Description="Scheduled register repair",ReportedDate=registerToday,Status="SCHEDULED",Provider="Register provider",Cost=99.95m,CreatedBy=s.Admin.UserId},
+            new AssetMaintenance{AssetId=serviceAsset.Id,Description="Completed register repair",ReportedDate=registerToday.AddDays(-10),CompletionDate=registerToday.AddDays(-5),Status="COMPLETED",CreatedBy=s.Admin.UserId},
+            new AssetMaintenance{AssetId=foreignAsset.Id,Description="FOREIGN_JOB_NEVER_SHOW",ReportedDate=registerToday,Status="SCHEDULED",CreatedBy=s.Admin.UserId},
+            new AssetAssignment{AssetId=s.Asset,EmployeeId=s.Employee,AssignedDate=registerToday.AddDays(-30),ReturnDate=registerToday.AddDays(-20),IssueCondition="Historic issue",AssignedBy=s.Admin.UserId});
+        (await db.Set<AssetAssignment>().SingleAsync(x=>x.Id==s.Assignment)).ExpectedReturnDate=registerToday.AddDays(-1);
+        await db.SaveChangesAsync();
         var root=ModuleAuditNavigationMigrationTests.Root();
         var builder=WebApplication.CreateBuilder(new WebApplicationOptions{ApplicationName=typeof(AssetExitClearanceModel).Assembly.GetName().Name,ContentRootPath=root,WebRootPath=Path.Combine(root,"wwwroot"),EnvironmentName="Development"});
         builder.Logging.ClearProviders();builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -84,6 +98,52 @@ public sealed partial class AssetExitClearanceTests
                 var editor=await client.GetStringAsync($"/Dashboard/{role}/asset-management/{editorPath}");
                 Assert.Contains("/css/assets.css?v=",editor);Assert.Contains("company-form-grid",editor);
                 Assert.Contains("__RequestVerificationToken",editor);
+            }
+            var registers=$"/Dashboard/{role}/asset-management/";
+            foreach(var assetId in new[]{s.Asset,serviceAsset.Id,availableAsset.Id})
+            {
+                var details=await client.GetStringAsync(registers+$"assets?mode=view&id={assetId}");
+                var panel=Regex.Match(details,"<section class=\"content-card asset-panel asset-details\">([\\s\\S]*?)</section>").Groups[1].Value;
+                Assert.NotEmpty(panel);
+                Assert.Contains(">Edit asset</a>",panel);Assert.Contains(">Back to list</a>",panel);
+                Assert.Equal(2,Regex.Matches(panel,"<a\\s").Count);
+                Assert.DoesNotContain("Change condition / retire",panel);Assert.DoesNotContain("Remove asset",panel);
+                Assert.DoesNotContain("mode=assign",panel);Assert.DoesNotContain("mode=maintain",panel);
+                Assert.DoesNotContain("mode=return",panel);Assert.DoesNotContain("mode=complete",panel);
+            }
+            var lifecycleEditor=await client.GetStringAsync(registers+$"assets?mode=edit&id={availableAsset.Id}");
+            Assert.Contains("Asset lifecycle",lifecycleEditor);Assert.Contains("Change condition / retire",lifecycleEditor);
+            Assert.Contains("mode=status",lifecycleEditor);Assert.Contains("Remove unused asset",lifecycleEditor);
+            var serviceDetails=await client.GetStringAsync(registers+$"asset-maintenance?mode=view&id={serviceAsset.Id}");
+            Assert.Contains("Start service",serviceDetails);Assert.Contains("Complete maintenance",serviceDetails);Assert.Contains("Cancel maintenance",serviceDetails);
+            Assert.DoesNotContain(">Assign asset</a>",serviceDetails);Assert.DoesNotContain(">Edit asset</a>",serviceDetails);
+            var custodyDetails=await client.GetStringAsync(registers+$"asset-assignments?mode=view&id={availableAsset.Id}");
+            Assert.Contains(">Assign asset</a>",custodyDetails);Assert.DoesNotContain("Send for maintenance",custodyDetails);
+            Assert.DoesNotContain(">Edit asset</a>",custodyDetails);
+            Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync(registers+$"assets?mode=assign&id={availableAsset.Id}")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync(registers+$"assets?mode=complete&id={serviceAsset.Id}")).StatusCode);
+            var inventoryHtml=await client.GetStringAsync(registers+"assets");
+            Assert.Contains("Identification / Warranty",inventoryHtml);
+            Assert.DoesNotContain("Assignment &amp; return register",inventoryHtml);
+            Assert.DoesNotContain("Maintenance register</h2>",inventoryHtml);
+            var assignmentsHtml=await client.GetStringAsync(registers+"asset-assignments?WorkStatus=OVERDUE");
+            Assert.Contains("Assignment &amp; return register",assignmentsHtml);Assert.Contains("Return asset",assignmentsHtml);
+            Assert.Contains("Overdue",assignmentsHtml);Assert.DoesNotContain("Historic issue",assignmentsHtml);
+            Assert.DoesNotContain("Filter assets",assignmentsHtml);
+            var returnedHtml=await client.GetStringAsync(registers+"asset-assignments?WorkStatus=RETURNED");
+            Assert.Contains("Returned",returnedHtml);Assert.DoesNotContain(">Return asset</a>",returnedHtml);
+            var maintenanceHtml=await client.GetStringAsync(registers+"asset-maintenance?WorkStatus=SCHEDULED&Provider=Register");
+            Assert.Contains("Maintenance register",maintenanceHtml);Assert.Contains("Scheduled register repair",maintenanceHtml);
+            Assert.Contains("Service register printer",maintenanceHtml);Assert.Contains("Register provider",maintenanceHtml);
+            Assert.Contains("Start service",maintenanceHtml);Assert.DoesNotContain("Completed register repair",maintenanceHtml);
+            Assert.DoesNotContain("FOREIGN_JOB_NEVER_SHOW",maintenanceHtml);Assert.DoesNotContain("FOREIGN_REGISTER_NEVER_SHOW",maintenanceHtml);
+            var noMatch=await client.GetStringAsync(registers+"asset-maintenance?Search=NO_MATCH_REGISTER");
+            Assert.Contains("No matching service jobs",noMatch);
+            foreach(var workflow in new[]{"asset-assignments","asset-maintenance"})
+            {
+                var picker=await client.GetStringAsync(registers+workflow+"?ChooseAsset=true&Status=AVAILABLE");
+                Assert.Contains("Choose an asset",picker);Assert.Contains("Back to register",picker);
+                Assert.DoesNotContain("asset-workflow-table",picker);
             }
             var assetStyles=await client.GetStringAsync("/css/assets.css");
             Assert.Contains(".asset-stats",assetStyles);Assert.Contains(".asset-filters",assetStyles);
