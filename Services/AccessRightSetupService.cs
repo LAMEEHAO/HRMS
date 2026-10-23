@@ -31,9 +31,11 @@ public sealed class AccessRightSetupService(
     HrmsDbContext db,
     IHrmsAuditWriter audit,
     INavigationCacheSignal navigationCache,
-    ICurrentCompanyContext companyContext) : IAccessRightSetupService
+    ICurrentCompanyContext companyContext,
+    IAdminLockoutGuard? lockoutGuard = null) : IAccessRightSetupService
 {
     private const string EntityType = "AccessRight";
+    private readonly IAdminLockoutGuard _lockoutGuard = lockoutGuard ?? new AdminLockoutGuard(db);
 
     private async Task<T> ExecuteInTransactionAsync<T>(
         Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken)
@@ -242,6 +244,7 @@ public sealed class AccessRightSetupService(
             IsGroupActive = group.IsActive,
             IsProtected = AccessRightSetupPermissions.IsProtectedGroup(group.RoleCode),
             HasSoleFullAccessRight = hasSoleAccessRightFullAccess,
+            EligibleAdminCount = await _lockoutGuard.GetEligibleAdminCountAsync(cancellationToken),
             MemberCount = memberCount,
             Rows = rows
         };

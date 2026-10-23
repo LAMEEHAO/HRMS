@@ -113,6 +113,7 @@ public sealed class AccessRightMatrix
     public bool IsGroupActive { get; init; }
     public bool IsProtected { get; init; }
     public bool HasSoleFullAccessRight { get; init; }
+    public int EligibleAdminCount { get; init; }
     public int MemberCount { get; init; }
     public IReadOnlyList<AccessRightRow> Rows { get; init; } = [];
 

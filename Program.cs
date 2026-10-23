@@ -286,6 +286,7 @@ builder.Services.AddHostedService<DevelopmentProtectedDataInitializer>();
 builder.Services.AddHostedService<DataProtectionKeyRotationInitializer>();
 builder.Services.AddScoped<IModuleAuditWriter, ModuleAuditWriter>();
 builder.Services.AddScoped<IModuleSetupService, ModuleSetupService>();
+builder.Services.AddScoped<IAdminLockoutGuard, AdminLockoutGuard>();
 builder.Services.AddScoped<IUserGroupSetupService, UserGroupSetupService>();
 builder.Services.AddScoped<IAccessRightSetupService, AccessRightSetupService>();
 builder.Services.AddScoped<IUserAccessGroupService, UserAccessGroupService>();

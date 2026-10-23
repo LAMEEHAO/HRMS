@@ -345,6 +345,87 @@ public sealed class ModuleLifecycleTests(SqlServerFixture fixture) : IClassFixtu
         }
     }
 
+    [Fact]
+    public async Task LastEligibleAdministratorCannotBeRemovedOrDeactivated()
+    {
+        await using var db = fixture.NewContext();
+        var arModule = await db.Modules.SingleOrDefaultAsync(m => m.ModuleCode == "ACCESS_RIGHT_SETUP");
+        if (arModule == null)
+        {
+            arModule = new Module
+            {
+                ModuleCode = "ACCESS_RIGHT_SETUP",
+                ModuleName = "Access Right Setup",
+                RouteSlug = "access-right-setup",
+                WorkspaceScope = "SYSTEM",
+                IsActive = true,
+                SupportsEdit = true
+            };
+            db.Modules.Add(arModule);
+            await db.SaveChangesAsync();
+        }
+
+        var role = new Role { RoleCode = "TEST_GUARD_" + Guid.NewGuid().ToString("N")[..8], RoleName = "Guard Role", IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
+        db.Roles.Add(role);
+        await db.SaveChangesAsync();
+
+        db.RoleModulePermissions.Add(new RoleModulePermission
+        {
+            RoleId = role.Id,
+            ModuleId = arModule.Id,
+            CompanyId = null,
+            CanView = true,
+            CanEdit = true
+        });
+        await db.SaveChangesAsync();
+
+        var adminUser1 = await fixture.AddUserAsync(Guid.NewGuid() + "@guard1.test");
+        var adminUser2 = await fixture.AddUserAsync(Guid.NewGuid() + "@guard2.test");
+
+        db.UserRoles.AddRange(
+            new UserRole { UserId = adminUser1, RoleId = role.Id, ValidFrom = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)) },
+            new UserRole { UserId = adminUser2, RoleId = role.Id, ValidFrom = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)) }
+        );
+        await db.SaveChangesAsync();
+
+        var guard = new AdminLockoutGuard(db);
+
+        var otherActiveRoles = await (
+            from p in db.RoleModulePermissions
+            join r in db.Roles on p.RoleId equals r.Id
+            where r.Id != role.Id && r.IsActive && r.DeletedAt == null && p.ModuleId == arModule.Id && p.CompanyId == null && p.CanView && p.CanEdit
+            select r
+        ).ToListAsync();
+
+        try
+        {
+            foreach (var r in otherActiveRoles) r.IsActive = false;
+            await db.SaveChangesAsync();
+
+            // When two admins exist, removing adminUser2 does not leave zero admins
+            Assert.False(await guard.WouldRemoveLastEligibleAdminAsync(adminUser2, role.Id));
+
+            // Now deactivate adminUser2 so only adminUser1 is active
+            var u2 = await db.Users.SingleAsync(u => u.Id == adminUser2);
+            u2.IsActive = false;
+            await db.SaveChangesAsync();
+
+            // adminUser1 is now the sole eligible admin
+            Assert.Equal(1, await guard.GetEligibleAdminCountAsync());
+
+            // Attempting to remove or lose adminUser1 must be flagged as removing the last admin
+            Assert.True(await guard.WouldRemoveLastEligibleAdminAsync(adminUser1, role.Id));
+
+            // Attempting to deactivate or delete the role must also be flagged as removing the last admin
+            Assert.True(await guard.WouldGroupActionRemoveLastEligibleAdminAsync(role.Id));
+        }
+        finally
+        {
+            foreach (var r in otherActiveRoles) r.IsActive = true;
+            await db.SaveChangesAsync();
+        }
+    }
+
     private sealed class FixedContextAccessor : IHttpContextAccessor
     {
         public HttpContext? HttpContext { get; set; }

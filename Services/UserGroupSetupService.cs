@@ -50,9 +50,11 @@ public sealed partial class UserGroupSetupService(
     IHrmsAuditWriter audit,
     ICurrentCompanyContext companyContext,
     SystemAccountGuard systemAccounts,
-    ICompanyTimeService? companyTime = null) : IUserGroupSetupService
+    ICompanyTimeService? companyTime = null,
+    IAdminLockoutGuard? lockoutGuard = null) : IUserGroupSetupService
 {
     private const string EntityType = "UserGroup";
+    private readonly IAdminLockoutGuard _lockoutGuard = lockoutGuard ?? new AdminLockoutGuard(db, companyTime);
 
     /// <summary>
     /// System-account groups (System Developer / Super Admin) grant every right in
@@ -290,6 +292,12 @@ public sealed partial class UserGroupSetupService(
             errors[nameof(input.Description)] = $"Description must be {UserGroupSetupConstants.DescriptionMaxLength} characters or fewer.";
         if (errors.Count > 0) return UserGroupOperationResult.FieldFail(errors);
 
+        if (!input.IsActive && role.IsActive && await _lockoutGuard.WouldGroupActionRemoveLastEligibleAdminAsync(role.Id, cancellationToken))
+        {
+            return UserGroupOperationResult.Fail(
+                "Cannot deactivate this user group because it contains the only active administrator(s) with Access Right Setup rights in the system.");
+        }
+
         var before = Snapshot(role);
 
         role.RoleName = input.GroupName;
@@ -328,6 +336,12 @@ public sealed partial class UserGroupSetupService(
         if (role.IsActive == isActive)
             return UserGroupOperationResult.Ok(role.Id, "No change.");
 
+        if (!isActive && await _lockoutGuard.WouldGroupActionRemoveLastEligibleAdminAsync(role.Id, cancellationToken))
+        {
+            return UserGroupOperationResult.Fail(
+                "Cannot deactivate this user group because it contains the only active administrator(s) with Access Right Setup rights in the system.");
+        }
+
         role.IsActive = isActive;
         role.UpdatedAt = DateTimeOffset.UtcNow;
         role.UpdatedBy = userId;
@@ -363,6 +377,12 @@ public sealed partial class UserGroupSetupService(
         if (role.IsSystemRole)
             return UserGroupOperationResult.Fail(
                 "Built-in user groups cannot be deleted. Deactivate it instead.");
+
+        if (await _lockoutGuard.WouldGroupActionRemoveLastEligibleAdminAsync(id, cancellationToken))
+        {
+            return UserGroupOperationResult.Fail(
+                "Cannot delete this user group because it contains the only active administrator(s) with Access Right Setup rights in the system.");
+        }
 
         // Use exactly the member set the page shows (CompanyUserIds), so a group the
         // admin sees with 0 members can actually be deleted. Memberships the page
@@ -703,6 +723,12 @@ public sealed partial class UserGroupSetupService(
 
                 if (mode == MemberAssignMode.Replace && otherRoleIds.Count > 0)
                 {
+                    if (await _lockoutGuard.WouldRemoveLastEligibleAdminAsync(user.Id, null, ct))
+                    {
+                        return UserGroupOperationResult.Fail(
+                            $"Cannot move {user.Email}. This user is the last active administrator with Access Right Setup management rights in the system.");
+                    }
+
                     var rowsToRemove = await db.UserRoles
                         .Where(ur => ur.UserId == user.Id && ur.RoleId != groupId)
                         .ToListAsync(ct);
@@ -792,6 +818,12 @@ public sealed partial class UserGroupSetupService(
             .Where(u => u.Id == userId)
             .Select(u => u.Email)
             .FirstOrDefaultAsync(cancellationToken) ?? $"user {userId}";
+
+        if (await _lockoutGuard.WouldRemoveLastEligibleAdminAsync(userId, groupId, cancellationToken))
+        {
+            return UserGroupOperationResult.Fail(
+                "Cannot remove this member. This is the last active administrator with Access Right Setup management rights in the system. Assign another administrator first.");
+        }
 
         return await ExecuteInTransactionAsync(async ct =>
         {
