@@ -11866,7 +11866,7 @@ body.holiday-modal-open {
   white-space: normal;
   overflow-wrap: anywhere;
   word-break: normal;
-
+min-width: max-content;
   vertical-align: middle;
 }
 

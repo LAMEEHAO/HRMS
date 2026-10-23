@@ -190,6 +190,8 @@ public class LeaveApprovalsModel : PageModel
             .OrderByDescending(x => x.SubmittedAt)
             .ToListAsync();
 
+        await FillMissingPositionsAsync(LeaveApplications);
+
         LeaveTypes = await _context
             .LeaveTypes.Where(x => x.CompanyId == companyId && x.IsActive)
             .OrderBy(x => x.Name)
@@ -202,6 +204,45 @@ public class LeaveApprovalsModel : PageModel
         await LoadFlowsAsync(companyId);
 
         await LoadBalanceAfter(companyId);
+    }
+
+    // Applications submitted before the position was stored have an empty EmployeePosition.
+    // Fill it in from the employee's current position so the page never shows a blank.
+    private async Task FillMissingPositionsAsync(IEnumerable<LeaveApplication> applications)
+    {
+        var missingUserIds = applications
+            .Where(x => string.IsNullOrWhiteSpace(x.EmployeePosition))
+            .Select(x => x.UserId)
+            .Distinct()
+            .ToList();
+
+        if (missingUserIds.Count == 0)
+            return;
+
+        var titles = await (
+            from account in _context.Users.AsNoTracking()
+            join employee in _context.Employees.AsNoTracking()
+                on account.EmployeeId equals (long?)employee.Id
+            join position in _context.Positions.AsNoTracking()
+                on employee.PositionId equals position.Id
+            where missingUserIds.Contains(account.Id.ToString())
+            select new { UserId = account.Id.ToString(), position.PositionTitle }
+        ).ToListAsync();
+
+        var lookup = titles
+            .GroupBy(x => x.UserId)
+            .ToDictionary(g => g.Key, g => g.First().PositionTitle);
+
+        foreach (var application in applications)
+        {
+            if (
+                string.IsNullOrWhiteSpace(application.EmployeePosition)
+                && lookup.TryGetValue(application.UserId, out var title)
+            )
+            {
+                application.EmployeePosition = title;
+            }
+        }
     }
 
     // Account ids (as strings, matching LeaveApplication.UserId) of employees in the company.

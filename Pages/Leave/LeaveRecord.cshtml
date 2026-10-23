@@ -408,7 +408,7 @@
                                         application.ApproverComment))
                                     {
                                         <p>
-                                            @application.ApproverComment
+                                            @(application.ApproverComment ?? "-")
                                         </p>
                                     }
                                     else
