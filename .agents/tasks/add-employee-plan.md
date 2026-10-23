@@ -1,5 +1,9 @@
 # Implementation Plan — Add Employee module, Part A (full employee record, no login account)
 
+> [!IMPORTANT]
+> **RETIRED ARCHITECTURE NOTICE:** The "System Account" bypass (where SYSTEM_DEVELOPER or SUPER_ADMIN bypassed the permission matrix) described in this document has been **fully retired**.
+> Per enterprise audit policy, all accounts in HRMS are now real individual accounts, and all permissions are 100% driven by `dbo.role_module_permissions` in Access Right Setup. All users are tracked in audit logs with their real user ID.
+
 Workspace root: `c:\Users\user\Documents\work\HQHRMS-fukit`. Project: `HRMS.Login.csproj` (.NET 10 Razor Pages, EF Core SQL Server). Shell is PowerShell. Work directly in the workspace. Do not use a worktree. Do not create git commits.
 
 ## Ground rules (from the task and the repo docs)

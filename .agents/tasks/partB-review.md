@@ -1,5 +1,9 @@
 # System accounts, employee login creation and forced first-sign-in password change
 
+> [!IMPORTANT]
+> **RETIRED ARCHITECTURE NOTICE:** The "System Account" bypass (where SYSTEM_DEVELOPER or SUPER_ADMIN bypassed the permission matrix) described in this document has been **fully retired**.
+> Per enterprise audit policy, all accounts in HRMS are now real individual accounts, and all permissions are 100% driven by `dbo.role_module_permissions` in Access Right Setup. All users are tracked in audit logs with their real user ID.
+
 Part B stage 1 makes SYSTEM_DEVELOPER and SUPER_ADMIN membership a "system account" tier that gets every supported right on every active module, computed from the module table rather than permission rows. It also adds a guard so non-system users cannot assign, remove or edit those groups or the people who hold them. Stage 2 adds a login card to Add Employee: the account gets a configured company default password, `must_change_password = true` and exactly one grantable user group, all in the existing employee transaction. A new middleware then forces the password change on the first sign-in. Employee List details replace the retired Employee Profile placeholder pages, and 035 marks Employee List sensitive so the sensitive cards can be shown at all. The build passes (`dotnet build HRMS.Login.csproj`: 0 warnings, 0 errors). No SQL was run.
 
 Watch for: the role-claim fallback still turns a revoked Super Admin or System Developer into a system account once they have no valid membership left (confirmed). A password change does not end other sessions, which matters more now that every new login starts with a shared default password (likely).
