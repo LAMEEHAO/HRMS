@@ -52,9 +52,13 @@ public class LeaveApprovalsModel : PageModel
     // Applications whose current approval level the signed-in user may decide.
     public HashSet<int> CanDecide { get; private set; } = new();
 
+    // Applications where the signed-in user already decided an earlier level (so cannot decide this one).
+    public HashSet<int> DecidedEarlier { get; private set; } = new();
+
     private async Task LoadFlowsAsync(long companyId)
     {
         CanDecide = new HashSet<int>();
+        DecidedEarlier = new HashSet<int>();
         FlowRequests = await _approvals.GetRequestsAsync(
             companyId,
             ApprovalProcess.Leave,
@@ -71,7 +75,12 @@ public class LeaveApprovalsModel : PageModel
                 continue;
 
             var step = request.Steps.FirstOrDefault(s => s.LevelOrder == request.CurrentLevel);
-            if (step != null && ApprovalFlowService.CanAct(me, request, step))
+            if (step == null)
+                continue;
+
+            if (ApprovalFlowService.DecidedEarlierLevel(request, step, userId))
+                DecidedEarlier.Add(application.Id);
+            else if (ApprovalFlowService.CanAct(me, request, step))
                 CanDecide.Add(application.Id);
         }
     }
