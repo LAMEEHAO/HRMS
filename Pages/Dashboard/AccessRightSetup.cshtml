@@ -109,8 +109,20 @@
                         {
                             <span class="ms-badge ms-badge-system" title="Built-in platform group">Protected</span>
                         }
+                        @if (matrix.HasSoleFullAccessRight)
+                        {
+                            <span class="ms-badge ms-badge-system" title="This group is the only group with full Access Right Setup management permissions">Sole Admin Group</span>
+                        }
                     </div>
                 </header>
+
+                @if (matrix.HasSoleFullAccessRight)
+                {
+                    <div class="ar-sole-admin-banner" style="margin: 0.75rem 0 1rem; padding: 0.75rem 1rem; border-radius: 8px; background: #eff6ff; border: 1px solid #bfdbfe; font-size: 0.875rem; line-height: 1.5; color: #1e293b; display: flex; align-items: flex-start; gap: 0.65rem;">
+                        <span style="font-weight: 700; color: #1e3a8a; white-space: nowrap;">🔒 Lockout Protection:</span>
+                        <span style="color: #1e293b; font-weight: 500;">This is the only active user group with full management rights for <strong style="color: #0f172a; font-weight: 700;">Access Right Setup</strong>. View and Edit permissions on Access Right Setup cannot be unchecked to prevent administrative lockout.</span>
+                    </div>
+                }
 
                 @if (canEdit && Model.Groups.Count > 1)
                 {
@@ -181,6 +193,10 @@
                                     <td class="ar-module-col">
                                         <div class="ar-module-cell" style="--ms-depth: @row.Depth;">
                                             <span class="ar-module-name">@row.ModuleName</span>
+                                            @if (row.IsLockedSoleFullAccess)
+                                            {
+                                                <span class="ms-badge ms-badge-system" title="At least one user group must maintain full access to Access Right Setup to prevent lockout.">Required</span>
+                                            }
                                             <span class="ms-badge ms-badge-type @(row.IsGroup ? "group" : "page")">@(row.IsGroup ? "Group" : "Page")</span>
                                             @if (row.IsSensitive)
                                             {
@@ -198,7 +214,12 @@
                                     </td>
 
                                     <td>
-                                        @if (canEdit)
+                                        @if (row.IsLockedSoleFullAccess)
+                                        {
+                                            <input type="checkbox" checked disabled data-ar-locked title="This group is the only group with full Access Right Setup permissions; View cannot be unchecked." />
+                                            <input type="hidden" name="viewIds" value="@row.ModuleId" />
+                                        }
+                                        else if (canEdit)
                                         {
                                             <input type="checkbox" name="viewIds" value="@row.ModuleId"
                                                    checked="@row.Flags.CanView" data-ar-col="view" data-ar-row="@row.ModuleId" />
@@ -223,7 +244,12 @@
                                     @foreach (var col in actionColumns)
                                     {
                                         <td>
-                                            @if (!col.Supported)
+                                            @if (row.IsLockedSoleFullAccess && col.Name == "editIds")
+                                            {
+                                                <input type="checkbox" checked disabled data-ar-locked title="This group is the only group with full Access Right Setup permissions; Edit cannot be unchecked." />
+                                                <input type="hidden" name="editIds" value="@row.ModuleId" />
+                                            }
+                                            else if (!col.Supported)
                                             {
                                                 <span class="ar-unsupported" title="This module does not support that action">—</span>
                                             }

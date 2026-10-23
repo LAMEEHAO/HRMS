@@ -44,7 +44,7 @@ public sealed class NavigationOptions
 
     /// <summary>The configured system-account role codes, or the defaults.</summary>
     public IReadOnlyList<string> EffectiveSystemAccountRoleCodes =>
-        SystemAccountRoleCodes?.Where(code => !string.IsNullOrWhiteSpace(code)).Select(code => code.Trim()).ToArray() is { Length: > 0 } codes
+        SystemAccountRoleCodes?.Where(code => !string.IsNullOrWhiteSpace(code)).Select(code => code.Trim()).ToArray() is { } codes
             ? codes
             : DefaultSystemAccountRoleCodes;
 

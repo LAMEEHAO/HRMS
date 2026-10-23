@@ -40,7 +40,7 @@ public static class RecruitmentConversionReadiness
     {
         var offers=await navigation.GetRecruitmentAccessAsync(user,RecruitmentModuleSlugs.Offers,ct);
         var employees=await navigation.GetModuleAccessAsync(user,"employee-list",ct);
-        return RecruitmentStageAccess.HasCompanyScope(offers) && offers!.CanCreate && offers.CanEdit && offers.CanViewSensitive
+        return RecruitmentStageAccess.HasCompanyScope(offers) && (offers!.CanDo("offers.convert_to_employee") || (offers.CanCreate && offers.CanEdit)) && offers.CanViewSensitive
             && employees?.CanCreate==true && employees.CanViewSensitive;
     }
 }

@@ -53,9 +53,9 @@ public sealed class RecruitmentOffersModel(
 
     public List<OfferRow> Offers { get; private set; } = [];
 
-    public bool CanPrepareOffer => Access.IsSystemAccount || Access.CanDo("offers.prepare") || Access.CanCreate;
-    public bool CanSendOffer => Access.IsSystemAccount || Access.CanDo("offers.send") || Access.CanEdit;
-    public bool CanApproveOffer => Access.IsSystemAccount || Access.CanDo("offers.approve") || Access.CanApprove;
+    public bool CanPrepareOffer => Access.CanDo("offers.prepare");
+    public bool CanSendOffer => Access.CanDo("offers.send");
+    public bool CanApproveOffer => Access.CanDo("offers.approve");
 
     private async Task<bool> AuthorizeAsync(CancellationToken ct)
     {

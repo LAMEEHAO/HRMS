@@ -270,6 +270,81 @@ public sealed class ModuleLifecycleTests(SqlServerFixture fixture) : IClassFixtu
         Assert.Equal(destinationOrders.Count, destinationOrders.Distinct().Count());
     }
 
+    [Fact]
+    public async Task SoleGroupWithFullAccessCannotUncheckAccessRightSetup()
+    {
+        await using var db = fixture.NewContext();
+        var arModule = await db.Modules.SingleOrDefaultAsync(m => m.ModuleCode == "ACCESS_RIGHT_SETUP");
+        if (arModule == null)
+        {
+            arModule = new Module
+            {
+                ModuleCode = "ACCESS_RIGHT_SETUP",
+                ModuleName = "Access Right Setup",
+                RouteSlug = "access-right-setup",
+                WorkspaceScope = "SYSTEM",
+                IsActive = true,
+                SupportsEdit = true
+            };
+            db.Modules.Add(arModule);
+            await db.SaveChangesAsync();
+        }
+        var role = new Role { RoleCode = "TEST_SOLE_" + Guid.NewGuid().ToString("N")[..8], RoleName = "Sole Role", IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
+        db.Roles.Add(role);
+        await db.SaveChangesAsync();
+
+        db.RoleModulePermissions.Add(new RoleModulePermission
+        {
+            RoleId = role.Id,
+            ModuleId = arModule.Id,
+            CompanyId = null,
+            CanView = true,
+            CanEdit = true
+        });
+        await db.SaveChangesAsync();
+
+        var http = Context();
+        var signal = new NavigationCacheSignal();
+        var matrixService = new AccessRightSetupService(db, new HrmsAuditWriter(db, http), signal, new CurrentCompanyContext(http));
+
+        var otherActiveRoles = await (
+            from p in db.RoleModulePermissions
+            join r in db.Roles on p.RoleId equals r.Id
+            where r.Id != role.Id && r.IsActive && r.DeletedAt == null && p.ModuleId == arModule.Id && p.CompanyId == null && p.CanView && p.CanEdit
+            select r
+        ).ToListAsync();
+
+        try
+        {
+            foreach (var r in otherActiveRoles) r.IsActive = false;
+            await db.SaveChangesAsync();
+
+            var soleMatrix = (await matrixService.GetMatrixAsync(role.Id))!;
+            Assert.True(soleMatrix.HasSoleFullAccessRight);
+            var arRow = soleMatrix.Rows.Single(r => r.ModuleId == arModule.Id);
+            Assert.True(arRow.IsLockedSoleFullAccess);
+
+            var uncheckView = new AccessRightPostedRow { ModuleId = arModule.Id, CanView = false, CanEdit = false };
+            var result1 = await matrixService.SaveAsync(role.Id, [uncheckView], 1, true);
+            Assert.False(result1.Succeeded);
+            Assert.Contains("Cannot remove Access Right Setup from this group", result1.Message);
+
+            var uncheckEdit = new AccessRightPostedRow { ModuleId = arModule.Id, CanView = true, CanEdit = false };
+            var result2 = await matrixService.SaveAsync(role.Id, [uncheckEdit], 1, true);
+            Assert.False(result2.Succeeded);
+            Assert.Contains("Cannot remove Access Right Setup from this group", result2.Message);
+
+            var keepBoth = new AccessRightPostedRow { ModuleId = arModule.Id, CanView = true, CanEdit = true };
+            var result3 = await matrixService.SaveAsync(role.Id, [keepBoth], 1, true);
+            Assert.True(result3.Succeeded);
+        }
+        finally
+        {
+            foreach (var r in otherActiveRoles) r.IsActive = true;
+            await db.SaveChangesAsync();
+        }
+    }
+
     private sealed class FixedContextAccessor : IHttpContextAccessor
     {
         public HttpContext? HttpContext { get; set; }

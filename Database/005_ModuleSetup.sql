@@ -122,7 +122,7 @@ INSERT INTO @seed (module_code, module_name, parent_code, module_type, route_slu
 INSERT INTO @seed (module_code, module_name, parent_code, module_type, route_slug, icon_key, description, sort_order,
                    supports_create, supports_edit, supports_delete, supports_approve, supports_export, is_sensitive) VALUES
  ('IT_SETUP',                N'IT Setup',                'SYSTEM',   'GROUP', NULL, NULL, N'IT Setup functions that make the sidebar and access matrix database-driven.', 1, 0,0,0,0,0, 0),
- ('MODULE_SETUP',            N'Module Setup',            'IT_SETUP', 'PAGE', 'module-setup',            NULL, N'Define and maintain the module (menu) tree.', 1, 0,1,0,0,1, 0),
+ ('MODULE_SETUP',            N'Module Setup',            'IT_SETUP', 'PAGE', 'module-setup',            NULL, N'Define and maintain the module (menu) tree.', 1, 1,1,0,0,1, 0),
  ('USER_GROUP_SETUP',        N'User Group Setup',        'IT_SETUP', 'PAGE', 'user-group-setup',        NULL, NULL, 2, 1,1,1,0,1, 0),
  ('ACCESS_RIGHT_SETUP',      N'Access Right Setup',      'IT_SETUP', 'PAGE', 'access-right-setup',      NULL, NULL, 3, 0,1,0,0,1, 0),
  ('USER_ACCESS_GROUP_SETUP', N'User Access Group Setup', 'IT_SETUP', 'PAGE', 'user-access-group-setup', NULL, NULL, 4, 1,1,1,0,1, 0),

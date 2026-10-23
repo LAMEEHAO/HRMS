@@ -143,7 +143,7 @@
 
             <footer class="company-form-footer" style="margin-top:24px;display:flex;justify-content:flex-end;gap:12px;">
                 <a class="dashboard-button secondary" asp-page="/Dashboard/RecruitmentSetup" asp-route-roleDashboard="@role">Cancel</a>
-                <button type="submit" class="dashboard-button primary">Save career settings</button>
+                @if (Model.CanEdit) { <button type="submit" class="dashboard-button primary">Save career settings</button> }
             </footer>
         </form>
     </section>
