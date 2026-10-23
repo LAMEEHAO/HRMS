@@ -352,10 +352,17 @@ namespace HrmsLogin.Pages.Payroll
             // LOAD EMPLOYEES WITH VALID SALARY
             // ============================================================
 
+            var periodStartDate = DateOnly.FromDateTime(periodStart);
             var employees = await _context
                 .Employees.Where(e =>
+                    // Skip deleted employees and leavers whose last working day is before this period
+                    e.DeletedAt == null
+                    && (
+                        e.IsActive
+                        || (e.LastWorkingDate != null && e.LastWorkingDate >= periodStartDate)
+                    )
                     // the salary history: the salary entered when the employee was created
-                    _context
+                    && _context
                         .Set<EmployeeSalaryHistory>()
                         .Any(h =>
                             h.EmployeeId == e.Id
@@ -542,6 +549,11 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task<IActionResult> OnPostRefreshBatchAsync(int batchId)
         {
+            if (!IsHrOrAdmin())
+            {
+                return Forbid();
+            }
+
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == batchId
             );
@@ -1414,6 +1426,8 @@ namespace HrmsLogin.Pages.Payroll
                 payslip.EPF_Deduction = item.EpfEmployee;
 
                 payslip.SOCSO_Deduction = item.SocsoEmployee;
+
+                payslip.EIS_Deduction = item.EisEmployee;
 
                 payslip.PCB_Deduction = item.Pcb;
 

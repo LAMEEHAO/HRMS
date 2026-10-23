@@ -17,16 +17,19 @@ public class OvertimeClaimModel : PageModel
     private readonly HrmsDbContext _context;
     private readonly ApprovalFlowService _approvals;
     private readonly INavigationPermissionService _navigation;
+    private readonly PayrollCalculationService _payrollCalculation;
 
     public OvertimeClaimModel(
         HrmsDbContext context,
         ApprovalFlowService approvals,
-        INavigationPermissionService navigation
+        INavigationPermissionService navigation,
+        PayrollCalculationService payrollCalculation
     )
     {
         _context = context;
         _approvals = approvals;
         _navigation = navigation;
+        _payrollCalculation = payrollCalculation;
     }
 
     private bool _isApprover;
@@ -263,11 +266,20 @@ public class OvertimeClaimModel : PageModel
         // -----------------------------------------------------
         // Calculate hourly rate
         // -----------------------------------------------------
-        decimal workingDays = settings.WorkingDaysPerMonth > 0 ? settings.WorkingDaysPerMonth : 26m;
+        // Same ordinary-rate calculation payroll uses (Ordinary Rate basis + working hours per
+        // day in Payroll Setup), for the month the overtime was worked, so the claim amount
+        // matches what payroll pays.
+        var otMonthStart = new DateTime(Input.OvertimeDate.Year, Input.OvertimeDate.Month, 1);
+        var otMonthEnd = otMonthStart.AddMonths(1).AddDays(-1);
 
-        decimal hoursPerDay = settings.WorkingHoursPerDay > 0 ? settings.WorkingHoursPerDay : 8m;
-
-        decimal hourlyRate = salary.BasicSalary / workingDays / hoursPerDay;
+        decimal hourlyRate = await _payrollCalculation.CalculateHourlyRateAsync(
+            employeeId.Value,
+            salary.BasicSalary,
+            settings,
+            otMonthStart,
+            otMonthEnd,
+            HttpContext.RequestAborted
+        );
 
         // -----------------------------------------------------
         // Calculate OT amount

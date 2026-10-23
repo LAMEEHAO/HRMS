@@ -81,7 +81,7 @@
         <table class="approval-table">
             <thead>
                 <tr>
-                    <th>Staff</th>
+                    <th style='text-align: center'>Staff</th>
                     <th>Type</th>
                     <th>Dates</th>
                     <th>Days</th>
@@ -116,9 +116,8 @@
                         </td>
 
                         <!-- TYPE -->
-                        <td>
+                        <td style="text-align: left">
                             <span class="approval-leave-type">
-                                <span class="approval-type-dot"></span>
                                 @application.LeaveType
                             </span>
                         </td>
@@ -206,12 +205,12 @@
                                 if (flow != null)
                                 {
                                     <!-- APPROVAL FLOW PROGRESS -->
-                                    <div class="small mb-2">
+                                    <div class="small mb-2 approval-flow">
                                         <div>
                                             <strong>@flow.FlowName</strong>
                                             &middot; level @flow.CurrentLevel of @flow.TotalLevels
                                         </div>
-                                        <ul class="list-unstyled mb-0">
+                                        <ul class="list-unstyled mb-0 approval-flow-steps">
                                             @foreach (var step in flow.Steps)
                                             {
                                                 <li class="@(step.Status == "Pending" ? "fw-semibold" : "text-muted")">
@@ -238,7 +237,7 @@
                                 if (flow != null && !Model.CanDecide.Contains(application.Id))
                                 {
                                     var waitingOn = flow.Steps.FirstOrDefault(x => x.LevelOrder == flow.CurrentLevel);
-                                    <div class="small text-muted">
+                                    <div class="small text-muted approval-flow-note">
                                         @if (Model.DecidedEarlier.Contains(application.Id))
                                         {
                                             <text>You already approved an earlier level. A different approver must decide level

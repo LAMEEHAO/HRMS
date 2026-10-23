@@ -15,20 +15,14 @@ public class PayrollSetupModel : PageModel
     private readonly HrmsDbContext _context;
 
     private readonly IHrmsAuditWriter _audit;
-    private readonly WorkingCalendarService _workingCalendar;
-    private readonly ICurrentCompanyContext _companyContext;
 
-    public PayrollSetupModel(
-        HrmsDbContext context,
-        IHrmsAuditWriter audit,
-        WorkingCalendarService workingCalendar,
-        ICurrentCompanyContext companyContext
-    )
+    // Divisor bases the payroll calculation understands (see PayrollCalculationService).
+    private static readonly string[] DivisorBases = ["CalendarDays", "WorkingDays", "Fixed"];
+
+    public PayrollSetupModel(HrmsDbContext context, IHrmsAuditWriter audit)
     {
         _context = context;
         _audit = audit;
-        _workingCalendar = workingCalendar;
-        _companyContext = companyContext;
     }
 
     // =========================================================
@@ -37,7 +31,6 @@ public class PayrollSetupModel : PageModel
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
-    public List<PcbBracketInput> PcbTaxBrackets { get; set; } = new();
 
     // =========================================================
     // ACTIVE TAB
@@ -53,119 +46,80 @@ public class PayrollSetupModel : PageModel
     {
         ActiveTab = string.IsNullOrWhiteSpace(tab) ? "generalPayrollTab" : tab;
 
-        var setup = await _context
-            .PayrollSetup.Include(x => x.PcbTaxBrackets)
-            .FirstOrDefaultAsync();
+        var setup = await _context.PayrollSetup.AsNoTracking().FirstOrDefaultAsync();
 
-        if (setup == null)
-        {
-            Input = new InputModel();
-        }
-        else
-        {
-            Input = new InputModel
-            {
-                // =================================================
-                // GENERAL
-                // =================================================
-
-                IncompleteMonthBasis = setup.IncompleteMonthBasis,
-                IncompleteMonthFixedDays = setup.IncompleteMonthFixedDays,
-
-                NormalHoursPerDay = setup.NormalHoursPerDay,
-
-                OrdinaryRateBasis = setup.OrdinaryRateBasis,
-                OrdinaryRateFixedDays = setup.OrdinaryRateFixedDays,
-
-                OtEpfApplicable = setup.OtEpfApplicable ?? true,
-                OtEligibleWage = setup.OtEligibleWage,
-
-                OtPcbApplicable = setup.OtPcbApplicable ?? true,
-
-                OtRateNormalDay = setup.OtRateNormalDay,
-                OtRatePublicHoliday = setup.OtRatePublicHoliday,
-                OtRateRestDay = setup.OtRateRestDay,
-
-                PublicHolidayWorkedDays = setup.PublicHolidayWorkedDays,
-
-                RestDayFullDayFactor = setup.RestDayFullDayFactor,
-                RestDayHalfDayFactor = setup.RestDayHalfDayFactor,
-
-                UnpaidLeaveBasis = setup.UnpaidLeaveBasis,
-                UnpaidLeaveFixedDays = setup.UnpaidLeaveFixedDays,
-
-                WorkingDaysPerMonth = setup.WorkingDaysPerMonth,
-                WorkingHoursPerDay = setup.WorkingHoursPerDay,
-
-                // =================================================
-                // EPF
-                // =================================================
-
-                EpfEmployeeRate = setup.EpfEmployeeRate,
-                EpfEmployerRateBelowThreshold = setup.EpfEmployerRateBelowThreshold,
-
-                EpfEmployerRateAboveThreshold = setup.EpfEmployerRateAboveThreshold,
-
-                EpfEmployerRateThreshold = setup.EpfEmployerRateThreshold,
-
-                EpfPercentageCalculationThreshold = setup.EpfPercentageCalculationThreshold,
-
-                // =================================================
-                // SOCSO
-                // =================================================
-
-                SocsoEmployeeRate = setup.SocsoEmployeeRate,
-                SocsoEmployerRate = setup.SocsoEmployerRate,
-                SocsoWageCeiling = setup.SocsoWageCeiling,
-
-                // =================================================
-                // EIS
-                // =================================================
-
-                EisEmployeeRate = setup.EisEmployeeRate,
-                EisEmployerRate = setup.EisEmployerRate,
-                EisWageCeiling = setup.EisWageCeiling,
-
-                // =================================================
-                // PCB
-                // =================================================
-
-                PcbIndividualRelief = setup.PcbIndividualRelief,
-                PcbEpfReliefLimit = setup.PcbEpfReliefLimit,
-                PcbMinimumAmount = setup.PcbMinimumAmount,
-                PcbRoundingUnit = setup.PcbRoundingUnit,
-                PcbSpecificationVersion = setup.PcbSpecificationVersion,
-            };
-        }
-
-        var companyId = _companyContext.RequireCompanyId();
-        var schedule = await _workingCalendar.GetScheduleAsync(companyId);
-        Input.MondayWorking = schedule.GetValueOrDefault(DayOfWeek.Monday)?.IsWorkingDay ?? true;
-        Input.TuesdayWorking = schedule.GetValueOrDefault(DayOfWeek.Tuesday)?.IsWorkingDay ?? true;
-        Input.WednesdayWorking =
-            schedule.GetValueOrDefault(DayOfWeek.Wednesday)?.IsWorkingDay ?? true;
-        Input.ThursdayWorking =
-            schedule.GetValueOrDefault(DayOfWeek.Thursday)?.IsWorkingDay ?? true;
-        Input.FridayWorking = schedule.GetValueOrDefault(DayOfWeek.Friday)?.IsWorkingDay ?? true;
-        Input.SaturdayWorking =
-            schedule.GetValueOrDefault(DayOfWeek.Saturday)?.IsWorkingDay ?? false;
-        Input.SundayWorking = schedule.GetValueOrDefault(DayOfWeek.Sunday)?.IsWorkingDay ?? false;
+        Input = setup == null ? new InputModel() : ToInput(setup);
 
         return Page();
     }
+
+    private static InputModel ToInput(PayrollSetup setup) =>
+        new()
+        {
+            // General
+            OrdinaryRateBasis = setup.OrdinaryRateBasis,
+            OrdinaryRateFixedDays = setup.OrdinaryRateFixedDays,
+            WorkingHoursPerDay = setup.WorkingHoursPerDay,
+
+            OtEpfApplicable = setup.OtEpfApplicable ?? true,
+            OtPcbApplicable = setup.OtPcbApplicable ?? true,
+            OtRateNormalDay = setup.OtRateNormalDay,
+            OtRatePublicHoliday = setup.OtRatePublicHoliday,
+            OtRateRestDay = setup.OtRateRestDay,
+
+            // "Statutory incomplete month" is calendar days in the calculation. It was a
+            // separate dropdown entry for the same behaviour, so show it as Calendar Days.
+            UnpaidLeaveBasis =
+                setup.UnpaidLeaveBasis == "StatutoryIncompleteMonth"
+                    ? "CalendarDays"
+                    : setup.UnpaidLeaveBasis,
+            UnpaidLeaveFixedDays = setup.UnpaidLeaveFixedDays,
+
+            // EPF
+            EpfEmployeeRate = setup.EpfEmployeeRate,
+            EpfEmployerRateBelowThreshold = setup.EpfEmployerRateBelowThreshold,
+            EpfEmployerRateAboveThreshold = setup.EpfEmployerRateAboveThreshold,
+            EpfEmployerRateThreshold = setup.EpfEmployerRateThreshold,
+
+            // SOCSO
+            SocsoEmployeeRate = setup.SocsoEmployeeRate,
+            SocsoEmployerRate = setup.SocsoEmployerRate,
+            SocsoWageCeiling = setup.SocsoWageCeiling,
+
+            // EIS
+            EisEmployeeRate = setup.EisEmployeeRate,
+            EisEmployerRate = setup.EisEmployerRate,
+            EisWageCeiling = setup.EisWageCeiling,
+
+            // PCB
+            PcbIndividualRelief = setup.PcbIndividualRelief,
+            PcbEpfReliefLimit = setup.PcbEpfReliefLimit,
+            PcbMinimumAmount = setup.PcbMinimumAmount,
+            PcbRoundingUnit = setup.PcbRoundingUnit,
+            PcbSpecificationVersion = setup.PcbSpecificationVersion,
+
+            // Bonus (these were never loaded before, so the tab always showed defaults)
+            BonusEnabled = setup.BonusEnabled,
+            BonusRequireApproval = setup.BonusRequireApproval,
+
+            // Tabung Haji
+            TabungHajiEnabled = setup.TabungHajiEnabled,
+            TabungHajiMethod = TabungHajiMethods.IsValid(setup.TabungHajiMethod)
+                ? setup.TabungHajiMethod
+                : TabungHajiMethods.FixedAmount,
+            TabungHajiFixedAmount = setup.TabungHajiFixedAmount,
+            TabungHajiPercentage = setup.TabungHajiPercentage,
+            TabungHajiMinimumAmount = setup.TabungHajiMinimumAmount,
+            TabungHajiMaximumAmount = setup.TabungHajiMaximumAmount,
+        };
 
     // =========================================================
     // SAVE SETTINGS
     // =========================================================
     //
-    // section:
-    // general
-    // epf
-    // socso
-    // pcb
-    // eis
+    // section: general | epf | socso | pcb | eis | bonus | tabunghaji
     //
-    // Only the selected section is updated.
+    // Only the selected section is updated, and only with fields that section's form posts.
     // =========================================================
 
     public async Task<IActionResult> OnPostSaveAsync(string section)
@@ -181,13 +135,8 @@ public class PayrollSetupModel : PageModel
 
         var setup = await _context.PayrollSetup.FirstOrDefaultAsync();
 
-        var isNewSetup = setup == null;
-
         var oldValues =
             setup == null ? new Dictionary<string, object?>() : CapturePayrollSetupValues(setup);
-        // ---------------------------------------------------------
-        // Create setup record if none exists
-        // ---------------------------------------------------------
 
         if (setup == null)
         {
@@ -202,128 +151,103 @@ public class PayrollSetupModel : PageModel
 
         if (section == "general")
         {
-            setup.IncompleteMonthBasis = Input.IncompleteMonthBasis;
+            if (
+                !DivisorBases.Contains(Input.OrdinaryRateBasis)
+                || !DivisorBases.Contains(Input.UnpaidLeaveBasis)
+            )
+            {
+                return InvalidGeneral("Select a valid divisor basis.");
+            }
 
-            setup.IncompleteMonthFixedDays = Input.IncompleteMonthFixedDays;
+            if (
+                Input.OrdinaryRateBasis == "Fixed"
+                && Input.OrdinaryRateFixedDays is null or < 1 or > 31
+            )
+            {
+                return InvalidGeneral("Enter the ordinary rate fixed days (1 to 31).");
+            }
 
-            setup.NormalHoursPerDay = Input.NormalHoursPerDay;
+            if (
+                Input.UnpaidLeaveBasis == "Fixed"
+                && Input.UnpaidLeaveFixedDays is null or < 1 or > 31
+            )
+            {
+                return InvalidGeneral("Enter the unpaid leave fixed days (1 to 31).");
+            }
 
             setup.OrdinaryRateBasis = Input.OrdinaryRateBasis;
-
             setup.OrdinaryRateFixedDays = Input.OrdinaryRateFixedDays;
+            setup.WorkingHoursPerDay = Input.WorkingHoursPerDay;
 
             setup.OtEpfApplicable = Input.OtEpfApplicable;
-
-            setup.OtEligibleWage = Input.OtEligibleWage;
-
             setup.OtPcbApplicable = Input.OtPcbApplicable;
-
             setup.OtRateNormalDay = Input.OtRateNormalDay;
-
             setup.OtRatePublicHoliday = Input.OtRatePublicHoliday;
-
             setup.OtRateRestDay = Input.OtRateRestDay;
 
-            setup.PublicHolidayWorkedDays = Input.PublicHolidayWorkedDays;
-
-            setup.RestDayFullDayFactor = Input.RestDayFullDayFactor;
-
-            setup.RestDayHalfDayFactor = Input.RestDayHalfDayFactor;
-
             setup.UnpaidLeaveBasis = Input.UnpaidLeaveBasis;
-
             setup.UnpaidLeaveFixedDays = Input.UnpaidLeaveFixedDays;
-
-            setup.WorkingDaysPerMonth = Input.WorkingDaysPerMonth;
-
-            setup.WorkingHoursPerDay = Input.WorkingHoursPerDay;
         }
-        // =========================================================
-        // EPF
-        // =========================================================
-
         else if (section == "epf")
         {
             setup.EpfEmployeeRate = Input.EpfEmployeeRate;
-
             setup.EpfEmployerRateBelowThreshold = Input.EpfEmployerRateBelowThreshold;
-
             setup.EpfEmployerRateAboveThreshold = Input.EpfEmployerRateAboveThreshold;
-
             setup.EpfEmployerRateThreshold = Input.EpfEmployerRateThreshold;
-
-            setup.EpfPercentageCalculationThreshold = Input.EpfPercentageCalculationThreshold;
         }
-        // =========================================================
-        // SOCSO
-        // =========================================================
-
         else if (section == "socso")
         {
             setup.SocsoEmployeeRate = Input.SocsoEmployeeRate;
-
             setup.SocsoEmployerRate = Input.SocsoEmployerRate;
-
             setup.SocsoWageCeiling = Input.SocsoWageCeiling;
         }
-        // =========================================================
-        // PCB
-        // =========================================================
-
         else if (section == "pcb")
         {
             setup.PcbIndividualRelief = Input.PcbIndividualRelief;
-
             setup.PcbEpfReliefLimit = Input.PcbEpfReliefLimit;
-
             setup.PcbMinimumAmount = Input.PcbMinimumAmount;
-
             setup.PcbRoundingUnit = Input.PcbRoundingUnit;
-
             setup.PcbSpecificationVersion = Input.PcbSpecificationVersion;
         }
-        // =========================================================
-        // EIS
-        // =========================================================
-
         else if (section == "eis")
         {
             setup.EisEmployeeRate = Input.EisEmployeeRate;
-
             setup.EisEmployerRate = Input.EisEmployerRate;
-
             setup.EisWageCeiling = Input.EisWageCeiling;
         }
         else if (section == "bonus")
         {
-            if (
-                Input.BonusCalculationMethod
-                is not ("FixedAmount" or "PercentageOfSalary" or "MonthsOfSalary")
-            )
-            {
-                ModelState.AddModelError(
-                    "Input.BonusCalculationMethod",
-                    "Select a valid bonus calculation method."
-                );
-
-                ActiveTab = "bonusTab";
-              //  await OnPostSaveAsync(); // Use your existing page-data loader.
-                return Page();
-            }
-
             setup.BonusEnabled = Input.BonusEnabled;
-            setup.BonusCalculationMethod = Input.BonusCalculationMethod;
-            setup.BonusDefaultAmount = Input.BonusDefaultAmount;
-            setup.BonusPercentage = Input.BonusPercentage;
-            setup.BonusSalaryMonths = Input.BonusSalaryMonths;
-            setup.BonusMinimumServiceMonths = Input.BonusMinimumServiceMonths;
-            setup.BonusProrateForIncompleteYear = Input.BonusProrateForIncompleteYear;
             setup.BonusRequireApproval = Input.BonusRequireApproval;
         }
-        // =========================================================
-        // INVALID SECTION
-        // =========================================================
+        else if (section == "tabunghaji")
+        {
+            if (!TabungHajiMethods.IsValid(Input.TabungHajiMethod))
+                return InvalidTabungHaji("Select a valid Tabung Haji calculation method.");
 
+            if (
+                Input.TabungHajiFixedAmount < 0
+                || Input.TabungHajiMinimumAmount < 0
+                || Input.TabungHajiMaximumAmount < 0
+            )
+                return InvalidTabungHaji("Tabung Haji amounts cannot be negative.");
+
+            if (Input.TabungHajiPercentage < 0 || Input.TabungHajiPercentage > 100)
+                return InvalidTabungHaji("Tabung Haji percentage must be between 0 and 100.");
+
+            if (
+                Input.TabungHajiMaximumAmount > 0
+                && Input.TabungHajiMinimumAmount > Input.TabungHajiMaximumAmount
+            )
+                return InvalidTabungHaji("The minimum deduction cannot be more than the maximum.");
+
+            setup.TabungHajiEnabled = Input.TabungHajiEnabled;
+            setup.TabungHajiMethod = Input.TabungHajiMethod;
+            setup.TabungHajiFixedAmount = decimal.Round(Input.TabungHajiFixedAmount, 2);
+            setup.TabungHajiPercentage = decimal.Round(Input.TabungHajiPercentage, 4);
+            setup.TabungHajiMinimumAmount = decimal.Round(Input.TabungHajiMinimumAmount, 2);
+            setup.TabungHajiMaximumAmount = decimal.Round(Input.TabungHajiMaximumAmount, 2);
+        }
         else
         {
             TempData["Error"] = "Invalid payroll setup section.";
@@ -334,12 +258,14 @@ public class PayrollSetupModel : PageModel
         // =========================================================
         // AUDIT INFORMATION
         // =========================================================
+
         var newValues = CapturePayrollSetupValues(setup);
 
         var changes = BuildAuditChanges(oldValues, newValues);
 
         setup.LastUpdatedAt = DateTime.UtcNow;
         setup.LastUpdatedBy = User.Identity?.Name;
+
         // =========================================================
         // SAVE
         // =========================================================
@@ -376,110 +302,67 @@ public class PayrollSetupModel : PageModel
         }
     }
 
-    // =========================================================
-    // YEAR-END BONUS SETTINGS
-    // =========================================================
+    private IActionResult InvalidTabungHaji(string message)
+    {
+        ActiveTab = "tabungHajiTab";
+        TempData["Error"] = message;
+        return Page();
+    }
 
-    public bool BonusEnabled { get; set; } = true;
-
-    [Required, MaxLength(30)]
-    public string BonusCalculationMethod { get; set; } = "MonthsOfSalary";
-
-    // Supported: FixedAmount, PercentageOfSalary, MonthsOfSalary
-
-    [Column(TypeName = "decimal(18,2)")]
-    public decimal BonusDefaultAmount { get; set; } = 0m;
-
-    [Column(TypeName = "decimal(9,4)")]
-    public decimal BonusPercentage { get; set; } = 0m;
-
-    [Column(TypeName = "decimal(9,4)")]
-    public decimal BonusSalaryMonths { get; set; } = 1m;
-
-    public bool BonusProrateForIncompleteYear { get; set; } = true;
-
-    public int BonusMinimumServiceMonths { get; set; } = 3;
-
-    public bool BonusRequireApproval { get; set; } = true;
-
-    // =========================================================
-    // CONVERT SECTION TO TAB ID
-    // =========================================================
+    private IActionResult InvalidGeneral(string message)
+    {
+        ActiveTab = "generalPayrollTab";
+        TempData["Error"] = message;
+        return Page();
+    }
 
     private static Dictionary<string, object?> CapturePayrollSetupValues(PayrollSetup setup)
     {
         return new Dictionary<string, object?>
         {
-            [nameof(PayrollSetup.IncompleteMonthBasis)] = setup.IncompleteMonthBasis,
-
-            [nameof(PayrollSetup.IncompleteMonthFixedDays)] = setup.IncompleteMonthFixedDays,
-
-            [nameof(PayrollSetup.NormalHoursPerDay)] = setup.NormalHoursPerDay,
-
             [nameof(PayrollSetup.OrdinaryRateBasis)] = setup.OrdinaryRateBasis,
-
             [nameof(PayrollSetup.OrdinaryRateFixedDays)] = setup.OrdinaryRateFixedDays,
-
-            [nameof(PayrollSetup.OtEpfApplicable)] = setup.OtEpfApplicable,
-
-            [nameof(PayrollSetup.OtEligibleWage)] = setup.OtEligibleWage,
-
-            [nameof(PayrollSetup.OtPcbApplicable)] = setup.OtPcbApplicable,
-
-            [nameof(PayrollSetup.OtRateNormalDay)] = setup.OtRateNormalDay,
-
-            [nameof(PayrollSetup.OtRatePublicHoliday)] = setup.OtRatePublicHoliday,
-
-            [nameof(PayrollSetup.OtRateRestDay)] = setup.OtRateRestDay,
-
-            [nameof(PayrollSetup.PublicHolidayWorkedDays)] = setup.PublicHolidayWorkedDays,
-
-            [nameof(PayrollSetup.RestDayFullDayFactor)] = setup.RestDayFullDayFactor,
-
-            [nameof(PayrollSetup.RestDayHalfDayFactor)] = setup.RestDayHalfDayFactor,
-
-            [nameof(PayrollSetup.UnpaidLeaveBasis)] = setup.UnpaidLeaveBasis,
-
-            [nameof(PayrollSetup.UnpaidLeaveFixedDays)] = setup.UnpaidLeaveFixedDays,
-
-            [nameof(PayrollSetup.WorkingDaysPerMonth)] = setup.WorkingDaysPerMonth,
-
             [nameof(PayrollSetup.WorkingHoursPerDay)] = setup.WorkingHoursPerDay,
 
-            [nameof(PayrollSetup.EpfEmployeeRate)] = setup.EpfEmployeeRate,
+            [nameof(PayrollSetup.OtEpfApplicable)] = setup.OtEpfApplicable,
+            [nameof(PayrollSetup.OtPcbApplicable)] = setup.OtPcbApplicable,
+            [nameof(PayrollSetup.OtRateNormalDay)] = setup.OtRateNormalDay,
+            [nameof(PayrollSetup.OtRatePublicHoliday)] = setup.OtRatePublicHoliday,
+            [nameof(PayrollSetup.OtRateRestDay)] = setup.OtRateRestDay,
 
+            [nameof(PayrollSetup.UnpaidLeaveBasis)] = setup.UnpaidLeaveBasis,
+            [nameof(PayrollSetup.UnpaidLeaveFixedDays)] = setup.UnpaidLeaveFixedDays,
+
+            [nameof(PayrollSetup.EpfEmployeeRate)] = setup.EpfEmployeeRate,
             [nameof(PayrollSetup.EpfEmployerRateBelowThreshold)] =
                 setup.EpfEmployerRateBelowThreshold,
-
             [nameof(PayrollSetup.EpfEmployerRateAboveThreshold)] =
                 setup.EpfEmployerRateAboveThreshold,
-
             [nameof(PayrollSetup.EpfEmployerRateThreshold)] = setup.EpfEmployerRateThreshold,
 
-            [nameof(PayrollSetup.EpfPercentageCalculationThreshold)] =
-                setup.EpfPercentageCalculationThreshold,
-
             [nameof(PayrollSetup.SocsoEmployeeRate)] = setup.SocsoEmployeeRate,
-
             [nameof(PayrollSetup.SocsoEmployerRate)] = setup.SocsoEmployerRate,
-
             [nameof(PayrollSetup.SocsoWageCeiling)] = setup.SocsoWageCeiling,
 
             [nameof(PayrollSetup.EisEmployeeRate)] = setup.EisEmployeeRate,
-
             [nameof(PayrollSetup.EisEmployerRate)] = setup.EisEmployerRate,
-
             [nameof(PayrollSetup.EisWageCeiling)] = setup.EisWageCeiling,
 
             [nameof(PayrollSetup.PcbIndividualRelief)] = setup.PcbIndividualRelief,
-
             [nameof(PayrollSetup.PcbEpfReliefLimit)] = setup.PcbEpfReliefLimit,
-
             [nameof(PayrollSetup.PcbMinimumAmount)] = setup.PcbMinimumAmount,
-
             [nameof(PayrollSetup.PcbRoundingUnit)] = setup.PcbRoundingUnit,
-
             [nameof(PayrollSetup.PcbSpecificationVersion)] = setup.PcbSpecificationVersion,
+
+            [nameof(PayrollSetup.BonusEnabled)] = setup.BonusEnabled,
+            [nameof(PayrollSetup.BonusRequireApproval)] = setup.BonusRequireApproval,
+
+            [nameof(PayrollSetup.TabungHajiEnabled)] = setup.TabungHajiEnabled,
+            [nameof(PayrollSetup.TabungHajiMethod)] = setup.TabungHajiMethod,
+            [nameof(PayrollSetup.TabungHajiFixedAmount)] = setup.TabungHajiFixedAmount,
+            [nameof(PayrollSetup.TabungHajiPercentage)] = setup.TabungHajiPercentage,
+            [nameof(PayrollSetup.TabungHajiMinimumAmount)] = setup.TabungHajiMinimumAmount,
+            [nameof(PayrollSetup.TabungHajiMaximumAmount)] = setup.TabungHajiMaximumAmount,
         };
     }
 
@@ -534,6 +417,8 @@ public class PayrollSetupModel : PageModel
             "socso" => "socsoTab",
             "pcb" => "pcbTab",
             "eis" => "eisTab",
+            "bonus" => "bonusTab",
+            "tabunghaji" => "tabungHajiTab",
             _ => "generalPayrollTab",
         };
     }
@@ -544,23 +429,15 @@ public class PayrollSetupModel : PageModel
 
     public class InputModel
     {
-        // =====================================================
-        // GENERAL
-        // =====================================================
-
-        public string IncompleteMonthBasis { get; set; } = "CalendarDays";
-
-        public int? IncompleteMonthFixedDays { get; set; } = 26;
-
-        public int? NormalHoursPerDay { get; set; } = 8;
-
+        // General
         public string OrdinaryRateBasis { get; set; } = "Fixed";
 
         public int? OrdinaryRateFixedDays { get; set; } = 26;
 
-        public bool OtEpfApplicable { get; set; } = true;
+        [Range(typeof(decimal), "1", "24")]
+        public decimal WorkingHoursPerDay { get; set; } = 8m;
 
-        public decimal? OtEligibleWage { get; set; } = 4000m;
+        public bool OtEpfApplicable { get; set; } = true;
 
         public bool OtPcbApplicable { get; set; } = true;
 
@@ -570,33 +447,11 @@ public class PayrollSetupModel : PageModel
 
         public decimal? OtRateRestDay { get; set; } = 2.00m;
 
-        public decimal? PublicHolidayWorkedDays { get; set; } = 2.00m;
-
-        public decimal? RestDayFullDayFactor { get; set; } = 1.00m;
-
-        public decimal? RestDayHalfDayFactor { get; set; } = 0.50m;
-
-        public string UnpaidLeaveBasis { get; set; } = "StatutoryIncompleteMonth";
+        public string UnpaidLeaveBasis { get; set; } = "CalendarDays";
 
         public int? UnpaidLeaveFixedDays { get; set; } = 26;
 
-        public decimal WorkingDaysPerMonth { get; set; } = 26m;
-
-        public decimal WorkingHoursPerDay { get; set; } = 8m;
-
-        // Company-specific weekly working calendar
-        public bool MondayWorking { get; set; } = true;
-        public bool TuesdayWorking { get; set; } = true;
-        public bool WednesdayWorking { get; set; } = true;
-        public bool ThursdayWorking { get; set; } = true;
-        public bool FridayWorking { get; set; } = true;
-        public bool SaturdayWorking { get; set; } = false;
-        public bool SundayWorking { get; set; } = false;
-
-        // =====================================================
         // EPF
-        // =====================================================
-
         public decimal EpfEmployeeRate { get; set; } = 0.11m;
 
         public decimal EpfEmployerRateBelowThreshold { get; set; } = 0.13m;
@@ -605,32 +460,21 @@ public class PayrollSetupModel : PageModel
 
         public decimal EpfEmployerRateThreshold { get; set; } = 5000m;
 
-        public decimal EpfPercentageCalculationThreshold { get; set; } = 20000m;
-
-        // =====================================================
         // SOCSO
-        // =====================================================
-
         public decimal SocsoEmployeeRate { get; set; } = 0.005m;
 
         public decimal SocsoEmployerRate { get; set; } = 0.0175m;
 
         public decimal SocsoWageCeiling { get; set; } = 6000m;
 
-        // =====================================================
         // EIS
-        // =====================================================
-
         public decimal EisEmployeeRate { get; set; } = 0.002m;
 
         public decimal EisEmployerRate { get; set; } = 0.002m;
 
         public decimal EisWageCeiling { get; set; } = 6000m;
 
-        // =====================================================
         // PCB
-        // =====================================================
-
         public decimal PcbIndividualRelief { get; set; } = 9000m;
 
         public decimal PcbEpfReliefLimit { get; set; } = 4000m;
@@ -641,42 +485,22 @@ public class PayrollSetupModel : PageModel
 
         public string PcbSpecificationVersion { get; set; } = "2026";
 
-        //Bonus
-        [Required]
+        // Bonus
         public bool BonusEnabled { get; set; } = true;
 
-        [Required, MaxLength(30)]
-        public string BonusCalculationMethod { get; set; } = "MonthsOfSalary";
-
-        [Range(typeof(decimal), "0", "999999999.99")]
-        public decimal BonusDefaultAmount { get; set; }
-
-        [Range(typeof(decimal), "0", "1000")]
-        public decimal BonusPercentage { get; set; }
-
-        [Range(typeof(decimal), "0", "24")]
-        public decimal BonusSalaryMonths { get; set; } = 1m;
-
-        [Range(0, 600)]
-        public int BonusMinimumServiceMonths { get; set; } = 3;
-
-        public bool BonusProrateForIncompleteYear { get; set; } = true;
-
         public bool BonusRequireApproval { get; set; } = true;
-    }
 
-    public class PcbBracketInput
-    {
-        public int Id { get; set; }
+        // Tabung Haji
+        public bool TabungHajiEnabled { get; set; }
 
-        public int BracketOrder { get; set; }
+        public string TabungHajiMethod { get; set; } = TabungHajiMethods.FixedAmount;
 
-        public decimal LowerLimit { get; set; }
+        public decimal TabungHajiFixedAmount { get; set; }
 
-        public decimal UpperLimit { get; set; }
+        public decimal TabungHajiPercentage { get; set; }
 
-        public decimal TaxRate { get; set; }
+        public decimal TabungHajiMinimumAmount { get; set; }
 
-        public bool IsActive { get; set; } = true;
+        public decimal TabungHajiMaximumAmount { get; set; }
     }
 }

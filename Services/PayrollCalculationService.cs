@@ -44,7 +44,8 @@ public sealed record DeductionBreakdownLine(
     string Frequency,
     decimal Rate,
     decimal? Quantity,
-    decimal Amount
+    decimal Amount,
+    string? Note = null
 );
 
 /// <summary>One approved unpaid leave application and the salary it removed in the period.</summary>
@@ -174,6 +175,18 @@ public sealed class PayrollCalculationService
                 cancellationToken
             );
         }
+
+        // Tabung Haji: only for employees enrolled on the Employee Tabung Haji page. It is taken
+        // from pay after the statutory items and does not change EPF / SOCSO / EIS / PCB.
+        var tabungHaji = await CalculateTabungHajiAsync(
+            employeeId,
+            salary.BasicSalary,
+            setup,
+            periodStart,
+            periodEnd,
+            cancellationToken
+        );
+        otherDeductions += tabungHaji.Amount;
 
         // ============================================================
         // APPROVED OVERTIME
@@ -528,6 +541,28 @@ public sealed class PayrollCalculationService
             );
         }
 
+        var tabungHaji = await CalculateTabungHajiAsync(
+            employeeId,
+            monthlySalary,
+            setup,
+            periodStart,
+            periodEnd,
+            cancellationToken
+        );
+        if (tabungHaji.Amount > 0m)
+        {
+            deductionLines.Add(
+                new DeductionBreakdownLine(
+                    "Tabung Haji",
+                    "Monthly",
+                    tabungHaji.Amount,
+                    null,
+                    tabungHaji.Amount,
+                    tabungHaji.Description
+                )
+            );
+        }
+
         // Unpaid leave (same routine payroll uses, so the lines match the deduction)
         var unpaid = await CalculateUnpaidLeaveAsync(
             employeeId,
@@ -549,6 +584,79 @@ public sealed class PayrollCalculationService
             UnpaidLeaveDays = unpaid.Days,
             UnpaidLeaveTotal = unpaid.Amount,
         };
+    }
+
+    public sealed record TabungHajiResult(decimal Amount, string Description);
+
+    /// <summary>
+    /// Tabung Haji deduction for the period. Zero unless Tabung Haji is switched on in Payroll
+    /// Setup and the employee has an enrolment covering the period. The enrolment can override the
+    /// method, fixed amount and percentage; the company minimum and maximum then apply.
+    /// </summary>
+    public async Task<TabungHajiResult> CalculateTabungHajiAsync(
+        long employeeId,
+        decimal basicSalary,
+        PayrollSetup setup,
+        DateTime periodStart,
+        DateTime periodEnd,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (!setup.TabungHajiEnabled)
+            return new TabungHajiResult(0m, "");
+
+        var enrolment = await _context
+            .EmployeeTabungHajiSettings.AsNoTracking()
+            .Where(x =>
+                x.EmployeeId == employeeId
+                && x.EffectiveFrom <= periodEnd
+                && (x.EffectiveTo == null || x.EffectiveTo >= periodStart)
+            )
+            .OrderByDescending(x => x.EffectiveFrom)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (enrolment == null)
+            return new TabungHajiResult(0m, "");
+
+        var method = TabungHajiMethods.IsValid(enrolment.Method)
+            ? enrolment.Method!
+            : setup.TabungHajiMethod;
+
+        decimal amount;
+        string description;
+
+        if (method == TabungHajiMethods.PercentageOfBasic)
+        {
+            var percentage = enrolment.Percentage ?? setup.TabungHajiPercentage;
+            amount = basicSalary * percentage / 100m;
+            description = $"{percentage:0.####}% of basic salary RM {basicSalary:N2}";
+        }
+        else
+        {
+            amount = enrolment.FixedAmount ?? setup.TabungHajiFixedAmount;
+            description = "Fixed monthly amount";
+        }
+
+        amount = RoundMoney(Math.Max(0m, amount));
+        if (amount <= 0m)
+            return new TabungHajiResult(0m, "");
+
+        var minimum = setup.TabungHajiMinimumAmount;
+        var maximum = setup.TabungHajiMaximumAmount;
+
+        if (minimum > 0m && amount < minimum)
+        {
+            amount = RoundMoney(minimum);
+            description += $", raised to the minimum RM {minimum:N2}";
+        }
+
+        if (maximum > 0m && amount > maximum)
+        {
+            amount = RoundMoney(maximum);
+            description += $", limited to the maximum RM {maximum:N2}";
+        }
+
+        return new TabungHajiResult(amount, description);
     }
 
     private static bool IsDaily(string? frequency) =>
@@ -645,13 +753,17 @@ public sealed class PayrollCalculationService
         return amount;
     }
 
-    private async Task<decimal> CalculateHourlyRateAsync(
+    /// <summary>
+    /// Ordinary hourly rate (basic salary / divisor days / working hours per day), driven by the
+    /// Ordinary Rate settings in Payroll Setup. Payroll and overtime claims both use this.
+    /// </summary>
+    public async Task<decimal> CalculateHourlyRateAsync(
         long employeeId,
         decimal basicSalary,
         PayrollSetup setup,
         DateTime periodStart,
         DateTime periodEnd,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken = default
     )
     {
         decimal days;

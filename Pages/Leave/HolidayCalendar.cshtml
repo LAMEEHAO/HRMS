@@ -501,9 +501,12 @@
                     Model.ViewPattern.IsWorkingWeekday(currentDate.DayOfWeek);
 
                 // A working weekday that is an observed public holiday is a day off.
+                // Also true when a holiday is listed on the day itself, so the cell colour always
+                // agrees with the holiday badge shown inside it (company default and shift views).
                 var isHolidayOff =
                     isWorkingDay &&
-                    Model.ViewHolidayDates.Contains(currentDate.Date);
+                    Model.ViewPattern.ObservePublicHolidays &&
+                    (Model.ViewHolidayDates.Contains(currentDate.Date) || dayHolidays.Any());
 
                 Model.ViewPattern.WorkingHours.TryGetValue(
                     currentDate.DayOfWeek, out var dayHours);

@@ -106,7 +106,7 @@
             [['level-up', '↑', 'Move up'], ['level-down', '↓', 'Move down'], ['level-remove', '×', 'Remove']].forEach(function (def) {
                 const b = document.createElement('button');
                 b.type = 'button';
-                b.className = 'btn btn-outline-secondary btn-sm ' + def[0];
+                b.className = 'btn btn-outline-secondary ' + def[0];
                 b.textContent = def[1];
                 b.title = def[2];
                 b.setAttribute('aria-label', def[2]);
