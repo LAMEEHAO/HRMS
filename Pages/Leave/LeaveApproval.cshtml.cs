@@ -31,8 +31,10 @@ public class LeaveApprovalsModel : PageModel
         _approvals = approvals;
     }
 
-    // A leave that follows a multi-level approval flow is decided level by level in My Approvals.
-    // Deciding it here would skip the other levels, so this page refuses it.
+    // Leave that matches an approval flow (Approval Setup) is decided here level by level through
+    // the same approval engine My Approvals uses: only the current level's approver can act, and
+    // the leave is approved (balance updated) only when the last level approves. Leave with no
+    // matching flow keeps the single-step approve / reject below.
     private async Task<string?> BlockedDecisionAsync(LeaveApplication application)
     {
         if (
@@ -41,10 +43,69 @@ public class LeaveApprovalsModel : PageModel
         )
             return "You cannot decide your own leave application.";
 
-        if (await _approvals.HasRequestAsync(ApprovalProcess.Leave, application.Id))
-            return "This leave follows a multi-level approval flow. Decide it in My Approvals.";
-
         return null;
+    }
+
+    // Approval flow request of each pending application that follows a flow, keyed by application id.
+    public Dictionary<long, ApprovalFlowRequest> FlowRequests { get; private set; } = new();
+
+    // Applications whose current approval level the signed-in user may decide.
+    public HashSet<int> CanDecide { get; private set; } = new();
+
+    private async Task LoadFlowsAsync(long companyId)
+    {
+        CanDecide = new HashSet<int>();
+        FlowRequests = await _approvals.GetRequestsAsync(
+            companyId,
+            ApprovalProcess.Leave,
+            LeaveApplications.Select(a => (long)a.Id).ToList()
+        );
+
+        if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return;
+
+        var me = await _approvals.GetContextAsync(userId);
+        foreach (var application in LeaveApplications)
+        {
+            if (!FlowRequests.TryGetValue(application.Id, out var request))
+                continue;
+
+            var step = request.Steps.FirstOrDefault(s => s.LevelOrder == request.CurrentLevel);
+            if (step != null && ApprovalFlowService.CanAct(me, request, step))
+                CanDecide.Add(application.Id);
+        }
+    }
+
+    // Decides the application through its approval flow. Returns null when the application does
+    // not follow a flow, so the caller falls back to the single-step decision.
+    private async Task<IActionResult?> TryDecideViaFlowAsync(
+        LeaveApplication application,
+        bool approve,
+        string? comment
+    )
+    {
+        var companyId = _currentCompanyContext.RequireCompanyId();
+        var requests = await _approvals.GetRequestsAsync(
+            companyId,
+            ApprovalProcess.Leave,
+            new long[] { application.Id }
+        );
+        if (!requests.TryGetValue(application.Id, out var request))
+            return null;
+
+        if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return Forbid();
+
+        if (request.Status != ApprovalStatuses.Pending)
+        {
+            TempData["Error"] =
+                "The approval flow for this leave has already ended. Refresh the page.";
+            return RedirectToPage();
+        }
+
+        var result = await _approvals.DecideAsync(companyId, request.Id, userId, approve, comment);
+        TempData[result.Success ? "Success" : "Error"] = result.Message;
+        return RedirectToPage();
     }
 
     // =========================================================
@@ -128,6 +189,8 @@ public class LeaveApprovalsModel : PageModel
         // -----------------------------------------------------
         // CALCULATE BALANCE AFTER FOR EACH APPLICATION
         // -----------------------------------------------------
+
+        await LoadFlowsAsync(companyId);
 
         await LoadBalanceAfter(companyId);
     }
@@ -416,6 +479,10 @@ public class LeaveApprovalsModel : PageModel
             return NotFound();
         }
 
+        var viaFlow = await TryDecideViaFlowAsync(application, true, null);
+        if (viaFlow != null)
+            return viaFlow;
+
         var blocked = await BlockedDecisionAsync(application);
         if (blocked != null)
         {
@@ -591,6 +658,10 @@ public class LeaveApprovalsModel : PageModel
         {
             return NotFound();
         }
+
+        var viaFlow = await TryDecideViaFlowAsync(application, false, comment);
+        if (viaFlow != null)
+            return viaFlow;
 
         var blocked = await BlockedDecisionAsync(application);
         if (blocked != null)

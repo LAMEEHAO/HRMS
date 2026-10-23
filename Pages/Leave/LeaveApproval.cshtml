@@ -201,30 +201,75 @@
                             }
                             else
                             {
-                                <div class="approval-actions">
+                                var flow = Model.FlowRequests.GetValueOrDefault(application.Id);
 
-                                    <div>
-                                        <!-- APPROVE FORM -->
-                                        <form method="post" asp-page-handler="Approve" class="d-inline">
-                                            <input type="hidden" name="id" value="@application.Id" />
-                                            <button type="submit" class="approval-btn btn-approve">
-                                                <span>✓</span> Approve
-                                            </button>
-                                        </form>
-
-                                        <!-- REJECT FORM -->
-                                        <form method="post" asp-page-handler="Reject"
-                                              class="d-inline-flex gap-1 align-items-center">
-                                            <button type="submit" class="approval-btn btn-reject">
-                                                <span>✕</span> Reject
-                                            </button>
-                                            <input type="hidden" name="id" value="@application.Id" />
-                                            <input type="text" name="comment" placeholder="Reason"
-                                                   class="form-control form-control-sm" required />
-                                        </form>
-
+                                if (flow != null)
+                                {
+                                    <!-- APPROVAL FLOW PROGRESS -->
+                                    <div class="small mb-2">
+                                        <div>
+                                            <strong>@flow.FlowName</strong>
+                                            &middot; level @flow.CurrentLevel of @flow.TotalLevels
+                                        </div>
+                                        <ul class="list-unstyled mb-0">
+                                            @foreach (var step in flow.Steps)
+                                            {
+                                                <li class="@(step.Status == "Pending" ? "fw-semibold" : "text-muted")">
+                                                    @(step.Status switch
+                                                    {
+                                                        "Approved" => "✓",
+                                                        "Pending" => "●",
+                                                        "Rejected" => "✕",
+                                                        "Skipped" => "–",
+                                                        _ => "○",
+                                                    })
+                                                    L@(step.LevelOrder) @step.LevelName
+                                                    <span>(@step.AssignedLabel)</span>
+                                                    @if (!string.IsNullOrEmpty(step.DecidedByName))
+                                                    {
+                                                        <span>&mdash; @step.DecidedByName</span>
+                                                    }
+                                                </li>
+                                            }
+                                        </ul>
                                     </div>
-                                </div>
+                                }
+
+                                if (flow != null && !Model.CanDecide.Contains(application.Id))
+                                {
+                                    var waitingOn = flow.Steps.FirstOrDefault(x => x.LevelOrder == flow.CurrentLevel);
+                                    <div class="small text-muted">
+                                        Waiting for @(waitingOn?.AssignedLabel ?? "the next approver").
+                                        Only the approver at this level can decide it.
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="approval-actions">
+
+                                        <div>
+                                            <!-- APPROVE FORM -->
+                                            <form method="post" asp-page-handler="Approve" class="d-inline">
+                                                <input type="hidden" name="id" value="@application.Id" />
+                                                <button type="submit" class="approval-btn btn-approve">
+                                                    <span>✓</span> Approve
+                                                </button>
+                                            </form>
+
+                                            <!-- REJECT FORM -->
+                                            <form method="post" asp-page-handler="Reject"
+                                                  class="d-inline-flex gap-1 align-items-center">
+                                                <button type="submit" class="approval-btn btn-reject">
+                                                    <span>✕</span> Reject
+                                                </button>
+                                                <input type="hidden" name="id" value="@application.Id" />
+                                                <input type="text" name="comment" placeholder="Reason"
+                                                       class="form-control form-control-sm" required />
+                                            </form>
+
+                                        </div>
+                                    </div>
+                                }
                             }
                         </td>
                     </tr>
