@@ -475,6 +475,7 @@
 
             @for (int day = 1; day <= daysInMonth; day++)
             {
+                <!-- CURRENT DAY -->
                 var currentDate =
                     new DateTime(
                         Model.SelectedYear,
@@ -482,6 +483,7 @@
                         day
                     );
 
+                <!-- DISPLAY HOLIDAY -->
                 var dayHolidays = Model.Holidays
                     .Where(h =>
                         h.Date.Month == currentDate.Month &&
