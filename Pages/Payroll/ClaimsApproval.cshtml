@@ -32,8 +32,8 @@
                     <td>@if (c.Status == "Pending") {
                         <form method="post" class="d-flex gap-1"><input type="hidden" name="id" value="@c.Id" /><input
                             name="comment" class="form-control form-control-sm" placeholder="Comment" />
-                            <button class="btn btn-sm btn-success" asp-page-handler="Approve">Approve</button><button
-                            class="btn btn-sm btn-outline-danger" asp-page-handler="Reject">Reject</button>
+                            <button class="btn btn-success" asp-page-handler="Approve">Approve</button><button
+                            class="btn btn-outline-danger" asp-page-handler="Reject">Reject</button>
                         </form>
                     }
                 </td>

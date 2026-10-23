@@ -67,6 +67,12 @@ public static class AuditTrailDisplay
         "Rate",
         "EmployeeId",
         "PayPeriod",
+        "TabungHajiEnabled",
+        "TabungHajiMethod",
+        "TabungHajiFixedAmount",
+        "TabungHajiPercentage",
+        "TabungHajiMinimumAmount",
+        "TabungHajiMaximumAmount",
         "BonusEnabled",
         "BonusCalculationMethod",
         "BonusDefaultAmount",
@@ -151,16 +157,44 @@ public static class AuditTrailDisplay
 
     private static bool Permitted(string entity, string field)
     {
-        if (HrSetupAudit.Permitted(entity, field) || (entity == "Asset" && AssetAudit.Permitted(field))) return true;
-        if (entity == "UserAccount" && field.Equals("DisplayName", StringComparison.OrdinalIgnoreCase)) return true;
-        if (entity == "RecruitmentFormConfig") return true;
+        if (
+            HrSetupAudit.Permitted(entity, field)
+            || (entity == "Asset" && AssetAudit.Permitted(field))
+        )
+            return true;
+        if (
+            entity == "UserAccount"
+            && field.Equals("DisplayName", StringComparison.OrdinalIgnoreCase)
+        )
+            return true;
+        if (entity == "RecruitmentFormConfig")
+            return true;
         // Entity-specific schemas: a LeaveType payload cannot smuggle salary fields into a leave viewer.
         var allowed = entity switch
         {
             "PayrollSetup" => Fields,
             "EmployeeEpfSetting" => new HashSet<string>(
-                ["EmployeeId", "Exempt", "Malaysian or PR", "Under 60", "Employee rate",
-                 "Employer rate", "Effective from", "Effective to"],
+                [
+                    "EmployeeId",
+                    "Exempt",
+                    "Malaysian or PR",
+                    "Under 60",
+                    "Employee rate",
+                    "Employer rate",
+                    "Effective from",
+                    "Effective to",
+                ],
+                StringComparer.OrdinalIgnoreCase
+            ),
+            "EmployeeTabungHajiSetting" => new HashSet<string>(
+                [
+                    "EmployeeId",
+                    "Method",
+                    "Fixed amount",
+                    "Percentage",
+                    "Effective from",
+                    "Effective to",
+                ],
                 StringComparer.OrdinalIgnoreCase
             ),
             "EmployeeBonus" => new HashSet<string>(

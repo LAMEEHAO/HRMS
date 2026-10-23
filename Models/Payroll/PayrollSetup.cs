@@ -3,6 +3,17 @@ using System.ComponentModel.DataAnnotations.Schema;
 
 namespace HrmsLogin.Models;
 
+// -----------------------------------------------------------------------------------------
+// RETIRED COLUMNS. Payroll Setup no longer shows or writes these, and apart from the one
+// fallback noted below nothing reads them. The columns remain only to avoid a database
+// migration; they can be dropped in a later migration: IncompleteMonthBasis,
+// IncompleteMonthFixedDays, NormalHoursPerDay (only a fallback in the hourly-rate calculation
+// when WorkingHoursPerDay is 0; WorkingHoursPerDay is the one in use), OtEligibleWage, PublicHolidayWorkedDays,
+// RestDayFullDayFactor, RestDayHalfDayFactor, WorkingDaysPerMonth (OrdinaryRate* is the one in
+// use), Socso/Eis EmployeeMultiplier and EmployerMultiplier (the *Rate columns are the ones in
+// use), EpfPercentageCalculationThreshold, BonusCalculationMethod, BonusDefaultAmount,
+// BonusPercentage, BonusSalaryMonths, BonusProrateForIncompleteYear, BonusMinimumServiceMonths.
+// -----------------------------------------------------------------------------------------
 [Table("PayrollSetup")]
 public class PayrollSetup
 {
@@ -187,4 +198,31 @@ public class PayrollSetup
     public int BonusMinimumServiceMonths { get; set; } = 3;
 
     public bool BonusRequireApproval { get; set; } = true;
+
+    // -----------------------------------------------------------------------------------------
+    // Tabung Haji: an employee-authorised salary deduction paid into the employee's Tabung Haji
+    // account. Employee only (no employer part). Only employees enrolled on the Employee Tabung
+    // Haji page are deducted. These are the company defaults; an enrolment can override them.
+    // -----------------------------------------------------------------------------------------
+    public bool TabungHajiEnabled { get; set; }
+
+    /// <summary>FixedAmount or PercentageOfBasic (see TabungHajiMethods).</summary>
+    [Required]
+    [MaxLength(30)]
+    public string TabungHajiMethod { get; set; } = TabungHajiMethods.FixedAmount;
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal TabungHajiFixedAmount { get; set; }
+
+    /// <summary>Percent of basic salary: 5 means 5%.</summary>
+    [Column(TypeName = "decimal(9,4)")]
+    public decimal TabungHajiPercentage { get; set; }
+
+    /// <summary>Smallest monthly deduction when an employee is deducted at all. 0 = no minimum.</summary>
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal TabungHajiMinimumAmount { get; set; }
+
+    /// <summary>Largest monthly deduction. 0 = no maximum.</summary>
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal TabungHajiMaximumAmount { get; set; }
 }

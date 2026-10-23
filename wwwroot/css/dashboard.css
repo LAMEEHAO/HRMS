@@ -11866,7 +11866,7 @@ body.holiday-modal-open {
   white-space: normal;
   overflow-wrap: anywhere;
   word-break: normal;
-
+min-width: max-content;
   vertical-align: middle;
 }
 
@@ -14978,4 +14978,106 @@ body.modal-open {
 
 [data-sensitive-mask] {
   overflow-wrap: anywhere;
+}
+
+/* =========================================================
+   LEAVE APPROVAL - ACTION COLUMN
+   The column used to be a fixed 150px with no wrapping, so the approval-flow
+   steps and the "Waiting for ..." note were clipped. It now sizes to its content,
+   wraps the subtext, and stacks the Approve / Reject controls.
+   ========================================================= */
+
+.approval-table-wrapper {
+  overflow-x: auto;
+}
+
+.approval-table td.approval-action {
+  width: 260px;
+  min-width: 220px;
+  max-width: 300px;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.approval-table th:last-child {
+  min-width: 220px;
+}
+
+.approval-table td.approval-reason {
+  width: auto;
+  min-width: 160px;
+  max-width: 260px;
+}
+
+.approval-action .approval-flow {
+  margin-bottom: 10px;
+  line-height: 1.35;
+}
+
+.approval-action .approval-flow strong {
+  display: block;
+  overflow-wrap: break-word;
+}
+
+.approval-action .approval-flow-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 0;
+}
+
+.approval-action .approval-flow-steps li {
+  display: block;
+  padding-left: 1.4em;
+  text-indent: -1.4em;
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.approval-action .approval-flow-steps li span {
+  display: inline;
+}
+
+.approval-action .approval-flow-note {
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.approval-action .approval-actions {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.approval-action .approval-actions > div {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.approval-action .approval-actions form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.approval-action .approval-actions .approval-btn {
+  flex: 0 0 auto;
+}
+
+.approval-action .approval-actions input[type="text"],
+.approval-action .approval-actions input[name="comment"] {
+  flex: 1 1 100px;
+  width: auto;
+  min-width: 0;
 }
