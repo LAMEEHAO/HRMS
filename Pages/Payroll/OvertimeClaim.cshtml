@@ -1,5 +1,6 @@
 @page
-@model HrmsLogin.Pages.Payroll.OvertimeClaimModel   
+@using HrmsLogin.Models
+@model HrmsLogin.Pages.Payroll.OvertimeClaimModel
 
 @{
     Layout = "_DashboardLayout";
@@ -60,8 +61,7 @@
          VALIDATION
          ===================================================== -->
 
-    <div asp-validation-summary="ModelOnly"
-         class="ot-validation">
+    <div asp-validation-summary="ModelOnly" class="ot-validation">
     </div>
 
 
@@ -91,22 +91,42 @@
             </div>
 
 
-            <form method="post"
-                  asp-page-handler="Submit"
-                  class="ot-form">
+            <form method="post" asp-page-handler="Submit" class="ot-form">
 
                 <div class="ot-field">
 
-                    <label asp-for="Input.OvertimeDate">
-                        Overtime Date
-                    </label>
+                    <label>Overtime Date</label>
 
-                    <input asp-for="Input.OvertimeDate"
-                           type="date"
-                           class="ot-input" />
+                    <input asp-for="Input.OvertimeDate" type="hidden"
+                           value="@Model.Input.OvertimeDate.ToString("yyyy-MM-dd")" />
 
-                    <span asp-validation-for="Input.OvertimeDate"
-                          class="ot-field-error">
+                    <div class="ot-cal">
+
+                        <div class="ot-cal-nav">
+                            <button type="button" id="ot-cal-prev" class="ot-cal-navbtn"
+                                    aria-label="Previous month">&lsaquo;</button>
+                            <strong id="ot-cal-title"></strong>
+                            <button type="button" id="ot-cal-next" class="ot-cal-navbtn"
+                                    aria-label="Next month">&rsaquo;</button>
+                        </div>
+
+                        <div class="ot-cal-weekdays">
+                            <span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span>
+                        </div>
+
+                        <div id="ot-cal-grid" class="ot-cal-grid"></div>
+
+                        <div class="ot-cal-legend">
+                            <span><i class="ot-dot ot-cal-normal"></i>Normal</span>
+                            <span><i class="ot-dot ot-cal-rest"></i>Rest day</span>
+                            <span><i class="ot-dot ot-cal-holiday"></i>Public holiday</span>
+                        </div>
+
+                    </div>
+
+                    <small id="ot-type-hint" class="ot-field-hint"></small>
+
+                    <span asp-validation-for="Input.OvertimeDate" class="ot-field-error">
                     </span>
 
                 </div>
@@ -118,9 +138,7 @@
                         Overtime Type
                     </label>
 
-                    <select asp-for="Input.OvertimeType"
-                            class="ot-input">
-
+                    <select asp-for="Input.OvertimeType" class="ot-input">
                         <option value="Normal">
                             Normal Working Day
                             (@Model.NormalOtRate.ToString("0.00")x)
@@ -138,8 +156,7 @@
 
                     </select>
 
-                    <span asp-validation-for="Input.OvertimeType"
-                          class="ot-field-error">
+                    <span asp-validation-for="Input.OvertimeType" class="ot-field-error">
                     </span>
 
                 </div>
@@ -147,21 +164,29 @@
 
                 <div class="ot-field">
 
-                    <label asp-for="Input.Hours">
-                        Overtime Hours
-                    </label>
+                    <label>Overtime Time</label>
 
-                    <input asp-for="Input.Hours"
-                           type="number"
-                           min="0.01"
-                           max="24"
-                           step="0.01"
-                           class="ot-input"
-                           placeholder="e.g. 2.5" />
+                    <div class="ot-time-row">
 
-                    <span asp-validation-for="Input.Hours"
-                          class="ot-field-error">
-                    </span>
+                        <div>
+                            <small>From</small>
+                            <input asp-for="Input.StartTime" type="time" class="ot-input" />
+                            <span asp-validation-for="Input.StartTime" class="ot-field-error">
+                            </span>
+                        </div>
+
+                        <div>
+                            <small>To</small>
+                            <input asp-for="Input.EndTime" type="time" class="ot-input" />
+                            <span asp-validation-for="Input.EndTime" class="ot-field-error">
+                            </span>
+                        </div>
+
+                    </div>
+
+                    <small id="ot-hours-preview" class="ot-field-hint">
+                        Total hours: –
+                    </small>
 
                 </div>
 
@@ -172,14 +197,10 @@
                         Reason
                     </label>
 
-                    <textarea asp-for="Input.Reason"
-                              class="ot-input ot-textarea"
-                              rows="4"
-                              maxlength="500"
+                    <textarea asp-for="Input.Reason" class="ot-input ot-textarea" rows="4" maxlength="500"
                               placeholder="Describe the work performed..."></textarea>
 
-                    <span asp-validation-for="Input.Reason"
-                          class="ot-field-error">
+                    <span asp-validation-for="Input.Reason" class="ot-field-error">
                     </span>
 
                 </div>
@@ -187,8 +208,7 @@
 
                 <div class="ot-form-actions">
 
-                    <button type="submit"
-                            class="btn">
+                    <button type="submit" class="btn">
 
                         Submit Claim
 
@@ -415,35 +435,87 @@
 
                                 <td>
 
-                                    @if (Model.IsApprover && claim.Status == "Pending")
+                                    @{
+                                        Model.Approvals.TryGetValue(claim.EmployeeOvertimeID, out var flow);
+                                        var current = flow?.Steps.FirstOrDefault(s => s.Status == ApprovalStatuses.Pending);
+                                    }
+
+                                    @if (claim.Status == "Pending" && claim.EmployeeID == Model.CurrentEmployeeId)
                                     {
-                                        <form method="post"
-                                              asp-page-handler="Cancel"
-                                              class="ot-inline-form">
+                                        <div class="ot-action-cancel">
+                                            <form method="post" asp-page-handler="Cancel" class="ot-inline-form">
 
-                                            <input type="hidden"
-                                                   name="id"
-                                                   value="@claim.EmployeeOvertimeID" />
+                                                <input type="hidden" name="id" value="@claim.EmployeeOvertimeID" />
 
-                                            <button type="submit"
-                                                    class="ot-btn ot-btn-danger-small"
-                                                    onclick="return confirm('Cancel this overtime claim?');">
+                                                <button type="submit" class="ot-btn ot-btn-danger-small"
+                                                        onclick="return confirm('Cancel this overtime claim?');">
 
-                                                Cancel
+                                                    Cancel
 
-                                            </button>
+                                                </button>
 
-                                        </form>
+                                            </form>
+                                        </div>
+                                    }
+
+                                    @if (flow != null)
+                                    {
+                                        <details class="ot-flow">
+
+                                            <summary>
+                                                @if (claim.Status == "Pending" && current != null)
+                                                {
+                                                    <span>
+                                                        Waiting for <strong>@current.AssignedLabel</strong>
+                                                        <small>(level @current.LevelOrder of @flow.TotalLevels)</small>
+                                                    </span>
+                                                }
+                                                else
+                                                {
+                                                    <span>Approval flow <small>(@flow.Status)</small></span>
+                                                }
+                                            </summary>
+
+                                            <ol class="ot-flow-steps">
+
+                                                @foreach (var step in flow.Steps.OrderBy(s => s.LevelOrder))
+                                                {
+                                                    <li class="ot-flow-step ot-flow-@step.Status.ToLowerInvariant()">
+
+                                                        <strong>@step.LevelName</strong>
+                                                        <span class="ot-flow-badge">@step.Status</span>
+
+                                                        <div>@(step.DecidedByName ?? step.AssignedLabel)</div>
+
+                                                        @if (step.DecidedAt.HasValue)
+                                                        {
+                                                            <small>
+                                                                @step.DecidedAt.Value.ToLocalTime().ToString("dd MMM yyyy HH:mm")
+                                                            </small>
+                                                        }
+
+                                                        @if (!string.IsNullOrWhiteSpace(step.Comment))
+                                                        {
+                                                            <div class="ot-flow-comment">“@step.Comment”</div>
+                                                        }
+
+                                                    </li>
+                                                }
+
+                                            </ol>
+
+                                        </details>
+                                    }
+                                    else if (claim.Status == "Pending")
+                                    {
+                                        <small class="ot-no-action">Awaiting approval (single step)</small>
                                     }
                                     else
                                     {
-                                        <span class="ot-no-action">
-                                            —
-                                        </span>
+                                        <span class="ot-no-action">—</span>
                                     }
 
                                 </td>
-
                             </tr>
                         }
 
@@ -458,9 +530,170 @@
 
 </div>
 
-
 @section Scripts {
 
     <partial name="_ValidationScriptsPartial" />
 
+    <script>
+        (function () {
+            const hidden = document.getElementById('Input_OvertimeDate');
+            const typeSelect = document.getElementById('Input_OvertimeType');
+            const grid = document.getElementById('ot-cal-grid');
+            const title = document.getElementById('ot-cal-title');
+            const hint = document.getElementById('ot-type-hint');
+            const url = '@Url.Page("OvertimeClaim", "MonthDayTypes")';
+
+            if (!hidden || !typeSelect || !grid) return;
+
+            const cls = {
+                'Normal': 'ot-cal-normal',
+                'Rest Day': 'ot-cal-rest',
+                'Public Holiday': 'ot-cal-holiday'
+            };
+            const label = {
+                'Normal': 'normal working day',
+                'Rest Day': 'rest day',
+                'Public Holiday': 'public holiday'
+            };
+
+            const pad = n => String(n).padStart(2, '0');
+            const fmt = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+
+            const now = new Date();
+            const todayStr = fmt(now.getFullYear(), now.getMonth() + 1, now.getDate());
+
+            const start = hidden.value ? new Date(hidden.value + 'T00:00:00') : now;
+            let view = new Date(start.getFullYear(), start.getMonth(), 1);
+
+            // True after the user picks a type: only dates of that type stay clickable.
+            // Picking a date turns it off again, because the date then decides the type.
+            let filterOn = false;
+            const cache = {};
+
+            async function loadMonth(y, m) {
+                const key = `${y}-${pad(m)}`;
+                if (cache[key]) return cache[key];
+                try {
+                    const res = await fetch(`${url}&year=${y}&month=${m}`,
+                        { headers: { 'Accept': 'application/json' } });
+                    if (!res.ok) throw new Error('Request failed');
+                    cache[key] = (await res.json()).days || {};
+                } catch (e) {
+                    // Lookup failed: leave every past date clickable; the server still validates.
+                    return {};
+                }
+                return cache[key];
+            }
+
+            const typeOf = dateStr => (cache[dateStr.slice(0, 7)] || {})[dateStr];
+
+            function showHint() {
+                const t = hidden.value ? typeOf(hidden.value) : null;
+                hint.textContent = hidden.value
+                    ? (t ? `Selected ${hidden.value}: ${label[t]}.` : `Selected ${hidden.value}.`)
+                    : 'Pick a date from the calendar.';
+            }
+
+            async function render() {
+                const y = view.getFullYear();
+                const m = view.getMonth() + 1;
+                title.textContent = view.toLocaleString('en-GB', { month: 'long', year: 'numeric' });
+
+                const days = await loadMonth(y, m);
+                const offset = (new Date(y, m - 1, 1).getDay() + 6) % 7; // Monday first
+                const total = new Date(y, m, 0).getDate();
+
+                grid.innerHTML = '';
+                for (let i = 0; i < offset; i++) grid.appendChild(document.createElement('span'));
+
+                for (let d = 1; d <= total; d++) {
+                    const key = fmt(y, m, d);
+                    const type = days[key];
+
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.textContent = d;
+                    btn.className = 'ot-cal-day ' + (cls[type] || '');
+
+                    const blocked = key > todayStr || (filterOn && type && type !== typeSelect.value);
+                    if (blocked) btn.disabled = true;
+                    if (key === todayStr) btn.classList.add('ot-cal-today');
+                    if (key === hidden.value) btn.classList.add('ot-cal-selected');
+
+                    btn.addEventListener('click', () => pick(key, type));
+                    grid.appendChild(btn);
+                }
+            }
+
+            function pick(dateStr, type) {
+                hidden.value = dateStr;
+                if (type) typeSelect.value = type; // date first: auto-select the type
+                filterOn = false;
+                showHint();
+                render();
+            }
+
+            // Type first: dim dates of other types. If a date is already chosen and does not
+            // fit the new type, the date is cleared.
+            typeSelect.addEventListener('change', () => {
+                filterOn = true;
+                const t = hidden.value ? typeOf(hidden.value) : null;
+                if (t && t !== typeSelect.value) hidden.value = '';
+                showHint();
+                render();
+            });
+
+            document.getElementById('ot-cal-prev').addEventListener('click', () => {
+                view = new Date(view.getFullYear(), view.getMonth() - 1, 1);
+                render();
+            });
+            document.getElementById('ot-cal-next').addEventListener('click', () => {
+                view = new Date(view.getFullYear(), view.getMonth() + 1, 1);
+                render();
+            });
+
+            // First load: the date is pre-filled with today, so match the type to it.
+            (async function init() {
+                await loadMonth(view.getFullYear(), view.getMonth() + 1);
+                const t = hidden.value ? typeOf(hidden.value) : null;
+                if (t) typeSelect.value = t;
+                showHint();
+                render();
+            })();
+        })();
+    </script>
+    <script>
+        (function () {
+            const start = document.getElementById('Input_StartTime');
+            const end = document.getElementById('Input_EndTime');
+            const out = document.getElementById('ot-hours-preview');
+            if (!start || !end || !out) return;
+
+            function toMinutes(v) {
+                const [h, m] = v.split(':').map(Number);
+                return h * 60 + m;
+            }
+
+            function update() {
+                if (!start.value || !end.value) {
+                    out.textContent = 'Total hours: –';
+                    return;
+                }
+                const diff = toMinutes(end.value) - toMinutes(start.value);
+                if (diff <= 0) {
+                    out.textContent = 'End time must be later than start time.';
+                    return;
+                }
+                const h = Math.floor(diff / 60);
+                const m = diff % 60;
+                out.textContent =
+                    `Total hours: ${(diff / 60).toFixed(2)} (${h}h ${m}m)`;
+            }
+
+            start.addEventListener('input', update);
+            end.addEventListener('input', update);
+            update();
+        })();
+    </script>
 }
+

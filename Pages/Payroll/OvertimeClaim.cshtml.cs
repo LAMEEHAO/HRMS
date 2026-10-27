@@ -18,18 +18,21 @@ public class OvertimeClaimModel : PageModel
     private readonly ApprovalFlowService _approvals;
     private readonly INavigationPermissionService _navigation;
     private readonly PayrollCalculationService _payrollCalculation;
+    private readonly WorkingCalendarService _calendarService;
 
     public OvertimeClaimModel(
         HrmsDbContext context,
         ApprovalFlowService approvals,
         INavigationPermissionService navigation,
-        PayrollCalculationService payrollCalculation
+        PayrollCalculationService payrollCalculation,
+        WorkingCalendarService calendarService
     )
     {
         _context = context;
         _approvals = approvals;
         _navigation = navigation;
         _payrollCalculation = payrollCalculation;
+        _calendarService = calendarService;
     }
 
     private bool _isApprover;
@@ -67,6 +70,10 @@ public class OvertimeClaimModel : PageModel
     public decimal RestDayOtRate { get; set; }
 
     public decimal PublicHolidayOtRate { get; set; }
+    public int? CurrentEmployeeId { get; set; }
+
+    // Approval chain per claim (only claims that matched an approval flow have one).
+    public Dictionary<long, ApprovalFlowRequest> Approvals { get; set; } = new();
 
     // =========================================================
     // INPUT MODEL
@@ -84,9 +91,13 @@ public class OvertimeClaimModel : PageModel
         [Required]
         public string OvertimeType { get; set; } = "Normal";
 
-        [Required]
-        [Range(0.01, 24)]
-        public decimal Hours { get; set; }
+        [Required(ErrorMessage = "Start time is required.")]
+        [DataType(DataType.Time)]
+        public TimeOnly? StartTime { get; set; }
+
+        [Required(ErrorMessage = "End time is required.")]
+        [DataType(DataType.Time)]
+        public TimeOnly? EndTime { get; set; }
 
         [MaxLength(500)]
         public string? Reason { get; set; }
@@ -103,13 +114,142 @@ public class OvertimeClaimModel : PageModel
         if (employeeId == null)
         {
             TempData["ErrorMessage"] = "Your account is not linked to an employee record.";
-
             return Page();
         }
+
+        var companyId = await _context
+            .Employees.AsNoTracking()
+            .Where(e => e.Id == employeeId.Value)
+            .Select(e => (long?)e.CompanyId)
+            .FirstOrDefaultAsync();
+
+        if (companyId.HasValue)
+            await ApplyFlowsToPendingClaimsAsync(companyId.Value);
 
         await LoadPageDataAsync(employeeId.Value);
 
         return Page();
+    }
+
+    // =========================================================
+    // DAY TYPE LOOKUP (used by the form to lock / auto-select the overtime type)
+    // =========================================================
+
+    public async Task<IActionResult> OnGetDayTypeAsync(DateTime date)
+    {
+        var employeeId = await GetEmployeeIdAsync();
+        if (employeeId == null)
+            return new JsonResult(new { overtimeType = (string?)null });
+
+        var result = await ResolveOvertimeTypeAsync(employeeId.Value, date);
+        return new JsonResult(
+            new { overtimeType = result?.Type, description = result?.Description }
+        );
+    }
+
+    /// <summary>
+    /// The only overtime type that fits this date for this employee:
+    /// Public Holiday (a holiday that employee observes) > Rest Day (not a working day
+    /// in their shift / company calendar) > Normal (a working day).
+    /// </summary>
+    // Returns one entry per date in the range: "Normal", "Rest Day" or "Public Holiday".
+    private async Task<Dictionary<DateTime, string>?> ClassifyDatesAsync(
+        int employeeId,
+        DateTime start,
+        DateTime end
+    )
+    {
+        var ct = HttpContext.RequestAborted;
+
+        var employee = await _context
+            .Employees.AsNoTracking()
+            .Where(e => e.Id == employeeId)
+            .Select(e => new
+            {
+                e.Id,
+                e.CompanyId,
+                e.DepartmentId,
+            })
+            .FirstOrDefaultAsync(ct);
+        if (employee == null)
+            return null;
+
+        var pattern = await _calendarService.ResolveEmployeePatternAsync(
+            employee.CompanyId,
+            employee.Id,
+            employee.DepartmentId,
+            ct
+        );
+
+        var holidays = new HashSet<DateTime>();
+        if (pattern.ObservePublicHolidays)
+        {
+            var companyState = await _context
+                .Companies.AsNoTracking()
+                .Where(c => c.Id == employee.CompanyId)
+                .Select(c => c.State)
+                .FirstOrDefaultAsync(ct);
+
+            holidays = await _calendarService.GetHolidayDatesAsync(
+                employee.CompanyId,
+                companyState,
+                start.Date,
+                end.Date,
+                ct
+            );
+        }
+
+        var result = new Dictionary<DateTime, string>();
+        for (var d = start.Date; d <= end.Date; d = d.AddDays(1))
+        {
+            // A date that is both a rest day and a holiday counts as a rest day.
+            result[d] =
+                !pattern.IsWorkingWeekday(d.DayOfWeek) ? "Rest Day"
+                : holidays.Contains(d) ? "Public Holiday"
+                : "Normal";
+        }
+        return result;
+    }
+
+    private async Task<(string Type, string Description)?> ResolveOvertimeTypeAsync(
+        int employeeId,
+        DateTime date
+    )
+    {
+        var map = await ClassifyDatesAsync(employeeId, date.Date, date.Date);
+        if (map == null || !map.TryGetValue(date.Date, out var type))
+            return null;
+
+        return (
+            type,
+            type switch
+            {
+                "Rest Day" => "This date is a rest day for you.",
+                "Public Holiday" => "This date is a public holiday for you.",
+                _ => "This date is a normal working day for you.",
+            }
+        );
+    }
+
+    // Used by the mini calendar: the day type of every date in one month.
+    public async Task<IActionResult> OnGetMonthDayTypesAsync(int year, int month)
+    {
+        var employeeId = await GetEmployeeIdAsync();
+        if (employeeId == null || year < 2000 || year > 2100 || month < 1 || month > 12)
+            return new JsonResult(new { days = new Dictionary<string, string>() });
+
+        var start = new DateTime(year, month, 1);
+        var map = await ClassifyDatesAsync(employeeId.Value, start, start.AddMonths(1).AddDays(-1));
+
+        return new JsonResult(
+            new
+            {
+                days = (map ?? new Dictionary<DateTime, string>()).ToDictionary(
+                    x => x.Key.ToString("yyyy-MM-dd"),
+                    x => x.Value
+                ),
+            }
+        );
     }
 
     // =========================================================
@@ -156,6 +296,43 @@ public class OvertimeClaimModel : PageModel
         }
 
         // -----------------------------------------------------
+        // Validate the time range and calculate the hours
+        // -----------------------------------------------------
+
+        var startTime = Input.StartTime!.Value;
+        var endTime = Input.EndTime!.Value;
+
+        if (endTime <= startTime)
+        {
+            ModelState.AddModelError(
+                "Input.EndTime",
+                "End time must be later than start time (same day)."
+            );
+
+            await LoadPageDataAsync(employeeId.Value);
+
+            return Page();
+        }
+
+        // Today's claim cannot include time that hasn't happened yet.
+        if (
+            Input.OvertimeDate.Date == DateTime.Today
+            && endTime > TimeOnly.FromDateTime(DateTime.Now)
+        )
+        {
+            ModelState.AddModelError("Input.EndTime", "End time cannot be in the future.");
+
+            await LoadPageDataAsync(employeeId.Value);
+
+            return Page();
+        }
+
+        decimal hours = Math.Round(
+            (decimal)(endTime - startTime).TotalHours,
+            2,
+            MidpointRounding.AwayFromZero
+        );
+        // -----------------------------------------------------
         // Load employee
         // -----------------------------------------------------
 
@@ -193,7 +370,23 @@ public class OvertimeClaimModel : PageModel
 
             return Page();
         }
+        // -----------------------------------------------------
+        // Overtime type must match the kind of day this is for the employee
+        // -----------------------------------------------------
 
+        var dayType = await ResolveOvertimeTypeAsync(employeeId.Value, Input.OvertimeDate);
+
+        if (dayType != null && dayType.Value.Type != Input.OvertimeType)
+        {
+            ModelState.AddModelError(
+                "Input.OvertimeType",
+                $"{dayType.Value.Description} Please choose \"{dayType.Value.Type}\"."
+            );
+
+            await LoadPageDataAsync(employeeId.Value);
+
+            return Page();
+        }
         // -----------------------------------------------------
         // Load current employee salary
         // -----------------------------------------------------
@@ -286,7 +479,7 @@ public class OvertimeClaimModel : PageModel
         // -----------------------------------------------------
 
         decimal amount = Math.Round(
-            hourlyRate * Input.Hours * multiplier,
+            hourlyRate * hours * multiplier,
             2,
             MidpointRounding.AwayFromZero
         );
@@ -303,7 +496,7 @@ public class OvertimeClaimModel : PageModel
 
             OvertimeType = Input.OvertimeType,
 
-            Hours = Input.Hours,
+            Hours = hours,
 
             HourlyRate = Math.Round(hourlyRate, 2, MidpointRounding.AwayFromZero),
 
@@ -366,6 +559,76 @@ public class OvertimeClaimModel : PageModel
 
         return RedirectToPage();
     }
+
+    // Starts the approval flow for pending claims in this company that have none yet.
+    // Safe to run on every page load: claims that already have a request are skipped,
+    // and claims that match no flow are left on single-step approval.
+    private async Task<int> ApplyFlowsToPendingClaimsAsync(long companyId)
+    {
+        var ct = HttpContext.RequestAborted;
+
+        // Cheap exit when the company has no active overtime flow.
+        var hasFlow = await _context
+            .ApprovalFlows.AsNoTracking()
+            .AnyAsync(
+                f =>
+                    f.CompanyId == companyId
+                    && f.ProcessCode == ApprovalProcess.Overtime
+                    && f.IsActive
+                    && f.Levels.Any(),
+                ct
+            );
+        if (!hasFlow)
+            return 0;
+
+        var pending = await _context
+            .EmployeeOvertimePay.AsNoTracking()
+            .Where(x =>
+                x.Status == "Pending"
+                && _context.Employees.Any(e => e.Id == x.EmployeeID && e.CompanyId == companyId)
+                && !_context.ApprovalFlowRequests.Any(r =>
+                    r.ProcessCode == ApprovalProcess.Overtime && r.EntityId == x.EmployeeOvertimeID
+                )
+            )
+            .ToListAsync(ct);
+
+        if (pending.Count == 0)
+            return 0;
+
+        var applied = 0;
+        foreach (var claim in pending)
+        {
+            var applicantUserId = await _context
+                .Users.AsNoTracking()
+                .Where(u => u.EmployeeId == claim.EmployeeID && u.IsActive && u.DeletedAt == null)
+                .OrderBy(u => u.Id)
+                .Select(u => u.Id)
+                .FirstOrDefaultAsync(ct);
+
+            var request = await _approvals.StartAsync(
+                new ApprovalStartInput(
+                    companyId,
+                    ApprovalProcess.Overtime,
+                    claim.EmployeeOvertimeID,
+                    applicantUserId,
+                    claim.EmployeeID,
+                    claim.OvertimeType,
+                    claim.Amount,
+                    $"{claim.OvertimeType} overtime {claim.Hours:0.##}h on "
+                        + $"{claim.OvertimeDate:dd/MM/yyyy} (RM {claim.Amount:N2})"
+                ),
+                ct
+            );
+            if (request != null)
+                applied++;
+        }
+
+        if (applied > 0)
+            await _context.SaveChangesAsync(ct);
+
+        return applied;
+    }
+
 
     // =========================================================
     // HR / ADMIN: APPROVE OVERTIME CLAIM
@@ -460,6 +723,7 @@ public class OvertimeClaimModel : PageModel
     private async Task LoadPageDataAsync(int? employeeId = null)
     {
         employeeId ??= await GetEmployeeIdAsync();
+        CurrentEmployeeId = employeeId; // <-- add this
 
         if (employeeId == null && !IsApprover)
         {
@@ -486,7 +750,28 @@ public class OvertimeClaimModel : PageModel
                 .ThenByDescending(x => x.EmployeeOvertimeID)
                 .ToListAsync();
         }
+        // -----------------------------------------------------
+        // Approval chains for the listed claims
+        // -----------------------------------------------------
 
+        if (employeeId != null && Claims.Count > 0)
+        {
+            var companyId = await _context
+                .Employees.AsNoTracking()
+                .Where(e => e.Id == employeeId.Value)
+                .Select(e => (long?)e.CompanyId)
+                .FirstOrDefaultAsync();
+
+            if (companyId.HasValue)
+            {
+                Approvals = await _approvals.GetRequestsAsync(
+                    companyId.Value,
+                    ApprovalProcess.Overtime,
+                    Claims.Select(c => (long)c.EmployeeOvertimeID).ToList(),
+                    HttpContext.RequestAborted
+                );
+            }
+        }
         // -----------------------------------------------------
         // Salary
         // -----------------------------------------------------
