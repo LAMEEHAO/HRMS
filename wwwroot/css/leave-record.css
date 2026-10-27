@@ -775,6 +775,9 @@
   padding: 4px 24px 4px;
 }
 
+.col-12 {
+  padding-top: 10px;
+}
 .section-save-bar .btn {
   min-width: min-content;
   width: 10rem;
