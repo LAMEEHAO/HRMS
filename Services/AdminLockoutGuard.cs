@@ -16,6 +16,9 @@ public sealed class AdminLockoutGuard(
 
     public async Task<int> GetEligibleAdminCountAsync(CancellationToken cancellationToken = default)
     {
+        if (db.CompanyAuthorizationEnabled)
+            return (await ScopedAdministrationSafety.AdministratorsAsync(db, db.PlatformPermissionEditor ? null : db.AuthorizationCompanyId, cancellationToken))
+                .Select(a => a.UserId).Distinct().Count();
         var today = await GetTodayAsync(cancellationToken);
         var adminRoleIds = await GetAdminRoleIdsAsync(cancellationToken);
         if (adminRoleIds.Count == 0) return 0;
@@ -37,6 +40,11 @@ public sealed class AdminLockoutGuard(
     public async Task<bool> WouldRemoveLastEligibleAdminAsync(
         long userId, long? removingFromRoleId = null, CancellationToken cancellationToken = default)
     {
+        if (db.CompanyAuthorizationEnabled)
+        {
+            var admins = await ScopedAdministrationSafety.AdministratorsAsync(db, db.PlatformPermissionEditor ? null : db.AuthorizationCompanyId, cancellationToken);
+            return admins.Any(a => a.UserId == userId) && !admins.Any(a => a.UserId != userId || (removingFromRoleId.HasValue && a.RoleId != removingFromRoleId.Value));
+        }
         var today = await GetTodayAsync(cancellationToken);
         var adminRoleIds = await GetAdminRoleIdsAsync(cancellationToken);
         if (adminRoleIds.Count == 0) return false;
@@ -99,6 +107,8 @@ public sealed class AdminLockoutGuard(
     public async Task<bool> WouldGroupActionRemoveLastEligibleAdminAsync(
         long roleId, CancellationToken cancellationToken = default)
     {
+        if (db.CompanyAuthorizationEnabled)
+            return await ScopedAdministrationSafety.RemovingRoleLocksAnyScopeAsync(db, roleId, cancellationToken);
         var today = await GetTodayAsync(cancellationToken);
         var adminRoleIds = await GetAdminRoleIdsAsync(cancellationToken);
         if (!adminRoleIds.Contains(roleId)) return false;

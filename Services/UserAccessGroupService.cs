@@ -27,7 +27,8 @@ public sealed class UserAccessGroupService(
     ICurrentCompanyContext companyContext,
     SystemAccountGuard systemAccounts,
     ICompanyTimeService? companyTime = null,
-    IAdminLockoutGuard? lockoutGuard = null) : IUserAccessGroupService
+    IAdminLockoutGuard? lockoutGuard = null,
+    UserGroupGrantService? grantPolicy = null) : IUserAccessGroupService
 {
     private const string EntityType = "UserAccessGroup";
     private readonly IAdminLockoutGuard _lockoutGuard = lockoutGuard ?? new AdminLockoutGuard(db, companyTime);
@@ -35,6 +36,7 @@ public sealed class UserAccessGroupService(
     private async Task<T> ExecuteInTransactionAsync<T>(
         Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken)
     {
+        if (db.Database.CurrentTransaction != null) return await work(cancellationToken);
         var strategy = db.Database.CreateExecutionStrategy();
         return await strategy.ExecuteAsync(async ct =>
         {
@@ -51,19 +53,14 @@ public sealed class UserAccessGroupService(
         string? search, CancellationToken cancellationToken = default)
     {
         var companyId = companyContext.CompanyId;
-        var users = await db.Users.AsNoTracking()
-            .Where(u => u.DeletedAt == null
-                && u.EmployeeId.HasValue
-                && db.Employees.Any(employee => employee.Id == u.EmployeeId.Value
-                    && (companyId == null || employee.CompanyId == companyId)
-                    && employee.DeletedAt == null))
+        var users = await db.EligibleCompanyUsers(companyId)
             .Select(u => new { u.Id, u.Email, u.EmployeeId, u.IsActive })
             .ToListAsync(cancellationToken);
         if (users.Count == 0) return [];
 
         var employeeIds = users.Where(u => u.EmployeeId.HasValue).Select(u => u.EmployeeId!.Value).ToList();
         var employees = await db.Employees.AsNoTracking()
-            .Where(e => employeeIds.Contains(e.Id) && (companyId == null || e.CompanyId == companyId) && e.DeletedAt == null)
+            .Where(e => employeeIds.Contains(e.Id) && e.DeletedAt == null)
             .Select(e => new { e.Id, e.FullName, e.EmployeeNo, e.PositionId, e.DepartmentId, e.CompanyId })
             .ToListAsync(cancellationToken);
         var employeeById = employees.ToDictionary(e => e.Id);
@@ -100,6 +97,7 @@ public sealed class UserAccessGroupService(
                 PositionTitle = emp is not null && positionById.TryGetValue(emp.PositionId, out var t) ? t : null,
                 Department = emp is not null && departmentById.TryGetValue(emp.DepartmentId, out var d) ? d : null,
                 Company = emp is not null && companyById.TryGetValue(emp.CompanyId, out var c) ? c : null,
+                CompanyRelationship = emp?.CompanyId == companyId ? "Home company" : "Additional company access",
                 IsActive = u.IsActive,
                 GroupCount = groups?.Count ?? 0,
                 PrimaryGroupName = groups?.FirstOrDefault(g => g.IsPrimary)?.RoleName
@@ -124,19 +122,15 @@ public sealed class UserAccessGroupService(
     public async Task<UserAccessDetail?> GetUserAsync(long userId, CancellationToken cancellationToken = default)
     {
         var companyId = companyContext.CompanyId;
-        var user = await db.Users.AsNoTracking()
-            .Where(u => u.Id == userId && u.DeletedAt == null
-                && u.EmployeeId.HasValue
-                && db.Employees.Any(employee => employee.Id == u.EmployeeId.Value
-                    && (companyId == null || employee.CompanyId == companyId)
-                    && employee.DeletedAt == null))
+        var user = await db.EligibleCompanyUsers(companyId)
+            .Where(u => u.Id == userId)
             .Select(u => new { u.Id, u.Email, u.EmployeeId, u.IsActive })
             .FirstOrDefaultAsync(cancellationToken);
         if (user is null) return null;
 
         var emp = user.EmployeeId.HasValue
             ? await db.Employees.AsNoTracking()
-                .Where(e => e.Id == user.EmployeeId.Value && (companyId == null || e.CompanyId == companyId) && e.DeletedAt == null)
+                .Where(e => e.Id == user.EmployeeId.Value && e.DeletedAt == null)
                 .Select(e => new { e.FullName, e.EmployeeNo, e.PositionId, e.DepartmentId, e.CompanyId })
                 .FirstOrDefaultAsync(cancellationToken)
             : null;
@@ -207,7 +201,11 @@ public sealed class UserAccessGroupService(
 
     // -------------------------------------------------------------- mutations
 
-    public async Task<UserAccessSaveResult> SetUserGroupsAsync(
+    public Task<UserAccessSaveResult> SetUserGroupsAsync(long userId, IReadOnlyList<long> groupIds, long? primaryGroupId,
+        long? actingUserId, bool canEdit, CancellationToken cancellationToken = default) =>
+        ScopedAdministrationSafety.ChangeAsync(db, ct => SetUserGroupsCoreAsync(userId, groupIds, primaryGroupId, actingUserId, canEdit, ct), r => r.Succeeded, cancellationToken);
+
+    private async Task<UserAccessSaveResult> SetUserGroupsCoreAsync(
         long userId, IReadOnlyList<long> groupIds, long? primaryGroupId,
         long? actingUserId, bool canEdit, CancellationToken cancellationToken = default)
     {
@@ -215,12 +213,8 @@ public sealed class UserAccessGroupService(
             return UserAccessSaveResult.Fail("You do not have permission to change group assignments.");
 
         var companyId = companyContext.CompanyId;
-        var user = await db.Users.AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAt == null
-                && u.EmployeeId.HasValue
-                && db.Employees.Any(employee => employee.Id == u.EmployeeId.Value
-                    && (companyId == null || employee.CompanyId == companyId)
-                    && employee.DeletedAt == null), cancellationToken);
+        var user = await db.EligibleCompanyUsers(companyId)
+            .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
         if (user is null) return UserAccessSaveResult.Fail("That user no longer exists.");
 
         var desired = groupIds.Distinct().ToList();
@@ -229,6 +223,12 @@ public sealed class UserAccessGroupService(
             .Where(ur => ur.UserId == userId)
             .ToListAsync(cancellationToken);
         var existingIds = existing.Select(ur => ur.RoleId).ToHashSet();
+        if (db.CompanyAuthorizationEnabled)
+        {
+            if (grantPolicy == null) return UserAccessSaveResult.Fail("Membership authorization is unavailable.");
+            try { foreach (var id in desired.Except(existingIds)) await grantPolicy.RequireGrantableAsync(id, cancellationToken); }
+            catch (EmployeeRuleException ex) { return UserAccessSaveResult.Fail(ex.Message); }
+        }
 
         // A system-account group grants every right everywhere, so only a system
         // account may assign or remove one, or edit someone who already holds one.
@@ -270,7 +270,17 @@ public sealed class UserAccessGroupService(
         var toAdd = validIds.Except(existingIds).ToList();
         var toRemove = existing.Where(ur => !validIds.Contains(ur.RoleId)).ToList();
 
-        if (toRemove.Count > 0 && await _lockoutGuard.WouldRemoveLastEligibleAdminAsync(userId, null, cancellationToken))
+        var wouldLoseLastAdmin = toRemove.Count > 0 && await _lockoutGuard.WouldRemoveLastEligibleAdminAsync(userId, null, cancellationToken);
+        if (wouldLoseLastAdmin && db.CompanyAuthorizationEnabled)
+        {
+            var keepsAdmin = await (from permission in db.RoleModulePermissions join module in db.Modules on permission.ModuleId equals module.Id
+                join role in db.Roles on permission.RoleId equals role.Id
+                where validIds.Contains(permission.RoleId) && role.IsActive && role.DeletedAt == null && permission.CompanyId == companyId
+                    && module.ModuleCode == "COMPANY_ACCESS_RIGHT_SETUP" && permission.CanView && permission.CanEdit
+                select permission.Id).AnyAsync(cancellationToken);
+            wouldLoseLastAdmin = !keepsAdmin;
+        }
+        if (wouldLoseLastAdmin)
         {
             return UserAccessSaveResult.Fail(
                 "Cannot remove administrative access from this user. At least one active administrator with Access Right Setup management rights must remain in the system.");

@@ -3,9 +3,9 @@
 @inject HrmsLogin.Services.ISystemParameterService SystemParameters
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "System Parameter Setup";
+    ViewData["Title"] = Model.PageTitle;
     ViewData["DashboardDefinition"] = Model.Definition;
-    ViewData["CurrentModule"] = "system-parameter-setup";
+    ViewData["CurrentModule"] = Model.CurrentModuleSlug;
     var roleDashboard = Model.Definition.Slug;
     var editorOpen = Model.SelectedMode is "edit" or "details";
     var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted);
@@ -14,13 +14,13 @@
 <div class="dashboard-enter company-page setup-page it-setup-page parameter-page">
     <nav class="breadcrumb" aria-label="Breadcrumb">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
-        <span>›</span><span>System Setup</span><span>›</span><span>IT Setup</span><span>›</span><strong>System Parameter Setup</strong>
+        <span>›</span><span>System Setup</span><span>›</span><span>IT Setup</span><span>›</span><strong>@Model.PageTitle</strong>
     </nav>
 
     <header class="page-heading company-page-heading">
         <div>
             <span class="page-kicker">IT Setup</span>
-            <h1>System Parameter Setup</h1>
+            <h1>@Model.PageTitle</h1>
             <p>Manage safe application defaults without changing source code or exposing server secrets.</p>
         </div>
         <div class="company-heading-actions"><span class="access-badge">@Model.ParameterScopeLabel</span><span class="access-badge">@Model.AccessLabel</span></div>
@@ -46,10 +46,14 @@
     @if (!Model.IsHrManager)
     {
         <nav class="company-heading-actions parameter-scope-switcher" aria-label="Parameter scope">
+            @if (Model.CanViewGlobalParameters) {
             <a class="dashboard-button @(Model.IsGlobalDefaults ? "company-primary-button" : "company-cancel-button")"
                asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="global">Global defaults</a>
+            }
+            @if (Model.CanViewCompanyParameters) {
             <a class="dashboard-button @(!Model.IsGlobalDefaults ? "company-primary-button" : "company-cancel-button")"
                asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="company">Current company</a>
+            }
         </nav>
     }
 

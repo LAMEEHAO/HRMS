@@ -21,6 +21,7 @@ public sealed class HrmsDbContextFactory : IDesignTimeDbContextFactory<HrmsDbCon
         var options = new DbContextOptionsBuilder<HrmsDbContext>()
             .UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure(3))
             .Options;
-        return new HrmsDbContext(options);
+        return new HrmsDbContext(options, companyAuthorization: Microsoft.Extensions.Options.Options.Create(
+            new HrmsLogin.Options.CompanyAuthorizationOptions { Enabled = configuration.GetValue<bool>("CompanyAuthorization:Enabled") }));
     }
 }

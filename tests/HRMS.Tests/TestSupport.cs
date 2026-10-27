@@ -48,6 +48,11 @@ public sealed class SqlServerFixture : IAsyncLifetime
         .UseSqlServer(ConnectionString, sql => sql.EnableRetryOnFailure(3)).Options,
         notifications ? Microsoft.Extensions.Options.Options.Create(new HrmsLogin.Options.NotificationOptions()) : null);
 
+    public HrmsDbContext NewScopedContext(long? companyId = null, Microsoft.AspNetCore.Http.IHttpContextAccessor? http = null) =>
+        new(new DbContextOptionsBuilder<HrmsDbContext>().UseSqlServer(ConnectionString, sql => sql.EnableRetryOnFailure(3)).Options,
+            companyAuthorization: Microsoft.Extensions.Options.Options.Create(new HrmsLogin.Options.CompanyAuthorizationOptions { Enabled = true }),
+            httpContextAccessor: http) { AuthorizationCompanyId = companyId };
+
     public async Task InitializeAsync()
     {
         await using (var master = new SqlConnection(_server + ";Database=master"))

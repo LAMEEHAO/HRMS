@@ -10,13 +10,17 @@ namespace HrmsLogin.Pages.Dashboard;
 public sealed class AccessRightSetupModel(
     IAccessRightSetupService accessRightService,
     INavigationPermissionService navigation,
-    IRoleDashboardResolver dashboardResolver) : PageModel
+    IRoleDashboardResolver dashboardResolver,
+    HrmsLogin.Data.HrmsDbContext? db = null) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
 
     public IReadOnlyList<UserGroupListItem> Groups { get; private set; } = [];
     public AccessRightMatrix? Matrix { get; private set; }
     public bool CanEdit { get; private set; }
+    [BindProperty(SupportsGet = true)] public string EditorScope { get; set; } = "company";
+    public string ScopeLabel => db?.CompanyAuthorizationEnabled == true
+        ? EditorScope == "platform" ? "Platform permissions" : "Current company permissions" : "Access Right Setup";
 
     [BindProperty(SupportsGet = true)]
     public long? GroupId { get; set; }
@@ -99,7 +103,7 @@ public sealed class AccessRightSetupModel(
         if (result.Succeeded) SuccessMessage = result.Message;
         else ErrorMessage = result.Message;
 
-        return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, groupId });
+        return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, groupId, EditorScope });
     }
 
     public async Task<IActionResult> OnPostCopyFromAsync(
@@ -115,7 +119,7 @@ public sealed class AccessRightSetupModel(
         if (result.Succeeded) SuccessMessage = result.Message;
         else ErrorMessage = result.Message;
 
-        return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, groupId });
+        return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, groupId, EditorScope });
     }
 
     // --------------------------------------------------------------- helpers
@@ -123,6 +127,9 @@ public sealed class AccessRightSetupModel(
     private async Task<IActionResult?> ResolveAccessAsync(
         string roleDashboard, CancellationToken cancellationToken)
     {
+        if (EditorScope is not ("company" or "platform")) return Forbid();
+        var platform = db?.CompanyAuthorizationEnabled == true && EditorScope == "platform";
+        if (db != null) db.PlatformPermissionEditor = platform;
         var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
         Definition = (await navigation.GetDefinitionAsync(User, cancellationToken))!;
         if (Definition is null) return Forbid();
@@ -134,8 +141,10 @@ public sealed class AccessRightSetupModel(
 
         if (navigation.IsDatabaseDriven)
         {
-            var access = await navigation.GetModuleAccessAsync(User, "access-right-setup", cancellationToken);
+            var access = await navigation.GetModuleAccessAsync(User,
+                platform ? "platform-access-rights" : "access-right-setup", cancellationToken);
             if (access is null) return Forbid();
+            if (db?.CompanyAuthorizationEnabled == true && access.ModuleCode != (platform ? "ACCESS_RIGHT_SETUP" : "COMPANY_ACCESS_RIGHT_SETUP")) return Forbid();
             CanEdit = access.CanEdit;
             return null;
         }

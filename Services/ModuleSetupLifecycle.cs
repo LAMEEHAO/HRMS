@@ -9,7 +9,7 @@ public sealed partial class ModuleSetupService
     private static readonly HashSet<string> RecoveryRoutes = new(StringComparer.OrdinalIgnoreCase)
     {
         "module-setup", "access-right-setup", "user-group-setup",
-        "user-access-group-setup", "company-access-setup"
+        "user-access-group-setup", "company-access-setup", "platform-access-rights", "platform-memberships"
     };
 
     private static string? ProtectionReason(IEnumerable<Module> modules) =>

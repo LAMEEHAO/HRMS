@@ -44,6 +44,7 @@ public sealed partial class HrmsDbContext
     )
     {
         ChangeTracker.DetectChanges();
+        ValidateCompanyMembershipWrites();
         if(ChangeTracker.Entries().Any(e=>e.Entity is SystemEmailTemplateVersion && e.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries().Any(e=>e.Entity is SystemEmailTemplate && e.State==EntityState.Deleted))
             throw new InvalidOperationException("Email template history cannot be changed or deleted. Create a new draft revision instead.");

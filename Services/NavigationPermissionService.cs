@@ -114,9 +114,9 @@ public sealed class NavigationPermissionService(
 
     private readonly NavigationOptions _options = navigationOptions.Value;
 
-    public bool IsDatabaseDriven => _options.DatabaseDriven;
+    public bool IsDatabaseDriven => db.CompanyAuthorizationEnabled || _options.DatabaseDriven;
 
-    public IReadOnlyList<string> SystemRoleCodes => _options.EffectiveSystemAccountRoleCodes;
+    public IReadOnlyList<string> SystemRoleCodes => db.CompanyAuthorizationEnabled ? [] : _options.EffectiveSystemAccountRoleCodes;
 
     public bool IsSystemRoleCode(string? roleCode) =>
         !string.IsNullOrWhiteSpace(roleCode)
@@ -124,6 +124,7 @@ public sealed class NavigationPermissionService(
 
     public async Task<bool> IsSystemAccountAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default)
     {
+        if (db.CompanyAuthorizationEnabled) return false;
         // Only a valid membership row can make a system account, so the answer depends on
         // the user id alone. Without a numeric id there is nothing to look up.
         if (!long.TryParse(
@@ -264,7 +265,9 @@ public sealed class NavigationPermissionService(
             // The database membership is authoritative for every account type. An old
             // cookie may still name an ordinary or system role after its membership was
             // removed; render no protected navigation until the user signs in again.
-            if (roleIds.Count == 0)
+            var platformRoleIds = db.CompanyAuthorizationEnabled
+                ? await ResolvePlatformRolesAsync(user, companyId.Value, cancellationToken) : roleIds;
+            if (roleIds.Count == 0 && platformRoleIds.Count == 0 && !db.CompanyAuthorizationEnabled)
                 return new NavigationSnapshot([], [], new Dictionary<string, ModuleAccess>(), true,
                     new Dictionary<long, ModuleAccess>());
 
@@ -276,7 +279,7 @@ public sealed class NavigationPermissionService(
             // A system-account code in the role claim never earns the bypass either: a
             // real member is already a system account, so reaching here with such a
             // claim means the membership was revoked or has expired.
-            var bypass = !isSystemAccount && !IsSystemRoleCode(roleCode) && _options.BypassRoleCodes
+            var bypass = !db.CompanyAuthorizationEnabled && !isSystemAccount && !IsSystemRoleCode(roleCode) && _options.BypassRoleCodes
                 .Any(x => string.Equals(x, roleCode, StringComparison.OrdinalIgnoreCase));
             var hasEmployeeProfile = long.TryParse(
                 user.FindFirstValue("employee_id"), NumberStyles.Integer, CultureInfo.InvariantCulture, out _);
@@ -285,7 +288,7 @@ public sealed class NavigationPermissionService(
             // cached menu at once, so changes are visible on the next page load.
             // Directory access requires explicit grants even for system accounts, so include
             // their group ids too. One administrator's directory grant must never reach another.
-            var workspaceKey = $"company:{companyId}";
+            var workspaceKey = $"company:{companyId}:platform:{string.Join(',', platformRoleIds)}";
             var profileKey = hasEmployeeProfile ? "employee" : "account";
             var cacheKey = isSystemAccount
                 ? $"navigation:v{cacheSignal.Version}:{workspaceKey}:{profileKey}:system-account:roles:" + string.Join(',', roleIds)
@@ -293,15 +296,15 @@ public sealed class NavigationPermissionService(
                     ? $"navigation:v{cacheSignal.Version}:{workspaceKey}:{profileKey}:bypass:" + string.Join(',', roleIds)
                     : $"navigation:v{cacheSignal.Version}:{workspaceKey}:{profileKey}:roles:" + string.Join(',', roleIds);
 
-            if (_options.CacheSeconds > 0 && cache.TryGetValue(cacheKey, out NavigationSnapshot? cached) && cached is not null)
+            if (!db.CompanyAuthorizationEnabled && _options.CacheSeconds > 0 && cache.TryGetValue(cacheKey, out NavigationSnapshot? cached) && cached is not null)
             {
                 return cached;
             }
 
             var snapshot = await BuildSnapshotAsync(
-                roleIds, bypass, isSystemAccount, companyId.Value, hasEmployeeProfile, cancellationToken);
+                roleIds, bypass, isSystemAccount, companyId.Value, hasEmployeeProfile, cancellationToken, platformRoleIds);
 
-            if (_options.CacheSeconds > 0)
+            if (!db.CompanyAuthorizationEnabled && _options.CacheSeconds > 0)
             {
                 cache.Set(cacheKey, snapshot, TimeSpan.FromSeconds(_options.CacheSeconds));
             }
@@ -318,6 +321,17 @@ public sealed class NavigationPermissionService(
     }
 
     private sealed record Membership(List<long> RoleIds, bool IsSystemAccount);
+
+    private async Task<List<long>> ResolvePlatformRolesAsync(ClaimsPrincipal user, long companyId, CancellationToken ct)
+    {
+        if (!long.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id)) return [];
+        var today = companyTime == null ? DateOnly.FromDateTime(DateTime.UtcNow)
+            : await companyTime.GetTodayForCompanyAsync(null, ct);
+        return await db.PlatformUserRoles.AsNoTracking().Where(x => x.UserId == id && x.User.IsActive
+            && x.User.DeletedAt == null && x.User.LockedAt == null && x.Role.IsActive && x.Role.DeletedAt == null
+            && x.ValidFrom <= today && (x.ValidUntil == null || x.ValidUntil >= today))
+            .Select(x => x.RoleId).Distinct().OrderBy(x => x).ToListAsync(ct);
+    }
 
     /// <summary>
     /// Every group the user currently belongs to, so their menu is the union of all
@@ -342,7 +356,15 @@ public sealed class NavigationPermissionService(
             var today = companyTime is null
                 ? DateOnly.FromDateTime(DateTime.UtcNow)
                 : await companyTime.GetTodayForCompanyAsync(user.GetCompanyId(), cancellationToken);
-            var rows = await db.UserRoles
+            var assignments = db.UserRoles.AsQueryable();
+            if (db.CompanyAuthorizationEnabled)
+            {
+                var companyId = user.GetCompanyId();
+                var eligible = db.EligibleCompanyUsers(companyId).Select(u => u.Id);
+                assignments = db.UserRoles.IgnoreQueryFilters().Where(r => r.CompanyId == companyId && eligible.Contains(r.UserId)
+                    && r.User.IsActive && r.User.DeletedAt == null && r.User.LockedAt == null);
+            }
+            var rows = await assignments
                 .AsNoTracking()
                 .Where(x => x.UserId == userId
                     && x.ValidFrom <= today
@@ -400,7 +422,7 @@ public sealed class NavigationPermissionService(
         bool isSystemAccount,
         long companyId,
         bool hasEmployeeProfile,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, List<long>? platformRoleIds = null)
     {
         var modules = await db.Modules
             .AsNoTracking()
@@ -447,15 +469,16 @@ public sealed class NavigationPermissionService(
             foreach (var module in modules.Where(m => m.ModuleCode != CompanyBrowseAccess.DirectoryCode))
                 rights[module.Id] = Rights.Full();
         }
-        if (roleIds.Count > 0)
+        platformRoleIds ??= roleIds;
+        if (roleIds.Count > 0 || platformRoleIds.Count > 0)
         {
             var explicitDirectoryIds = modules.Where(m => m.ModuleCode == CompanyBrowseAccess.DirectoryCode).Select(m => m.Id).ToArray();
             var grants = await db.RoleModulePermissions
                 .AsNoTracking()
-                .Where(x => roleIds.Contains(x.RoleId) && x.CanView
+                .Where(x => x.CanView
                     && (!isSystemAccount || explicitDirectoryIds.Contains(x.ModuleId))
-                    && ((x.CompanyId == null && systemModuleIds.Contains(x.ModuleId))
-                        || (x.CompanyId == companyId && companyModuleIds.Contains(x.ModuleId))))
+                    && ((x.CompanyId == null && systemModuleIds.Contains(x.ModuleId) && platformRoleIds.Contains(x.RoleId))
+                        || (x.CompanyId == companyId && companyModuleIds.Contains(x.ModuleId) && roleIds.Contains(x.RoleId))))
                 .Select(x => new
                 {
                     x.ModuleId, x.CanCreate, x.CanEdit, x.CanDelete, x.CanApprove, x.CanExport, x.CanViewSensitive
@@ -511,15 +534,17 @@ public sealed class NavigationPermissionService(
                 set.Add(a.ActionCode);
             }
         }
-        else if (roleIds.Count > 0)
+        else if (roleIds.Count > 0 || platformRoleIds.Count > 0)
         {
             var actionGrants = await (
                 from p in db.RoleModuleActionPermissions.AsNoTracking()
                 join a in db.ModuleActions.AsNoTracking() on p.ModuleActionId equals a.Id
-                where roleIds.Contains(p.RoleId)
-                   && p.IsAllowed
+                where p.IsAllowed
                    && a.IsActive && a.DeletedAt == null
-                   && (p.CompanyId == null || p.CompanyId == companyId)
+                   && (db.CompanyAuthorizationEnabled
+                       ? ((p.CompanyId == null && platformRoleIds.Contains(p.RoleId) && systemModuleIds.Contains(a.ModuleId))
+                           || (p.CompanyId == companyId && roleIds.Contains(p.RoleId) && companyModuleIds.Contains(a.ModuleId)))
+                       : roleIds.Contains(p.RoleId) && (p.CompanyId == null || p.CompanyId == companyId))
                 select new { a.ModuleId, a.ActionCode }
             ).ToListAsync(cancellationToken);
 
@@ -589,6 +614,8 @@ public sealed class NavigationPermissionService(
             }
         }
 
+        var routeOwners = await db.Modules.AsNoTracking().Where(m => m.DeletedAt == null && m.RouteSlug != null)
+            .Select(m => new { m.Id, m.RouteSlug }).ToListAsync(cancellationToken);
         // Ensure all permitted modules with a route slug (including sub-page and setup modules)
         // are accessible via GetModuleAccessAsync.
         foreach (var m in modules.Where(m => rights.ContainsKey(m.Id)))
@@ -601,7 +628,11 @@ public sealed class NavigationPermissionService(
             if (!string.IsNullOrWhiteSpace(m.ModuleCode))
             {
                 access.TryAdd(m.ModuleCode, builtAccess);
-                access.TryAdd(m.ModuleCode.ToLowerInvariant().Replace('_', '-'), builtAccess);
+                var alias = m.ModuleCode.ToLowerInvariant().Replace('_', '-');
+                // A legacy code alias must never impersonate another module's real route,
+                // including an inactive route. In particular global setup cannot authorize company setup.
+                if (!routeOwners.Any(owner => owner.Id != m.Id && string.Equals(owner.RouteSlug, alias, StringComparison.OrdinalIgnoreCase)))
+                    access.TryAdd(alias, builtAccess);
             }
         }
 

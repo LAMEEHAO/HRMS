@@ -240,7 +240,7 @@ public sealed class UserGroupSetupModel(
             CanEdit = access.CanEdit;
             CanDelete = access.CanDelete;
             CanEditStructure = CanEdit;
-            CanManageMembers = CanEdit;
+            CanManageMembers = CanEdit && (await navigation.GetModuleAccessAsync(User, "user-access-group-setup", cancellationToken))?.CanEdit == true;
             AccessLevel = CanCreate || CanEdit || CanDelete
                 ? UserGroupSetupAccessLevel.Full
                 : UserGroupSetupAccessLevel.Manage;

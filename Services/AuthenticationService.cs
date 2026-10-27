@@ -75,7 +75,11 @@ public sealed class AuthenticationService(
             : null;
         var today = companyTime is null ? DateOnly.FromDateTime(DateTime.UtcNow)
             : await companyTime.GetTodayForCompanyAsync(homeCompanyId, cancellationToken);
-        var role = user.UserRoles
+        var assignments = db.CompanyAuthorizationEnabled
+            ? await db.UserRoles.IgnoreQueryFilters().Include(x => x.Role)
+                .Where(x => x.UserId == user.Id && x.CompanyId == homeCompanyId).ToListAsync(cancellationToken)
+            : user.UserRoles.ToList();
+        var role = assignments
             .Where(x => x.ValidFrom <= today
                 && (x.ValidUntil is null || x.ValidUntil >= today)
                 && x.Role.IsActive

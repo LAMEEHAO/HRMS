@@ -202,6 +202,17 @@
                         <label class="span-two"><span>Company Logo URL</span><input asp-for="Input.LogoUrl" type="text" inputmode="url" placeholder="https://company.com/logo.png" aria-describedby="company-logo-url-hint" /><em id="company-logo-url-hint" class="company-field-hint">Existing external image link or the managed path supplied by Change logo.</em><span class="field-validation-message" asp-validation-for="Input.LogoUrl"></span></label>
                     </div>
 
+                    @if (Model.SelectedMode == "add" && Model.UsesScopedAuthorization)
+                    {
+                        <div class="company-form-grid">
+                            <label><span>Initial company access <b>*</b></span>
+                                <select asp-for="AccessInitialization" required><option value="">Choose an option</option><option value="empty">Start empty — creator setup access only</option><option value="copy">Copy access rights from an existing company</option></select>
+                                <span class="field-validation-message" asp-validation-for="AccessInitialization"></span>
+                            </label>
+                            <label><span>Source company (required for Copy)</span><select asp-for="CopySourceCompanyId"><option value="">Select an authorized source</option>@foreach (var source in Model.CopySources) { <option value="@source.Id">@source.CompanyName (@source.CompanyCode)</option> }</select><span class="field-validation-message" asp-validation-for="CopySourceCompanyId"></span></label>
+                            <p class="company-field-hint span-two">Start empty gives you company setup permissions only. Copy transfers company permission settings and your own company groups, not employees, other users or platform permissions. Parameters inherit global defaults.</p>
+                        </div>
+                    }
                     <label class="company-status-toggle">
                         <input asp-for="Input.IsActive" type="checkbox" />
                         <span><i></i></span>

@@ -25,6 +25,7 @@ public sealed class SystemParameterSetupModel(
     IHrmsAuditWriter audit) : PageModel
 {
     private string _roleCode = string.Empty;
+    private bool _canManagePasswordAction;
 
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public IReadOnlyList<SystemParameterView> Parameters { get; private set; } = [];
@@ -35,10 +36,17 @@ public sealed class SystemParameterSetupModel(
     public SystemParameterView? SelectedParameter { get; private set; }
     public string SelectedMode { get; private set; } = string.Empty;
     public bool CanEdit { get; private set; }
-    public bool IsHrManager => _roleCode == "HR_MANAGER";
+    public bool CanViewGlobalParameters { get; private set; }
+    public bool CanViewCompanyParameters { get; private set; }
+    public string CurrentModuleSlug => db.CompanyAuthorizationEnabled
+        ? ParameterScope == "global" ? "system-parameter-global" : "system-parameter-company"
+        : "system-parameter-setup";
+    public string PageTitle => db.CompanyAuthorizationEnabled
+        ? ParameterScope == "global" ? "Global System Parameters" : "Company System Parameters" : "System Parameter Setup";
+    public bool IsHrManager => !db.CompanyAuthorizationEnabled && _roleCode == "HR_MANAGER";
     public bool IsGlobalDefaults { get; private set; }
     public bool CanManageDefaultPassword => IsGlobalDefaults && CanEdit
-        && _roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN";
+        && (db.CompanyAuthorizationEnabled ? _canManagePasswordAction : _roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN");
     public OnboardingPasswordStatus? DefaultPasswordStatus { get; private set; }
     public bool DefaultPasswordVisible { get; private set; }
     public string ParameterScopeLabel => IsGlobalDefaults
@@ -307,9 +315,18 @@ public sealed class SystemParameterSetupModel(
 
         if (navigation.IsDatabaseDriven)
         {
-            var moduleAccess = await navigation.GetModuleAccessAsync(User, "system-parameter-setup", cancellationToken);
+            if (ParameterScope is not ("company" or "global")) return Forbid();
+            var permissionSlug = db.CompanyAuthorizationEnabled
+                ? ParameterScope == "global" ? "system-parameter-global" : "system-parameter-company"
+                : "system-parameter-setup";
+            var moduleAccess = await navigation.GetModuleAccessAsync(User, permissionSlug, cancellationToken);
             if (moduleAccess is null) return Forbid();
             CanEdit = moduleAccess.CanEdit;
+            _canManagePasswordAction = moduleAccess.CanDo("parameters.default-password");
+            CanViewGlobalParameters = db.CompanyAuthorizationEnabled
+                ? await navigation.GetModuleAccessAsync(User, "system-parameter-global", cancellationToken) != null : !IsHrManager;
+            CanViewCompanyParameters = !db.CompanyAuthorizationEnabled
+                || await navigation.GetModuleAccessAsync(User, "system-parameter-company", cancellationToken) != null;
         }
         else
         {

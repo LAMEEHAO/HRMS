@@ -8,7 +8,9 @@ namespace HrmsLogin.Data;
 public sealed partial class HrmsDbContext(
     DbContextOptions<HrmsDbContext> options,
     Microsoft.Extensions.Options.IOptions<HrmsLogin.Options.NotificationOptions>? notificationOptions =
-        null
+        null,
+    Microsoft.Extensions.Options.IOptions<HrmsLogin.Options.CompanyAuthorizationOptions>? companyAuthorization = null,
+    Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null
 ) : DbContext(options)
 {
     public DbSet<NotificationEvent> NotificationEvents => Set<NotificationEvent>();
@@ -870,6 +872,8 @@ public sealed partial class HrmsDbContext(
             entity.HasOne(x => x.User).WithMany(x => x.UserRoles).HasForeignKey(x => x.UserId);
             entity.HasOne(x => x.Role).WithMany(x => x.UserRoles).HasForeignKey(x => x.RoleId);
         });
+
+        MapCompanyAuthorization(builder);
 
         builder.Entity<PasswordResetToken>(entity =>
         {

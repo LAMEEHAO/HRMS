@@ -168,6 +168,7 @@ public sealed class AccessRightSaveResult
 /// <summary>A user in the "pick a person" list.</summary>
 public sealed class UserAccessListItem
 {
+    public string CompanyRelationship { get; init; } = "Home company";
     public long UserId { get; init; }
     public string Email { get; init; } = string.Empty;
     public string? FullName { get; init; }
