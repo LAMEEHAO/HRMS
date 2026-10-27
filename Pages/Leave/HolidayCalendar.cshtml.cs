@@ -356,9 +356,22 @@ public class HolidayCalendarModel : PageModel
                 Source = "Company working calendar",
                 WorkingDays = WorkingDays.ToDictionary(w => w.DayOfWeek, w => w.IsWorkingDay),
                 WorkingHours = WorkingDays.ToDictionary(w => w.DayOfWeek, w => w.WorkingHours),
+                WorkingTimes = ShiftDays
+                    .Where(d =>
+                        d.Shifts.Count > 0
+                        && WorkingDays.Any(w => w.DayOfWeek == d.Day && w.IsWorkingDay)
+                    )
+                    .ToDictionary(
+                        d => d.Day,
+                        d =>
+                            string.Join(
+                                ", ",
+                                d.Shifts.OrderBy(s => s.Start, StringComparer.Ordinal)
+                                    .Select(s => $"{s.Start}–{s.End}")
+                            )
+                    ),
                 ObservePublicHolidays = true,
             };
-
         if (ViewPattern.ObservePublicHolidays)
         {
             var monthStart = new DateTime(SelectedYear, SelectedMonth, 1);
