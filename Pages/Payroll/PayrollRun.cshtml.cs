@@ -288,7 +288,6 @@ namespace HrmsLogin.Pages.Payroll
         public static readonly List<string> Stages = new()
         {
             "Calculated",
-            "Validated",
             "Approved",
             "Bank File Generated",
             "Bank File Sent",
@@ -318,7 +317,8 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                return Forbid();
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
             }
 
             // ============================================================
@@ -551,9 +551,9 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                return Forbid();
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
             }
-
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == batchId
             );
@@ -671,69 +671,17 @@ namespace HrmsLogin.Pages.Payroll
             await _context.SaveChangesAsync();
 
             TempData["Toast"] =
-                $"Payroll refreshed. {refreshedCount} employee(s) recalculated. "
-                + $"{skippedConfirmedCount} confirmed employee(s) were left unchanged.";
-
-            return RedirectToPage();
-        }
-
-        // ============================================================
-        // STEP 2: VALIDATE
-        // ============================================================
-
-        public async Task<IActionResult> OnPostValidateBatchAsync(int batchId)
-        {
-            if (!IsHrOrAdmin())
-            {
-                return Forbid();
-            }
-
-            CurrentBatch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
-                x.PayrollRunID == batchId
-            );
-
-            if (CurrentBatch == null)
-            {
-                TempData["Toast"] = "Payroll run not found.";
-                return RedirectToPage();
-            }
-
-            if (CurrentBatch.Status != "Calculated")
-            {
-                TempData["Toast"] = "Only a Calculated payroll run can be validated.";
-                return RedirectToPage();
-            }
-
-            Records = await _context
-                .PayrollItems.Where(x => x.PayrollRunId == batchId)
-                .ToListAsync();
-
-            if (Records.Count == 0)
-            {
-                TempData["Toast"] =
-                    "Cannot validate this payroll run because it has no payroll items.";
-                return RedirectToPage();
-            }
-
-            RunValidationCheck();
-            if (ValidationErrors.Count > 0)
-            {
-                TempData["Toast"] =
-                    "Payroll validation failed. Review the listed errors and correct the payroll items.";
-                return RedirectToPage();
-            }
-
-            CurrentBatch.Status = "Validated";
-            await _context.SaveChangesAsync();
-
-            TempData["Toast"] = "Payroll run validated successfully.";
+                $"{skippedConfirmedCount} manually adjusted or excluded employee(s) were left unchanged.";
             return RedirectToPage();
         }
 
         public async Task<IActionResult> OnPostSendRemindersAsync(int batchId)
         {
             if (!IsHrOrAdmin())
-                return Forbid();
+            {
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
+            }
             var sent = await _review.SendRemindersAsync(batchId);
             TempData["Toast"] = sent switch
             {
@@ -760,7 +708,10 @@ namespace HrmsLogin.Pages.Payroll
         )
         {
             if (!IsHrOrAdmin())
-                return Forbid();
+            {
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
+            }
             var report = await _context.PayrollErrorReports.FirstOrDefaultAsync(x =>
                 x.Id == reportId && x.Status == "Pending"
             );
@@ -833,7 +784,10 @@ namespace HrmsLogin.Pages.Payroll
         public async Task<IActionResult> OnPostRejectDisputeAsync(int reportId, string? remarks)
         {
             if (!IsHrOrAdmin())
-                return Forbid();
+            {
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
+            }
             var report = await _context.PayrollErrorReports.FirstOrDefaultAsync(x =>
                 x.Id == reportId && x.Status == "Pending"
             );
@@ -852,25 +806,55 @@ namespace HrmsLogin.Pages.Payroll
         }
 
         // ============================================================
-        // STEP 3: APPROVE
+        // STEP 2: APPROVE
         // ============================================================
-
         public async Task<IActionResult> OnPostApproveBatchAsync(int batchId)
         {
             if (!IsHrOrAdmin())
             {
-                return Forbid();
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
             }
-
-            var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
+            CurrentBatch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == batchId
             );
 
+            if (CurrentBatch == null)
+            {
+                TempData["Toast"] = "Payroll run not found.";
+                return RedirectToPage();
+            }
+
+            if (CurrentBatch.Status != "Calculated")
+            {
+                TempData["Toast"] = "Only a Calculated payroll run can be approved.";
+                return RedirectToPage();
+            }
+
+            Records = await _context
+                .PayrollItems.Where(x => x.PayrollRunId == batchId)
+                .ToListAsync();
+
+            if (Records.Count == 0)
+            {
+                TempData["Toast"] =
+                    "Cannot approve this payroll run because it has no payroll items.";
+                return RedirectToPage();
+            }
+
+            // Same checks the old Validate step ran (the warnings are shown again on the page).
+            RunValidationCheck();
+            if (ValidationErrors.Count > 0)
+            {
+                TempData["Toast"] =
+                    "Payroll validation failed. Review the listed errors and correct the payroll items.";
+                return RedirectToPage();
+            }
+
+            // Problems employees reported must be handled by HR first (edit, carry over or reject).
             if (
-                batch != null
-                && batch.Status == "Validated"
-                && await _context.PayrollErrorReports.AnyAsync(x =>
-                    x.PayrollRunId == batch.PayrollRunID && x.Status == "Pending"
+                await _context.PayrollErrorReports.AnyAsync(x =>
+                    x.PayrollRunId == batchId && x.Status == "Pending"
                 )
             )
             {
@@ -879,32 +863,27 @@ namespace HrmsLogin.Pages.Payroll
                 return RedirectToPage();
             }
 
-            if (batch != null && batch.Status == "Validated")
-            {
-                batch.Status = "Approved";
+            CurrentBatch.Status = "Approved";
+            CurrentBatch.ApprovedBy =
+                User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "System";
+            CurrentBatch.ApprovedAt = DateTime.Now;
 
-                batch.ApprovedBy =
-                    User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "System";
+            await _context.SaveChangesAsync();
 
-                batch.ApprovedAt = DateTime.Now;
-
-                await _context.SaveChangesAsync();
-
-                TempData["Toast"] = "Payroll run approved and locked for processing.";
-            }
-
+            TempData["Toast"] = "Payroll validated and approved. It is locked for processing.";
             return RedirectToPage();
         }
 
         // ============================================================
-        // STEP 4: GENERATE BANK FILE
+        // STEP 3: GENERATE BANK FILE
         // ============================================================
 
         public async Task<IActionResult> OnPostGenerateBankFileAsync(int batchId)
         {
             if (!IsHrOrAdmin())
             {
-                return Forbid();
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
             }
 
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
@@ -947,7 +926,8 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                return Forbid();
+                TempData["Toast"] = "You don't have access to this.";
+                return RedirectToPage();
             }
 
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
@@ -992,7 +972,8 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                return Forbid();
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
             }
 
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
@@ -1019,7 +1000,8 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                return Forbid();
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
             }
 
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
@@ -1065,9 +1047,9 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                return Forbid();
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
             }
-
             var record = await _context.PayrollItems.FirstOrDefaultAsync(x => x.Id == recordId);
 
             if (record == null)
@@ -1146,9 +1128,9 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                return Forbid();
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
             }
-
             if (EditForm == null)
             {
                 TempData["Toast"] = "No payroll record was selected.";
@@ -1228,10 +1210,6 @@ namespace HrmsLogin.Pages.Payroll
                 + record.UnpaidLeaveDeduction;
             record.NetSalary = record.GrossSalary - record.TotalDeductions;
             record.IsManuallyAdjusted = true;
-
-            // The figures changed, so the employee's earlier confirmation no longer reflects what they'll be paid.
-            record.EmployeeConfirmed = false;
-            record.EmployeeConfirmedAt = null;
 
             // The report this edit answers is closed as Amended (and the employee is notified).
             var closed = false;

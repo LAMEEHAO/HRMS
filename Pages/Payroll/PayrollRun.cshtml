@@ -180,13 +180,7 @@
                     {
                         case "Calculated":
                             <text>
-                                Review and edit employee figures, then validate.
-                            </text>
-                            break;
-
-                        case "Validated":
-                            <text>
-                                Verification complete. Submit for manager approval.
+                                Review and edit employee figures, then approve the payroll.
                             </text>
                             break;
 
@@ -222,26 +216,6 @@
             <div>
                 @if (currentStatus == "Calculated")
                 {
-                    <form method="post" asp-page-handler="ValidateBatch" style="display:inline;">
-
-                        <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
-
-                        <button type="submit" style="
-                            background:#ca8a04;
-                            color:white;
-                            border:none;
-                            padding:10px 18px;
-                            border-radius:6px;
-                            font-weight:600;
-                            cursor:pointer;
-                            ">
-                            Validate Run →
-                        </button>
-                    </form>
-                }
-
-                @if (currentStatus == "Validated")
-                {
                     <form method="post" asp-page-handler="ApproveBatch" style="display:inline;">
 
                         <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
@@ -255,7 +229,7 @@
                             font-weight:600;
                             cursor:pointer;
                             ">
-                            Approve Payroll →
+                            Validate &amp; Approve →
                         </button>
                     </form>
                 }
@@ -596,7 +570,7 @@
                                     @record.NetSalary.ToString("N2")
                                 </td>
                                 <td style="padding:12px;">
-                                    @if (currentStatus == "Calculated" && (!record.EmployeeConfirmed || anyFlag))
+                                    @if (currentStatus == "Calculated")
                                     {
                                         <form method="post" asp-page-handler="PrepareEdit" style="display:inline;">
                                             <input type="hidden" name="recordId" value="@record.Id" />
@@ -607,12 +581,6 @@
                                             <button type="submit"
                                                     style="background:none;border:none;color:#2563eb;cursor:pointer;text-decoration:underline;">Edit</button>
                                         </form>
-                                    }
-                                    else if (record.EmployeeConfirmed)
-                                    {
-                                        <span style="color:#16a34a;font-size:12px;font-weight:600;">
-                                            ✓ Confirmed & Locked
-                                        </span>
                                     }
                                     else
                                     {
