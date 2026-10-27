@@ -17,6 +17,8 @@ namespace HrmsLogin.Pages.Payroll
         private readonly PayrollReviewService _review;
         private readonly PayrollCarryOverService _carry;
         private readonly ICurrentCompanyContext _companyContext;
+        private readonly INavigationPermissionService? _navigation;
+        private bool _canManage;
         public List<PayrollErrorReport> Disputes { get; set; } = new();
 
         //for search panel
@@ -49,7 +51,8 @@ namespace HrmsLogin.Pages.Payroll
             PayrollCalculationService payrollCalculationService,
             PayrollReviewService review,
             PayrollCarryOverService carry,
-            ICurrentCompanyContext companyContext
+            ICurrentCompanyContext companyContext,
+            INavigationPermissionService? navigation = null
         )
         {
             _context = context;
@@ -57,6 +60,29 @@ namespace HrmsLogin.Pages.Payroll
             _review = review;
             _carry = carry;
             _companyContext = companyContext;
+            _navigation = navigation;
+        }
+
+        public override async Task OnPageHandlerExecutionAsync(
+            Microsoft.AspNetCore.Mvc.Filters.PageHandlerExecutingContext handlerContext,
+            Microsoft.AspNetCore.Mvc.Filters.PageHandlerExecutionDelegate next
+        )
+        {
+            if (_navigation?.IsDatabaseDriven == true)
+            {
+                var access = await _navigation.GetModuleAccessAsync(User, "payroll-run", HttpContext.RequestAborted);
+                if (access == null)
+                {
+                    handlerContext.Result = Forbid();
+                    return;
+                }
+                _canManage = access.IsSystemAccount || access.CanEdit;
+            }
+            else
+            {
+                _canManage = User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+            }
+            await next();
         }
 
         // ------------------------------------------------------------
@@ -276,7 +302,7 @@ namespace HrmsLogin.Pages.Payroll
         public int PendingConfirmationCount { get; set; }
         public bool AllEmployeesConfirmed { get; set; }
 
-        private bool IsHrOrAdmin() => User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+        private bool IsHrOrAdmin() => _canManage;
 
         private void ComputeConfirmationStatus()
         {

@@ -152,7 +152,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public bool CanSave => Mode=="convert" ? CanConvert : (Section is "candidates-applicants" or "job-offers")&&!Access.CanViewSensitive ? false : Mode=="add" ? Access.CanCreate : Access.CanEdit;
     public bool CanConvert { get; private set; }
     public bool CanUseRecruitmentTools => ToolsAccess is not null;
-    public bool IsAdministrator => User.IsInRole("SYSTEM_DEVELOPER") || User.IsInRole("SUPER_ADMIN");
+    public bool IsAdministrator => Access?.DataScope is "COMPANY" or "ORGANIZATION" || (!navigation.IsDatabaseDriven && (User.IsInRole("SYSTEM_DEVELOPER") || User.IsInRole("SUPER_ADMIN")));
     public bool Editable => SelectedArchivedAt == null && CanSave && Mode is "add" or "edit" or "convert";
     private long _company;
     public sealed class CandidatePreHireSummary

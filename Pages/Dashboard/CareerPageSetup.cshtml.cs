@@ -78,8 +78,8 @@ public sealed class CareerPageSetupModel(
         if (Definition == null) return false;
 
         Access = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.CareerPageSetup, ct);
-        CanEdit = Access?.CanEdit == true || User.IsInRole("SYSTEM_DEVELOPER") || User.IsInRole("SUPER_ADMIN");
-        return Access != null || CanEdit;
+        CanEdit = Access?.CanEdit == true;
+        return Access != null;
     }
 
     public async Task<IActionResult> OnGetAsync(string? roleDashboard, CancellationToken ct)
