@@ -86,6 +86,7 @@ public sealed class AccessRightRow
     public bool SupportsApprove { get; init; }
     public bool SupportsExport { get; init; }
     public bool IsSensitive { get; init; }
+    public bool IsLockedSoleFullAccess { get; init; }
 
     public bool IsGroup => ModuleType == ModuleSetupConstants.TypeGroup;
 
@@ -111,6 +112,8 @@ public sealed class AccessRightMatrix
     public string GroupName { get; init; } = string.Empty;
     public bool IsGroupActive { get; init; }
     public bool IsProtected { get; init; }
+    public bool HasSoleFullAccessRight { get; init; }
+    public int EligibleAdminCount { get; init; }
     public int MemberCount { get; init; }
     public IReadOnlyList<AccessRightRow> Rows { get; init; } = [];
 

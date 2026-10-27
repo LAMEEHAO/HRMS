@@ -1074,7 +1074,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             foreach(var row in Rows.Where(r=>r.ApplicationDate.HasValue))
                 row.ApplicationDateDisplay=TimeZoneInfo.ConvertTime(row.ApplicationDate!.Value,zone).ToString("dd MMM yyyy HH:mm");
         }
-        if(!Access.CanViewSensitive)foreach(var row in Rows){row.Email=null;row.Mobile=null;}
+        if(!Access.CanViewSensitive && !Access.CanDo("candidates.view_sensitive_contact"))foreach(var row in Rows){row.Email=null;row.Mobile=null;}
         if(Section is "interviews" or "candidates-applicants")
         {
             var ids=Rows.Select(r=>r.Id).ToArray();var today=await companyTime.GetTodayAsync(ct);

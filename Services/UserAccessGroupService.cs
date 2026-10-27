@@ -26,9 +26,11 @@ public sealed class UserAccessGroupService(
     IHrmsAuditWriter audit,
     ICurrentCompanyContext companyContext,
     SystemAccountGuard systemAccounts,
-    ICompanyTimeService? companyTime = null) : IUserAccessGroupService
+    ICompanyTimeService? companyTime = null,
+    IAdminLockoutGuard? lockoutGuard = null) : IUserAccessGroupService
 {
     private const string EntityType = "UserAccessGroup";
+    private readonly IAdminLockoutGuard _lockoutGuard = lockoutGuard ?? new AdminLockoutGuard(db, companyTime);
 
     private async Task<T> ExecuteInTransactionAsync<T>(
         Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken)
@@ -267,6 +269,12 @@ public sealed class UserAccessGroupService(
 
         var toAdd = validIds.Except(existingIds).ToList();
         var toRemove = existing.Where(ur => !validIds.Contains(ur.RoleId)).ToList();
+
+        if (toRemove.Count > 0 && await _lockoutGuard.WouldRemoveLastEligibleAdminAsync(userId, null, cancellationToken))
+        {
+            return UserAccessSaveResult.Fail(
+                "Cannot remove administrative access from this user. At least one active administrator with Access Right Setup management rights must remain in the system.");
+        }
 
         // Resolve which group should be primary.
         var activeIds = validGroups.Where(group => group.IsActive).Select(group => group.Id).ToHashSet();

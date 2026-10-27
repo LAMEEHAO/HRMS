@@ -81,8 +81,8 @@ public sealed class RecruitmentVacanciesModel(
     public List<VacancyRow> Vacancies { get; private set; } = [];
     public List<PostingRow> Postings { get; private set; } = [];
 
-    public bool CanPublishPosting => Access.IsSystemAccount || Access.CanDo("vacancies.publish_posting") || Access.CanEdit;
-    public bool CanCloseVacancy => Access.IsSystemAccount || Access.CanDo("vacancies.close") || Access.CanEdit;
+    public bool CanPublishPosting => Access.CanDo("vacancies.publish_posting");
+    public bool CanCloseVacancy => Access.CanDo("vacancies.close");
 
     private async Task<bool> AuthorizeAsync(CancellationToken ct)
     {

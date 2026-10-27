@@ -31,9 +31,11 @@ public sealed class AccessRightSetupService(
     HrmsDbContext db,
     IHrmsAuditWriter audit,
     INavigationCacheSignal navigationCache,
-    ICurrentCompanyContext companyContext) : IAccessRightSetupService
+    ICurrentCompanyContext companyContext,
+    IAdminLockoutGuard? lockoutGuard = null) : IAccessRightSetupService
 {
     private const string EntityType = "AccessRight";
+    private readonly IAdminLockoutGuard _lockoutGuard = lockoutGuard ?? new AdminLockoutGuard(db);
 
     private async Task<T> ExecuteInTransactionAsync<T>(
         Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken)
@@ -138,6 +140,30 @@ public sealed class AccessRightSetupService(
                     && (companyId == null || employee.CompanyId == companyId)
                     && employee.DeletedAt == null)), cancellationToken);
 
+        // Detect if this user group is currently the only active group with full access (CanView && CanEdit)
+        // to Access Right Setup. If so, its Access Right Setup permissions are locked to prevent lockout.
+        var accessRightSetupModule = modules.FirstOrDefault(m => m.ModuleCode == "ACCESS_RIGHT_SETUP");
+        var hasSoleAccessRightFullAccess = false;
+        if (accessRightSetupModule is not null
+            && existing.TryGetValue(accessRightSetupModule.Id, out var currentGrant)
+            && currentGrant.CanView && currentGrant.CanEdit)
+        {
+            var otherActiveGroupsWithFullAccess = await (
+                from p in db.RoleModulePermissions.AsNoTracking()
+                join r in db.Roles.AsNoTracking() on p.RoleId equals r.Id
+                where r.Id != groupId
+                   && r.IsActive
+                   && r.DeletedAt == null
+                   && p.ModuleId == accessRightSetupModule.Id
+                   && p.CompanyId == null
+                   && p.CanView
+                   && p.CanEdit
+                select r.Id
+            ).AnyAsync(cancellationToken);
+
+            hasSoleAccessRightFullAccess = !otherActiveGroupsWithFullAccess;
+        }
+
         // Order the flat list as a depth-first tree so the matrix reads top-down.
         var childrenByParent = modules
             .GroupBy(m => m.ParentModuleId ?? 0)
@@ -199,6 +225,7 @@ public sealed class AccessRightSetupService(
                     SupportsApprove = m.SupportsApprove,
                     SupportsExport = m.SupportsExport,
                     IsSensitive = m.IsSensitive,
+                    IsLockedSoleFullAccess = hasSoleAccessRightFullAccess && m.ModuleCode == "ACCESS_RIGHT_SETUP",
                     Flags = flags,
                     Actions = actions
                 });
@@ -216,6 +243,8 @@ public sealed class AccessRightSetupService(
             GroupName = group.RoleName,
             IsGroupActive = group.IsActive,
             IsProtected = AccessRightSetupPermissions.IsProtectedGroup(group.RoleCode),
+            HasSoleFullAccessRight = hasSoleAccessRightFullAccess,
+            EligibleAdminCount = await _lockoutGuard.GetEligibleAdminCountAsync(cancellationToken),
             MemberCount = memberCount,
             Rows = rows
         };
@@ -281,6 +310,37 @@ public sealed class AccessRightSetupService(
                 && ((p.CompanyId == null && systemIds.Contains(p.ModuleId))
                     || (p.CompanyId == activeCompanyId && companyIds.Contains(p.ModuleId))))
             .ToDictionaryAsync(p => p.ModuleId, cancellationToken);
+
+        // Prevent administrative lockout: at least one active user group must retain full access (CanView && CanEdit)
+        // to Access Right Setup. If this group currently holds full access and no other active group does,
+        // it cannot uncheck or lose Access Right Setup full access.
+        var accessRightSetupRow = matrix.Rows.FirstOrDefault(r => r.ModuleCode == "ACCESS_RIGHT_SETUP");
+        if (accessRightSetupRow is not null && accessRightSetupRow.Flags.CanView && accessRightSetupRow.Flags.CanEdit)
+        {
+            var desiredAccessRight = desiredByModule.GetValueOrDefault(accessRightSetupRow.ModuleId);
+            var maintainsFullAccess = desiredAccessRight is not null && desiredAccessRight.CanView && desiredAccessRight.CanEdit;
+            if (!maintainsFullAccess)
+            {
+                var otherGroupHasFullAccess = await (
+                    from p in db.RoleModulePermissions.AsNoTracking()
+                    join r in db.Roles.AsNoTracking() on p.RoleId equals r.Id
+                    where r.Id != groupId
+                       && r.IsActive
+                       && r.DeletedAt == null
+                       && p.ModuleId == accessRightSetupRow.ModuleId
+                       && p.CompanyId == null
+                       && p.CanView
+                       && p.CanEdit
+                    select r.Id
+                ).AnyAsync(cancellationToken);
+
+                if (!otherGroupHasFullAccess)
+                {
+                    return AccessRightSaveResult.Fail(
+                        "Cannot remove Access Right Setup from this group. At least one active user group must retain full access (View and Edit) to Access Right Setup to prevent administrative lockout.");
+                }
+            }
+        }
 
         var changes = new List<string>();
         int added = 0, updated = 0, removed = 0;

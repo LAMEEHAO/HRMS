@@ -71,7 +71,8 @@ public sealed class EmailTemplateAdminService(HrmsDbContext db,INavigationPermis
                 if(await db.Set<RecruitmentEmail>().AnyAsync(m=>m.TemplateCode=="EMAIL_TEMPLATE_TEST"&&m.DeduplicationKey.StartsWith(prefix)&&m.CreatedAt>=since,ct))
                     throw new EmailTemplateRuleException("Wait one minute before requesting another test email.");
                 var rendered=EmailTemplateRenderer.Render(definition,input.Subject,input.Body,EmailTemplateCatalog.Sample(definition));
-                var company=User.GetCompanyId()??throw new UnauthorizedAccessException();
+                var company=User.GetCompanyId()??await db.Companies.Where(c=>c.IsActive&&c.DeletedAt==null).OrderBy(c=>c.Id).Select(c=>c.Id).FirstOrDefaultAsync(ct);
+                if(company==0)throw new UnauthorizedAccessException();
                 await messaging.QueueAsync(company,null,"EMAIL_TEMPLATE_TEST",prefix+Guid.NewGuid().ToString("N"),
                     new(input.TestRecipient.Trim(),"[TEST · fictional data] "+rendered.Subject,rendered.Text,Html:rendered.Html),ct);
                 Audit(action,head?.Id??0,new{Code=input.Code,operation=action,outcome="Queued",sampleOnly=true});

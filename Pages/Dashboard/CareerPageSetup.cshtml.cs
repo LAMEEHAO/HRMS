@@ -70,15 +70,16 @@ public sealed class CareerPageSetupModel(
         public string? PrivacyNoticeUrl { get; set; }
     }
 
+    public bool CanEdit { get; private set; }
+
     private async Task<bool> AuthorizeAsync(CancellationToken ct)
     {
         Definition = (await navigation.GetDefinitionAsync(User, ct))!;
         if (Definition == null) return false;
 
         Access = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.CareerPageSetup, ct);
-        if (Access?.CanEdit == true) return true;
-
-        return User.IsInRole("SYSTEM_DEVELOPER") || User.IsInRole("SUPER_ADMIN");
+        CanEdit = Access?.CanEdit == true || User.IsInRole("SYSTEM_DEVELOPER") || User.IsInRole("SUPER_ADMIN");
+        return Access != null || CanEdit;
     }
 
     public async Task<IActionResult> OnGetAsync(string? roleDashboard, CancellationToken ct)
@@ -129,7 +130,7 @@ public sealed class CareerPageSetupModel(
 
     public async Task<IActionResult> OnPostAsync(string? roleDashboard, CancellationToken ct)
     {
-        if (!await AuthorizeAsync(ct)) return Forbid();
+        if (!await AuthorizeAsync(ct) || !CanEdit) return Forbid();
 
         var companyId = User.GetCompanyId();
         if (companyId is null) return Forbid();

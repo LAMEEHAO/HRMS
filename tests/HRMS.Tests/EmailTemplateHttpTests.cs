@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.RegularExpressions;
+using HrmsLogin.Models;
 using HrmsLogin.Pages.Dashboard;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authentication;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -58,6 +60,9 @@ public sealed partial class EmailTemplateTests
             var form=new Dictionary<string,string>{{"Input.Code",definition.Code},{"Input.Subject","HTTP template preview"},{"Input.Body",definition.Body},{"operation","draft"},{"__RequestVerificationToken",csrf}};
             Assert.Equal(HttpStatusCode.BadRequest,(await client.PostAsync(detail,new FormUrlEncodedContent(new Dictionary<string,string>{{"operation","draft"}}))).StatusCode);
             var preview=await client.PostAsync(detail+"&handler=Preview",new FormUrlEncodedContent(form));Assert.Equal(HttpStatusCode.OK,preview.StatusCode);Assert.Contains("HTTP template preview",await preview.Content.ReadAsStringAsync());Assert.Null((await b.Admin.ReadAsync(definition.Code)).Head);
+            var testForm=new Dictionary<string,string>{{"Input.Code",definition.Code},{"Input.Subject","HTTP template preview"},{"Input.Body",definition.Body},{"Input.TestRecipient","alex@example.invalid"},{"operation","test"},{"__RequestVerificationToken",csrf}};
+            var testResponse=await client.PostAsync(detail,new FormUrlEncodedContent(testForm));Assert.Equal(HttpStatusCode.Redirect,testResponse.StatusCode);
+            Assert.NotNull(await db.Set<RecruitmentEmail>().AsNoTracking().SingleOrDefaultAsync(m=>m.TemplateCode=="EMAIL_TEMPLATE_TEST"&&m.DeduplicationKey.StartsWith("template-test:"+b.Identity.UserId+":")));
             using(var deniedPost=new HttpRequestMessage(HttpMethod.Post,detail){Content=new FormUrlEncodedContent(form)}){deniedPost.Headers.Add("X-Denied","true");Assert.Equal(HttpStatusCode.Forbidden,(await client.SendAsync(deniedPost)).StatusCode);}
             Assert.Equal(HttpStatusCode.Redirect,(await client.PostAsync(detail,new FormUrlEncodedContent(form))).StatusCode);
             var state=await b.Admin.ReadAsync(definition.Code);var draft=state.Draft!;

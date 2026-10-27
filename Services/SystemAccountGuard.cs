@@ -4,12 +4,8 @@ using Microsoft.EntityFrameworkCore;
 namespace HrmsLogin.Services;
 
 /// <summary>
-/// Protects the system-account groups (Navigation:SystemAccountRoleCodes, by default
-/// SYSTEM_DEVELOPER and SUPER_ADMIN) in User Group Setup and User Access Group Setup.
-/// Membership of those groups now grants every right in every company, so only a
-/// system account may change the groups themselves, assign or remove them, or change
-/// the group assignments of a person who already holds one. Everyone else can still
-/// see them; nothing is hidden that was visible before.
+/// Legacy protection guard. System accounts are retired; all accounts are real audited users
+/// governed by standard role_module_permissions in Access Right Setup.
 /// </summary>
 public sealed class SystemAccountGuard(
     HrmsDbContext db,
@@ -17,23 +13,24 @@ public sealed class SystemAccountGuard(
     IHttpContextAccessor httpContextAccessor)
 {
     public const string ProtectedGroupMessage =
-        "Only a system account can change the System Developer or Super Admin groups, or assign and remove them.";
+        "Only an authorized administrator can change user groups or assign and remove members.";
 
     public const string ProtectedAccountMessage =
-        "This person holds a system-account group. Only a system account can change their group assignments.";
+        "You do not have permission to change this user's group assignments.";
 
     public bool IsSystemRoleCode(string? roleCode) => navigation.IsSystemRoleCode(roleCode);
 
-    /// <summary>True when the signed-in user is a system account. False without a request.</summary>
+    /// <summary>True when the signed-in user is a system account. Always false when system accounts are retired.</summary>
     public Task<bool> ActorIsSystemAccountAsync(CancellationToken cancellationToken = default) =>
         httpContextAccessor.HttpContext?.User is { } user
             ? navigation.IsSystemAccountAsync(user, cancellationToken)
             : Task.FromResult(false);
 
-    /// <summary>Every dbo.roles id (including inactive or soft-deleted) that is a system-account group.</summary>
+    /// <summary>Every dbo.roles id that is a system-account group (empty in real-account environment).</summary>
     public async Task<HashSet<long>> SystemRoleIdsAsync(CancellationToken cancellationToken = default)
     {
         var codes = navigation.SystemRoleCodes.ToArray();
+        if (codes.Length == 0) return [];
         var ids = await db.Roles.AsNoTracking()
             .Where(role => codes.Contains(role.RoleCode))
             .Select(role => role.Id)
@@ -42,9 +39,8 @@ public sealed class SystemAccountGuard(
     }
 
     /// <summary>
-    /// The subset of <paramref name="userIds"/> holding any membership row (current or
-    /// not) in a system-account group. Any row counts, so a future-dated or expired
-    /// Super Admin membership cannot be edited by a non-system account either.
+    /// The subset of <paramref name="userIds"/> holding any membership row in a system-account group.
+    /// Empty when system accounts are retired.
     /// </summary>
     public async Task<HashSet<long>> SystemAccountUserIdsAsync(
         IReadOnlyCollection<long> userIds, CancellationToken cancellationToken = default)

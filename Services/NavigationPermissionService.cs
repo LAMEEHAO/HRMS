@@ -591,9 +591,18 @@ public sealed class NavigationPermissionService(
 
         // Ensure all permitted modules with a route slug (including sub-page and setup modules)
         // are accessible via GetModuleAccessAsync.
-        foreach (var m in modules.Where(m => !string.IsNullOrWhiteSpace(m.RouteSlug) && rights.ContainsKey(m.Id)))
+        foreach (var m in modules.Where(m => rights.ContainsKey(m.Id)))
         {
-            access.TryAdd(m.RouteSlug!, BuildAccess(m, rights[m.Id], string.Empty, allowedActionsByModule.GetValueOrDefault(m.Id)));
+            var builtAccess = BuildAccess(m, rights[m.Id], string.Empty, allowedActionsByModule.GetValueOrDefault(m.Id));
+            if (!string.IsNullOrWhiteSpace(m.RouteSlug))
+            {
+                access.TryAdd(m.RouteSlug!, builtAccess);
+            }
+            if (!string.IsNullOrWhiteSpace(m.ModuleCode))
+            {
+                access.TryAdd(m.ModuleCode, builtAccess);
+                access.TryAdd(m.ModuleCode.ToLowerInvariant().Replace('_', '-'), builtAccess);
+            }
         }
 
         // Same rights, keyed by module id, for modules the slug dictionary cannot hold

@@ -35,7 +35,7 @@ public sealed class RecruitmentEmailDeliveryModel(
         string RowVersion);
 
     public List<EmailDeliveryRow> Rows { get; private set; } = [];
-    public bool CanManageDelivery => Access.IsSystemAccount || Access.CanDo("setup.manage_email_delivery") || Access.CanEdit;
+    public bool CanManageDelivery => Access.CanDo("setup.manage_email_delivery");
 
     [TempData] public string? Message { get; set; }
     [TempData] public string? ErrorMessage { get; set; }

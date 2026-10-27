@@ -156,12 +156,14 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
         if (!employee.HasValue) return false;
         var zone = await db.Companies.Where(c => c.Id == Company).Select(c => c.Timezone).SingleAsync(ct);
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, CompanyTimeService.Resolve(zone)).DateTime);
-        if (!await db.UserRoles.AnyAsync(r => r.UserId == id && r.Role.RoleCode == "HR_MANAGER" && r.Role.IsActive && r.Role.DeletedAt == null
-            && r.ValidFrom <= today && (r.ValidUntil == null || r.ValidUntil >= today), ct)) return false;
         var principal = new ClaimsPrincipal(new ClaimsIdentity([new(ClaimTypes.NameIdentifier, id.ToString()),
             new(CompanyClaims.CompanyId, Company.ToString()), new("employee_id", employee.Value.ToString())], "permission-check"));
         var access = await navigation.GetModuleAccessAsync(principal, RecruitmentModuleSlugs.Requisitions, ct)
             ?? await navigation.GetModuleAccessAsync(principal, RecruitmentModuleSlugs.Canonical, ct);
+        if (access != null && access.CanDo("requisitions.hr_review") && access.DataScope is "COMPANY" or "ORGANIZATION")
+            return true;
+        if (!await db.UserRoles.AnyAsync(r => r.UserId == id && r.Role.RoleCode == "HR_MANAGER" && r.Role.IsActive && r.Role.DeletedAt == null
+            && r.ValidFrom <= today && (r.ValidUntil == null || r.ValidUntil >= today), ct)) return false;
         return access is { CanApprove: true, CanEdit: true, CanViewSensitive: true } && access.DataScope is "COMPANY" or "ORGANIZATION";
     }
     public async Task<bool> CanViewVacancySalaryAsync(CancellationToken ct, string module = RecruitmentModuleSlugs.Vacancies)

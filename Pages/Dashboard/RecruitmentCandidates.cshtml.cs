@@ -57,8 +57,8 @@ public sealed class RecruitmentCandidatesModel(
     public List<PositionOption> Positions { get; private set; } = [];
 
     public bool CanViewSensitiveContact => Access.IsSystemAccount || Access.CanDo("candidates.view_sensitive_contact") || Access.CanViewSensitive;
-    public bool CanRecordDecision => Access.IsSystemAccount || Access.CanDo("candidates.record_decision") || Access.CanEdit;
-    public bool CanArchiveCandidate => Access.IsSystemAccount || Access.CanDo("candidates.archive") || Access.CanDelete;
+    public bool CanRecordDecision => Access.CanDo("candidates.record_decision");
+    public bool CanArchiveCandidate => Access.CanDo("candidates.archive");
 
     private async Task<bool> AuthorizeAsync(CancellationToken ct)
     {

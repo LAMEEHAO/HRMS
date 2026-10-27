@@ -69,7 +69,7 @@ SELECT permission.role_id,
        CONVERT(bit, MAX(CONVERT(tinyint, permission.can_view))) AS can_view,
        CONVERT(bit, MAX(CONVERT(tinyint, permission.can_create))) AS can_create,
        CONVERT(bit, MAX(CONVERT(tinyint, permission.can_edit))) AS can_edit,
-       CONVERT(bit, MAX(CONVERT(tinyint, permission.can_delete))) AS can_delete,
+       CONVERT(bit, 0) AS can_delete,
        CONVERT(bit, MAX(CONVERT(tinyint, permission.can_approve))) AS can_approve,
        CONVERT(bit, MAX(CONVERT(tinyint, permission.can_export))) AS can_export,
        CONVERT(bit, MAX(CONVERT(tinyint, permission.can_view_sensitive))) AS can_view_sensitive
