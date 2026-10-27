@@ -739,7 +739,7 @@ public sealed partial class JobOfferApprovalWorkflowTests(SqlServerFixture fixtu
     [Fact]
     public void PreHireValidation_EnforcesMandatoryFieldsAndFormats()
     {
-        var today = new DateOnly(2026, 10, 16);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
         // 1. Invalid input: missing identity, future DOB, missing bank details, missing emergency contact
         var input = new RecruitmentInput

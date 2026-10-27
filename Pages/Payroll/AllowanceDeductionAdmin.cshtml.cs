@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using HrmsLogin.Data;
+using HrmsLogin.Services;
 using HrmsLogin.Models.EmployeeDetails;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -9,14 +10,42 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Payroll;
 
-[Authorize(Roles = "HR_MANAGER,SUPER_ADMIN")]
+[Authorize]
 public class AllowanceDeductionAdminModel : PageModel
 {
     private readonly HrmsDbContext _context;
+    private readonly INavigationPermissionService? _navigation;
 
-    public AllowanceDeductionAdminModel(HrmsDbContext context)
+    public AllowanceDeductionAdminModel(HrmsDbContext context, INavigationPermissionService? navigation = null)
     {
         _context = context;
+        _navigation = navigation;
+    }
+
+    public override async Task OnPageHandlerExecutionAsync(
+        Microsoft.AspNetCore.Mvc.Filters.PageHandlerExecutingContext handlerContext,
+        Microsoft.AspNetCore.Mvc.Filters.PageHandlerExecutionDelegate next
+    )
+    {
+        if (_navigation?.IsDatabaseDriven == true)
+        {
+            var access = await _navigation.GetModuleAccessAsync(User, "allowance-deduction-admin", HttpContext.RequestAborted)
+                ?? await _navigation.GetModuleAccessAsync(User, "allowances-deductions", HttpContext.RequestAborted);
+            if (access == null)
+            {
+                handlerContext.Result = Forbid();
+                return;
+            }
+        }
+        else
+        {
+            if (!User.IsInRole("HR_MANAGER") && !User.IsInRole("SUPER_ADMIN"))
+            {
+                handlerContext.Result = Forbid();
+                return;
+            }
+        }
+        await next();
     }
 
     // ============================================================
