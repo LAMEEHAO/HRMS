@@ -83,6 +83,9 @@ namespace HrmsLogin.Pages.Payroll
 
                 if (SelectedRun != null)
                 {
+                    ProcessedByName =
+                        await ResolveDisplayNameAsync(SelectedRun.CreatedBy) ?? "System";
+                    ApprovedByName = await ResolveDisplayNameAsync(SelectedRun.ApprovedBy) ?? "N/A";
                     if (CanViewEmployeeBreakdown)
                     {
                         SelectedRunItems = await _context
@@ -103,8 +106,22 @@ namespace HrmsLogin.Pages.Payroll
             return Page();
         }
 
-        // Payroll and its history must not be hard-deleted through either legacy or incoming URLs.
-        public Task<IActionResult> OnPostDeleteTestRunAsync(int id) => Task.FromResult<IActionResult>(Forbid());
-        public Task<IActionResult> OnPostDeletePayrollRunAsync(int payrollRunId) => Task.FromResult<IActionResult>(Forbid());
+        public string ProcessedByName { get; private set; } = "System";
+        public string ApprovedByName { get; private set; } = "N/A";
+
+        private async Task<string?> ResolveDisplayNameAsync(string? stored)
+        {
+            if (string.IsNullOrWhiteSpace(stored))
+                return null;
+
+            var name = await (
+                from u in _context.Users.AsNoTracking()
+                join e in _context.Employees.AsNoTracking() on u.EmployeeId equals (long?)e.Id
+                where u.Email == stored
+                select e.FullName
+            ).FirstOrDefaultAsync();
+
+            return string.IsNullOrWhiteSpace(name) ? stored : name;
+        }
     }
 }

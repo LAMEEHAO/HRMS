@@ -18,7 +18,6 @@
 
 }
 
-
 <div class="payroll-page">
     @if (TempData["Toast"] is string toast)
     {
@@ -212,8 +211,9 @@
                 </strong>
             </div>
 
-
+            <!--PAYROLL FLOW-->
             <div>
+                <!--CALCULATED CURRENT PAYROLL RUN-->
                 @if (currentStatus == "Calculated")
                 {
                     <form method="post" asp-page-handler="ApproveBatch" style="display:inline;">
@@ -233,7 +233,8 @@
                         </button>
                     </form>
                 }
-
+                
+                <!--APPROVED PAYROLL-->
                 @if (currentStatus == "Approved")
                 {
                     <form method="post" asp-page-handler="GenerateBankFile" style="display:inline;">
@@ -253,20 +254,14 @@
                         </button>
                     </form>
                 }
-
+                
+                <!--BANK FILE GENERATED-->
                 @if (currentStatus == "Bank File Generated")
                 {
-                    <a asp-page-handler="DownloadBankFile" asp-route-batchId="@Model.CurrentBatch.PayrollRunID" style="
-                        display:inline-block;
-                        background:#0f766e;
-                        color:white;
-                        padding:10px 18px;
-                        border-radius:6px;
-                        font-weight:600;
-                        text-decoration:none;
-                        margin-right:8px;
-                        ">
-                        Download Bank File
+                    <a asp-page-handler="DownloadBankPdf" asp-route-batchId="@Model.CurrentBatch.PayrollRunID" style="
+                        display:inline-block;background:#475569;color:white;padding:10px 18px;
+                        border-radius:6px;font-weight:600;text-decoration:none;margin-right:8px;">
+                        Download PDF
                     </a>
 
                     <form method="post" asp-page-handler="MarkBankFileSent" style="display:inline;">
@@ -286,11 +281,16 @@
                         </button>
                     </form>
                 }
-
+               
+                <!--BANK FILE SENT-->
                 @if (currentStatus == "Bank File Sent")
                 {
                     <form method="post" asp-page-handler="MarkPaid" style="display:inline;">
-
+                        <a asp-page-handler="DownloadBankPdf" asp-route-batchId="@Model.CurrentBatch.PayrollRunID" style="
+                            display:inline-block;background:#475569;color:white;padding:10px 18px;
+                            border-radius:6px;font-weight:600;text-decoration:none;margin-right:8px;">
+                            Download PDF
+                        </a>
                         <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
 
                         <button type="submit" style="
@@ -596,6 +596,7 @@
             </table>
         </div>
     }
+    
     <!--Error Report List-->
     <details class="employee-payroll-reports">
         <summary class="employee-payroll-reports__header">
