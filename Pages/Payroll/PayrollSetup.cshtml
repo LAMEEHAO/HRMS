@@ -507,7 +507,6 @@
     <!-- =========================================================
      EPF
      ========================================================= -->
-
     <div id="epfTab" class="statutory-panel">
 
         <div class="statutory-intro">
@@ -652,11 +651,9 @@
 
     </div>
 
-
     <!-- =========================================================
      SOCSO
      ========================================================= -->
-
     <div id="socsoTab" class="statutory-panel">
 
         <div class="statutory-intro">
@@ -776,11 +773,9 @@
 
     </div>
 
-
     <!-- =========================================================
      PCB
      ========================================================= -->
-
     <div id="pcbTab" class="statutory-panel">
 
         <div class="statutory-intro">
@@ -953,11 +948,9 @@
 
     </div>
 
-
     <!-- =========================================================
      EIS
      ========================================================= -->
-
     <div id="eisTab" class="statutory-panel">
 
         <div class="statutory-intro">
@@ -1076,80 +1069,146 @@
         </form>
 
     </div>
- 
+
+    <!-- =========================================================
+     BONUS
+     ========================================================= -->
     <div id="bonusTab" class="statutory-panel">
+
         <form method="post" asp-page-handler="Save">
             <input type="hidden" name="section" value="bonus" />
 
-            <div class="settings-section">
-                <h3>Year-End Bonus Rules</h3>
+            <section class="settings-section">
 
-                <div class="settings-grid">
-                    <div class="setting-item">
-                        <label asp-for="Input.BonusEnabled">Enable Bonus Module</label>
-                        <input asp-for="Input.BonusEnabled" type="checkbox" />
-                    </div>
-
-                    <div class="setting-item">
-                        <label asp-for="Input.BonusRequireApproval">
-                            Require Approval
-                        </label>
-                        <input asp-for="Input.BonusRequireApproval" type="checkbox" />
+                <div class="settings-section-header">
+                    <div class="settings-section-heading">
+                        <div class="settings-section-icon">
+                            <i class="bi bi-gift"></i>
+                        </div>
+                        <div>
+                            <h3>Year-End Bonus Rules</h3>
+                            <p>
+                                Approved bonuses are included in the selected normal monthly
+                                payroll run. They are not processed as a separate payroll run.
+                            </p>
+                        </div>
                     </div>
                 </div>
 
-                <p class="text-muted">
-                    Approved bonuses are included in the selected normal monthly payroll run.
-                    They are not processed as a separate payroll run.
-                </p>
-            </div>
+                <div class="settings-grid">
+
+                    <div class="setting-item">
+                        <label asp-for="Input.BonusEnabled" class="setting-label">
+                            Enable bonus module
+                        </label>
+                        <div class="setting-description">
+                            Turns the bonus module on or off.
+                        </div>
+                        <div class="setting-control setting-checkbox">
+                            <input asp-for="Input.BonusEnabled" type="checkbox" class="form-check-input" />
+                        </div>
+                        <div class="setting-code">Payroll.BonusEnabled</div>
+                    </div>
+
+                    <div class="setting-item">
+                        <label asp-for="Input.BonusRequireApproval" class="setting-label">
+                            Require approval
+                        </label>
+                        <div class="setting-description">
+                            Bonuses must be approved before they are included in payroll.
+                        </div>
+                        <div class="setting-control setting-checkbox">
+                            <input asp-for="Input.BonusRequireApproval" type="checkbox" class="form-check-input" />
+                        </div>
+                        <div class="setting-code">Payroll.BonusRequireApproval</div>
+                    </div>
+
+                </div>
+            </section>
 
             <div class="section-save-bar">
-                <button type="submit" class="btn-primary">Save Bonus Settings</button>
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-check2-circle me-1"></i>
+                    Save Bonus Settings
+                </button>
             </div>
         </form>
 
-        <div class="settings-section">
-            <h3>Bonus Approval and Payment</h3>
-            <p>
-                Create employee bonuses, review pending approvals, and select the intended
-                payment month on the Bonus page.
-            </p>
-            <a asp-page="/Payroll/Bonuses" class="btn-primary">
-                Open Bonus Management
-            </a>
-        </div>
+        <section class="settings-section">
+
+            <div class="settings-section-header">
+                <div class="settings-section-heading">
+                    <div class="settings-section-icon">
+                        <i class="bi bi-cash-coin"></i>
+                    </div>
+                    <div>
+                        <h3>Bonus Approval and Payment</h3>
+                        <p>
+                            Create employee bonuses, review pending approvals, and select the
+                            intended payment month on the Bonus page.
+                        </p>
+                    </div>
+                </div>
+                <a asp-page="/Payroll/Bonuses" class="btn btn-primary">
+                    Open Bonus Management
+                </a>
+            </div>
+
+        </section>
+
     </div>
 
     <!-- =========================================================
      TABUNG HAJI
      ========================================================= -->
-
     <div id="tabungHajiTab" class="statutory-panel">
+
+        <div class="statutory-intro">
+            <strong>Tabung Haji</strong> is a salary deduction paid into the employee's Tabung Haji
+            account. It is an employee deduction only (no employer contribution). These are the
+            company defaults; each enrolled employee can have their own amount or percentage.
+        </div>
+
         <form method="post" asp-page-handler="Save">
             <input type="hidden" name="section" value="tabunghaji" />
 
-            <div class="settings-section">
-                <h3>Tabung Haji Deduction</h3>
+            <section class="settings-section">
 
-                <p class="text-muted">
-                    A salary deduction paid into the employee's Tabung Haji account. It is an
-                    employee deduction only (no employer contribution). These are the company
-                    defaults; each enrolled employee can have their own amount or percentage.
-                </p>
+                <div class="settings-section-header">
+                    <div class="settings-section-heading">
+                        <div class="settings-section-icon">
+                            <i class="bi bi-moon-stars"></i>
+                        </div>
+                        <div>
+                            <h3>Tabung Haji Deduction</h3>
+                            <p>
+                                The deduction is taken after EPF, SOCSO, EIS and PCB, and appears
+                                under Other deductions on the payroll and payslip. Only enrolled
+                                employees are deducted.
+                            </p>
+                        </div>
+                    </div>
+                </div>
 
                 <div class="settings-grid">
 
                     <div class="setting-item">
-                        <label asp-for="Input.TabungHajiEnabled">Enable Tabung Haji deductions</label>
+                        <label asp-for="Input.TabungHajiEnabled" class="setting-label">
+                            Enable Tabung Haji deductions
+                        </label>
                         <div class="setting-description">
                             When off, nobody is deducted, even if enrolled.
                         </div>
-                        <input asp-for="Input.TabungHajiEnabled" type="checkbox" />
+                        <div class="setting-control setting-checkbox">
+                            <input asp-for="Input.TabungHajiEnabled" type="checkbox" class="form-check-input" />
+                        </div>
+                        <div class="setting-code">Payroll.TabungHajiEnabled</div>
                     </div>
 
                     <div class="setting-item">
-                        <label asp-for="Input.TabungHajiMethod" class="setting-label">Default calculation method</label>
+                        <label asp-for="Input.TabungHajiMethod" class="setting-label">
+                            Default calculation method
+                        </label>
                         <div class="setting-description">
                             Used for enrolled employees who have no method of their own.
                         </div>
@@ -1159,157 +1218,177 @@
                                 <option value="PercentageOfBasic">Percentage of basic salary</option>
                             </select>
                         </div>
+                        <div class="setting-code">Payroll.TabungHajiMethod</div>
                     </div>
 
                     <div class="setting-item">
-                        <label asp-for="Input.TabungHajiFixedAmount" class="setting-label">Default fixed amount
-                            (RM)</label>
-                            <div class="setting-description">
-                                Monthly amount when the method is a fixed amount.
-                            </div>
-                            <div class="setting-control">
-                                <input asp-for="Input.TabungHajiFixedAmount" type="number" step="0.01" min="0"
-                                       class="form-control form-control-sm" />
-                            </div>
+                        <label asp-for="Input.TabungHajiFixedAmount" class="setting-label">
+                            Default fixed amount (RM)
+                        </label>
+                        <div class="setting-description">
+                            Monthly amount when the method is a fixed amount.
                         </div>
-
-                        <div class="setting-item">
-                            <label asp-for="Input.TabungHajiPercentage" class="setting-label">Default percentage of basic
-                                salary (%)</label>
-                                <div class="setting-description">
-                                    Enter 5 for 5%. Used when the method is a percentage.
-                                </div>
-                                <div class="setting-control">
-                                    <input asp-for="Input.TabungHajiPercentage" type="number" step="0.01" min="0" max="100"
-                                           class="form-control form-control-sm" />
-                                </div>
-                            </div>
-
-                            <div class="setting-item">
-                                <label asp-for="Input.TabungHajiMinimumAmount" class="setting-label">Minimum monthly deduction
-                                    (RM)</label>
-                                    <div class="setting-description">
-                                        A deduction smaller than this is raised to it. 0 = no minimum.
-                                    </div>
-                                    <div class="setting-control">
-                                        <input asp-for="Input.TabungHajiMinimumAmount" type="number" step="0.01" min="0"
-                                               class="form-control form-control-sm" />
-                                    </div>
-                                </div>
-
-                                <div class="setting-item">
-                                    <label asp-for="Input.TabungHajiMaximumAmount" class="setting-label">Maximum monthly deduction
-                                        (RM)</label>
-                                        <div class="setting-description">
-                                            A deduction larger than this is limited to it. 0 = no maximum.
-                                        </div>
-                                        <div class="setting-control">
-                                            <input asp-for="Input.TabungHajiMaximumAmount" type="number" step="0.01" min="0"
-                                                   class="form-control form-control-sm" />
-                                        </div>
-                                    </div>
-
-                                </div>
-
-                                <p class="text-muted">
-                                    The deduction is taken after EPF, SOCSO, EIS and PCB, which are worked out as
-                                    before, and it appears under Other deductions on the payroll and payslip.
-                                    Only employees enrolled on the Employee Tabung Haji page are deducted.
-                                </p>
-                            </div>
-
-                            <div class="section-save-bar">
-                                <button type="submit" class="btn-primary">Save Tabung Haji Settings</button>
-                            </div>
-                        </form>
-
-                        <div class="settings-section">
-                            <h3>Employee Enrolment</h3>
-                            <p>Choose which employees have Tabung Haji deducted, and set their own amount if it differs from the
-                                default.</p>
-                                <a asp-page="/Payroll/EmployeeTabungHaji" class="btn-primary">
-                                    Open Employee Tabung Haji
-                                </a>
-                            </div>
+                        <div class="setting-control">
+                            <input asp-for="Input.TabungHajiFixedAmount" type="number" step="0.01" min="0"
+                                   class="form-control form-control-sm" />
                         </div>
-
+                        <div class="setting-code">Payroll.TabungHajiFixedAmount</div>
                     </div>
 
-                    @section Scripts {
+                    <div class="setting-item">
+                        <label asp-for="Input.TabungHajiPercentage" class="setting-label">
+                            Default percentage of basic salary (%)
+                        </label>
+                        <div class="setting-description">
+                            Enter 5 for 5%. Used when the method is a percentage.
+                        </div>
+                        <div class="setting-control">
+                            <input asp-for="Input.TabungHajiPercentage" type="number" step="0.01" min="0" max="100"
+                                   class="form-control form-control-sm" />
+                        </div>
+                        <div class="setting-code">Payroll.TabungHajiPercentage</div>
+                    </div>
+
+                    <div class="setting-item">
+                        <label asp-for="Input.TabungHajiMinimumAmount" class="setting-label">
+                            Minimum monthly deduction (RM)
+                        </label>
+                        <div class="setting-description">
+                            A deduction smaller than this is raised to it. 0 = no minimum.
+                        </div>
+                        <div class="setting-control">
+                            <input asp-for="Input.TabungHajiMinimumAmount" type="number" step="0.01" min="0"
+                                   class="form-control form-control-sm" />
+                        </div>
+                        <div class="setting-code">Payroll.TabungHajiMinimumAmount</div>
+                    </div>
+
+                    <div class="setting-item">
+                        <label asp-for="Input.TabungHajiMaximumAmount" class="setting-label">
+                            Maximum monthly deduction (RM)
+                        </label>
+                        <div class="setting-description">
+                            A deduction larger than this is limited to it. 0 = no maximum.
+                        </div>
+                        <div class="setting-control">
+                            <input asp-for="Input.TabungHajiMaximumAmount" type="number" step="0.01" min="0"
+                                   class="form-control form-control-sm" />
+                        </div>
+                        <div class="setting-code">Payroll.TabungHajiMaximumAmount</div>
+                    </div>
+
+                </div>
+            </section>
+
+            <div class="section-save-bar">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-check2-circle me-1"></i>
+                    Save Tabung Haji Settings
+                </button>
+            </div>
+        </form>
+
+        <section class="settings-section">
+
+            <div class="settings-section-header">
+                <div class="settings-section-heading">
+                    <div class="settings-section-icon">
+                        <i class="bi bi-people"></i>
+                    </div>
+                    <div>
+                        <h3>Employee Enrolment</h3>
+                        <p>
+                            Choose which employees have Tabung Haji deducted, and set their own
+                            amount if it differs from the default.
+                        </p>
+                    </div>
+                </div>
+                <a asp-page="/Payroll/EmployeeTabungHaji" class="btn btn-primary">
+                    Open Employee Tabung Haji
+                </a>
+            </div>
+
+        </section>
+
+    </div>
+    
+</div>
+
+@section Scripts {
 
  
-                        <partial name="_ValidationScriptsPartial" />
+    <partial name="_ValidationScriptsPartial" />
 
-                        <script>
-                            document.addEventListener("DOMContentLoaded", function () {
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
 
-                                const tabs = document.querySelectorAll(".statutory-tab");
-                                const panels = document.querySelectorAll(".statutory-panel");
+            const tabs = document.querySelectorAll(".statutory-tab");
+            const panels = document.querySelectorAll(".statutory-panel");
 
-                                function activateTab(targetId) {
+            function activateTab(targetId) {
 
-                                    let found = false;
+                let found = false;
 
-                                    tabs.forEach(function (tab) {
+                tabs.forEach(function (tab) {
 
-                                        const isActive =
-                                            tab.getAttribute("data-tab") === targetId;
+                    const isActive =
+                        tab.getAttribute("data-tab") === targetId;
 
-                                        tab.classList.toggle("active", isActive);
+                    tab.classList.toggle("active", isActive);
 
-                                        if (isActive) {
-                                            found = true;
-                                        }
-                                    });
-
-                                    panels.forEach(function (panel) {
-                                        panel.classList.toggle(
-                                            "active",
-                                            panel.id === targetId
-                                        );
-                                    });
-
-                                    if (!found) {
-                                        activateTab("generalPayrollTab");
-                                    }
-                                }
-
-                                tabs.forEach(function (tab) {
-
-                                    tab.addEventListener("click", function () {
-
-                                        const targetId =
-                                            this.getAttribute("data-tab");
-
-                                        activateTab(targetId);
-
-                                        const url =
-                                            new URL(window.location.href);
-
-                                        url.searchParams.set("tab", targetId);
-
-                                        window.history.replaceState(
-                                            {},
-                                            "",
-                                            url
-                                        );
-                                    });
-
-                                });
-
-
-                                const urlParams =
-                                    new URLSearchParams(window.location.search);
-
-                                const requestedTab =
-                                    urlParams.get("tab");
-
-                                activateTab(
-                                    requestedTab || "generalPayrollTab"
-                                );
-
-                            });
-                        </script>
- 
-
+                    if (isActive) {
+                        found = true;
                     }
+                });
+
+                panels.forEach(function (panel) {
+                    panel.classList.toggle(
+                        "active",
+                        panel.id === targetId
+                    );
+                });
+
+                if (!found) {
+                    activateTab("generalPayrollTab");
+                }
+            }
+
+            tabs.forEach(function (tab) {
+
+                tab.addEventListener("click", function () {
+
+                    const targetId =
+                        this.getAttribute("data-tab");
+
+                    activateTab(targetId);
+
+                    const url =
+                        new URL(window.location.href);
+
+                    url.searchParams.set("tab", targetId);
+
+                    window.history.replaceState(
+                        {},
+                        "",
+                        url
+                    );
+                });
+
+            });
+
+
+            const urlParams =
+                new URLSearchParams(window.location.search);
+
+            const requestedTab =
+                urlParams.get("tab");
+
+            activateTab(
+                requestedTab || "generalPayrollTab"
+            );
+
+        });
+    </script>
+ 
+
+}

@@ -542,7 +542,7 @@
 }
 
 .settings-section {
-  margin-bottom: 20px;
+  margin-bottom: 5px;
 }
 
 .settings-section:last-child {
@@ -771,12 +771,13 @@
   justify-content: flex-end;
   align-items: center;
   gap: 12px;
-  margin-top: 14px;
-  padding: 12px 0 4px;
+  margin-bottom: 14px;
+  padding: 4px 24px 4px;
 }
 
 .section-save-bar .btn {
-  min-width: 190px;
+  min-width: min-content;
+  width: 10rem;
 }
 
 /* =========================================================
@@ -3615,4 +3616,30 @@
   .my-payroll-page .payroll-card .card-body {
     padding: 18px 15px;
   }
+}
+/* Checkbox settings */
+.setting-control.setting-checkbox {
+  display: flex;
+  align-items: center;
+}
+
+.setting-control.setting-checkbox .form-check-input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
+}
+
+/* A section that is only a header + button (no settings grid underneath) */
+.settings-section > .settings-section-header:only-child {
+  border-bottom: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+/* Keep the header button from stretching */
+.settings-section-header > .btn {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0 16px;
+  text-decoration: none;
 }
