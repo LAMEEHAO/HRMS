@@ -303,6 +303,24 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task OnGetAsync()
         {
+            // Bring a Calculated run up to date with the latest settings before showing it.
+            // Only HR / Admin trigger it, so merely viewing the page never rewrites payroll.
+            if (IsHrOrAdmin())
+            {
+                var open = await _context
+                    .PayrollRuns.Where(x => x.Status == "Calculated")
+                    .OrderByDescending(x => x.PayrollRunID)
+                    .FirstOrDefaultAsync();
+
+                if (open != null)
+                {
+                    var (_, _, errors) = await RefreshRunAsync(open);
+                    if (errors.Count > 0)
+                        TempData["Toast"] =
+                            "Auto-refresh failed: " + string.Join(" | ", errors.Take(3));
+                }
+            }
+
             await LoadCurrentBatchAsync();
             await LoadRegisterFiltersAsync();
 
@@ -549,98 +567,68 @@ namespace HrmsLogin.Pages.Payroll
         // REFRESH PAYROLL ITEMS
         // Recalculate only employees who have NOT confirmed their payslip
         // ============================================================
-
-        public async Task<IActionResult> OnPostRefreshBatchAsync(int batchId)
+        // Recalculates every non-adjusted, non-excluded item of a Calculated run.
+        private async Task<(int Refreshed, int Skipped, List<string> Errors)> RefreshRunAsync(
+            PayrollRun batch
+        )
         {
-            if (!IsHrOrAdmin())
+            var errors = new List<string>();
+            var setup = await _context.PayrollSetup.FirstOrDefaultAsync();
+            if (setup == null)
             {
-                TempData["Toast"] = "You don't have access to do this.";
-                return RedirectToPage();
-            }
-            var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
-                x.PayrollRunID == batchId
-            );
-
-            if (batch == null)
-            {
-                return NotFound();
-            }
-
-            // Refresh is only allowed while payroll is still being prepared.
-            if (batch.Status != "Calculated")
-            {
-                TempData["Toast"] =
-                    "Payroll can only be refreshed while it is in Calculated status.";
-
-                return RedirectToPage();
+                errors.Add("Payroll Setup has not been configured.");
+                return (0, 0, errors);
             }
 
             var periodStart = DateTime.ParseExact(batch.PayPeriod + "-01", "yyyy-MM-dd", null);
-
             var periodEnd = periodStart.AddMonths(1).AddDays(-1);
 
-            var setup = await _context.PayrollSetup.FirstOrDefaultAsync();
-
-            if (setup == null)
-            {
-                TempData["Toast"] = "Payroll Setup has not been configured.";
-                return RedirectToPage();
-            }
-
             var items = await _context
-                .PayrollItems.Where(x => x.PayrollRunId == batchId)
+                .PayrollItems.Where(x => x.PayrollRunId == batch.PayrollRunID)
                 .ToListAsync();
 
-            var refreshedCount = 0;
-            var skippedConfirmedCount = 0;
-            var errors = new List<string>();
+            var refreshed = 0;
+            var skipped = 0;
             var recalculated = new List<PayrollItem>();
+
             foreach (var item in items)
             {
                 if (item.IsManuallyAdjusted || item.IsExcluded)
                 {
-                    skippedConfirmedCount++;
+                    skipped++;
                     continue;
                 }
+
                 try
                 {
-                    // payrollRunId: this run's own locked overtime/bonuses must be counted again
-                    // (before this, a refresh silently dropped all overtime to 0).
                     var result = await _payrollCalculationService.CalculateAsync(
                         item.EmployeeId,
                         periodStart,
                         periodEnd,
                         setup,
-                        payrollRunId: batchId
+                        payrollRunId: batch.PayrollRunID
                     );
 
-                    // Recalculate the payroll item
                     item.BasicSalary = result.BasicSalary;
                     item.Allowance = result.Allowance;
                     item.Overtime = result.Overtime;
                     item.Bonus = result.Bonus;
-
                     item.UnpaidLeaveDays = result.UnpaidLeaveDays;
                     item.UnpaidLeaveDeduction = result.UnpaidLeaveDeduction;
-
                     item.GrossSalary = result.GrossSalary;
-
                     item.EpfEmployee = result.EpfEmployee;
                     item.SocsoEmployee = result.SocsoEmployee;
                     item.EisEmployee = result.EisEmployee;
                     item.Pcb = result.Pcb;
-
                     item.OtherDeductions = result.OtherDeductions;
                     item.TotalDeductions = result.TotalDeductions;
-
                     item.NetSalary = result.NetSalary;
-
                     item.EpfEmployer = result.EpfEmployer;
                     item.SocsoEmployer = result.SocsoEmployer;
                     item.EisEmployer = result.EisEmployer;
                     item.TotalEmployerContribution = result.TotalEmployerContribution;
 
-                    refreshedCount++;
+                    refreshed++;
                     recalculated.Add(item);
                 }
                 catch (Exception ex)
@@ -649,32 +637,48 @@ namespace HrmsLogin.Pages.Payroll
                 }
             }
 
-            if (errors.Any())
-            {
-                TempData["Toast"] =
-                    "Refresh completed with errors: " + string.Join(" | ", errors.Take(3));
+            // Nothing is saved if any employee failed, same as before.
+            if (errors.Count > 0)
+                return (refreshed, skipped, errors);
 
-                return RedirectToPage();
-            }
-
-            // overtime / bonuses approved since the run was created are picked up and locked now
             await _payrollCalculationService.LockApprovedItemsAsync(
-                batchId,
+                batch.PayrollRunID,
                 recalculated.Select(x => x.EmployeeId).ToList(),
                 periodStart,
                 periodEnd
             );
-
-            // re-adds carry-overs lost by recalculation
             await _carry.ApplyAsync(batch, recalculated);
-
-            // Recalculate payroll batch totals
             UpdatePayrollRunTotals(batch, items);
-
             await _context.SaveChangesAsync();
 
+            return (refreshed, skipped, errors);
+        }
+
+        public async Task<IActionResult> OnPostRefreshBatchAsync(int batchId)
+        {
+            if (!IsHrOrAdmin())
+            {
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
+            }
+
+            var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
+                x.PayrollRunID == batchId
+            );
+            if (batch == null)
+                return NotFound();
+            if (batch.Status != "Calculated")
+            {
+                TempData["Toast"] =
+                    "Payroll can only be refreshed while it is in Calculated status.";
+                return RedirectToPage();
+            }
+
+            var (refreshed, skipped, errors) = await RefreshRunAsync(batch);
             TempData["Toast"] =
-                $"{skippedConfirmedCount} manually adjusted or excluded employee(s) were left unchanged.";
+                errors.Count > 0
+                    ? "Refresh completed with errors: " + string.Join(" | ", errors.Take(3))
+                    : $"Payroll refreshed. {refreshed} recalculated, {skipped} manually adjusted or excluded left unchanged.";
             return RedirectToPage();
         }
 

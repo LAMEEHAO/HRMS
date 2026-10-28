@@ -80,6 +80,8 @@ public class PayrollSetupModel : PageModel
             EpfEmployerRateBelowThreshold = setup.EpfEmployerRateBelowThreshold,
             EpfEmployerRateAboveThreshold = setup.EpfEmployerRateAboveThreshold,
             EpfEmployerRateThreshold = setup.EpfEmployerRateThreshold,
+            EpfEmployeeRateAge60Plus = setup.EpfEmployeeRateAge60Plus,
+            EpfEmployerRateAge60Plus = setup.EpfEmployerRateAge60Plus,
 
             // SOCSO
             SocsoEmployeeRate = setup.SocsoEmployeeRate,
@@ -190,10 +192,22 @@ public class PayrollSetupModel : PageModel
         }
         else if (section == "epf")
         {
+            if (
+                Input.EpfEmployeeRateAge60Plus is < 0 or > 1
+                || Input.EpfEmployerRateAge60Plus is < 0 or > 1
+            )
+            {
+                ActiveTab = "epfTab";
+                TempData["Error"] = "EPF rates must be between 0 and 1 (for example 0.04 for 4%).";
+                return Page();
+            }
+
             setup.EpfEmployeeRate = Input.EpfEmployeeRate;
             setup.EpfEmployerRateBelowThreshold = Input.EpfEmployerRateBelowThreshold;
             setup.EpfEmployerRateAboveThreshold = Input.EpfEmployerRateAboveThreshold;
             setup.EpfEmployerRateThreshold = Input.EpfEmployerRateThreshold;
+            setup.EpfEmployeeRateAge60Plus = Input.EpfEmployeeRateAge60Plus;
+            setup.EpfEmployerRateAge60Plus = Input.EpfEmployerRateAge60Plus;
         }
         else if (section == "socso")
         {
@@ -339,6 +353,8 @@ public class PayrollSetupModel : PageModel
             [nameof(PayrollSetup.EpfEmployerRateAboveThreshold)] =
                 setup.EpfEmployerRateAboveThreshold,
             [nameof(PayrollSetup.EpfEmployerRateThreshold)] = setup.EpfEmployerRateThreshold,
+            [nameof(PayrollSetup.EpfEmployeeRateAge60Plus)] = setup.EpfEmployeeRateAge60Plus,
+            [nameof(PayrollSetup.EpfEmployerRateAge60Plus)] = setup.EpfEmployerRateAge60Plus,
 
             [nameof(PayrollSetup.SocsoEmployeeRate)] = setup.SocsoEmployeeRate,
             [nameof(PayrollSetup.SocsoEmployerRate)] = setup.SocsoEmployerRate,
@@ -459,6 +475,8 @@ public class PayrollSetupModel : PageModel
         public decimal EpfEmployerRateAboveThreshold { get; set; } = 0.12m;
 
         public decimal EpfEmployerRateThreshold { get; set; } = 5000m;
+        public decimal EpfEmployeeRateAge60Plus { get; set; } = 0m;
+        public decimal EpfEmployerRateAge60Plus { get; set; } = 0.04m;
 
         // SOCSO
         public decimal SocsoEmployeeRate { get; set; } = 0.005m;
