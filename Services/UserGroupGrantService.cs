@@ -84,7 +84,7 @@ public sealed class UserGroupGrantService(
             .Select(m => new ModuleRow(m.Id, m.ParentModuleId, m.ModuleType, m.WorkspaceScope,
                 m.SupportsCreate, m.SupportsEdit, m.SupportsDelete, m.SupportsApprove, m.SupportsExport, m.IsSensitive))
             .ToDictionaryAsync(m => m.Id, ct);
-        var systemModuleIds = modules.Values.Where(m => m.WorkspaceScope == "SYSTEM").Select(m => m.Id).ToArray();
+        var systemModuleIds = modules.Values.Where(m => m.WorkspaceScope == "SYSTEM" && !db.CompanyAuthorizationEnabled).Select(m => m.Id).ToArray();
         var companyModuleIds = modules.Values.Where(m => m.WorkspaceScope == "COMPANY").Select(m => m.Id).ToArray();
         var roleIds = candidates.Select(c => c.Id).ToArray();
 
@@ -111,6 +111,13 @@ public sealed class UserGroupGrantService(
         }
 
         var rejected = new HashSet<long>();
+        var actionRows = await (from p in db.RoleModuleActionPermissions.AsNoTracking()
+            join a in db.ModuleActions.AsNoTracking() on p.ModuleActionId equals a.Id
+            where roleIds.Contains(p.RoleId) && p.IsAllowed && a.IsActive && a.DeletedAt == null
+                && p.CompanyId == companyId && companyModuleIds.Contains(a.ModuleId)
+            select new { p.RoleId, a.ModuleId, a.ActionCode }).ToListAsync(ct);
+        foreach (var action in actionRows)
+            if (!access.TryGetValue(action.ModuleId, out var held) || !held.CanDo(action.ActionCode)) rejected.Add(action.RoleId);
         foreach (var row in rows)
         {
             if (rejected.Contains(row.RoleId)) continue;

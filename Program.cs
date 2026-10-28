@@ -43,6 +43,11 @@ if (seedSystemDeveloper || seedRoleDemoAccounts)
     seedConfiguration.AddJsonFile("appsettings.json", optional: false);
     seedConfiguration.AddJsonFile($"appsettings.{seedEnvironment}.json", optional: true);
     seedConfiguration.AddEnvironmentVariables();
+    if (seedConfiguration.GetValue<bool>("CompanyAuthorization:Enabled"))
+    {
+        Console.Error.WriteLine("Legacy demo-account seeding is disabled after the company-authorization cutover. Use the audited scoped administration pages.");
+        return;
+    }
 
     var seedConnectionString =
         seedConfiguration.GetConnectionString("HRMS")
@@ -85,6 +90,9 @@ builder.Services.Configure<AuthenticationOptions>(
 builder.Services.Configure<NavigationOptions>(
     builder.Configuration.GetSection(NavigationOptions.SectionName)
 );
+builder.Services.Configure<CompanyAuthorizationOptions>(
+    builder.Configuration.GetSection(CompanyAuthorizationOptions.SectionName));
+builder.Services.AddHostedService<CompanyAuthorizationReadiness>();
 
 builder
     .Services.AddDataProtection()
@@ -297,6 +305,8 @@ builder.Services.AddSingleton<INavigationCacheSignal, NavigationCacheSignal>();
 builder.Services.AddScoped<INavigationPermissionService, NavigationPermissionService>();
 builder.Services.AddScoped<SystemAccountGuard>();
 builder.Services.AddScoped<UserGroupGrantService>();
+builder.Services.AddScoped<PlatformMembershipService>();
+builder.Services.AddScoped<CompanyAccessInitialization>();
 builder.Services.AddScoped<PasswordChangeService>();
 builder.Services.AddScoped<AccountAdministrationService>();
 builder.Services.AddScoped<ExistingEmployeeLoginService>();

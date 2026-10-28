@@ -22,7 +22,7 @@
     <header class="page-heading company-page-heading ms-page-heading">
         <div>
             <span class="page-kicker">IT Setup</span>
-            <h1>Access Right Setup</h1>
+            <h1>@Model.ScopeLabel</h1>
             <p>Decide which modules each user group may see, and what it may do on each one.</p>
         </div>
         <span class="access-badge">@(canEdit ? "Full control" : "View only")</span>
@@ -65,7 +65,7 @@
                     <li>
                         <a class="@(Model.GroupId == group.Id ? "selected" : string.Empty)"
                            asp-page="/Dashboard/AccessRightSetup" asp-route-roleDashboard="@roleDashboard"
-                           asp-route-groupId="@group.Id">
+                           asp-route-groupId="@group.Id" asp-route-editorScope="@Model.EditorScope">
                             <span class="ar-group-name">@group.GroupName</span>
                             <code>@group.GroupCode</code>
                             <small>@group.ModuleCount module@(group.ModuleCount == 1 ? "" : "s") · @group.AssignedUserCount member@(group.AssignedUserCount == 1 ? "" : "s")</small>
@@ -138,6 +138,7 @@
                     <form method="post" class="ar-copy-form" asp-page="/Dashboard/AccessRightSetup"
                           asp-page-handler="CopyFrom" asp-route-roleDashboard="@roleDashboard">
                         <input type="hidden" name="groupId" value="@matrix.GroupId" />
+                        <input type="hidden" name="EditorScope" value="@Model.EditorScope" />
                         <label>
                             <span class="sr-only">Copy rights from</span>
                             <select name="sourceGroupId" required>
@@ -158,6 +159,7 @@
                 <form method="post" asp-page="/Dashboard/AccessRightSetup" asp-page-handler="Save"
                       asp-route-roleDashboard="@roleDashboard" data-ar-form>
                     <input type="hidden" name="groupId" value="@matrix.GroupId" />
+                    <input type="hidden" name="EditorScope" value="@Model.EditorScope" />
 
                     @if (canEdit)
                     {
@@ -327,7 +329,7 @@
                             </p>
                             <div>
                                 <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/AccessRightSetup"
-                                   asp-route-roleDashboard="@roleDashboard" asp-route-groupId="@matrix.GroupId">Reset</a>
+                                   asp-route-roleDashboard="@roleDashboard" asp-route-groupId="@matrix.GroupId" asp-route-editorScope="@Model.EditorScope">Reset</a>
                                 <button type="submit" class="dashboard-button company-primary-button">Save access rights</button>
                             </div>
                         </footer>

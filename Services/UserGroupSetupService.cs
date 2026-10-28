@@ -51,7 +51,8 @@ public sealed partial class UserGroupSetupService(
     ICurrentCompanyContext companyContext,
     SystemAccountGuard systemAccounts,
     ICompanyTimeService? companyTime = null,
-    IAdminLockoutGuard? lockoutGuard = null) : IUserGroupSetupService
+    IAdminLockoutGuard? lockoutGuard = null,
+    UserGroupGrantService? grantPolicy = null) : IUserGroupSetupService
 {
     private const string EntityType = "UserGroup";
     private readonly IAdminLockoutGuard _lockoutGuard = lockoutGuard ?? new AdminLockoutGuard(db, companyTime);
@@ -73,6 +74,7 @@ public sealed partial class UserGroupSetupService(
     private async Task<UserGroupOperationResult> ExecuteInTransactionAsync(
         Func<CancellationToken, Task<UserGroupOperationResult>> work, CancellationToken cancellationToken)
     {
+        if (db.Database.CurrentTransaction != null) return await work(cancellationToken);
         var strategy = db.Database.CreateExecutionStrategy();
         return await strategy.ExecuteAsync(async ct =>
         {
@@ -90,12 +92,7 @@ public sealed partial class UserGroupSetupService(
         string? search, string? status, CancellationToken cancellationToken = default)
     {
         var companyId = companyContext.CompanyId;
-        var companyUserIds = db.Users
-            .Where(user => user.DeletedAt == null
-                && user.EmployeeId.HasValue
-                && db.Employees.Any(employee => employee.Id == user.EmployeeId.Value
-                    && (companyId == null || employee.CompanyId == companyId)
-                    && employee.DeletedAt == null))
+        var companyUserIds = db.EligibleCompanyUsers(companyId)
             .Select(user => user.Id);
         var (systemModuleIds, companyModuleIds) =
             await ModuleCatalogPolicy.LoadConfigurableModuleIdsAsync(db, cancellationToken);
@@ -140,12 +137,7 @@ public sealed partial class UserGroupSetupService(
     public async Task<UserGroupDetail?> GetAsync(long id, CancellationToken cancellationToken = default)
     {
         var companyId = companyContext.CompanyId;
-        var companyUserIds = db.Users
-            .Where(user => user.DeletedAt == null
-                && user.EmployeeId.HasValue
-                && db.Employees.Any(employee => employee.Id == user.EmployeeId.Value
-                    && (companyId == null || employee.CompanyId == companyId)
-                    && employee.DeletedAt == null))
+        var companyUserIds = db.EligibleCompanyUsers(companyId)
             .Select(user => user.Id);
         var role = await db.Roles.AsNoTracking()
             .FirstOrDefaultAsync(r => r.Id == id && r.DeletedAt == null, cancellationToken);
@@ -208,7 +200,10 @@ public sealed partial class UserGroupSetupService(
 
     // -------------------------------------------------------------- mutations
 
-    public async Task<UserGroupOperationResult> CreateAsync(
+    public Task<UserGroupOperationResult> CreateAsync(UserGroupSaveInput input, long? userId, bool canEditStructure, CancellationToken cancellationToken = default) =>
+        ScopedAdministrationSafety.ChangeAsync(db, ct => CreateCoreAsync(input, userId, canEditStructure, ct), r => r.Succeeded, cancellationToken);
+
+    private async Task<UserGroupOperationResult> CreateCoreAsync(
         UserGroupSaveInput input, long? userId, bool canEditStructure, CancellationToken cancellationToken = default)
     {
         if (!canEditStructure)
@@ -267,7 +262,10 @@ public sealed partial class UserGroupSetupService(
         }, cancellationToken);
     }
 
-    public async Task<UserGroupOperationResult> UpdateAsync(
+    public Task<UserGroupOperationResult> UpdateAsync(UserGroupSaveInput input, long? userId, bool canEditStructure, CancellationToken cancellationToken = default) =>
+        ScopedAdministrationSafety.ChangeAsync(db, ct => UpdateCoreAsync(input, userId, canEditStructure, ct), r => r.Succeeded, cancellationToken);
+
+    private async Task<UserGroupOperationResult> UpdateCoreAsync(
         UserGroupSaveInput input, long? userId, bool canEditStructure, CancellationToken cancellationToken = default)
     {
         if (input.Id is not { } id)
@@ -322,7 +320,10 @@ public sealed partial class UserGroupSetupService(
         return UserGroupOperationResult.Ok(role.Id, $"{role.RoleName} was saved.");
     }
 
-    public async Task<UserGroupOperationResult> SetActiveAsync(
+    public Task<UserGroupOperationResult> SetActiveAsync(long id, bool isActive, string? rowVersion, long? userId, CancellationToken cancellationToken = default) =>
+        ScopedAdministrationSafety.ChangeAsync(db, ct => SetActiveCoreAsync(id, isActive, rowVersion, userId, ct), r => r.Succeeded, cancellationToken);
+
+    private async Task<UserGroupOperationResult> SetActiveCoreAsync(
         long id, bool isActive, string? rowVersion, long? userId, CancellationToken cancellationToken = default)
     {
         var role = await db.Roles.FirstOrDefaultAsync(r => r.Id == id && r.DeletedAt == null, cancellationToken);
@@ -363,7 +364,10 @@ public sealed partial class UserGroupSetupService(
             role.Id, $"{role.RoleName} is now {(isActive ? "active" : "inactive")}.");
     }
 
-    public async Task<UserGroupOperationResult> DeleteAsync(
+    public Task<UserGroupOperationResult> DeleteAsync(long id, string? rowVersion, long? userId, bool canEditStructure, CancellationToken cancellationToken = default) =>
+        ScopedAdministrationSafety.ChangeAsync(db, ct => DeleteCoreAsync(id, rowVersion, userId, canEditStructure, ct), r => r.Succeeded, cancellationToken);
+
+    private async Task<UserGroupOperationResult> DeleteCoreAsync(
         long id, string? rowVersion, long? userId, bool canEditStructure, CancellationToken cancellationToken = default)
     {
         if (!canEditStructure)
@@ -377,6 +381,9 @@ public sealed partial class UserGroupSetupService(
         if (role.IsSystemRole)
             return UserGroupOperationResult.Fail(
                 "Built-in user groups cannot be deleted. Deactivate it instead.");
+        if (db.CompanyAuthorizationEnabled && (await db.UserRoles.IgnoreQueryFilters().AnyAsync(r => r.RoleId == id, cancellationToken)
+            || await db.PlatformUserRoles.AnyAsync(r => r.RoleId == id, cancellationToken)))
+            return UserGroupOperationResult.Fail("This global group still has company or platform memberships. Review all scopes before deleting it.");
 
         if (await _lockoutGuard.WouldGroupActionRemoveLastEligibleAdminAsync(id, cancellationToken))
         {
@@ -435,12 +442,7 @@ public sealed partial class UserGroupSetupService(
         long groupId, CancellationToken cancellationToken = default)
     {
         var companyId = companyContext.CompanyId;
-        var companyUserIds = db.Users
-            .Where(user => user.DeletedAt == null
-                && user.EmployeeId.HasValue
-                && db.Employees.Any(employee => employee.Id == user.EmployeeId.Value
-                    && (companyId == null || employee.CompanyId == companyId)
-                    && employee.DeletedAt == null))
+        var companyUserIds = db.EligibleCompanyUsers(companyId)
             .Select(user => user.Id);
         // Number of groups each user belongs to, so the UI can warn when it is
         // about to remove someone's only group.
@@ -468,7 +470,7 @@ public sealed partial class UserGroupSetupService(
 
         var employeeIds = users.Where(u => u.EmployeeId.HasValue).Select(u => u.EmployeeId!.Value).ToList();
         var employees = await db.Employees.AsNoTracking()
-            .Where(e => employeeIds.Contains(e.Id) && (companyId == null || e.CompanyId == companyId) && e.DeletedAt == null)
+            .Where(e => employeeIds.Contains(e.Id) && e.DeletedAt == null)
             .Select(e => new { e.Id, e.FullName, e.EmployeeNo, e.PositionId, e.DepartmentId })
             .ToListAsync(cancellationToken);
         var employeeById = employees.ToDictionary(e => e.Id);
@@ -517,9 +519,10 @@ public sealed partial class UserGroupSetupService(
         var term = search?.Trim();
         var companyId = companyContext.CompanyId;
 
+        var eligibleEmployees = db.EligibleCompanyUsers(companyId).Select(u => u.EmployeeId);
         var employeeQuery = db.Employees.AsNoTracking()
             .Where(e => e.DeletedAt == null && e.IsActive
-                && (companyId == null || e.CompanyId == companyId));
+                && (db.CompanyAuthorizationEnabled ? eligibleEmployees.Contains(e.Id) : companyId == null || e.CompanyId == companyId));
         if (positionId is { } pid)
         {
             employeeQuery = employeeQuery.Where(e => e.PositionId == pid);
@@ -646,7 +649,10 @@ public sealed partial class UserGroupSetupService(
             .ToList();
     }
 
-    public async Task<MemberAssignResult> AddMembersAsync(
+    public Task<MemberAssignResult> AddMembersAsync(long groupId, IReadOnlyList<long> userIds, MemberAssignMode mode, long? actingUserId, bool canManage, CancellationToken cancellationToken = default) =>
+        ScopedAdministrationSafety.ChangeAsync(db, ct => AddMembersCoreAsync(groupId, userIds, mode, actingUserId, canManage, ct), r => r.Succeeded, cancellationToken);
+
+    private async Task<MemberAssignResult> AddMembersCoreAsync(
         long groupId, IReadOnlyList<long> userIds, MemberAssignMode mode,
         long? actingUserId, bool canManage, CancellationToken cancellationToken = default)
     {
@@ -665,14 +671,16 @@ public sealed partial class UserGroupSetupService(
             return MemberAssignResult.Fail(SystemAccountGuard.ProtectedGroupMessage);
 
         var distinctIds = userIds.Distinct().ToList();
+        if (db.CompanyAuthorizationEnabled)
+        {
+            if (grantPolicy == null) return MemberAssignResult.Fail("Membership authorization is unavailable.");
+            try { await grantPolicy.RequireGrantableAsync(groupId, cancellationToken); }
+            catch (EmployeeRuleException ex) { return MemberAssignResult.Fail(ex.Message); }
+        }
         var companyId = companyContext.CompanyId;
 
-        var validUsers = await db.Users.AsNoTracking()
-            .Where(u => distinctIds.Contains(u.Id) && u.DeletedAt == null
-                && u.EmployeeId.HasValue
-                && db.Employees.Any(employee => employee.Id == u.EmployeeId.Value
-                    && (companyId == null || employee.CompanyId == companyId)
-                    && employee.DeletedAt == null))
+        var validUsers = await db.EligibleCompanyUsers(companyId)
+            .Where(u => distinctIds.Contains(u.Id))
             .Select(u => new { u.Id, u.Email })
             .ToListAsync(cancellationToken);
 
@@ -775,7 +783,10 @@ public sealed partial class UserGroupSetupService(
         return MemberAssignResult.Ok(toAdd.Count, skipped.Count, skipped, message);
     }
 
-    public async Task<UserGroupOperationResult> RemoveMemberAsync(
+    public Task<UserGroupOperationResult> RemoveMemberAsync(long groupId, long userId, long? actingUserId, bool canManage, CancellationToken cancellationToken = default) =>
+        ScopedAdministrationSafety.ChangeAsync(db, ct => RemoveMemberCoreAsync(groupId, userId, actingUserId, canManage, ct), r => r.Succeeded, cancellationToken);
+
+    private async Task<UserGroupOperationResult> RemoveMemberCoreAsync(
         long groupId, long userId, long? actingUserId, bool canManage, CancellationToken cancellationToken = default)
     {
         if (!canManage)
@@ -799,13 +810,7 @@ public sealed partial class UserGroupSetupService(
         }
 
         var companyId = companyContext.CompanyId;
-        var belongsToCompany = await db.Users.AsNoTracking().AnyAsync(user =>
-            user.Id == userId
-            && user.DeletedAt == null
-            && user.EmployeeId.HasValue
-            && db.Employees.Any(employee => employee.Id == user.EmployeeId.Value
-                && (companyId == null || employee.CompanyId == companyId)
-                && employee.DeletedAt == null), cancellationToken);
+        var belongsToCompany = await db.EligibleCompanyUsers(companyId).AnyAsync(user => user.Id == userId, cancellationToken);
         if (!belongsToCompany)
             return UserGroupOperationResult.Fail("That user is not part of the active company workspace.");
 
@@ -886,12 +891,7 @@ public sealed partial class UserGroupSetupService(
     /// employee of the active company (any company when no company is active).
     /// </summary>
     private IQueryable<long> CompanyUserIds(long? companyId) =>
-        db.Users
-            .Where(user => user.DeletedAt == null
-                && user.EmployeeId.HasValue
-                && db.Employees.Any(employee => employee.Id == user.EmployeeId.Value
-                    && (companyId == null || employee.CompanyId == companyId)
-                    && employee.DeletedAt == null))
+        db.EligibleCompanyUsers(companyId)
             .Select(user => user.Id);
 
     private bool SetOriginalRowVersion(Role role, string? rowVersion, out UserGroupOperationResult? error)

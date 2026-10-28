@@ -27,6 +27,7 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         ["/Dashboard/UserGroupSetup"] = "user-group-setup",
         ["/Dashboard/AccessRightSetup"] = "access-right-setup",
         ["/Dashboard/UserAccessGroupSetup"] = "user-access-group-setup",
+        ["/Dashboard/PlatformMemberships"] = "platform-memberships",
         ["/Dashboard/SystemParameterSetup"] = "system-parameter-setup",
         ["/Dashboard/CompanyAccessSetup"] = "company-access-setup",
         ["/Leave/HolidayCalendar"] = "holiday-calendar",
@@ -56,6 +57,23 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
             : string.Equals(protectedPage, "/Dashboard/AuditTrail", StringComparison.OrdinalIgnoreCase)
                 ? context.Request.RouteValues["auditModule"]?.ToString()
             : null;
+
+        if (context.RequestServices.GetService<HrmsLogin.Data.HrmsDbContext>()?.CompanyAuthorizationEnabled == true)
+        {
+            async Task<string> PostedScope(string name, string fallback)
+            {
+                if (context.Request.HasFormContentType)
+                {
+                    var form = await context.Request.ReadFormAsync(context.RequestAborted);
+                    if (form.ContainsKey(name)) return form[name].ToString();
+                }
+                return context.Request.Query.TryGetValue(name, out var value) ? value.ToString() : fallback;
+            }
+            if (protectedPage == "/Dashboard/SystemParameterSetup")
+                moduleSlug = await PostedScope("ParameterScope", "company") == "global" ? "system-parameter-global" : "system-parameter-company";
+            if (protectedPage == "/Dashboard/AccessRightSetup")
+                moduleSlug = await PostedScope("EditorScope", "company") == "platform" ? "platform-access-rights" : "access-right-setup";
+        }
 
         // The approval setup pages open for every signed-in user and decide for themselves what to
         // show (nothing, read-only, or editable), so the middleware must not turn people away.

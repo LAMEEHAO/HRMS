@@ -37,7 +37,7 @@ public sealed partial class RecruitmentWorkflowModel(HrmsDbContext db, Recruitme
     public ModuleAccess Access { get; set; } = null!;
     public string? EmailConfigurationIssue => settings.EmailConfigurationIssue();
     public bool EmailConfigured => EmailConfigurationIssue == null;
-    public bool IsAdministrator => User.IsInRole("SYSTEM_DEVELOPER") || User.IsInRole("SUPER_ADMIN");
+    public bool IsAdministrator => Access?.DataScope is "COMPANY" or "ORGANIZATION" || (!navigation.IsDatabaseDriven && (User.IsInRole("SYSTEM_DEVELOPER") || User.IsInRole("SUPER_ADMIN")));
     public List<Item> Rows { get; set; } = [];
     public List<RecruitmentModel.Choice> Positions { get; set; } = [];
     public List<RecruitmentModel.Choice> Users { get; set; } = [];

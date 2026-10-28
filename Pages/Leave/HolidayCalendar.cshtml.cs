@@ -274,12 +274,11 @@ public class HolidayCalendarModel : PageModel
         // cannot be the only test: a normal employee gets their own calendar and the company
         // default calendar, nothing else.
         var isCalendarManager =
-            User.IsInRole("HR_MANAGER")
-            || User.IsInRole("SUPER_ADMIN")
-            || CanCreateHolidays
+            CanCreateHolidays
             || CanEditHolidays
             || CanDeleteHolidays
-            || access?.IsSystemAccount == true;
+            || access?.IsSystemAccount == true
+            || (_navigation?.IsDatabaseDriven != true && (User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN")));
         var scopeAllowsOthers = access == null || access.DataScope is "COMPANY" or "ORGANIZATION";
         CanPickEmployee = isCalendarManager && scopeAllowsOthers;
 

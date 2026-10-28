@@ -175,6 +175,12 @@ public sealed class ModuleModel(
         {
             return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard });
         }
+        if (moduleSlug.Equals("platform-access-rights", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, EditorScope = "platform" });
+        if (moduleSlug.Equals("system-parameter-global", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, ParameterScope = "global" });
+        if (moduleSlug.Equals("system-parameter-company", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, ParameterScope = "company" });
 
         if (moduleSlug.Equals("user-access-group-setup", StringComparison.OrdinalIgnoreCase))
         {

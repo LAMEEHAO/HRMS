@@ -35,11 +35,14 @@ public sealed class AccessRightSetupService(
     IAdminLockoutGuard? lockoutGuard = null) : IAccessRightSetupService
 {
     private const string EntityType = "AccessRight";
+    private string ManagementCode => db.CompanyAuthorizationEnabled && !db.PlatformPermissionEditor ? "COMPANY_ACCESS_RIGHT_SETUP" : "ACCESS_RIGHT_SETUP";
+    private long? ManagementCompanyId => db.CompanyAuthorizationEnabled && !db.PlatformPermissionEditor ? companyContext.CompanyId : null;
     private readonly IAdminLockoutGuard _lockoutGuard = lockoutGuard ?? new AdminLockoutGuard(db);
 
     private async Task<T> ExecuteInTransactionAsync<T>(
         Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken)
     {
+        if (db.Database.CurrentTransaction != null) return await work(cancellationToken);
         var strategy = db.Database.CreateExecutionStrategy();
         return await strategy.ExecuteAsync(async ct =>
         {
@@ -58,13 +61,16 @@ public sealed class AccessRightSetupService(
         var companyId = companyContext.CompanyId;
         var (systemModuleIds, companyModuleIds) =
             await ModuleCatalogPolicy.LoadConfigurableModuleIdsAsync(db, cancellationToken);
-        var companyUserIds = db.Users
-            .Where(user => user.DeletedAt == null
-                && user.EmployeeId.HasValue
-                && db.Employees.Any(employee => employee.Id == user.EmployeeId.Value
-                    && (companyId == null || employee.CompanyId == companyId)
-                    && employee.DeletedAt == null))
+        if (db.CompanyAuthorizationEnabled)
+        {
+            if (db.PlatformPermissionEditor) companyModuleIds = [];
+            else systemModuleIds = [];
+        }
+        var companyUserIds = db.EligibleCompanyUsers(companyId)
             .Select(user => user.Id);
+        var members = db.UserRoles.Where(ur => companyUserIds.Contains(ur.UserId)).Select(ur => new { ur.RoleId, ur.UserId });
+        if (db.CompanyAuthorizationEnabled && db.PlatformPermissionEditor)
+            members = db.PlatformUserRoles.Where(ur => ur.User.DeletedAt == null).Select(ur => new { ur.RoleId, ur.UserId });
 
         return await db.Roles.AsNoTracking()
             .Where(r => r.DeletedAt == null)
@@ -77,8 +83,7 @@ public sealed class AccessRightSetupService(
                 Description = r.Description,
                 IsSystem = r.IsSystemRole,
                 IsActive = r.IsActive,
-                AssignedUserCount = db.UserRoles.Count(ur => ur.RoleId == r.Id
-                    && companyUserIds.Contains(ur.UserId)),
+                AssignedUserCount = members.Count(ur => ur.RoleId == r.Id),
                 ModuleCount = db.RoleModulePermissions.Count(p => p.RoleId == r.Id && p.CanView
                     && ((p.CompanyId == null && systemModuleIds.Contains(p.ModuleId))
                         || (companyId != null && p.CompanyId == companyId && companyModuleIds.Contains(p.ModuleId)))),
@@ -106,6 +111,10 @@ public sealed class AccessRightSetupService(
             })
             .ToListAsync(cancellationToken);
         modules.RemoveAll(module => !ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode));
+        if (db.CompanyAuthorizationEnabled)
+        {
+            modules.RemoveAll(m => m.WorkspaceScope != (db.PlatformPermissionEditor ? "SYSTEM" : "COMPANY"));
+        }
 
         var systemIds = modules.Where(module => module.WorkspaceScope == ModuleSetupConstants.ScopeSystem).Select(module => module.Id).ToArray();
         var companyIds = modules.Where(module => module.WorkspaceScope == ModuleSetupConstants.ScopeCompany).Select(module => module.Id).ToArray();
@@ -124,7 +133,8 @@ public sealed class AccessRightSetupService(
 
         var existingActionGrants = (await db.RoleModuleActionPermissions.AsNoTracking()
             .Where(p => p.RoleId == groupId
-                && ((p.CompanyId == null) || (p.CompanyId == activeCompanyId)))
+                && ((p.CompanyId == null) || (p.CompanyId == activeCompanyId))
+                && (!db.CompanyAuthorizationEnabled || p.CompanyId == ManagementCompanyId))
             .ToListAsync(cancellationToken))
             .GroupBy(p => p.ModuleActionId)
             .ToDictionary(
@@ -132,17 +142,14 @@ public sealed class AccessRightSetupService(
                 g => g.OrderByDescending(p => p.CompanyId.HasValue).First());
 
         var companyId = companyContext.CompanyId;
-        var memberCount = await db.UserRoles.CountAsync(ur => ur.RoleId == groupId
-            && db.Users.Any(user => user.Id == ur.UserId
-                && user.DeletedAt == null
-                && user.EmployeeId.HasValue
-                && db.Employees.Any(employee => employee.Id == user.EmployeeId.Value
-                    && (companyId == null || employee.CompanyId == companyId)
-                    && employee.DeletedAt == null)), cancellationToken);
+        var eligibleUsers = db.EligibleCompanyUsers(companyId).Select(u => u.Id);
+        var memberCount = db.CompanyAuthorizationEnabled && db.PlatformPermissionEditor
+            ? await db.PlatformUserRoles.CountAsync(ur => ur.RoleId == groupId && ur.User.DeletedAt == null, cancellationToken)
+            : await db.UserRoles.CountAsync(ur => ur.RoleId == groupId && eligibleUsers.Contains(ur.UserId), cancellationToken);
 
         // Detect if this user group is currently the only active group with full access (CanView && CanEdit)
         // to Access Right Setup. If so, its Access Right Setup permissions are locked to prevent lockout.
-        var accessRightSetupModule = modules.FirstOrDefault(m => m.ModuleCode == "ACCESS_RIGHT_SETUP");
+        var accessRightSetupModule = modules.FirstOrDefault(m => m.ModuleCode == ManagementCode);
         var hasSoleAccessRightFullAccess = false;
         if (accessRightSetupModule is not null
             && existing.TryGetValue(accessRightSetupModule.Id, out var currentGrant)
@@ -155,7 +162,7 @@ public sealed class AccessRightSetupService(
                    && r.IsActive
                    && r.DeletedAt == null
                    && p.ModuleId == accessRightSetupModule.Id
-                   && p.CompanyId == null
+                   && p.CompanyId == ManagementCompanyId
                    && p.CanView
                    && p.CanEdit
                 select r.Id
@@ -166,7 +173,7 @@ public sealed class AccessRightSetupService(
 
         // Order the flat list as a depth-first tree so the matrix reads top-down.
         var childrenByParent = modules
-            .GroupBy(m => m.ParentModuleId ?? 0)
+            .GroupBy(m => m.ParentModuleId.HasValue && modules.Any(p => p.Id == m.ParentModuleId) ? m.ParentModuleId.Value : 0)
             .ToDictionary(
                 g => g.Key,
                 g => g.OrderBy(m => m.ModuleType == ModuleSetupConstants.TypePage ? 0 : 1)
@@ -225,7 +232,7 @@ public sealed class AccessRightSetupService(
                     SupportsApprove = m.SupportsApprove,
                     SupportsExport = m.SupportsExport,
                     IsSensitive = m.IsSensitive,
-                    IsLockedSoleFullAccess = hasSoleAccessRightFullAccess && m.ModuleCode == "ACCESS_RIGHT_SETUP",
+                    IsLockedSoleFullAccess = hasSoleAccessRightFullAccess && m.ModuleCode == ManagementCode,
                     Flags = flags,
                     Actions = actions
                 });
@@ -252,7 +259,11 @@ public sealed class AccessRightSetupService(
 
     // -------------------------------------------------------------- mutations
 
-    public async Task<AccessRightSaveResult> SaveAsync(
+    public Task<AccessRightSaveResult> SaveAsync(long groupId, IReadOnlyList<AccessRightPostedRow> rows,
+        long? actingUserId, bool canEdit, CancellationToken cancellationToken = default) =>
+        ScopedAdministrationSafety.ChangeAsync(db, ct => SaveCoreAsync(groupId, rows, actingUserId, canEdit, ct), r => r.Succeeded, cancellationToken);
+
+    private async Task<AccessRightSaveResult> SaveCoreAsync(
         long groupId, IReadOnlyList<AccessRightPostedRow> rows,
         long? actingUserId, bool canEdit, CancellationToken cancellationToken = default)
     {
@@ -314,7 +325,17 @@ public sealed class AccessRightSetupService(
         // Prevent administrative lockout: at least one active user group must retain full access (CanView && CanEdit)
         // to Access Right Setup. If this group currently holds full access and no other active group does,
         // it cannot uncheck or lose Access Right Setup full access.
-        var accessRightSetupRow = matrix.Rows.FirstOrDefault(r => r.ModuleCode == "ACCESS_RIGHT_SETUP");
+        var accessRightSetupRow = matrix.Rows.FirstOrDefault(r => r.ModuleCode == ManagementCode);
+        if (db.CompanyAuthorizationEnabled && accessRightSetupRow != null)
+        {
+            var desired = desiredByModule.GetValueOrDefault(accessRightSetupRow.ModuleId);
+            if (desired == null || !desired.CanView || !desired.CanEdit)
+            {
+                var admins = await ScopedAdministrationSafety.AdministratorsAsync(db, ManagementCompanyId, cancellationToken);
+                if (admins.Count > 0 && !admins.Any(a => a.RoleId != groupId))
+                    return AccessRightSaveResult.Fail("Assign another usable administrator in this scope before removing these permissions.");
+            }
+        }
         if (accessRightSetupRow is not null && accessRightSetupRow.Flags.CanView && accessRightSetupRow.Flags.CanEdit)
         {
             var desiredAccessRight = desiredByModule.GetValueOrDefault(accessRightSetupRow.ModuleId);
@@ -328,7 +349,7 @@ public sealed class AccessRightSetupService(
                        && r.IsActive
                        && r.DeletedAt == null
                        && p.ModuleId == accessRightSetupRow.ModuleId
-                       && p.CompanyId == null
+                       && p.CompanyId == ManagementCompanyId
                        && p.CanView
                        && p.CanEdit
                     select r.Id
@@ -426,7 +447,8 @@ public sealed class AccessRightSetupService(
             {
                 var shouldAllow = desired.CanView && postedAllowedActionIds.Contains(action.Id);
                 var targetCompanyId = row.WorkspaceScope == ModuleSetupConstants.ScopeSystem ? null : (long?)activeCompanyId;
-                var matchingGrants = existingActionGrantsList.Where(p => p.ModuleActionId == action.Id).ToList();
+                var matchingGrants = existingActionGrantsList.Where(p => p.ModuleActionId == action.Id
+                    && (!db.CompanyAuthorizationEnabled || p.CompanyId == targetCompanyId)).ToList();
                 var existingGrant = matchingGrants.FirstOrDefault(p => p.CompanyId == targetCompanyId)
                     ?? matchingGrants.FirstOrDefault();
 
@@ -505,7 +527,11 @@ public sealed class AccessRightSetupService(
         }, cancellationToken);
     }
 
-    public async Task<AccessRightSaveResult> CopyFromAsync(
+    public Task<AccessRightSaveResult> CopyFromAsync(long targetGroupId, long sourceGroupId,
+        long? actingUserId, bool canEdit, CancellationToken cancellationToken = default) =>
+        ScopedAdministrationSafety.ChangeAsync(db, ct => CopyCoreAsync(targetGroupId, sourceGroupId, actingUserId, canEdit, ct), r => r.Succeeded, cancellationToken);
+
+    private async Task<AccessRightSaveResult> CopyCoreAsync(
         long targetGroupId, long sourceGroupId,
         long? actingUserId, bool canEdit, CancellationToken cancellationToken = default)
     {

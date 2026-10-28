@@ -19,7 +19,8 @@ public sealed class CompanyModel(
     ICompanyContextService companyContext,
     ICompanySchemaService companySchema,
     ISystemParameterService systemParameters,
-    HrSetupWriteService setupWriter) : PageModel
+    HrSetupWriteService setupWriter,
+    CompanyAccessInitialization? accessInitialization = null) : PageModel
 {
     private HashSet<long> _authorizedCompanyIds = [];
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
@@ -28,6 +29,10 @@ public sealed class CompanyModel(
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public IReadOnlyList<Company> Companies { get; private set; } = [];
     public IReadOnlyList<string> CompanyTypes { get; private set; } = [];
+    public bool UsesScopedAuthorization => db.CompanyAuthorizationEnabled;
+    public IReadOnlyList<Company> CopySources { get; private set; } = [];
+    [BindProperty] public string? AccessInitialization { get; set; }
+    [BindProperty] public long? CopySourceCompanyId { get; set; }
     public Company? SelectedCompany { get; private set; }
     public string SelectedMode { get; private set; } = string.Empty;
     public bool CanCreate { get; private set; }
@@ -96,7 +101,11 @@ public sealed class CompanyModel(
         return Page();
     }
 
-    public async Task<IActionResult> OnPostSaveAsync(string roleDashboard, CancellationToken cancellationToken)
+    public Task<IActionResult> OnPostSaveAsync(string roleDashboard, CancellationToken cancellationToken) =>
+        ScopedAdministrationSafety.ChangeAsync(db, ct => SaveCoreAsync(roleDashboard, ct),
+            result => result is RedirectToPageResult && SuccessMessage != null, cancellationToken);
+
+    private async Task<IActionResult> SaveCoreAsync(string roleDashboard, CancellationToken cancellationToken)
     {
         var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
         if (accessResult is not null) return accessResult;
@@ -105,6 +114,11 @@ public sealed class CompanyModel(
         await companySchema.EnsureReadyAsync(cancellationToken);
         await LoadRuntimeParametersAsync(cancellationToken);
         NormalizeInput();
+        if (db.CompanyAuthorizationEnabled && !Input.Id.HasValue)
+        {
+            if (AccessInitialization is not ("empty" or "copy")) ModelState.AddModelError(nameof(AccessInitialization), "Choose Start empty or Copy access rights.");
+            if (AccessInitialization == "copy" && !CopySourceCompanyId.HasValue) ModelState.AddModelError(nameof(CopySourceCompanyId), "Choose an authorized source company.");
+        }
         ValidateLogoUrl();
         if (ProfileImageService.IsManaged(Input.LogoUrl) && (!Input.Id.HasValue || !await db.Companies.AnyAsync(x => x.Id == Input.Id && x.LogoUrl == Input.LogoUrl && x.DeletedAt == null, cancellationToken)))
             ModelState.AddModelError("Input.LogoUrl", "Upload a logo for this company using Change logo; managed images cannot be copied between companies.");
@@ -185,7 +199,13 @@ public sealed class CompanyModel(
 
         try
         {
-            await setupWriter.SaveAsync(cancellationToken);
+            if (isNew && db.CompanyAuthorizationEnabled)
+            {
+                if (accessInitialization == null || !userId.HasValue) throw new EmployeeRuleException("Company initialization is unavailable.");
+                await accessInitialization.SaveAsync(company, userId.Value, AccessInitialization!, CopySourceCompanyId,
+                    ct => setupWriter.SaveAsync(ct), cancellationToken);
+            }
+            else await setupWriter.SaveAsync(cancellationToken);
         }
         catch (EmployeeRuleException ex)
         {
@@ -216,7 +236,11 @@ public sealed class CompanyModel(
         return RedirectToPage("/Dashboard/MyCompanies", new { roleDashboard });
     }
 
-    public async Task<IActionResult> OnPostToggleStatusAsync(
+    public Task<IActionResult> OnPostToggleStatusAsync(string roleDashboard, long companyId, string? rowVersion, CancellationToken cancellationToken) =>
+        ScopedAdministrationSafety.ChangeAsync(db, ct => ToggleStatusCoreAsync(roleDashboard, companyId, rowVersion, ct),
+            result => result is RedirectToPageResult && SuccessMessage != null, cancellationToken);
+
+    private async Task<IActionResult> ToggleStatusCoreAsync(
         string roleDashboard,
         long companyId,
         string? rowVersion,
@@ -305,6 +329,8 @@ public sealed class CompanyModel(
 
     private async Task LoadListAsync(CancellationToken cancellationToken)
     {
+        if (db.CompanyAuthorizationEnabled && accessInitialization != null)
+            CopySources = await accessInitialization.CopySourcesAsync(cancellationToken);
         // Company is a small master-data set. Loading it once avoids five sequential
         // round-trips to the remote SQL Server every time this page is opened.
         var allCompanies = await db.Companies.AsNoTracking()
@@ -379,6 +405,7 @@ public sealed class CompanyModel(
 
     private async Task<bool> CanDeactivateAsync(long companyId, CancellationToken cancellationToken)
     {
+        if (db.CompanyAuthorizationEnabled && !await ScopedAdministrationSafety.CanDeactivateCompanyAsync(db, companyId, cancellationToken)) return false;
         var otherActiveCompanyExists = await db.Companies.AsNoTracking().AnyAsync(company =>
             company.Id != companyId && company.DeletedAt == null && company.IsActive,
             cancellationToken);

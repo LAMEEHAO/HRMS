@@ -20,6 +20,7 @@ public sealed class CompanyAccessSetupModel(
 {
     private const string Slug = "company-access-setup";
     private HashSet<long> _authorizedCompanyIds = [];
+    private long? _activeCompanyId;
 
     public sealed record UserRow(
         long Id,
@@ -73,10 +74,10 @@ public sealed class CompanyAccessSetupModel(
 
         var accounts = await db.Users.AsNoTracking()
             .Where(user => user.DeletedAt == null && user.IsActive
-                && (user.EmployeeId == null || db.Employees.Any(employee =>
+                && db.Employees.Any(employee =>
                     employee.Id == user.EmployeeId
                     && employee.DeletedAt == null
-                    && _authorizedCompanyIds.Contains(employee.CompanyId))))
+                    && employee.CompanyId == _activeCompanyId))
             .OrderBy(user => user.Email)
             .ToListAsync(cancellationToken);
         TotalUserCount = accounts.Count;
@@ -86,7 +87,7 @@ public sealed class CompanyAccessSetupModel(
             .ToArray();
         var employees = await db.Employees.AsNoTracking()
             .Where(employee => employeeIds.Contains(employee.Id) && employee.DeletedAt == null
-                && _authorizedCompanyIds.Contains(employee.CompanyId))
+                && employee.CompanyId == _activeCompanyId)
             .ToDictionaryAsync(employee => employee.Id, cancellationToken);
         var companyNames = await db.Companies.AsNoTracking()
             .Where(company => company.DeletedAt == null && _authorizedCompanyIds.Contains(company.Id))
@@ -164,7 +165,12 @@ public sealed class CompanyAccessSetupModel(
         return Page();
     }
 
-    public async Task<IActionResult> OnPostGrantAsync(
+    public Task<IActionResult> OnPostGrantAsync(string roleDashboard, long userId, long companyId, bool isDefault,
+        DateOnly? validFrom, DateOnly? validUntil, CancellationToken cancellationToken) =>
+        ScopedAdministrationSafety.ChangeAsync(db, ct => GrantCoreAsync(roleDashboard, userId, companyId, isDefault, validFrom, validUntil, ct),
+            _ => SuccessMessage != null, cancellationToken);
+
+    private async Task<IActionResult> GrantCoreAsync(
         string roleDashboard,
         long userId,
         long companyId,
@@ -179,10 +185,10 @@ public sealed class CompanyAccessSetupModel(
 
         var account = await db.Users.AsNoTracking()
             .SingleOrDefaultAsync(user => user.Id == userId && user.DeletedAt == null
-                && (user.EmployeeId == null || db.Employees.Any(employee =>
+                && db.Employees.Any(employee =>
                     employee.Id == user.EmployeeId
                     && employee.DeletedAt == null
-                    && _authorizedCompanyIds.Contains(employee.CompanyId))), cancellationToken);
+                    && employee.CompanyId == _activeCompanyId), cancellationToken);
         var company = await db.Companies.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == companyId
                 && _authorizedCompanyIds.Contains(item.Id)
@@ -206,8 +212,14 @@ public sealed class CompanyAccessSetupModel(
             }
         }
 
-        var today = await companyTime.GetTodayAsync(cancellationToken);
+        var today = await companyTime.GetTodayForCompanyAsync(companyId, cancellationToken);
         validFrom ??= today;
+        if (db.CompanyAuthorizationEnabled && (validFrom > today || validUntil < today)
+            && !await CanRemoveEntryAsync(userId, companyId, cancellationToken))
+        {
+            ErrorMessage = "Assign another usable administrator in the target company before expiring this access.";
+            return Back(roleDashboard, userId);
+        }
         if (validUntil is { } until && until < validFrom.Value)
         {
             ErrorMessage = "The end date cannot be earlier than the start date.";
@@ -237,6 +249,11 @@ public sealed class CompanyAccessSetupModel(
             var otherDefaults = await db.UserCompanyAccesses
                 .Where(item => item.UserId == userId && item.CompanyId != companyId && item.IsDefault)
                 .ToListAsync(cancellationToken);
+            if (otherDefaults.Any(other => !_authorizedCompanyIds.Contains(other.CompanyId)))
+            {
+                ErrorMessage = "An existing default belongs to a company you cannot manage. Ask an authorized administrator to change it.";
+                return Back(roleDashboard, userId);
+            }
             foreach (var other in otherDefaults) other.IsDefault = false;
         }
 
@@ -260,7 +277,10 @@ public sealed class CompanyAccessSetupModel(
         return Back(roleDashboard, userId);
     }
 
-    public async Task<IActionResult> OnPostRevokeAsync(
+    public Task<IActionResult> OnPostRevokeAsync(string roleDashboard, long grantId, long userId, CancellationToken cancellationToken) =>
+        ScopedAdministrationSafety.ChangeAsync(db, ct => RevokeCoreAsync(roleDashboard, grantId, userId, ct), _ => SuccessMessage != null, cancellationToken);
+
+    private async Task<IActionResult> RevokeCoreAsync(
         string roleDashboard,
         long grantId,
         long userId,
@@ -268,14 +288,14 @@ public sealed class CompanyAccessSetupModel(
     {
         var gate = await GateAsync(roleDashboard, cancellationToken);
         if (gate is not null) return gate;
-        if (!CanDelete) return Forbid();
+        if (!CanDelete || (db.CompanyAuthorizationEnabled && !CanEdit)) return Forbid();
 
         var manageableUser = await db.Users.AsNoTracking().AnyAsync(user =>
             user.Id == userId && user.DeletedAt == null
-            && (user.EmployeeId == null || db.Employees.Any(employee =>
+            && db.Employees.Any(employee =>
                 employee.Id == user.EmployeeId
                 && employee.DeletedAt == null
-                && _authorizedCompanyIds.Contains(employee.CompanyId))), cancellationToken);
+                && employee.CompanyId == _activeCompanyId), cancellationToken);
         if (!manageableUser) return Forbid();
 
         var grant = await db.UserCompanyAccesses.SingleOrDefaultAsync(
@@ -284,6 +304,11 @@ public sealed class CompanyAccessSetupModel(
             cancellationToken);
         if (grant is not null)
         {
+            if (db.CompanyAuthorizationEnabled && !await CanRemoveEntryAsync(userId, grant.CompanyId, cancellationToken))
+            {
+                ErrorMessage = "Assign another usable administrator in the target company before revoking this access.";
+                return Back(roleDashboard, userId);
+            }
             db.UserCompanyAccesses.Remove(grant);
             audit.Record(
                 "UserCompanyAccess",
@@ -300,6 +325,13 @@ public sealed class CompanyAccessSetupModel(
 
     private IActionResult Back(string roleDashboard, long? userId = null) =>
         RedirectToPage("/Dashboard/CompanyAccessSetup", new { roleDashboard, userId });
+
+    private async Task<bool> CanRemoveEntryAsync(long userId, long companyId, CancellationToken ct)
+    {
+        if (await db.Users.AnyAsync(u => u.Id == userId && db.Employees.Any(e => e.Id == u.EmployeeId && e.CompanyId == companyId && e.DeletedAt == null), ct)) return true;
+        var admins = await ScopedAdministrationSafety.AdministratorsAsync(db, companyId, ct);
+        return !admins.Any(a => a.UserId == userId) || admins.Any(a => a.UserId != userId);
+    }
 
     private long? GetUserId() =>
         long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
@@ -319,6 +351,8 @@ public sealed class CompanyAccessSetupModel(
                 currentUserId.Value, includeInactive: true, cancellationToken))
             .ToHashSet();
         if (_authorizedCompanyIds.Count == 0) return Forbid();
+        _activeCompanyId = User.GetCompanyId();
+        if (!_activeCompanyId.HasValue || !_authorizedCompanyIds.Contains(_activeCompanyId.Value)) return Forbid();
 
         if (navigation.IsDatabaseDriven)
         {

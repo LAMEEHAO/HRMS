@@ -63,6 +63,8 @@ public sealed class ChooseCompanyModel(
             or CompanyClaims.CanSwitch or CompanyClaims.LegacyWorkspaceScope));
         var identity = new ClaimsIdentity(retainedClaims, CookieAuthenticationDefaults.AuthenticationScheme);
         identity.AddClaims(CompanyClaims.Build(selected, Choices.Count > 1));
+        await CompanyRoleClaims.RefreshAsync(db, identity, userId: long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!),
+            companyId, new CompanyTimeService(db, new CurrentCompanyContext(new HttpContextAccessor { HttpContext = HttpContext })), cancellationToken);
         var principal = new ClaimsPrincipal(identity);
         HttpContext.User = principal;
 

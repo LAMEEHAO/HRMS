@@ -11,7 +11,8 @@ namespace HrmsLogin.Services;
 /// </summary>
 public sealed class CompanyContextGuardMiddleware(RequestDelegate next)
 {
-    public async Task InvokeAsync(HttpContext context, ICompanyContextService companyContext)
+    public async Task InvokeAsync(HttpContext context, ICompanyContextService companyContext,
+        HrmsLogin.Data.HrmsDbContext db, ICompanyTimeService companyTime)
     {
         if (context.User.Identity?.IsAuthenticated != true
             || context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.RazorPages.PageActionDescriptor>()?.ViewEnginePath is "/Recruitment/Candidate" or "/Recruitment/Apply" or "/Recruitment/VerifyApplication" or "/Recruitment/ApplicationStatus" or "/Careers/Index" or "/Careers/Detail"
@@ -46,6 +47,8 @@ public sealed class CompanyContextGuardMiddleware(RequestDelegate next)
             : null;
         if (activeCompany is not null)
         {
+            if (db.CompanyAuthorizationEnabled && context.User.Identity is ClaimsIdentity currentIdentity)
+                await CompanyRoleClaims.RefreshAsync(db, currentIdentity, userId, activeCompany.Id, companyTime, context.RequestAborted);
             var shouldAllowSwitching = choices.Count > 1;
             var claimsAreCurrent =
                 string.Equals(
@@ -99,6 +102,9 @@ public sealed class CompanyContextGuardMiddleware(RequestDelegate next)
             CookieAuthenticationDefaults.AuthenticationScheme
         );
         identity.AddClaims(CompanyClaims.Build(company, canSwitch));
+        if (long.TryParse(identity.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId))
+            await CompanyRoleClaims.RefreshAsync(context.RequestServices.GetRequiredService<HrmsLogin.Data.HrmsDbContext>(),
+                identity, userId, company.Id, context.RequestServices.GetRequiredService<ICompanyTimeService>(), context.RequestAborted);
         var principal = new ClaimsPrincipal(identity);
 
         await context.SignInAsync(

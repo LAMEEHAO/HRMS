@@ -42,6 +42,8 @@ public sealed class AccountAdministrationService(
     public async Task<bool> CanManageAsync(ClaimsPrincipal principal, CancellationToken cancellationToken)
     {
         if (!long.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId)) return false;
+        if (db.CompanyAuthorizationEnabled)
+            return (await navigation.GetModuleAccessAsync(principal, "employee-list", cancellationToken))?.CanDo("accounts.manage") == true;
         var today = await companyTime.GetTodayAsync(cancellationToken);
         var codes = await db.UserRoles.AsNoTracking()
             .Where(value => value.UserId == actorId && value.ValidFrom <= today
@@ -54,6 +56,11 @@ public sealed class AccountAdministrationService(
     }
 
     public async Task SetEnabledAsync(long employeeId, bool enabled, ClaimsPrincipal actor, CancellationToken cancellationToken)
+    {
+        await ScopedAdministrationSafety.ChangeAsync(db, async ct => { await SetEnabledCoreAsync(employeeId, enabled, actor, ct); return true; }, r => r, cancellationToken);
+    }
+
+    private async Task SetEnabledCoreAsync(long employeeId, bool enabled, ClaimsPrincipal actor, CancellationToken cancellationToken)
     {
         await RequireAdministratorAsync(actor, cancellationToken);
         var companyId = company.RequireCompanyId();
@@ -68,6 +75,8 @@ public sealed class AccountAdministrationService(
         if (enabled && !employee.IsActive)
             throw new EmployeeRuleException("Reactivate the employee record before enabling this login account.");
         if (account.IsActive == enabled) return;
+        if (db.CompanyAuthorizationEnabled && !enabled && await ScopedAdministrationSafety.RemovingUserLocksAnyScopeAsync(db, account.Id, cancellationToken))
+            throw new EmployeeRuleException("Assign another usable administrator in every affected scope before disabling this account.");
 
         var before = new { account.IsActive, account.LockedAt, account.FailedLoginAttempts };
         account.IsActive = enabled;

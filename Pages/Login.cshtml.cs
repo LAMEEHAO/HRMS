@@ -15,7 +15,9 @@ public sealed class LoginModel(
     Services.IAuthenticationService authenticationService,
     IRoleDashboardResolver dashboardResolver,
     ISystemParameterService systemParameters,
-    ICompanyContextService companyContext) : PageModel
+    ICompanyContextService companyContext,
+    HrmsLogin.Data.HrmsDbContext? db = null,
+    ICompanyTimeService? companyTime = null) : PageModel
 {
     [BindProperty, Required(ErrorMessage = "Email address is required."), EmailAddress(ErrorMessage = "Enter a valid email address.")]
     public string Email { get; set; } = string.Empty;
@@ -127,6 +129,8 @@ public sealed class LoginModel(
         claims.AddRange(CompanyClaims.Build(startingCompany, companyChoices.Count > 1));
 
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+        if (db != null && companyTime != null)
+            await CompanyRoleClaims.RefreshAsync(db, identity, result.User.Id, startingCompany.Id, companyTime, cancellationToken);
         var principal = new ClaimsPrincipal(identity);
         // Resolve runtime settings in the company that will actually become
         // active, even though the authentication cookie has not been written yet.
@@ -148,7 +152,7 @@ public sealed class LoginModel(
             principal,
             authProperties);
 
-        var dashboardTarget = dashboardResolver.Resolve(result.RoleCode);
+        var dashboardTarget = dashboardResolver.Resolve(identity.FindFirst(ClaimTypes.Role)?.Value ?? result.RoleCode);
         var target = !string.IsNullOrWhiteSpace(ReturnUrl)
                      && Url.IsLocalUrl(ReturnUrl)
                      && !ReturnUrl.StartsWith("/ChooseCompany", StringComparison.OrdinalIgnoreCase)
