@@ -1,8 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using HrmsLogin.Data;
-using HrmsLogin.Services;
 using HrmsLogin.Models.EmployeeDetails;
+using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -15,10 +15,16 @@ public class AllowanceDeductionAdminModel : PageModel
 {
     private readonly HrmsDbContext _context;
     private readonly INavigationPermissionService? _navigation;
+    private readonly ICurrentCompanyContext _companyContext;
 
-    public AllowanceDeductionAdminModel(HrmsDbContext context, INavigationPermissionService? navigation = null)
+    public AllowanceDeductionAdminModel(
+        HrmsDbContext context,
+        ICurrentCompanyContext companyContext,
+        INavigationPermissionService? navigation = null
+    )
     {
         _context = context;
+        _companyContext = companyContext;
         _navigation = navigation;
     }
 
@@ -29,8 +35,17 @@ public class AllowanceDeductionAdminModel : PageModel
     {
         if (_navigation?.IsDatabaseDriven == true)
         {
-            var access = await _navigation.GetModuleAccessAsync(User, "allowance-deduction-admin", HttpContext.RequestAborted)
-                ?? await _navigation.GetModuleAccessAsync(User, "allowances-deductions", HttpContext.RequestAborted);
+            var access =
+                await _navigation.GetModuleAccessAsync(
+                    User,
+                    "allowance-deduction-admin",
+                    HttpContext.RequestAborted
+                )
+                ?? await _navigation.GetModuleAccessAsync(
+                    User,
+                    "allowances-deductions",
+                    HttpContext.RequestAborted
+                );
             if (access == null)
             {
                 handlerContext.Result = Forbid();
@@ -55,6 +70,19 @@ public class AllowanceDeductionAdminModel : PageModel
     public List<EmployeeSummary> Employees { get; set; } = new();
 
     // ============================================================
+    // EMPLOYEE DEPARTMENT
+    // ============================================================
+    public List<DepartmentOption> DepartmentOptions { get; set; } = new();
+    public int ActiveEmployeeCount { get; set; }
+
+    public class DepartmentOption
+    {
+        public long Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public int EmployeeCount { get; set; }
+    }
+
+    // ============================================================
     // PAGE LOAD
     // ============================================================
 
@@ -62,31 +90,28 @@ public class AllowanceDeductionAdminModel : PageModel
     {
         var today = DateTime.Today;
 
-        var employees = await _context.Employees
-            .AsNoTracking()
-            .OrderBy(x => x.Id)
+        var employees = await _context.Employees.AsNoTracking().OrderBy(x => x.Id).ToListAsync();
+
+        var employeeIds = employees.Select(x => x.Id).ToList();
+
+        var allowances = await _context
+            .EmployeeAllowance.AsNoTracking()
+            .Where(x =>
+                employeeIds.Contains(x.EmployeeID)
+                && x.IsActive
+                && x.EffectiveFrom <= today
+                && (x.EffectiveTo == null || x.EffectiveTo >= today)
+            )
             .ToListAsync();
 
-        var employeeIds = employees
-            .Select(x => x.Id)
-            .ToList();
-
-        var allowances = await _context.EmployeeAllowance
-            .AsNoTracking()
+        var deductions = await _context
+            .EmployeeDeduction.AsNoTracking()
             .Where(x =>
-                employeeIds.Contains(x.EmployeeID) &&
-                x.IsActive &&
-                x.EffectiveFrom <= today &&
-                (x.EffectiveTo == null || x.EffectiveTo >= today))
-            .ToListAsync();
-
-        var deductions = await _context.EmployeeDeduction
-            .AsNoTracking()
-            .Where(x =>
-                employeeIds.Contains(x.EmployeeID) &&
-                x.IsActive &&
-                x.EffectiveFrom <= today &&
-                (x.EffectiveTo == null || x.EffectiveTo >= today))
+                employeeIds.Contains(x.EmployeeID)
+                && x.IsActive
+                && x.EffectiveFrom <= today
+                && (x.EffectiveTo == null || x.EffectiveTo >= today)
+            )
             .ToListAsync();
 
         Employees = employees
@@ -106,7 +131,32 @@ public class AllowanceDeductionAdminModel : PageModel
                 TotalDeductions = deductions
                     .Where(x => x.EmployeeID == employee.Id)
                     .Where(x => x.Frequency == "Monthly")
-                    .Sum(x => x.Amount)
+                    .Sum(x => x.Amount),
+            })
+            .ToList();
+        var companyId = _companyContext.RequireCompanyId();
+
+        var counts = await _context
+            .Employees.AsNoTracking()
+            .Where(e => e.CompanyId == companyId && e.DeletedAt == null && e.IsActive)
+            .GroupBy(e => e.DepartmentId)
+            .Select(g => new { DepartmentId = g.Key, Count = g.Count() })
+            .ToListAsync();
+
+        ActiveEmployeeCount = counts.Sum(x => x.Count);
+
+        var departments = await _context
+            .Departments.AsNoTracking()
+            .Where(d => d.CompanyId == companyId && d.IsActive)
+            .OrderBy(d => d.DepartmentName)
+            .ToListAsync();
+
+        DepartmentOptions = departments
+            .Select(d => new DepartmentOption
+            {
+                Id = d.Id,
+                Name = d.DepartmentName,
+                EmployeeCount = counts.FirstOrDefault(c => c.DepartmentId == d.Id)?.Count ?? 0,
             })
             .ToList();
     }
@@ -117,9 +167,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
     public async Task<IActionResult> OnGetEmployeeDetailsAsync(long id)
     {
-        var employee = await _context.Employees
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == id);
+        var employee = await _context.Employees.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
 
         if (employee == null)
         {
@@ -128,13 +176,14 @@ public class AllowanceDeductionAdminModel : PageModel
 
         var today = DateTime.Today;
 
-        var allowances = await _context.EmployeeAllowance
-            .AsNoTracking()
+        var allowances = await _context
+            .EmployeeAllowance.AsNoTracking()
             .Where(x =>
-                x.EmployeeID == id &&
-                x.IsActive &&
-                x.EffectiveFrom <= today &&
-                (x.EffectiveTo == null || x.EffectiveTo >= today))
+                x.EmployeeID == id
+                && x.IsActive
+                && x.EffectiveFrom <= today
+                && (x.EffectiveTo == null || x.EffectiveTo >= today)
+            )
             .OrderBy(x => x.AllowanceName)
             .Select(x => new AllowanceDto
             {
@@ -146,17 +195,18 @@ public class AllowanceDeductionAdminModel : PageModel
                 EffectiveTo = x.EffectiveTo.HasValue
                     ? x.EffectiveTo.Value.ToString("yyyy-MM-dd")
                     : null,
-                IsTaxable = x.IsTaxable
+                IsTaxable = x.IsTaxable,
             })
             .ToListAsync();
 
-        var deductions = await _context.EmployeeDeduction
-            .AsNoTracking()
+        var deductions = await _context
+            .EmployeeDeduction.AsNoTracking()
             .Where(x =>
-                x.EmployeeID == id &&
-                x.IsActive &&
-                x.EffectiveFrom <= today &&
-                (x.EffectiveTo == null || x.EffectiveTo >= today))
+                x.EmployeeID == id
+                && x.IsActive
+                && x.EffectiveFrom <= today
+                && (x.EffectiveTo == null || x.EffectiveTo >= today)
+            )
             .OrderBy(x => x.DeductionName)
             .Select(x => new DeductionDto
             {
@@ -167,18 +217,20 @@ public class AllowanceDeductionAdminModel : PageModel
                 EffectiveFrom = x.EffectiveFrom.ToString("yyyy-MM-dd"),
                 EffectiveTo = x.EffectiveTo.HasValue
                     ? x.EffectiveTo.Value.ToString("yyyy-MM-dd")
-                    : null
+                    : null,
             })
             .ToListAsync();
 
-        return new JsonResult(new
-        {
-            employeeId = employee.Id,
-            employeeNumber = employee.EmployeeNo,
-            employeeName = employee.FullName,
-            allowances,
-            deductions
-        });
+        return new JsonResult(
+            new
+            {
+                employeeId = employee.Id,
+                employeeNumber = employee.EmployeeNo,
+                employeeName = employee.FullName,
+                allowances,
+                deductions,
+            }
+        );
     }
 
     // ============================================================
@@ -192,7 +244,8 @@ public class AllowanceDeductionAdminModel : PageModel
         string frequency,
         DateTime effectiveFrom,
         DateTime? effectiveTo,
-        bool isTaxable)
+        bool isTaxable
+    )
     {
         if (employeeId <= 0)
         {
@@ -217,11 +270,11 @@ public class AllowanceDeductionAdminModel : PageModel
         if (effectiveTo.HasValue && effectiveTo.Value.Date < effectiveFrom.Date)
         {
             return RedirectWithError(
-                "Allowance effective end date cannot be earlier than the start date.");
+                "Allowance effective end date cannot be earlier than the start date."
+            );
         }
 
-        var employeeExists = await _context.Employees
-            .AnyAsync(x => x.Id == employeeId);
+        var employeeExists = await _context.Employees.AnyAsync(x => x.Id == employeeId);
 
         if (!employeeExists)
         {
@@ -240,15 +293,14 @@ public class AllowanceDeductionAdminModel : PageModel
             IsTaxable = isTaxable,
 
             CreatedBy = CurrentUserName(),
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
         };
 
         _context.EmployeeAllowance.Add(allowance);
 
         await _context.SaveChangesAsync();
 
-        TempData["Success"] =
-            "Allowance added successfully.";
+        TempData["Success"] = "Allowance added successfully.";
 
         return RedirectToPage();
     }
@@ -264,11 +316,12 @@ public class AllowanceDeductionAdminModel : PageModel
         string frequency,
         DateTime effectiveFrom,
         DateTime? effectiveTo,
-        bool isTaxable)
+        bool isTaxable
+    )
     {
-        var allowance = await _context.EmployeeAllowance
-            .FirstOrDefaultAsync(x =>
-                x.EmployeeAllowanceID == allowanceId);
+        var allowance = await _context.EmployeeAllowance.FirstOrDefaultAsync(x =>
+            x.EmployeeAllowanceID == allowanceId
+        );
 
         if (allowance == null)
         {
@@ -282,21 +335,19 @@ public class AllowanceDeductionAdminModel : PageModel
 
         if (amount <= 0)
         {
-            return RedirectWithError(
-                "Allowance amount must be greater than zero.");
+            return RedirectWithError("Allowance amount must be greater than zero.");
         }
 
         if (!IsValidFrequency(frequency))
         {
-            return RedirectWithError(
-                "Invalid allowance frequency.");
+            return RedirectWithError("Invalid allowance frequency.");
         }
 
-        if (effectiveTo.HasValue &&
-            effectiveTo.Value.Date < effectiveFrom.Date)
+        if (effectiveTo.HasValue && effectiveTo.Value.Date < effectiveFrom.Date)
         {
             return RedirectWithError(
-                "Allowance effective end date cannot be earlier than the start date.");
+                "Allowance effective end date cannot be earlier than the start date."
+            );
         }
 
         allowance.AllowanceName = allowanceName.Trim();
@@ -311,8 +362,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         await _context.SaveChangesAsync();
 
-        TempData["Success"] =
-            "Allowance updated successfully.";
+        TempData["Success"] = "Allowance updated successfully.";
 
         return RedirectToPage();
     }
@@ -321,12 +371,11 @@ public class AllowanceDeductionAdminModel : PageModel
     // DEACTIVATE ALLOWANCE
     // ============================================================
 
-    public async Task<IActionResult> OnPostDeactivateAllowanceAsync(
-        int allowanceId)
+    public async Task<IActionResult> OnPostDeactivateAllowanceAsync(int allowanceId)
     {
-        var allowance = await _context.EmployeeAllowance
-            .FirstOrDefaultAsync(x =>
-                x.EmployeeAllowanceID == allowanceId);
+        var allowance = await _context.EmployeeAllowance.FirstOrDefaultAsync(x =>
+            x.EmployeeAllowanceID == allowanceId
+        );
 
         if (allowance == null)
         {
@@ -341,8 +390,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         await _context.SaveChangesAsync();
 
-        TempData["Success"] =
-            "Allowance deactivated successfully.";
+        TempData["Success"] = "Allowance deactivated successfully.";
 
         return RedirectToPage();
     }
@@ -358,7 +406,8 @@ public class AllowanceDeductionAdminModel : PageModel
         string frequency,
         DateTime effectiveFrom,
         DateTime? effectiveTo,
-        string? reason)
+        string? reason
+    )
     {
         if (employeeId <= 0)
         {
@@ -372,30 +421,26 @@ public class AllowanceDeductionAdminModel : PageModel
 
         if (amount <= 0)
         {
-            return RedirectWithError(
-                "Deduction amount must be greater than zero.");
+            return RedirectWithError("Deduction amount must be greater than zero.");
         }
 
         if (!IsValidFrequency(frequency))
         {
-            return RedirectWithError(
-                "Invalid deduction frequency.");
+            return RedirectWithError("Invalid deduction frequency.");
         }
 
-        if (effectiveTo.HasValue &&
-            effectiveTo.Value.Date < effectiveFrom.Date)
+        if (effectiveTo.HasValue && effectiveTo.Value.Date < effectiveFrom.Date)
         {
             return RedirectWithError(
-                "Deduction effective end date cannot be earlier than the start date.");
+                "Deduction effective end date cannot be earlier than the start date."
+            );
         }
 
-        var employeeExists = await _context.Employees
-            .AnyAsync(x => x.Id == employeeId);
+        var employeeExists = await _context.Employees.AnyAsync(x => x.Id == employeeId);
 
         if (!employeeExists)
         {
-            return RedirectWithError(
-                "Employee could not be found.");
+            return RedirectWithError("Employee could not be found.");
         }
 
         var deduction = new EmployeeDeduction
@@ -414,21 +459,18 @@ public class AllowanceDeductionAdminModel : PageModel
 
             IsActive = true,
 
-            Reason = string.IsNullOrWhiteSpace(reason)
-                ? null
-                : reason.Trim(),
+            Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
 
             CreatedBy = CurrentUserName(),
 
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
         };
 
         _context.EmployeeDeduction.Add(deduction);
 
         await _context.SaveChangesAsync();
 
-        TempData["Success"] =
-            "Deduction added successfully.";
+        TempData["Success"] = "Deduction added successfully.";
 
         return RedirectToPage();
     }
@@ -444,41 +486,38 @@ public class AllowanceDeductionAdminModel : PageModel
         string frequency,
         DateTime effectiveFrom,
         DateTime? effectiveTo,
-        string? reason)
+        string? reason
+    )
     {
-        var deduction = await _context.EmployeeDeduction
-            .FirstOrDefaultAsync(x =>
-                x.EmployeeDeductionID == deductionId);
+        var deduction = await _context.EmployeeDeduction.FirstOrDefaultAsync(x =>
+            x.EmployeeDeductionID == deductionId
+        );
 
         if (deduction == null)
         {
-            return RedirectWithError(
-                "Deduction could not be found.");
+            return RedirectWithError("Deduction could not be found.");
         }
 
         if (string.IsNullOrWhiteSpace(deductionName))
         {
-            return RedirectWithError(
-                "Deduction name is required.");
+            return RedirectWithError("Deduction name is required.");
         }
 
         if (amount <= 0)
         {
-            return RedirectWithError(
-                "Deduction amount must be greater than zero.");
+            return RedirectWithError("Deduction amount must be greater than zero.");
         }
 
         if (!IsValidFrequency(frequency))
         {
-            return RedirectWithError(
-                "Invalid deduction frequency.");
+            return RedirectWithError("Invalid deduction frequency.");
         }
 
-        if (effectiveTo.HasValue &&
-            effectiveTo.Value.Date < effectiveFrom.Date)
+        if (effectiveTo.HasValue && effectiveTo.Value.Date < effectiveFrom.Date)
         {
             return RedirectWithError(
-                "Deduction effective end date cannot be earlier than the start date.");
+                "Deduction effective end date cannot be earlier than the start date."
+            );
         }
 
         deduction.DeductionName = deductionName.Trim();
@@ -491,10 +530,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         deduction.EffectiveTo = effectiveTo?.Date;
 
-        deduction.Reason =
-            string.IsNullOrWhiteSpace(reason)
-                ? null
-                : reason.Trim();
+        deduction.Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
 
         deduction.UpdatedBy = CurrentUserName();
 
@@ -502,8 +538,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         await _context.SaveChangesAsync();
 
-        TempData["Success"] =
-            "Deduction updated successfully.";
+        TempData["Success"] = "Deduction updated successfully.";
 
         return RedirectToPage();
     }
@@ -512,17 +547,15 @@ public class AllowanceDeductionAdminModel : PageModel
     // DEACTIVATE DEDUCTION
     // ============================================================
 
-    public async Task<IActionResult> OnPostDeactivateDeductionAsync(
-        int deductionId)
+    public async Task<IActionResult> OnPostDeactivateDeductionAsync(int deductionId)
     {
-        var deduction = await _context.EmployeeDeduction
-            .FirstOrDefaultAsync(x =>
-                x.EmployeeDeductionID == deductionId);
+        var deduction = await _context.EmployeeDeduction.FirstOrDefaultAsync(x =>
+            x.EmployeeDeductionID == deductionId
+        );
 
         if (deduction == null)
         {
-            return RedirectWithError(
-                "Deduction could not be found.");
+            return RedirectWithError("Deduction could not be found.");
         }
 
         deduction.IsActive = false;
@@ -535,8 +568,158 @@ public class AllowanceDeductionAdminModel : PageModel
 
         await _context.SaveChangesAsync();
 
+        TempData["Success"] = "Deduction deactivated successfully.";
+
+        return RedirectToPage();
+    }
+
+    // ============================================================
+    // BULK ADD (all employees, or selected departments)
+    // ============================================================
+
+    public async Task<IActionResult> OnPostBulkAddAsync(
+        string itemType,
+        string itemName,
+        decimal amount,
+        string frequency,
+        DateTime effectiveFrom,
+        DateTime? effectiveTo,
+        bool isTaxable,
+        string? reason,
+        string scope,
+        List<long>? departmentIds
+    )
+    {
+        var isAllowance = itemType == "Allowance";
+        if (!isAllowance && itemType != "Deduction")
+            return RedirectWithError("Choose Allowance or Deduction.");
+
+        var label = isAllowance ? "Allowance" : "Deduction";
+
+        if (string.IsNullOrWhiteSpace(itemName))
+            return RedirectWithError($"{label} name is required.");
+
+        if (amount <= 0)
+            return RedirectWithError($"{label} amount must be greater than zero.");
+
+        if (!IsValidFrequency(frequency))
+            return RedirectWithError($"Invalid {label.ToLower()} frequency.");
+
+        if (effectiveFrom == default)
+            return RedirectWithError("Enter the effective from date.");
+
+        if (effectiveTo.HasValue && effectiveTo.Value.Date < effectiveFrom.Date)
+            return RedirectWithError("The end date cannot be earlier than the start date.");
+
+        if (scope != "All" && scope != "Departments")
+            return RedirectWithError("Choose who this applies to.");
+
+        var selectedDepartments = (departmentIds ?? new()).Distinct().ToList();
+        if (scope == "Departments" && selectedDepartments.Count == 0)
+            return RedirectWithError("Select at least one department.");
+
+        // Active employees of the current company only.
+        var companyId = _companyContext.RequireCompanyId();
+        var query = _context
+            .Employees.AsNoTracking()
+            .Where(e => e.CompanyId == companyId && e.DeletedAt == null && e.IsActive);
+
+        if (scope == "Departments")
+            query = query.Where(e => selectedDepartments.Contains(e.DepartmentId));
+
+        var employeeIds = await query.Select(e => e.Id).ToListAsync();
+        if (employeeIds.Count == 0)
+            return RedirectWithError("No active employees match the selection.");
+
+        var name = itemName.Trim();
+        var nameLower = name.ToLower();
+        var from = effectiveFrom.Date;
+        var to = effectiveTo?.Date ?? DateTime.MaxValue.Date;
+        var user = CurrentUserName();
+        var now = DateTime.UtcNow;
+
+        // Skip employees who already have an active item with the same name in that period,
+        // so running this twice does not create duplicates.
+        HashSet<long> alreadyHave;
+        if (isAllowance)
+        {
+            alreadyHave = (
+                await _context
+                    .EmployeeAllowance.Where(x =>
+                        employeeIds.Contains(x.EmployeeID)
+                        && x.IsActive
+                        && x.AllowanceName.ToLower() == nameLower
+                        && x.EffectiveFrom <= to
+                        && (x.EffectiveTo == null || x.EffectiveTo >= from)
+                    )
+                    .Select(x => x.EmployeeID)
+                    .ToListAsync()
+            ).ToHashSet();
+        }
+        else
+        {
+            alreadyHave = (
+                await _context
+                    .EmployeeDeduction.Where(x =>
+                        employeeIds.Contains(x.EmployeeID)
+                        && x.IsActive
+                        && x.DeductionName.ToLower() == nameLower
+                        && x.EffectiveFrom <= to
+                        && (x.EffectiveTo == null || x.EffectiveTo >= from)
+                    )
+                    .Select(x => x.EmployeeID)
+                    .ToListAsync()
+            ).ToHashSet();
+        }
+
+        var targets = employeeIds.Where(id => !alreadyHave.Contains(id)).ToList();
+
+        foreach (var employeeId in targets)
+        {
+            if (isAllowance)
+            {
+                _context.EmployeeAllowance.Add(
+                    new EmployeeAllowance
+                    {
+                        EmployeeID = employeeId,
+                        AllowanceName = name,
+                        Amount = amount,
+                        Frequency = frequency,
+                        EffectiveFrom = from,
+                        EffectiveTo = effectiveTo?.Date,
+                        IsActive = true,
+                        IsTaxable = isTaxable,
+                        CreatedBy = user,
+                        CreatedAt = now,
+                    }
+                );
+            }
+            else
+            {
+                _context.EmployeeDeduction.Add(
+                    new EmployeeDeduction
+                    {
+                        EmployeeID = employeeId,
+                        DeductionName = name,
+                        Amount = amount,
+                        Frequency = frequency,
+                        EffectiveFrom = from,
+                        EffectiveTo = effectiveTo?.Date,
+                        IsActive = true,
+                        Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
+                        CreatedBy = user,
+                        CreatedAt = now,
+                    }
+                );
+            }
+        }
+
+        await _context.SaveChangesAsync(); // one save: all rows or none
+
+        var skipped = employeeIds.Count - targets.Count;
         TempData["Success"] =
-            "Deduction deactivated successfully.";
+            $"{label} \"{name}\" added for {targets.Count} employee(s)."
+            + (skipped > 0 ? $" {skipped} already had it and were skipped." : "");
 
         return RedirectToPage();
     }
@@ -547,17 +730,12 @@ public class AllowanceDeductionAdminModel : PageModel
 
     private bool IsValidFrequency(string? frequency)
     {
-        return frequency is
-            "Monthly" or
-            "Daily" or
-            "OneTime";
+        return frequency is "Monthly" or "Daily" or "OneTime";
     }
 
     private string CurrentUserName()
     {
-        return User.FindFirstValue(ClaimTypes.Name)
-               ?? User.Identity?.Name
-               ?? "System";
+        return User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "System";
     }
 
     private IActionResult RedirectWithError(string message)

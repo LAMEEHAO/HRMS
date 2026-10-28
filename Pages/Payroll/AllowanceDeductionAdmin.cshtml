@@ -19,30 +19,53 @@
         </div>
         <div class="company-heading-actions">
             <span class="access-badge">HR Manager / Super Admin</span>
+            <button type="button" class="dashboard-button company-primary-button" onclick="openBulkModal()">
+                <span aria-hidden="true">＋</span> Bulk add
+            </button>
         </div>
     </header>
 
     @if (TempData["Success"] != null)
     {
-        <div class="company-alert success" role="status"><span>✓</span><p>@TempData["Success"]</p></div>
+        <div class="company-alert success" role="status"><span>✓</span>
+            <p>@TempData["Success"]</p>
+        </div>
     }
 
     @if (TempData["Error"] != null)
     {
-        <div class="company-alert error" role="alert"><span>!</span><p>@TempData["Error"]</p></div>
+        <div class="company-alert error" role="alert"><span>!</span>
+            <p>@TempData["Error"]</p>
+        </div>
     }
 
     <section class="company-metric-grid" aria-label="Allowance and deduction summary">
-        <article><span class="company-metric-icon total">EM</span><div><strong>@Model.Employees.Count</strong><small>Employees</small></div></article>
-        <article><span class="company-metric-icon active">+</span><div><strong>RM @Model.Employees.Sum(x => x.TotalAllowances).ToString("N2")</strong><small>Monthly Allowances</small></div></article>
-        <article><span class="company-metric-icon danger">–</span><div><strong>RM @Model.Employees.Sum(x => x.TotalDeductions).ToString("N2")</strong><small>Monthly Deductions</small></div></article>
+        <article>
+            <span class="company-metric-icon total">EM</span>
+            <div>
+                <strong>@Model.Employees.Count</strong><small>Employees</small>
+            </div>
+        </article>
+        <article>
+            <span class="company-metric-icon active">+</span>
+            <div><strong>RM @Model.Employees.Sum(x => x.TotalAllowances).ToString("N2")</strong><small>Monthly
+                Allowances</small>
+            </div>
+        </article>
+        <article><span class="company-metric-icon danger">–</span>
+            <div><strong>RM @Model.Employees.Sum(x => x.TotalDeductions).ToString("N2")</strong><small>Monthly
+                Deductions</small>
+            </div>
+        </article>
     </section>
 
     <div class="company-workspace panel-wide">
         <!-- EMPLOYEE TABLE -->
         <section class="content-card company-list-card">
             <header class="company-card-header">
-                <div><span>Fixed payroll items</span><h2>Employee Allowance &amp; Deduction List</h2></div>
+                <div><span>Fixed payroll items</span>
+                    <h2>Employee Allowance &amp; Deduction List</h2>
+                </div>
                 <small>Select an employee to manage their fixed payroll items.</small>
             </header>
 
@@ -61,7 +84,12 @@
                         @if (!Model.Employees.Any())
                         {
                             <tr>
-                                <td colspan="5"><div class="company-empty"><span>EM</span><strong>No employees found</strong><small>There are no employees available for payroll item setup.</small></div></td>
+                                <td colspan="5">
+                                    <div class="company-empty"><span>EM</span><strong>No employees
+                                        found</strong><small>There are no employees available for payroll item
+                                        setup.</small>
+                                    </div>
+                                </td>
                             </tr>
                         }
                         else
@@ -114,7 +142,8 @@
                         <h2 id="manageEmployeeName">Employee</h2>
                         <p id="manageEmployeeNumber" class="module-panel-sub">Employee Number</p>
                     </div>
-                    <button type="button" onclick="closeManageModal()" data-module-panel-close aria-label="Close">×</button>
+                    <button type="button" onclick="closeManageModal()" data-module-panel-close
+                            aria-label="Close">×</button>
                 </header>
 
                 <div class="module-panel-body">
@@ -132,7 +161,8 @@
                                     <h3>Allowances <span id="allowanceCount" class="ad-count-badge">0</span></h3>
                                     <p>Fixed allowances included in the employee's payroll.</p>
                                 </div>
-                                <button type="button" class="ms-mini-button sm primary ad-add-button" onclick="openAddAllowanceModal()">
+                                <button type="button" class="ms-mini-button sm primary ad-add-button"
+                                        onclick="openAddAllowanceModal()">
                                     + Add Allowance
                                 </button>
                             </div>
@@ -142,10 +172,12 @@
                         <section class="module-panel-section ad-management-section">
                             <div class="module-section-head">
                                 <div>
-                                    <h3>Deductions <span id="deductionCount" class="ad-count-badge deduction">0</span></h3>
+                                    <h3>Deductions <span id="deductionCount" class="ad-count-badge deduction">0</span>
+                                    </h3>
                                     <p>Fixed deductions applied to the employee's payroll.</p>
                                 </div>
-                                <button type="button" class="ms-mini-button sm primary ad-add-button ad-add-deduction" onclick="openAddDeductionModal()">
+                                <button type="button" class="ms-mini-button sm primary ad-add-button ad-add-deduction"
+                                        onclick="openAddDeductionModal()">
                                     + Add Deduction
                                 </button>
                             </div>
@@ -155,332 +187,399 @@
                 </div>
 
                 <div class="module-panel-footer">
-                    <button type="button" class="dashboard-button company-cancel-button" onclick="closeManageModal()">Close</button>
+                    <button type="button" class="dashboard-button company-cancel-button"
+                            onclick="closeManageModal()">Close</button>
                 </div>
+            </aside>
+                        
+            <!-- BULK ADD PANEL -->
+            <aside id="bulkModal" class="content-card company-editor module-panel is-toggled" data-module-panel
+                   aria-label="Bulk add" aria-hidden="true" style="padding: 20px">
+                <header>
+                    <div><span>Bulk add</span>
+                        <h2>Add to multiple employees</h2>
+                    </div>
+                    <button type="button" onclick="closeBulkModal()" data-module-panel-close
+                            aria-label="Close">×</button>
+                </header>
+
+                <form method="post" id="bulkForm" asp-page-handler="BulkAdd" onsubmit="return confirmBulk()">
+                    @Html.AntiForgeryToken()
+
+                    <div class="company-form-grid">
+
+                        <div class="module-field">
+                            <label>Type</label>
+                            <div class="module-form-row">
+                                <label class="module-check">
+                                    <input type="radio" name="itemType" value="Allowance" checked
+                                           onchange="updateBulkType()" />
+                                    <span>Allowance</span>
+                                </label>
+                                <label class="module-check">
+                                    <input type="radio" name="itemType" value="Deduction" onchange="updateBulkType()" />
+                                    <span>Deduction</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="module-field">
+                            <label for="bulkName">Name</label>
+                            <input type="text" id="bulkName" name="itemName" maxlength="150"
+                                   placeholder="e.g. Phone Allowance" required />
+                        </div>
+
+                        <div class="module-form-row">
+                            <div class="module-field">
+                                <label for="bulkAmount">Amount (RM)</label>
+                                <input type="number" id="bulkAmount" name="amount" min="0.01" step="0.01"
+                                       placeholder="0.00" required />
+                            </div>
+                            <div class="module-field">
+                                <label for="bulkFrequency">Frequency</label>
+                                <select id="bulkFrequency" name="frequency" required>
+                                    <option value="Monthly">Monthly</option>
+                                    <option value="Daily">Daily</option>
+                                    <option value="OneTime">One Time</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="module-form-row">
+                            <div class="module-field">
+                                <label for="bulkFrom">Effective From</label>
+                                <input type="date" id="bulkFrom" name="effectiveFrom" required />
+                            </div>
+                            <div class="module-field">
+                                <label for="bulkTo">Effective To </label>
+                                <input type="date" id="bulkTo" name="effectiveTo" />
+                                <span class="optional">Optional</span>
+                            </div>
+                        </div>
+
+                        <label class="module-check" id="bulkTaxableRow">
+                            <input type="checkbox" name="isTaxable" value="true" />
+                            <span>Taxable allowance</span>
+                        </label>
+
+                        <div class="module-field" id="bulkReasonRow" style="display:none;">
+                            <label for="bulkReason">Reason <span class="optional">Optional</span></label>
+                            <textarea id="bulkReason" name="reason" maxlength="500" rows="3"
+                                      placeholder="Reason for this deduction..."></textarea>
+                        </div>
+
+                        <div class="module-field">
+                            <label>Apply to</label>
+                            <label class="module-check">
+                                <input type="radio" name="scope" value="All" checked onchange="updateBulkScope()" />
+                                <span>All active employees (@Model.ActiveEmployeeCount)</span>
+                            </label>
+                            <label class="module-check">
+                                <input type="radio" name="scope" value="Departments" onchange="updateBulkScope()" />
+                                <span>Selected departments</span>
+                            </label>
+                        </div>
+
+                        <div class="module-field" id="bulkDepartments" style="display:none;">
+                            @if (!Model.DepartmentOptions.Any())
+                            {
+                                <small class="module-muted">No active departments found.</small>
+                            }
+                            @foreach (var dept in Model.DepartmentOptions)
+                            {
+                                <label class="module-check">
+                                    <input type="checkbox" name="departmentIds" value="@dept.Id" data-name="@dept.Name" />
+                                    <span>@dept.Name (@dept.EmployeeCount)</span>
+                                </label>
+                            }
+                        </div>
+
+                    </div>
+
+                    <footer>
+                        <button type="button" class="dashboard-button company-cancel-button"
+                                onclick="closeBulkModal()">Cancel</button>
+                        <button type="submit" class="dashboard-button company-primary-button">Add to employees</button>
+                    </footer>
+                </form>
             </aside>
 
             <!-- ADD / EDIT ALLOWANCE PANEL -->
             <aside id="allowanceModal" class="content-card company-editor module-panel is-toggled" data-module-panel
                    aria-label="Allowance" aria-hidden="true">
                 <header>
-                    <div><span>Allowance</span><h2 id="allowanceModalTitle">Add Allowance</h2></div>
-                    <button type="button" onclick="closeAllowanceModal()" data-module-panel-close aria-label="Close">×</button>
+                    <div><span>Allowance</span>
+                        <h2 id="allowanceModalTitle">Add Allowance</h2>
+                    </div>
+                    <button type="button" onclick="closeAllowanceModal()" data-module-panel-close
+                            aria-label="Close">×</button>
                 </header>
-                <form method="post"
-              id="allowanceForm">
+                <form method="post" id="allowanceForm">
 
-            @Html.AntiForgeryToken()
+                    @Html.AntiForgeryToken()
 
-            <input type="hidden"
-                   name="employeeId"
-                   id="allowanceEmployeeId" />
+                    <input type="hidden" name="employeeId" id="allowanceEmployeeId" />
 
-            <input type="hidden"
-                   name="allowanceId"
-                   id="allowanceId" />
+                    <input type="hidden" name="allowanceId" id="allowanceId" />
 
 
-            <div class="company-form-grid">
+                    <div class="company-form-grid">
 
-                <div class="module-field">
+                        <div class="module-field">
 
-                    <label for="allowanceName">
-                        Allowance Name
-                    </label>
+                            <label for="allowanceName">
+                                Allowance Name
+                            </label>
 
-                    <input type="text"
-                           id="allowanceName"
-                           name="allowanceName"
-                           maxlength="150"
-                           placeholder="e.g. Housing Allowance"
-                           required />
+                            <input type="text" id="allowanceName" name="allowanceName" maxlength="150"
+                                   placeholder="e.g. Housing Allowance" required />
 
-                </div>
+                        </div>
 
 
-                <div class="module-form-row">
+                        <div class="module-form-row">
 
-                    <div class="module-field">
+                            <div class="module-field">
 
-                        <label for="allowanceAmount">
-                            Amount (RM)
-                        </label>
+                                <label for="allowanceAmount">
+                                    Amount (RM)
+                                </label>
 
-                        <input type="number"
-                               id="allowanceAmount"
-                               name="amount"
-                               min="0.01"
-                               step="0.01"
-                               placeholder="0.00"
-                               required />
+                                <input type="number" id="allowanceAmount" name="amount" min="0.01" step="0.01"
+                                       placeholder="0.00" required />
 
-                    </div>
+                            </div>
 
 
-                    <div class="module-field">
+                            <div class="module-field">
 
-                        <label for="allowanceFrequency">
-                            Frequency
-                        </label>
+                                <label for="allowanceFrequency">
+                                    Frequency
+                                </label>
 
-                        <select id="allowanceFrequency"
-                                name="frequency"
-                                required>
+                                <select id="allowanceFrequency" name="frequency" required>
 
-                            <option value="Monthly">
-                                Monthly
-                            </option>
+                                    <option value="Monthly">
+                                        Monthly
+                                    </option>
 
-                            <option value="Daily">
-                                Daily
-                            </option>
+                                    <option value="Daily">
+                                        Daily
+                                    </option>
 
-                            <option value="OneTime">
-                                One Time
-                            </option>
+                                    <option value="OneTime">
+                                        One Time
+                                    </option>
 
-                        </select>
+                                </select>
 
-                    </div>
+                            </div>
 
-                </div>
+                        </div>
 
 
-                <div class="module-form-row">
+                        <div class="module-form-row">
 
-                    <div class="module-field">
+                            <div class="module-field">
 
-                        <label for="allowanceEffectiveFrom">
-                            Effective From
-                        </label>
+                                <label for="allowanceEffectiveFrom">
+                                    Effective From
+                                </label>
 
-                        <input type="date"
-                               id="allowanceEffectiveFrom"
-                               name="effectiveFrom"
-                               required />
+                                <input type="date" id="allowanceEffectiveFrom" name="effectiveFrom" required />
 
-                    </div>
+                            </div>
 
 
-                    <div class="module-field">
+                            <div class="module-field">
 
-                        <label for="allowanceEffectiveTo">
-                            Effective To
-                            <span class="optional">
-                                Optional
+                                <label for="allowanceEffectiveTo">
+                                    Effective To
+                                    <span class="optional">
+                                        Optional
+                                    </span>
+                                </label>
+
+                                <input type="date" id="allowanceEffectiveTo" name="effectiveTo" />
+
+                            </div>
+
+                        </div>
+
+
+                        <label class="module-check">
+
+                            <input type="checkbox" id="allowanceTaxable" name="isTaxable" value="true" />
+
+                            <span>
+                                Taxable allowance
                             </span>
-                        </label>
 
-                        <input type="date"
-                               id="allowanceEffectiveTo"
-                               name="effectiveTo" />
+                        </label>
 
                     </div>
 
-                </div>
 
+                    <footer>
 
-                <label class="module-check">
+                        <button type="button" class="dashboard-button company-cancel-button"
+                                onclick="closeAllowanceModal()">
 
-                    <input type="checkbox"
-                           id="allowanceTaxable"
-                           name="isTaxable"
-                           value="true" />
+                            Cancel
 
-                    <span>
-                        Taxable allowance
-                    </span>
+                        </button>
 
-                </label>
+                        <button type="submit" class="dashboard-button company-primary-button"
+                                id="allowanceSubmitButton">
 
-            </div>
+                            Save Allowance
 
+                        </button>
 
-            <footer>
+                    </footer>
 
-                <button type="button"
-                        class="dashboard-button company-cancel-button"
-                        onclick="closeAllowanceModal()">
-
-                    Cancel
-
-                </button>
-
-                <button type="submit"
-                        class="dashboard-button company-primary-button"
-                        id="allowanceSubmitButton">
-
-                    Save Allowance
-
-                </button>
-
-            </footer>
-
-        </form>
+                </form>
             </aside>
 
             <!-- ADD / EDIT DEDUCTION PANEL -->
             <aside id="deductionModal" class="content-card company-editor module-panel is-toggled" data-module-panel
                    aria-label="Deduction" aria-hidden="true">
                 <header>
-                    <div><span>Deduction</span><h2 id="deductionModalTitle">Add Deduction</h2></div>
-                    <button type="button" onclick="closeDeductionModal()" data-module-panel-close aria-label="Close">×</button>
+                    <div><span>Deduction</span>
+                        <h2 id="deductionModalTitle">Add Deduction</h2>
+                    </div>
+                    <button type="button" onclick="closeDeductionModal()" data-module-panel-close
+                            aria-label="Close">×</button>
                 </header>
-                <form method="post"
-              id="deductionForm">
+                <form method="post" id="deductionForm">
 
-            @Html.AntiForgeryToken()
+                    @Html.AntiForgeryToken()
 
-            <input type="hidden"
-                   name="employeeId"
-                   id="deductionEmployeeId" />
+                    <input type="hidden" name="employeeId" id="deductionEmployeeId" />
 
-            <input type="hidden"
-                   name="deductionId"
-                   id="deductionId" />
+                    <input type="hidden" name="deductionId" id="deductionId" />
 
 
-            <div class="company-form-grid">
+                    <div class="company-form-grid">
 
-                <div class="module-field">
+                        <div class="module-field">
 
-                    <label for="deductionName">
-                        Deduction Name
-                    </label>
+                            <label for="deductionName">
+                                Deduction Name
+                            </label>
 
-                    <input type="text"
-                           id="deductionName"
-                           name="deductionName"
-                           maxlength="150"
-                           placeholder="e.g. Staff Loan"
-                           required />
+                            <input type="text" id="deductionName" name="deductionName" maxlength="150"
+                                   placeholder="e.g. Staff Loan" required />
 
-                </div>
+                        </div>
 
 
-                <div class="module-form-row">
+                        <div class="module-form-row">
 
-                    <div class="module-field">
+                            <div class="module-field">
 
-                        <label for="deductionAmount">
-                            Amount (RM)
-                        </label>
+                                <label for="deductionAmount">
+                                    Amount (RM)
+                                </label>
 
-                        <input type="number"
-                               id="deductionAmount"
-                               name="amount"
-                               min="0.01"
-                               step="0.01"
-                               placeholder="0.00"
-                               required />
+                                <input type="number" id="deductionAmount" name="amount" min="0.01" step="0.01"
+                                       placeholder="0.00" required />
 
-                    </div>
+                            </div>
 
 
-                    <div class="module-field">
+                            <div class="module-field">
 
-                        <label for="deductionFrequency">
-                            Frequency
-                        </label>
+                                <label for="deductionFrequency">
+                                    Frequency
+                                </label>
 
-                        <select id="deductionFrequency"
-                                name="frequency"
-                                required>
+                                <select id="deductionFrequency" name="frequency" required>
 
-                            <option value="Monthly">
-                                Monthly
-                            </option>
+                                    <option value="Monthly">
+                                        Monthly
+                                    </option>
 
-                            <option value="Daily">
-                                Daily
-                            </option>
+                                    <option value="Daily">
+                                        Daily
+                                    </option>
 
-                            <option value="OneTime">
-                                One Time
-                            </option>
+                                    <option value="OneTime">
+                                        One Time
+                                    </option>
 
-                        </select>
+                                </select>
 
-                    </div>
+                            </div>
 
-                </div>
+                        </div>
 
 
-                <div class="module-form-row">
+                        <div class="module-form-row">
 
-                    <div class="module-field">
+                            <div class="module-field">
 
-                        <label for="deductionEffectiveFrom">
-                            Effective From
-                        </label>
+                                <label for="deductionEffectiveFrom">
+                                    Effective From
+                                </label>
 
-                        <input type="date"
-                               id="deductionEffectiveFrom"
-                               name="effectiveFrom"
-                               required />
+                                <input type="date" id="deductionEffectiveFrom" name="effectiveFrom" required />
 
-                    </div>
+                            </div>
 
 
-                    <div class="module-field">
+                            <div class="module-field">
 
-                        <label for="deductionEffectiveTo">
-                            Effective To
-                            <span class="optional">
-                                Optional
-                            </span>
-                        </label>
+                                <label for="deductionEffectiveTo">
+                                    Effective To
+                                    <span class="optional">
+                                        Optional
+                                    </span>
+                                </label>
 
-                        <input type="date"
-                               id="deductionEffectiveTo"
-                               name="effectiveTo" />
+                                <input type="date" id="deductionEffectiveTo" name="effectiveTo" />
+
+                            </div>
+
+                        </div>
+
+
+                        <div class="module-field">
+
+                            <label for="deductionReason">
+                                Reason
+                                <span class="optional">
+                                    Optional
+                                </span>
+                            </label>
+
+                            <textarea id="deductionReason" name="reason" maxlength="500" rows="3"
+                                      placeholder="Reason for this deduction..."></textarea>
+
+                        </div>
 
                     </div>
 
-                </div>
 
+                    <footer>
 
-                <div class="module-field">
+                        <button type="button" class="dashboard-button company-cancel-button"
+                                onclick="closeDeductionModal()">
 
-                    <label for="deductionReason">
-                        Reason
-                        <span class="optional">
-                            Optional
-                        </span>
-                    </label>
+                            Cancel
 
-                    <textarea id="deductionReason"
-                              name="reason"
-                              maxlength="500"
-                              rows="3"
-                              placeholder="Reason for this deduction..."></textarea>
+                        </button>
 
-                </div>
+                        <button type="submit" class="dashboard-button company-primary-button"
+                                id="deductionSubmitButton">
 
-            </div>
+                            Save Deduction
 
+                        </button>
 
-            <footer>
+                    </footer>
 
-                <button type="button"
-                        class="dashboard-button company-cancel-button"
-                        onclick="closeDeductionModal()">
-
-                    Cancel
-
-                </button>
-
-                <button type="submit"
-                        class="dashboard-button company-primary-button"
-                        id="deductionSubmitButton">
-
-                    Save Deduction
-
-                </button>
-
-            </footer>
-
-        </form>
+                </form>
             </aside>
         </div>
     </div>
@@ -496,8 +595,7 @@
     // OPEN MANAGE MODAL
     // ============================================================
 
-    async function openManageModal(employeeId)
-    {
+    async function openManageModal(employeeId) {
         currentEmployeeId = employeeId;
 
         const modal =
@@ -519,8 +617,7 @@
 
         content.style.display = "none";
 
-        try
-        {
+        try {
             const response = await fetch(
                 `?handler=EmployeeDetails&id=${employeeId}`,
                 {
@@ -532,8 +629,7 @@
                 }
             );
 
-            if (!response.ok)
-            {
+            if (!response.ok) {
                 throw new Error(
                     "Unable to load employee information."
                 );
@@ -546,15 +642,13 @@
                 currentEmployeeData
             );
         }
-        catch (error)
-        {
+        catch (error) {
             if (window.hrmsToast) window.hrmsToast.show({ type: "error", message: error.message });
             else alert(error.message);
 
             closeManageModal();
         }
-        finally
-        {
+        finally {
             loading.style.display = "none";
 
             content.style.display = "block";
@@ -566,8 +660,7 @@
     // RENDER EMPLOYEE MODAL
     // ============================================================
 
-    function renderEmployeeModal(data)
-    {
+    function renderEmployeeModal(data) {
         document.getElementById(
             "manageEmployeeName"
         ).textContent =
@@ -595,8 +688,7 @@
     // RENDER ALLOWANCES
     // ============================================================
 
-    function renderAllowances(allowances)
-    {
+    function renderAllowances(allowances) {
         const container =
             document.getElementById(
                 "allowanceList"
@@ -608,21 +700,20 @@
             allowances.length;
 
 
-        if (allowances.length === 0)
-        {
+        if (allowances.length === 0) {
             container.innerHTML = `
-                <div class="ad-record-empty">
-                    <div class="ad-record-empty-icon">+</div>
+                                                                                        <div class="ad-record-empty">
+                                                                                            <div class="ad-record-empty-icon">+</div>
 
-                    <div>
-                        <strong>No active allowances</strong>
+                                                                                            <div>
+                                                                                                <strong>No active allowances</strong>
 
-                        <span>
-                            Add an allowance using the button above.
-                        </span>
-                    </div>
-                </div>
-            `;
+                                                                                                <span>
+                                                                                                    Add an allowance using the button above.
+                                                                                                </span>
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    `;
 
             return;
         }
@@ -632,65 +723,65 @@
             allowances.map(
                 allowance => `
 
-                    <div class="ad-record">
+                                                                                            <div class="ad-record">
 
-                        <div class="ad-record-main">
+                                                                                                <div class="ad-record-main">
 
-                            <div class="ad-record-icon allowance">
-                                +
-                            </div>
+                                                                                                    <div class="ad-record-icon allowance">
+                                                                                                        +
+                                                                                                    </div>
 
-                            <div>
+                                                                                                    <div>
 
-                                <div class="ad-record-name">
-                                    ${escapeHtml(allowance.name)}
-                                </div>
+                                                                                                        <div class="ad-record-name">
+                                                                                                            ${escapeHtml(allowance.name)}
+                                                                                                        </div>
 
-                                <div class="ad-record-meta">
+                                                                                                        <div class="ad-record-meta">
 
-                                    ${escapeHtml(allowance.frequency)}
+                                                                                                            ${escapeHtml(allowance.frequency)}
 
-                                    · Effective from
-                                    ${formatDate(allowance.effectiveFrom)}
+                                                                                                            · Effective from
+                                                                                                            ${formatDate(allowance.effectiveFrom)}
 
-                                    ${allowance.isTaxable
-                                        ? " · Taxable"
-                                        : " · Non-taxable"}
+                                                                                                            ${allowance.isTaxable
+                        ? " · Taxable"
+                        : " · Non-taxable"}
 
-                                </div>
+                                                                                                        </div>
 
-                            </div>
+                                                                                                    </div>
 
-                        </div>
-
-
-                        <div class="ad-record-amount">
-                            RM ${Number(allowance.amount).toFixed(2)}
-                        </div>
+                                                                                                </div>
 
 
-                        <div class="ad-record-actions">
+                                                                                                <div class="ad-record-amount">
+                                                                                                    RM ${Number(allowance.amount).toFixed(2)}
+                                                                                                </div>
 
-                            <button type="button"
-                                    class="ad-small-button edit"
-                                    onclick="editAllowance(${allowance.id})">
 
-                                Edit
+                                                                                                <div class="ad-record-actions">
 
-                            </button>
+                                                                                                    <button type="button"
+                                                                                                            class="ad-small-button edit"
+                                                                                                            onclick="editAllowance(${allowance.id})">
 
-                            <button type="button"
-                                    class="ad-small-button deactivate"
-                                    onclick="deactivateAllowance(${allowance.id})">
+                                                                                                        Edit
 
-                                Deactivate
+                                                                                                    </button>
 
-                            </button>
+                                                                                                    <button type="button"
+                                                                                                            class="ad-small-button deactivate"
+                                                                                                            onclick="deactivateAllowance(${allowance.id})">
 
-                        </div>
+                                                                                                        Deactivate
 
-                    </div>
-                `
+                                                                                                    </button>
+
+                                                                                                </div>
+
+                                                                                            </div>
+                                                                                        `
             ).join("");
     }
 
@@ -699,8 +790,7 @@
     // RENDER DEDUCTIONS
     // ============================================================
 
-    function renderDeductions(deductions)
-    {
+    function renderDeductions(deductions) {
         const container =
             document.getElementById(
                 "deductionList"
@@ -712,23 +802,22 @@
             deductions.length;
 
 
-        if (deductions.length === 0)
-        {
+        if (deductions.length === 0) {
             container.innerHTML = `
-                <div class="ad-record-empty">
-                    <div class="ad-record-empty-icon deduction">
-                        −
-                    </div>
+                                                                                        <div class="ad-record-empty">
+                                                                                            <div class="ad-record-empty-icon deduction">
+                                                                                                −
+                                                                                            </div>
 
-                    <div>
-                        <strong>No active deductions</strong>
+                                                                                            <div>
+                                                                                                <strong>No active deductions</strong>
 
-                        <span>
-                            Add a deduction using the button above.
-                        </span>
-                    </div>
-                </div>
-            `;
+                                                                                                <span>
+                                                                                                    Add a deduction using the button above.
+                                                                                                </span>
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    `;
 
             return;
         }
@@ -738,61 +827,61 @@
             deductions.map(
                 deduction => `
 
-                    <div class="ad-record">
+                                                                                            <div class="ad-record">
 
-                        <div class="ad-record-main">
+                                                                                                <div class="ad-record-main">
 
-                            <div class="ad-record-icon deduction">
-                                −
-                            </div>
+                                                                                                    <div class="ad-record-icon deduction">
+                                                                                                        −
+                                                                                                    </div>
 
-                            <div>
+                                                                                                    <div>
 
-                                <div class="ad-record-name">
-                                    ${escapeHtml(deduction.name)}
-                                </div>
+                                                                                                        <div class="ad-record-name">
+                                                                                                            ${escapeHtml(deduction.name)}
+                                                                                                        </div>
 
-                                <div class="ad-record-meta">
+                                                                                                        <div class="ad-record-meta">
 
-                                    ${escapeHtml(deduction.frequency)}
+                                                                                                            ${escapeHtml(deduction.frequency)}
 
-                                    · Effective from
-                                    ${formatDate(deduction.effectiveFrom)}
+                                                                                                            · Effective from
+                                                                                                            ${formatDate(deduction.effectiveFrom)}
 
-                                </div>
+                                                                                                        </div>
 
-                            </div>
+                                                                                                    </div>
 
-                        </div>
-
-
-                        <div class="ad-record-amount deduction">
-                            RM ${Number(deduction.amount).toFixed(2)}
-                        </div>
+                                                                                                </div>
 
 
-                        <div class="ad-record-actions">
+                                                                                                <div class="ad-record-amount deduction">
+                                                                                                    RM ${Number(deduction.amount).toFixed(2)}
+                                                                                                </div>
 
-                            <button type="button"
-                                    class="ad-small-button edit"
-                                    onclick="editDeduction(${deduction.id})">
 
-                                Edit
+                                                                                                <div class="ad-record-actions">
 
-                            </button>
+                                                                                                    <button type="button"
+                                                                                                            class="ad-small-button edit"
+                                                                                                            onclick="editDeduction(${deduction.id})">
 
-                            <button type="button"
-                                    class="ad-small-button deactivate"
-                                    onclick="deactivateDeduction(${deduction.id})">
+                                                                                                        Edit
 
-                                Deactivate
+                                                                                                    </button>
 
-                            </button>
+                                                                                                    <button type="button"
+                                                                                                            class="ad-small-button deactivate"
+                                                                                                            onclick="deactivateDeduction(${deduction.id})">
 
-                        </div>
+                                                                                                        Deactivate
 
-                    </div>
-                `
+                                                                                                    </button>
+
+                                                                                                </div>
+
+                                                                                            </div>
+                                                                                        `
             ).join("");
     }
 
@@ -801,8 +890,7 @@
     // ADD ALLOWANCE
     // ============================================================
 
-    function openAddAllowanceModal()
-    {
+    function openAddAllowanceModal() {
         document.getElementById(
             "allowanceForm"
         ).action =
@@ -863,8 +951,7 @@
     // EDIT ALLOWANCE
     // ============================================================
 
-    function editAllowance(id)
-    {
+    function editAllowance(id) {
         const allowance =
             currentEmployeeData.allowances.find(
                 x => x.id === id
@@ -950,8 +1037,7 @@
     // DEACTIVATE ALLOWANCE
     // ============================================================
 
-    function deactivateAllowance(id)
-    {
+    function deactivateAllowance(id) {
         const allowance =
             currentEmployeeData.allowances.find(
                 x => x.id === id
@@ -999,8 +1085,7 @@
     // ADD DEDUCTION
     // ============================================================
 
-    function openAddDeductionModal()
-    {
+    function openAddDeductionModal() {
         document.getElementById(
             "deductionForm"
         ).action =
@@ -1072,8 +1157,7 @@
     // EDIT DEDUCTION
     // ============================================================
 
-    function editDeduction(id)
-    {
+    function editDeduction(id) {
         const deduction =
             currentEmployeeData.deductions.find(
                 x => x.id === id
@@ -1159,8 +1243,7 @@
     // DEACTIVATE DEDUCTION
     // ============================================================
 
-    function deactivateDeduction(id)
-    {
+    function deactivateDeduction(id) {
         const deduction =
             currentEmployeeData.deductions.find(
                 x => x.id === id
@@ -1208,8 +1291,7 @@
     // MODAL HELPERS
     // ============================================================
 
-    function showModal(id)
-    {
+    function showModal(id) {
         const modal =
             document.getElementById(id);
 
@@ -1222,8 +1304,7 @@
     }
 
 
-    function hideModal(id)
-    {
+    function hideModal(id) {
         const modal =
             document.getElementById(id);
 
@@ -1236,8 +1317,7 @@
     }
 
 
-    function closeManageModal()
-    {
+    function closeManageModal() {
         hideModal("manageModal");
 
         currentEmployeeId = null;
@@ -1250,17 +1330,69 @@
     }
 
 
-    function closeAllowanceModal()
-    {
+    function closeAllowanceModal() {
         hideModal("allowanceModal");
     }
 
 
-    function closeDeductionModal()
-    {
+    function closeDeductionModal() {
         hideModal("deductionModal");
     }
+    // ============================================================
+    // BULK ADD
+    // ============================================================
 
+    function openBulkModal() {
+        document.getElementById("bulkForm").reset();
+        document.getElementById("bulkFrom").value = new Date().toISOString().split("T")[0];
+        updateBulkType();
+        updateBulkScope();
+        showModal("bulkModal");
+    }
+
+    function closeBulkModal() {
+        hideModal("bulkModal");
+    }
+
+    function updateBulkType() {
+        const isAllowance =
+            document.querySelector("#bulkForm input[name='itemType']:checked").value === "Allowance";
+
+        document.getElementById("bulkTaxableRow").style.display = isAllowance ? "" : "none";
+        document.getElementById("bulkReasonRow").style.display = isAllowance ? "none" : "";
+        document.getElementById("bulkName").placeholder =
+            isAllowance ? "e.g. Phone Allowance" : "e.g. Parking Fee";
+    }
+
+    function updateBulkScope() {
+        const departments =
+            document.querySelector("#bulkForm input[name='scope']:checked").value === "Departments";
+
+        document.getElementById("bulkDepartments").style.display = departments ? "" : "none";
+    }
+
+    function confirmBulk() {
+        const type = document.querySelector("#bulkForm input[name='itemType']:checked").value;
+        const name = document.getElementById("bulkName").value.trim();
+        const amount = Number(document.getElementById("bulkAmount").value || 0).toFixed(2);
+        const scope = document.querySelector("#bulkForm input[name='scope']:checked").value;
+
+        let who = "ALL active employees";
+        if (scope === "Departments") {
+            const picked = Array.from(
+                document.querySelectorAll("#bulkForm input[name='departmentIds']:checked")
+            ).map(x => x.dataset.name);
+
+            if (picked.length === 0) {
+                alert("Select at least one department.");
+                return false;
+            }
+
+            who = "employees in: " + picked.join(", ");
+        }
+
+        return confirm(`Add ${type.toLowerCase()} "${name}" (RM ${amount}) to ${who}?`);
+    }
 
     // ============================================================
     // FORM HELPERS
@@ -1270,8 +1402,7 @@
         form,
         name,
         value
-    )
-    {
+    ) {
         const input =
             document.createElement("input");
 
@@ -1285,16 +1416,14 @@
     }
 
 
-    function addAntiForgeryToken(form)
-    {
+    function addAntiForgeryToken(form) {
         const token =
             document.querySelector(
                 "#allowanceForm input[name='__RequestVerificationToken']"
             );
 
 
-        if (token)
-        {
+        if (token) {
             const clone =
                 token.cloneNode(true);
 
@@ -1307,8 +1436,7 @@
     // DATE FORMAT
     // ============================================================
 
-    function formatDate(value)
-    {
+    function formatDate(value) {
         if (!value)
             return "—";
 
@@ -1326,11 +1454,9 @@
     // HTML ESCAPE
     // ============================================================
 
-    function escapeHtml(value)
-    {
+    function escapeHtml(value) {
         if (value === null ||
-            value === undefined)
-        {
+            value === undefined) {
             return "";
         }
 
@@ -1349,14 +1475,12 @@
 
     document.addEventListener(
         "click",
-        function(event)
-        {
+        function (event) {
             if (
                 event.target.classList.contains(
                     "ad-modal-overlay"
                 )
-            )
-            {
+            ) {
                 event.target.classList.remove(
                     "show"
                 );
@@ -1371,8 +1495,7 @@
 
     document.addEventListener(
         "keydown",
-        function(event)
-        {
+        function (event) {
             if (event.key !== "Escape")
                 return;
 
@@ -1381,7 +1504,10 @@
             closeDeductionModal();
 
             closeManageModal();
+
+            closeBulkModal();
         }
     );
 
 </script>
+        
