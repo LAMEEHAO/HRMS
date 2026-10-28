@@ -1117,6 +1117,7 @@
   align-items: flex-start;
   gap: 14px;
   padding: 18px;
+  margin-bottom: 10px;
   background: #fff;
   border: 1px solid var(--dash-border);
   border-radius: 14px;
