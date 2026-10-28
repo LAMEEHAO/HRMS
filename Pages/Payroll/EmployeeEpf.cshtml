@@ -12,438 +12,372 @@
   string Rate(decimal? r) => r?.ToString("0.######", inv) ?? "";
 }
 
-<div class="container-fluid epf-page">
-  <h1>Employee EPF settings</h1>
+<div class="dashboard-enter company-page setup-page module-page epf-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "Employee EPF Settings"))
 
-  <p class="text-muted">
-    Choose an employee to see their EPF settings.
-    Employees with no setting use the company rates from Payroll Setup.
-  </p>
-
-  @if (TempData["Toast"] is string toast)
-  {
-    <div class="alert alert-info" role="status">@toast</div>
-  }
-
-  @if (!Model.CanView)
-  {
-    <div class="alert alert-warning">
-      You do not have access to view employees' EPF settings. Ask your HR Manager or administrator to give you access to
-      <strong>Employee EPF</strong>.
-    </div>
-    return;
-  }
-
-  @if (!Model.CanEdit)
-  {
-    <div class="alert alert-secondary small">
-      You can view EPF settings but not change them.
-    </div>
-  }
-  <!--Search Bar-->
-  <form method="get" class="row g-2 align-items-end mb-3 epf-filter-panel">
-    <input type="hidden" name="employee" value="@Model.SelectedEmployeeId" />
-
-    <div class="col-md-3">
-      <label class="form-label">Branch</label>
-      <select name="BranchId" class="form-select" onchange="this.form.PageNumber.value=1; this.form.submit()">
-        <option value="">All branches</option>
-        @foreach (var b in Model.Branches)
-        {
-          <option value="@b.Id" selected="@(Model.BranchId == b.Id)">
-            @b.SiteName
-          </option>
-        }
-      </select>
-    </div>
-
-    <div class="col-md-3">
-      <label class="form-label">Department</label>
-      <select name="DepartmentId" class="form-select" onchange="this.form.PageNumber.value=1; this.form.submit()">
-        <option value="">All departments</option>
-        @foreach (var d in Model.Departments)
-        {
-          <option value="@d.Id" selected="@(Model.DepartmentId == d.Id)">
-            @d.DepartmentName
-          </option>
-        }
-      </select>
-    </div>
-
-    <div class="col-md-4">
-      <label class="form-label">Search</label>
-      <input name="Search" value="@Model.Search" class="form-control" maxlength="100"
-             placeholder="Name or employee number" />
-    </div>
-
-    <div class="col-md-2 d-flex flex-wrap gap-2">
-      <input type="hidden" name="PageNumber" value="1" />
-      <button class="btn btn-primary" type="submit">Search</button>
-      <a class="btn btn-outline-secondary" asp-page="./EmployeeEpf">Clear</a>
-    </div>
-  </form>
-
-  <div class="epf-workspace">
-
-    <!-- EMPLOYEE LIST -->
-    <section class="epf-employee-list">
-      <div class="epf-list-meta">
-        <span class="text-muted">
-          @Model.Total employee@(Model.Total == 1 ? "" : "s")
-        </span>
-        <span class="text-muted">
-          Page @Model.PageNumber of @Model.Pages
-        </span>
-      </div>
-
-      <div class="table-responsive">
-        <table class="table table-hover align-middle">
-          <thead>
-            <tr>
-              <th>Employee</th>
-              <th>Branch / Department</th>
-              <th>EPF today</th>
-            </tr>
-          </thead>
-          <tbody>
-            @if (Model.Rows.Count == 0)
-            {
-              <tr>
-                <td colspan="3" class="text-center text-muted py-4">
-                  No employees match these filters.
-                </td>
-              </tr>
-            }
-
-            @foreach (var e in Model.Rows)
-            {
-              var active = Model.SelectedEmployeeId == e.Id;
-
-              <tr class="@(active ? "epf-selected-row" : "")">
-                <td>
-                  <a asp-page="./EmployeeEpf" asp-route-employee="@e.Id" asp-route-BranchId="@Model.BranchId"
-                     asp-route-DepartmentId="@Model.DepartmentId" asp-route-Search="@Model.Search"
-                     asp-route-PageNumber="@Model.PageNumber" class="epf-employee-link">
-                    @e.Name
-                  </a>
-
-                  <div class="small text-muted">@e.EmployeeNo</div>
-                </td>
-
-                <td>
-                  @e.Branch
-                  <div class="small text-muted">@e.Department</div>
-                </td>
-
-                <td class="small">
-                  @HrmsLogin.Pages.Payroll.EmployeeEpfModel.Describe(e.Current)
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-
-      @if (Model.Pages > 1)
-      {
-        <nav class="epf-pagination" aria-label="Employee pages">
-          @if (Model.PageNumber > 1)
-          {
-            <a class="btn btn-outline-secondary" asp-page="./EmployeeEpf" asp-route-BranchId="@Model.BranchId"
-               asp-route-DepartmentId="@Model.DepartmentId" asp-route-Search="@Model.Search"
-               asp-route-employee="@Model.SelectedEmployeeId" asp-route-PageNumber="@(Model.PageNumber - 1)">
-              Previous
-            </a>
-          }
-
-          <span class="epf-pagination-label">
-            Page @Model.PageNumber of @Model.Pages
-          </span>
-
-          @if (Model.PageNumber < Model.Pages)
-          {
-            <a class="btn btn-outline-secondary" asp-page="./EmployeeEpf" asp-route-BranchId="@Model.BranchId"
-               asp-route-DepartmentId="@Model.DepartmentId" asp-route-Search="@Model.Search"
-               asp-route-employee="@Model.SelectedEmployeeId" asp-route-PageNumber="@(Model.PageNumber + 1)">
-              Next
-            </a>
-          }
-        </nav>
-      }
-    </section>
-
-    <!-- SELECTED EMPLOYEE SIDE PANEL / MOBILE DRAWER -->
-    <aside class="epf-detail-panel" id="epfDetailPanel" aria-label="Selected employee EPF details" aria-hidden="true">
-
-      <div class="epf-detail-header">
+    <header class="page-heading company-page-heading">
         <div>
-          <span class="epf-detail-eyebrow">EMPLOYEE PROFILE</span>
-          <h2>EPF Details</h2>
-        </div>
-
-        <button type="button" class="epf-detail-close" id="epfDetailClose" aria-label="Close employee details">
-          &times;
-        </button>
-      </div>
-
-      <div class="epf-detail-content">
-        @if (Model.Selected == null)
-        {
-          <div class="epf-empty-state">
-            <div class="epf-empty-icon" aria-hidden="true">&#9776;</div>
-            <strong>Select an employee</strong>
+            <span class="page-kicker">Payroll</span>
+            <h1>Employee EPF settings</h1>
             <p>
-              Choose an employee from the list to view their current EPF settings
-              and history.
+                Choose an employee to see their EPF settings.
+                Employees with no setting use the company rates from Payroll Setup.
             </p>
-          </div>
-        }
-        else
-        {
-          var s = Model.Selected;
+        </div>
+        <div class="company-heading-actions">
+            @if (Model.CanView)
+            {
+                <span class="access-badge">@(Model.CanEdit ? "Can edit" : "View only")</span>
+            }
+        </div>
+    </header>
 
-          <!-- EMPLOYEE SUMMARY -->
-          <div class="card mb-3">
-            <div class="card-body">
-              <h5 class="card-title mb-1">@s.Name</h5>
+    @if (TempData["Toast"] is string toast)
+    {
+        <div class="company-alert success" role="status"><span>✓</span><p>@toast</p></div>
+    }
 
-              <div class="text-muted small">
-                @s.EmployeeNo · @s.Branch · @s.Department
-              </div>
+    @if (!Model.CanView)
+    {
+        <div class="company-support-note">
+            <span aria-hidden="true">!</span>
+            <p>
+                <strong>Access required</strong>
+                You do not have access to view employees' EPF settings. Ask your HR Manager or administrator to give you access to
+                <strong>Employee EPF</strong>.
+            </p>
+        </div>
+        return;
+    }
 
-              <hr />
+    @if (!Model.CanEdit)
+    {
+        <div class="company-support-note">
+            <span aria-hidden="true">i</span>
+            <p>You can view EPF settings but not change them.</p>
+        </div>
+    }
 
-              <div class="epf-current-label">EPF today</div>
+    <div class="company-workspace panel-wide @(Model.Selected != null ? "editor-open" : "")">
+        <!-- EMPLOYEE LIST -->
+        <section class="content-card company-list-card epf-employee-list">
+            <header class="company-card-header">
+                <div><span>Employees</span><h2>EPF by employee</h2></div>
+                <small>@Model.Total employee@(Model.Total == 1 ? "" : "s") · Page @Model.PageNumber of @Model.Pages</small>
+            </header>
 
-              <div class="epf-current-value">
-                @HrmsLogin.Pages.Payroll.EmployeeEpfModel.Describe(Model.Current)
-              </div>
-
-              @if (Model.Current?.Remarks is { Length: > 0 } note)
-              {
-                <div class="small text-muted mt-2">@note</div>
-              }
-            </div>
-          </div>
-
-          <!-- EPF HISTORY -->
-          <h6>EPF history</h6>
-
-          @if (Model.History.Count == 0)
-          {
-            <div class="card mb-3">
-              <div class="card-body">
-                <p class="text-muted small mb-0">
-                  No EPF setting has been recorded. Payroll uses the company rates.
-                </p>
-              </div>
-            </div>
-          }
-
-          @foreach (var h in Model.History)
-          {
-            <div class="card mb-2">
-              <div class="card-body py-2">
-                <div class="d-flex justify-content-between align-items-start gap-2">
-                  <strong class="epf-history-date">
-                    @h.EffectiveFrom.ToString("dd/MM/yyyy")
-                    –
-                    @(h.EffectiveTo?.ToString("dd/MM/yyyy") ?? "ongoing")
-                  </strong>
-
-                  @if (h.EffectiveFrom <= DateTime.Today
-                      && (h.EffectiveTo == null || h.EffectiveTo >= DateTime.Today))
-                  {
-                    <span class="badge bg-success">Current</span>
-                  }
+            <!--Search Bar-->
+            <form method="get" class="company-filter-bar module-filter-bar epf-filter-panel">
+                <input type="hidden" name="employee" value="@Model.SelectedEmployeeId" />
+                <input type="hidden" name="PageNumber" value="1" />
+                <label class="company-search-field span-2">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
+                    <span class="sr-only">Search</span>
+                    <input type="search" name="Search" value="@Model.Search" maxlength="100"
+                           placeholder="Name or employee number" />
+                </label>
+                <label>
+                    <span class="sr-only">Branch</span>
+                    <select name="BranchId" onchange="this.form.PageNumber.value=1; this.form.submit()">
+                        <option value="">All branches</option>
+                        @foreach (var b in Model.Branches)
+                        {
+                            <option value="@b.Id" selected="@(Model.BranchId == b.Id)">
+                                @b.SiteName
+                            </option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    <span class="sr-only">Department</span>
+                    <select name="DepartmentId" onchange="this.form.PageNumber.value=1; this.form.submit()">
+                        <option value="">All departments</option>
+                        @foreach (var d in Model.Departments)
+                        {
+                            <option value="@d.Id" selected="@(Model.DepartmentId == d.Id)">
+                                @d.DepartmentName
+                            </option>
+                        }
+                    </select>
+                </label>
+                <div class="company-filter-actions">
+                    <button class="company-filter-button" type="submit">Search</button>
+                    <a class="company-clear-filter" asp-page="./EmployeeEpf">Clear</a>
                 </div>
+            </form>
 
-                <div class="small mt-2">
-                  @HrmsLogin.Pages.Payroll.EmployeeEpfModel.Describe(h)
-                </div>
+            <div class="company-table-wrap">
+                <table class="company-table">
+                    <thead>
+                        <tr>
+                            <th>Employee</th>
+                            <th>Branch / Department</th>
+                            <th>EPF today</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Rows.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="3"><div class="company-empty"><span>⌕</span><strong>No employees</strong><small>No employees match these filters.</small></div></td>
+                            </tr>
+                        }
+                        @foreach (var e in Model.Rows)
+                        {
+                            var active = Model.SelectedEmployeeId == e.Id;
+                            <tr class="@(active ? "epf-selected-row is-selected" : "")">
+                                <td>
+                                    <a asp-page="./EmployeeEpf" asp-route-employee="@e.Id" asp-route-BranchId="@Model.BranchId"
+                                       asp-route-DepartmentId="@Model.DepartmentId" asp-route-Search="@Model.Search"
+                                       asp-route-PageNumber="@Model.PageNumber" class="module-link epf-employee-link">
+                                        @e.Name
+                                    </a>
+                                    <small>@e.EmployeeNo</small>
+                                </td>
+                                <td>
+                                    @e.Branch
+                                    <small>@e.Department</small>
+                                </td>
+                                <td>
+                                    @HrmsLogin.Pages.Payroll.EmployeeEpfModel.Describe(e.Current)
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
 
-                @if (!string.IsNullOrWhiteSpace(h.Remarks))
+            @if (Model.Pages > 1)
+            {
+                <footer class="company-pagination" aria-label="Employee pages">
+                    <span>Page @Model.PageNumber of @Model.Pages</span>
+                    <div>
+                        <a class="@(Model.PageNumber > 1 ? "" : "disabled")" asp-page="./EmployeeEpf" asp-route-BranchId="@Model.BranchId"
+                           asp-route-DepartmentId="@Model.DepartmentId" asp-route-Search="@Model.Search"
+                           asp-route-employee="@Model.SelectedEmployeeId" asp-route-PageNumber="@(Model.PageNumber - 1)" aria-label="Previous page">‹</a>
+                        <a class="@(Model.PageNumber < Model.Pages ? "" : "disabled")" asp-page="./EmployeeEpf" asp-route-BranchId="@Model.BranchId"
+                           asp-route-DepartmentId="@Model.DepartmentId" asp-route-Search="@Model.Search"
+                           asp-route-employee="@Model.SelectedEmployeeId" asp-route-PageNumber="@(Model.PageNumber + 1)" aria-label="Next page">›</a>
+                    </div>
+                </footer>
+            }
+        </section>
+
+        <!-- SELECTED EMPLOYEE SIDE PANEL -->
+        <aside class="content-card company-editor module-panel" id="epfDetailPanel" data-module-panel
+               aria-label="Selected employee EPF details" aria-hidden="@(Model.Selected == null ? "true" : "false")"
+               hidden="@(Model.Selected == null)">
+            <header>
+                <div><span>Employee profile</span><h2>EPF Details</h2></div>
+                <a class="module-close" id="epfDetailClose" asp-page="./EmployeeEpf" asp-route-BranchId="@Model.BranchId"
+                   asp-route-DepartmentId="@Model.DepartmentId" asp-route-Search="@Model.Search"
+                   asp-route-PageNumber="@Model.PageNumber" aria-label="Close employee details">&times;</a>
+            </header>
+
+            <div class="module-panel-body epf-detail-content">
+                @if (Model.Selected == null)
                 {
-                  <div class="small text-muted mt-1">@h.Remarks</div>
+                    <div class="company-empty">
+                        <span aria-hidden="true">&#9776;</span>
+                        <strong>Select an employee</strong>
+                        <small>Choose an employee from the list to view their current EPF settings and history.</small>
+                    </div>
                 }
-
-                <div class="small text-muted mt-2">
-                  Added @h.CreatedAt.ToString("dd/MM/yyyy")
-                  @(h.CreatedBy != null ? "by " + h.CreatedBy : "")
-                </div>
-
-                @if (Model.CanEdit)
+                else
                 {
-                  <details class="mt-3">
-                    <summary>Edit</summary>
+                    var s = Model.Selected;
 
-                    <!-- UPDATE EXISTING SETTING -->
-                    <form method="post" asp-page-handler="Update" class="row g-2 mt-1">
+                    <!-- EMPLOYEE SUMMARY -->
+                    <div class="module-panel-section">
+                        <div class="company-identity">
+                            <span class="company-logo initials">@(string.IsNullOrWhiteSpace(s.Name) ? "?" : s.Name.Trim()[0].ToString().ToUpperInvariant())</span>
+                            <div>
+                                <strong>@s.Name</strong>
+                                <small>@s.EmployeeNo · @s.Branch · @s.Department</small>
+                            </div>
+                        </div>
+                        <div class="module-highlight">
+                            <small>EPF today</small>
+                            <strong>@HrmsLogin.Pages.Payroll.EmployeeEpfModel.Describe(Model.Current)</strong>
+                            @if (Model.Current?.Remarks is { Length: > 0 } note)
+                            {
+                                <small>@note</small>
+                            }
+                        </div>
+                    </div>
 
-                      <input type="hidden" name="id" value="@h.Id" />
-                      <input type="hidden" name="BranchId" value="@Model.BranchId" />
-                      <input type="hidden" name="DepartmentId" value="@Model.DepartmentId" />
-                      <input type="hidden" name="Search" value="@Model.Search" />
-                      <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
+                    <!-- EPF HISTORY -->
+                    <div class="module-panel-section">
+                        <h3>EPF history</h3>
 
-                      <div class="col-6">
-                        <label class="form-label small mb-0">From</label>
-                        <input name="effectiveFrom" type="date" class="form-control form-control-sm"
-                               value="@Day(h.EffectiveFrom)" required />
-                      </div>
+                        @if (Model.History.Count == 0)
+                        {
+                            <p>No EPF setting has been recorded. Payroll uses the company rates.</p>
+                        }
 
-                      <div class="col-6">
-                        <label class="form-label small mb-0">To (blank = ongoing)</label>
-                        <input name="effectiveTo" type="date" class="form-control form-control-sm"
-                               value="@Day(h.EffectiveTo)" />
-                      </div>
+                        @foreach (var h in Model.History)
+                        {
+                            <div class="module-history-item">
+                                <div class="module-history-head">
+                                    <strong class="epf-history-date">
+                                        @h.EffectiveFrom.ToString("dd/MM/yyyy")
+                                        –
+                                        @(h.EffectiveTo?.ToString("dd/MM/yyyy") ?? "ongoing")
+                                    </strong>
+                                    @if (h.EffectiveFrom <= DateTime.Today
+                                   && (h.EffectiveTo == null || h.EffectiveTo >= DateTime.Today))
+                                    {
+                                        <span class="company-status active"><i></i>Current</span>
+                                    }
+                                </div>
 
-                      <div class="col-6">
-                        <label class="form-label small mb-0">
-                          Employee rate (0.11 = 11%)
-                        </label>
-                        <input name="employeeRate" type="number" step="0.0001" min="0" max="1"
-                               class="form-control form-control-sm" value="@Rate(h.EmployeeRateOverride)" placeholder="default" />
-                      </div>
+                                <div>
+                                    @HrmsLogin.Pages.Payroll.EmployeeEpfModel.Describe(h)
+                                </div>
 
-                      <div class="col-6">
-                        <label class="form-label small mb-0">Employer rate</label>
-                        <input name="employerRate" type="number" step="0.0001" min="0" max="1"
-                               class="form-control form-control-sm" value="@Rate(h.EmployerRateOverride)" placeholder="default" />
-                      </div>
+                                @if (!string.IsNullOrWhiteSpace(h.Remarks))
+                                {
+                                    <small>@h.Remarks</small>
+                                }
 
-                      <div class="col-12 d-flex flex-wrap gap-3">
-                        <label>
-                          <input type="checkbox" name="isExempt" value="true" checked="@h.IsExempt" />
-                          Exempt
-                        </label>
+                                <small>
+                                    Added @h.CreatedAt.ToString("dd/MM/yyyy")
+                                    @(h.CreatedBy != null ? "by " + h.CreatedBy : "")
+                                </small>
 
-                        <label>
-                          <input type="checkbox" name="isMalaysianOrPr" value="true" checked="@h.IsMalaysianOrPr" />
-                          Malaysian/PR
-                        </label>
+                                @if (Model.CanEdit)
+                                {
+                                    <details class="module-details">
+                                        <summary>Edit</summary>
 
-                        <label>
-                          <input type="checkbox" name="ageUnder60" value="true" checked="@h.AgeUnder60" />
-                          Under 60
-                        </label>
-                      </div>
+                                        <!-- UPDATE EXISTING SETTING -->
+                                        <form method="post" asp-page-handler="Update" class="company-form">
+                                            <input type="hidden" name="id" value="@h.Id" />
+                                            <input type="hidden" name="BranchId" value="@Model.BranchId" />
+                                    <input type="hidden" name="DepartmentId" value="@Model.DepartmentId" />
+                                    <input type="hidden" name="Search" value="@Model.Search" />
+                                    <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
+                                            <div class="company-form-grid">
+                                        <div class="module-field">
+                                            <label>From</label>
+                                            <input name="effectiveFrom" type="date" value="@Day(h.EffectiveFrom)" required />
+                                        </div>
+                                        <div class="module-field">
+                                            <label>To (blank = ongoing)</label>
+                                            <input name="effectiveTo" type="date" value="@Day(h.EffectiveTo)" />
+                                        </div>
+                                        <div class="module-field">
+                                            <label>Employee rate (0.11 = 11%)</label>
+                                            <input name="employeeRate" type="number" step="0.0001" min="0" max="1" value="@Rate(h.EmployeeRateOverride)" placeholder="default" />
+                                        </div>
+                                        <div class="module-field">
+                                            <label>Employer rate</label>
+                                            <input name="employerRate" type="number" step="0.0001" min="0" max="1" value="@Rate(h.EmployerRateOverride)" placeholder="default" />
+                                        </div>
+                                        <div class="module-field span-two module-check-row">
+                                            <label class="module-check">
+                                                <input type="checkbox" name="isExempt" value="true" checked="@h.IsExempt" />
+                                                <span>Exempt</span>
+                                            </label>
+                                            <label class="module-check">
+                                                <input type="checkbox" name="isMalaysianOrPr" value="true" checked="@h.IsMalaysianOrPr" />
+                                                <span>Malaysian/PR</span>
+                                            </label>
+                                            <label class="module-check">
+                                                <input type="checkbox" name="ageUnder60" value="true" checked="@h.AgeUnder60" />
+                                                <span>Under 60</span>
+                                            </label>
+                                        </div>
+                                        <div class="module-field span-two">
+                                            <input name="remarks" maxlength="500" value="@h.Remarks" placeholder="Remarks (optional)" />
+                                        </div>
+                                    </div>
+                                            <div class="module-actions end">
+                                                <button type="submit" class="ms-mini-button sm primary">Save changes</button>
+                                            </div>
+                                        </form>
 
-                      <div class="col-12">
-                        <input name="remarks" class="form-control form-control-sm" maxlength="500" value="@h.Remarks"
-                               placeholder="Remarks (optional)" />
-                      </div>
+                                        @if (h.EffectiveTo == null)
+                                        {
+                                            <!-- END EXISTING SETTING -->
+                                            <form method="post" asp-page-handler="End" class="module-inline-form">
+                                                <input type="hidden" name="id" value="@h.Id" />
+                                                <input type="hidden" name="BranchId" value="@Model.BranchId" />
+                                    <input type="hidden" name="DepartmentId" value="@Model.DepartmentId" />
+                                    <input type="hidden" name="Search" value="@Model.Search" />
+                                    <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
+                                                <input type="date" name="endDate" class="module-cell-input" aria-label="End date" required />
+                                                <button type="submit" class="ms-mini-button sm">End setting</button>
+                                            </form>
+                                        }
+                                    </details>
+                                }
+                            </div>
+                        }
+                    </div>
 
-                      <div class="col-12">
-                        <button type="submit" class="btn btn-primary">
-                          Save changes
-                        </button>
-                      </div>
-                    </form>
-
-                    @if (h.EffectiveTo == null)
+                    <!-- ADD EPF SETTING -->
+                    @if (Model.CanEdit)
                     {
-                      <!-- END EXISTING SETTING -->
-                      <form method="post" asp-page-handler="End" class="d-flex flex-wrap gap-2 mt-2">
+                        <div class="module-panel-section">
+                            <details class="module-details" open="@(Model.History.Count == 0)">
+                                <summary>+ Add EPF setting for @s.Name</summary>
 
-                        <input type="hidden" name="id" value="@h.Id" />
-                        <input type="hidden" name="BranchId" value="@Model.BranchId" />
-                        <input type="hidden" name="DepartmentId" value="@Model.DepartmentId" />
-                        <input type="hidden" name="Search" value="@Model.Search" />
-                        <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
-
-                        <input type="date" name="endDate" class="form-control form-control-sm" aria-label="End date" required />
-
-                        <button type="submit" class="btn btn-outline-secondary">
-                          End setting
-                        </button>
-                      </form>
+                                <form method="post" asp-page-handler="Save" class="company-form">
+                                    <input type="hidden" name="employeeId" value="@s.Id" />
+                                    <input type="hidden" name="BranchId" value="@Model.BranchId" />
+                                    <input type="hidden" name="DepartmentId" value="@Model.DepartmentId" />
+                                    <input type="hidden" name="Search" value="@Model.Search" />
+                                    <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
+                                    <div class="company-form-grid">
+                                        <div class="module-field">
+                                            <label>From</label>
+                                            <input name="effectiveFrom" type="date" required />
+                                        </div>
+                                        <div class="module-field">
+                                            <label>To (blank = ongoing)</label>
+                                            <input name="effectiveTo" type="date" />
+                                        </div>
+                                        <div class="module-field">
+                                            <label>Employee rate (0.11 = 11%)</label>
+                                            <input name="employeeRate" type="number" step="0.0001" min="0" max="1" placeholder="default" />
+                                        </div>
+                                        <div class="module-field">
+                                            <label>Employer rate</label>
+                                            <input name="employerRate" type="number" step="0.0001" min="0" max="1" placeholder="default" />
+                                        </div>
+                                        <div class="module-field span-two module-check-row">
+                                            <label class="module-check">
+                                                <input type="checkbox" name="isExempt" value="true" />
+                                                <span>Exempt</span>
+                                            </label>
+                                            <label class="module-check">
+                                                <input type="checkbox" name="isMalaysianOrPr" value="true" checked />
+                                                <span>Malaysian/PR</span>
+                                            </label>
+                                            <label class="module-check">
+                                                <input type="checkbox" name="ageUnder60" value="true" checked />
+                                                <span>Under 60</span>
+                                            </label>
+                                        </div>
+                                        <div class="module-field span-two">
+                                            <input name="remarks" maxlength="500" placeholder="Remarks (optional)" />
+                                        </div>
+                                    </div>
+                                    <div class="module-actions end">
+                                        <button type="submit" class="ms-mini-button sm primary">Add setting</button>
+                                    </div>
+                                </form>
+                            </details>
+                        </div>
                     }
-                  </details>
                 }
-              </div>
             </div>
-          }
+        </aside>
+    </div>
 
-          <!-- ADD EPF SETTING -->
-          @if (Model.CanEdit)
-          {
-            <details class="mt-3" open="@(Model.History.Count == 0)">
-              <summary class="fw-semibold">
-                + Add EPF setting for @s.Name
-              </summary>
-
-              <form method="post" asp-page-handler="Save" class="row g-2 mt-1">
-
-                <input type="hidden" name="employeeId" value="@s.Id" />
-                <input type="hidden" name="BranchId" value="@Model.BranchId" />
-                <input type="hidden" name="DepartmentId" value="@Model.DepartmentId" />
-                <input type="hidden" name="Search" value="@Model.Search" />
-                <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
-
-                <div class="col-6">
-                  <label class="form-label small mb-0">From</label>
-                  <input name="effectiveFrom" type="date" class="form-control form-control-sm" required />
-                </div>
-
-                <div class="col-6">
-                  <label class="form-label small mb-0">
-                    To (blank = ongoing)
-                  </label>
-                  <input name="effectiveTo" type="date" class="form-control form-control-sm" />
-                </div>
-
-                <div class="col-6">
-                  <label class="form-label small mb-0">
-                    Employee rate (0.11 = 11%)
-                  </label>
-                  <input name="employeeRate" type="number" step="0.0001" min="0" max="1"
-                         class="form-control form-control-sm" placeholder="default" />
-                </div>
-
-                <div class="col-6">
-                  <label class="form-label small mb-0">Employer rate</label>
-                  <input name="employerRate" type="number" step="0.0001" min="0" max="1"
-                         class="form-control form-control-sm" placeholder="default" />
-                </div>
-
-                <div class="col-12 d-flex flex-wrap gap-3">
-                  <label>
-                    <input type="checkbox" name="isExempt" value="true" />
-                    Exempt
-                  </label>
-
-                  <label>
-                    <input type="checkbox" name="isMalaysianOrPr" value="true" checked />
-                    Malaysian/PR
-                  </label>
-
-                  <label>
-                    <input type="checkbox" name="ageUnder60" value="true" checked />
-                    Under 60
-                  </label>
-                </div>
-
-                <div class="col-12">
-                  <input name="remarks" class="form-control form-control-sm" maxlength="500"
-                         placeholder="Remarks (optional)" />
-                </div>
-
-                <div class="col-12">
-                  <button type="submit" class="btn btn-primary">
-                    Add setting
-                  </button>
-                </div>
-              </form>
-            </details>
-          }
-        }
-      </div>
-    </aside>
-  </div>
-
-  <!-- MOBILE DRAWER BACKDROP -->
-  <div class="epf-detail-backdrop" id="epfDetailBackdrop"></div>
+    <!-- MOBILE DRAWER BACKDROP (kept for the page script) -->
+    <div id="epfDetailBackdrop" hidden></div>
 </div>
 
 <script>

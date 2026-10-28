@@ -9,278 +9,305 @@
     string Day(DateTime? d) => d?.ToString("yyyy-MM-dd") ?? "";
 }
 
-<div class="container-fluid th-page">
-    <h1>Employee Tabung Haji</h1>
+<div class="dashboard-enter company-page setup-page module-page th-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "Employee Tabung Haji"))
 
-    <p class="text-muted">
-        Choose which employees have Tabung Haji deducted from their salary. An employee with
-        no enrolment is not deducted. The amount comes from Payroll Setup unless you set one for the employee.
-    </p>
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">Payroll</span>
+            <h1>Employee Tabung Haji</h1>
+            <p>
+                Choose which employees have Tabung Haji deducted from their salary. An employee with
+                no enrolment is not deducted. The amount comes from Payroll Setup unless you set one for the employee.
+            </p>
+        </div>
+        <div class="company-heading-actions">
+            @if (Model.CanView)
+            {
+                <span class="access-badge">@(Model.CanEdit ? "Can edit" : "View only")</span>
+            }
+        </div>
+    </header>
 
     @if (TempData["Toast"] is string toast)
     {
-        <div class="alert alert-info" role="status">@toast</div>
+        <div class="company-alert success" role="status"><span>✓</span>
+            <p>@toast</p>
+        </div>
     }
 
     @if (!Model.CanView)
     {
-        <div class="alert alert-warning">
-            You do not have access to employees' Tabung Haji settings. Ask your HR Manager or administrator for access.
+        <div class="company-support-note">
+            <span aria-hidden="true">!</span>
+            <p>
+                <strong>Access required</strong>
+                You do not have access to employees' Tabung Haji settings. Ask your HR Manager or administrator for access.
+            </p>
         </div>
         return;
     }
 
     @if (!Model.TabungHajiEnabled)
     {
-        <div class="alert alert-warning">
-            Tabung Haji deductions are switched off in
-            <a asp-page="/Payroll/PayrollSetup" asp-route-tab="tabungHajiTab">Payroll Setup</a>,
-            so nobody is deducted yet, even if enrolled.
+        <div class="company-support-note">
+            <span aria-hidden="true">!</span>
+            <p>
+                <strong>Tabung Haji is switched off</strong>
+                Tabung Haji deductions are switched off in
+                <a class="module-link" asp-page="/Payroll/PayrollSetup" asp-route-tab="tabungHajiTab">Payroll Setup</a>,
+                so nobody is deducted yet, even if enrolled.
+            </p>
         </div>
     }
 
     @if (!Model.CanEdit)
     {
-        <div class="alert alert-secondary small">You can view enrolments but not change them.</div>
+        <div class="company-support-note">
+            <span aria-hidden="true">i</span>
+            <p>You can view enrolments but not change them.</p>
+        </div>
     }
 
-    <form method="get" class="row g-2 align-items-end mb-3 th-filter-panel">
-        <div class="col-md-8">
-            <label class="form-label">Search</label>
-            <input type="text" name="Search" value="@Model.Search" class="form-control" maxlength="100"
-                   placeholder="Name or employee number" />
-        </div>
-        <div class="col-md-4 d-flex flex-wrap gap-2">
-            <button type="submit" class="btn btn-primary">Search</button>
-            <a class="btn btn-outline-secondary" asp-page="./EmployeeTabungHaji">Clear</a>
-        </div>
-    </form>
-
-    <div>
-
+    <div class="company-workspace @(Model.Selected != null ? "editor-open" : "")">
         <!-- EMPLOYEE LIST -->
-        <section class="th-employee-list">
-            <div class="th-list-meta">
-                <span class="text-muted">@Model.Total employee@(Model.Total == 1 ? "" : "s")</span>
-                <span class="text-muted">Page @Model.PageNumber of @Model.Pages</span>
-            </div>
+        <section class="content-card company-list-card th-employee-list">
+            <header class="company-card-header">
+                <div><span>Employees</span>
+                    <h2>Tabung Haji by employee</h2>
+                </div>
+                <small>@Model.Total employee@(Model.Total == 1 ? "" : "s") · Page @Model.PageNumber of
+                    @Model.Pages</small>
+                </header>
 
-            <div class="table-responsive">
-                <table class="table table-hover align-middle">
-                    <thead>
-                        <tr>
-                            <th>Employee</th>
-                            <th>Tabung Haji today</th>
-                            <th></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var row in Model.Rows)
-                        {
-                            <tr class="@(Model.SelectedEmployeeId == row.Id ? "th-selected-row" : "")">
-                                <td>
-                                    <span class="th-employee-name">@row.Name</span><br />
-                                    <span class="text-muted small">@row.EmployeeNo</span>
-                                </td>
-                                <td>
-                                    @if (row.Current == null)
-                                    {
-                                        <span class="text-muted">Not enrolled</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="badge bg-success">Enrolled</span>
-                                        <span class="small">@Model.Describe(row.Current)</span>
-                                    }
-                                </td>
-                                <td class="text-end">
-                                    <a class="btn" asp-page="./EmployeeTabungHaji"
-                                       asp-route-employee="@row.Id" asp-route-Search="@Model.Search"
-                                       asp-route-PageNumber="@Model.PageNumber">Open</a>
-                                </td>
-                            </tr>
-                        }
-                        @if (Model.Rows.Count == 0)
-                        {
-                            <tr>
-                                <td colspan="3" class="text-muted">No employees found.</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-
-            @if (Model.Pages > 1)
-            {
-                <nav class="th-pagination" aria-label="Pages">
-                    @if (Model.PageNumber > 1)
-                    {
-                        <a class="btn btn-outline-secondary" asp-page="./EmployeeTabungHaji"
-                           asp-route-Search="@Model.Search" asp-route-employee="@Model.SelectedEmployeeId"
-                           asp-route-PageNumber="@(Model.PageNumber - 1)">Previous</a>
-                    }
-                    <span class="th-pagination-label">Page @Model.PageNumber of @Model.Pages</span>
-                    @if (Model.PageNumber < Model.Pages)
-                    {
-                        <a class="btn btn-outline-secondary" asp-page="./EmployeeTabungHaji"
-                           asp-route-Search="@Model.Search" asp-route-employee="@Model.SelectedEmployeeId"
-                           asp-route-PageNumber="@(Model.PageNumber + 1)">Next</a>
-                    }
-                </nav>
-            }
-        </section>
-
-        <!-- SELECTED EMPLOYEE (popup) -->
-        @if (Model.Selected != null)
-        {
-            var s = Model.Selected;
-            var closeUrl = Url.Page("./EmployeeTabungHaji", new { Search = Model.Search, PageNumber = Model.PageNumber });
-
-            <div class="th-modal" id="thModal" role="dialog" aria-modal="true" aria-labelledby="thModalTitle">
-                <a class="th-modal-overlay" href="@closeUrl" aria-label="Close"></a>
-                <div class="th-modal-dialog">
-                    <div class="th-modal-header">
-                        <div>
-                            <span class="th-modal-eyebrow">EMPLOYEE PROFILE</span>
-                            <h2 id="thModalTitle">Tabung Haji</h2>
-                        </div>
-                        <a class="th-modal-close" href="@closeUrl" aria-label="Close">&times;</a>
+                <form method="get" class="company-filter-bar module-filter-bar single th-filter-panel">
+                    <label class="company-search-field">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="11" cy="11" r="7" />
+                            <path d="m20 20-4-4" />
+                        </svg>
+                        <span class="sr-only">Search</span>
+                        <input type="search" name="Search" value="@Model.Search" maxlength="100"
+                               placeholder="Name or employee number" />
+                    </label>
+                    <div class="company-filter-actions">
+                        <button type="submit" class="company-filter-button">Search</button>
+                        <a class="company-clear-filter" asp-page="./EmployeeTabungHaji">Clear</a>
                     </div>
-                    <div class="th-modal-body">
+                </form>
 
-                        <div class="card mb-3">
-                            <div class="card-body">
-                                <h5 class="card-title mb-1">@s.Name</h5>
-                                <div class="text-muted small">@s.EmployeeNo</div>
-                                <hr />
-                                <div class="th-current-label">Tabung Haji today</div>
-                                <div class="th-current-value">@Model.Describe(Model.Current)</div>
-                            </div>
-                        </div>
-
-                        @if (Model.CanEdit)
-                        {
-                            <div class="card mb-3">
-                                <div class="card-body">
-                                    <h6>Enrol / add a period</h6>
-                                    <form method="post" asp-page-handler="Save" class="row g-2 th-enrol-form">
-                                        <input type="hidden" name="employeeId" value="@s.Id" />
-                                        <input type="hidden" name="Search" value="@Model.Search" />
-                                        <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
-
-                                        <div class="col-6">
-                                            <label class="form-label small mb-0">From</label>
-                                            <input name="effectiveFrom" type="date" class="form-control form-control-sm"
-                                                   value="@DateTime.Today.ToString("yyyy-MM-01")" required />
-                                        </div>
-                                        <div class="col-6">
-                                            <label class="form-label small mb-0">To (blank = ongoing)</label>
-                                            <input name="effectiveTo" type="date" class="form-control form-control-sm" />
-                                        </div>
-
-                                        <div class="col-12">
-                                            <label class="form-label small mb-0">Method</label>
-                                            <select name="method" class="form-select form-select-sm">
-                                                <option value="">Company default</option>
-                                                <option value="FixedAmount">Fixed amount per month</option>
-                                                <option value="PercentageOfBasic">Percentage of basic salary</option>
-                                            </select>
-                                        </div>
-                                        <div class="col-6">
-                                            <label class="form-label small mb-0">Fixed amount (RM)</label>
-                                            <input name="fixedAmount" type="number" step="0.01" min="0"
-                                                   class="form-control form-control-sm" placeholder="default" />
-                                        </div>
-                                        <div class="col-6">
-                                            <label class="form-label small mb-0">Percentage (%)</label>
-                                            <input name="percentage" type="number" step="0.01" min="0" max="100"
-                                                   class="form-control form-control-sm" placeholder="default" />
-                                        </div>
-                                        <div class="col-12">
-                                            <label class="form-label small mb-0">Remarks</label>
-                                            <input name="remarks" maxlength="500" class="form-control form-control-sm" />
-                                        </div>
-                                        <div class="col-12">
-                                            <button type="submit" class="btn btn-primary">Enrol</button>
-                                        </div>
-                                    </form>
-                                    <p class="small text-muted mt-2 mb-0">
-                                        Leave the amount or percentage empty to use the company default from Payroll Setup.
-                                    </p>
-                                </div>
-                            </div>
-                        }
-
-                        <h6>History</h6>
-
-                        @if (Model.History.Count == 0)
-                        {
-                            <div class="card mb-2">
-                                <div class="card-body py-2 small text-muted">No enrolment recorded.</div>
-                            </div>
-                        }
-
-                        @foreach (var h in Model.History)
-                        {
-                            <div class="card mb-2">
-                                <div class="card-body py-2">
-                                    <div class="d-flex justify-content-between align-items-start gap-2">
-                                        <strong class="th-history-date">
-                                            @h.EffectiveFrom.ToString("dd/MM/yyyy") –
-                                            @(h.EffectiveTo?.ToString("dd/MM/yyyy") ?? "ongoing")
-                                        </strong>
-                                        @if (h.EffectiveFrom <= DateTime.Today && (h.EffectiveTo == null || h.EffectiveTo >=
-                                DateTime.Today))
+                <div class="company-table-wrap">
+                    <table class="company-table">
+                        <thead>
+                            <tr>
+                                <th>Employee</th>
+                                <th>Tabung Haji today</th>
+                                <th class="num">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in Model.Rows)
+                            {
+                                <tr class="@(Model.SelectedEmployeeId == row.Id ? "th-selected-row is-selected" : "")">
+                                    <td>
+                                        <strong class="company-cell-primary th-employee-name">@row.Name</strong>
+                                        <small>@row.EmployeeNo</small>
+                                    </td>
+                                    <td>
+                                        @if (row.Current == null)
                                         {
-                                            <span class="badge bg-success">Current</span>
+                                            <span class="module-muted">Not enrolled</span>
                                         }
-                                    </div>
-                                    <div class="small mt-1">@Model.Describe(h)</div>
-                                    @if (!string.IsNullOrWhiteSpace(h.Remarks))
-                                    {
-                                        <div class="small text-muted">@h.Remarks</div>
-                                    }
-                                    <div class="small text-muted">
-                                        Added @h.CreatedAt.ToString("dd/MM/yyyy") @(h.CreatedBy != null ? "by " + h.CreatedBy :
-                                                    "")
-                                    </div>
+                                        else
+                                        {
+                                            <span class="company-status active"><i></i>Enrolled</span>
+                                            <small>@Model.Describe(row.Current)</small>
+                                        }
+                                    </td>
+                                    <td class="num actions">
+                                        <a class="ms-mini-button sm" asp-page="./EmployeeTabungHaji"
+                                           asp-route-employee="@row.Id" asp-route-Search="@Model.Search"
+                                           asp-route-PageNumber="@Model.PageNumber">Open</a>
+                                    </td>
+                                </tr>
+                            }
+                            @if (Model.Rows.Count == 0)
+                            {
+                                <tr>
+                                    <td colspan="3">
+                                        <div class="company-empty"><span>⌕</span><strong>No employees found</strong><small>Try a
+                                            different name or employee number.</small></div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
 
-                                    @if (Model.CanEdit && (h.EffectiveTo == null || h.EffectiveTo >= DateTime.Today))
-                                    {
-                                        <form method="post" asp-page-handler="End" class="d-flex gap-2 align-items-end mt-2">
-                                            <input type="hidden" name="id" value="@h.Id" />
+                    @if (Model.Pages > 1)
+                    {
+                        <footer class="company-pagination" aria-label="Pages">
+                            <span>Page @Model.PageNumber of @Model.Pages</span>
+                            <div>
+                                <a class="@(Model.PageNumber > 1 ? "" : "disabled")" asp-page="./EmployeeTabungHaji"
+                                   asp-route-Search="@Model.Search" asp-route-employee="@Model.SelectedEmployeeId"
+                                   asp-route-PageNumber="@(Model.PageNumber - 1)" aria-label="Previous page">‹</a>
+                                <a class="@(Model.PageNumber < Model.Pages ? "" : "disabled")" asp-page="./EmployeeTabungHaji"
+                                   asp-route-Search="@Model.Search" asp-route-employee="@Model.SelectedEmployeeId"
+                                   asp-route-PageNumber="@(Model.PageNumber + 1)" aria-label="Next page">›</a>
+                            </div>
+                        </footer>
+                    }
+                </section>
+
+                <!-- SELECTED EMPLOYEE (side panel) -->
+                @if (Model.Selected != null)
+                {
+                    var s = Model.Selected;
+                    var closeUrl = Url.Page("./EmployeeTabungHaji", new { Search = Model.Search, PageNumber = Model.PageNumber });
+
+                    <aside class="content-card company-editor module-panel" id="thModal" data-module-panel
+                           aria-labelledby="thModalTitle">
+                        <header>
+                            <div><span>Employee profile</span>
+                                <h2 id="thModalTitle">Tabung Haji</h2>
+                            </div>
+                            <a class="module-close th-modal-close" href="@closeUrl" aria-label="Close">&times;</a>
+                        </header>
+
+                        <div class="module-panel-body">
+                            <div class="module-panel-section">
+                                <div class="company-identity">
+                                    <span class="company-logo initials">@(string.IsNullOrWhiteSpace(s.Name) ? "?" :
+                                                                    s.Name.Trim()[0].ToString().ToUpperInvariant())</span>
+                                        <div>
+                                            <strong>@s.Name</strong>
+                                            <small>@s.EmployeeNo</small>
+                                        </div>
+                                    </div>
+                                    <div class="module-highlight">
+                                        <small>Tabung Haji today</small>
+                                        <strong>@Model.Describe(Model.Current)</strong>
+                                    </div>
+                                </div>
+
+                                @if (Model.CanEdit)
+                                {
+                                    <div class="module-panel-section">
+                                        <h3>Enrol / add a period</h3>
+                                        <form method="post" asp-page-handler="Save" class="company-form th-enrol-form">
+                                            <input type="hidden" name="employeeId" value="@s.Id" />
                                             <input type="hidden" name="Search" value="@Model.Search" />
                                             <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
-                                            <input type="hidden" name="employee" value="@s.Id" />
-                                            <div>
-                                                <label class="form-label small mb-0">End on</label>
-                                                <input name="endDate" type="date" class="form-control form-control-sm"
-                                                       value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
-                                            </div>
-                                            <button type="submit" class="btn btn-outline-danger">End enrolment</button>
-                                        </form>
-                                    }
-                                </div>
-                            </div>
-                        }
 
+                                            <div class="company-form-grid">
+                                                <div class="module-field">
+                                                    <label>From</label>
+                                                    <input name="effectiveFrom" type="date" value="@DateTime.Today.ToString("yyyy-MM-01")"
+                                                           required />
+                                                </div>
+                                                <div class="module-field">
+                                                    <label>To (blank = ongoing)</label>
+                                                    <input name="effectiveTo" type="date" />
+                                                </div>
+                                                <div class="module-field span-two">
+                                                    <label>Method</label>
+                                                    <select name="method">
+                                                        <option value="">Company default</option>
+                                                        <option value="FixedAmount">Fixed amount per month</option>
+                                                        <option value="PercentageOfBasic">Percentage of basic salary</option>
+                                                    </select>
+                                                </div>
+                                                <div class="module-field">
+                                                    <label>Fixed amount (RM)</label>
+                                                    <input name="fixedAmount" type="number" step="0.01" min="0" placeholder="default" />
+                                                </div>
+                                                <div class="module-field">
+                                                    <label>Percentage (%)</label>
+                                                    <input name="percentage" type="number" step="0.01" min="0" max="100"
+                                                           placeholder="default" />
+                                                </div>
+                                                <div class="module-field span-two">
+                                                    <label>Remarks</label>
+                                                    <input name="remarks" maxlength="500" />
+                                                    <small>Leave the amount or percentage empty to use the company default from Payroll
+                                                        Setup.</small>
+                                                    </div>
+                                                </div>
+
+                                                <div class="module-actions end">
+                                                    <button type="submit" class="ms-mini-button primary">Enrol</button>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    }
+
+                                    <div class="module-panel-section">
+                                        <h3>History</h3>
+
+                                        @if (Model.History.Count == 0)
+                                        {
+                                            <p>No enrolment recorded.</p>
+                                        }
+
+                                        @foreach (var h in Model.History)
+                                        {
+                                            <div class="module-history-item">
+                                                <div class="module-history-head">
+                                                    <strong class="th-history-date">
+                                                        @h.EffectiveFrom.ToString("dd/MM/yyyy") –
+                                                        @(h.EffectiveTo?.ToString("dd/MM/yyyy") ?? "ongoing")
+                                                    </strong>
+                                                    @if (h.EffectiveFrom <= DateTime.Today && (h.EffectiveTo == null || h.EffectiveTo >=
+                                                   DateTime.Today))
+                                                    {
+                                                        <span class="company-status active"><i></i>Current</span>
+                                                    }
+                                                </div>
+
+                                                <div>@Model.Describe(h)</div>
+
+                                                @if (!string.IsNullOrWhiteSpace(h.Remarks))
+                                                {
+                                                    <small>@h.Remarks</small>
+                                                }
+
+                                                <small>
+                                                    Added @h.CreatedAt.ToString("dd/MM/yyyy") @(h.CreatedBy != null ? "by " + h.CreatedBy :
+                                                                                        "")
+                                                </small>
+
+                                                @if (Model.CanEdit && (h.EffectiveTo == null || h.EffectiveTo >= DateTime.Today))
+                                                {
+                                                    <form method="post" asp-page-handler="End" class="module-inline-form">
+                                                        <input type="hidden" name="id" value="@h.Id" />
+                                                        <input type="hidden" name="Search" value="@Model.Search" />
+                                                        <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
+                                                        <input type="hidden" name="employee" value="@s.Id" />
+                                                        <input name="endDate" type="date" class="module-cell-input" aria-label="End on"
+                                                               value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                                                        <button type="submit" class="ms-mini-button sm danger">End enrolment</button>
+                                                    </form>
+                                                }
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </aside>
+                        }
                     </div>
                 </div>
-            </div>
-        }
-    </div>
-</div>
 
-<script>
-    (function () {
-        var modal = document.getElementById("thModal");
-        if (!modal) return;
-        document.body.classList.add("th-modal-open");
-        document.addEventListener("keydown", function (e) {
-            if (e.key === "Escape") {
-                var close = modal.querySelector(".th-modal-close");
-                if (close) window.location.href = close.href;
-            }
-        });
-    })();
-</script>
+                <script>
+                    (function () {
+                        var modal = document.getElementById("thModal");
+                        if (!modal) return;
+                        document.body.classList.add("th-modal-open");
+                        document.addEventListener("keydown", function (e) {
+                            if (e.key === "Escape") {
+                                var close = modal.querySelector(".th-modal-close");
+                                if (close) window.location.href = close.href;
+                            }
+                        });
+                    })();
+                </script>
