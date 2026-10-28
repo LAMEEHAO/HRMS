@@ -3556,7 +3556,7 @@ summary {
   font-weight: 670;
 }
 .company-identity {
-  min-width: 205px;
+  min-width: 150px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -5656,6 +5656,7 @@ summary {
   gap: 8px;
 }
 .ms-mini-button {
+  min-width: 100px;
   height: 42px;
   display: inline-flex;
   align-items: center;
@@ -11866,7 +11867,7 @@ body.holiday-modal-open {
   white-space: normal;
   overflow-wrap: anywhere;
   word-break: normal;
-min-width: max-content;
+  min-width: auto;
   vertical-align: middle;
 }
 
