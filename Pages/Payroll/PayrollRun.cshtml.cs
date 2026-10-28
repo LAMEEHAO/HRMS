@@ -7,6 +7,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
 
 namespace HrmsLogin.Pages.Payroll
 {
@@ -19,6 +22,8 @@ namespace HrmsLogin.Pages.Payroll
         private readonly ICurrentCompanyContext _companyContext;
         private readonly INavigationPermissionService? _navigation;
         private bool _canManage;
+        public bool CanManagePayroll => _canManage;
+        public bool CanExportBankFile { get; private set; }
         public List<PayrollErrorReport> Disputes { get; set; } = new();
 
         //for search panel
@@ -77,10 +82,12 @@ namespace HrmsLogin.Pages.Payroll
                     return;
                 }
                 _canManage = access.IsSystemAccount || access.CanEdit;
+                CanExportBankFile = access.IsSystemAccount || access.CanExport;
             }
             else
             {
                 _canManage = User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+                CanExportBankFile = _canManage;
             }
             await next();
         }
@@ -314,7 +321,6 @@ namespace HrmsLogin.Pages.Payroll
         public static readonly List<string> Stages = new()
         {
             "Calculated",
-            "Validated",
             "Approved",
             "Bank File Generated",
             "Bank File Sent",
@@ -327,6 +333,7 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task OnGetAsync()
         {
+            // Viewing a register must not recalculate or persist payroll. Refresh is an explicit POST.
             await LoadCurrentBatchAsync();
             await LoadRegisterFiltersAsync();
 
@@ -344,7 +351,8 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                return Forbid();
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
             }
 
             // ============================================================
@@ -432,7 +440,7 @@ namespace HrmsLogin.Pages.Payroll
                 PayPeriod = period,
                 Status = "Calculated",
                 CreatedAt = DateTime.Now,
-                CreatedBy = User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "System",
+                CreatedBy = await CurrentUserNameAsync(),
             };
 
             _context.PayrollRuns.Add(payrollRun);
@@ -572,98 +580,68 @@ namespace HrmsLogin.Pages.Payroll
         // REFRESH PAYROLL ITEMS
         // Recalculate only employees who have NOT confirmed their payslip
         // ============================================================
-
-        public async Task<IActionResult> OnPostRefreshBatchAsync(int batchId)
+        // Recalculates every non-adjusted, non-excluded item of a Calculated run.
+        private async Task<(int Refreshed, int Skipped, List<string> Errors)> RefreshRunAsync(
+            PayrollRun batch
+        )
         {
-            if (!IsHrOrAdmin())
+            var errors = new List<string>();
+            var setup = await _context.PayrollSetup.FirstOrDefaultAsync();
+            if (setup == null)
             {
-                return Forbid();
-            }
-
-            var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
-                x.PayrollRunID == batchId
-            );
-
-            if (batch == null)
-            {
-                return NotFound();
-            }
-
-            // Refresh is only allowed while payroll is still being prepared.
-            if (batch.Status != "Calculated")
-            {
-                TempData["Toast"] =
-                    "Payroll can only be refreshed while it is in Calculated status.";
-
-                return RedirectToPage();
+                errors.Add("Payroll Setup has not been configured.");
+                return (0, 0, errors);
             }
 
             var periodStart = DateTime.ParseExact(batch.PayPeriod + "-01", "yyyy-MM-dd", null);
-
             var periodEnd = periodStart.AddMonths(1).AddDays(-1);
 
-            var setup = await _context.PayrollSetup.FirstOrDefaultAsync();
-
-            if (setup == null)
-            {
-                TempData["Toast"] = "Payroll Setup has not been configured.";
-                return RedirectToPage();
-            }
-
             var items = await _context
-                .PayrollItems.Where(x => x.PayrollRunId == batchId)
+                .PayrollItems.Where(x => x.PayrollRunId == batch.PayrollRunID)
                 .ToListAsync();
 
-            var refreshedCount = 0;
-            var skippedConfirmedCount = 0;
-            var errors = new List<string>();
+            var refreshed = 0;
+            var skipped = 0;
             var recalculated = new List<PayrollItem>();
+
             foreach (var item in items)
             {
                 if (item.IsManuallyAdjusted || item.IsExcluded)
                 {
-                    skippedConfirmedCount++;
+                    skipped++;
                     continue;
                 }
+
                 try
                 {
-                    // payrollRunId: this run's own locked overtime/bonuses must be counted again
-                    // (before this, a refresh silently dropped all overtime to 0).
                     var result = await _payrollCalculationService.CalculateAsync(
                         item.EmployeeId,
                         periodStart,
                         periodEnd,
                         setup,
-                        payrollRunId: batchId
+                        payrollRunId: batch.PayrollRunID
                     );
 
-                    // Recalculate the payroll item
                     item.BasicSalary = result.BasicSalary;
                     item.Allowance = result.Allowance;
                     item.Overtime = result.Overtime;
                     item.Bonus = result.Bonus;
-
                     item.UnpaidLeaveDays = result.UnpaidLeaveDays;
                     item.UnpaidLeaveDeduction = result.UnpaidLeaveDeduction;
-
                     item.GrossSalary = result.GrossSalary;
-
                     item.EpfEmployee = result.EpfEmployee;
                     item.SocsoEmployee = result.SocsoEmployee;
                     item.EisEmployee = result.EisEmployee;
                     item.Pcb = result.Pcb;
-
                     item.OtherDeductions = result.OtherDeductions;
                     item.TotalDeductions = result.TotalDeductions;
-
                     item.NetSalary = result.NetSalary;
-
                     item.EpfEmployer = result.EpfEmployer;
                     item.SocsoEmployer = result.SocsoEmployer;
                     item.EisEmployer = result.EisEmployer;
                     item.TotalEmployerContribution = result.TotalEmployerContribution;
 
-                    refreshedCount++;
+                    refreshed++;
                     recalculated.Add(item);
                 }
                 catch (Exception ex)
@@ -672,94 +650,58 @@ namespace HrmsLogin.Pages.Payroll
                 }
             }
 
-            if (errors.Any())
-            {
-                TempData["Toast"] =
-                    "Refresh completed with errors: " + string.Join(" | ", errors.Take(3));
+            // Nothing is saved if any employee failed, same as before.
+            if (errors.Count > 0)
+                return (refreshed, skipped, errors);
 
-                return RedirectToPage();
-            }
-
-            // overtime / bonuses approved since the run was created are picked up and locked now
             await _payrollCalculationService.LockApprovedItemsAsync(
-                batchId,
+                batch.PayrollRunID,
                 recalculated.Select(x => x.EmployeeId).ToList(),
                 periodStart,
                 periodEnd
             );
-
-            // re-adds carry-overs lost by recalculation
             await _carry.ApplyAsync(batch, recalculated);
-
-            // Recalculate payroll batch totals
             UpdatePayrollRunTotals(batch, items);
-
             await _context.SaveChangesAsync();
 
-            TempData["Toast"] =
-                $"Payroll refreshed. {refreshedCount} employee(s) recalculated. "
-                + $"{skippedConfirmedCount} confirmed employee(s) were left unchanged.";
-
-            return RedirectToPage();
+            return (refreshed, skipped, errors);
         }
 
-        // ============================================================
-        // STEP 2: VALIDATE
-        // ============================================================
-
-        public async Task<IActionResult> OnPostValidateBatchAsync(int batchId)
+        public async Task<IActionResult> OnPostRefreshBatchAsync(int batchId)
         {
             if (!IsHrOrAdmin())
             {
-                return Forbid();
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
             }
 
-            CurrentBatch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
+            var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == batchId
             );
-
-            if (CurrentBatch == null)
-            {
-                TempData["Toast"] = "Payroll run not found.";
-                return RedirectToPage();
-            }
-
-            if (CurrentBatch.Status != "Calculated")
-            {
-                TempData["Toast"] = "Only a Calculated payroll run can be validated.";
-                return RedirectToPage();
-            }
-
-            Records = await _context
-                .PayrollItems.Where(x => x.PayrollRunId == batchId)
-                .ToListAsync();
-
-            if (Records.Count == 0)
+            if (batch == null)
+                return NotFound();
+            if (batch.Status != "Calculated")
             {
                 TempData["Toast"] =
-                    "Cannot validate this payroll run because it has no payroll items.";
+                    "Payroll can only be refreshed while it is in Calculated status.";
                 return RedirectToPage();
             }
 
-            RunValidationCheck();
-            if (ValidationErrors.Count > 0)
-            {
-                TempData["Toast"] =
-                    "Payroll validation failed. Review the listed errors and correct the payroll items.";
-                return RedirectToPage();
-            }
-
-            CurrentBatch.Status = "Validated";
-            await _context.SaveChangesAsync();
-
-            TempData["Toast"] = "Payroll run validated successfully.";
+            var (refreshed, skipped, errors) = await RefreshRunAsync(batch);
+            TempData["Toast"] =
+                errors.Count > 0
+                    ? "Refresh completed with errors: " + string.Join(" | ", errors.Take(3))
+                    : $"Payroll refreshed. {refreshed} recalculated, {skipped} manually adjusted or excluded left unchanged.";
             return RedirectToPage();
         }
 
         public async Task<IActionResult> OnPostSendRemindersAsync(int batchId)
         {
             if (!IsHrOrAdmin())
-                return Forbid();
+            {
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
+            }
             var sent = await _review.SendRemindersAsync(batchId);
             TempData["Toast"] = sent switch
             {
@@ -786,7 +728,10 @@ namespace HrmsLogin.Pages.Payroll
         )
         {
             if (!IsHrOrAdmin())
-                return Forbid();
+            {
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
+            }
             var report = await _context.PayrollErrorReports.FirstOrDefaultAsync(x =>
                 x.Id == reportId && x.Status == "Pending"
             );
@@ -859,7 +804,10 @@ namespace HrmsLogin.Pages.Payroll
         public async Task<IActionResult> OnPostRejectDisputeAsync(int reportId, string? remarks)
         {
             if (!IsHrOrAdmin())
-                return Forbid();
+            {
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
+            }
             var report = await _context.PayrollErrorReports.FirstOrDefaultAsync(x =>
                 x.Id == reportId && x.Status == "Pending"
             );
@@ -878,25 +826,55 @@ namespace HrmsLogin.Pages.Payroll
         }
 
         // ============================================================
-        // STEP 3: APPROVE
+        // STEP 2: APPROVE
         // ============================================================
-
         public async Task<IActionResult> OnPostApproveBatchAsync(int batchId)
         {
             if (!IsHrOrAdmin())
             {
-                return Forbid();
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
             }
-
-            var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
+            CurrentBatch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
                 x.PayrollRunID == batchId
             );
 
+            if (CurrentBatch == null)
+            {
+                TempData["Toast"] = "Payroll run not found.";
+                return RedirectToPage();
+            }
+
+            if (CurrentBatch.Status is not ("Calculated" or "Validated"))
+            {
+                TempData["Toast"] = "Only a Calculated or previously Validated payroll run can be approved.";
+                return RedirectToPage();
+            }
+
+            Records = await _context
+                .PayrollItems.Where(x => x.PayrollRunId == batchId)
+                .ToListAsync();
+
+            if (Records.Count == 0)
+            {
+                TempData["Toast"] =
+                    "Cannot approve this payroll run because it has no payroll items.";
+                return RedirectToPage();
+            }
+
+            // Same checks the old Validate step ran (the warnings are shown again on the page).
+            RunValidationCheck();
+            if (ValidationErrors.Count > 0)
+            {
+                TempData["Toast"] =
+                    "Payroll validation failed. Review the listed errors and correct the payroll items.";
+                return RedirectToPage();
+            }
+
+            // Problems employees reported must be handled by HR first (edit, carry over or reject).
             if (
-                batch != null
-                && batch.Status == "Validated"
-                && await _context.PayrollErrorReports.AnyAsync(x =>
-                    x.PayrollRunId == batch.PayrollRunID && x.Status == "Pending"
+                await _context.PayrollErrorReports.AnyAsync(x =>
+                    x.PayrollRunId == batchId && x.Status == "Pending"
                 )
             )
             {
@@ -905,32 +883,26 @@ namespace HrmsLogin.Pages.Payroll
                 return RedirectToPage();
             }
 
-            if (batch != null && batch.Status == "Validated")
-            {
-                batch.Status = "Approved";
+            CurrentBatch.Status = "Approved";
+            CurrentBatch.ApprovedBy = await CurrentUserNameAsync();
+            CurrentBatch.ApprovedAt = DateTime.Now;
 
-                batch.ApprovedBy =
-                    User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "System";
+            await _context.SaveChangesAsync();
 
-                batch.ApprovedAt = DateTime.Now;
-
-                await _context.SaveChangesAsync();
-
-                TempData["Toast"] = "Payroll run approved and locked for processing.";
-            }
-
+            TempData["Toast"] = "Payroll validated and approved. It is locked for processing.";
             return RedirectToPage();
         }
 
         // ============================================================
-        // STEP 4: GENERATE BANK FILE
+        // STEP 3: GENERATE BANK FILE
         // ============================================================
 
         public async Task<IActionResult> OnPostGenerateBankFileAsync(int batchId)
         {
             if (!IsHrOrAdmin())
             {
-                return Forbid();
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
             }
 
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
@@ -968,46 +940,44 @@ namespace HrmsLogin.Pages.Payroll
         // ============================================================
         // STEP 4B: DOWNLOAD BANK FILE
         // ============================================================
-
         public async Task<IActionResult> OnGetDownloadBankFileAsync(int batchId)
         {
-            if (!IsHrOrAdmin())
-            {
-                return Forbid();
-            }
-
-            var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
-                x.PayrollRunID == batchId
-            );
+            if(!await PayrollPageAccess.HasAsync(_navigation,User,"payroll-run",a=>a.CanExport,HttpContext.RequestAborted,"HR_MANAGER","SUPER_ADMIN"))return Forbid();
+            var batch = await _context
+                .PayrollRuns.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.PayrollRunID == batchId);
 
             if (batch == null)
                 return NotFound();
 
-            var records = await _context
-                .PayrollItems.Where(x => x.PayrollRunId == batchId)
-                .ToListAsync();
+            // Available once the bank file has been generated, and after sending / payment.
+            if (batch.Status is not ("Bank File Generated" or "Bank File Sent" or "Paid"))
+                return BadRequest("The bank file has not been generated for this payroll run yet.");
+
+            var companyId = _companyContext.RequireCompanyId();
+
+            var records = await (
+                from item in _context.PayrollItems.AsNoTracking()
+                join emp in _context.Employees.AsNoTracking() on item.EmployeeId equals emp.Id
+                where item.PayrollRunId == batchId && emp.CompanyId == companyId
+                orderby item.EmployeeNumber
+                select item
+            ).ToListAsync();
 
             if (!records.Any())
-            {
                 return NotFound("No payroll items were found for this payroll run.");
-            }
 
             var sb = new StringBuilder();
-
             sb.AppendLine($"HEADER|HQHRMS|{batch.PayPeriod}|{DateTime.Now:yyyyMMddHHmmss}");
-
             foreach (var r in records)
-            {
                 sb.AppendLine($"PAYMENT|{r.EmployeeNumber}|{r.EmployeeName}|{r.NetSalary:F2}");
-            }
-
             sb.AppendLine($"FOOTER|COUNT={records.Count}|TOTAL={records.Sum(r => r.NetSalary):F2}");
 
-            byte[] fileBytes = Encoding.UTF8.GetBytes(sb.ToString());
-
-            string fileName = $"PAYROLL_BANK_FILE_{batch.PayPeriod}.txt";
-
-            return File(fileBytes, "text/plain", fileName);
+            return File(
+                Encoding.UTF8.GetBytes(sb.ToString()),
+                "text/plain",
+                $"PAYROLL_BANK_FILE_{batch.PayPeriod}.txt"
+            );
         }
 
         // ============================================================
@@ -1018,7 +988,8 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                return Forbid();
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
             }
 
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
@@ -1045,7 +1016,8 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                return Forbid();
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
             }
 
             var batch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
@@ -1091,9 +1063,9 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                return Forbid();
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
             }
-
             var record = await _context.PayrollItems.FirstOrDefaultAsync(x => x.Id == recordId);
 
             if (record == null)
@@ -1172,9 +1144,9 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                return Forbid();
+                TempData["Toast"] = "You don't have access to do this.";
+                return RedirectToPage();
             }
-
             if (EditForm == null)
             {
                 TempData["Toast"] = "No payroll record was selected.";
@@ -1254,10 +1226,6 @@ namespace HrmsLogin.Pages.Payroll
                 + record.UnpaidLeaveDeduction;
             record.NetSalary = record.GrossSalary - record.TotalDeductions;
             record.IsManuallyAdjusted = true;
-
-            // The figures changed, so the employee's earlier confirmation no longer reflects what they'll be paid.
-            record.EmployeeConfirmed = false;
-            record.EmployeeConfirmedAt = null;
 
             // The report this edit answers is closed as Amended (and the employee is notified).
             var closed = false;
@@ -1461,6 +1429,374 @@ namespace HrmsLogin.Pages.Payroll
 
                 payslip.NetPay = item.NetSalary;
             }
+        }
+
+        //PDF GENERATION
+        public async Task<IActionResult> OnGetDownloadBankPdfAsync(int batchId)
+        {
+            if(!await PayrollPageAccess.HasAsync(_navigation,User,"payroll-run",a=>a.CanExport,HttpContext.RequestAborted,"HR_MANAGER","SUPER_ADMIN"))return Forbid();
+            var batch = await _context
+                .PayrollRuns.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.PayrollRunID == batchId);
+            if (batch == null)
+                return NotFound();
+
+            if (batch.Status is not ("Bank File Generated" or "Bank File Sent" or "Paid"))
+                return BadRequest("The bank file has not been generated for this payroll run yet.");
+
+            var companyId = _companyContext.RequireCompanyId();
+
+            var companyName =
+                await _context
+                    .Companies.AsNoTracking()
+                    .Where(c => c.Id == companyId)
+                    .Select(c => c.CompanyName)
+                    .FirstOrDefaultAsync()
+                ?? "";
+            var items = await (
+                from item in _context.PayrollItems.AsNoTracking()
+                join emp in _context.Employees.AsNoTracking() on item.EmployeeId equals emp.Id
+                where item.PayrollRunId == batchId && emp.CompanyId == companyId
+                orderby item.EmployeeName
+                select new
+                {
+                    item.EmployeeId,
+                    item.EmployeeNumber,
+                    item.EmployeeName,
+                    item.NetSalary,
+                }
+            ).ToListAsync();
+
+            if (items.Count == 0)
+                return NotFound("No payroll items were found for this payroll run.");
+
+            var employeeIds = items.Select(i => i.EmployeeId).Distinct().ToList();
+            var today = DateOnly.FromDateTime(DateTime.Today);
+
+            // Current, non-deleted account per employee: the primary one wins, then the latest start date.
+            var accounts = await _context
+                .Set<EmployeeBankAccount>()
+                .AsNoTracking()
+                .Where(a =>
+                    employeeIds.Contains(a.EmployeeId)
+                    && a.DeletedAt == null
+                    && (a.ValidFrom == null || a.ValidFrom <= today)
+                    && (a.ValidUntil == null || a.ValidUntil >= today)
+                )
+                .ToListAsync();
+
+            var accountByEmployee = accounts
+                .GroupBy(a => a.EmployeeId)
+                .ToDictionary(
+                    g => g.Key,
+                    g =>
+                        g.OrderByDescending(a => a.IsPrimary)
+                            .ThenByDescending(a => a.ValidFrom)
+                            .First()
+                );
+
+            var bankIds = accounts
+                .Where(a => a.BankNameId.HasValue)
+                .Select(a => a.BankNameId!.Value)
+                .Distinct()
+                .ToList();
+
+            var bankNames = await _context
+                .Set<ReferenceValue>()
+                .AsNoTracking()
+                .Where(r => bankIds.Contains(r.Id))
+                .ToDictionaryAsync(r => r.Id, r => r.ValueName);
+            var rows = items
+                .Select(i =>
+                {
+                    accountByEmployee.TryGetValue(i.EmployeeId, out var acct);
+                    return new
+                    {
+                        i.EmployeeNumber,
+                        i.EmployeeName,
+                        i.NetSalary,
+                        BankName = acct?.BankNameId is long id
+                        && bankNames.TryGetValue(id, out var n)
+                            ? n
+                            : "",
+                        BankAccountNo = string.IsNullOrWhiteSpace(acct?.AccountNumberLast4)
+                            ? ""
+                            : "****" + acct!.AccountNumberLast4,
+                    };
+                })
+                .ToList();
+
+            if (rows.Count == 0)
+                return NotFound("No payroll items were found for this payroll run.");
+
+            var total = rows.Sum(r => r.NetSalary);
+            var printedBy = await CurrentUserNameAsync();
+            var preparedByName = await ResolveDisplayNameAsync(batch.CreatedBy);
+            var approvedByName = await ResolveDisplayNameAsync(batch.ApprovedBy);
+
+            QuestPDF.Settings.License = LicenseType.Community; // remove if the project already sets this at startup
+
+            var pdf = Document
+                .Create(document =>
+                {
+                    document.Page(page =>
+                    {
+                        page.Size(PageSizes.A4);
+                        page.Margin(30);
+                        page.DefaultTextStyle(x => x.FontSize(9));
+
+                        page.Header()
+                            .Column(col =>
+                            {
+                                col.Item().Text(companyName).Bold().FontSize(14);
+                                col.Item()
+                                    .Text("Salary Bank Payment List")
+                                    .FontSize(11)
+                                    .FontColor(Colors.Grey.Darken2);
+                                col.Item()
+                                    .PaddingTop(8)
+                                    .Border(0.5f)
+                                    .Padding(6)
+                                    .Row(row =>
+                                    {
+                                        row.RelativeItem()
+                                            .Column(c =>
+                                            {
+                                                c.Item()
+                                                    .Text("PAY PERIOD")
+                                                    .FontSize(7)
+                                                    .FontColor(Colors.Grey.Darken1);
+                                                c.Item().Text(batch.PayPeriod).Bold();
+                                            });
+                                        row.RelativeItem()
+                                            .Column(c =>
+                                            {
+                                                c.Item()
+                                                    .Text("RUN REFERENCE")
+                                                    .FontSize(7)
+                                                    .FontColor(Colors.Grey.Darken1);
+                                                c.Item().Text($"PR-{batch.PayrollRunID}").Bold();
+                                            });
+                                        row.RelativeItem()
+                                            .Column(c =>
+                                            {
+                                                c.Item()
+                                                    .Text("NO. OF PAYMENTS")
+                                                    .FontSize(7)
+                                                    .FontColor(Colors.Grey.Darken1);
+                                                c.Item().Text(rows.Count.ToString()).Bold();
+                                            });
+                                        row.RelativeItem()
+                                            .Column(c =>
+                                            {
+                                                c.Item()
+                                                    .Text("TOTAL (RM)")
+                                                    .FontSize(7)
+                                                    .FontColor(Colors.Grey.Darken1);
+                                                c.Item().Text(total.ToString("N2")).Bold();
+                                            });
+                                    });
+                                col.Item().Height(8);
+                            });
+
+                        page.Content()
+                            .Column(col =>
+                            {
+                                col.Item()
+                                    .Table(table =>
+                                    {
+                                        table.ColumnsDefinition(c =>
+                                        {
+                                            c.ConstantColumn(28); // No.
+                                            c.ConstantColumn(60); // Emp No.
+                                            c.RelativeColumn(3); // Name
+                                            c.RelativeColumn(2); // Bank
+                                            c.RelativeColumn(2); // Account
+                                            c.ConstantColumn(75); // Net pay
+                                        });
+
+                                        table.Header(h =>
+                                        {
+                                            h.Cell().Element(HeaderCell).Text("No.").Bold();
+                                            h.Cell().Element(HeaderCell).Text("Emp No.").Bold();
+                                            h.Cell()
+                                                .Element(HeaderCell)
+                                                .Text("Employee name")
+                                                .Bold();
+                                            h.Cell().Element(HeaderCell).Text("Bank").Bold();
+                                            h.Cell().Element(HeaderCell).Text("Account no.").Bold();
+                                            h.Cell()
+                                                .Element(HeaderCell)
+                                                .AlignRight()
+                                                .Text("Net pay (RM)")
+                                                .Bold();
+                                        });
+
+                                        var n = 0;
+                                        foreach (var r in rows)
+                                        {
+                                            n++;
+                                            var missing = string.IsNullOrWhiteSpace(
+                                                r.BankAccountNo
+                                            );
+
+                                            table.Cell().Element(BodyCell).Text(n.ToString());
+                                            table
+                                                .Cell()
+                                                .Element(BodyCell)
+                                                .Text(r.EmployeeNumber ?? "");
+                                            table
+                                                .Cell()
+                                                .Element(BodyCell)
+                                                .Text(r.EmployeeName ?? "");
+                                            table
+                                                .Cell()
+                                                .Element(BodyCell)
+                                                .Text(
+                                                    string.IsNullOrWhiteSpace(r.BankName)
+                                                        ? "-"
+                                                        : r.BankName
+                                                );
+                                            if (missing)
+                                                table
+                                                    .Cell()
+                                                    .Element(BodyCell)
+                                                    .Text("MISSING")
+                                                    .Bold()
+                                                    .FontColor(Colors.Red.Darken2);
+                                            else
+                                                table
+                                                    .Cell()
+                                                    .Element(BodyCell)
+                                                    .Text(r.BankAccountNo);
+                                            table
+                                                .Cell()
+                                                .Element(BodyCell)
+                                                .AlignRight()
+                                                .Text(r.NetSalary.ToString("N2"));
+                                        }
+
+                                        table
+                                            .Cell()
+                                            .ColumnSpan(5)
+                                            .Element(TotalCell)
+                                            .AlignRight()
+                                            .Text($"TOTAL ({rows.Count} payments)")
+                                            .Bold();
+                                        table
+                                            .Cell()
+                                            .Element(TotalCell)
+                                            .AlignRight()
+                                            .Text(total.ToString("N2"))
+                                            .Bold();
+                                    });
+
+                                col.Item()
+                                    .PaddingTop(45)
+                                    .ShowEntire()
+                                    .Row(row =>
+                                    {
+                                        row.RelativeItem()
+                                            .Column(c =>
+                                            {
+                                                c.Item()
+                                                    .BorderTop(0.5f)
+                                                    .PaddingTop(3)
+                                                    .AlignCenter()
+                                                    .Text("Prepared by");
+                                                c.Item().AlignCenter().Text(preparedByName);
+                                            });
+                                        row.ConstantItem(24);
+                                        row.RelativeItem()
+                                            .Column(c =>
+                                            {
+                                                c.Item()
+                                                    .BorderTop(0.5f)
+                                                    .PaddingTop(3)
+                                                    .AlignCenter()
+                                                    .Text("Approved by");
+                                                c.Item().AlignCenter().Text(approvedByName);
+                                                c.Item()
+                                                    .AlignCenter()
+                                                    .Text(
+                                                        batch.ApprovedAt?.ToString("dd MMM yyyy")
+                                                            ?? ""
+                                                    );
+                                            });
+                                        row.ConstantItem(24);
+                                        row.RelativeItem()
+                                            .Column(c =>
+                                            {
+                                                c.Item()
+                                                    .BorderTop(0.5f)
+                                                    .PaddingTop(3)
+                                                    .AlignCenter()
+                                                    .Text("Bank authorised signatory");
+                                            });
+                                    });
+                            });
+
+                        page.Footer()
+                            .Row(row =>
+                            {
+                                row.RelativeItem()
+                                    .Text(
+                                        $"Printed {DateTime.Now:dd MMM yyyy HH:mm} by {printedBy}. Confidential: contains bank account details."
+                                    )
+                                    .FontSize(7)
+                                    .FontColor(Colors.Grey.Darken1);
+                                row.AutoItem()
+                                    .Text(t =>
+                                    {
+                                        t.DefaultTextStyle(x => x.FontSize(8));
+                                        t.Span("Page ");
+                                        t.CurrentPageNumber();
+                                        t.Span(" of ");
+                                        t.TotalPages();
+                                    });
+                            });
+                    });
+                })
+                .GeneratePdf();
+
+            return File(pdf, "application/pdf", $"PAYROLL_BANK_LIST_{batch.PayPeriod}.pdf");
+        }
+
+        private static IContainer HeaderCell(IContainer c) =>
+            c.Background(Colors.Grey.Lighten3).Border(0.5f).Padding(4);
+
+        private static IContainer BodyCell(IContainer c) => c.Border(0.5f).Padding(4);
+
+        private static IContainer TotalCell(IContainer c) =>
+            c.Background(Colors.Grey.Lighten4).Border(0.5f).Padding(4);
+
+        // Turns a stored login (email) into the employee's full name. Falls back to the stored text.
+        private async Task<string> ResolveDisplayNameAsync(string? stored)
+        {
+            if (string.IsNullOrWhiteSpace(stored))
+                return "";
+
+            var name = await (
+                from u in _context.Users.AsNoTracking()
+                join e in _context.Employees.AsNoTracking() on u.EmployeeId equals (long?)e.Id
+                where u.Email == stored
+                select e.FullName
+            ).FirstOrDefaultAsync();
+
+            return string.IsNullOrWhiteSpace(name) ? stored : name;
+        }
+
+        // The signed-in user's full name (falls back to their email).
+        private async Task<string> CurrentUserNameAsync()
+        {
+            if (long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return await ApprovalHandlerSupport.ActorNameAsync(
+                    _context,
+                    userId,
+                    HttpContext.RequestAborted
+                );
+
+            return User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "System";
         }
     }
 

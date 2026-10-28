@@ -132,6 +132,13 @@ public class PayrollSetup
     [Column(TypeName = "decimal(18,2)")]
     public decimal EpfEmployerRateThreshold { get; set; } = 5000m;
 
+    // EPF rates for employees aged 60 and above (employee EPF setting "Under 60" unticked)
+    [Column(TypeName = "decimal(18,6)")]
+    public decimal EpfEmployeeRateAge60Plus { get; set; } = 0m;
+
+    [Column(TypeName = "decimal(18,6)")]
+    public decimal EpfEmployerRateAge60Plus { get; set; } = 0.04m;
+
     [Column(TypeName = "decimal(18,2)")]
     public decimal EpfPercentageCalculationThreshold { get; set; } = 20000m;
 

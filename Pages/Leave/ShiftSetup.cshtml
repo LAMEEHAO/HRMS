@@ -19,295 +19,328 @@
     }));
 }
 
-<header class="employee-list-header d-flex justify-content-between align-items-center mb-4">
-    <div>
-        <div class="page-title h3">Shifts</div>
-        <div class="page-subtitle text-muted">
-            Set working times, rest days and holiday rules, and assign shifts by department or to a specific employee of
-            @Model.CurrentCompanyName
+<div class="dashboard-enter company-page setup-page module-page shift-setup-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Leave", "Shifts"))
+
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">Leave</span>
+            <h1>Shifts</h1>
+            <p>
+                Set working times, rest days and holiday rules, and assign shifts by department or to a specific employee of
+                @Model.CurrentCompanyName
+            </p>
         </div>
-    </div>
-    <div class="d-flex gap-2">
-        <a class="btn btn-outline-secondary" asp-page="/Leave/LeaveSetupAudit">View Audit Trail</a>
-        <button type="button" class="btn btn-primary" onclick="openChooser()">+ Add Shift</button>
-    </div>
-</header>
+        <div class="company-heading-actions">
+            <a class="dashboard-button company-cancel-button" asp-page="/Leave/LeaveSetupAudit">View Audit Trail</a>
+            <button type="button" class="dashboard-button company-primary-button" onclick="openChooser()">
+                <span aria-hidden="true">＋</span> Add Shift
+            </button>
+        </div>
+    </header>
 
-@if (!string.IsNullOrEmpty(Model.Message))
-{
-    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger")">@Model.Message</div>
-}
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <div class="company-alert @(Model.IsSuccess ? "success" : "error")" role="@(Model.IsSuccess ? "status" : "alert")">
+            <span>@(Model.IsSuccess ? "✓" : "!")</span>
+            <p>@Model.Message</p>
+        </div>
+    }
 
-<div class="alert alert-info small">
-    A shift is assigned <strong> by department</strong> (every employee of the department), to a
-    <strong>specific employee</strong>, or to <strong>none</strong> (a general shift you can give to individual
-    employees from the Employee List). An employee's own shift wins over their department's shift; without either,
-    the
-    company working calendar applies.
-    Working hours are calculated from each day's start and end time. A <strong>rest day</strong> or
-    <strong>holiday</strong> between two working days of an unpaid leave is deducted at the factor set on the shift
-    (0 = not deducted, 1 = a full day, 0.5 = half a day).
-</div>
+    <details class="company-support-note setup-guidance" open>
+        <summary>
+            <span class="setup-guidance-icon" aria-hidden="true">i</span>
+            <span class="setup-guidance-heading">
+                <strong>How shifts are assigned</strong>
+                <small>By department, by employee, or none.</small>
+            </span>
+            <span class="setup-guidance-action" aria-hidden="true"></span>
+        </summary>
+        <div class="setup-guidance-body">
+            <p>
+                A shift is assigned <strong> by department</strong> (every employee of the department), to a
+                <strong>specific employee</strong>, or to <strong>none</strong> (a general shift you can give to individual
+                employees from the Employee List). An employee's own shift wins over their department's shift; without either,
+                the company working calendar applies.
+                Working hours are calculated from each day's start and end time. A <strong>rest day</strong> or
+                <strong>holiday</strong> between two working days of an unpaid leave is deducted at the factor set on the shift
+                (0 = not deducted, 1 = a full day, 0.5 = half a day).
+            </p>
+        </div>
+    </details>
 
-<div class="shift-filter">
-    <label for="assignmentFilter" class="fw-semibold">Assigned by</label>
-    <select id="assignmentFilter">
-        <option value="">All shifts</option>
-        <option value="Department">By department</option>
-        <option value="Employee">By employee</option>
-        <option value="None">None</option>
-    </select>
-    <span class="text-muted small" id="shiftCount"></span>
-</div>
+    <section class="company-metric-grid" aria-label="Shift summary">
+        <article><span class="company-metric-icon total">SH</span><div><strong>@Model.Shifts.Count</strong><small>Shifts</small></div></article>
+        <article><span class="company-metric-icon active">✓</span><div><strong>@Model.Shifts.Count(r => r.Shift.IsActive)</strong><small>Active</small></div></article>
+        <article><span class="company-metric-icon inactive">–</span><div><strong>@Model.Shifts.Count(r => !r.Shift.IsActive)</strong><small>Inactive</small></div></article>
+    </section>
 
-<div class="leave-table-wrapper table-responsive">
-    <table class="leave-table table-hover">
-        <thead>
-            <tr>
-                <th>Shift</th>
-                <th>Assigned by</th>
-                <th>Week pattern</th>
-                <th>Holidays</th>
-                <th>Deduction inside unpaid leave</th>
-                <th>Status</th>
-                <th class="text-end">Actions</th>
-            </tr>
-        </thead>
-        <tbody id="shiftRows">
-            @if (Model.Shifts.Count == 0)
-            {
-                <tr id="noShiftsRow">
-                    <td colspan="7" class="text-center text-muted py-4">No shifts yet. Click “Add Shift” to create one.</td>
-                </tr>
-            }
-            @foreach (var row in Model.Shifts)
-            {
-                var shift = row.Shift;
-                var json = JsonSerializer.Serialize(new
-                {
-                    id = shift.Id,
-                    name = shift.Name,
-                    description = shift.Description,
-                    type = row.AssignmentType,
-                    observe = shift.ObservePublicHolidays,
-                    restDed = shift.RestDayDeductionDays,
-                    holDed = shift.HolidayDeductionDays,
-                    active = shift.IsActive,
-                    departmentIds = row.DepartmentIds,
-                    employeeId = row.AssignmentType == ShiftAssignmentType.Employee ? row.EmployeeId : null,
-                    days = shift.Days.Select(d => new
-                    {
-                        day = (int)d.DayOfWeek,
-                        working = d.IsWorkingDay,
-                        start = ShiftTime.Format(d.StartTime),
-                        end = ShiftTime.Format(d.EndTime),
-                        hours = d.WorkingHours,
-                    }),
-                });
-                <tr class="shift-row" data-assignment="@row.AssignmentType">
-                    <td>
-                        <div class="fw-bold">@shift.Name</div>
-                        <div class="text-muted small">@shift.Description</div>
-                    </td>
-                    <td>
-                        <span
-                        class="assign-badge @row.AssignmentType.ToLowerInvariant()">@ShiftAssignmentType.Label(row.AssignmentType)</span>
-                        <div class="small mt-1">
-                            @if (row.AssignmentType == ShiftAssignmentType.Department)
-                            {
-                                @(row.DepartmentNames.Count == 0 ? "No departments" : string.Join(", ", row.DepartmentNames))
-                            }
-                            else if (row.AssignmentType == ShiftAssignmentType.Employee)
-                            {
-                                @(row.EmployeeNames.Count == 0 ? "No employee" : string.Join(", ", row.EmployeeNames))
-                            }
-                            else if (row.EmployeeNames.Count > 0)
-                            {
-                                <span class="text-muted">Given to @row.EmployeeNames.Count employee(s) from the Employee
-                                    List</span>
-                                }
-                            else
-                                {
-                                    <span class="text-muted">Not assigned to anyone yet</span>
-                                }
-                            </div>
-                        </td>
-                        <td class="small">@row.WorkingSummary</td>
-                        <td>@(shift.ObservePublicHolidays ? "Observed" : "Not observed")</td>
-                        <td class="small">
-                            Rest day: @shift.RestDayDeductionDays.ToString("0.##") day<br />
-                            Holiday: @shift.HolidayDeductionDays.ToString("0.##") day
-                        </td>
-                        <td>
-                            @if (shift.IsActive)
-                            {
-                                <span class="badge bg-primary">Active</span>
-                            }
-                            else
-                            {
-                                <span class="badge bg-secondary">Inactive</span>
-                            }
-                        </td>
-                        <td class="text-end">
-                            <button type="button" class="approval-btn btn-edit-shift" data-shift="@json">Edit</button>
-                            @if (shift.IsActive)
-                            {
-                                <form method="post" asp-page-handler="Delete" class="d-inline"
-                                      onsubmit="return confirm('Deactivate this shift? Its departments and employees will go back to the next applicable shift or the company working calendar.');">
-                                    <input type="hidden" name="id" value="@shift.Id" />
-                                    <button type="submit" class="approval-btn btn-delete">Deactivate</button>
-                                </form>
-                            }
-                        </td>
-                    </tr>
-                }
-                <tr id="noMatchRow" style="display:none;">
-                    <td colspan="7" class="text-center text-muted py-4">No shifts match this assignment type.</td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
+    <div class="company-workspace panel-wide">
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>Working time</span><h2>Shifts</h2></div>
+                <small id="shiftCount"></small>
+            </header>
 
-    <!-- ========================================================= -->
-    <!-- STEP 1: ADD / EDIT SHIFT -->
-    <!-- ========================================================= -->
-    <div id="shiftPopup" class="employee-popup-overlay"
-         style="display:none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1050; justify-content: center; align-items: center; overflow-y: auto;">
-        <div class="employee-popup bg-white rounded shadow-lg">
-            <div class="employee-popup-header d-flex justify-content-between align-items-center mb-3">
-                <h2 id="shiftPopupTitle">Add Shift</h2>
-                <button type="button" class="btn close-btn" onclick="closeShiftPopup()">x</button>
-            </div>
-
-            <form method="post" asp-page-handler="Save" id="shiftForm">
-                <input type="hidden" name="Input.Id" id="Input_Id" value="0" />
-
-                <div class="form-group mb-3">
-                    <label class="form-label" for="Input_Name">Shift Name</label>
-                    <input name="Input.Name" id="Input_Name" class="form-control" maxlength="100"
-                           placeholder="e.g. Office Hours (Mon–Fri)" required />
-                </div>
-
-                <div class="form-group mb-3">
-                    <label class="form-label" for="Input_Description">Description (Optional)</label>
-                    <input name="Input.Description" id="Input_Description" class="form-control" maxlength="500" />
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label">Weekly pattern</label>
-                    <table class="table table-sm align-middle mb-1">
-                        <thead>
-                            <tr>
-                                <th>Day</th>
-                                <th>Type</th>
-                                <th>Start</th>
-                                <th>End</th>
-                                <th>Hours</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @for (var i = 0; i < dayNames.Length; i++)
-                            {
-                                <tr>
-                                    <td>
-                                        @dayNames[i]
-                                        <input type="hidden" name="Input.Days[@i].DayOfWeek" value="@((int)dayNames[i])" />
-                                    </td>
-                                    <td>
-                                        <select name="Input.Days[@i].IsWorkingDay" class="form-select form-select-sm day-type"
-                                                data-day="@((int)dayNames[i])">
-                                            <option value="true">Working day</option>
-                                            <option value="false">Rest day</option>
-                                        </select>
-                                    </td>
-                                    <td>
-                                        <input name="Input.Days[@i].StartTime" class="form-control form-control-sm day-start"
-                                               data-day="@((int)dayNames[i])" type="time" value="09:00" />
-                                    </td>
-                                    <td>
-                                        <input name="Input.Days[@i].EndTime" class="form-control form-control-sm day-end"
-                                               data-day="@((int)dayNames[i])" type="time" value="18:00" />
-                                    </td>
-                                    <td>
-                                        <span class="shift-hours" data-day="@((int)dayNames[i])">—</span>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                    <div class="form-text">
-                        Hours are calculated from the start and end time. An end time earlier than the
-                        start (for example 22:00 to 06:00) means the shift finishes the next day.
-                    </div>
-                </div>
-
-                <div class="form-check form-switch mb-3">
-                    <input class="form-check-input" type="checkbox" name="Input.ObservePublicHolidays"
-                           id="Input_ObservePublicHolidays" value="true" checked />
-                    <label class="form-check-label" for="Input_ObservePublicHolidays">Observe public holidays</label>
-                    <input type="hidden" name="Input.ObservePublicHolidays" value="false" />
-                    <div class="form-text">Public holidays from Holiday Calendar are treated as holidays for this shift.
-                    </div>
-                </div>
-
-                <div class="row mb-3">
-                    <div class="col-md-6">
-                        <label class="form-label" for="Input_RestDayDeductionDays">Rest day deduction (days)</label>
-                        <input name="Input.RestDayDeductionDays" id="Input_RestDayDeductionDays" class="form-control"
-                               type="number" step="0.25" min="0" max="1" value="0" />
-                        <div class="form-text">Salary days deducted for each rest day between two unpaid-leave working days.
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="Input_HolidayDeductionDays">Holiday deduction (days)</label>
-                        <input name="Input.HolidayDeductionDays" id="Input_HolidayDeductionDays" class="form-control"
-                               type="number" step="0.25" min="0" max="1" value="0" />
-                        <div class="form-text">Salary days deducted for each holiday between two unpaid-leave working days.
-                        </div>
-                    </div>
-                </div>
-
-                <!-- ASSIGNMENT -->
-                <div class="mb-3">
-                    <label class="form-label" for="Input_AssignmentType">Assigned by</label>
-                    <select name="Input.AssignmentType" id="Input_AssignmentType" class="form-select">
+            <div class="company-filter-bar module-filter-bar single">
+                <label>
+                    <span class="sr-only">Assigned by</span>
+                    <select id="assignmentFilter" aria-label="Assigned by">
+                        <option value="">All shifts</option>
                         <option value="Department">By department</option>
                         <option value="Employee">By employee</option>
                         <option value="None">None</option>
                     </select>
+                </label>
+            </div>
+
+            <div class="company-table-wrap">
+                <table class="company-table shift-table">
+                    <thead>
+                        <tr>
+                            <th>Shift</th>
+                            <th>Assigned by</th>
+                            <th>Week pattern</th>
+                            <th>Holidays</th>
+                            <th>Deduction inside unpaid leave</th>
+                            <th>Status</th>
+                            <th class="num">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="shiftRows">
+                        @if (Model.Shifts.Count == 0)
+                        {
+                            <tr id="noShiftsRow">
+                                <td colspan="7"><div class="company-empty"><span>⌕</span><strong>No shifts yet</strong><small>Click “Add Shift” to create one.</small></div></td>
+                            </tr>
+                        }
+                        @foreach (var row in Model.Shifts)
+                        {
+                            var shift = row.Shift;
+                            var json = JsonSerializer.Serialize(new
+                            {
+                                id = shift.Id,
+                                name = shift.Name,
+                                description = shift.Description,
+                                type = row.AssignmentType,
+                                observe = shift.ObservePublicHolidays,
+                                restDed = shift.RestDayDeductionDays,
+                                holDed = shift.HolidayDeductionDays,
+                                active = shift.IsActive,
+                                departmentIds = row.DepartmentIds,
+                                employeeId = row.AssignmentType == ShiftAssignmentType.Employee ? row.EmployeeId : null,
+                                days = shift.Days.Select(d => new
+                                {
+                                    day = (int)d.DayOfWeek,
+                                    working = d.IsWorkingDay,
+                                    start = ShiftTime.Format(d.StartTime),
+                                    end = ShiftTime.Format(d.EndTime),
+                                    hours = d.WorkingHours,
+                                }),
+                            });
+                            <tr class="shift-row" data-assignment="@row.AssignmentType">
+                                <td>
+                                    <strong class="company-cell-primary">@shift.Name</strong>
+                                    <small>@shift.Description</small>
+                                </td>
+                                <td>
+                                    <span class="company-status @(row.AssignmentType == ShiftAssignmentType.Department ? "info" : row.AssignmentType == ShiftAssignmentType.Employee ? "warn" : "neutral")"><i></i>@ShiftAssignmentType.Label(row.AssignmentType)</span>
+                                    <small>
+                                        @if (row.AssignmentType == ShiftAssignmentType.Department)
+                                        {
+                                            @(row.DepartmentNames.Count == 0 ? "No departments" : string.Join(", ", row.DepartmentNames))
+                                        }
+                                        else if (row.AssignmentType == ShiftAssignmentType.Employee)
+                                        {
+                                            @(row.EmployeeNames.Count == 0 ? "No employee" : string.Join(", ", row.EmployeeNames))
+                                        }
+                                        else if (row.EmployeeNames.Count > 0)
+                                        {
+                                            <span>Given to @row.EmployeeNames.Count employee(s) from the Employee List</span>
+                                        }
+                                        else
+                                        {
+                                            <span>Not assigned to anyone yet</span>
+                                        }
+                                    </small>
+                                </td>
+                                <td class="shift-pattern-cell">@row.WorkingSummary</td>
+                                <td>@(shift.ObservePublicHolidays ? "Observed" : "Not observed")</td>
+                                <td class="nowrap">
+                                    Rest day: @shift.RestDayDeductionDays.ToString("0.##") day<br />
+                                    Holiday: @shift.HolidayDeductionDays.ToString("0.##") day
+                                </td>
+                                <td>
+                                    @if (shift.IsActive)
+                                    {
+                                        <span class="company-status active"><i></i>Active</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="company-status inactive"><i></i>Inactive</span>
+                                    }
+                                </td>
+                                <td class="num actions">
+                                    <div class="module-actions end">
+                                        <button type="button" class="ms-mini-button sm btn-edit-shift" data-shift="@json">Edit</button>
+                                        @if (shift.IsActive)
+                                        {
+                                            <form method="post" asp-page-handler="Delete"
+                                                  onsubmit="return confirm('Deactivate this shift? Its departments and employees will go back to the next applicable shift or the company working calendar.');">
+                                                <input type="hidden" name="id" value="@shift.Id" />
+                                                <button type="submit" class="ms-mini-button sm danger btn-delete">Deactivate</button>
+                                            </form>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                        <tr id="noMatchRow" style="display:none;">
+                            <td colspan="7"><div class="company-empty"><span>⌕</span><strong>No matches</strong><small>No shifts match this assignment type.</small></div></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- ADD / EDIT SHIFT PANEL -->
+        <aside id="shiftPopup" class="content-card company-editor module-panel" data-module-panel
+               aria-label="Shift" style="display:none;">
+            <header>
+                <div><span>Shift</span><h2 id="shiftPopupTitle">Add Shift</h2></div>
+                <button type="button" onclick="closeShiftPopup()" data-module-panel-close aria-label="Close shift panel">×</button>
+            </header>
+
+            <form method="post" asp-page-handler="Save" id="shiftForm" class="company-form">
+                <input type="hidden" name="Input.Id" id="Input_Id" value="0" />
+
+                <div class="company-form-grid">
+                    <div class="module-field span-two">
+                        <label for="Input_Name">Shift Name</label>
+                        <input name="Input.Name" id="Input_Name" maxlength="100" placeholder="e.g. Office Hours (Mon–Fri)" required />
+                    </div>
+                    <div class="module-field span-two">
+                        <label for="Input_Description">Description (Optional)</label>
+                        <input name="Input.Description" id="Input_Description" maxlength="500" />
+                    </div>
                 </div>
 
-                <div id="panelDepartment" class="mb-3">
-                    <label class="form-label">Applies to departments</label>
-                    <div class="border rounded p-2" style="max-height: 180px; overflow-y: auto;">
-                        @if (Model.Departments.Count == 0)
-                        {
-                            <span class="text-muted small">No active departments found for this company.</span>
-                        }
-                        @foreach (var dept in Model.Departments)
-                        {
-                            <div class="form-check">
-                                <input class="form-check-input dept-check" type="checkbox" name="Input.DepartmentIds"
-                                       value="@dept.Id" id="dept_@dept.Id" data-shift-id="@dept.ShiftId" />
-                                <label class="form-check-label" for="dept_@dept.Id">
-                                    @dept.Name
-                                    @if (dept.ShiftName != null)
-                                    {
-                                        <span class="text-muted small">(currently: @dept.ShiftName)</span>
-                                    }
-                                </label>
-                            </div>
-                        }
+                <div class="module-panel-section">
+                    <h3>Weekly pattern</h3>
+                    <div class="company-table-wrap shift-week-wrap">
+                        <table class="company-table compact shift-week-table">
+                            <thead>
+                                <tr>
+                                    <th>Day</th>
+                                    <th>Type</th>
+                                    <th>Start</th>
+                                    <th>End</th>
+                                    <th>Hours</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (var i = 0; i < dayNames.Length; i++)
+                                {
+                                    <tr>
+                                        <td>
+                                            @dayNames[i]
+                                            <input type="hidden" name="Input.Days[@i].DayOfWeek" value="@((int)dayNames[i])" />
+                                        </td>
+                                        <td>
+                                            <select name="Input.Days[@i].IsWorkingDay" class="module-cell-input day-type"
+                                                    data-day="@((int)dayNames[i])">
+                                                <option value="true">Working day</option>
+                                                <option value="false">Rest day</option>
+                                            </select>
+                                        </td>
+                                        <td>
+                                            <input name="Input.Days[@i].StartTime" class="module-cell-input day-start"
+                                                   data-day="@((int)dayNames[i])" type="time" value="09:00" />
+                                        </td>
+                                        <td>
+                                            <input name="Input.Days[@i].EndTime" class="module-cell-input day-end"
+                                                   data-day="@((int)dayNames[i])" type="time" value="18:00" />
+                                        </td>
+                                        <td class="nowrap">
+                                            <span class="shift-hours" data-day="@((int)dayNames[i])">—</span>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
                     </div>
-                    <div class="form-text">A department can only follow one shift. Departments already in another active
-                        shift are disabled &mdash; remove them from that shift first.</div>
+                    <p>
+                        Hours are calculated from the start and end time. An end time earlier than the
+                        start (for example 22:00 to 06:00) means the shift finishes the next day.
+                    </p>
+                </div>
+
+                <label class="company-status-toggle">
+                    <input type="checkbox" name="Input.ObservePublicHolidays" id="Input_ObservePublicHolidays" value="true" checked />
+                    <span><i></i></span>
+                    <p><strong>Observe public holidays</strong><small>Public holidays from Holiday Calendar are treated as holidays for this shift.</small></p>
+                    <input type="hidden" name="Input.ObservePublicHolidays" value="false" />
+                </label>
+
+                <div class="company-form-grid module-panel-section">
+                    <div class="module-field">
+                        <label for="Input_RestDayDeductionDays">Rest day deduction (days)</label>
+                        <input name="Input.RestDayDeductionDays" id="Input_RestDayDeductionDays"
+                               type="number" step="0.25" min="0" max="1" value="0" />
+                        <small>Salary days deducted for each rest day between two unpaid-leave working days.</small>
+                    </div>
+                    <div class="module-field">
+                        <label for="Input_HolidayDeductionDays">Holiday deduction (days)</label>
+                        <input name="Input.HolidayDeductionDays" id="Input_HolidayDeductionDays"
+                               type="number" step="0.25" min="0" max="1" value="0" />
+                        <small>Salary days deducted for each holiday between two unpaid-leave working days.</small>
+                    </div>
+                </div>
+
+                <!-- ASSIGNMENT -->
+                <div class="module-panel-section">
+                    <div class="module-field">
+                        <label for="Input_AssignmentType">Assigned by</label>
+                        <select name="Input.AssignmentType" id="Input_AssignmentType">
+                            <option value="Department">By department</option>
+                            <option value="Employee">By employee</option>
+                            <option value="None">None</option>
+                        </select>
                     </div>
 
-                    <div id="panelEmployee" class="mb-3" style="display:none;">
-                        <div class="row g-2">
-                            <div class="col-md-5">
-                                <label class="form-label" for="employeeBranchFilter">Filter by branch</label>
-                                <select id="employeeBranchFilter" class="form-select">
+                    <div id="panelDepartment" class="module-field">
+                        <span class="module-label">Applies to departments</span>
+                        <div class="module-check-list">
+                            @if (Model.Departments.Count == 0)
+                            {
+                                <span class="module-muted">No active departments found for this company.</span>
+                            }
+                            @foreach (var dept in Model.Departments)
+                            {
+                                <label class="module-check" for="dept_@dept.Id">
+                                    <input class="dept-check" type="checkbox" name="Input.DepartmentIds"
+                                           value="@dept.Id" id="dept_@dept.Id" data-shift-id="@dept.ShiftId" />
+                                    <span>
+                                        @dept.Name
+                                        @if (dept.ShiftName != null)
+                                        {
+                                            <small>(currently: @dept.ShiftName)</small>
+                                        }
+                                    </span>
+                                </label>
+                            }
+                        </div>
+                        <small>
+                            A department can only follow one shift. Departments already in another active
+                            shift are disabled &mdash; remove them from that shift first.
+                        </small>
+                    </div>
+
+                    <div id="panelEmployee" style="display:none;">
+                        <div class="company-form-grid">
+                            <div class="module-field span-two">
+                                <label for="employeeBranchFilter">Filter by branch</label>
+                                <select id="employeeBranchFilter">
                                     <option value="">All branches</option>
                                     @foreach (var branch in Model.Branches)
                                     {
@@ -315,36 +348,40 @@
                                     }
                                 </select>
                             </div>
-                            <div class="col-md-7">
-                                <label class="form-label" for="Input_EmployeeId">Employee</label>
-                                <select name="Input.EmployeeId" id="Input_EmployeeId" class="form-select"></select>
+                            <div class="module-field span-two">
+                                <label for="Input_EmployeeId">Employee</label>
+                                <select name="Input.EmployeeId" id="Input_EmployeeId"></select>
+                                <small>
+                                    An employee can only have one dedicated shift. Employees who already have one are
+                                    disabled &mdash; change it in that shift first.
+                                </small>
                             </div>
                         </div>
-                        <div class="form-text">An employee can only have one dedicated shift. Employees who already have one are
-                            disabled &mdash; change it in that shift first.</div>
-                        </div>
+                    </div>
 
-                        <div id="panelNone" class="mb-3 text-muted small" style="display:none;">
-                            This shift is not tied to a department or an employee. After saving, give it to individual employees
-                            from the Employee List (row menu &rarr; Assign shift).
-                        </div>
-
-                        <div class="form-check form-switch mb-4">
-                            <input class="form-check-input" type="checkbox" name="Input.IsActive" id="Input_IsActive" value="true"
-                                   checked />
-                            <label class="form-check-label" for="Input_IsActive">Active</label>
-                            <input type="hidden" name="Input.IsActive" value="false" />
-                        </div>
-
-                        <div class="employee-popup-actions d-flex justify-content-end gap-2">
-                            <button type="button" class="btn btn-secondary" onclick="closeShiftPopup()">Cancel</button>
-                            <button type="submit" class="btn btn-primary" id="shiftSaveButton">Save Shift</button>
-                        </div>
-                    </form>
+                    <p id="panelNone" class="module-muted" style="display:none;">
+                        This shift is not tied to a department or an employee. After saving, give it to individual employees
+                        from the Employee List (row menu &rarr; Assign shift).
+                    </p>
                 </div>
-            </div>
 
-            @section Scripts {
+                <label class="company-status-toggle">
+                    <input type="checkbox" name="Input.IsActive" id="Input_IsActive" value="true" checked />
+                    <span><i></i></span>
+                    <p><strong>Active</strong><small>Inactive shifts no longer apply to departments or employees.</small></p>
+                    <input type="hidden" name="Input.IsActive" value="false" />
+                </label>
+
+                <footer>
+                    <button type="button" class="dashboard-button company-cancel-button" onclick="closeShiftPopup()">Cancel</button>
+                    <button type="submit" class="dashboard-button company-primary-button" id="shiftSaveButton">Save Shift</button>
+                </footer>
+            </form>
+        </aside>
+    </div>
+</div>
+
+@section Scripts {
                 <script>
                     const employees = @Html.Raw(employeesJson);
                     const defaultWeek = [1, 2, 3, 4, 5, 6, 0].map(d => ({

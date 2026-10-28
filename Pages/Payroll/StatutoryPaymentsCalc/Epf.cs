@@ -16,12 +16,21 @@ public class EpfCalculator
         if (monthlyWage <= 0 || employee?.IsExempt == true)
             return new StatutoryResult();
 
-        // Per-employee override wins over the company rate.
-        decimal employeeRate = employee?.EmployeeRateOverride ?? settings.EpfEmployeeRate;
+        // Employee rate: the age-60+ rate when 60 and above, otherwise the standard rate.
+        // A per-employee override wins over both.
+        decimal employeeRate = ageUnder60
+            ? settings.EpfEmployeeRate
+            : settings.EpfEmployeeRateAge60Plus;
+        if (employee?.EmployeeRateOverride is decimal employeeOverride)
+            employeeRate = employeeOverride;
 
         decimal employerRate;
-
-        if (isMalaysianOrPr && ageUnder60)
+        if (!ageUnder60)
+        {
+            // 60 and above: its own employer rate (no wage threshold).
+            employerRate = settings.EpfEmployerRateAge60Plus;
+        }
+        else if (isMalaysianOrPr)
         {
             employerRate =
                 monthlyWage <= settings.EpfEmployerRateThreshold
@@ -30,20 +39,17 @@ public class EpfCalculator
         }
         else
         {
-            // Fallback for employees outside the Malaysian/PR under-60 category.
+            // Foreign and under 60: unchanged fallback.
             employerRate = settings.EpfEmployerRateAboveThreshold;
         }
 
         if (employee?.EmployerRateOverride is decimal employerOverride)
             employerRate = employerOverride;
 
-        decimal employeeContribution = Math.Ceiling(monthlyWage * employeeRate);
-        decimal employerContribution = Math.Ceiling(monthlyWage * employerRate);
-
         return new StatutoryResult
         {
-            Employee = employeeContribution,
-            Employer = employerContribution,
+            Employee = Math.Ceiling(monthlyWage * employeeRate),
+            Employer = Math.Ceiling(monthlyWage * employerRate),
         };
     }
 }

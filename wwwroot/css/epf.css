@@ -996,3 +996,123 @@ body.th-modal-open {
     padding: 14px;
   }
 }
+
+/*OT styles*/
+.ot-cal {
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 10px;
+  max-width: 320px;
+}
+.ot-cal-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.ot-cal-navbtn {
+  border: 0;
+  background: transparent;
+  font-size: 20px;
+  cursor: pointer;
+  padding: 0 8px;
+}
+.ot-cal-weekdays,
+.ot-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  text-align: center;
+}
+.ot-cal-weekdays {
+  font-size: 12px;
+  color: #6b7280;
+  margin-bottom: 4px;
+}
+.ot-cal-day {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 6px 0;
+  font-size: 13px;
+  cursor: pointer;
+  background: #fff;
+}
+.ot-cal-day:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.ot-cal-today {
+  font-weight: 700;
+  text-decoration: underline;
+}
+.ot-cal-selected {
+  outline: 2px solid #111827;
+  outline-offset: -2px;
+}
+.ot-cal-normal {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+.ot-cal-rest {
+  background: #fef3c7;
+  color: #b45309;
+}
+.ot-cal-holiday {
+  background: #fce7f3;
+  color: #be185d;
+}
+.ot-cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: #374151;
+}
+.ot-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 4px;
+}
+.ot-time-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.ot-flow summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+.ot-flow-steps {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+.ot-flow-step {
+  margin-bottom: 8px;
+}
+.ot-flow-badge {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #e5e7eb;
+  margin-left: 4px;
+}
+.ot-flow-pending .ot-flow-badge {
+  background: #fef3c7;
+  color: #b45309;
+}
+.ot-flow-approved .ot-flow-badge {
+  background: #dcfce7;
+  color: #15803d;
+}
+.ot-flow-rejected .ot-flow-badge {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.ot-flow-comment {
+  font-style: italic;
+  color: #6b7280;
+}

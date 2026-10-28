@@ -25,1105 +25,886 @@
     var today = DateTime.Today;
 }
 
-<!-- ===================================================== -->
-<!-- PAGE HEADER -->
-<!-- ===================================================== -->
-<div class="holiday-header">
-    <div>
-        <h1>Company Calendar</h1>
-        <p>
-            Manage company working days and public holidays
-        </p>
-    </div>
-</div>
+<div class="dashboard-enter company-page setup-page module-page holiday-calendar-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Leave", "Company Calendar"))
 
-<!-- ===================================================== -->
-<!-- STATUS MESSAGE -->
-<!-- ===================================================== -->
-@if (!string.IsNullOrEmpty(Model.StatusMessage))
-{
-    <div class="status-message @(Model.IsSuccess ? "success" : "error")">
-
-        @Model.StatusMessage
-
-    </div>
-}
-
-<!-- ===================================================== -->
-<!-- HOLIDAY CALENDAR SUB NAVIGATION -->
-<!-- ===================================================== -->
-<div class="holiday-subnav">
-
-    <!-- ================================================= -->
-    <!-- NAVIGATION - BOTTOM ROW -->
-    <!-- ================================================= -->
-    <div class="holiday-subnav-links">
-
-        <a class="holiday-subnav-item @(Model.IsCalendarTab ? "active" : "")" asp-page="./HolidayCalendar"
-           asp-route-companyId="@Model.SelectedCompanyId" asp-route-year="@Model.SelectedYear"
-           asp-route-month="@Model.SelectedMonth" asp-route-tab="calendar">
-
-            <i class="bi bi-calendar3"></i>
-            <span>Calendar</span>
-
-        </a>
-
-        <a class="holiday-subnav-item @(Model.IsSettingsTab ? "active" : "")" asp-page="./HolidayCalendar"
-           asp-route-companyId="@Model.SelectedCompanyId" asp-route-year="@Model.SelectedYear"
-           asp-route-month="@Model.SelectedMonth" asp-route-tab="settings">
-
-            <i class="bi bi-sliders"></i>
-            <span>Holiday &amp; Workday Settings</span>
-
-        </a>
-
-    </div>
-
-</div>
-
-<!-- ===================================================== -->
-<!-- ADD / EDIT HOLIDAY MODAL -->
-<!-- One modal is used for both operations -->
-<!-- ===================================================== -->
-<div id="holidayModal" class="holiday-modal" hidden>
-    <!-- Overlay -->
-    <div class="holiday-modal-overlay" id="holidayModalOverlay">
-    </div>
-    <!-- Dialog -->
-    <div class="holiday-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="holidayModalTitle">
-        <!-- Modal Header -->
-        <div class="holiday-modal-header">
-            <h2 id="holidayModalTitle">
-                Add holiday
-            </h2>
-            <button type="button" class="holiday-modal-close" id="closeHolidayButton" aria-label="Close">
-                ×
-            </button>
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">Leave</span>
+            <h1>Company Calendar</h1>
+            <p>Manage company working days and public holidays</p>
         </div>
-        <!-- Modal Form -->
-        <form method="post" id="holidayForm">
-            <!-- Holiday ID -->
-            <input type="hidden" id="holidayId" name="id" value="" />
-            <!-- Selected Company -->
-            <input type="hidden" id="holidayCompanyId" name="companyId" value="@Model.SelectedCompanyId" />
-
-
-            <!-- Calendar Month -->
-
-            <input type="hidden" name="month" value="@Model.SelectedMonth" />
-
-
-            <!-- Calendar Year -->
-
-            <input type="hidden" name="year" value="@Model.SelectedYear" />
-
-
-            <!-- Modal Body -->
-
-            <div class="holiday-modal-body">
-
-
-                <!-- DATE -->
-
-                <div class="holiday-modal-field">
-
-                    <label asp-for="Input.Date">
-                        Date
-                    </label>
-
-                    <input asp-for="Input.Date" type="date" required />
-
-                </div>
-
-
-                <!-- NAME -->
-
-                <div class="holiday-modal-field">
-
-                    <label asp-for="Input.Name">
-                        Name
-                    </label>
-
-                    <input asp-for="Input.Name" type="text" placeholder="e.g. Hari Raya Aidilfitri" required />
-
-                </div>
-
-
-                <!-- APPLICABLE STATE -->
-                <div class="form-group">
-                    <label asp-for="Input.BranchId">Branch</label>
-                    <select asp-for="Input.BranchId" class="form-control">
-                        <option value="">Select branch</option>
-                        @foreach (var branch in Model.BranchOptions)
-                        {
-                            <option value="@branch.Id">@branch.SiteName</option>
-                        }
-                    </select>
-                    <span asp-validation-for="Input.BranchId" class="text-danger"></span>
-                </div>
-
-
-                <!-- OPTIONS -->
-
-                <div class="holiday-modal-options">
-                    <label>
-                        <input asp-for="Input.IsRecurringYearly" />
-                        Repeat every year
-                    </label>
-                </div>
-
-            </div>
-
-
-            <!-- Modal Footer -->
-
-            <div class="holiday-modal-footer">
-
-                <button type="button" class="holiday-modal-cancel" id="cancelHolidayButton">
-
-                    Cancel
-
-                </button>
-
-
-                <button type="submit" class="holiday-modal-save" id="holidaySaveButton">
-
-                    Save
-
-                </button>
-
-            </div>
-
-        </form>
-    </div>
-</div>
-<!-- ===================================================== -->
-<!--SETTINGS SUBTAB-->
-<!-- ===================================================== -->
-@if (Model.IsSettingsTab)
-{
-    <!-- ===================================================== -->
-    <!-- PUBLIC HOLIDAY LIST -->
-    <!-- ===================================================== -->
-    <div class="holiday-list-card">
-        <!-- List Header -->
-        <div class="holiday-list-header">
-            <div>
-                <h2>Public Holidays</h2>
-                <p>
-                    Holidays currently configured for this company
-                </p>
-            </div>
-            <span class="holiday-count">
-                @Model.Holidays.Count holiday(s)
-            </span>
-        </div>
-
-        @if (Model.Holidays.Any())
-        {
-            <div class="holiday-list-table">
-                <!-- TABLE HEADER -->
-                <div class="holiday-list-row holiday-list-heading">
-                    <div>Date</div>
-                    <div>Holiday</div>
-                    <div>Branch</div>
-                    <div>Actions</div>
-                </div>
-
-                <!-- HOLIDAY ROWS -->
-                @foreach (var holiday in Model.Holidays)
-                {
-                    <div class="holiday-list-row">
-
-                        <!-- DATE -->
-                        <div class="holiday-list-date">
-                            @holiday.Date.ToString("dd MMM yyyy")
-                        </div>
-
-                        <!-- NAME -->
-                        <div class="holiday-list-name">
-                            <strong>
-                                @holiday.Name
-                            </strong>
-                            @if (holiday.IsRecurringYearly)
-                            {
-                                <span class="recurring-label">
-                                    Every year
-                                </span>
-                            }
-                        </div>
-
-                        <!--BRANCH-->
-                        <div class="holiday-list-branch">
-                            @(holiday.Branch?.SiteName ?? "Branch unavailable")
-                        </div>
-
-                        @if (Model.CanEditHolidays || Model.CanDeleteHolidays)
-                        {
-                            <!-- ACTIONS -->
-                            <div class="holiday-actions">
-                                @if (Model.CanEditHolidays)
-                                {
-                                    <!-- EDIT -->
-                                    <button type="button" class="edit-holiday" data-id="@holiday.Id" data-name="@holiday.Name"
-                                            data-date="@holiday.Date.ToString("yyyy-MM-dd")" data-branch-id="@holiday.BranchId"
-                                            data-recurring="@holiday.IsRecurringYearly.ToString().ToLower()">
-                                        ✎
-                                        <span>Edit</span>
-                                    </button>
-                                }
-                                @if (Model.CanDeleteHolidays)
-                                {
-                                    <!-- DELETE -->
-                                    <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Delete this holiday?');">
-                                        <input type="hidden" name="id" value="@holiday.Id" />
-                                        <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
-                                        <input type="hidden" name="year" value="@Model.SelectedYear" />
-                                        <input type="hidden" name="month" value="@Model.SelectedMonth" />
-                                        <button type="submit" class="delete-holiday" title="Delete holiday">
-                                            ×
-                                        </button>
-                                    </form>
-                                }
-                            </div>
-                        }
-
-                    </div>
-                }
-            </div>
-            <!--ADD HOLIDAY BUTTON-->
-            @if (Model.CanCreateHolidays)
+        <div class="company-heading-actions">
+            @if (Model.IsSettingsTab && Model.CanCreateHolidays)
             {
-                <button type="button" class="holiday-add-button" id="openHolidayButton">
-                    + Add holiday
+                <button type="button" class="dashboard-button company-primary-button" id="openHolidayButton">
+                    <span aria-hidden="true">＋</span> Add holiday
                 </button>
             }
-        }
-        else
-        {
-
-            <div class="no-holidays">
-                <div class="no-holidays-icon">
-                    📅
-                </div>
-
-                <strong>
-                    No public holidays added
-                </strong>
-
-                <span>
-                    @(Model.CanCreateHolidays ? "Click “Add holiday” to create one." : "No holidays have been set up for this company yet.")
-                </span>
-
-                @if (Model.CanCreateHolidays)
-                {
-                    <button type="button" class="holiday-add-button" id="openHolidayButton">
-                        + Add holiday
-                    </button>
-                }
-            </div>
-
-        }
-
-    </div>
-
-    <!-- ===================================================== -->
-    <!-- COMPANY WORKING DAYS -->
-    <!-- ===================================================== -->
-    <div class="settings-card shift-card">
-
-        <form method="post" asp-page-handler="SaveShifts" id="shiftForm"
-              data-can-create="@Model.CanCreateHolidays.ToString().ToLowerInvariant()"
-              data-can-edit="@Model.CanEditHolidays.ToString().ToLowerInvariant()"
-              data-can-delete="@Model.CanDeleteHolidays.ToString().ToLowerInvariant()">
-            <div class="settings-card-header">
-                <div>
-                    <h3>Company Working Shifts</h3>
-                    <p>
-                        Add one or more shifts to a weekday to make it a working day.
-                        A weekday with no shifts is a non-working day. A shift that ends
-                        earlier than it starts runs overnight.
-                    </p>
-                </div>
-                @if (Model.CanChangeShifts)
-                {
-                    <div class="settings-actions">
-                        <button type="submit" class="btn-primary submit-btn">
-                            <i class="bi bi-check-lg"></i>
-                            Save Shifts
-                        </button>
-                    </div>
-                }
-            </div>
-            <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
-            <input type="hidden" name="year" value="@Model.SelectedYear" />
-            <input type="hidden" name="month" value="@Model.SelectedMonth" />
-
-            <div class="shift-day-list" id="shiftDayList">
-            </div>
-        </form>
-
-        <script type="application/json" id="shiftData">@Json.Serialize(Model.ShiftDays.Select(d => new { day = (int)d.Day, name = d.Day.ToString(), shifts = d.Shifts.Select(x => new { name = x.Name, start = x.Start, end = x.End, breakMinutes = x.BreakMinutes }) }))
-        </script>
-    </div>
-
-}
-
-
-@if (Model.IsCalendarTab)
-{
-    <!-- WORKING DAYS FOR (employee picker) -->
-    <form method="get" class="calendar-employee-picker">
-        <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
-        <input type="hidden" name="year" value="@Model.SelectedYear" />
-        <input type="hidden" name="month" value="@Model.SelectedMonth" />
-        <input type="hidden" name="tab" value="calendar" />
-
-        <label for="employeeId">Working days for</label>
-
-        @if (Model.EmployeeOptions.Count > 0 || Model.CanPickEmployee)
-        {
-            <select id="employeeId" name="employeeId" onchange="this.form.submit()">
-                <option value="0" selected="@(Model.SelectedEmployeeId == null)">Company default calendar</option>
-                @foreach (var option in Model.EmployeeOptions)
-                {
-                    <option value="@option.Id" selected="@(Model.SelectedEmployeeId == option.Id)">
-                        @(option.Name + (string.IsNullOrEmpty(option.Department) ? "" : " — " + option.Department))
-                    </option>
-                }
-            </select>
-            <noscript><button type="submit">Show</button></noscript>
-        }
-
-        <span class="calendar-pattern-source">@Model.PatternSourceText</span>
-    </form>
-
-    <div class="calendar-card">
-
-        <!-- CALENDAR HEADER -->
-
-        <div class="calendar-top">
-
-            <!-- PREVIOUS -->
-
-            <a class="month-button" asp-page="./HolidayCalendar" asp-route-companyId="@Model.SelectedCompanyId"
-               asp-route-month="@previousMonth.Month" asp-route-year="@previousMonth.Year" asp-route-tab="calendar"
-               asp-route-employeeId="@Model.RouteEmployeeId">
-                ‹
-            </a>
-
-            <!-- TITLE -->
-            <div class="calendar-title">
-                <h2>
-                    @Model.MonthYear
-                </h2>
-
-                <span>
-                    Public Holidays
-                </span>
-
-            </div>
-
-            <!-- NEXT -->
-            <a class="month-button" asp-page="./HolidayCalendar" asp-route-companyId="@Model.SelectedCompanyId"
-               asp-route-month="@nextMonth.Month" asp-route-year="@nextMonth.Year" asp-route-tab="calendar"
-               asp-route-employeeId="@Model.RouteEmployeeId">
-                ›
-            </a>
-
         </div>
+    </header>
 
-        <!-- CURRENT MONTH -->
-        @if (Model.SelectedMonth != today.Month ||
-             Model.SelectedYear != today.Year)
-        {
-            <div class="today-container">
-
-                <a class="today-button" asp-page="./HolidayCalendar" asp-route-companyId="@Model.SelectedCompanyId"
-                   asp-route-month="@today.Month" asp-route-year="@today.Year" asp-route-tab="calendar"
-                   asp-route-employeeId="@Model.RouteEmployeeId">
-                    Go to Current Month
-                </a>
-
-            </div>
-        }
-        <!-- WEEKDAYS -->
-        <div class="calendar-weekdays">
-
-            <div>MON</div>
-            <div>TUE</div>
-            <div>WED</div>
-            <div>THU</div>
-            <div>FRI</div>
-            <div>SAT</div>
-            <div>SUN</div>
-
+    @if (!string.IsNullOrEmpty(Model.StatusMessage))
+    {
+        <div class="company-alert @(Model.IsSuccess ? "success" : "error")" role="@(Model.IsSuccess ? "status" : "alert")">
+            <span>@(Model.IsSuccess ? "✓" : "!")</span>
+            <p>@Model.StatusMessage</p>
         </div>
-
-        <!-- CALENDAR GRID -->
-
-        <div class="calendar-grid">
-
-            <!-- EMPTY CELLS BEFORE MONTH -->
-
-            @for (int i = 0; i < startingDay; i++)
-            {
-                <div class="calendar-day empty-day"></div>
-            }
-
-            <!-- DAYS -->
-
-            @for (int day = 1; day <= daysInMonth; day++)
-            {
-                <!-- CURRENT DAY -->
-                var currentDate =
-                    new DateTime(
-                        Model.SelectedYear,
-                        Model.SelectedMonth,
-                        day
-                    );
-
-                <!-- DISPLAY HOLIDAY -->
-                var dayHolidays = Model.Holidays
-                    .Where(h =>
-                        h.Date.Month == currentDate.Month &&
-                        h.Date.Day == currentDate.Day &&
-                        (
-                            h.Date.Year == currentDate.Year ||
-                            h.IsRecurringYearly
-                        )
-                    )
-                    .ToList();
-
-                // Working day / rest day follow the selected employee's department shift
-                // (or the company calendar when the employee has no shift).
-                var isWorkingDay =
-                    Model.ViewPattern.IsWorkingWeekday(currentDate.DayOfWeek);
-
-                // A working weekday that is an observed public holiday is a day off.
-                // Also true when a holiday is listed on the day itself, so the cell colour always
-                // agrees with the holiday badge shown inside it (company default and shift views).
-                var isHolidayOff =
-                    isWorkingDay &&
-                    Model.ViewPattern.ObservePublicHolidays &&
-                    (Model.ViewHolidayDates.Contains(currentDate.Date) || dayHolidays.Any());
-
-                Model.ViewPattern.WorkingHours.TryGetValue(
-                    currentDate.DayOfWeek, out var dayHours);
-
-                var isToday =
-                    currentDate.Date == today.Date;
-
-                <div class="calendar-day
-                    @(isToday ? "today" : "")
-                    @(isHolidayOff ? "holiday-off" : isWorkingDay ? "working-day" : "non-working-day")">
-
-                    <!-- DAY NUMBER -->
-
-                    <div class="day-number">
-
-                        @day
-
-                        @if (isToday)
-                        {
-                            <span class="today-dot"></span>
-                        }
-
-                    </div>
-
-                    <!-- WORKING DAY INDICATOR -->
-
-                    @if (isHolidayOff)
-                    {
-                        <div class="day-pattern-label"></div>
-                    }
-                    else if (isWorkingDay)
-                    {
-                        <div class="working-day-indicator" title="Working day">
-
-                            <i class="bi bi-check2-circle"></i>
-
-                            @if (Model.ViewPattern.WorkingTimes.TryGetValue(currentDate.DayOfWeek, out var dayTimes))
-                            {
-                                <span class="day-pattern-label">@dayTimes (@dayHours.ToString("0.##")h)</span>
-                            }
-                            else if (dayHours > 0)
-                            {
-                                <span class="day-pattern-label">@dayHours.ToString("0.##")h</span>
-                            }
-
-                        </div>
-                    }
-                    else
-                    {
-                        <div class="day-pattern-label">Rest day</div>
-                    }
-
-                    <!-- HOLIDAYS -->
-
-                    <div class="holiday-list">
-
-                        @foreach (var holiday in dayHolidays)
-                        {
-                            <div class="holiday-event">
-
-                                <div class="holiday-info">
-
-                                    <span class="holiday-name">
-                                        @holiday.Name
-                                    </span>
-
-                                    <span class="holiday-state">
-                                        @(holiday.Branch?.SiteName ?? "Branch unavailable")
-                                    </span>
-
-                                </div>
-
-                                @if (Model.CanDeleteHolidays)
-                                {
-                                    <!-- DELETE -->
-
-                                    <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Delete this holiday?');">
-
-                                        <input type="hidden" name="id" value="@holiday.Id" />
-
-                                        <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
-
-                                        <input type="hidden" name="month" value="@Model.SelectedMonth" />
-
-                                        <input type="hidden" name="year" value="@Model.SelectedYear" />
-
-                                        <button type="submit" class="delete-holiday" title="Delete holiday">
-
-                                            ×
-
-                                        </button>
-
-                                    </form>
-                                }
-
-                            </div>
-                        }
-
-                    </div>
-
-                </div>
-            }
-
-            <!-- EMPTY CELLS AFTER MONTH -->
-
-            @{
-                var totalCells =
-                    startingDay + daysInMonth;
-
-                var remainingCells =
-                    (7 - (totalCells % 7)) % 7;
-            }
-
-            @for (int i = 0; i < remainingCells; i++)
-            {
-                <div class="calendar-day empty-day"></div>
-            }
-
-        </div>
-
-        <!-- ================================================= -->
-        <!-- LEGEND -->
-        <!-- ================================================= -->
-
-        <div class="calendar-legend">
-
-            <div class="legend-item">
-
-                <span class="legend-colour working"></span>
-
-                <span>
-                    Working Day
-                </span>
-
-            </div>
-
-            <div class="legend-item">
-
-                <span class="legend-colour rest"></span>
-
-                <span>
-                    Rest Day
-                </span>
-
-            </div>
-
-            <div class="legend-item">
-
-                <span class="legend-colour holiday-off"></span>
-
-                <span>
-                    Holiday (day off)
-                </span>
-
-            </div>
-
-            <div class="legend-item">
-
-                <span class="legend-colour today-legend"></span>
-
-                <span>
-                    Today
-                </span>
-
-            </div>
-
-        </div>
-
-    </div>
-}
-
-<script>
-    document.addEventListener("DOMContentLoaded", function () {
-
-        const modal =
-            document.getElementById("holidayModal");
-
-        const openButton =
-            document.getElementById("openHolidayButton");
-
-        const closeButton =
-            document.getElementById("closeHolidayButton");
-
-        const cancelButton =
-            document.getElementById("cancelHolidayButton");
-
-        const overlay =
-            document.getElementById("holidayModalOverlay");
-
-        const form =
-            document.getElementById("holidayForm");
-
-        const modalTitle =
-            document.getElementById("holidayModalTitle");
-
-        const saveButton =
-            document.getElementById("holidaySaveButton");
-
-        const holidayId =
-            document.getElementById("holidayId");
-
-        const companyId =
-            document.getElementById("holidayCompanyId");
-
-        const dateInput =
-            document.getElementById("Input_Date");
-
-        const nameInput =
-            document.getElementById("Input_Name");
-
-        const branchInput =
-            document.getElementById("Input_BranchId");
-
-        const recurringInput =
-            document.getElementById("Input_IsRecurringYearly");
-
-
-        // =====================================================
-        // OPEN MODAL
-        // =====================================================
-
-        function openModal() {
-
-            modal.hidden = false;
-
-            document.body.classList.add(
-                "holiday-modal-open"
-            );
-
-        }
-
-
-        // =====================================================
-        // OPEN ADD HOLIDAY
-        // =====================================================
-
-        function openAddModal() {
-
-            modalTitle.textContent =
-                "Add holiday";
-
-            saveButton.textContent =
-                "Save";
-
-
-            form.reset();
-
-
-            holidayId.value = "";
-
-            companyId.value =
-                "@Model.SelectedCompanyId";
-
-            recurringInput.checked = false;
-
-            branchInput.value = "";
-
-            // Default date
-
-            const today =
-                new Date().toISOString().split("T")[0];
-
-            dateInput.value = today;
-
-
-            // Add handler
-
-            form.action =
-                "?handler=Add";
-
-
-            openModal();
-
-        }
-
-
-        // =====================================================
-        // OPEN EDIT HOLIDAY
-        // =====================================================
-
-        function openEditModal(button) {
-
-            const id =
-                button.dataset.id;
-
-            const name =
-                button.dataset.name;
-
-            const date =
-                button.dataset.date;
-
-            const branchId = button.dataset.branchId;
-
-            const recurring =
-                button.dataset.recurring === "true";
-
-
-            modalTitle.textContent =
-                "Edit holiday";
-
-            saveButton.textContent =
-                "Save changes";
-
-
-            holidayId.value =
-                id;
-
-            companyId.value =
-                "@Model.SelectedCompanyId";
-
-            nameInput.value =
-                name;
-
-            dateInput.value =
-                date;
-
-            branchInput.value = branchId || "";
-
-            recurringInput.checked =
-                recurring;
-
-
-            // Edit handler
-
-            form.action =
-                "?handler=Edit&id=" +
-                encodeURIComponent(id);
-
-
-            openModal();
-
-        }
-
-
-        // =====================================================
-        // CLOSE MODAL
-        // =====================================================
-
-        function closeHolidayModal() {
-
-            modal.hidden = true;
-
-            document.body.classList.remove(
-                "holiday-modal-open"
-            );
-
-        }
-
-
-        // =====================================================
-        // ADD BUTTON
-        // =====================================================
-
-        if (openButton) {
-
-            openButton.addEventListener(
-                "click",
-                openAddModal
-            );
-
-        }
-
-
-        // =====================================================
-        // EDIT BUTTONS
-        // =====================================================
-
-        document
-            .querySelectorAll(".edit-holiday")
-            .forEach(function (button) {
-
-                button.addEventListener(
-                    "click",
-                    function () {
-
-                        openEditModal(button);
-
-                    }
-                );
-
-            });
-
-
-        // =====================================================
-        // CLOSE BUTTON
-        // =====================================================
-
-        if (closeButton) {
-
-            closeButton.addEventListener(
-                "click",
-                closeHolidayModal
-            );
-
-        }
-
-
-        // =====================================================
-        // CANCEL BUTTON
-        // =====================================================
-
-        if (cancelButton) {
-
-            cancelButton.addEventListener(
-                "click",
-                closeHolidayModal
-            );
-
-        }
-
-
-        // =====================================================
-        // OVERLAY
-        // =====================================================
-
-        if (overlay) {
-
-            overlay.addEventListener(
-                "click",
-                closeHolidayModal
-            );
-
-        }
-
-
-        // =====================================================
-        // ESCAPE KEY
-        // =====================================================
-
-        document.addEventListener(
-            "keydown",
-            function (event) {
-
-                if (
-                    event.key === "Escape" &&
-                    !modal.hidden
-                ) {
-
-                    closeHolidayModal();
-
-                }
-
-            }
-        );
-
-
-        // =====================================================
-        // VALIDATION ERROR
-        // =====================================================
-
-        @if (!ViewData.ModelState.IsValid)
-            {
-                <text>
-
-                        modal.hidden = false;
-
-                        document.body.classList.add(
-                        "holiday-modal-open"
-                        );
-
-                </text>
-        }
-
-                                                });
-
-
-    // =========================================================
-    // CHANGE COMPANY
-    // =========================================================
-
-    function changeCompany(companyId) {
-
-        const activeTab =
-            '@Model.ActiveTab';
-
-        const url =
-            '@Url.Page("./HolidayCalendar")' +
-            '?companyId=' +
-            encodeURIComponent(companyId) +
-            '&year=@Model.SelectedYear' +
-            '&month=@Model.SelectedMonth' +
-            '&tab=' +
-            encodeURIComponent(activeTab);
-
-        window.location.href = url;
     }
 
-    document.addEventListener("DOMContentLoaded", function () {
-        const list = document.getElementById("shiftDayList");
-        const form = document.getElementById("shiftForm");
-        const dataEl = document.getElementById("shiftData");
-        if (!list || !form || !dataEl) return;
+    <nav class="module-tabs page-tabs" aria-label="Company calendar sections">
+        <a class="@(Model.IsCalendarTab ? "active" : "")" asp-page="./HolidayCalendar"
+           asp-route-companyId="@Model.SelectedCompanyId" asp-route-year="@Model.SelectedYear"
+           asp-route-month="@Model.SelectedMonth" asp-route-tab="calendar">Calendar</a>
+        <a class="@(Model.IsSettingsTab ? "active" : "")" asp-page="./HolidayCalendar"
+           asp-route-companyId="@Model.SelectedCompanyId" asp-route-year="@Model.SelectedYear"
+           asp-route-month="@Model.SelectedMonth" asp-route-tab="settings">Holiday &amp; Workday Settings</a>
+    </nav>
 
-        const days = JSON.parse(dataEl.textContent);
+    <div class="company-workspace panel-wide">
+        <div class="module-main">
 
-        // Access rights: Create adds shifts, Edit changes the stored ones, Delete removes them.
-        // Without any of them the shifts are shown read-only. The server checks the same rights.
-        const canCreate = form.dataset.canCreate === "true";
-        const canEdit = form.dataset.canEdit === "true";
-        const canDelete = form.dataset.canDelete === "true";
+            @if (Model.IsSettingsTab)
+            {
+                <section class="company-metric-grid cols-2" aria-label="Holiday summary">
+                    <article><span class="company-metric-icon total">PH</span>
+                        <div><strong>@Model.Holidays.Count</strong><small>Public holidays</small></div>
+                    </article>
+                    <article><span class="company-metric-icon info">↻</span>
+                        <div><strong>@Model.Holidays.Count(h => h.IsRecurringYearly)</strong><small>Repeat every
+                            year</small></div>
+                        </article>
+                    </section>
 
-        function el(tag, attrs, children) {
-            const node = document.createElement(tag);
-            Object.entries(attrs || {}).forEach(([k, v]) => {
-                if (k === "text") node.textContent = v; else node.setAttribute(k, v);
-            });
-            (children || []).forEach(c => node.appendChild(c));
-            return node;
-        }
+                    <!-- PUBLIC HOLIDAY LIST -->
+                    <section class="content-card company-list-card">
+                        <header class="company-card-header">
+                            <div><span>Public holidays</span>
+                                <h2>Public Holidays</h2>
+                            </div>
+                            <small>@Model.Holidays.Count holiday(s)</small>
+                        </header>
+                        <p class="module-note">Holidays currently configured for this company</p>
 
-        function field(label, input) {
-            return el("div", {}, [el("label", { text: label }), input]);
-        }
+                        <div class="company-table-wrap">
+                            <table class="company-table holiday-table">
+                                <thead>
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Holiday</th>
+                                        <th>Branch</th>
+                                        @if (Model.CanEditHolidays || Model.CanDeleteHolidays)
+                                        {
+                                            <th class="num">Actions</th>
+                                        }
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @if (Model.Holidays.Any())
+                                    {
+                                        @foreach (var holiday in Model.Holidays)
+                                        {
+                                            <tr>
+                                                <td class="nowrap">@holiday.Date.ToString("dd MMM yyyy")</td>
+                                                <td>
+                                                    <strong class="company-cell-primary">@holiday.Name</strong>
+                                                    @if (holiday.IsRecurringYearly)
+                                                    {
+                                                        <span class="company-status info"><i></i>Every year</span>
+                                                    }
+                                                </td>
+                                                <td>@(holiday.Branch?.SiteName ?? "Branch unavailable")</td>
+                                                @if (Model.CanEditHolidays || Model.CanDeleteHolidays)
+                                                {
+                                                    <td class="num actions">
+                                                        <div class="module-actions end">
+                                                            @if (Model.CanEditHolidays)
+                                                            {
+                                                                <button type="button" class="ms-mini-button sm edit-holiday"
+                                                                        data-id="@holiday.Id" data-name="@holiday.Name"
+                                                                        data-date="@holiday.Date.ToString("yyyy-MM-dd")"
+                                                                        data-branch-id="@holiday.BranchId"
+                                                                        data-recurring="@holiday.IsRecurringYearly.ToString().ToLower()">
+                                                                    Edit
+                                                                </button>
+                                                            }
+                                                            @if (Model.CanDeleteHolidays)
+                                                            {
+                                                                <form method="post" asp-page-handler="Delete"
+                                                                      onsubmit="return confirm('Delete this holiday?');">
+                                                                    <input type="hidden" name="id" value="@holiday.Id" />
+                                                                    <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
+                                                                    <input type="hidden" name="year" value="@Model.SelectedYear" />
+                                                                    <input type="hidden" name="month" value="@Model.SelectedMonth" />
+                                                                    <button type="submit" class="ms-mini-button sm danger"
+                                                                            title="Delete holiday">Delete</button>
+                                                                </form>
+                                                            }
+                                                        </div>
+                                                    </td>
+                                                }
+                                            </tr>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <tr>
+                                            <td colspan="@(Model.CanEditHolidays || Model.CanDeleteHolidays ? 4 : 3)">
+                                                <div class="company-empty">
+                                                    <span>▤</span>
+                                                    <strong>No public holidays added</strong>
+                                                    <small>@(Model.CanCreateHolidays ? "Click “Add holiday” to create one." : "No holidays have been set up for this company yet.")</small>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
 
-        function minutes(value) {
-            const parts = (value || "").split(":");
-            return parts.length < 2 ? NaN : parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
-        }
+                    <!-- COMPANY WORKING DAYS -->
+                    <section class="content-card company-list-card shift-settings-card">
+                        <form method="post" asp-page-handler="SaveShifts" id="shiftForm"
+                              data-can-create="@Model.CanCreateHolidays.ToString().ToLowerInvariant()"
+                              data-can-edit="@Model.CanEditHolidays.ToString().ToLowerInvariant()"
+                              data-can-delete="@Model.CanDeleteHolidays.ToString().ToLowerInvariant()">
+                            <header class="company-card-header">
+                                <div><span>Working calendar</span>
+                                    <h2>Company Working Shifts</h2>
+                                </div>
+                                @if (Model.CanChangeShifts)
+                                {
+                                    <div class="module-card-actions">
+                                        <button type="submit" class="dashboard-button company-primary-button">Save Shifts</button>
+                                    </div>
+                                }
+                            </header>
+                            <p class="module-note">
+                                Add one or more shifts to a weekday to make it a working day.
+                                A weekday with no shifts is a non-working day. A shift that ends
+                                earlier than it starts runs overnight.
+                            </p>
 
-        function span(row) {
-            const startInput = row.querySelector('[name="shiftStart"]');
-            const endInput = row.querySelector('[name="shiftEnd"]');
-            if (!startInput || !endInput) return null;
-            const start = minutes(startInput.value);
-            let end = minutes(endInput.value);
-            if (isNaN(start) || isNaN(end)) return null;
-            if (end < start) end += 1440;
-            const brk = parseInt(row.querySelector('[name="shiftBreak"]').value || "0", 10) || 0;
-            return { start, end, brk };
-        }
+                            <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
+                            <input type="hidden" name="year" value="@Model.SelectedYear" />
+                            <input type="hidden" name="month" value="@Model.SelectedMonth" />
 
-        function refresh(dayEl) {
-            const rows = dayEl.querySelectorAll(".shift-row");
-            let hours = 0;
-            rows.forEach(r => {
-                const s = span(r);
-                if (s && s.end > s.start) hours += (s.end - s.start - s.brk) / 60;
-            });
-            dayEl.querySelector(".shift-empty").style.display = rows.length ? "none" : "block";
-            dayEl.querySelector(".shift-day-status").textContent = rows.length
-                ? "Working day · " + rows.length + " shift" + (rows.length > 1 ? "s" : "") +
-                " · " + (Math.round(hours * 100) / 100) + " paid hrs"
-                : "Non-working day";
-        }
-
-        // isNew: a row the user just added (always editable and removable); stored rows follow the
-        // Edit and Delete rights. Read-only inputs are still submitted, so a stored shift is never
-        // mistaken for a removed one.
-        function addRow(dayEl, shift, isNew) {
-            const day = dayEl.dataset.day;
-            const lock = isNew ? {} : (canEdit ? {} : { readonly: "readonly", style: "pointer-events:none;background:#f1f5f9;" });
-            const rows = dayEl.querySelector(".shift-rows");
-            const n = rows.children.length + 1;
-            shift = shift || { name: "Shift " + n, start: "09:00", end: "17:00", breakMinutes: 0 };
-
-            const row = el("div", { class: "shift-row" }, [
-                el("input", { type: "hidden", name: "shiftDay", value: day }),
-                field("Shift name", el("input", Object.assign({ type: "text", name: "shiftName", maxlength: "60", required: "required", value: shift.name }, lock))),
-                field("From", el("input", Object.assign({ type: "time", name: "shiftStart", required: "required", value: shift.start }, lock))),
-                field("To", el("input", Object.assign({ type: "time", name: "shiftEnd", required: "required", value: shift.end }, lock))),
-                field("Break (min)", el("input", Object.assign({ type: "number", name: "shiftBreak", min: "0", max: "1439", step: "5", value: String(shift.breakMinutes || 0) }, lock))),
-                (isNew || canDelete)
-                    ? el("button", { type: "button", class: "shift-remove-btn", "aria-label": "Remove shift", text: "Remove" })
-                    : el("span", {})
-            ]);
-
-            const removeButton = row.querySelector(".shift-remove-btn");
-            if (removeButton) removeButton.addEventListener("click", function () {
-                row.remove();
-                refresh(dayEl);
-            });
-            row.querySelectorAll("input").forEach(i => i.addEventListener("input", () => refresh(dayEl)));
-            rows.appendChild(row);
-            refresh(dayEl);
-        }
-
-        days.forEach(function (d) {
-            const dayEl = el("div", { class: "shift-day", "data-day": String(d.day) }, [
-                el("div", { class: "shift-day-head" }, [
-                    el("span", { class: "working-day-label", text: d.name }),
-                    el("span", { class: "shift-day-status" }),
-                    canCreate ? el("button", { type: "button", class: "shift-add-btn", text: "+ Add shift" }) : el("span", {})
-                ]),
-                el("div", { class: "shift-rows" }),
-                el("div", { class: "shift-empty", text: "No shifts – this is a non-working day." })
-            ]);
-            const addButton = dayEl.querySelector(".shift-add-btn");
-            if (addButton) addButton.addEventListener("click", () => addRow(dayEl, null, true));
-            list.appendChild(dayEl);
-            d.shifts.forEach(s => addRow(dayEl, s, false));
-            refresh(dayEl);
-        });
-
-        form.addEventListener("submit", function (event) {
-            for (const dayEl of list.querySelectorAll(".shift-day")) {
-                const dayName = dayEl.querySelector(".working-day-label").textContent;
-                const spans = [];
-                for (const row of dayEl.querySelectorAll(".shift-row")) {
-                    const name = row.querySelector('[name="shiftName"]').value.trim();
-                    const s = span(row);
-                    let error = null;
-                    if (!name) error = "Each shift needs a name.";
-                    else if (!s) error = "Shift '" + name + "' needs a start and end time.";
-                    else if (s.end === s.start) error = "Shift '" + name + "' must have different start and end times.";
-                    else if (s.brk < 0 || s.brk >= s.end - s.start) error = "Shift '" + name + "' has an invalid break.";
-                    if (error) { alert(dayName + ": " + error); event.preventDefault(); return; }
-                    spans.push(s);
+                            <div class="module-shift-days" id="shiftDayList"></div>
+                        </form>
+                        <script type="application/json" id="shiftData">@Json.Serialize(Model.ShiftDays.Select(d => new { day = (int)d.Day, name = d.Day.ToString(), shifts = d.Shifts.Select(x => new { name = x.Name, start = x.Start, end = x.End, breakMinutes = x.BreakMinutes }) }))
+                        </script>
+                    </section>
                 }
-                spans.sort((a, b) => a.start - b.start);
-                for (let i = 1; i < spans.length; i++) {
-                    if (spans[i].start < spans[i - 1].end) {
-                        alert(dayName + ": shifts on the same day cannot overlap.");
-                        event.preventDefault();
-                        return;
-                    }
-                }
-            }
-        });
-    });
-</script>
+
+                @if (Model.IsCalendarTab)
+                {
+                    <section class="content-card company-list-card module-calendar-card">
+                        <header class="company-card-header">
+                            <div><span>Public holidays</span>
+                                <h2>@Model.MonthYear</h2>
+                            </div>
+                            <div class="module-card-actions">
+                                <a class="ms-mini-button sm" asp-page="./HolidayCalendar"
+                                   asp-route-companyId="@Model.SelectedCompanyId" asp-route-month="@previousMonth.Month"
+                                   asp-route-year="@previousMonth.Year" asp-route-tab="calendar"
+                                   asp-route-employeeId="@Model.RouteEmployeeId" aria-label="Previous month">‹ Prev</a>
+                                @if (Model.SelectedMonth != today.Month || Model.SelectedYear != today.Year)
+                                {
+                                    <a class="ms-mini-button sm" asp-page="./HolidayCalendar"
+                                       asp-route-companyId="@Model.SelectedCompanyId" asp-route-month="@today.Month"
+                                       asp-route-year="@today.Year" asp-route-tab="calendar"
+                                       asp-route-employeeId="@Model.RouteEmployeeId">Go to Current Month</a>
+                                }
+                                <a class="ms-mini-button sm" asp-page="./HolidayCalendar"
+                                   asp-route-companyId="@Model.SelectedCompanyId" asp-route-month="@nextMonth.Month"
+                                   asp-route-year="@nextMonth.Year" asp-route-tab="calendar"
+                                   asp-route-employeeId="@Model.RouteEmployeeId" aria-label="Next month">Next ›</a>
+                            </div>
+                        </header>
+
+                        <!-- WORKING DAYS FOR (employee picker) -->
+                        <form method="get" class="company-filter-bar module-filter-bar single calendar-employee-picker">
+                            <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
+                            <input type="hidden" name="year" value="@Model.SelectedYear" />
+                            <input type="hidden" name="month" value="@Model.SelectedMonth" />
+                            <input type="hidden" name="tab" value="calendar" />
+                            @if (Model.EmployeeOptions.Count > 0 || Model.CanPickEmployee)
+                            {
+                                <label>
+                                    <span class="sr-only">Working days for</span>
+                                    <select id="employeeId" name="employeeId" onchange="this.form.submit()"
+                                            aria-label="Working days for">
+                                        <option value="0" selected="@(Model.SelectedEmployeeId == null)">Company default calendar
+                                        </option>
+                                        @foreach (var option in Model.EmployeeOptions)
+                                        {
+                                            <option value="@option.Id" selected="@(Model.SelectedEmployeeId == option.Id)">
+                                                @(option.Name + (string.IsNullOrEmpty(option.Department) ? "" : " — " +
+                                                option.Department))
+                                            </option>
+                                        }
+                                    </select>
+                                </label>
+                                <noscript><button type="submit" class="company-filter-button">Show</button></noscript>
+                            }
+                            <span class="calendar-pattern-source module-muted">@Model.PatternSourceText</span>
+                        </form>
+
+                        <div class="module-calendar-scroll">
+                            <div class="module-calendar">
+                                <div class="module-calendar-weekdays">
+                                    <div>MON</div>
+                                    <div>TUE</div>
+                                    <div>WED</div>
+                                    <div>THU</div>
+                                    <div>FRI</div>
+                                    <div>SAT</div>
+                                    <div>SUN</div>
+                                </div>
+
+                                <div class="module-calendar-grid">
+                                    @for (int i = 0; i < startingDay; i++)
+                                    {
+                                        <div class="module-calendar-day empty"></div>
+                                    }
+
+                                    @for (int day = 1; day <= daysInMonth; day++)
+                                    {
+                                        var currentDate =
+                                            new DateTime(
+                                                Model.SelectedYear,
+                                                Model.SelectedMonth,
+                                                day
+                                            );
+
+                                        var dayHolidays = Model.Holidays
+                                            .Where(h =>
+                                                h.Date.Month == currentDate.Month &&
+                                                h.Date.Day == currentDate.Day &&
+                                                (
+                                                    h.Date.Year == currentDate.Year ||
+                                                    h.IsRecurringYearly
+                                                )
+                                            )
+                                            .ToList();
+
+                                        // Working day / rest day follow the selected employee's department shift
+                                        // (or the company calendar when the employee has no shift).
+                                        var isWorkingDay =
+                                            Model.ViewPattern.IsWorkingWeekday(currentDate.DayOfWeek);
+
+                                        // A working weekday that is an observed public holiday is a day off.
+                                        // Also true when a holiday is listed on the day itself, so the cell colour always
+                                        // agrees with the holiday badge shown inside it (company default and shift views).
+                                        var isHolidayOff =
+            Model.ViewPattern.ObservePublicHolidays &&
+            (Model.ViewHolidayDates.Contains(currentDate.Date) || dayHolidays.Any());
+                                        Model.ViewPattern.WorkingHours.TryGetValue(
+                                            currentDate.DayOfWeek, out var dayHours);
+
+                                        var isToday =
+                                            currentDate.Date == today.Date;
+
+                                        <div
+                                            class="module-calendar-day @(isToday ? "today" : "") @(isHolidayOff ? "holiday-off" : isWorkingDay ? "working-day" : "non-working-day")">
+                                            <div class="day-number">
+                                                @day
+                                                @if (isToday)
+                                                {
+                                                    <span class="today-dot"></span>
+                                                }
+                                            </div>
+
+                                            @if (isHolidayOff)
+                                            {
+                                                <div class="module-day-pattern"></div>
+                                            }
+                                            else if (isWorkingDay)
+                                            {
+                                                <div class="module-day-pattern" title="Working day">
+                                                    @if (Model.ViewPattern.WorkingTimes.TryGetValue(currentDate.DayOfWeek, out var
+                                                    dayTimes))
+                                                    {
+                                                        <span>@dayTimes (@dayHours.ToString("0.##")h)</span>
+                                                    }
+                                                    else if (dayHours > 0)
+                                                    {
+                                                        <span>@dayHours.ToString("0.##")h</span>
+                                                    }
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <div class="module-day-pattern">Rest day</div>
+                                            }
+
+                                            <div class="module-day-holidays">
+                                                @foreach (var holiday in dayHolidays)
+                                                {
+                                                    <div class="module-holiday-event">
+                                                        <div>
+                                                            <strong>@holiday.Name</strong>
+                                                            <small>@(holiday.Branch?.SiteName ?? "Branch unavailable")</small>
+                                                        </div>
+
+                                                        @if (Model.CanDeleteHolidays)
+                                                        {
+                                                            <form method="post" asp-page-handler="Delete"
+                                                                  onsubmit="return confirm('Delete this holiday?');">
+                                                                <input type="hidden" name="id" value="@holiday.Id" />
+                                                                <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
+                                                                <input type="hidden" name="month" value="@Model.SelectedMonth" />
+                                                                <input type="hidden" name="year" value="@Model.SelectedYear" />
+                                                                <button type="submit" class="module-holiday-delete" title="Delete holiday"
+                                                                        aria-label="Delete holiday">×</button>
+                                                            </form>
+                                                        }
+                                                    </div>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+
+                                    @{
+                                        var totalCells =
+                                            startingDay + daysInMonth;
+
+                                        var remainingCells =
+                                            (7 - (totalCells % 7)) % 7;
+                                    }
+
+                                    @for (int i = 0; i < remainingCells; i++)
+                                    {
+                                        <div class="module-calendar-day empty"></div>
+                                    }
+                                </div>
+
+                                <div class="module-calendar-legend">
+                                    <div class="module-legend-item"><span class="module-legend-box working"></span><span>Working
+                                        Day</span></div>
+                                        <div class="module-legend-item"><span class="module-legend-box rest"></span><span>Rest
+                                            Day</span></div>
+                                            <div class="module-legend-item"><span
+                                                class="module-legend-box holiday-off"></span><span>Holiday (day off)</span></div>
+                                                <div class="module-legend-item"><span
+                                                    class="module-legend-box today-legend"></span><span>Today</span></div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </section>
+                                }
+
+                            </div>
+
+                            <!-- ADD / EDIT HOLIDAY PANEL (one panel is used for both operations) -->
+                            <aside id="holidayModal" class="content-card company-editor module-panel" data-module-panel
+                                   aria-labelledby="holidayModalTitle" hidden>
+                                <header>
+                                    <div><span>Public holiday</span>
+                                        <h2 id="holidayModalTitle">Add holiday</h2>
+                                    </div>
+                                    <button type="button" id="closeHolidayButton" data-module-panel-close aria-label="Close">×</button>
+                                </header>
+
+                                <form method="post" id="holidayForm" class="company-form">
+                                    <!-- Holiday ID -->
+                                    <input type="hidden" id="holidayId" name="id" value="" />
+                                    <!-- Selected Company -->
+                                    <input type="hidden" id="holidayCompanyId" name="companyId" value="@Model.SelectedCompanyId" />
+                                    <!-- Calendar Month -->
+                                    <input type="hidden" name="month" value="@Model.SelectedMonth" />
+                                    <!-- Calendar Year -->
+                                    <input type="hidden" name="year" value="@Model.SelectedYear" />
+
+                                    <div class="company-form-grid">
+                                        <div class="module-field span-two">
+                                            <label asp-for="Input.Date">Date</label>
+                                            <input asp-for="Input.Date" type="date" required />
+                                        </div>
+
+                                        <div class="module-field span-two">
+                                            <label asp-for="Input.Name">Name</label>
+                                            <input asp-for="Input.Name" type="text" placeholder="e.g. Hari Raya Aidilfitri" required />
+                                        </div>
+
+                                        <div class="module-field span-two">
+                                            <label asp-for="Input.BranchId">Branch</label>
+                                            <select asp-for="Input.BranchId">
+                                                <option value="">Select branch</option>
+                                                @foreach (var branch in Model.BranchOptions)
+                                                {
+                                                    <option value="@branch.Id">@branch.SiteName</option>
+                                                }
+                                            </select>
+                                            <span asp-validation-for="Input.BranchId" class="text-danger"></span>
+                                        </div>
+                                    </div>
+
+                                    <label class="company-status-toggle">
+                                        <input asp-for="Input.IsRecurringYearly" />
+                                        <span><i></i></span>
+                                        <p><strong>Repeat every year</strong><small>The holiday appears on the same date each year.</small>
+                                        </p>
+                                    </label>
+
+                                    <footer>
+                                        <button type="button" class="dashboard-button company-cancel-button"
+                                                id="cancelHolidayButton">Cancel</button>
+                                        <button type="submit" class="dashboard-button company-primary-button"
+                                                id="holidaySaveButton">Save</button>
+                                    </footer>
+                                </form>
+                            </aside>
+                        </div>
+                    </div>
+
+                    <script>
+                        document.addEventListener("DOMContentLoaded", function () {
+
+                            const modal =
+                                document.getElementById("holidayModal");
+
+                            const openButton =
+                                document.getElementById("openHolidayButton");
+
+                            const closeButton =
+                                document.getElementById("closeHolidayButton");
+
+                            const cancelButton =
+                                document.getElementById("cancelHolidayButton");
+
+                            const overlay =
+                                document.getElementById("holidayModalOverlay");
+
+                            const form =
+                                document.getElementById("holidayForm");
+
+                            const modalTitle =
+                                document.getElementById("holidayModalTitle");
+
+                            const saveButton =
+                                document.getElementById("holidaySaveButton");
+
+                            const holidayId =
+                                document.getElementById("holidayId");
+
+                            const companyId =
+                                document.getElementById("holidayCompanyId");
+
+                            const dateInput =
+                                document.getElementById("Input_Date");
+
+                            const nameInput =
+                                document.getElementById("Input_Name");
+
+                            const branchInput =
+                                document.getElementById("Input_BranchId");
+
+                            const recurringInput =
+                                document.getElementById("Input_IsRecurringYearly");
+
+
+                            // =====================================================
+                            // OPEN MODAL
+                            // =====================================================
+
+                            function openModal() {
+
+                                modal.hidden = false;
+
+                                document.body.classList.add(
+                                    "holiday-modal-open"
+                                );
+
+                            }
+
+
+                            // =====================================================
+                            // OPEN ADD HOLIDAY
+                            // =====================================================
+
+                            function openAddModal() {
+
+                                modalTitle.textContent =
+                                    "Add holiday";
+
+                                saveButton.textContent =
+                                    "Save";
+
+
+                                form.reset();
+
+
+                                holidayId.value = "";
+
+                                companyId.value =
+                                    "@Model.SelectedCompanyId";
+
+                                recurringInput.checked = false;
+
+                                branchInput.value = "";
+
+                                // Default date
+
+                                const today =
+                                    new Date().toISOString().split("T")[0];
+
+                                dateInput.value = today;
+
+
+                                // Add handler
+
+                                form.action =
+                                    "?handler=Add";
+
+
+                                openModal();
+
+                            }
+
+
+                            // =====================================================
+                            // OPEN EDIT HOLIDAY
+                            // =====================================================
+
+                            function openEditModal(button) {
+
+                                const id =
+                                    button.dataset.id;
+
+                                const name =
+                                    button.dataset.name;
+
+                                const date =
+                                    button.dataset.date;
+
+                                const branchId = button.dataset.branchId;
+
+                                const recurring =
+                                    button.dataset.recurring === "true";
+
+
+                                modalTitle.textContent =
+                                    "Edit holiday";
+
+                                saveButton.textContent =
+                                    "Save changes";
+
+
+                                holidayId.value =
+                                    id;
+
+                                companyId.value =
+                                    "@Model.SelectedCompanyId";
+
+                                nameInput.value =
+                                    name;
+
+                                dateInput.value =
+                                    date;
+
+                                branchInput.value = branchId || "";
+
+                                recurringInput.checked =
+                                    recurring;
+
+
+                                // Edit handler
+
+                                form.action =
+                                    "?handler=Edit&id=" +
+                                    encodeURIComponent(id);
+
+
+                                openModal();
+
+                            }
+
+
+                            // =====================================================
+                            // CLOSE MODAL
+                            // =====================================================
+
+                            function closeHolidayModal() {
+
+                                modal.hidden = true;
+
+                                document.body.classList.remove(
+                                    "holiday-modal-open"
+                                );
+
+                            }
+
+
+                            // =====================================================
+                            // ADD BUTTON
+                            // =====================================================
+
+                            if (openButton) {
+
+                                openButton.addEventListener(
+                                    "click",
+                                    openAddModal
+                                );
+
+                            }
+
+
+                            // =====================================================
+                            // EDIT BUTTONS
+                            // =====================================================
+
+                            document
+                                .querySelectorAll(".edit-holiday")
+                                .forEach(function (button) {
+
+                                    button.addEventListener(
+                                        "click",
+                                        function () {
+
+                                            openEditModal(button);
+
+                                        }
+                                    );
+
+                                });
+
+
+                            // =====================================================
+                            // CLOSE BUTTON
+                            // =====================================================
+
+                            if (closeButton) {
+
+                                closeButton.addEventListener(
+                                    "click",
+                                    closeHolidayModal
+                                );
+
+                            }
+
+
+                            // =====================================================
+                            // CANCEL BUTTON
+                            // =====================================================
+
+                            if (cancelButton) {
+
+                                cancelButton.addEventListener(
+                                    "click",
+                                    closeHolidayModal
+                                );
+
+                            }
+
+
+                            // =====================================================
+                            // OVERLAY
+                            // =====================================================
+
+                            if (overlay) {
+
+                                overlay.addEventListener(
+                                    "click",
+                                    closeHolidayModal
+                                );
+
+                            }
+
+
+                            // =====================================================
+                            // ESCAPE KEY
+                            // =====================================================
+
+                            document.addEventListener(
+                                "keydown",
+                                function (event) {
+
+                                    if (
+                                        event.key === "Escape" &&
+                                        !modal.hidden
+                                    ) {
+
+                                        closeHolidayModal();
+
+                                    }
+
+                                }
+                            );
+
+
+                            // =====================================================
+                            // VALIDATION ERROR
+                            // =====================================================
+
+                            @if (!ViewData.ModelState.IsValid)
+                                {
+                                    <text>
+
+                                            modal.hidden = false;
+
+                                            document.body.classList.add(
+                                            "holiday-modal-open"
+                                            );
+
+                                    </text>
+                            }
+
+                                                                                        });
+
+
+                        // =========================================================
+                        // CHANGE COMPANY
+                        // =========================================================
+
+                        function changeCompany(companyId) {
+
+                            const activeTab =
+                                '@Model.ActiveTab';
+
+                            const url =
+                                '@Url.Page("./HolidayCalendar")' +
+                                '?companyId=' +
+                                encodeURIComponent(companyId) +
+                                '&year=@Model.SelectedYear' +
+                                '&month=@Model.SelectedMonth' +
+                                '&tab=' +
+                                encodeURIComponent(activeTab);
+
+                            window.location.href = url;
+                        }
+
+                        document.addEventListener("DOMContentLoaded", function () {
+                            const list = document.getElementById("shiftDayList");
+                            const form = document.getElementById("shiftForm");
+                            const dataEl = document.getElementById("shiftData");
+                            if (!list || !form || !dataEl) return;
+
+                            const days = JSON.parse(dataEl.textContent);
+
+                            // Access rights: Create adds shifts, Edit changes the stored ones, Delete removes them.
+                            // Without any of them the shifts are shown read-only. The server checks the same rights.
+                            const canCreate = form.dataset.canCreate === "true";
+                            const canEdit = form.dataset.canEdit === "true";
+                            const canDelete = form.dataset.canDelete === "true";
+
+                            function el(tag, attrs, children) {
+                                const node = document.createElement(tag);
+                                Object.entries(attrs || {}).forEach(([k, v]) => {
+                                    if (k === "text") node.textContent = v; else node.setAttribute(k, v);
+                                });
+                                (children || []).forEach(c => node.appendChild(c));
+                                return node;
+                            }
+
+                            function field(label, input) {
+                                return el("div", {}, [el("label", { text: label }), input]);
+                            }
+
+                            function minutes(value) {
+                                const parts = (value || "").split(":");
+                                return parts.length < 2 ? NaN : parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+                            }
+
+                            function span(row) {
+                                const startInput = row.querySelector('[name="shiftStart"]');
+                                const endInput = row.querySelector('[name="shiftEnd"]');
+                                if (!startInput || !endInput) return null;
+                                const start = minutes(startInput.value);
+                                let end = minutes(endInput.value);
+                                if (isNaN(start) || isNaN(end)) return null;
+                                if (end < start) end += 1440;
+                                const brk = parseInt(row.querySelector('[name="shiftBreak"]').value || "0", 10) || 0;
+                                return { start, end, brk };
+                            }
+
+                            function refresh(dayEl) {
+                                const rows = dayEl.querySelectorAll(".shift-row");
+                                let hours = 0;
+                                rows.forEach(r => {
+                                    const s = span(r);
+                                    if (s && s.end > s.start) hours += (s.end - s.start - s.brk) / 60;
+                                });
+                                dayEl.querySelector(".shift-empty").style.display = rows.length ? "none" : "block";
+                                dayEl.querySelector(".shift-day-status").textContent = rows.length
+                                    ? "Working day · " + rows.length + " shift" + (rows.length > 1 ? "s" : "") +
+                                    " · " + (Math.round(hours * 100) / 100) + " paid hrs"
+                                    : "Non-working day";
+                            }
+
+                            // isNew: a row the user just added (always editable and removable); stored rows follow the
+                            // Edit and Delete rights. Read-only inputs are still submitted, so a stored shift is never
+                            // mistaken for a removed one.
+                            function addRow(dayEl, shift, isNew) {
+                                const day = dayEl.dataset.day;
+                                const lock = isNew ? {} : (canEdit ? {} : { readonly: "readonly", style: "pointer-events:none;background:#f1f5f9;" });
+                                const rows = dayEl.querySelector(".shift-rows");
+                                const n = rows.children.length + 1;
+                                shift = shift || { name: "Shift " + n, start: "09:00", end: "17:00", breakMinutes: 0 };
+
+                                const row = el("div", { class: "shift-row" }, [
+                                    el("input", { type: "hidden", name: "shiftDay", value: day }),
+                                    field("Shift name", el("input", Object.assign({ type: "text", name: "shiftName", maxlength: "60", required: "required", value: shift.name }, lock))),
+                                    field("From", el("input", Object.assign({ type: "time", name: "shiftStart", required: "required", value: shift.start }, lock))),
+                                    field("To", el("input", Object.assign({ type: "time", name: "shiftEnd", required: "required", value: shift.end }, lock))),
+                                    field("Break (min)", el("input", Object.assign({ type: "number", name: "shiftBreak", min: "0", max: "1439", step: "5", value: String(shift.breakMinutes || 0) }, lock))),
+                                    (isNew || canDelete)
+                                        ? el("button", { type: "button", class: "shift-remove-btn", "aria-label": "Remove shift", text: "Remove" })
+                                        : el("span", {})
+                                ]);
+
+                                const removeButton = row.querySelector(".shift-remove-btn");
+                                if (removeButton) removeButton.addEventListener("click", function () {
+                                    row.remove();
+                                    refresh(dayEl);
+                                });
+                                row.querySelectorAll("input").forEach(i => i.addEventListener("input", () => refresh(dayEl)));
+                                rows.appendChild(row);
+                                refresh(dayEl);
+                            }
+
+                            days.forEach(function (d) {
+                                const dayEl = el("div", { class: "shift-day", "data-day": String(d.day) }, [
+                                    el("div", { class: "shift-day-head" }, [
+                                        el("span", { class: "working-day-label", text: d.name }),
+                                        el("span", { class: "shift-day-status" }),
+                                        canCreate ? el("button", { type: "button", class: "shift-add-btn", text: "+ Add shift" }) : el("span", {})
+                                    ]),
+                                    el("div", { class: "shift-rows" }),
+                                    el("div", { class: "shift-empty", text: "No shifts – this is a non-working day." })
+                                ]);
+                                const addButton = dayEl.querySelector(".shift-add-btn");
+                                if (addButton) addButton.addEventListener("click", () => addRow(dayEl, null, true));
+                                list.appendChild(dayEl);
+                                d.shifts.forEach(s => addRow(dayEl, s, false));
+                                refresh(dayEl);
+                            });
+
+                            form.addEventListener("submit", function (event) {
+                                for (const dayEl of list.querySelectorAll(".shift-day")) {
+                                    const dayName = dayEl.querySelector(".working-day-label").textContent;
+                                    const spans = [];
+                                    for (const row of dayEl.querySelectorAll(".shift-row")) {
+                                        const name = row.querySelector('[name="shiftName"]').value.trim();
+                                        const s = span(row);
+                                        let error = null;
+                                        if (!name) error = "Each shift needs a name.";
+                                        else if (!s) error = "Shift '" + name + "' needs a start and end time.";
+                                        else if (s.end === s.start) error = "Shift '" + name + "' must have different start and end times.";
+                                        else if (s.brk < 0 || s.brk >= s.end - s.start) error = "Shift '" + name + "' has an invalid break.";
+                                        if (error) { alert(dayName + ": " + error); event.preventDefault(); return; }
+                                        spans.push(s);
+                                    }
+                                    spans.sort((a, b) => a.start - b.start);
+                                    for (let i = 1; i < spans.length; i++) {
+                                        if (spans[i].start < spans[i - 1].end) {
+                                            alert(dayName + ": shifts on the same day cannot overlap.");
+                                            event.preventDefault();
+                                            return;
+                                        }
+                                    }
+                                }
+                            });
+                        });
+                    </script>

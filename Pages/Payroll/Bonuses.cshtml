@@ -1,341 +1,214 @@
 @page
 @model HrmsLogin.Pages.Payroll.BonusesModel
-
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = "Year-End Bonus";
     ViewData["CurrentModule"] = "bonus";
 }
 
-<div class="container-fluid bonus-page">
-    <div class="page-header">
-        <h1>Year-End Bonus</h1>
-        <p>Create bonuses, submit them for approval, and assign approved bonuses to a monthly payroll run.</p>
-    </div>
+<div class="dashboard-enter company-page setup-page module-page bonus-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "Year-End Bonus"))
+
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">Payroll</span>
+            <h1>Year-End Bonus</h1>
+            <p>Create bonuses, submit them for approval, and assign approved bonuses to a monthly payroll run.</p>
+        </div>
+        <div class="company-heading-actions">
+            <button type="button" class="dashboard-button company-primary-button" data-module-panel-open="#bonusPanel">
+                <span aria-hidden="true">＋</span> Create Bonus
+            </button>
+        </div>
+    </header>
 
     @if (TempData["Success"] is string success)
     {
-        <div class="alert alert-success">@success</div>
+        <div class="company-alert success" role="status"><span>✓</span>
+            <p>@success</p>
+        </div>
     }
 
     @if (TempData["Error"] is string error)
     {
-        <div class="alert alert-danger">@error</div>
+        <div class="company-alert error" role="alert"><span>!</span>
+            <p>@error</p>
+        </div>
     }
 
-    <section class="bonus-panel">
-        <h2>Create Bonus</h2>
-
-        <form method="post" asp-page-handler="Create">
-            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
-
-            <div class="bonus-grid">
-                <div class="form-field">
-                    <label asp-for="Input.EmployeeId">Employee</label>
-                    <select asp-for="Input.EmployeeId" required>
-                        <option value="">Select employee</option>
-                        @foreach (var employee in Model.Employees)
-                        {
-                            <option value="@employee.Id">
-                                @employee.EmployeeNo — @employee.Name
-                            </option>
-                        }
-                    </select>
-                    <span asp-validation-for="Input.EmployeeId" class="text-danger"></span>
-                </div>
-
-                <div class="form-field">
-                    <label asp-for="Input.PayPeriod">Payment Month</label>
-                    <input asp-for="Input.PayPeriod" type="month" required />
-                    <span asp-validation-for="Input.PayPeriod" class="text-danger"></span>
-                </div>
-
-                <div class="form-field">
-                    <label asp-for="Input.BonusType">Bonus Type</label>
-                    <input asp-for="Input.BonusType" maxlength="100" required />
-                    <span asp-validation-for="Input.BonusType" class="text-danger"></span>
-                </div>
-
-                <div class="form-field">
-                    <label asp-for="Input.Amount">Bonus Amount (RM)</label>
-                    <input asp-for="Input.Amount" type="number" min="0.01" step="0.01" required />
-                    <span asp-validation-for="Input.Amount" class="text-danger"></span>
-                </div>
-
-                <div class="form-field full-width">
-                    <label asp-for="Input.Reason">Reason / Notes</label>
-                    <textarea asp-for="Input.Reason" rows="3" maxlength="500"></textarea>
-                </div>
+    <section class="company-metric-grid cols-4" aria-label="Bonus summary">
+        <article><span class="company-metric-icon total">BN</span>
+            <div><strong>@Model.Bonuses.Count()</strong><small>Bonus records</small></div>
+        </article>
+        <article><span class="company-metric-icon warn">!</span>
+            <div><strong>@Model.Bonuses.Count(b => b.Status == "PendingApproval")</strong><small>Pending
+                approval</small>
             </div>
-
-            <div class="bonus-actions">
-                <button type="submit" class="btn-primary">Save Bonus</button>
-            </div>
-        </form>
+        </article>
+        <article><span class="company-metric-icon active">✓</span>
+            <div><strong>@Model.Bonuses.Count(b => b.Status == "Approved")</strong><small>Approved</small></div>
+        </article>
+        <article><span class="company-metric-icon info">RM</span>
+            <div><strong>@Model.Bonuses.Sum(b => b.Amount).ToString("N2")</strong><small>Total amount</small></div>
+        </article>
     </section>
 
-    <section class="bonus-panel">
-        <h2>Bonus Records and Approval</h2>
+    <div class="company-workspace">
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>Approvals</span>
+                    <h2>Bonus Records and Approval</h2>
+                </div>
+                <small>@Model.Bonuses.Count() record(s)</small>
+            </header>
 
-        <div class="table-responsive">
-            <table class="table bonus-table">
-                <thead>
-                    <tr>
-                        <th>Employee ID</th>
-                        <th>Payroll Month</th>
-                        <th>Bonus Type</th>
-                        <th>Amount</th>
-                        <th>Status</th>
-                        <th>Payroll Run</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @if (!Model.Bonuses.Any())
-                    {
+            <div class="company-table-wrap">
+                <table class="company-table bonus-table">
+                    <thead>
                         <tr>
-                            <td colspan="7" class="empty-state">No bonus records found.</td>
+                            <th>Employee ID</th>
+                            <th>Payroll Month</th>
+                            <th>Bonus Type</th>
+                            <th class="num">Amount</th>
+                            <th>Status</th>
+                            <th>Payroll Run</th>
+                            <th>Action</th>
                         </tr>
-                    }
-                    else
-                    {
-                        @foreach (var bonus in Model.Bonuses)
+                    </thead>
+                    <tbody>
+                        @if (!Model.Bonuses.Any())
                         {
                             <tr>
-                                <td>@bonus.EmployeeId</td>
-                                <td>@bonus.PayPeriod</td>
-                                <td>@bonus.BonusType</td>
-                                <td>@bonus.Amount.ToString("N2")</td>
-                                <td>
-                                    <span class="status-pill status-@bonus.Status.ToLowerInvariant()">
-                                        @bonus.Status
-                                    </span>
-                                </td>
-                                <td>@(bonus.PayrollRunID?.ToString() ?? "Not assigned")</td>
-                                <td>
-                                    @if (bonus.Status == "PendingApproval" &&
-                                         bonus.PayrollRunID == null &&
-                                         !Model.CanApproveBonuses)
-                                    {
-                                        <span class="text-muted">Awaiting approval</span>
-                                    }
-                                    else if (bonus.Status == "PendingApproval" &&
-                                         bonus.PayrollRunID == null)
-                                    {
-                                        <div class="inline-actions">
-                                            <form method="post" asp-page-handler="Approve">
-                                                <input type="hidden" name="id" value="@bonus.Id" />
-                                                <button type="submit" class="btn-primary btn-small">
-                                                    Approve
-                                                </button>
-                                            </form>
-
-                                            <form method="post" asp-page-handler="Reject"
-                                                  onsubmit="return confirm('Reject this bonus?');">
-                                                <input type="hidden" name="id" value="@bonus.Id" />
-                                                <input type="hidden" name="rejectionReason" value="Rejected by payroll approver." />
-                                                <button type="submit" class="btn-secondary btn-small">
-                                                    Reject
-                                                </button>
-                                            </form>
-                                        </div>
-                                    }
-                                    else if (bonus.Status == "Draft" &&
-                                             bonus.PayrollRunID == null)
-                                    {
-                                        <form method="post" asp-page-handler="Submit">
-                                            <input type="hidden" name="id" value="@bonus.Id" />
-                                            <button type="submit" class="btn-primary btn-small">
-                                                Submit for approval
-                                            </button>
-                                        </form>
-                                    }
-                                    else if (bonus.Status == "Approved" &&
-                                             bonus.PayrollRunID == null)
-                                    {
-                                        <span class="text-muted">Ready for payroll</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted">No action available</span>
-                                    }
+                                <td colspan="7">
+                                    <div class="company-empty"><span>▤</span><strong>No bonus records
+                                        found</strong><small>Click “Create Bonus” to add one.</small>
+                                    </div>
                                 </td>
                             </tr>
                         }
-                    }
-                </tbody>
-            </table>
-        </div>
-    </section>
+                        else
+                        {
+                            @foreach (var bonus in Model.Bonuses)
+                            {
+                                <tr>
+                                    <td>@bonus.EmployeeId</td>
+                                    <td class="nowrap">@bonus.PayPeriod</td>
+                                    <td>@bonus.BonusType</td>
+                                    <td class="num">@bonus.Amount.ToString("N2")</td>
+                                    <td>
+                                        <span
+                                        class="company-status @bonus.Status.ToLowerInvariant()"><i></i>@bonus.Status</span>
+                                    </td>
+                                    <td>@(bonus.PayrollRunID?.ToString() ?? "Not assigned")</td>
+                                    <td class="actions">
+                                        @if (bonus.Status == "PendingApproval" &&
+                                       bonus.PayrollRunID == null &&
+                                       !Model.CanApproveBonuses)
+                                        {
+                                            <span class="module-muted">Awaiting approval</span>
+                                        }
+                                        else if (bonus.Status == "PendingApproval" &&
+                                        bonus.PayrollRunID == null)
+                                        {
+                                            <div class="module-actions">
+                                                <form method="post" asp-page-handler="Approve">
+                                                    <input type="hidden" name="id" value="@bonus.Id" />
+                                                    <button type="submit" class="ms-mini-button sm success">Approve</button>
+                                                </form>
+
+                                                <form method="post" asp-page-handler="Reject"
+                                                      onsubmit="return confirm('Reject this bonus?');">
+                                                    <input type="hidden" name="id" value="@bonus.Id" />
+                                                    <input type="hidden" name="rejectionReason"
+                                                           value="Rejected by payroll approver." />
+                                                    <button type="submit" class="ms-mini-button sm danger">Reject</button>
+                                                </form>
+                                            </div>
+                                        }
+                                        else if (bonus.Status == "Draft" &&
+                                        bonus.PayrollRunID == null)
+                                        {
+                                            <form method="post" asp-page-handler="Submit">
+                                                <input type="hidden" name="id" value="@bonus.Id" />
+                                                <button type="submit" class="ms-mini-button sm primary">Submit for approval</button>
+                                            </form>
+                                        }
+                                        else if (bonus.Status == "Approved" &&
+                                        bonus.PayrollRunID == null)
+                                        {
+                                            <span class="module-muted">Ready for payroll</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="module-muted">No action available</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- CREATE BONUS PANEL (opens by itself when the form comes back with errors) -->
+        <aside id="bonusPanel" class="content-card company-editor module-panel" data-module-panel="auto"
+               aria-label="Create bonus" hidden="@ViewData.ModelState.IsValid">
+            <header>
+                <div><span>New bonus</span>
+                    <h2>Create Bonus</h2>
+                </div>
+                <button type="button" data-module-panel-close aria-label="Close">×</button>
+            </header>
+
+            <form method="post" asp-page-handler="Create" class="company-form">
+                <div asp-validation-summary="ModelOnly" class="module-form-error"></div>
+
+                <div class="company-form-grid">
+                    <div class="module-field span-two">
+                        <label asp-for="Input.EmployeeId">Employee</label>
+                        <select asp-for="Input.EmployeeId" required>
+                            <option value="">Select employee</option>
+                            @foreach (var employee in Model.Employees)
+                            {
+                                <option value="@employee.Id">
+                                    @employee.EmployeeNo — @employee.Name
+                                </option>
+                            }
+                        </select>
+                        <span asp-validation-for="Input.EmployeeId" class="text-danger"></span>
+                    </div>
+
+                    <div class="module-field">
+                        <label asp-for="Input.PayPeriod">Payment Month</label>
+                        <input asp-for="Input.PayPeriod" type="month" required />
+                        <span asp-validation-for="Input.PayPeriod" class="text-danger"></span>
+                    </div>
+
+                    <div class="module-field">
+                        <label asp-for="Input.BonusType">Bonus Type</label>
+                        <input asp-for="Input.BonusType" maxlength="100" required />
+                        <span asp-validation-for="Input.BonusType" class="text-danger"></span>
+                    </div>
+
+                    <div class="module-field span-two">
+                        <label asp-for="Input.Amount">Bonus Amount (RM)</label>
+                        <input asp-for="Input.Amount" type="number" min="0.01" step="0.01" required />
+                        <span asp-validation-for="Input.Amount" class="text-danger"></span>
+                    </div>
+
+                    <div class="module-field span-two">
+                        <label asp-for="Input.Reason">Reason / Notes</label>
+                        <textarea asp-for="Input.Reason" rows="3" maxlength="500"></textarea>
+                    </div>
+                </div>
+
+                <footer>
+                    <button type="button" class="dashboard-button company-cancel-button"
+                            data-module-panel-close>Cancel</button>
+                    <button type="submit" class="dashboard-button company-primary-button">Save Bonus</button>
+                </footer>
+            </form>
+        </aside>
+    </div>
 </div>
-
-<style>
-    .bonus-page {
-        color: #0f172a;
-    }
-
-    .bonus-page .page-header {
-        margin-bottom: 24px;
-    }
-
-    .bonus-page .page-header h1 {
-        margin-bottom: 6px;
-        font-size: 1.75rem;
-        font-weight: 700;
-    }
-
-    .bonus-page .page-header p {
-        color: #64748b;
-        margin-bottom: 0;
-    }
-
-    .bonus-panel {
-        background: #fff;
-        border: 1px solid #e2e8f0;
-        border-radius: 12px;
-        padding: 24px;
-        margin-bottom: 24px;
-        min-width: 0;
-    }
-
-    .bonus-panel h2 {
-        font-size: 1.1rem;
-        font-weight: 700;
-        margin: 0 0 20px;
-    }
-
-    .bonus-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 18px;
-    }
-
-    .form-field {
-        display: flex;
-        flex-direction: column;
-        gap: 7px;
-        min-width: 0;
-    }
-
-    .form-field label {
-        font-weight: 600;
-        font-size: .9rem;
-    }
-
-    .form-field input,
-    .form-field select,
-    .form-field textarea {
-        width: 100%;
-        min-width: 0;
-        border: 1px solid #cbd5e1;
-        border-radius: 7px;
-        padding: 10px 12px;
-        background: #fff;
-        color: #0f172a;
-    }
-
-    .full-width {
-        grid-column: 1 / -1;
-    }
-
-    .bonus-actions {
-        margin-top: 20px;
-        display: flex;
-        justify-content: flex-end;
-    }
-
-    .btn-primary,
-    .btn-secondary {
-        border: 0;
-        border-radius: 7px;
-        padding: 10px 16px;
-        font-weight: 600;
-        cursor: pointer;
-    }
-
-    .btn-primary {
-        background: #4f46e5;
-        color: #fff;
-    }
-
-    .btn-primary:hover {
-        background: #4338ca;
-    }
-
-    .btn-secondary {
-        background: #e2e8f0;
-        color: #334155;
-    }
-
-    .btn-small {
-        padding: 7px 10px;
-        font-size: .82rem;
-    }
-
-    .inline-actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-    }
-
-    .inline-actions form {
-        margin: 0;
-    }
-
-    .bonus-table {
-        margin-bottom: 0;
-        vertical-align: middle;
-    }
-
-    .bonus-table th {
-        color: #475569;
-        font-size: .82rem;
-        white-space: nowrap;
-    }
-
-    .status-pill {
-        display: inline-block;
-        border-radius: 20px;
-        padding: 4px 9px;
-        font-size: .78rem;
-        font-weight: 600;
-        background: #f1f5f9;
-        color: #334155;
-        white-space: nowrap;
-    }
-
-    .status-approved {
-        background: #dcfce7;
-        color: #166534;
-    }
-
-    .status-rejected {
-        background: #fee2e2;
-        color: #991b1b;
-    }
-
-    .status-pendingapproval {
-        background: #fef3c7;
-        color: #92400e;
-    }
-
-    .empty-state {
-        padding: 28px;
-        text-align: center;
-        color: #64748b;
-    }
-
-    @@media (max-width: 768px) {
-        .bonus-grid {
-            grid-template-columns: 1fr;
-        }
-
-        .full-width {
-            grid-column: auto;
-        }
-
-        .bonus-panel {
-            padding: 16px;
-        }
-    }
-</style>

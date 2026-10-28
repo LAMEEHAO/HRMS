@@ -9,83 +9,40 @@
     ViewData["CurrentModule"] = "my-leave";
 }
 
-<style>
-    .alert-box {
-        padding: 12px 16px;
-        border-radius: 8px;
-        margin-bottom: 16px;
-        display: flex;
-        align-items: flex-start;
-        gap: 12px;
-        font-size: 0.88rem;
-        line-height: 1.4;
-    }
+<div class="dashboard-enter company-page setup-page module-page my-leave-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Leave", "My Leave"))
 
-    .alert-box.error-box {
-        background-color: #fde8e8;
-        color: #9b1c1c;
-        border: 1px solid #f8b4b4;
-    }
-
-    .alert-box .alert-icon {
-        font-size: 1.2rem;
-        line-height: 1;
-    }
-
-    .alert-box .validation-list ul {
-        margin: 4px 0 0 0;
-        padding-left: 18px;
-    }
-
-    .shift-note {
-        margin: 0 0 16px 0;
-        padding: 10px 14px;
-        border-radius: 8px;
-        font-size: 0.86rem;
-        background: rgba(16, 185, 129, .10);
-        border: 1px solid rgba(16, 185, 129, .35);
-    }
-
-    .form-hint {
-        margin-top: 6px;
-        font-size: 0.8rem;
-        opacity: .85;
-    }
-
-    .form-hint.warn {
-        color: #b45309;
-        opacity: 1;
-    }
-</style>
-
-<div class="page-header">
-    <div>
-        <div class="page-title"> My Leave</div>
-        <div class="page-subtitle">
-            <strong>@Model.CurrentUserName</strong>
-            · @Model.CurrentUserPosition
-            · entitlements for @DateTime.Today.Year
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">Leave</span>
+            <h1>My Leave</h1>
+            <p>
+                <strong>@Model.CurrentUserName</strong>
+                · @Model.CurrentUserPosition
+                · entitlements for @DateTime.Today.Year
+            </p>
         </div>
-    </div>
-    <button class="apply submit-btn" type="button" onclick="openLeavePopup()">
-        <span class="plus">+</span>
-        Apply for Leave
-    </button>
-</div>
+        <div class="company-heading-actions">
+            <button class="dashboard-button company-primary-button" type="button" onclick="openLeavePopup()">
+                <span aria-hidden="true">＋</span> Apply for Leave
+            </button>
+        </div>
+    </header>
 
-@if (!string.IsNullOrEmpty(Model.ShiftName))
-{
-    <div class="shift-note">
-        <strong>Your work shift:</strong> @Model.ShiftName<br />
-        <span>@Model.ShiftSummary</span>
-        <div class="form-hint">Leave days are counted and deducted using this shift: rest days and public holidays are not
-            leave days.</div>
+    @if (!string.IsNullOrEmpty(Model.ShiftName))
+    {
+        <div class="company-support-note shift-note">
+            <span aria-hidden="true">i</span>
+            <p>
+                <strong>Your work shift: @Model.ShiftName</strong>
+                @Model.ShiftSummary<br />
+                Leave days are counted and deducted using this shift: rest days and public holidays are not leave days.
+            </p>
         </div>
     }
 
     <!-- SUMMARY CARDS OF REMAINING LEAVES -->
-    <div class="summary-grid">
-
+    <section class="module-balance-grid" aria-label="Leave balances">
         @{
             const string unpaidLeaveColor = "#DC2626";
             const string otherLeaveColor = "#2563EB";
@@ -95,15 +52,15 @@
                 .ToList();
 
             var unpaidLeaves = Model.UnpaidLeaveSummaries ?? new();
-
             var otherPaidLeaves = Model.OtherLeaveSummaries ?? new();
 
             var groupedCards = new List<(string Title, List<LeaveSummary> Leaves)>
-    {
-        ("Unpaid Leave", unpaidLeaves),
-        ("Other Leaves", otherPaidLeaves)
-    };
+            {
+                ("Unpaid Leave", unpaidLeaves),
+                ("Other Leaves", otherPaidLeaves)
+            };
         }
+
         @* Standard leave cards *@
         @foreach (var leave in standardLeaves)
         {
@@ -113,41 +70,26 @@
 
             percentage = Math.Min(100m, Math.Max(0m, percentage));
 
-            <div class="leave-card">
-                <div class="card-icon" style="
-                    color: @(leave.ColorCode ?? "#7C3AED");
-                    background-color: @(leave.ColorCode ?? "#7C3AED")20;
-                    ">
-                    <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <article class="module-balance-card">
+                <span class="company-metric-icon" style="color: @(leave.ColorCode ?? "#7C3AED"); background-color: @(leave.ColorCode ?? "#7C3AED")20;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                         <rect x="3" y="4" width="18" height="18" rx="2"></rect>
                         <line x1="16" y1="2" x2="16" y2="6"></line>
                         <line x1="8" y1="2" x2="8" y2="6"></line>
                         <line x1="3" y1="10" x2="21" y2="10"></line>
                     </svg>
-                </div>
-
-                <div class="card-value">
-                    @leave.Remaining
-                    <span>/ @leave.Entitlement d</span>
-                </div>
-
-                <div class="card-title">
-                    @leave.LeaveType remaining
-                </div>
-
-                <div class="progress-container">
-                    <div class="progress-bar">
-                        <div class="progress-fill" style="
-                            width: @percentage.ToString("0.#")%;
-                            background-color: @(leave.ColorCode ?? "#7C3AED");
-                            ">
+                </span>
+                <div class="module-balance-body">
+                    <strong class="module-balance-value">@leave.Remaining <span>/ @leave.Entitlement d</span></strong>
+                    <small>@leave.LeaveType remaining</small>
+                    <div class="module-progress">
+                        <div class="module-progress-bar">
+                            <div class="module-progress-fill" style="width: @percentage.ToString("0.#")%; background-color: @(leave.ColorCode ?? "#7C3AED");"></div>
                         </div>
-                    </div>
-                    <div class="progress-text">
-                        @percentage.ToString("0.#")%
+                        <span>@percentage.ToString("0.#")%</span>
                     </div>
                 </div>
-            </div>
+            </article>
         }
 
         @* Grouped cards: Unpaid Leave and Other Leaves *@
@@ -168,356 +110,277 @@
                     ? unpaidLeaveColor
                     : otherLeaveColor;
 
-                <div class="leave-card">
-
-                    <div class="card-icon" style="
-                        color: @groupColor;
-                        background-color: @(groupColor)20;
-                        ">
-
-                        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
+                <article class="module-balance-card">
+                    <span class="company-metric-icon" style="color: @groupColor; background-color: @(groupColor)20;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                             <rect x="3" y="4" width="18" height="18" rx="2"></rect>
                             <line x1="16" y1="2" x2="16" y2="6"></line>
                             <line x1="8" y1="2" x2="8" y2="6"></line>
                             <line x1="3" y1="10" x2="21" y2="10"></line>
-
                         </svg>
-
-                    </div>
-
-                    <div class="card-value">
-                        @totalRemaining
-                        <span>/ @totalEntitlement d</span>
-                    </div>
-
-                    <div class="card-title">
-                        @group.Title
-                    </div>
-
-                    <div class="progress-container">
-
-                        <div class="progress-bar">
-
-                            <div class="progress-fill" style="
-                                width: @percentage.ToString("0.#")%;
-                                background-color: @groupColor;
-                                ">
+                    </span>
+                    <div class="module-balance-body">
+                        <strong class="module-balance-value">@totalRemaining <span>/ @totalEntitlement d</span></strong>
+                        <small>@group.Title</small>
+                        <div class="module-progress">
+                            <div class="module-progress-bar">
+                                <div class="module-progress-fill" style="width: @percentage.ToString("0.#")%; background-color: @groupColor;"></div>
                             </div>
-
+                            <span>@percentage.ToString("0.#")%</span>
                         </div>
-
-                        <div class="progress-text">
-                            @percentage.ToString("0.#")%
+                        <div class="module-balance-details">
+                            @foreach (var item in group.Leaves)
+                            {
+                                <div>
+                                    <span>@item.LeaveType</span>
+                                    <span>@item.Remaining / @item.Entitlement days</span>
+                                </div>
+                            }
                         </div>
-
                     </div>
-
-                    <div class="grouped-leave-details">
-
-                        @foreach (var item in group.Leaves)
-                        {
-                            <div class="grouped-leave-row">
-
-                                <span>@item.LeaveType</span>
-
-                                <span>
-                                    @item.Remaining / @item.Entitlement days
-                                </span>
-
-                            </div>
-                        }
-
-                    </div>
-
-                </div>
+                </article>
             }
         }
-    
+
         @if (!standardLeaves.Any()
             && !unpaidLeaves.Any()
             && !otherPaidLeaves.Any())
         {
-            <div class="no-summary-message">
-                <p>No leave balances available for the current year.</p>
+            <div class="company-empty module-balance-empty">
+                <span>▤</span><strong>No leave balances</strong><small>No leave balances available for the current year.</small>
             </div>
         }
+    </section>
 
-    </div>
+    <div class="company-workspace panel-wide">
+        <!-- LEAVE HISTORY -->
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>History</span><h2>Leave History</h2></div>
+                <small>Leaves applied in @DateTime.Today.Year</small>
+            </header>
 
-    <!-- =========================
-    LEAVE HISTORY
-    ========================= -->
-    <div class="panel approval-panel">
-        <div class="approval-panel-header">
-            <h2>Leave History</h2>
-            <span class="history-year">
-                Leaves applied in @DateTime.Today.Year
-            </span>
-        </div>
+            <div class="company-table-wrap">
+                <table class="company-table approval-table">
+                    <thead>
+                        <tr>
+                            <th>Dates</th>
+                            <th>Type</th>
+                            <th class="num">Days</th>
+                            <th>Reason</th>
+                            <th>Status</th>
+                            <th>Approver Note</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @{
+                            var currentYearApplications = Model.MyLeaveApplications
+                                .Where(x => x.FromDate.Year == DateTime.Today.Year)
+                                .ToList();
+                        }
 
-        <div class="approval-table-wrapper">
-            <table class="panel approval-table">
-                <thead>
-                    <tr>
-                        <th>Dates</th>
-                        <th>Type</th>
-                        <th>Days</th>
-                        <th>Reason</th>
-                        <th>Status</th>
-                        <th>Approver Note</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @{
-                        var currentYearApplications = Model.MyLeaveApplications
-                            .Where(x => x.FromDate.Year == DateTime.Today.Year)
-                            .ToList();
-                    }
+                        @if (currentYearApplications.Any())
+                        {
+                            @foreach (var application in currentYearApplications)
+                            {
+                                <tr>
+                                    <!-- DATES -->
+                                    <td class="approval-dates nowrap">
+                                        @if (application.FromDate.Date == application.ToDate.Date)
+                                        {
+                                            @application.FromDate.ToString("dd MMM yyyy")
+                                        }
+                                        else
+                                        {
+                                            @application.FromDate.ToString("dd")
+                                            <span> – </span>
+                                            @application.ToDate.ToString("dd MMM yyyy")
+                                        }
+                                    </td>
 
-                    @if (currentYearApplications.Any())
-                    {
-                        @foreach (var application in currentYearApplications)
+                                    <!-- TYPE -->
+                                    <td>
+                                        @{
+                                            var typeClass = application.LeaveType switch
+                                            {
+                                                "Annual Leave" => "type-annual",
+                                                "Medical Leave" => "type-medical",
+                                                "Emergency Leave" => "type-emergency",
+                                                _ => "type-annual"
+                                            };
+                                        }
+                                        <span class="company-status info @typeClass"><i></i>@application.LeaveType</span>
+                                    </td>
+
+                                    <!-- DAYS -->
+                                    <td class="approval-day num">@application.Days</td>
+
+                                    <!-- REASON -->
+                                    <td class="approval-reason">@application.Reason</td>
+
+                                    <!-- STATUS -->
+                                    <td>
+                                        @if (application.Status == "Approved")
+                                        {
+                                            <span class="company-status approved"><i></i>Approved</span>
+                                        }
+                                        else if (application.Status == "Rejected")
+                                        {
+                                            <span class="company-status rejected"><i></i>Rejected</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="company-status pending"><i></i>Pending</span>
+                                        }
+                                    </td>
+
+                                    <!-- APPROVER NOTE -->
+                                    <td class="approver">
+                                        @if (application.Status == "Pending")
+                                        {
+                                            <span>Pending approval</span>
+                                        }
+                                        else
+                                        {
+                                            <p>@(application.ApproverComment ?? "-")</p>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        else
                         {
                             <tr>
-                                <!-- DATES -->
-                                <td class="approval-dates">
-                                    @if (application.FromDate.Date == application.ToDate.Date)
-                                    {
-                                        @application.FromDate.ToString("dd MMM yyyy")
-                                    }
-                                    else
-                                    {
-                                        @application.FromDate.ToString("dd")
-                                        <span> – </span>
-                                        @application.ToDate.ToString("dd MMM yyyy")
-                                    }
-                                </td>
-
-                                <!-- TYPE -->
-                                <td>
-                                    @{
-                                        var typeClass = application.LeaveType switch
-                                        {
-                                            "Annual Leave" => "type-annual",
-                                            "Medical Leave" => "type-medical",
-                                            "Emergency Leave" => "type-emergency",
-                                            _ => "type-annual"
-                                        };
-                                    }
-
-                                    <span class="type-badge @typeClass">
-                                        @application.LeaveType
-                                    </span>
-                                </td>
-
-                                <!-- DAYS -->
-                                <td class="approval-day">
-                                    @application.Days
-                                </td>
-
-                                <!-- REASON -->
-                                <td class="approval-reason">
-                                    @application.Reason
-                                </td>
-
-                                <!-- STATUS -->
-                                <td>
-                                    @if (application.Status == "Approved")
-                                    {
-                                        <span class="status-badge status-approved">
-                                            Approved
-                                        </span>
-                                    }
-                                    else if (application.Status == "Rejected")
-                                    {
-                                        <span class="status-badge status-rejected">
-                                            Rejected
-                                        </span>
-                                    }
-                                    else
-                                    {
-                                        <span class="status-badge status-pending">
-                                            Pending
-                                        </span>
-                                    }
-                                </td>
-
-                                <!-- APPROVER NOTE -->
-                                <td class="approver">
-                                    @if (application.Status == "Pending")
-                                    {
-                                        <span>Pending approval</span>
-                                    }
-                                    else
-                                    {
-                                        <p>@(application.ApproverComment ?? "-")</p>
-                                    }
+                                <td colspan="6">
+                                    <div class="company-empty"><span>⌕</span><strong>No leave applications</strong><small>No leave applications found for @DateTime.Today.Year.</small></div>
                                 </td>
                             </tr>
                         }
-                    }
-                    else
-                    {
-                        <tr>
-                            <td colspan="6" style="text-align:center; padding:30px;">
-                                No leave applications found for @DateTime.Today.Year.
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-    <!-- =========================
-    LEAVE APPLICATION POPUP
-    ========================= -->
-    <div id="leavePopup" class="leave-popup-overlay">
-        <div class="leave-popup">
-            <!-- Header -->
-            <div class="popup-header">
-                <h2>Apply for Leave</h2>
-                <button type="button" class="close-btn" onclick="closeLeavePopup()">
-                    &times;
-                </button>
+                    </tbody>
+                </table>
             </div>
+        </section>
 
-            <!-- Form -->
-            <form method="post" enctype="multipart/form-data" id="leaveForm">
-                <div class="popup-body">
+        <!-- LEAVE APPLICATION PANEL -->
+        <aside id="leavePopup" class="content-card company-editor module-panel is-toggled" data-module-panel
+               aria-label="Apply for leave">
+            <header>
+                <div><span>Leave application</span><h2>Apply for Leave</h2></div>
+                <button type="button" onclick="closeLeavePopup()" data-module-panel-close aria-label="Close leave application">×</button>
+            </header>
 
-                    <!-- ERROR ALERT POPUP CONTAINER -->
-                    @if (!ViewData.ModelState.IsValid)
-                    {
-                        <div class="alert-box error-box">
-                            <span class="alert-icon">⚠️</span>
-                            <div>
-                                <strong>Application Error</strong>
-                                <div asp-validation-summary="All" class="validation-list"></div>
-                            </div>
+            <form method="post" enctype="multipart/form-data" id="leaveForm" class="company-form">
+                <!-- ERROR ALERT CONTAINER -->
+                @if (!ViewData.ModelState.IsValid)
+                {
+                    <div class="company-alert error" role="alert">
+                        <span>!</span>
+                        <div>
+                            <strong>Application Error</strong>
+                            <div asp-validation-summary="All" class="validation-list"></div>
                         </div>
-                    }
-                    else if (TempData["ErrorMessage"] != null)
-                    {
-                        <div class="alert-box error-box">
-                            <span class="alert-icon">⚠️</span>
-                            <div>
-                                <strong>Error:</strong> @TempData["ErrorMessage"]
-                            </div>
-                        </div>
-                    }
+                    </div>
+                }
+                else if (TempData["ErrorMessage"] != null)
+                {
+                    <div class="company-alert error" role="alert">
+                        <span>!</span>
+                        <p><strong>Error:</strong> @TempData["ErrorMessage"]</p>
+                    </div>
+                }
 
+                <div class="company-form-grid">
                     <!-- Leave Type / Duration -->
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label asp-for="LeaveType">
-                                Leave Type
-                            </label>
-                            <select asp-for="LeaveType">
-                                @foreach (var leave in Model.LeaveTypes)
-                                {
-                                    <option value="@leave.Name" data-paid="@(leave.IsPaid ? "true" : "false")"
-                                            data-basis="@LeaveProrationBasis.Label(leave.ProrationBasis)"
-                                            data-fixed="@leave.ProrationFixedDays"
-                                            data-basis-key="@LeaveProrationBasis.Normalize(leave.ProrationBasis)">
-                                        @leave.Name Leave
-                                    </option>
-                                }
-                            </select>
-                            <div class="form-hint" id="leaveTypeNote"></div>
-                        </div>
+                    <div class="module-field">
+                        <label asp-for="LeaveType">Leave Type</label>
+                        <select asp-for="LeaveType">
+                            @foreach (var leave in Model.LeaveTypes)
+                            {
+                                <option value="@leave.Name" data-paid="@(leave.IsPaid ? "true" : "false")"
+                                        data-basis="@LeaveProrationBasis.Label(leave.ProrationBasis)"
+                                        data-fixed="@leave.ProrationFixedDays"
+                                        data-basis-key="@LeaveProrationBasis.Normalize(leave.ProrationBasis)">
+                                    @leave.Name Leave
+                                </option>
+                            }
+                        </select>
+                        <div class="form-hint" id="leaveTypeNote"></div>
+                    </div>
 
-                        <div class="form-group">
-                            <label asp-for="Duration">
-                                Duration
-                            </label>
-                            <select asp-for="Duration">
-                                <option value="Full day(s)">
-                                    Full day(s)
-                                </option>
-                                <option value="Half day">
-                                    Half day
-                                </option>
-                            </select>
-                        </div>
+                    <div class="module-field">
+                        <label asp-for="Duration">Duration</label>
+                        <select asp-for="Duration">
+                            <option value="Full day(s)">Full day(s)</option>
+                            <option value="Half day">Half day</option>
+                        </select>
                     </div>
 
                     <!-- From / To -->
-                    <div class="form-row">
-                        <input asp-for="FromDate" type="date" class="form-control" id="FromDate"
+                    <div class="module-field">
+                        <label asp-for="FromDate">From</label>
+                        <input asp-for="FromDate" type="date" id="FromDate"
                                min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                    </div>
 
-                        <input asp-for="ToDate" type="date" class="form-control" id="ToDate"
+                    <div class="module-field">
+                        <label asp-for="ToDate">To</label>
+                        <input asp-for="ToDate" type="date" id="ToDate"
                                min="@DateTime.Today.ToString("yyyy-MM-dd")" />
                     </div>
 
                     <!-- Days counted from the employee's shift -->
-                    <div class="form-hint" id="leaveDaysPreview"></div>
+                    <div class="module-field span-two">
+                        <div class="form-hint" id="leaveDaysPreview"></div>
+                    </div>
 
                     <!-- Reason -->
-                    <div class="form-group">
-                        <label asp-for="Reason">
-                            Reason
-                        </label>
+                    <div class="module-field span-two">
+                        <label asp-for="Reason">Reason</label>
                         <textarea asp-for="Reason" placeholder="Enter reason..."></textarea>
                     </div>
 
                     <!-- Attachment -->
-                    <div class="form-group">
-                        <label>
-                            Attachment (required for MC)
-                        </label>
-                        <div class="upload-box" id="uploadBox">
+                    <div class="module-field span-two">
+                        <span class="module-label">Attachment (required for MC)</span>
+                        <div class="module-upload" id="uploadBox">
                             <input asp-for="Attachment" type="file" id="Attachment" accept=".pdf,.jpg,.jpeg,.png" />
 
-                            <div class="upload-content" id="uploadContent">
-                                <div class="upload-icon">📎</div>
-                                <div class="upload-title">Upload supporting document</div>
-                                <div class="upload-subtitle">
-                                    PDF, JPG or PNG
-                                </div>
+                            <div class="module-upload-content" id="uploadContent">
+                                <span class="module-upload-icon" aria-hidden="true">↑</span>
+                                <strong>Upload supporting document</strong>
+                                <small>PDF, JPG or PNG</small>
                             </div>
 
-                            <div class="selected-file" id="selectedFile" style="display:none;">
-                                <div class="file-icon" id="fileIcon">📄</div>
-
+                            <div class="module-selected-file" id="selectedFile" style="display:none;">
+                                <span class="module-upload-icon" id="fileIcon" aria-hidden="true">▤</span>
                                 <div class="file-info">
                                     <div class="file-name" id="fileName"></div>
                                     <div class="file-size" id="fileSize"></div>
                                 </div>
-
-                                <button type="button" class="remove-file" id="removeFile">
-                                    ×
-                                </button>
+                                <button type="button" class="remove-file" id="removeFile" aria-label="Remove file">×</button>
                             </div>
                         </div>
                     </div>
-
-                    <!-- Balance Message -->
-                    <div class="balance-message">
-                        <span class="calendar-icon">▣</span>
-                        <strong>Balance check:</strong> Please ensure you have sufficient remaining leave balance before
-                        submitting.
-                    </div>
                 </div>
 
-                <!-- Footer -->
-                <div class="popup-footer">
-                    <button type="button" class="cancel-btn" onclick="closeLeavePopup()">
-                        Cancel
-                    </button>
-
-                    <button type="submit" class="submit-btn">
-                        <span>➤</span>
-                        Submit Application
-                    </button>
+                <!-- Balance Message -->
+                <div class="company-support-note balance-message">
+                    <span aria-hidden="true">▣</span>
+                    <p><strong>Balance check</strong>Please ensure you have sufficient remaining leave balance before submitting.</p>
                 </div>
+
+                <footer>
+                    <button type="button" class="dashboard-button company-cancel-button" onclick="closeLeavePopup()">Cancel</button>
+                    <button type="submit" class="dashboard-button company-primary-button">
+                        <span aria-hidden="true">➤</span> Submit Application
+                    </button>
+                </footer>
             </form>
-        </div>
+        </aside>
     </div>
+</div>
 
-    @section Scripts {
+@section Scripts {
         <script>
             const attachmentInput = document.getElementById("Attachment");
             const uploadContent = document.getElementById("uploadContent");

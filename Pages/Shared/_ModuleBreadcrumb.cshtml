@@ -1,0 +1,22 @@
+@using HrmsLogin.Services
+@inject INavigationPermissionService Navigation
+@model (string Section, string Page)
+@{
+    // Same lookup the dashboard layout performs, so the "Dashboard" link always targets the
+    // signed-in user's own role dashboard.
+    var definition = await Navigation.GetDefinitionAsync(User, Context.RequestAborted);
+}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+    @if (definition is not null)
+    {
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@definition.Slug">Dashboard</a>
+    }
+    else
+    {
+        <span>Dashboard</span>
+    }
+    <span aria-hidden="true">›</span>
+    <span>@Model.Section</span>
+    <span aria-hidden="true">›</span>
+    <strong>@Model.Page</strong>
+</nav>

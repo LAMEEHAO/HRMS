@@ -6,215 +6,37 @@
 
     ViewData["Title"] = "Leave Records";
     ViewData["CurrentModule"] = "leave-records";
+
+    var periodLabel = Model.SelectedMonth == 0
+        ? Model.SelectedYear.ToString()
+        : $"{new DateTime(Model.SelectedYear, Model.SelectedMonth, 1):MMMM yyyy}";
 }
 
-<link rel="stylesheet" href="~/css/leave-record.css" />
+<div class="dashboard-enter company-page setup-page module-page leave-record-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Leave", "Leave Records"))
 
-<div class="payroll-history-page">
-
-    <!-- =====================================================
-         PAGE HEADER
-         ===================================================== -->
-
-    <div class="leave-record-header">
-
+    <header class="page-heading company-page-heading">
         <div>
-            <h2 class="leave-record-title">
-                Leave Records
-            </h2>
-
-            <p class="leave-record-subtitle">
-                Leave applications for @Model.CurrentCompanyName
-            </p>
+            <span class="page-kicker">Leave</span>
+            <h1>Leave Records</h1>
+            <p>Leave applications for @Model.CurrentCompanyName</p>
         </div>
-
-    </div>
-
-
-    <!-- =====================================================
-         FILTER PANEL
-         ===================================================== -->
-
-    <div class="leave-record-filter-card">
-
-        <form method="get" class="leave-record-filter-form">
-
-            <div class="filter-group">
-
-                <label for="SelectedYear">
-                    Year
-                </label>
-
-                <select asp-for="SelectedYear" id="SelectedYear" class="leave-record-select">
-
-                    @foreach (var year in Model.AvailableYears)
-                    {
-                        <option value="@year">
-                            @year
-                        </option>
-                    }
-
-                </select>
-
-            </div>
-
-
-            <div class="filter-group">
-
-                <label for="SelectedMonth">
-                    Month
-                </label>
-
-                <select asp-for="SelectedMonth" id="SelectedMonth" class="leave-record-select">
-
-                    <option value="0">
-                        All Months
-                    </option>
-
-                    <option value="1">
-                        January
-                    </option>
-
-                    <option value="2">
-                        February
-                    </option>
-
-                    <option value="3">
-                        March
-                    </option>
-
-                    <option value="4">
-                        April
-                    </option>
-
-                    <option value="5">
-                        May
-                    </option>
-
-                    <option value="6">
-                        June
-                    </option>
-
-                    <option value="7">
-                        July
-                    </option>
-
-                    <option value="8">
-                        August
-                    </option>
-
-                    <option value="9">
-                        September
-                    </option>
-
-                    <option value="10">
-                        October
-                    </option>
-
-                    <option value="11">
-                        November
-                    </option>
-
-                    <option value="12">
-                        December
-                    </option>
-
-                </select>
-
-            </div>
-
-
-            <div class="filter-actions">
-
-                <button type="submit" class="leave-record-filter-button">
-
-                    Apply Filter
-
-                </button>
-
-                <a asp-page="/Leave/LeaveRecord" class="leave-record-reset-button">
-
-                    Reset
-
-                </a>
-
-            </div>
-
-        </form>
-
-    </div>
-
-
-    <!-- =====================================================
-         SUMMARY
-         ===================================================== -->
-
-    <div class="leave-record-summary">
-
-        <div class="leave-record-summary-item">
-
-            <span class="summary-label">
-                Records
-            </span>
-
-            <strong class="summary-value">
-                @Model.TotalRecords
-            </strong>
-
+        <div class="company-heading-actions">
+            <span class="access-badge">@periodLabel</span>
         </div>
+    </header>
 
+    <section class="company-metric-grid" aria-label="Leave record summary">
+        <article><span class="company-metric-icon total">LR</span><div><strong>@Model.TotalRecords</strong><small>Records</small></div></article>
+        <article><span class="company-metric-icon active">D</span><div><strong>@Model.TotalLeaveDays.ToString("0.##")</strong><small>Total leave days</small></div></article>
+        <article><span class="company-metric-icon info">▤</span><div><strong>@periodLabel</strong><small>Period</small></div></article>
+    </section>
 
-        <div class="leave-record-summary-item">
-
-            <span class="summary-label">
-                Total Leave Days
-            </span>
-
-            <strong class="summary-value">
-                @Model.TotalLeaveDays.ToString("0.##")
-            </strong>
-
-        </div>
-
-
-        <div class="leave-record-summary-item">
-
-            <span class="summary-label">
-                Period
-            </span>
-
-            <strong class="summary-value">
-
-                @if (Model.SelectedMonth == 0)
-                {
-                    @Model.SelectedYear
-                }
-                else
-                {
-                    @($"{new DateTime(Model.SelectedYear, Model.SelectedMonth, 1):MMMM yyyy}")
-                }
-
-            </strong>
-
-        </div>
-
-    </div>
-
-
-    <!-- =====================================================
-         LEAVE HISTORY
-         ===================================================== -->
-
-    <div class="panel approval-panel leave-record-panel">
-
-        <div class="approval-panel-header">
-
-            <div>
-                <h2>
-                    Leave History
-                </h2>
-
-                <span class="history-year">
+    <div class="module-main">
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>Leave history</span><h2>Leave Records</h2></div>
+                <small>
                     @if (Model.SelectedMonth == 0)
                     {
                         @($"Employee leave history for year {Model.SelectedYear} ")
@@ -223,236 +45,150 @@
                     {
                         @($"{new DateTime(Model.SelectedYear, Model.SelectedMonth, 1):MMMM yyyy} applications")
                     }
-                </span>
-            </div>
+                </small>
+            </header>
 
-        </div>
+            <form method="get" class="company-filter-bar module-filter-bar">
+                <label>
+                    <span class="sr-only">Year</span>
+                    <select asp-for="SelectedYear" id="SelectedYear" aria-label="Year">
+                        @foreach (var year in Model.AvailableYears)
+                        {
+                            <option value="@year">
+                                @year
+                            </option>
+                        }
+                    </select>
+                </label>
 
+                <label>
+                    <span class="sr-only">Month</span>
+                    <select asp-for="SelectedMonth" id="SelectedMonth" aria-label="Month">
+                        <option value="0">All Months</option>
+                        <option value="1">January</option>
+                        <option value="2">February</option>
+                        <option value="3">March</option>
+                        <option value="4">April</option>
+                        <option value="5">May</option>
+                        <option value="6">June</option>
+                        <option value="7">July</option>
+                        <option value="8">August</option>
+                        <option value="9">September</option>
+                        <option value="10">October</option>
+                        <option value="11">November</option>
+                        <option value="12">December</option>
+                    </select>
+                </label>
 
-        <div class="approval-table-wrapper">
+                <div class="company-filter-actions">
+                    <button type="submit" class="company-filter-button">Apply filter</button>
+                    <a asp-page="/Leave/LeaveRecord" class="company-clear-filter">Reset</a>
+                </div>
+            </form>
 
-            <table class="panel approval-table leave-record-table">
+            <div class="company-table-wrap">
+                <table class="company-table leave-record-table">
+                    <thead>
+                        <tr>
+                            <th>Employee</th>
+                            <th>Dates</th>
+                            <th>Type</th>
+                            <th class="num">Days</th>
+                            <th>Reason</th>
+                            <th>Status</th>
+                            <th>Approver Note</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.LeaveApplications.Any())
+                        {
+                            @foreach (var application in Model.LeaveApplications)
+                            {
+                                <tr>
+                                    <td>
+                                        <strong class="company-cell-primary">@application.EmployeeName</strong>
+                                        @if (!string.IsNullOrWhiteSpace(application.EmployeePosition))
+                                        {
+                                            <small>@application.EmployeePosition</small>
+                                        }
+                                    </td>
 
-                <thead>
+                                    <td class="nowrap">
+                                        @if (application.FromDate.Date ==
+                                       application.ToDate.Date)
+                                        {
+                                            @application.FromDate.ToString("dd MMM yyyy")
+                                        }
+                                        else
+                                        {
+                                            @application.FromDate.ToString("dd")
+                                            <span> – </span>
+                                            @application.ToDate.ToString("dd MMM yyyy")
+                                        }
+                                    </td>
 
-                    <tr>
+                                    <td>
+                                        @{
+                                            var typeClass =
+                                                application.LeaveType switch
+                                                {
+                                                    "Annual Leave" => "type-annual",
+                                                    "Medical Leave" => "type-medical",
+                                                    "Emergency Leave" => "type-emergency",
+                                                    _ => "type-annual"
+                                                };
+                                        }
+                                        <span class="company-status info @typeClass"><i></i>@application.LeaveType</span>
+                                    </td>
 
-                        <!-- Employee is the only additional column -->
-                        <th>
-                            Employee
-                        </th>
+                                    <td class="num">@application.Days.ToString("0.##")</td>
 
-                        <th>
-                            Dates
-                        </th>
+                                    <td class="approval-reason">@application.Reason</td>
 
-                        <th>
-                            Type
-                        </th>
+                                    <td>
+                                        @if (application.Status.Equals(
+                                       "Approved",
+                                       StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <span class="company-status approved"><i></i>Approved</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="company-status rejected"><i></i>Rejected</span>
+                                        }
+                                    </td>
 
-                        <th>
-                            Days
-                        </th>
-
-                        <th>
-                            Reason
-                        </th>
-
-                        <th>
-                            Status
-                        </th>
-
-                        <th>
-                            Approver Note
-                        </th>
-
-                    </tr>
-
-                </thead>
-
-
-                <tbody>
-
-                    @if (Model.LeaveApplications.Any())
-                    {
-                        @foreach (var application in Model.LeaveApplications)
+                                    <td class="approver">
+                                        @if (application.Status.Equals(
+                                       "Pending",
+                                       StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <span>Pending approval</span>
+                                        }
+                                        else if (!string.IsNullOrWhiteSpace(
+                                       application.ApproverComment))
+                                        {
+                                            <p>@(application.ApproverComment ?? "-")</p>
+                                        }
+                                        else
+                                        {
+                                            <span class="module-muted">—</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        else
                         {
                             <tr>
-
-                                <!-- =================================
-                                     EMPLOYEE
-                                     ================================= -->
-
-                                <td class="leave-record-employee">
-
-                                    <div class="employee-name">
-                                        @application.EmployeeName
-                                    </div>
-
-                                    @if (!string.IsNullOrWhiteSpace(application.EmployeePosition))
-                                    {
-                                        <div class="employee-position">
-                                            @application.EmployeePosition
-                                        </div>
-                                    }
-
+                                <td colspan="7">
+                                    <div class="company-empty"><span>⌕</span><strong>No leave records found</strong><small>There are no leave applications for the selected period.</small></div>
                                 </td>
-
-
-                                <!-- =================================
-                                     DATES
-                                     ================================= -->
-
-                                <td class="approval-dates">
-
-                                    @if (application.FromDate.Date ==
-                                        application.ToDate.Date)
-                                    {
-                                        @application.FromDate.ToString("dd MMM yyyy")
-                                    }
-                                    else
-                                    {
-                                        @application.FromDate.ToString("dd")
-                                        <span> – </span>
-                                        @application.ToDate.ToString("dd MMM yyyy")
-                                    }
-
-                                </td>
-
-
-                                <!-- =================================
-                                     LEAVE TYPE
-                                     ================================= -->
-
-                                <td>
-
-                                    @{
-                                        var typeClass =
-                                            application.LeaveType switch
-                                            {
-                                                "Annual Leave" => "type-annual",
-                                                "Medical Leave" => "type-medical",
-                                                "Emergency Leave" => "type-emergency",
-                                                _ => "type-annual"
-                                            };
-                                    }
-
-                                    <span class="type-badge @typeClass">
-                                        @application.LeaveType
-                                    </span>
-
-                                </td>
-
-
-                                <!-- =================================
-                                     DAYS
-                                     ================================= -->
-
-                                <td class="approval-day">
-
-                                    @application.Days.ToString("0.##")
-
-                                </td>
-
-
-                                <!-- =================================
-                                     REASON
-                                     ================================= -->
-
-                                <td class="approval-reason">
-
-                                    @application.Reason
-
-                                </td>
-
-
-                                <!-- =================================
-                                     STATUS
-                                     ================================= -->
-
-                                <td>
-
-                                    @if (application.Status.Equals(
-                                        "Approved",
-                                        StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        <span class="status-badge status-approved">
-                                            Approved
-                                        </span>
-                                    }
-                                    else
-                                    {
-                                        <span class="status-badge status-rejected">
-                                            Rejected
-                                        </span>
-                                    }
-
-                                </td>
-
-
-                                <!-- =================================
-                                     APPROVER NOTE
-                                     ================================= -->
-
-                                <td class="approver">
-
-                                    @if (application.Status.Equals(
-                                        "Pending",
-                                        StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        <span>
-                                            Pending approval
-                                        </span>
-                                    }
-                                    else if (!string.IsNullOrWhiteSpace(
-                                        application.ApproverComment))
-                                    {
-                                        <p>
-                                            @(application.ApproverComment ?? "-")
-                                        </p>
-                                    }
-                                    else
-                                    {
-                                        <span>
-                                            —
-                                        </span>
-                                    }
-
-                                </td>
-
                             </tr>
                         }
-                    }
-                    else
-                    {
-                        <tr>
-
-                            <td colspan="7" class="leave-record-empty">
-
-                                <div class="empty-state">
-
-                                    <div class="empty-state-title">
-                                        No leave records found
-                                    </div>
-
-                                    <div class="empty-state-text">
-                                        There are no leave applications
-                                        for the selected period.
-                                    </div>
-
-                                </div>
-
-                            </td>
-
-                        </tr>
-                    }
-
-                </tbody>
-
-            </table>
-
-        </div>
-
+                    </tbody>
+                </table>
+            </div>
+        </section>
     </div>
-
 </div>

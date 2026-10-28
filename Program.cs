@@ -333,7 +333,6 @@ builder.Services.AddScoped<IApprovalOutcomeHandler, LeaveApprovalOutcomeHandler>
 builder.Services.AddScoped<IApprovalOutcomeHandler, OvertimeApprovalOutcomeHandler>();
 builder.Services.AddScoped<IApprovalOutcomeHandler, BonusApprovalOutcomeHandler>();
 builder.Services.AddScoped<ApprovalFlowService>();
-
 var app = builder.Build();
 
 // First in the pipeline, so HTTPS redirection, rate limiting and logging all see the real
