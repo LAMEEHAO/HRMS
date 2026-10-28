@@ -109,6 +109,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
     <link rel="stylesheet" href="~/css/approval.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/style.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/epf.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/module-pages.css" asp-append-version="true" />
 </head>
 
 <body class="dashboard-body">
@@ -433,10 +434,9 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                         </header>
 
                         <div class="dashboard-page-content">
-                            <template data-dashboard-help-content>@await Html.PartialAsync("_DashboardHelpContent",
-                                                                                                                                                    DashboardHelpContent.Build(definition, currentModule ??
-                                                                                                                                                    (ViewContext.RouteData.Values["page"]?.ToString() == "/Dashboard/Notifications" ? "notifications" :
-                                                                                                                                                    null), ViewData["Title"]?.ToString(), Configuration))</template>
+                            <template data-dashboard-help-content>
+                                @await Html.PartialAsync("_DashboardHelpContent", DashboardHelpContent.Build(definition, currentModule ??(ViewContext.RouteData.Values["page"]?.ToString() == "/Dashboard/Notifications" ? "notifications" : null), ViewData["Title"]?.ToString(), Configuration))
+                                </template>
                                 @RenderBody()
                             </div>
                         </main>
@@ -452,6 +452,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                     <script src="~/js/dashboard-toasts.js" asp-append-version="true"></script>
                     <script src="~/js/dashboard.js" asp-append-version="true"></script>
                     <script src="~/js/dashboard-panels.js" asp-append-version="true"></script>
+                    <script src="~/js/module-panels.js" asp-append-version="true"></script>
                     <script src="~/js/picture-editor.js" asp-append-version="true"></script>
                     @await Html.PartialAsync("_ProfilePhotoViewer")
                     <script src="~/js/profile-photo-viewer.js" asp-append-version="true"></script>

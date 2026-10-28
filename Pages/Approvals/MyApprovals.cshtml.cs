@@ -13,7 +13,8 @@ namespace HrmsLogin.Pages.Approvals;
 /// level's approver, anyone with the level's role, or a Super Admin (never for their own request).
 /// </summary>
 [Authorize]
-public class MyApprovalsModel(ICurrentCompanyContext companyContext, ApprovalFlowService approvals) : PageModel
+public class MyApprovalsModel(ICurrentCompanyContext companyContext, ApprovalFlowService approvals)
+    : PageModel
 {
     public List<ApprovalInboxItem> Inbox { get; set; } = new();
     public List<ApprovalHistoryItem> History { get; set; } = new();
@@ -38,15 +39,23 @@ public class MyApprovalsModel(ICurrentCompanyContext companyContext, ApprovalFlo
         return Page();
     }
 
-    public Task<IActionResult> OnPostApproveAsync(long id, string? comment) => DecideAsync(id, true, comment);
+    public Task<IActionResult> OnPostApproveAsync(long id, string? comment) =>
+        DecideAsync(id, true, comment);
 
-    public Task<IActionResult> OnPostRejectAsync(long id, string? comment) => DecideAsync(id, false, comment);
+    public Task<IActionResult> OnPostRejectAsync(long id, string? comment) =>
+        DecideAsync(id, false, comment);
 
     private async Task<IActionResult> DecideAsync(long id, bool approve, string? comment)
     {
         if (CurrentUserId() is not { } userId)
             return Forbid();
-        var result = await approvals.DecideAsync(companyContext.RequireCompanyId(), id, userId, approve, comment);
+        var result = await approvals.DecideAsync(
+            companyContext.RequireCompanyId(),
+            id,
+            userId,
+            approve,
+            comment
+        );
         IsSuccess = result.Success;
         Message = result.Message;
         return RedirectToPage();

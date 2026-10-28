@@ -1,190 +1,182 @@
 @page
 @model HrmsLogin.Pages.Payroll.MyClaimsModel
-
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = "My Claims";
     ViewData["CurrentModule"] = "my-claims";
 }
 
-<link rel="stylesheet" href="~/css/approval-flow.css" />
-<link rel="stylesheet" href="~/css/style.css" asp-append-version="true" />
+<div class="dashboard-enter company-page setup-page module-page my-claims-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "My Claims"))
 
-<div class="container-fluid my-claims-page">
-
-    <div class="claims-header">
+    <header class="page-heading company-page-heading">
         <div>
+            <span class="page-kicker">Payroll</span>
             <h1>My Claims</h1>
-            <p class="claims-subtitle">Submit and track your employee claims.</p>
+            <p>Submit and track your employee claims.</p>
         </div>
+        <div class="company-heading-actions">
+            <button type="button" class="dashboard-button company-primary-button" data-module-panel-open="#claimPanel">
+                <span aria-hidden="true">＋</span> Submit a claim
+            </button>
+        </div>
+    </header>
 
-        <div class="claims-summary">
-            <span class="claims-summary-label">Total claims</span>
-            <span class="claims-summary-value">@Model.Claims.Count</span>
+    <section class="company-metric-grid cols-2" aria-label="Claim summary">
+        <article><span class="company-metric-icon total">CL</span>
+            <div><strong>@Model.Claims.Count</strong><small>Total claims</small></div>
+        </article>
+        <article><span class="company-metric-icon warn">!</span>
+            <div><strong>@Model.Claims.Count(x => x.Status == "Pending")</strong><small>Pending</small></div>
+        </article>
+    </section>
+
+    <div class="company-workspace">
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>History</span>
+                    <h2>Claim history</h2>
+                </div>
+                <small>@Model.Claims.Count record(s)</small>
+            </header>
+            <p class="module-note">Review your submitted claims and approval progress.</p>
+
+            @if (Model.Claims.Count == 0)
+            {
+                <div class="company-empty"><span>▤</span><strong>No claims yet</strong><small>Your submitted claims will
+                    appear here.</small></div>
+                }
+            else
+                {
+                    <div class="company-table-wrap">
+                        <table class="company-table claims-table">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Claim details</th>
+                                    <th class="num">Amount</th>
+                                    <th>Status</th>
+                                    <th>Approver comment</th>
+                                    <th class="center">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var c in Model.Claims)
+                                {
+                                    var status = c.Status?.Trim() ?? "";
+                                    var statusClass = status.ToLowerInvariant() switch
+                                    {
+                                        "pending" => "pending",
+                                        "approved" => "approved",
+                                        "rejected" => "rejected",
+                                        "cancelled" => "cancelled",
+                                        "paid" => "paid",
+                                        "amended" => "amended",
+                                        "carriedover" => "carriedover",
+                                        _ => "default"
+                                    };
+
+                                    <tr>
+                                        <td class="claims-date nowrap">@c.ClaimDate.ToString("dd/MM/yyyy")</td>
+                                        <td>
+                                            <strong class="company-cell-primary">@c.ClaimType</strong>
+                                            <small>@c.Description</small>
+                                        </td>
+                                        <td class="num claims-amount">RM @c.Amount.ToString("N2")</td>
+                                        <td>
+                                            <span class="company-status @statusClass"><i></i>@c.Status</span>
+                                            @if (Model.Flows.TryGetValue(c.Id, out var flow))
+                                            {
+                                                <div class="claims-approval-progress">
+                                                    <partial name="_ApprovalProgress" model="flow.Steps" />
+                                                </div>
+                                            }
+                                        </td>
+                                        <td class="claims-comment">
+                                            @if (!string.IsNullOrWhiteSpace(c.ApproverComment))
+                                            {
+                                                @c.ApproverComment
+                                            }
+                                            else
+                                            {
+                                                <span class="module-muted">No comment</span>
+                                            }
+                                        </td>
+                                        <td class="center">
+                                            @if (c.Status == "Pending")
+                                            {
+                                                <form method="post" asp-page-handler="Cancel"
+                                                      onsubmit="return confirm('Are you sure you want to cancel this claim?');">
+                                                    <input type="hidden" name="id" value="@c.Id" />
+                                                    <button type="submit" class="ms-mini-button sm danger">Cancel</button>
+                                                </form>
+                                            }
+                                            else
+                                            {
+                                                <span class="module-muted">—</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+
+            <!-- SUBMIT A CLAIM PANEL -->
+            <aside id="claimPanel" class="content-card company-editor module-panel" data-module-panel="auto"
+                   aria-label="Submit a claim" hidden>
+                <header>
+                    <div><span>New claim</span>
+                        <h2>Submit a claim</h2>
+                    </div>
+                    <button type="button" data-module-panel-close aria-label="Close">×</button>
+                </header>
+
+                <form method="post" asp-page-handler="Submit" class="company-form claims-submit-form">
+                    <div class="company-form-grid">
+                        <div class="module-field span-two">
+                            <label for="claimType">Claim type</label>
+                            <select id="claimType" name="claimType" required>
+                                @foreach (var t in HrmsLogin.Pages.Payroll.MyClaimsModel.Types)
+                                {
+                                    <option value="@t">@t</option>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="module-field">
+                            <label for="claimDate">Claim date</label>
+                            <input id="claimDate" name="claimDate" type="date" max="@DateTime.Today.ToString("yyyy-MM-dd")"
+                                   required />
+                        </div>
+
+                        <div class="module-field">
+                            <label for="amount">Amount (RM)</label>
+                            <div class="module-input-prefix">
+                                <span>RM</span>
+                                <input id="amount" name="amount" type="number" step="0.01" min="0.01" max="1000000"
+                                       placeholder="0.00" required />
+                            </div>
+                        </div>
+
+                        <div class="module-field span-two">
+                            <label for="description">Description</label>
+                            <input id="description" name="description" maxlength="1000"
+                                   placeholder="What was purchased or why was the expense incurred?" required />
+                            <small>Enter the details of your purchase or expense.</small>
+                        </div>
+                    </div>
+
+                    <footer>
+                        <button type="button" class="dashboard-button company-cancel-button"
+                                data-module-panel-close>Cancel</button>
+                        <button type="submit" class="dashboard-button company-primary-button">
+                            Submit claim <span aria-hidden="true">→</span>
+                        </button>
+                    </footer>
+                </form>
+            </aside>
         </div>
     </div>
-
-    <section class="claims-form-card">
-        <div class="claims-section-heading">
-            <div>
-                <h2>Submit a claim</h2>
-                <p>Enter the details of your purchase or expense.</p>
-            </div>
-            <span class="claims-heading-icon">＋</span>
-        </div>
-
-        <form method="post" asp-page-handler="Submit" class="claims-submit-form">
-            <div class="claims-form-grid">
-
-                <div class="claims-field">
-                    <label for="claimType">Claim type</label>
-                    <select id="claimType" name="claimType" class="form-select" required>
-                        @foreach (var t in HrmsLogin.Pages.Payroll.MyClaimsModel.Types)
-                        {
-                            <option value="@t">@t</option>
-                        }
-                    </select>
-                </div>
-
-                <div class="claims-field">
-                    <label for="claimDate">Claim date</label>
-                    <input id="claimDate" name="claimDate" type="date" class="form-control"
-                           max="@DateTime.Today.ToString("yyyy-MM-dd")" required />
-                </div>
-
-                <div class="claims-field">
-                    <label for="amount">Amount (RM)</label>
-                    <div class="claims-amount-input">
-                        <span>RM</span>
-                        <input id="amount" name="amount" type="number" step="0.01" min="0.01" max="1000000"
-                               class="form-control" placeholder="0.00" required />
-                    </div>
-                </div>
-
-                <div class="claims-field claims-description-field">
-                    <label for="description">Description</label>
-                    <input id="description" name="description" class="form-control" maxlength="1000"
-                           placeholder="What was purchased or why was the expense incurred?" required />
-                </div>
-
-                <div class="claims-form-action">
-                    <button type="submit" class="btn btn-primary claims-submit-btn">
-                        Submit claim <span aria-hidden="true">→</span>
-                    </button>
-                </div>
-
-            </div>
-        </form>
-    </section>
-
-    <section class="claims-list-card">
-        <div class="claims-section-heading claims-list-heading">
-            <div>
-                <h2>Claim history</h2>
-                <p>Review your submitted claims and approval progress.</p>
-            </div>
-            <span class="claims-count">@Model.Claims.Count record(s)</span>
-        </div>
-
-        @if (Model.Claims.Count == 0)
-        {
-            <div class="claims-empty-state">
-                <div class="claims-empty-icon">▤</div>
-                <h3>No claims yet</h3>
-                <p>Your submitted claims will appear here.</p>
-            </div>
-        }
-        else
-        {
-            <div class="table-responsive">
-                <table class="table claims-table">
-                    <thead>
-                        <tr>
-                            <th>Date</th>
-                            <th>Claim details</th>
-                            <th class="text-end">Amount</th>
-                            <th>Status</th>
-                            <th>Approver comment</th>
-                            <th class="text-center">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var c in Model.Claims)
-                        {
-                            var status = c.Status?.Trim() ?? "";
-                            var statusClass = status.ToLowerInvariant() switch
-                            {
-                                "pending" => "status-pending",
-                                "approved" => "status-approved",
-                                "rejected" => "status-rejected",
-                                "cancelled" => "status-cancelled",
-                                "paid" => "status-paid",
-                                "amended" => "status-amended",
-                                "carriedover" => "status-carried-over",
-                                _ => "status-default"
-                            };
-
-                            <tr>
-                                <td class="claims-date">
-                                    @c.ClaimDate.ToString("dd/MM/yyyy")
-                                </td>
-
-                                <td>
-                                    <div class="claims-detail-type">@c.ClaimType</div>
-                                    <div class="claims-detail-description">@c.Description</div>
-                                </td>
-
-                                <td class="text-end claims-amount">
-                                    RM @c.Amount.ToString("N2")
-                                </td>
-
-                                <td>
-                                    <span class="claim-status-badge @statusClass">
-                                        <span class="status-dot"></span>
-                                        @c.Status
-                                    </span>
-
-                                    @if (Model.Flows.TryGetValue(c.Id, out var flow))
-                                    {
-                                        <div class="claims-approval-progress">
-                                            <partial name="_ApprovalProgress" model="flow.Steps" />
-                                        </div>
-                                    }
-                                </td>
-
-                                <td class="claims-comment">
-                                    @if (!string.IsNullOrWhiteSpace(c.ApproverComment))
-                                    {
-                                        @c.ApproverComment
-                                    }
-                                    else
-                                    {
-                                        <span class="claims-no-comment">No comment</span>
-                                    }
-                                </td>
-
-                                <td class="text-center">
-                                    @if (c.Status == "Pending")
-                                    {
-                                        <form method="post" asp-page-handler="Cancel" class="claims-cancel-form"
-                                              onsubmit="return confirm('Are you sure you want to cancel this claim?');">
-                                            <input type="hidden" name="id" value="@c.Id" />
-                                            <button type="submit" class="btn claims-cancel-btn">
-                                                Cancel
-                                            </button>
-                                        </form>
-                                    }
-                                    else
-                                    {
-                                        <span class="claims-no-action">—</span>
-                                    }
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        }
-    </section>
-
-</div>

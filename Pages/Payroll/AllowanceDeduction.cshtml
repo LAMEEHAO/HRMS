@@ -1,190 +1,118 @@
 @page
 @model HrmsLogin.Pages.Payroll.AllowanceDeductionModel
-
 @{
     Layout = "_DashboardLayout";
-    
     ViewData["Title"] = "Allowances & Deductions";
     ViewData["CurrentModule"] = "allowance-deductions";
 }
 
+<div class="dashboard-enter company-page setup-page module-page my-allowance-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "My Allowances & Deductions"))
 
-    <div class="page-header">
-        <h2>My Allowances & Deductions</h2>
-        <p>
-            View your current payroll allowances and deductions.
-        </p>
-    </div>
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">Payroll</span>
+            <h1>My Allowances &amp; Deductions</h1>
+            <p>View your current payroll allowances and deductions.</p>
+        </div>
+    </header>
 
     <!-- SUMMARY -->
-
-    <div class="ad-summary-grid">
-
-        <div class="ad-summary-card">
-            <span class="summary-label">
-                Monthly Allowances
-            </span>
-
-            <strong>
-                RM @Model.TotalAllowances.ToString("N2")
-            </strong>
-        </div>
-
-        <div class="ad-summary-card">
-            <span class="summary-label">
-                Monthly Deductions
-            </span>
-
-            <strong>
-                RM @Model.TotalDeductions.ToString("N2")
-            </strong>
-        </div>
-
-    </div>
-
-    <!-- ALLOWANCES -->
-
-    <section class="ad-section">
-
-        <div class="section-header">
-            <div>
-                <h3>My Allowances</h3>
-                <p>
-                    Allowances currently applied to your payroll.
-                </p>
-            </div>
-        </div>
-
-        @if (!Model.Allowances.Any())
-        {
-            <div class="empty-state">
-                No active allowances are currently assigned to you.
-            </div>
-        }
-        else
-        {
-            <div class="table-responsive">
-
-                <table class="table align-middle">
-
-                    <thead>
-                        <tr>
-                            <th>Allowance</th>
-                            <th>Amount</th>
-                            <th>Frequency</th>
-                            <th>Effective From</th>
-                            <th>Taxable</th>
-                        </tr>
-                    </thead>
-
-                    <tbody>
-
-                    @foreach (var allowance in Model.Allowances)
-                    {
-                        <tr>
-                            <td>
-                                <strong>
-                                    @allowance.AllowanceName
-                                </strong>
-                            </td>
-
-                            <td>
-                                RM @allowance.Amount.ToString("N2")
-                            </td>
-
-                            <td>
-                                @allowance.Frequency
-                            </td>
-
-                            <td>
-                                @allowance.EffectiveFrom.ToString("dd MMM yyyy")
-                            </td>
-
-                            <td>
-                                @(allowance.IsTaxable ? "Yes" : "No")
-                            </td>
-                        </tr>
-                    }
-
-                    </tbody>
-
-                </table>
-
-            </div>
-        }
-
+    <section class="company-metric-grid cols-2" aria-label="Allowance and deduction summary">
+        <article>
+            <span class="company-metric-icon active">+</span>
+            <div><strong>RM @Model.TotalAllowances.ToString("N2")</strong><small>Monthly Allowances</small></div>
+        </article>
+        <article>
+            <span class="company-metric-icon danger">–</span>
+            <div><strong>RM @Model.TotalDeductions.ToString("N2")</strong><small>Monthly Deductions</small></div>
+        </article>
     </section>
 
-    <!-- DEDUCTIONS -->
+    <div class="module-main">
+        <!-- ALLOWANCES -->
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>Earnings</span><h2>My Allowances</h2></div>
+                <small>Allowances currently applied to your payroll.</small>
+            </header>
 
-    <section class="ad-section">
+            @if (!Model.Allowances.Any())
+            {
+                <div class="company-empty"><span>▤</span><strong>No allowances</strong><small>No active allowances are currently assigned to you.</small></div>
+            }
+            else
+            {
+                <div class="company-table-wrap">
+                    <table class="company-table">
+                        <thead>
+                            <tr>
+                                <th>Allowance</th>
+                                <th class="num">Amount</th>
+                                <th>Frequency</th>
+                                <th>Effective From</th>
+                                <th>Taxable</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var allowance in Model.Allowances)
+                            {
+                                <tr>
+                                    <td><strong class="company-cell-primary">@allowance.AllowanceName</strong></td>
+                                    <td class="num">RM @allowance.Amount.ToString("N2")</td>
+                                    <td>@allowance.Frequency</td>
+                                    <td class="nowrap">@allowance.EffectiveFrom.ToString("dd MMM yyyy")</td>
+                                    <td>@(allowance.IsTaxable ? "Yes" : "No")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
 
-        <div class="section-header">
-            <div>
-                <h3>My Deductions</h3>
-                <p>
-                    Deductions currently applied to your payroll.
-                </p>
-            </div>
+        <!-- DEDUCTIONS -->
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>Deductions</span><h2>My Deductions</h2></div>
+                <small>Deductions currently applied to your payroll.</small>
+            </header>
+
+            @if (!Model.Deductions.Any())
+            {
+                <div class="company-empty"><span>▤</span><strong>No deductions</strong><small>No active deductions are currently assigned to you.</small></div>
+            }
+            else
+            {
+                <div class="company-table-wrap">
+                    <table class="company-table">
+                        <thead>
+                            <tr>
+                                <th>Deduction</th>
+                                <th class="num">Amount</th>
+                                <th>Frequency</th>
+                                <th>Effective From</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var deduction in Model.Deductions)
+                            {
+                                <tr>
+                                    <td><strong class="company-cell-primary">@deduction.DeductionName</strong></td>
+                                    <td class="num">RM @deduction.Amount.ToString("N2")</td>
+                                    <td>@deduction.Frequency</td>
+                                    <td class="nowrap">@deduction.EffectiveFrom.ToString("dd MMM yyyy")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <div class="company-support-note">
+            <span aria-hidden="true">i</span>
+            <p>Allowances and deductions are managed by your HR or payroll administrator. Contact HR if you believe any information is incorrect.</p>
         </div>
-
-        @if (!Model.Deductions.Any())
-        {
-            <div class="empty-state">
-                No active deductions are currently assigned to you.
-            </div>
-        }
-        else
-        {
-            <div class="table-responsive">
-
-                <table class="table align-middle">
-
-                    <thead>
-                        <tr>
-                            <th>Deduction</th>
-                            <th>Amount</th>
-                            <th>Frequency</th>
-                            <th>Effective From</th>
-                        </tr>
-                    </thead>
-
-                    <tbody>
-
-                    @foreach (var deduction in Model.Deductions)
-                    {
-                        <tr>
-                            <td>
-                                <strong>
-                                    @deduction.DeductionName
-                                </strong>
-                            </td>
-
-                            <td>
-                                RM @deduction.Amount.ToString("N2")
-                            </td>
-
-                            <td>
-                                @deduction.Frequency
-                            </td>
-
-                            <td>
-                                @deduction.EffectiveFrom.ToString("dd MMM yyyy")
-                            </td>
-                        </tr>
-                    }
-
-                    </tbody>
-
-                </table>
-
-            </div>
-        }
-
-    </section>
-
-    <div class="ad-info">
-        Allowances and deductions are managed by your HR or payroll administrator.
-        Contact HR if you believe any information is incorrect.
     </div>
-
+</div>

@@ -1,773 +1,266 @@
 @page
 @model HrmsLogin.Pages.Payroll.HistoryModel
-
 @{
     Layout = "_DashboardLayout";
-
     ViewData["Title"] = "Payroll History & Records";
     ViewData["CurrentModule"] = "payroll-records";
 }
 
-<div class="payroll-history-page">
-    <!-- =========================================================
-            PAGE HEADER
-            ========================================================= -->
+<div class="dashboard-enter company-page setup-page module-page payroll-history-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "Payroll Records History"))
 
-    <div class="payroll-history-header">
-
-        <div class="payroll-history-header-content">
-
-            <h1 class="payroll-history-title">
-                Payroll Records History
-            </h1>
-
-            <p class="payroll-history-description">
-                View and audit historical finalized payroll runs and breakdown details.
-            </p>
-
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">Payroll</span>
+            <h1>Payroll Records History</h1>
+            <p>View and audit historical finalized payroll runs and breakdown details.</p>
         </div>
-
-        <a asp-page="/Payroll/PayrollRun" class="payroll-history-back">
-            <i class="fas fa-arrow-left"></i>
-            <span>Back to Active Payroll</span>
-        </a>
-    </div>
+        <div class="company-heading-actions">
+            <a asp-page="/Payroll/PayrollRun" class="dashboard-button company-cancel-button">
+                <span aria-hidden="true">←</span> Back to Active Payroll
+            </a>
+        </div>
+    </header>
 
     @if (TempData["Success"] != null)
     {
-        <div class="payroll-message payroll-message-success" role="status">
-            @TempData["Success"]
+        <div class="company-alert success" role="status"><span>✓</span>
+            <p>@TempData["Success"]</p>
         </div>
     }
 
     @if (TempData["Error"] != null)
     {
-        <div class="payroll-message payroll-message-error" role="alert">
-            @TempData["Error"]
+        <div class="company-alert error" role="alert"><span>!</span>
+            <p>@TempData["Error"]</p>
         </div>
     }
 
-    <!-- =========================================================
-            MAIN CONTENT
-            ========================================================= -->
+    <section class="company-metric-grid cols-2" aria-label="Payroll history summary">
+        <article><span class="company-metric-icon total">PR</span>
+            <div><strong>@Model.CompletedRuns.Count</strong><small>Finalized payroll runs</small></div>
+        </article>
+        <article><span class="company-metric-icon warn">✎</span>
+            <div><strong>@Model.CompletedRuns.Count(r => r.HasEditsDuringValidation)</strong><small>Edited in
+                validation</small></div>
+            </article>
+        </section>
 
-    <div class="payroll-history-layout @(Model.SelectedRun != null ? "has-selection" : "")">
-        <!-- =====================================================
-            LEFT PANEL
-            ===================================================== -->
-        <div class="payroll-history-list-column">
-            <div class="payroll-history-card">
-                <div class="payroll-history-card-header">
-                    <div>
-                        <h2 class="payroll-history-card-title">
-                            Finalized Payroll Runs
-                        </h2>
-                        <span class="payroll-history-card-subtitle">
-                            Historical payroll batches
-                        </span>
+        <div class="company-workspace panel-wide @(Model.SelectedRun != null ? "editor-open" : "")">
+            <!-- FINALIZED RUNS -->
+            <section class="content-card company-list-card">
+                <header class="company-card-header">
+                    <div><span>Historical payroll batches</span>
+                        <h2>Finalized Payroll Runs</h2>
                     </div>
-                    <span class="payroll-run-count">
-                        @Model.CompletedRuns.Count
-                    </span>
-                </div>
-                <div class="payroll-history-card-body no-padding">
-                    @if (!Model.CompletedRuns.Any())
-                    {
-                        <div class="payroll-history-empty">
-                            <div class="payroll-history-empty-icon">
-                                <i class="fas fa-folder-open"></i>
-                            </div>
-                            <div class="payroll-history-empty-title">
-                                No completed payroll runs
-                            </div>
-                            <p>
-                                Finalized payroll runs will appear here.
-                            </p>
-                        </div>
-                    }
-                    else
-                    {
-                        <div class="payroll-run-list">
-                            @foreach (var run in Model.CompletedRuns)
+                    <small>@Model.CompletedRuns.Count run@(Model.CompletedRuns.Count == 1 ? "" : "s")</small>
+                </header>
+
+                <div class="company-table-wrap">
+                    <table class="company-table payroll-run-table">
+                        <thead>
+                            <tr>
+                                <th>Payroll Run</th>
+                                <th>Status</th>
+                                <th>Paid</th>
+                                <th class="num">Employees</th>
+                                <th class="num">Net Payout</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (!Model.CompletedRuns.Any())
                             {
-                                bool isSelected = Model.SelectedRun?.PayrollRunID == run.PayrollRunID;
+                                <tr>
+                                    <td colspan="5">
+                                        <div class="company-empty"><span>▤</span><strong>No completed payroll
+                                            runs</strong><small>Finalized payroll runs will appear here.</small></div>
+                                        </td>
+                                    </tr>
+                                }
+                        else
+                                {
+                                    @foreach (var run in Model.CompletedRuns)
+                                    {
+                                        bool isSelected = Model.SelectedRun?.PayrollRunID == run.PayrollRunID;
 
-                                <a href="@Url.Page("/Payroll/PayrollRecords", new { selectedRunId = run.PayrollRunID })"  
-                                   class="payroll-run-item @(isSelected ? "selected" : "")">
-                                    <!-- Run title -->
-                                    <div class="payroll-run-top">
-                                        <div class="payroll-run-title">
-                                            Payroll Run —
-                                            @run.PayPeriod
-                                        </div>
-                                        <span class="payroll-status-badge">
-                                            @run.Status
-                                        </span>
-                                    </div>
-                                    <!-- Run metadata -->
-                                    <div class="payroll-run-meta">
-                                        <div class="payroll-run-meta-item">
-                                            <i class="far fa-calendar-alt"></i>
-                                            <span>
-                                                Paid:
-                                                @(run.PayDate?.ToString("dd MMM yyyy") ?? "N/A")
-                                            </span>
-                                        </div>
-                                        <div class="payroll-run-meta-item">
-                                            <i class="fas fa-users"></i>
-                                            <span>
-                                                @run.EmployeeCount Employees
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <!-- Run footer -->
-                                    <div class="payroll-run-footer">
-                                        <span class="payroll-run-net">
-                                            RM @run.TotalNetPayout.ToString("N2")
-                                        </span>
-                                        @if (run.HasEditsDuringValidation)
-                                        {
-                                            <span class="payroll-edit-badge"  
-                                                  title="Manual adjustments were made during validation stage">
-                                                <i class="fas fa-edit"></i>
-                                                <span>
-                                                    Edited in Validation
-                                                </span>
-                                            </span>
+                                        <tr class="@(isSelected ? "is-selected" : "")">
+                                            <td>
+                                                <a href="@Url.Page("/Payroll/PayrollRecords", new { selectedRunId = run.PayrollRunID })"
+                                                   class="module-link payroll-run-item @(isSelected ? "selected" : "")">
+                                                    Payroll Run — @run.PayPeriod
+                                                </a>
+                                                @if (run.HasEditsDuringValidation)
+                                                {
+                                                    <small title="Manual adjustments were made during validation stage">✎ Edited in
+                                                        Validation</small>
+                                                    }
+                                                </td>
+                                                <td><span class="company-status approved"><i></i>@run.Status</span></td>
+                                                <td class="nowrap">@(run.PayDate?.ToString("dd MMM yyyy") ?? "N/A")</td>
+                                                <td class="num">@run.EmployeeCount</td>
+                                                <td class="num"><strong>RM @run.TotalNetPayout.ToString("N2")</strong></td>
+                                            </tr>
                                         }
-                                    </div>
-                                </a>
-                            }
+                                    }
+                                </tbody>
+                            </table>
                         </div>
+                    </section>
+
+                    <!-- SELECTED RUN (side panel) -->
+                    @if (Model.SelectedRun != null)
+                    {
+                        <aside class="content-card company-editor module-panel payroll-detail-card" data-module-panel
+                               aria-label="Payroll batch details">
+                            <header>
+                                <div><span>Payroll Batch Details</span>
+                                    <h2>@Model.SelectedRun.PayPeriod</h2>
+                                </div>
+                                <a href="@Url.Page("/Payroll/PayrollRecords", new { closeDetails = true })"
+                                   class="module-close payroll-detail-close" title="Close" aria-label="Close payroll details">×</a>
+                            </header>
+
+                            <div class="module-panel-body">
+                                <!-- AUDIT / METADATA -->
+                                <div class="module-panel-section">
+                                    <h3>Payroll Information</h3>
+                                    <p>Processing and approval details</p>
+                                    <dl class="module-kv">
+                                        <div>
+                                            <dt>Processed By</dt>
+                                            <dd>@(Model.SelectedRun.CreatedBy ?? "System")</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Approved By</dt>
+                                            <dd>@(Model.SelectedRun.ApprovedBy ?? "N/A")</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Approval Date &amp; Time</dt>
+                                            <dd>@(Model.SelectedRun.ApprovedAt?.ToString("dd MMM yyyy, hh:mm tt") ?? "N/A")</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Final Payment Date</dt>
+                                            <dd>@(Model.SelectedRun.PayDate?.ToString("dd MMM yyyy, hh:mm tt") ?? "N/A")</dd>
+                                        </div>
+                                    </dl>
+                                </div>
+
+                                <!-- FINANCIAL SUMMARY -->
+                                <div class="module-panel-section">
+                                    <h3>Payroll Summary</h3>
+                                    <p>Finalized payroll totals</p>
+                                    <dl class="module-kv">
+                                        <div>
+                                            <dt>Total Gross Salary</dt>
+                                            <dd>RM @Model.SelectedRun.TotalGross.ToString("N2")</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Total EPF (EE / ER)</dt>
+                                            <dd>RM @(Model.SelectedRun.TotalEpfEmployee + Model.SelectedRun.TotalEpfEmployer)</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Total Deductions</dt>
+                                            <dd class="module-negative">RM @Model.SelectedRun.TotalEmployeeDeductions.ToString("N2")
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt>Total SOCSO (EE / ER)</dt>
+                                            <dd>RM @(Model.SelectedRun.TotalSocsoEmployee + Model.SelectedRun.TotalSocsoEmployer)</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Total Net Payout</dt>
+                                            <dd class="module-positive">RM @Model.SelectedRun.TotalNetPayout.ToString("N2")</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Total PCB / Taxes</dt>
+                                            <dd>RM @Model.SelectedRun.TotalPcb.ToString("N2")</dd>
+                                        </div>
+                                    </dl>
+                                </div>
+
+                                <!-- VALIDATION AUDIT -->
+                                @if (Model.AuditLogs.Any())
+                                {
+                                    <div class="module-panel-section">
+                                        <h3>Validation Stage Adjustments</h3>
+                                        <p>Manual changes made during payroll validation.</p>
+                                        <div class="company-table-wrap">
+                                            <table class="company-table compact payroll-audit-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Employee</th>
+                                                        <th>Field</th>
+                                                        <th class="num">Original</th>
+                                                        <th class="num">Adjusted</th>
+                                                        <th>Modified By</th>
+                                                        <th>Time</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var log in Model.AuditLogs)
+                                                    {
+                                                        <tr>
+                                                            <td>@log.EmployeeName</td>
+                                                            <td>@log.FieldName</td>
+                                                            <td class="num module-muted">RM @log.OldValue.ToString("N2")</td>
+                                                            <td class="num"><strong>RM @log.NewValue.ToString("N2")</strong></td>
+                                                            <td>@log.ModifiedBy</td>
+                                                            <td class="nowrap">@log.ModifiedAt.ToString("g")</td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                }
+
+                                @if (Model.CanViewEmployeeBreakdown)
+                                {
+                                    <!-- EMPLOYEE BREAKDOWN -->
+                                    <div class="module-panel-section">
+                                        <h3>Employee Breakdown</h3>
+                                        <p>Individual finalized payroll amounts · @Model.SelectedRunItems.Count employees</p>
+                                        <div class="company-table-wrap payroll-breakdown-wrapper">
+                                            <table class="company-table compact payroll-breakdown-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Emp #</th>
+                                                        <th>Name</th>
+                                                        <th class="num">Gross</th>
+                                                        <th class="num">Deductions</th>
+                                                        <th class="num">Net Pay</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var item in Model.SelectedRunItems)
+                                                    {
+                                                        <tr>
+                                                            <td>@item.EmployeeNumber</td>
+                                                            <td class="employee-name">@item.EmployeeName</td>
+                                                            <td class="num">RM @item.GrossSalary.ToString("N2")</td>
+                                                            <td class="num module-negative">RM @item.TotalDeductions.ToString("N2")</td>
+                                                            <td class="num"><strong>RM @item.NetSalary.ToString("N2")</strong></td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                }
+
+                                <!-- EXPORT ACTIONS -->
+                                <div class="module-panel-section">
+                                    <div class="module-actions">
+                                        <a asp-page="/Payroll/PayrollRun" asp-page-handler="DownloadBankPdf"
+                                           asp-route-batchId="@Model.SelectedRun.PayrollRunID"
+                                           class="ms-mini-button primary payroll-download-button">
+                                           <i class="fas fa-file-pdf"></i>
+                                            <span aria-hidden="true">↓</span> Download Bank File
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </aside>
                     }
                 </div>
-
             </div>
-
-
-
-        </div>
-
-
-
-
-
-        <!-- *=====================================================*
-            RIGHT PANEL
-            =*====================================================* -->
-        @if (Model.SelectedRun != null)
-        {
-            <div class="payroll-history-detail-column">
-
-                <div class="payroll-history-card payroll-detail-card">
-                    <!-- *=================================================*
-                    DETAIL HEADER
-                    =*================================================* -->
-                    <div class="payroll-detail-header">
-                        <div>
-                            <span class="payroll-detail-header-label">
-
-                                Payroll Batch Details
-
-                            </span>
-                            <h2 class="payroll-detail-title">
-                                @Model.SelectedRun.PayPeriod
-                            </h2>
-                        </div>
-                        <a href="@Url.Page("/Payroll/PayrollRecords", new { closeDetails = true })"
-                           class="payroll-detail-close" title="Close" aria-label="Close payroll details">
-                            <i class="fas fa-times"></i>
-                        </a>
-                    </div>
-                    <div class="payroll-detail-body">
-                        <!-- *=============================================*
-                            AUDIT */* METADATA
-                            =*============================================* -->
-                        <div class="payroll-section-header">
-                            <div>
-                                <h3>Payroll Information</h3>
-
-                                <p>Processing and approval details</p>
-
-                            </div>
-
-
-
-                        </div>
-
-                        <div class="payroll-metadata-grid">
-
-                            <div class="payroll-metadata-item">
-
-
-                                <span class="payroll-metadata-label">
-
-                                    Processed By
-
-                                </span>
-                                <span class="payroll-metadata-value">
-
-                                    @Model.ProcessedByName
-                                </span>
-
-                            </div>
-
-                            <div class="payroll-metadata-item">
-
-                                <span class="payroll-metadata-label">
-                                    Approved By
-                                </span>
-                                <span class="payroll-metadata-value">
-                                    @Model.ApprovedByName
-                                </span>
-                            </div>
-
-                            <div class="payroll-metadata-item">
-
-                                <span class="payroll-metadata-label">
-
-                                    Approval Date &amp; Time
-
-                                </span>
-
-
-
-                                <span class="payroll-metadata-value">
-
-                                    @(Model.SelectedRun.ApprovedAt?.ToString("dd MMM yyyy, hh:mm tt") ?? "N/A")
-
-                                </span>
-
-                            </div>
-
-                            <div class="payroll-metadata-item">
-
-                                <span class="payroll-metadata-label">
-                                    Final Payment Date
-                                </span>
-
-                                <span class="payroll-metadata-value">
-                                    @(Model.SelectedRun.PayDate?.ToString("dd MMM yyyy, hh:mm tt") ?? "N/A")
-                                </span>
-
-                            </div>
-
-
-                        </div>
-                        <!-- *=============================================*
-                        FINANCIAL SUMMARY
-                        =*============================================* -->
-
-                        <div class="payroll-section-header">
-
-                            <div>
-                                <h3>Payroll Summary</h3>
-
-                                <p>Finalized payroll totals</p>
-
-                            </div>
-
-                        </div>
-
-                        <div class="payroll-financial-grid">
-
-                            <div class="payroll-financial-item">
-                                <span class="payroll-financial-label">
-                                    Total Gross Salary
-                                </span>
-
-                                <span class="payroll-financial-value">
-
-                                    RM @Model.SelectedRun.TotalGross.ToString("N2")
-
-                                </span>
-
-
-
-                            </div>
-                            <div class="payroll-financial-item">
-                                <span class="payroll-financial-label">
-                                    Total EPF
-                                    <small>(EE / ER)</small>
-                                </span>
-                                <span class="payroll-financial-value">
-                                    RM @(Model.SelectedRun.TotalEpfEmployee + Model.SelectedRun.TotalEpfEmployer)
-                                </span>
-
-
-
-                            </div>
-
-
-
-
-
-                            <div class="payroll-financial-item">
-
-
-
-                                <span class="payroll-financial-label">
-
-                                    Total Deductions
-
-                                </span>
-
-
-
-                                <span class="payroll-financial-value deduction">
-
-                                    RM @Model.SelectedRun.TotalEmployeeDeductions.ToString("N2")
-
-                                </span>
-
-
-
-                            </div>
-
-
-
-
-
-                            <div class="payroll-financial-item">
-
-
-
-                                <span class="payroll-financial-label">
-
-                                    Total SOCSO
-
-                                    <small>(EE / ER)</small>
-
-                                </span>
-
-
-
-                                <span class="payroll-financial-value">
-
-                                    RM @(Model.SelectedRun.TotalSocsoEmployee + Model.SelectedRun.TotalSocsoEmployer)
-
-                                </span>
-
-
-
-                            </div>
-
-
-
-
-
-                            <div class="payroll-financial-item highlight">
-
-
-
-                                <span class="payroll-financial-label">
-
-                                    Total Net Payout
-
-                                </span>
-
-
-
-                                <span class="payroll-financial-value success">
-
-                                    RM @Model.SelectedRun.TotalNetPayout.ToString("N2")
-
-                                </span>
-
-
-
-                            </div>
-
-
-
-
-
-                            <div class="payroll-financial-item">
-
-
-
-                                <span class="payroll-financial-label">
-
-                                    Total PCB / Taxes
-
-                                </span>
-
-
-
-                                <span class="payroll-financial-value">
-
-                                    RM @Model.SelectedRun.TotalPcb.ToString("N2")
-
-                                </span>
-
-
-
-                            </div>
-
-
-
-                        </div>
-
-
-
-
-
-                        <!-- *=============================================*
-
-VALIDATION AUDIT
-
-=*============================================* -->
-
-
-
-                        @if (Model.AuditLogs.Any())
-
-                        {
-
-                            <div class="payroll-audit-section">
-
-
-
-                                <div class="payroll-audit-header">
-
-
-
-                                    <div class="payroll-audit-icon">
-
-                                        <i class="fas fa-history"></i>
-
-                                    </div>
-
-
-
-                                    <div>
-
-
-
-                                        <h3>
-
-                                            Validation Stage Adjustments
-
-                                        </h3>
-
-
-
-                                        <p>
-
-                                            Manual changes made during payroll validation.
-
-                                        </p>
-
-
-
-                                    </div>
-
-
-
-                                </div>
-
-
-
-
-
-                                <div class="payroll-table-wrapper">
-
-
-
-                                    <table class="payroll-table payroll-audit-table">
-
-
-
-                                        <thead>
-
-
-
-                                            <tr>
-
-                                                <th>Employee</th>
-
-                                                <th>Field</th>
-
-                                                <th>Original</th>
-
-                                                <th>Adjusted</th>
-
-                                                <th>Modified By</th>
-
-                                                <th>Time</th>
-
-                                            </tr>
-
-
-
-                                        </thead>
-
-
-
-                                        <tbody>
-
-
-
-                                            @foreach (var log in Model.AuditLogs)
-
-                                            {
-
-                                                <tr>
-
-
-
-                                                    <td>
-
-                                                        @log.EmployeeName
-
-                                                    </td>
-
-
-
-                                                    <td>
-
-                                                        @log.FieldName
-
-                                                    </td>
-
-
-
-                                                    <td class="muted-value">
-
-                                                        RM @log.OldValue.ToString("N2")
-
-                                                    </td>
-
-
-
-                                                    <td class="strong-value">
-
-                                                        RM @log.NewValue.ToString("N2")
-
-                                                    </td>
-
-
-
-                                                    <td>
-
-                                                        @log.ModifiedBy
-
-                                                    </td>
-
-
-
-                                                    <td>
-
-                                                        @log.ModifiedAt.ToString("g")
-
-                                                    </td>
-
-
-
-                                                </tr>
-
-                                            }
-
-
-
-                                        </tbody>
-
-
-
-                                    </table>
-
-
-
-                                </div>
-
-
-
-                            </div>
-
-                        }
-
-
-
-
-
-                        @if (Model.CanViewEmployeeBreakdown)
-                        {
-                            <!-- *=============================================*
-
-EMPLOYEE BREAKDOWN
-
-=*============================================* -->
-
-
-
-                            <div class="payroll-section-header breakdown-header">
-
-
-
-                                <div>
-
-
-
-                                    <h3>
-
-                                        Employee Breakdown
-
-                                    </h3>
-
-
-
-                                    <p>
-
-                                        Individual finalized payroll amounts
-
-                                    </p>
-
-
-
-                                </div>
-
-
-
-                                <span class="payroll-breakdown-count">
-
-                                    @Model.SelectedRunItems.Count employees
-
-                                </span>
-
-
-
-                            </div>
-
-
-
-
-
-                            <div class="payroll-table-wrapper payroll-breakdown-wrapper">
-
-
-
-                                <table class="payroll-table payroll-breakdown-table">
-
-
-
-                                    <thead>
-
-
-
-                                        <tr>
-
-                                            <th>Emp #</th>
-
-                                            <th>Name</th>
-
-                                            <th class="amount">Gross</th>
-
-                                            <th class="amount">Deductions</th>
-
-                                            <th class="amount">Net Pay</th>
-
-                                        </tr>
-
-
-
-                                    </thead>
-
-
-
-                                    <tbody>
-
-
-
-                                        @foreach (var item in Model.SelectedRunItems)
-
-                                        {
-
-                                            <tr>
-
-
-
-                                                <td>
-                                                    @item.EmployeeNumber
-                                                </td>
-                                                <td class="employee-name">
-                                                    @item.EmployeeName
-                                                </td>
-                                                <td class="amount">
-                                                    RM @item.GrossSalary.ToString("N2")
-                                                </td>
-                                                <td class="amount deduction">
-                                                    RM @item.TotalDeductions.ToString("N2")
-                                                </td>
-                                                <td class="amount net-pay">
-                                                    RM @item.NetSalary.ToString("N2")
-                                                </td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            </div>
-                        }
-                        <!-- *=============================================*
-                        EXPORT ACTIONS
-                        =*============================================* -->
-                        <div class="payroll-history-actions">
-                            <a asp-page="/Payroll/PayrollRun" asp-page-handler="DownloadBankPdf"
-                               asp-route-batchId="@Model.SelectedRun.PayrollRunID" class="payroll-download-button">
-                                <i class="fas fa-file-pdf"></i>
-                                <span>Download Bank File PDF</span>
-                            </a>
-                        </div>
-
-
-
-                    </div>
-
-
-
-                </div>
-
-
-
-            </div>
-
-        }
-
-
-
-    </div>
-
-
-
-</div>
-
-
-
-
-
-
-
-@if (TempData["Success"] != null)
-
-{
-
-    <div class="payroll-message payroll-message-success" role="status">
-
-        @TempData["Success"]
-
-    </div>
-
-}
-
-
-
-@if (TempData["Error"] != null)
-
-{
-
-    <div class="payroll-message payroll-message-error" role="alert">
-
-        @TempData["Error"]
-
-    </div>
-
-}

@@ -8,231 +8,151 @@
 
 }
 
-<div class="payslip-page">
+<div class="dashboard-enter company-page setup-page module-page payslip-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "My Payslips"))
+
     <!--Content Header-->
-    <div class="page-header">
+    <header class="page-heading company-page-heading">
         <div>
-            <div class="page-title">My Payslips</div>
-            <div class="page-subtitle">
-                @Model.EmployeeName · @Model.EmployeeId · @Model.JobTitle
-            </div>
+            <span class="page-kicker">Payroll</span>
+            <h1>My Payslips</h1>
+            <p>@Model.EmployeeName · @Model.EmployeeId · @Model.JobTitle</p>
         </div>
-    </div>
-
-    <!-- Payslip Summary Card Grid -->
-    <div class="summary-grid">
-        <!-- Net Pay Summary Card -->
-        <div class="leave-card">
-            <div class="summary-icon icon-green">
-                <!--Icon-->
-                <svg class="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-
-                    <rect x="2" y="6" width="20" height="12" rx="2"></rect>
-                    <circle cx="12" cy="12" r="2.5"></circle>
-                    <path d="M6 12h.01"></path>
-                    <path d="M18 12h.01"></path>
-
-                </svg>
-            </div>
-            <div class="card-value">
-                RM @Model.LatestNetPay.ToString("N2")
-            </div>
-            <div class="card-title">
-                Net Pay — @Model.LatestMonth
-                (pay date @Model.LatestPayDate)
-            </div>
-        </div>
-
-        <!-- YTD Gross Earnings-->
-        <div class="leave-card">
-            <div class="summary-icon icon-blue">
-                <!--Icon-->
-                <svg class="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-
-                    <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
-                    <polyline points="17 6 23 6 23 12"></polyline>
-
-                </svg>
-            </div>
-            <div class="card-value">
-                RM @Model.YtdGross.ToString("N2")
-            </div>
-            <div class="card-title">
-                YTD Gross Earnings
-            </div>
-        </div>
-
-        <!-- YTD EPF Contribution-->
-        <div class="leave-card">
-            <div class="summary-icon icon-blue">
-                <!--Icon-->
-                <svg class="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-
-                </svg>
-            </div>
-            <div class="card-value">
-                RM @Model.YtdEpf.ToString("N2")
-            </div>
-            <div class="card-title">
-                YTD EPF Contribution
-            </div>
-        </div>
-    </div>
+    </header>
 
     @if (TempData["Success"] != null)
     {
-        <div class="payslip-alert payslip-alert-success">
-            <span>@TempData["Success"]</span>
-        </div>
+        <div class="company-alert success" role="status"><span>✓</span><p>@TempData["Success"]</p></div>
     }
 
     @if (TempData["Info"] != null)
     {
-        <div class="payslip-alert payslip-alert-info">
-            <span>@TempData["Info"]</span>
-        </div>
+        <div class="company-support-note" role="status"><span aria-hidden="true">i</span><p>@TempData["Info"]</p></div>
     }
 
     @if (TempData["Error"] != null)
     {
-        <div class="payslip-alert payslip-alert-error">
-            <span>@TempData["Error"]</span>
-        </div>
+        <div class="company-alert error" role="alert"><span>!</span><p>@TempData["Error"]</p></div>
     }
-    <!-- Payslip History -->
-    <div class="payslip-history-card">
-        <!--Table Title-->
-        <div class="payslip-history-header">
-            <div class="payslip-history-title">
-                Payslip History
+
+    <!-- Payslip Summary Card Grid -->
+    <section class="company-metric-grid" aria-label="Payslip summary">
+        <!-- Net Pay Summary Card -->
+        <article>
+            <span class="company-metric-icon active">
+                <svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="2" y="6" width="20" height="12" rx="2"></rect>
+                    <circle cx="12" cy="12" r="2.5"></circle>
+                    <path d="M6 12h.01"></path>
+                    <path d="M18 12h.01"></path>
+                </svg>
+            </span>
+            <div>
+                <strong>RM @Model.LatestNetPay.ToString("N2")</strong>
+                <small>Net Pay — @Model.LatestMonth (pay date @Model.LatestPayDate)</small>
             </div>
-            <div class="payslip-history-help">
-                Click View for the full statement
+        </article>
+
+        <!-- YTD Gross Earnings-->
+        <article>
+            <span class="company-metric-icon info">
+                <svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
+                    <polyline points="17 6 23 6 23 12"></polyline>
+                </svg>
+            </span>
+            <div><strong>RM @Model.YtdGross.ToString("N2")</strong><small>YTD Gross Earnings</small></div>
+        </article>
+
+        <!-- YTD EPF Contribution-->
+        <article>
+            <span class="company-metric-icon total">
+                <svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                </svg>
+            </span>
+            <div><strong>RM @Model.YtdEpf.ToString("N2")</strong><small>YTD EPF Contribution</small></div>
+        </article>
+    </section>
+
+    <div class="company-workspace">
+        <!-- Payslip History -->
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>History</span><h2>Payslip History</h2></div>
+                <small>Click View for the full statement</small>
+            </header>
+
+            <div class="company-table-wrap">
+                <table class="company-table payslip-table">
+                    <thead>
+                        <tr>
+                            <th>Month</th>
+                            <th class="num">Gross</th>
+                            <th class="num">Deductions</th>
+                            <th class="num">Net Pay</th>
+                            <th>Status</th>
+                            <th class="num">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.PayslipHistories.Any())
+                        {
+                            <tr><td colspan="6"><div class="company-empty"><span>▤</span><strong>No payslips yet</strong><small>Your payslips will appear here once payroll is processed.</small></div></td></tr>
+                        }
+                        @foreach (var payslip in Model.PayslipHistories)
+                        {
+                            <tr>
+                                <td><strong class="company-cell-primary">@payslip.Month</strong></td>
+                                <td class="num">RM @payslip.Gross.ToString("N2")</td>
+                                <td class="num">RM @payslip.Deductions.ToString("N2")</td>
+                                <td class="num"><strong>RM @payslip.NetPay.ToString("N2")</strong></td>
+                                <td>
+                                    @if (payslip.Status == "Paid")
+                                    {
+                                        <span class="company-status paid"><i></i>Paid</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="company-status pending"><i></i>Processing</span>
+                                    }
+                                </td>
+                                <td class="num actions">
+                                    <div class="module-actions end">
+                                        <button type="button" class="ms-mini-button sm primary payslip-view-btn" onclick="openPayslip(@payslip.Id)">
+                                            View
+                                        </button>
+                                        <a asp-page-handler="DownloadPdf" asp-route-id="@payslip.Id" class="ms-mini-button sm payslip-pdf-btn">
+                                            PDF
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
             </div>
-        </div>
+        </section>
 
-        <!-- Table Header -->
-        <div class="payslip-table-header">
-            <div>MONTH</div>
-            <div>GROSS</div>
-            <div>DEDUCTIONS</div>
-            <div>NET PAY</div>
-            <div>STATUS</div>
-            <div></div>
-        </div>
+        <!-- PAYSLIP PANEL -->
+        <aside id="payslipModal" class="content-card company-editor module-panel is-toggled" data-module-panel
+               aria-label="Payslip" aria-hidden="true">
+            <header>
+                <div><span>Payslip</span><h2 id="modalTitle">Payslip</h2></div>
+                <button type="button" onclick="closePayslip()" data-module-panel-close aria-label="Close payslip">×</button>
+            </header>
 
-        <!-- Table Rows -->
-        @foreach (var payslip in Model.PayslipHistories)
-        {
-            <div class="payslip-row">
-                <div>@payslip.Month</div>
-
-                <div>RM @payslip.Gross.ToString("N2")</div>
-
-                <div>RM @payslip.Deductions.ToString("N2")</div>
-
-                <div>RM @payslip.NetPay.ToString("N2")</div>
-
-                <div>
-                    @if (payslip.Status == "Paid")
-                    {
-                        <span class="payslip-status paid">
-                            <span class="status-dot"></span>
-                            Paid
-                        </span>
-                    }
-                    else
-                    {
-                        <span class="payslip-status processing">
-                            <span class="status-dot"></span>
-                            Processing
-                        </span>
-                    }
-
-                </div>
-
-                <div class="payslip-actions">
-                    <button type="button" class="payslip-view-btn" onclick="openPayslip(@payslip.Id)">
-
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-                            <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
-
-                            <circle cx="12" cy="12" r="2.5" />
-
-                        </svg>
-
-                        View
-
-                    </button>
-                    <a asp-page-handler="DownloadPdf" asp-route-id="@payslip.Id" class="payslip-pdf-btn">
-
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-                            <path d="M12 3v12" />
-                            <path d="m7 10 5 5 5-5" />
-                            <path d="M5 21h14" />
-
-                        </svg>
-
-                        PDF
-
-                    </a>
-                </div>
-            </div>
-        }
-
-
-    </div>
-
-
-
-
-    <!-- PAYSLIP POPUP -->
-
-    <div id="payslipModal" class="payslip-modal" aria-hidden="true">
-
-        <div class="payslip-modal-overlay" onclick="closePayslip()">
-        </div>
-
-        <div class="payslip-modal-box">
-            <!-- MODAL HEADER -->
-            <div class="payslip-modal-header">
-                <div id="modalTitle" class="payslip-modal-title">
-                    Payslip
-                </div>
-
-                <button type="button" class="payslip-modal-close" onclick="closePayslip()">
-
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-                        <path d="M18 6 6 18" />
-                        <path d="m6 6 12 12" />
-
-                    </svg>
-
-                </button>
-
-            </div>
-
-            <!-- MODAL BODY -->
-            <div class="payslip-modal-body">
+            <div class="module-panel-body">
                 <!-- COMPANY -->
-                <div class="payslip-company">
-                    <div class="company-logo">
-                        HQ
-                    </div>
-                    <div>
-                        <div class="company-name">
-                            Original Intelligence Sdn Bhd
-                        </div>
-                        <div id="modalSubtitle" class="company-subtitle">
-                            Payslip
+                <div class="module-payslip-company">
+                    <div class="company-identity">
+                        <span class="company-logo initials">HQ</span>
+                        <div>
+                            <strong>Original Intelligence Sdn Bhd</strong>
+                            <small id="modalSubtitle">Payslip</small>
                         </div>
                     </div>
                     <div id="modalStatus" class="modal-paid-status">
@@ -241,232 +161,113 @@
                     </div>
                 </div>
 
-
                 <!-- EMPLOYEE INFORMATION -->
+                <dl class="module-kv payslip-information">
+                    <div class="span-two"><dt>Employee</dt><dd id="modalEmployee"></dd></div>
+                    <div><dt>Position</dt><dd id="modalPosition"></dd></div>
+                    <div><dt>Bank</dt><dd id="modalBank"></dd></div>
+                </dl>
 
-                <div class="payslip-information">
-
-                    <div class="information-row">
-                        <div class="information-label">
-                            Employee
-                        </div>
-
-                        <div id="modalEmployee" class="information-value">
-                        </div>
+                <!-- EARNINGS -->
+                <div class="module-panel-section">
+                    <h3 class="module-title-positive">Earnings</h3>
+                    <div class="module-payslip-line">
+                        <span>Basic Salary</span>
+                        <strong id="modalBasicSalary"></strong>
                     </div>
-
-
-                    <div class="information-row">
-                        <div class="information-label">
-                            Position
-                        </div>
-
-                        <div id="modalPosition" class="information-value">
-                        </div>
+                    <div class="module-payslip-line">
+                        <span>Fixed Allowance</span>
+                        <strong id="modalAllowance"></strong>
                     </div>
-
-
-                    <div class="information-row">
-                        <div class="information-label">
-                            Bank
-                        </div>
-
-                        <div id="modalBank" class="information-value">
-                        </div>
+                    <div class="module-payslip-line total-line">
+                        <span>Gross Pay</span>
+                        <strong id="modalGross"></strong>
                     </div>
-
                 </div>
 
-
-                <!-- ================================================= -->
-                <!-- EARNINGS + DEDUCTIONS -->
-                <!-- ================================================= -->
-
-                <div class="payslip-two-columns">
-
-
-                    <!-- EARNINGS -->
-
-                    <div class="payslip-section">
-
-                        <div class="payslip-section-title earnings-title">
-                            Earnings
-                        </div>
-
-
-                        <div class="payslip-line">
-                            <span>Basic Salary</span>
-                            <strong id="modalBasicSalary"></strong>
-                        </div>
-
-
-                        <div class="payslip-line">
-                            <span>Fixed Allowance</span>
-                            <strong id="modalAllowance"></strong>
-                        </div>
-
-
-                        <div class="payslip-line total-line">
-                            <span>Gross Pay</span>
-                            <strong id="modalGross"></strong>
-                        </div>
-
+                <!-- DEDUCTIONS -->
+                <div class="module-panel-section">
+                    <h3 class="module-title-negative">Deductions</h3>
+                    <div class="module-payslip-line">
+                        <span>EPF — Employee (<span id="modalEpfRate">11%</span>)</span>
+                        <strong id="modalEpf"></strong>
                     </div>
-
-
-                    <!-- DEDUCTIONS -->
-
-                    <div class="payslip-section">
-
-                        <div class="payslip-section-title deductions-title">
-                            Deductions
-                        </div>
-
-
-                        <div class="payslip-line">
-                            <span>EPF — Employee (<span id="modalEpfRate">11%</span>)</span>
-                            <strong id="modalEpf"></strong>
-                        </div>
-
-
-                        <div class="payslip-line">
-                            <span>SOCSO — Employee</span>
-                            <strong id="modalSocso"></strong>
-                        </div>
-
-
-                        <div class="payslip-line">
-                            <span>EIS — Employee</span>
-                            <strong id="modalEis"></strong>
-                        </div>
-
-
-                        <div class="payslip-line">
-                            <span>PCB (Income Tax)</span>
-                            <strong id="modalPcb"></strong>
-                        </div>
-
-
-                        <div class="payslip-line" id="modalUnpaidLeaveRow" style="display:none;">
-                            <span>Unpaid Leave (<span id="modalUnpaidLeaveDays">0</span> day(s))</span>
-                            <strong id="modalUnpaidLeave"></strong>
-                        </div>
-
-
-                        <div class="payslip-line" id="modalOtherDedRow" style="display:none;">
-                            <span>Other Deductions</span>
-                            <strong id="modalOtherDed"></strong>
-                        </div>
-
-
-                        <div class="payslip-line total-line">
-                            <span>Total Deductions</span>
-                            <strong id="modalTotalDeductions"></strong>
-                        </div>
-
+                    <div class="module-payslip-line">
+                        <span>SOCSO — Employee</span>
+                        <strong id="modalSocso"></strong>
                     </div>
-
+                    <div class="module-payslip-line">
+                        <span>EIS — Employee</span>
+                        <strong id="modalEis"></strong>
+                    </div>
+                    <div class="module-payslip-line">
+                        <span>PCB (Income Tax)</span>
+                        <strong id="modalPcb"></strong>
+                    </div>
+                    <div class="module-payslip-line" id="modalUnpaidLeaveRow" style="display:none;">
+                        <span>Unpaid Leave (<span id="modalUnpaidLeaveDays">0</span> day(s))</span>
+                        <strong id="modalUnpaidLeave"></strong>
+                    </div>
+                    <div class="module-payslip-line" id="modalOtherDedRow" style="display:none;">
+                        <span>Other Deductions</span>
+                        <strong id="modalOtherDed"></strong>
+                    </div>
+                    <div class="module-payslip-line total-line">
+                        <span>Total Deductions</span>
+                        <strong id="modalTotalDeductions"></strong>
+                    </div>
                 </div>
 
                 <!-- NET PAY -->
-                <div class="net-pay-box">
-                    <span>Net Pay</span>
-                    <strong id="modalNetPay">
-                        RM 0.00
-                    </strong>
+                <div class="module-highlight module-netpay">
+                    <small>Net Pay</small>
+                    <strong id="modalNetPay">RM 0.00</strong>
                 </div>
 
-                <!-- EMPLOYER + YTD -->
-                <div class="payslip-two-columns bottom-columns">
-
-
-                    <!-- EMPLOYER CONTRIBUTIONS -->
-
-                    <div class="payslip-section">
-
-                        <div class="payslip-section-title">
-                            Employer Contributions
-                        </div>
-
-
-                        <div class="payslip-line">
-                            <span>EPF — Employer (<span id="modalEmployerEpfRate">13%</span>)</span>
-                            <strong id="modalEmployerEpf"></strong>
-                        </div>
-
-
-                        <div class="payslip-line">
-                            <span>SOCSO — Employer</span>
-                            <strong id="modalEmployerSocso"></strong>
-                        </div>
-
-
-                        <div class="payslip-line">
-                            <span>EIS — Employer</span>
-                            <strong id="modalEmployerEis"></strong>
-                        </div>
-
+                <!-- EMPLOYER CONTRIBUTIONS -->
+                <div class="module-panel-section">
+                    <h3>Employer Contributions</h3>
+                    <div class="module-payslip-line">
+                        <span>EPF — Employer (<span id="modalEmployerEpfRate">13%</span>)</span>
+                        <strong id="modalEmployerEpf"></strong>
                     </div>
-
-
-                    <!-- YEAR TO DATE -->
-                    <div class="payslip-section">
-
-                        <div id="modalYtdTitle" class="payslip-section-title">
-                            Year to Date
-                        </div>
-
-
-                        <div class="payslip-line">
-                            <span>Gross</span>
-                            <strong id="modalYtdGross"></strong>
-                        </div>
-
-
-                        <div class="payslip-line">
-                            <span>EPF (Employee)</span>
-                            <strong id="modalYtdEpf"></strong>
-                        </div>
-
-
-                        <div class="payslip-line">
-                            <span>PCB</span>
-                            <strong id="modalYtdPcb"></strong>
-                        </div>
-
+                    <div class="module-payslip-line">
+                        <span>SOCSO — Employer</span>
+                        <strong id="modalEmployerSocso"></strong>
                     </div>
-
+                    <div class="module-payslip-line">
+                        <span>EIS — Employer</span>
+                        <strong id="modalEmployerEis"></strong>
+                    </div>
                 </div>
 
+                <!-- YEAR TO DATE -->
+                <div class="module-panel-section">
+                    <h3 id="modalYtdTitle">Year to Date</h3>
+                    <div class="module-payslip-line">
+                        <span>Gross</span>
+                        <strong id="modalYtdGross"></strong>
+                    </div>
+                    <div class="module-payslip-line">
+                        <span>EPF (Employee)</span>
+                        <strong id="modalYtdEpf"></strong>
+                    </div>
+                    <div class="module-payslip-line">
+                        <span>PCB</span>
+                        <strong id="modalYtdPcb"></strong>
+                    </div>
+                </div>
             </div>
 
-            <!-- MODAL FOOTER -->
-            <div class="payslip-modal-footer">
-
-                <button type="button" class="payslip-close-button" onclick="closePayslip()">
-                    Close
-                </button>
-
-                <a id="modalDownloadButton" href="#" class="payslip-download-button">
-
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-                        <path d="M12 3v12" />
-                        <path d="m7 10 5 5 5-5" />
-                        <path d="M5 21h14" />
-
-                    </svg>
-
+            <!-- FOOTER -->
+            <div class="module-panel-footer">
+                <button type="button" class="dashboard-button company-cancel-button" onclick="closePayslip()">Close</button>
+                <a id="modalDownloadButton" href="#" class="dashboard-button company-primary-button payslip-download-button">
                     Download PDF
-
                 </a>
-
             </div>
-
-        </div>
-
+        </aside>
     </div>
-
 </div>
 
 <!-- JAVASCRIPT -->
