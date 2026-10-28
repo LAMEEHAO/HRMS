@@ -20,7 +20,7 @@ test('company cards show access context without duplicating the header workspace
 });
 test('company chip opens the original selector and authorized management is consolidated into My Companies',()=>{
   const layout=read('Pages/Shared/_DashboardLayout.cshtml');
-  assert.match(layout, /class="company-context-chip interactive" asp-page="\/ChooseCompany" asp-route-returnUrl="@returnUrl"/);
+  assert.match(layout, /class="company-context-chip interactive"\s+asp-page="\/ChooseCompany"\s+asp-route-returnUrl="@returnUrl"/);
   assert.doesNotMatch(layout,/myCompaniesAvailable/);
   const mine=read('Pages/Dashboard/MyCompanies.cshtml');
   assert.doesNotMatch(mine,/Switch company|asp-page="\/ChooseCompany"/);

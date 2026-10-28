@@ -55,7 +55,7 @@ test('navigation migration grants nothing, requires separate approval and leaves
   assert.match(sql, /BEGIN TRANSACTION/);
   assert.match(sql, /ROLLBACK TRANSACTION/);
   const catalog = read('Services/AuditTrailCatalog.cs');
-  assert.equal((catalog.match(/new\("/g) || []).length, 7);
+  assert.equal((catalog.match(/new\(\s*"/g) || []).length, 7);
   assert.doesNotMatch(catalog, /appraisal-audit-trail|learning-audit-trail/);
   assert.doesNotMatch(read('Program.cs'), /119_ModuleAuditTrailNavigation/);
 });

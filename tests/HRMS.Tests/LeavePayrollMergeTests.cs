@@ -16,7 +16,7 @@ using Xunit;
 
 namespace HRMS.Tests;
 
-public sealed class LeavePayrollMergeTests(SqlServerFixture fixture)
+public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
     : IClassFixture<SqlServerFixture>
 {
     private sealed class CompanyScope(long id) : ICurrentCompanyContext
