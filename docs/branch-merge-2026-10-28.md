@@ -1,6 +1,6 @@
 # HRMS branch integration — 28 October 2026
 
-Target: `Main_New_UI`, starting at `a5f4ca7`. GitHub's default branch was confirmed as `Main_New_UI`. This integration is local and has not been pushed.
+Target: `Main_New_UI`, starting at `a5f4ca7`. GitHub's default branch was confirmed as `Main_New_UI`. The user approved GitHub publication after the merge and verification completed.
 
 ## Imported work
 
@@ -44,4 +44,4 @@ Evidence: workspace `artifacts/branch-merge-2026-10-28/`, including TRX files, t
 
 These checks establish the covered behaviours, not that every possible business scenario is flawless. The EPF tests verify configured-rate selection and overrides; they do not certify statutory rate correctness for every employee category. External email receipt, bank acceptance/payment and a real payroll cycle were not executed. Team acceptance testing remains appropriate before a production rollout.
 
-The local app was paused to avoid watch/build races and restarted from the user's VS Code terminal for final checks. GitHub publication remains a separate step. Do not force-push over teammates' newer work.
+The local app was paused to avoid watch/build races and restarted from the user's VS Code terminal for final checks. GitHub publication to `Main_New_UI` was subsequently approved by the user. Do not force-push over teammates' newer work.
