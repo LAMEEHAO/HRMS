@@ -15,6 +15,14 @@ public sealed class EmailTemplatesModel(EmailTemplateAdminService service,INavig
 {
     public RoleDashboardDefinition Definition {get;private set;}=null!;
     public ModuleAccess Access {get;private set;}=null!;
+    // Scope is selected exclusively by the Razor page endpoint, never a form/query company id.
+    public bool IsCompany=>RouteData.Values["page"]?.ToString()=="/Dashboard/CompanyEmailTemplates";
+    public string EditorPage=>IsCompany?"/Dashboard/CompanyEmailTemplates":"/Dashboard/EmailTemplates";
+    public string Title=>IsCompany?"Company Email Templates":"Global Email Templates";
+    public string CurrentSlug=>IsCompany?EmailTemplateAdminService.CompanySlug:EmailTemplateAdminService.Slug;
+    public string? CompanyName {get;private set;}
+    public (string Subject,string Body)? GlobalReference {get;private set;}
+    private Dictionary<string,string> Sample(EmailTemplateDefinition definition)=>EmailTemplateCatalog.Sample(definition,CompanyName);
     [BindProperty(SupportsGet=true)]public string? Code {get;set;}
     [BindProperty(SupportsGet=true)]public string? Search {get;set;}
     [BindProperty(SupportsGet=true)]public string? Group {get;set;}
@@ -27,24 +35,28 @@ public sealed class EmailTemplatesModel(EmailTemplateAdminService service,INavig
     [TempData]public string? Message {get;set;}
     public static string Version(byte[]? value)=>value==null?"":Convert.ToBase64String(value);
     private async Task InitializeAsync(CancellationToken ct)
-    {Access=await service.AccessAsync(ct);Definition=await navigation.GetDefinitionAsync(User,ct)??throw new UnauthorizedAccessException();}
+    {
+        Access=await service.AccessAsync(ct,IsCompany);Definition=await navigation.GetDefinitionAsync(User,ct)??throw new UnauthorizedAccessException();
+        if(IsCompany)CompanyName=await db.Companies.Where(c=>c.Id==User.GetCompanyId()).Select(c=>c.CompanyName).SingleAsync(ct);
+    }
     private async Task LoadAsync(bool editor,CancellationToken ct)
     {
         if(Code!=null)
         {
-            Selected=await service.ReadAsync(Code,HistoryPage,ct);HistoryPage=Math.Clamp(HistoryPage,1,Math.Max(1,(Selected.HistoryCount+19)/20));
+            Selected=await service.ReadAsync(Code,HistoryPage,ct,IsCompany);HistoryPage=Math.Clamp(HistoryPage,1,Math.Max(1,(Selected.HistoryCount+19)/20));
+            if(IsCompany)GlobalReference=await service.GlobalReferenceAsync(Code,ct);
             if(editor)
             {
                 var source=Selected.Draft??Selected.Published;
                 var user=long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-                Input=new(){Code=Code,Version=Version(Selected.Head?.RowVersion),Subject=source?.Subject??Selected.Definition.Subject,Body=source?.Body??Selected.Definition.Body,
+                Input=new(){Code=Code,Version=Version(Selected.Head?.RowVersion),Subject=source?.Subject??GlobalReference?.Subject??Selected.Definition.Subject,Body=source?.Body??GlobalReference?.Body??Selected.Definition.Body,
                     TestRecipient=await db.Users.AsNoTracking().Where(u=>u.Id==user).Select(u=>u.Email).SingleAsync(ct)};
-                Preview=EmailTemplateRenderer.Render(Selected.Definition,Input.Subject,Input.Body,EmailTemplateCatalog.Sample(Selected.Definition));
+                Preview=EmailTemplateRenderer.Render(Selected.Definition,Input.Subject,Input.Body,Sample(Selected.Definition));
             }
         }
         else
         {
-            Heads=await service.ListAsync(ct);Rows=EmailTemplateCatalog.All.Where(d=>(string.IsNullOrWhiteSpace(Group)||d.Group==Group)&&
+            Heads=await service.ListAsync(ct,IsCompany);Rows=EmailTemplateCatalog.All.Where(d=>(string.IsNullOrWhiteSpace(Group)||d.Group==Group)&&
                 (string.IsNullOrWhiteSpace(Search)||(d.Name+" "+d.Code).Contains(Search.Trim(),StringComparison.OrdinalIgnoreCase))).ToList();
         }
     }
@@ -59,7 +71,7 @@ public sealed class EmailTemplatesModel(EmailTemplateAdminService service,INavig
         try
         {
             await InitializeAsync(ct);await LoadAsync(false,ct);
-            if(ModelState.IsValid)Preview=EmailTemplateRenderer.Render(Selected!.Definition,Input.Subject,Input.Body,EmailTemplateCatalog.Sample(Selected.Definition));
+            if(ModelState.IsValid)Preview=EmailTemplateRenderer.Render(Selected!.Definition,Input.Subject,Input.Body,Sample(Selected.Definition));
             return Page();
         }
         catch(UnauthorizedAccessException){return Forbid();}catch(ArgumentException){return NotFound();}
@@ -72,8 +84,8 @@ public sealed class EmailTemplatesModel(EmailTemplateAdminService service,INavig
         {
             await InitializeAsync(ct);
             if(!ModelState.IsValid){await LoadAsync(false,ct);return Page();}
-            await service.SaveAsync(operation,Input,ct);
-            Message=operation switch{"publish"=>"Template published system-wide. New messages will use this revision.","test"=>"Test email queued with fictional data. Delivery follows the existing mail outbox.",_=>"Draft saved. Live emails are unchanged until an authorized user publishes it."};
+            await service.SaveAsync(operation,Input,ct,IsCompany);
+            Message=operation switch{"publish"=>IsCompany?"Template published for this company. Queued messages are unchanged.":"Global template published. Companies without an override will use this revision.","revert"=>"Using global wording again. History is retained; queued messages are unchanged.","test"=>"Test email queued with sample data. Delivery follows the existing mail outbox.",_=>"Draft saved. Live emails are unchanged until an authorized user publishes it."};
             return RedirectToPage(new{roleDashboard=Definition.Slug,Code,Search,Group,HistoryPage});
         }
         catch(UnauthorizedAccessException){return Forbid();}catch(ArgumentException){return NotFound();}

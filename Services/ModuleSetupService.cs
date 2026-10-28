@@ -66,7 +66,7 @@ public sealed partial class ModuleSetupService(
             .OrderBy(m => m.SortOrder)
             .ThenBy(m => m.ModuleName)
             .ToListAsync(cancellationToken);
-        modules.RemoveAll(module => !ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode));
+        modules.RemoveAll(module => !ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode,db.CompanyAuthorizationEnabled));
 
         var nodes = modules.ToDictionary(
             m => m.Id,
@@ -156,7 +156,7 @@ public sealed partial class ModuleSetupService(
     {
         var module = await db.Modules.AsNoTracking()
             .FirstOrDefaultAsync(m => m.Id == id, cancellationToken);
-        if (module is null || !ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode)) return null;
+        if (module is null || !ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode,db.CompanyAuthorizationEnabled)) return null;
 
         var modules = await db.Modules.AsNoTracking()
             .ToListAsync(cancellationToken);
@@ -235,7 +235,7 @@ public sealed partial class ModuleSetupService(
             .OrderBy(m => m.SortOrder)
             .ThenBy(m => m.ModuleName)
             .ToList();
-        modules.RemoveAll(module => !ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode));
+        modules.RemoveAll(module => !ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode,db.CompanyAuthorizationEnabled));
 
         // Exclude the moving node's own subtree so a module can't be parented under itself.
         var moving = all.FirstOrDefault(m => m.Id == excludeSubtreeRootId) ?? new Module { Id = -1 };
@@ -352,7 +352,7 @@ public sealed partial class ModuleSetupService(
 
         var module = await db.Modules.FirstOrDefaultAsync(m => m.Id == id && m.DeletedAt == null, cancellationToken);
         if (module is null) return ModuleOperationResult.Fail("This module no longer exists.");
-        if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode)) return HiddenModuleResult();
+        if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode,db.CompanyAuthorizationEnabled)) return HiddenModuleResult();
 
         if (!SetOriginalRowVersion(module, input.RowVersion, out var rowVersionError))
             return rowVersionError!;
@@ -456,7 +456,7 @@ public sealed partial class ModuleSetupService(
             var all = await db.Modules.ToListAsync(ct);
             var module = all.FirstOrDefault(m => m.Id == id && m.DeletedAt == null);
             if (module is null) return ModuleOperationResult.Fail("This module is archived or unavailable.");
-            if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode)) return HiddenModuleResult();
+            if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode,db.CompanyAuthorizationEnabled)) return HiddenModuleResult();
             // Sidebar renders direct pages before groups. Move within the same kind
             // so Up/Down always produces a visible change in that ordering.
             var siblings = all.Where(m => m.ParentModuleId == module.ParentModuleId
@@ -490,7 +490,7 @@ public sealed partial class ModuleSetupService(
             var all = await db.Modules.ToListAsync(ct);
             var module = all.FirstOrDefault(m => m.Id == id && m.DeletedAt == null);
             if (module is null) return ModuleOperationResult.Fail("This module is archived or unavailable.");
-            if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode)) return HiddenModuleResult();
+            if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode,db.CompanyAuthorizationEnabled)) return HiddenModuleResult();
             var error = ValidatePlacement(all, module, newParentId);
             if (error is not null) return ModuleOperationResult.Fail(error);
             if (module.ParentModuleId == newParentId) return ModuleOperationResult.Ok(id, "No change.");
@@ -516,7 +516,7 @@ public sealed partial class ModuleSetupService(
             var all = await db.Modules.ToListAsync(ct);
             var module = all.FirstOrDefault(m => m.Id == id && m.DeletedAt == null);
             if (module is null) return ModuleOperationResult.Fail("This module is archived or unavailable.");
-            if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode)) return HiddenModuleResult();
+            if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode,db.CompanyAuthorizationEnabled)) return HiddenModuleResult();
             if (string.IsNullOrWhiteSpace(rowVersion) || !RowVersionMatches(module, rowVersion)) return ModuleOperationResult.Conflict();
             var branchIds = CollectSubtreeIds(all, id);
             var reason = ProtectionReason(all.Where(m => branchIds.Contains(m.Id)));

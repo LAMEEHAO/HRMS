@@ -36,6 +36,7 @@ public static class AuditTrailCatalog
                 "Company",
                 "ReferenceValue",
                 "EmailTemplate",
+                "CompanyEmailTemplate",
             ],
             "New HR master-data creates and updates are recorded. Older events may lack details; historical module actions are not reconstructed or backfilled."
         ),

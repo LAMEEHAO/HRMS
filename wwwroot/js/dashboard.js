@@ -337,6 +337,10 @@
 
     const syncSidebarSelection = (url) => {
         const targetPath = url.pathname.replace(/\/$/, "").toLocaleLowerCase();
+        const parameterScope = targetPath.endsWith("/module/system-parameter-setup")
+            ? (url.searchParams.get("ParameterScope") ?? url.searchParams.get("parameterScope") ?? "company").toLocaleLowerCase()
+            : null;
+        const emailEditor = targetPath.match(/\/system-setup\/(company-email-templates|email-templates)$/)?.[1];
         let activeLink = null;
         shell.querySelectorAll(".sidebar-navigation a[href]").forEach((link) => {
             const linkPath = new URL(link.href, window.location.origin).pathname
@@ -344,6 +348,8 @@
                 .toLocaleLowerCase();
             const schedules = targetPath.endsWith('/interviews') && !url.searchParams.has('Id') && !url.searchParams.has('id') && url.searchParams.get('Mode') !== 'add' && url.searchParams.get('mode') !== 'add';
             const active = linkPath === targetPath && (!targetPath.endsWith('/interviews') || schedules)
+                || emailEditor && linkPath.endsWith(`/module/${emailEditor}`)
+                || (parameterScope === "global" || parameterScope === "company") && linkPath.endsWith(`/module/system-parameter-${parameterScope}`)
                 || schedules && linkPath.endsWith('/module/interview-schedules')
                 || !schedules && /\/(recruitment\/|interviews$)/.test(targetPath) && linkPath.endsWith('/module/recruitment-management');
             link.classList.toggle("active", active);

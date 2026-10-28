@@ -263,16 +263,21 @@ public sealed class NotificationProcessor(
                         ct
                     )
                 )
+                {
+                    var pin=templates==null?null:await templates.PinAsync(EmailTemplateCatalog.NotificationKey(row.Category,true),row.CompanyId,ct);
                     db.NotificationDeliveries.Add(
                         new NotificationDelivery
                         {
                             RecipientId = row.Id,
                             Channel = channel,
                             EmailTemplateKey=templates==null?null:EmailTemplateCatalog.NotificationKey(row.Category,true),
-                            EmailTemplateVersionId=templates==null?null:await templates.PublishedVersionAsync(EmailTemplateCatalog.NotificationKey(row.Category,true),ct),
+                            EmailTemplateVersionId=pin?.VersionId,
+                            EmailTemplateDefaultSubject=pin?.DefaultSubject,
+                            EmailTemplateDefaultBody=pin?.DefaultBody,
                             NextAttemptAt = now,
                         }
                     );
+                }
             }
         }
         await db.SaveChangesAsync(ct);
@@ -427,7 +432,7 @@ public sealed class NotificationProcessor(
                         );
                     if(templates!=null && delivery.EmailTemplateKey is {} templateKey)
                     {
-                        var rendered=await templates.RenderPinnedAsync(templateKey,delivery.EmailTemplateVersionId,new Dictionary<string,string>{{"ActionLink",origin.ToString().TrimEnd('/')+"/Dashboard/notifications"}},timeout.Token);
+                        var rendered=await templates.RenderPinnedAsync(templateKey,delivery.EmailTemplateVersionId,new Dictionary<string,string>{{"ActionLink",origin.ToString().TrimEnd('/')+"/Dashboard/notifications"}},timeout.Token,recipient.CompanyId,delivery.EmailTemplateDefaultSubject,delivery.EmailTemplateDefaultBody);
                         outgoing=outgoing with{Subject=rendered.Subject,Text=rendered.Text,Html=rendered.Html};
                     }
                     await sender.SendAsync(outgoing,timeout.Token);

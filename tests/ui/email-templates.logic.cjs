@@ -4,10 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const read = file => fs.readFileSync(path.resolve(__dirname, '../..', file), 'utf8');
-const view = read('Pages/Dashboard/EmailTemplates.cshtml');
+const view = read('Pages/Dashboard/_EmailTemplateEditor.cshtml');
 
 test('templates separate register/editor, use safe sandbox previews and keep bottom navigation', () => {
-  for (const value of ['System-wide · all companies', 'Supported placeholders', 'Version history', 'Restore default as draft', 'Publish saved draft', 'Copy as draft', 'Fictional data only']) assert.ok(view.includes(value));
+  for (const value of ['Global fallback · all companies', 'Supported placeholders', 'Version history', 'Restore default as draft', 'Publish saved draft', 'Copy as draft', 'Fictional data only', 'Revert to global', 'Global wording · read only']) assert.ok(view.includes(value));
   assert.match(view, /if\(Model.Selected is/);
   assert.match(view, /sandbox="" referrerpolicy="no-referrer" srcdoc="@preview.Html"/);
   assert.match(view, /aria-label="Message formatting"/);

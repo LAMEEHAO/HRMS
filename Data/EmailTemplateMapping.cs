@@ -13,7 +13,10 @@ public static class EmailTemplateMapping
         revision.ToTable("system_email_template_versions", "dbo",t=>t.UseSqlOutputClause(false));revision.HasKey(x=>x.Id);
         foreach(var type in new[]{typeof(SystemEmailTemplate),typeof(SystemEmailTemplateVersion)})
             foreach(var p in type.GetProperties())b.Entity(type).Property(p.Name).HasColumnName(System.Text.RegularExpressions.Regex.Replace(p.Name,"([a-z0-9])([A-Z])","$1_$2").ToLowerInvariant());
-        head.Property(x=>x.RowVersion).IsRowVersion();head.HasIndex(x=>x.Code).IsUnique();
+        head.Property(x=>x.RowVersion).IsRowVersion();
+        head.HasIndex(x=>x.Code).IsUnique().HasFilter("[company_id] IS NULL");
+        head.HasIndex(x=>new{x.CompanyId,x.Code}).IsUnique().HasFilter("[company_id] IS NOT NULL");
+        head.HasOne<Company>().WithMany().HasForeignKey(x=>x.CompanyId).OnDelete(DeleteBehavior.Restrict);
         head.HasOne<UserAccount>().WithMany().HasForeignKey(x=>x.UpdatedBy).OnDelete(DeleteBehavior.Restrict);
         head.HasOne<SystemEmailTemplateVersion>().WithMany().HasForeignKey(x=>x.DraftVersionId).OnDelete(DeleteBehavior.Restrict);
         head.HasOne<SystemEmailTemplateVersion>().WithMany().HasForeignKey(x=>x.PublishedVersionId).OnDelete(DeleteBehavior.Restrict);

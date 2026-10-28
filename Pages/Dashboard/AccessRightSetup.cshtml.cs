@@ -21,6 +21,10 @@ public sealed class AccessRightSetupModel(
     [BindProperty(SupportsGet = true)] public string EditorScope { get; set; } = "company";
     public string ScopeLabel => db?.CompanyAuthorizationEnabled == true
         ? EditorScope == "platform" ? "Platform permissions" : "Current company permissions" : "Access Right Setup";
+    public string CurrentModuleSlug => db?.CompanyAuthorizationEnabled == true && EditorScope == "platform"
+        ? "platform-access-rights" : "access-right-setup";
+    public string PageTitle => db?.CompanyAuthorizationEnabled == true
+        ? EditorScope == "platform" ? "Platform Access Rights" : "Company Access Right Setup" : "Access Right Setup";
 
     [BindProperty(SupportsGet = true)]
     public long? GroupId { get; set; }
@@ -34,6 +38,12 @@ public sealed class AccessRightSetupModel(
     {
         var gate = await ResolveAccessAsync(roleDashboard, cancellationToken);
         if (gate is not null) return gate;
+
+        // Keep old bookmarks working, but never display platform permissions at
+        // the company editor's URL or highlight the company sidebar item.
+        if (CurrentModuleSlug == "platform-access-rights"
+            && !string.Equals(RouteData.Values["permissionEditor"]?.ToString(), CurrentModuleSlug, StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, permissionEditor = CurrentModuleSlug, groupId = GroupId });
 
         await LoadAsync(cancellationToken);
         return Page();
@@ -103,7 +113,7 @@ public sealed class AccessRightSetupModel(
         if (result.Succeeded) SuccessMessage = result.Message;
         else ErrorMessage = result.Message;
 
-        return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, groupId, EditorScope });
+        return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, groupId, permissionEditor = CurrentModuleSlug });
     }
 
     public async Task<IActionResult> OnPostCopyFromAsync(
@@ -119,7 +129,7 @@ public sealed class AccessRightSetupModel(
         if (result.Succeeded) SuccessMessage = result.Message;
         else ErrorMessage = result.Message;
 
-        return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, groupId, EditorScope });
+        return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, groupId, permissionEditor = CurrentModuleSlug });
     }
 
     // --------------------------------------------------------------- helpers
@@ -128,6 +138,11 @@ public sealed class AccessRightSetupModel(
         string roleDashboard, CancellationToken cancellationToken)
     {
         if (EditorScope is not ("company" or "platform")) return Forbid();
+        if (string.Equals(RouteData.Values["permissionEditor"]?.ToString(), "platform-access-rights", StringComparison.OrdinalIgnoreCase))
+        {
+            if (db?.CompanyAuthorizationEnabled != true) return Forbid();
+            EditorScope = "platform";
+        }
         var platform = db?.CompanyAuthorizationEnabled == true && EditorScope == "platform";
         if (db != null) db.PlatformPermissionEditor = platform;
         var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;

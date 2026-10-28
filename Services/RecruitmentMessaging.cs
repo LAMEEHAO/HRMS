@@ -13,7 +13,7 @@ namespace HrmsLogin.Services;
 public sealed record RecruitmentMail(string To, string Subject, string Body, string? Calendar = null, string? PasswordSetupEmail = null,
     long? NotificationUserId = null, string? NotificationEntityType = null, long? NotificationEntityId = null,
     string? NotificationState = null, bool NotificationAction = false,
-    string? Html = null, IReadOnlyDictionary<string,string>? TemplateValues = null, string? TemplateKey = null, long? TemplateVersionId = null);
+    string? Html = null, IReadOnlyDictionary<string,string>? TemplateValues = null, string? TemplateKey = null, long? TemplateVersionId = null, bool TemplateResolved = false);
 
 // Coalesces outbox wake-ups so a newly queued message is picked up promptly without
 // continuously polling the database. A periodic fallback in the worker still handles
@@ -55,22 +55,23 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         if (await db.Set<RecruitmentEmail>().AnyAsync(x => x.DeduplicationKey == key, ct)) return;
         if (mail.NotificationUserId.HasValue && await db.NotificationPreferences.AnyAsync(p => p.UserId == mail.NotificationUserId
             && p.CompanyId == company && p.Category == "recruitment" && (!p.EmailEnabled || (template == "DECISION_OVERDUE_REMINDER" && !p.RemindersEnabled)), ct)) return;
-        mail=await ApplyTemplateAsync(template,mail,ct);
+        mail=await ApplyTemplateAsync(template,mail,ct,company);
         db.Add(new RecruitmentEmail { CompanyId = company, ApplicationId = application, TemplateCode = template,
             DeduplicationKey = key, Payload = protection.CreateProtector("Recruitment.Email.v1").Protect(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(mail))),
             NextAttemptAt = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow });
         outboxSignal?.Notify();
     }
-    private async Task<RecruitmentMail> ApplyTemplateAsync(string code,RecruitmentMail mail,CancellationToken ct)
+    private async Task<RecruitmentMail> ApplyTemplateAsync(string code,RecruitmentMail mail,CancellationToken ct,long? company)
     {
+        if(mail.TemplateResolved)return mail;
         var key=mail.TemplateKey??EmailTemplateCatalog.RecruitmentKey(code,mail.NotificationUserId.HasValue);
         if(templates!=null && EmailTemplateCatalog.All.Any(d=>d.Code==key))
         {
-            var rendered=await templates.RenderAsync(key,mail.TemplateValues??new Dictionary<string,string>(),ct);
+            var rendered=await templates.RenderAsync(key,mail.TemplateValues??new Dictionary<string,string>(),ct,company);
             mail=mail with{Subject=rendered.Subject,Body=rendered.Text,Html=rendered.Html,TemplateVersionId=rendered.VersionId,TemplateKey=key};
         }
         // Never persist a second copy of runtime values; resolved text/HTML stays in the existing encrypted payload.
-        return mail with{TemplateValues=null};
+        return mail with{TemplateValues=null,TemplateResolved=true};
     }
     public async Task<string> InviteAsync(long company, JobApplication app, string purpose, JobOffer? offer, CancellationToken ct)
     {
@@ -248,7 +249,7 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
 
         var mailPayload = await ApplyTemplateAsync("OFFER",new RecruitmentMail(person.PersonalEmail, subject, body,TemplateKey:"OFFER_LETTER",TemplateValues:new Dictionary<string,string>{
             {"CandidateName",person.FullName??"Candidate"},{"PositionTitle",positionTitle},{"CompanyName",companyName},{"OfferNo",offer.OfferNo},{"Salary",salaryText},{"Probation",probationText},
-            {"StartDate",offer.ProposedStartDate?.ToString("dd MMM yyyy")??"TBD"},{"ExpiryDate",offer.ExpiryDate?.ToString("dd MMM yyyy")??"TBD"},{"ActionLink",templateUrl},{"LinkExpiryDate",invitation.ExpiresAt.ToString("dd MMM yyyy")}}),ct);
+            {"StartDate",offer.ProposedStartDate?.ToString("dd MMM yyyy")??"TBD"},{"ExpiryDate",offer.ExpiryDate?.ToString("dd MMM yyyy")??"TBD"},{"ActionLink",templateUrl},{"LinkExpiryDate",invitation.ExpiresAt.ToString("dd MMM yyyy")}}),ct,company);
         subject=mailPayload.Subject;body=mailPayload.Body;
         var protectedPayload = protection.CreateProtector("Recruitment.Email.v1").Protect(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(mailPayload)));
 
@@ -397,9 +398,13 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         // The applicant's personal email (the delivery argument) is deliberately not used.
         // Issue the password token at delivery, not while mail may be queued for days.
         var url = "{{RECRUITMENT_PUBLIC_URL}}/ResetPassword?email=" + Uri.EscapeDataString(user.Email) + "&token={{PASSWORD_SETUP_TOKEN}}";
-        await QueueAsync(company, application, "WELCOME", "welcome:" + application, new(user.Email, "Welcome — set up your HRMS login",
-            $"Your HRMS login is {user.Email}. Set your password using this private link:\n{url}\n\nIf the link expires, use Forgot password on the sign-in page or contact HR.", PasswordSetupEmail:user.Email,
-                TemplateValues:new Dictionary<string,string>{{"LoginEmail",user.Email},{"ActionLink",url}}), ct);
+        // Welcome credentials follow the recipient's home company, independently of the operator's workspace.
+        var homeCompany=await db.Employees.Where(e=>e.Id==user.EmployeeId&&e.DeletedAt==null).Select(e=>(long?)e.CompanyId).SingleOrDefaultAsync(ct);
+        var welcome=new RecruitmentMail(user.Email,"Welcome — set up your HRMS login",$"Your HRMS login is {user.Email}. Set your password using this private link:\n{url}\n\nIf the link expires, use Forgot password on the sign-in page or contact HR.",PasswordSetupEmail:user.Email,
+            TemplateValues:new Dictionary<string,string>{{"LoginEmail",user.Email},{"ActionLink",url}});
+        welcome=await ApplyTemplateAsync("WELCOME",welcome,ct,homeCompany);
+        // QueueAsync must preserve the already resolved content, not resolve against the application company again.
+        await QueueAsync(company, application, "WELCOME", "welcome:" + application,welcome,ct);
     }
     public async Task InterviewInvitationAsync(long company, JobApplication a, ApplicationInterview interview, string bookingUrl, CancellationToken ct)
     {

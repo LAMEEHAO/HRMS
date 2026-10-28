@@ -33,29 +33,16 @@
 
     <details class="company-support-note setup-guidance" open>
         <summary>
+            <span class="setup-guidance-trigger">Read Guidance</span>
             <span class="setup-guidance-icon" aria-hidden="true">i</span>
             <span class="setup-guidance-heading">
                 <strong>Only safe application preferences appear here</strong>
                 <small>Infrastructure secrets remain in secure server configuration. The new-user password is securely hashed and always masked.</small>
             </span>
-            <span class="setup-guidance-action" aria-hidden="true"></span>
+            <span class="setup-guidance-action"><span>Close</span><span aria-hidden="true">X</span></span>
         </summary>
         <div class="setup-guidance-body"><p>@(Model.IsGlobalDefaults ? "These are platform-wide defaults. A company uses them until an explicit override is saved. The sensitive new-user password applies to every company and is never displayed after saving." : "These values apply to the selected company. Reset an override to inherit the Global default again.") Values are validated by data type and every change is audited without recording sensitive values.</p></div>
     </details>
-
-    @if (!Model.IsHrManager)
-    {
-        <nav class="company-heading-actions parameter-scope-switcher" aria-label="Parameter scope">
-            @if (Model.CanViewGlobalParameters) {
-            <a class="dashboard-button @(Model.IsGlobalDefaults ? "company-primary-button" : "company-cancel-button")"
-               asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="global">Global defaults</a>
-            }
-            @if (Model.CanViewCompanyParameters) {
-            <a class="dashboard-button @(!Model.IsGlobalDefaults ? "company-primary-button" : "company-cancel-button")"
-               asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="company">Current company</a>
-            }
-        </nav>
-    }
 
     <section class="company-metric-grid" aria-label="Parameter summary">
         <article><span class="company-metric-icon total">SP</span><div><strong>@Model.TotalCount</strong><small>Visible parameters</small></div></article>

@@ -63,3 +63,17 @@ test('new model has no administrative bypass and permission caching cannot retai
   assert.match(nav, /!db.CompanyAuthorizationEnabled && _options.CacheSeconds/);
   assert.match(nav, /platformRoleIds.Contains\(x.RoleId\)/);
 });
+
+test('platform permissions keep their own URL, title, sidebar item and form destinations', () => {
+  const view = read('Pages/Dashboard/AccessRightSetup.cshtml');
+  assert.match(view, /permissionEditor:regex\(\^\(access-right-setup\|platform-access-rights\)\$\)/);
+  assert.match(view, /ViewData\["Title"\] = Model\.PageTitle/);
+  assert.match(view, /ViewData\["CurrentModule"\] = Model\.CurrentModuleSlug/);
+  assert.match(view, /<strong>@Model\.PageTitle<\/strong>/);
+  assert.equal((view.match(/asp-route-permissionEditor="@Model\.CurrentModuleSlug"/g) || []).length, 4);
+  const model = read('Pages/Dashboard/AccessRightSetup.cshtml.cs');
+  assert.match(model, /RouteData\.Values\["permissionEditor"\]/);
+  assert.match(model, /permissionEditor = CurrentModuleSlug/g);
+  assert.match(read('Services/DatabaseNavigationAccessMiddleware.cs'), /RouteValues\["permissionEditor"\]/);
+  assert.doesNotMatch(read('Pages/Dashboard/Module.cshtml.cs'), /roleDashboard, EditorScope = "platform"/);
+});

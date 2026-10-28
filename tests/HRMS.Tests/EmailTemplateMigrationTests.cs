@@ -37,6 +37,9 @@ public sealed class EmailTemplateMigrationTests(SqlServerFixture fixture):IClass
         await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(ModuleAuditNavigationMigrationTests.Root(),"Database/124_VerifySystemEmailTemplates.sql")));
         Assert.Equal(grants,await db.RoleModulePermissions.CountAsync());Assert.Equal(emails,await db.Set<RecruitmentEmail>().CountAsync());Assert.Equal(audit,await db.AuditLogs.CountAsync());
         Assert.Null((await db.NotificationDeliveries.AsNoTracking().SingleAsync()).EmailTemplateKey);
+        // This test targets 123's original schema. Supply the additive column expected by the
+        // current application; full 137 upgrade/constraints are covered by CompanyEmailTemplateTests.
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE dbo.system_email_templates ADD company_id bigint NULL;");
         var b=await EmailTemplateTests.Services(db,co.Id);
         await b.Admin.SaveAsync("draft",await EmailTemplateTests.Input(b,"PASSWORD_RESET"));await b.Admin.SaveAsync("publish",await EmailTemplateTests.Input(b,"PASSWORD_RESET"));
         await b.Admin.SaveAsync("restore",await EmailTemplateTests.Input(b,"PASSWORD_RESET"));

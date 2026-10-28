@@ -57,6 +57,9 @@ public sealed class NotificationDelivery
 {
     public string? EmailTemplateKey { get; set; }
     public long? EmailTemplateVersionId { get; set; }
+    // Unrendered built-in wording only; never contains recipient values or live links.
+    public string? EmailTemplateDefaultSubject { get; set; }
+    public string? EmailTemplateDefaultBody { get; set; }
     public long Id { get; set; }
     public long RecipientId { get; set; }
     public string Channel { get; set; } = "PUSH";

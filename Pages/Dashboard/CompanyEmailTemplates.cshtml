@@ -1,0 +1,4 @@
+@page "/Dashboard/{roleDashboard}/system-setup/company-email-templates"
+@model HrmsLogin.Pages.Dashboard.EmailTemplatesModel
+@{ Layout="_DashboardLayout"; ViewData["Title"]=Model.Title; ViewData["DashboardDefinition"]=Model.Definition; ViewData["CurrentModule"]=Model.CurrentSlug; }
+<partial name="_EmailTemplateEditor" model="Model" />

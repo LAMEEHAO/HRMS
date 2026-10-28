@@ -111,6 +111,8 @@ public sealed class ModuleModel(
             return Forbid();
         if (moduleSlug.Equals(EmailTemplateAdminService.Slug, StringComparison.OrdinalIgnoreCase))
             return RedirectToPage("/Dashboard/EmailTemplates", new { roleDashboard });
+        if (moduleSlug == EmailTemplateAdminService.CompanySlug)
+            return RedirectToPage("/Dashboard/CompanyEmailTemplates", new { roleDashboard });
 
         if (AuditTrailCatalog.Find(moduleSlug) is { Reused: false })
             return RedirectToPage(
@@ -173,10 +175,10 @@ public sealed class ModuleModel(
 
         if (moduleSlug.Equals("access-right-setup", StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard });
+            return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, permissionEditor = "access-right-setup" });
         }
         if (moduleSlug.Equals("platform-access-rights", StringComparison.OrdinalIgnoreCase))
-            return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, EditorScope = "platform" });
+            return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, permissionEditor = "platform-access-rights" });
         if (moduleSlug.Equals("system-parameter-global", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, ParameterScope = "global" });
         if (moduleSlug.Equals("system-parameter-company", StringComparison.OrdinalIgnoreCase))

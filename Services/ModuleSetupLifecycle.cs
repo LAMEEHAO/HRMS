@@ -54,7 +54,7 @@ public sealed partial class ModuleSetupService
             var all = await db.Modules.ToListAsync(ct);
             var module = all.FirstOrDefault(m => m.Id == id && m.DeletedAt == null);
             if (module is null) return ModuleOperationResult.Fail("This module is already archived or unavailable.");
-            if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode)) return HiddenModuleResult();
+            if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode,db.CompanyAuthorizationEnabled)) return HiddenModuleResult();
             if (string.IsNullOrWhiteSpace(rowVersion) || !RowVersionMatches(module, rowVersion)) return ModuleOperationResult.Conflict();
 
             var live = all.Where(m => m.DeletedAt == null).ToList();
@@ -120,7 +120,7 @@ public sealed partial class ModuleSetupService
             var all = await db.Modules.ToListAsync(ct);
             var module = all.FirstOrDefault(m => m.Id == id && m.DeletedAt.HasValue);
             if (module is null) return ModuleOperationResult.Fail("This module is no longer archived.");
-            if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode)) return HiddenModuleResult();
+            if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode,db.CompanyAuthorizationEnabled)) return HiddenModuleResult();
             if (string.IsNullOrWhiteSpace(rowVersion) || !RowVersionMatches(module, rowVersion)) return ModuleOperationResult.Conflict();
             var destination = replaceParent ? newParentId : module.ParentModuleId;
             var error = ValidatePlacement(all, module, destination);
