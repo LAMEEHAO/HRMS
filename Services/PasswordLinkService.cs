@@ -41,7 +41,7 @@ public sealed class PasswordLinkService(
             var typed = typedEmail.Trim();
             var user = await db.Users.AsNoTracking()
                 .Where(x => x.Email == typed && x.IsActive && x.DeletedAt == null)
-                .Select(x => new { x.Id, x.Email })
+                .Select(x => new { x.Id, x.Email, x.EmployeeId })
                 .FirstOrDefaultAsync(ct);
             if (user is null) return;
             userId = user.Id;
@@ -54,7 +54,8 @@ public sealed class PasswordLinkService(
             if(templates==null)await sender.SendPasswordResetAsync(user.Email,link,ct);
             else
             {
-                var rendered=await templates.RenderAsync("PASSWORD_RESET",new Dictionary<string,string>{{"ActionLink",link}},ct);
+                var home=await db.Employees.Where(e=>e.Id==user.EmployeeId&&e.DeletedAt==null).Select(e=>(long?)e.CompanyId).SingleOrDefaultAsync(ct);
+                var rendered=await templates.RenderAsync("PASSWORD_RESET",new Dictionary<string,string>{{"ActionLink",link}},ct,home);
                 await sender.SendAsync(new(user.Email,rendered.Subject,rendered.Text,rendered.Html),ct);
             }
         }
@@ -75,7 +76,7 @@ public sealed class PasswordLinkService(
         {
             var user = await db.Users.AsNoTracking()
                 .Where(x => x.Id == userId && x.IsActive && x.DeletedAt == null && x.PasswordChangedAt == null)
-                .Select(x => new { x.Email })
+                .Select(x => new { x.Email, x.EmployeeId })
                 .FirstOrDefaultAsync(ct);
             if (user is null) return SetupLinkResult.NotEligible;
 
@@ -91,7 +92,8 @@ public sealed class PasswordLinkService(
             if(templates==null)await sender.SendAsync(new EmailMessage(user.Email, "Set up your HRMS password", text), ct);
             else
             {
-                var rendered=await templates.RenderAsync("PASSWORD_SETUP",new Dictionary<string,string>{{"LoginEmail",user.Email},{"ActionLink",BuildLink(root,user.Email,token)}},ct);
+                var home=await db.Employees.Where(e=>e.Id==user.EmployeeId&&e.DeletedAt==null).Select(e=>(long?)e.CompanyId).SingleOrDefaultAsync(ct);
+                var rendered=await templates.RenderAsync("PASSWORD_SETUP",new Dictionary<string,string>{{"LoginEmail",user.Email},{"ActionLink",BuildLink(root,user.Email,token)}},ct,home);
                 await sender.SendAsync(new(user.Email,rendered.Subject,rendered.Text,rendered.Html),ct);
             }
             return SetupLinkResult.Sent;

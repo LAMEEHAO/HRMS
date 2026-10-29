@@ -285,6 +285,8 @@ if (builder.Configuration.GetValue("Recruitment:BackgroundProcessingEnabled", tr
 builder.Services.AddScoped<AssetService>();
 builder.Services.AddScoped<AssetExitClearanceService>();
 builder.Services.AddScoped<EmployeeCreationService>();
+builder.Services.AddScoped<EmployeeImportService>();
+builder.Services.AddHostedService<EmployeeImportRetentionWorker>();
 builder.Services.AddScoped<AddEmployeeAccessService>();
 builder.Services.AddScoped<FormSubmissionTokenService>();
 builder.Services.AddSingleton<IdentityBlindIndexKeyProvider>();
@@ -333,7 +335,6 @@ builder.Services.AddScoped<IApprovalOutcomeHandler, LeaveApprovalOutcomeHandler>
 builder.Services.AddScoped<IApprovalOutcomeHandler, OvertimeApprovalOutcomeHandler>();
 builder.Services.AddScoped<IApprovalOutcomeHandler, BonusApprovalOutcomeHandler>();
 builder.Services.AddScoped<ApprovalFlowService>();
-builder.Services.AddScoped<IApprovalOutcomeHandler, OvertimeApprovalOutcomeHandler>();
 var app = builder.Build();
 
 // First in the pipeline, so HTTPS redirection, rate limiting and logging all see the real

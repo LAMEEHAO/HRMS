@@ -110,7 +110,7 @@ public sealed class AccessRightSetupService(
                 m.SupportsApprove, m.SupportsExport, m.IsSensitive
             })
             .ToListAsync(cancellationToken);
-        modules.RemoveAll(module => !ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode));
+        modules.RemoveAll(module => !ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode,db.CompanyAuthorizationEnabled));
         if (db.CompanyAuthorizationEnabled)
         {
             modules.RemoveAll(m => m.WorkspaceScope != (db.PlatformPermissionEditor ? "SYSTEM" : "COMPANY"));

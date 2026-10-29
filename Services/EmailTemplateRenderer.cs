@@ -9,16 +9,39 @@ namespace HrmsLogin.Services;
 
 public sealed class EmailTemplateRuleException(string message):Exception(message);
 public sealed record RenderedTemplate(string Subject,string Text,string Html,long? VersionId=null);
+public sealed record EmailTemplatePin(long? VersionId,string? DefaultSubject,string? DefaultBody);
 
 public sealed class EmailTemplateRenderer(HrmsDbContext db,ILogger<EmailTemplateRenderer> log)
 {
-    public async Task<long?> PublishedVersionAsync(string code,CancellationToken ct=default)
+    public async Task<long?> PublishedVersionAsync(string code,CancellationToken ct=default,long? companyId=null)
     {
-        _=EmailTemplateCatalog.Find(code);
-        try{return await db.Set<SystemEmailTemplate>().AsNoTracking().Where(t=>t.Code==code).Select(t=>t.PublishedVersionId).SingleOrDefaultAsync(ct);}
-        catch(Exception ex) when(ex is not OperationCanceledException){log.LogWarning("Email template {Code} snapshot unavailable ({FailureType}); pinning built-in content.",code,ex.GetType().Name);return null;}
+        return (await ResolveAsync(code,companyId,ct))?.Id;
     }
-    public async Task<RenderedTemplate> RenderPinnedAsync(string code,long? versionId,IReadOnlyDictionary<string,string> values,CancellationToken ct=default)
+    public async Task<EmailTemplatePin> PinAsync(string code,long? companyId,CancellationToken ct=default)
+    {
+        var version=await ResolveAsync(code,companyId,ct);var definition=EmailTemplateCatalog.Find(code);
+        return new(version?.Id,version==null?definition.Subject:null,version==null?definition.Body:null);
+    }
+    private async Task<SystemEmailTemplateVersion?> ResolveAsync(string code,long? companyId,CancellationToken ct)
+    {
+        var definition=EmailTemplateCatalog.Find(code);
+        try
+        {
+            var versions=await (from head in db.Set<SystemEmailTemplate>().AsNoTracking()
+                join version in db.Set<SystemEmailTemplateVersion>().AsNoTracking() on head.PublishedVersionId equals version.Id
+                where head.Code==code && version.TemplateId==head.Id && (head.CompanyId==null || (companyId!=null && head.CompanyId==companyId))
+                orderby head.CompanyId==null ? 1 : 0 select version).ToListAsync(ct);
+            foreach(var version in versions)
+            {
+                try { Validate(definition,version.Subject,version.Body);return version; }
+                catch(EmailTemplateRuleException){log.LogWarning("Invalid published email template {Code}; trying fallback.",code);}
+            }
+        }
+        catch(Exception ex) when(ex is not OperationCanceledException)
+        {log.LogWarning("Email template {Code} unavailable ({FailureType}); using built-in content.",code,ex.GetType().Name);}
+        return null;
+    }
+    public async Task<RenderedTemplate> RenderPinnedAsync(string code,long? versionId,IReadOnlyDictionary<string,string> values,CancellationToken ct=default,long? companyId=null,string? defaultSubject=null,string? defaultBody=null)
     {
         var definition=EmailTemplateCatalog.Find(code);SystemEmailTemplateVersion? revision=null;
         if(versionId.HasValue)
@@ -26,30 +49,18 @@ public sealed class EmailTemplateRenderer(HrmsDbContext db,ILogger<EmailTemplate
             try
             {
                 revision=await (from version in db.Set<SystemEmailTemplateVersion>().AsNoTracking() join head in db.Set<SystemEmailTemplate>().AsNoTracking() on version.TemplateId equals head.Id
-                    where head.Code==code&&version.Id==versionId select version).SingleOrDefaultAsync(ct);
+                    where head.Code==code&&version.Id==versionId && (head.CompanyId==null || (companyId!=null && head.CompanyId==companyId)) select version).SingleOrDefaultAsync(ct);
+                if(revision==null)throw new EmailTemplateRuleException("The pinned email revision does not belong to this company and template.");
                 if(revision!=null)Validate(definition,revision.Subject,revision.Body);
             }
-            catch(Exception ex) when(ex is not OperationCanceledException){log.LogWarning("Pinned email template {Code} unavailable ({FailureType}); using built-in content.",code,ex.GetType().Name);revision=null;}
+            catch(Exception ex) when(ex is not OperationCanceledException and not EmailTemplateRuleException){log.LogWarning("Pinned email template {Code} unavailable ({FailureType}).",code,ex.GetType().Name);throw;}
         }
-        return Render(definition,revision?.Subject??definition.Subject,revision?.Body??definition.Body,values,revision?.Id);
+        return Render(definition,revision?.Subject??defaultSubject??definition.Subject,revision?.Body??defaultBody??definition.Body,values,revision?.Id);
     }
-    public async Task<RenderedTemplate> RenderAsync(string code,IReadOnlyDictionary<string,string> values,CancellationToken ct=default)
+    public async Task<RenderedTemplate> RenderAsync(string code,IReadOnlyDictionary<string,string> values,CancellationToken ct=default,long? companyId=null)
     {
         var definition=EmailTemplateCatalog.Find(code);
-        SystemEmailTemplateVersion? revision=null;
-        try
-        {
-            revision=await (from head in db.Set<SystemEmailTemplate>().AsNoTracking()
-                join version in db.Set<SystemEmailTemplateVersion>().AsNoTracking() on head.PublishedVersionId equals version.Id
-                where head.Code==code && version.TemplateId==head.Id select version).SingleOrDefaultAsync(ct);
-            if(revision!=null)Validate(definition,revision.Subject,revision.Body);
-        }
-        catch(Exception ex) when(ex is not OperationCanceledException)
-        {
-            // Availability fallback never logs message values, addresses, tokens or content.
-            log.LogWarning("Email template {Code} could not be loaded/validated; using the built-in template ({FailureType}).",code,ex.GetType().Name);
-            revision=null;
-        }
+        var revision=await ResolveAsync(code,companyId,ct);
         return Render(definition,revision?.Subject??definition.Subject,revision?.Body??definition.Body,values,revision?.Id);
     }
 

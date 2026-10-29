@@ -69,13 +69,15 @@ Context.RequestAborted);
 StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => char.ToUpperInvariant(x[0])));
     var accountLabel = accountDisplayName ?? roleName;
     var activePictureCompany = User.GetCompanyId();
+    var isCurrentCompanyEmployee = avatarRecord?.IsActive == true && avatarRecord.CompanyId == activePictureCompany;
+    var isUnassigned = string.IsNullOrWhiteSpace(roleCode) || string.Equals(roleCode, "UNASSIGNED", StringComparison.OrdinalIgnoreCase);
     var companyPictureUrl = ProfileImageService.SafeSource(await
 Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
         PictureDb.Companies.Where(c => c.Id == activePictureCompany && c.DeletedAt == null).Select(c => c.LogoUrl),
 Context.RequestAborted));
     var profile = new HrmsLogin.Models.DashboardProfileView(initials, roleName, email, definition?.ScopeLabel,
         profileSection is not null ? definition?.Slug : null, profileSection, avatarUrl, avatarRecord?.Id, accountDisplayName,
-        profileSection is not null && avatarRecord?.IsActive == true && avatarRecord.CompanyId == activePictureCompany);
+        profileSection is not null && isCurrentCompanyEmployee);
     var currentTheme = themeState.Theme;
     var isSystemDeveloper = string.Equals(roleCode, "SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase);
     var isSystemAccount = isSystemDeveloper || Navigation.IsSystemRoleCode(roleCode) || await
@@ -219,7 +221,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                         </div>
                     </details>
                 }
-                @if (!isSystemAccount && !string.IsNullOrWhiteSpace(User.FindFirstValue("employee_id")) &&
+                @if (!isSystemAccount && !isUnassigned && isCurrentCompanyEmployee &&
             !definition.Groups.SelectMany(g => g.Items).Any(i => i.Slug == RecruitmentModuleSlugs.MyInterviews ||
             i.Slug == RecruitmentModuleSlugs.Interviews))
                 {

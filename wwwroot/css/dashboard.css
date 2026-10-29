@@ -7343,6 +7343,40 @@ summary {
 .setup-page .setup-guidance > summary:hover {
   background: rgba(var(--dash-accent-rgb), 0.035);
 }
+.setup-page .setup-guidance-trigger {
+  display: none;
+}
+.setup-page details.setup-guidance:not([open]) {
+  width: fit-content;
+  max-width: 100%;
+  overflow: visible;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.setup-page .setup-guidance:not([open]) > summary {
+  min-height: 36px;
+  display: inline-flex;
+  padding: 8px 12px;
+  color: var(--dash-blue);
+  background: var(--dash-surface);
+  border: 1px solid var(--dash-border);
+  border-radius: 9px;
+}
+.setup-page .setup-guidance:not([open]) > summary:hover {
+  background: var(--dash-blue-soft);
+  border-color: var(--dash-accent-border);
+}
+.setup-page .setup-guidance:not([open]) > summary > :not(.setup-guidance-trigger) {
+  display: none;
+}
+.setup-page .setup-guidance:not([open]) .setup-guidance-trigger {
+  display: inline;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.4;
+}
 .setup-page .setup-guidance-icon {
   width: 28px;
   height: 28px;
@@ -7379,19 +7413,8 @@ summary {
   font-weight: 750;
   white-space: nowrap;
 }
-
-.setup-page .setup-guidance-action::before {
-  content: "Minimize";
-}
-.setup-page .setup-guidance-action::after {
-  content: "⌃";
+.setup-page .setup-guidance-action > span[aria-hidden] {
   font-size: 14px;
-}
-.setup-page .setup-guidance:not([open]) .setup-guidance-action::before {
-  content: "Read guidance";
-}
-.setup-page .setup-guidance:not([open]) .setup-guidance-action::after {
-  content: "⌄";
 }
 .setup-page .setup-guidance-body {
   padding: 0 58px 16px;

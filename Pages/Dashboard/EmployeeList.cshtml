@@ -37,6 +37,8 @@
             }
             @if (Model.CanAddEmployee)
             {
+                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeImport"
+                   asp-route-roleDashboard="@roleDashboard">Import Excel</a>
                 <a class="dashboard-button company-primary-button" asp-page="/Dashboard/AddEmployee"
                    asp-route-roleDashboard="@roleDashboard">+ Add employee</a>
             }

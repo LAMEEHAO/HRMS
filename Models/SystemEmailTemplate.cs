@@ -5,6 +5,7 @@ namespace HrmsLogin.Models;
 public sealed class SystemEmailTemplate
 {
     public long Id { get; set; }
+    public long? CompanyId { get; set; }
     [MaxLength(80)] public string Code { get; set; } = "";
     public long? DraftVersionId { get; set; }
     public long? PublishedVersionId { get; set; }

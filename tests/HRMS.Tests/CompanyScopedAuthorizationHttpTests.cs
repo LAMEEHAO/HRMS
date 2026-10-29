@@ -95,7 +95,10 @@ public sealed partial class CompanyScopedAuthorizationTests
             await Page("system-parameter-setup?ParameterScope=company", "Company System Parameters");
             Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(prefix + "system-parameter-setup?ParameterScope=global")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(prefix + "platform-memberships")).StatusCode);
-            await Page("access-right-setup", "Current company permissions");
+            var companyEditor = await Page("access-right-setup", "Current company permissions");
+            Assert.Matches("<a(?=[^>]*class=\"active\")(?=[^>]*href=\"[^\"]*/module/access-right-setup\")[^>]*>", companyEditor);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(prefix + "platform-access-rights")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(prefix + "platform-access-rights?EditorScope=company")).StatusCode);
             await Page("user-access-group-setup", "User Access Group Setup");
             await Page("company-access-setup", "Company Access Setup");
             await using (var db = fixture.NewScopedContext(scenario.Company))
@@ -104,7 +107,30 @@ public sealed partial class CompanyScopedAuthorizationTests
                 db.Add(new PlatformUserRole { UserId = scenario.User, RoleId = platform.Id, ValidFrom = Today.AddDays(-1) }); await db.SaveChangesAsync();
             }
             await Page("system-parameter-setup?ParameterScope=global", "Global System Parameters");
-            await Page("access-right-setup?EditorScope=platform", "Platform permissions");
+            var legacyPlatform = await client.GetAsync(prefix + "access-right-setup?EditorScope=platform");
+            Assert.Equal(HttpStatusCode.Redirect, legacyPlatform.StatusCode);
+            Assert.Equal(prefix + "platform-access-rights", legacyPlatform.Headers.Location?.OriginalString);
+            var platformEditor = await Page("platform-access-rights?groupId=" + scenario.Role, "Platform permissions");
+            Assert.Contains("<title>Platform Access Rights", platformEditor);
+            Assert.Matches("<a(?=[^>]*class=\"active\")(?=[^>]*href=\"[^\"]*/module/platform-access-rights\")[^>]*>", platformEditor);
+            Assert.DoesNotMatch("<a(?=[^>]*class=\"active\")(?=[^>]*href=\"[^\"]*/module/access-right-setup\")[^>]*>", platformEditor);
+            Assert.Contains("href=\"" + prefix + "platform-access-rights?groupId=", platformEditor);
+            Assert.Contains("action=\"" + prefix + "platform-access-rights?handler=Save\"", platformEditor);
+            Assert.Contains("action=\"" + prefix + "platform-access-rights?handler=CopyFrom\"", platformEditor);
+            await Page("platform-access-rights?EditorScope=company", "Platform permissions");
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(prefix + "platform-access-rights?handler=Save",
+                new FormUrlEncodedContent(new Dictionary<string, string> { ["EditorScope"] = "platform", ["groupId"] = scenario.Role.ToString() }))).StatusCode);
+            var platformCsrf = WebUtility.HtmlDecode(Regex.Match(platformEditor, "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value);
+            Assert.NotEmpty(platformCsrf);
+            // An invalid group makes this a non-mutating POST while still verifying
+            // that PRG navigation stays on the platform endpoint for both handlers.
+            foreach (var handler in new[] { "Save", "CopyFrom" })
+            {
+                var posted = await client.PostAsync(prefix + "platform-access-rights?handler=" + handler,
+                    new FormUrlEncodedContent(new Dictionary<string, string> { ["EditorScope"] = "company", ["groupId"] = "-1", ["sourceGroupId"] = "-1", ["__RequestVerificationToken"] = platformCsrf }));
+                Assert.Equal(HttpStatusCode.Redirect, posted.StatusCode);
+                Assert.StartsWith(prefix + "platform-access-rights?", posted.Headers.Location?.OriginalString);
+            }
             await Page("company?mode=add", "Start empty");
             var membership = await Page("platform-memberships", "Add or update a platform membership");
             var csrf = WebUtility.HtmlDecode(Regex.Match(membership, "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value);
@@ -121,6 +147,9 @@ public sealed partial class CompanyScopedAuthorizationTests
                 db.Remove(developer); await db.SaveChangesAsync();
             }
             var limitedGlobal = await Page("system-parameter-setup?ParameterScope=global", "Global System Parameters");
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(prefix + "platform-access-rights")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(prefix + "platform-access-rights?handler=Save",
+                new FormUrlEncodedContent(new Dictionary<string, string> { ["EditorScope"] = "company", ["groupId"] = "-1", ["__RequestVerificationToken"] = platformCsrf }))).StatusCode);
             Assert.DoesNotContain("mode=edit-default-password", limitedGlobal);
             // Viewing the page initializes the existing provider's empty setting.
             // A denied change must preserve that entire row, not assume it is absent.

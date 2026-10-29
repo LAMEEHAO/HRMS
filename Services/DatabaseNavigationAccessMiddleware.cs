@@ -28,6 +28,7 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         ["/Dashboard/AccessRightSetup"] = "access-right-setup",
         ["/Dashboard/UserAccessGroupSetup"] = "user-access-group-setup",
         ["/Dashboard/PlatformMemberships"] = "platform-memberships",
+        ["/Dashboard/EmployeeImport"] = "add-employee",
         ["/Dashboard/SystemParameterSetup"] = "system-parameter-setup",
         ["/Dashboard/CompanyAccessSetup"] = "company-access-setup",
         ["/Leave/HolidayCalendar"] = "holiday-calendar",
@@ -36,6 +37,7 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         ["/Payroll/PayrollAudit"] = "payroll-audit",
         ["/Dashboard/AssetExitClearance"] = AssetExitClearanceService.Slug,
         ["/Dashboard/EmailTemplates"] = EmailTemplateAdminService.Slug,
+        ["/Dashboard/CompanyEmailTemplates"] = EmailTemplateAdminService.CompanySlug,
         ["/Leave/ShiftSetup"] = "department-shifts",
         ["/Approvals/ApprovalSetup"] = "approval-setup",
         ["/Approvals/MyApprovals"] = "my-approvals",
@@ -72,7 +74,8 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
             if (protectedPage == "/Dashboard/SystemParameterSetup")
                 moduleSlug = await PostedScope("ParameterScope", "company") == "global" ? "system-parameter-global" : "system-parameter-company";
             if (protectedPage == "/Dashboard/AccessRightSetup")
-                moduleSlug = await PostedScope("EditorScope", "company") == "platform" ? "platform-access-rights" : "access-right-setup";
+                moduleSlug = string.Equals(context.Request.RouteValues["permissionEditor"]?.ToString(), "platform-access-rights", StringComparison.OrdinalIgnoreCase)
+                    || await PostedScope("EditorScope", "company") == "platform" ? "platform-access-rights" : "access-right-setup";
         }
 
         // The approval setup pages open for every signed-in user and decide for themselves what to

@@ -19,6 +19,7 @@
             <p>Submit and track your overtime claims.</p>
         </div>
         <div class="company-heading-actions">
+            @if(Model.IsApprover){<form method="post" asp-page-handler="ApplyApprovalRules"><button type="submit" class="dashboard-button company-cancel-button">Apply approval rules to pending claims</button></form>}
             <button type="button" class="dashboard-button company-primary-button" data-module-panel-open="#overtimePanel">
                 <span aria-hidden="true">＋</span> Submit Claim
             </button>

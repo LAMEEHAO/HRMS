@@ -75,10 +75,10 @@ public static class EmailTemplateCatalog
         return list;
     }
 
-    public static Dictionary<string,string> Sample(EmailTemplateDefinition definition)=>definition.Variables.ToDictionary(x=>x,x=>x switch
+    public static Dictionary<string,string> Sample(EmailTemplateDefinition definition,string? companyName=null)=>definition.Variables.ToDictionary(x=>x,x=>x switch
     {
         "ActionLink" or "MeetingLink"=>"https://example.invalid/hrms/preview-not-a-real-link",
-        "CandidateName" or "EmployeeName"=>"Alex Morgan (sample)","CompanyName"=>"Example Company (fictional)",
+        "CandidateName" or "EmployeeName"=>"Alex Morgan (sample)","CompanyName"=>companyName??"Example Company (fictional)",
         "LoginEmail" or "RecipientEmail"=>"alex@example.invalid","ExpiryDays"=>"7","RoundNo" or "StepOrder"=>"1",
         "Salary"=>"RM 4,500.00 (sample)","StartDate" or "ExpiryDate" or "LinkExpiryDate" or "DueDate"=>"01 Jan 2030 (sample)",
         "UpdateDetails"=>"A fictional workflow update is ready for review. No real employee or candidate information is used.",

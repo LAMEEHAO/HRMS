@@ -260,7 +260,7 @@ public static class AuditTrailDisplay
                 ],
                 StringComparer.OrdinalIgnoreCase
             ),
-            "EmailTemplate" => new HashSet<string>(
+            "EmailTemplate" or "CompanyEmailTemplate" => new HashSet<string>(
                 ["Code", "oldVersion", "newVersion", "versionId", "sourceVersionId"],
                 StringComparer.OrdinalIgnoreCase
             ),
@@ -366,7 +366,7 @@ public static class AuditTrailDisplay
                 )
                     actor = "Candidate (no authenticated staff account)";
                 if (
-                    log.EntityType == "EmailTemplate"
+                    log.EntityType is "EmailTemplate" or "CompanyEmailTemplate"
                     && Get(root, "operation") is { ValueKind: JsonValueKind.String } operation
                 )
                     action = operation.GetString() switch
@@ -376,6 +376,8 @@ public static class AuditTrailDisplay
                         "restore" => "Default copied to draft",
                         "rollback" => "Revision copied to draft",
                         "test" => "Test requested",
+                        "customize" => "Company draft created",
+                        "revert" => "Reverted to global",
                         _ => action,
                     };
                 if (Get(root, "action") is { ValueKind: JsonValueKind.String } a)

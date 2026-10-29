@@ -22,6 +22,8 @@ namespace HrmsLogin.Pages.Payroll
         private readonly ICurrentCompanyContext _companyContext;
         private readonly INavigationPermissionService? _navigation;
         private bool _canManage;
+        public bool CanManagePayroll => _canManage;
+        public bool CanExportBankFile { get; private set; }
         public List<PayrollErrorReport> Disputes { get; set; } = new();
 
         //for search panel
@@ -80,10 +82,12 @@ namespace HrmsLogin.Pages.Payroll
                     return;
                 }
                 _canManage = access.IsSystemAccount || access.CanEdit;
+                CanExportBankFile = access.IsSystemAccount || access.CanExport;
             }
             else
             {
                 _canManage = User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+                CanExportBankFile = _canManage;
             }
             await next();
         }
@@ -329,24 +333,7 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task OnGetAsync()
         {
-            // Bring a Calculated run up to date with the latest settings before showing it.
-            // Only HR / Admin trigger it, so merely viewing the page never rewrites payroll.
-            if (IsHrOrAdmin())
-            {
-                var open = await _context
-                    .PayrollRuns.Where(x => x.Status == "Calculated")
-                    .OrderByDescending(x => x.PayrollRunID)
-                    .FirstOrDefaultAsync();
-
-                if (open != null)
-                {
-                    var (_, _, errors) = await RefreshRunAsync(open);
-                    if (errors.Count > 0)
-                        TempData["Toast"] =
-                            "Auto-refresh failed: " + string.Join(" | ", errors.Take(3));
-                }
-            }
-
+            // Viewing a register must not recalculate or persist payroll. Refresh is an explicit POST.
             await LoadCurrentBatchAsync();
             await LoadRegisterFiltersAsync();
 
@@ -858,9 +845,9 @@ namespace HrmsLogin.Pages.Payroll
                 return RedirectToPage();
             }
 
-            if (CurrentBatch.Status != "Calculated")
+            if (CurrentBatch.Status is not ("Calculated" or "Validated"))
             {
-                TempData["Toast"] = "Only a Calculated payroll run can be approved.";
+                TempData["Toast"] = "Only a Calculated or previously Validated payroll run can be approved.";
                 return RedirectToPage();
             }
 
@@ -955,6 +942,7 @@ namespace HrmsLogin.Pages.Payroll
         // ============================================================
         public async Task<IActionResult> OnGetDownloadBankFileAsync(int batchId)
         {
+            if(!await PayrollPageAccess.HasAsync(_navigation,User,"payroll-run",a=>a.CanExport,HttpContext.RequestAborted,"HR_MANAGER","SUPER_ADMIN"))return Forbid();
             var batch = await _context
                 .PayrollRuns.AsNoTracking()
                 .FirstOrDefaultAsync(x => x.PayrollRunID == batchId);
@@ -1446,6 +1434,7 @@ namespace HrmsLogin.Pages.Payroll
         //PDF GENERATION
         public async Task<IActionResult> OnGetDownloadBankPdfAsync(int batchId)
         {
+            if(!await PayrollPageAccess.HasAsync(_navigation,User,"payroll-run",a=>a.CanExport,HttpContext.RequestAborted,"HR_MANAGER","SUPER_ADMIN"))return Forbid();
             var batch = await _context
                 .PayrollRuns.AsNoTracking()
                 .FirstOrDefaultAsync(x => x.PayrollRunID == batchId);

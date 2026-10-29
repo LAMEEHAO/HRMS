@@ -111,22 +111,13 @@ public class OvertimeClaimModel : PageModel
     {
         var employeeId = await GetEmployeeIdAsync();
 
-        if (employeeId == null)
+        if (employeeId == null && !IsApprover)
         {
             TempData["ErrorMessage"] = "Your account is not linked to an employee record.";
             return Page();
         }
 
-        var companyId = await _context
-            .Employees.AsNoTracking()
-            .Where(e => e.Id == employeeId.Value)
-            .Select(e => (long?)e.CompanyId)
-            .FirstOrDefaultAsync();
-
-        if (companyId.HasValue)
-            await ApplyFlowsToPendingClaimsAsync(companyId.Value);
-
-        await LoadPageDataAsync(employeeId.Value);
+        await LoadPageDataAsync(employeeId);
 
         return Page();
     }
@@ -560,9 +551,21 @@ public class OvertimeClaimModel : PageModel
         return RedirectToPage();
     }
 
-    // Starts the approval flow for pending claims in this company that have none yet.
-    // Safe to run on every page load: claims that already have a request are skipped,
-    // and claims that match no flow are left on single-step approval.
+    public async Task<IActionResult> OnPostApplyApprovalRulesAsync()
+    {
+        if(!IsApprover || User.GetCompanyId() is not long companyId || companyId<=0)return Forbid();
+        var applied=0;
+        await _context.Database.CreateExecutionStrategy().ExecuteAsync(async()=>
+        {
+            _context.ChangeTracker.Clear();
+            await using var tx=await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,HttpContext.RequestAborted);
+            applied=await ApplyFlowsToPendingClaimsAsync(companyId);
+            await tx.CommitAsync(HttpContext.RequestAborted);
+        });
+        TempData["SuccessMessage"]=$"Approval rules applied to {applied} pending claim(s). Existing approval chains were preserved.";
+        return RedirectToPage();
+    }
+    // Explicit, authorized POST only. StartAsync audits each new approval request.
     private async Task<int> ApplyFlowsToPendingClaimsAsync(long companyId)
     {
         var ct = HttpContext.RequestAborted;
@@ -640,7 +643,7 @@ public class OvertimeClaimModel : PageModel
             return Forbid();
 
         var claim = await _context.EmployeeOvertimePay.FirstOrDefaultAsync(x =>
-            x.EmployeeOvertimeID == id
+            x.EmployeeOvertimeID == id && _context.Employees.Any(e=>e.Id==x.EmployeeID&&e.CompanyId==User.GetCompanyId())
         );
 
         if (claim == null)
@@ -691,7 +694,7 @@ public class OvertimeClaimModel : PageModel
         }
 
         var claim = await _context.EmployeeOvertimePay.FirstOrDefaultAsync(x =>
-            x.EmployeeOvertimeID == id && x.EmployeeID == employeeId.Value
+            x.EmployeeOvertimeID == id && x.EmployeeID == employeeId.Value && _context.Employees.Any(e=>e.Id==x.EmployeeID&&e.CompanyId==User.GetCompanyId())
         );
 
         if (claim == null)
@@ -738,6 +741,7 @@ public class OvertimeClaimModel : PageModel
         {
             Claims = await _context
                 .EmployeeOvertimePay.Include(x => x.Employee)
+                .Where(x=>_context.Employees.Any(e=>e.Id==x.EmployeeID&&e.CompanyId==User.GetCompanyId()))
                 .OrderByDescending(x => x.OvertimeDate)
                 .ThenByDescending(x => x.EmployeeOvertimeID)
                 .ToListAsync();
@@ -745,7 +749,7 @@ public class OvertimeClaimModel : PageModel
         else
         {
             Claims = await _context
-                .EmployeeOvertimePay.Where(x => x.EmployeeID == employeeId.Value)
+                .EmployeeOvertimePay.Where(x => x.EmployeeID == employeeId.Value && _context.Employees.Any(e=>e.Id==x.EmployeeID&&e.CompanyId==User.GetCompanyId()))
                 .OrderByDescending(x => x.OvertimeDate)
                 .ThenByDescending(x => x.EmployeeOvertimeID)
                 .ToListAsync();
@@ -756,11 +760,7 @@ public class OvertimeClaimModel : PageModel
 
         if (employeeId != null && Claims.Count > 0)
         {
-            var companyId = await _context
-                .Employees.AsNoTracking()
-                .Where(e => e.Id == employeeId.Value)
-                .Select(e => (long?)e.CompanyId)
-                .FirstOrDefaultAsync();
+            var companyId = User.GetCompanyId();
 
             if (companyId.HasValue)
             {
@@ -810,13 +810,9 @@ public class OvertimeClaimModel : PageModel
 
     private async Task<int?> GetEmployeeIdAsync()
     {
-        var employeeIdClaim = User.FindFirst("employee_id")?.Value;
-
-        if (int.TryParse(employeeIdClaim, out var employeeId))
-        {
-            return employeeId;
-        }
-
-        return null;
+        if(!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var userId) || User.GetCompanyId() is not long company)return null;
+        var id=await (from u in _context.Users.AsNoTracking() join e in _context.Employees.AsNoTracking() on u.EmployeeId equals (long?)e.Id
+            where u.Id==userId&&u.IsActive&&u.DeletedAt==null&&e.DeletedAt==null&&e.CompanyId==company select (long?)e.Id).SingleOrDefaultAsync();
+        return id is >0 and <=int.MaxValue?(int?)id.Value:null;
     }
 }

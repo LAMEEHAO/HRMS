@@ -8,7 +8,7 @@
     var currentStatus = Model.CurrentBatch?.Status ?? "";
     var currentStepIdx = string.IsNullOrEmpty(currentStatus)
         ? -1
-        : PayrollRunModel.Stages.IndexOf(currentStatus);
+        : PayrollRunModel.Stages.IndexOf(currentStatus=="Validated"?"Calculated":currentStatus);
     var editing = Model.EditForm != null && currentStatus == "Calculated";
 }
 
@@ -23,7 +23,7 @@
         </div>
         <div class="company-heading-actions">
             <a asp-page="/Payroll/PayrollRecords" class="dashboard-button company-cancel-button">Payroll Records</a>
-            @if (Model.CurrentBatch == null)
+            @if (Model.CurrentBatch == null && Model.CanManagePayroll)
             {
                 <form method="post" asp-page-handler="CalculateBatch">
                     <button type="submit" class="dashboard-button company-primary-button">
@@ -123,7 +123,7 @@
                         @switch (currentStatus)
                         {
                             case "Calculated":
-                                <text>Review and edit employee figures, then validate.</text>
+                                <text>Review employee figures, then validate and approve.</text>
                                 break;
                             case "Validated":
                                 <text>Verification complete. Submit for manager approval.</text>
@@ -148,23 +148,23 @@
                 </div>
 
                 <div class="module-actions">
-                    @if (currentStatus == "Calculated")
+                    @if (currentStatus == "Calculated" && Model.CanManagePayroll)
                     {
-                        <form method="post" asp-page-handler="ValidateBatch">
+                        <form method="post" asp-page-handler="RefreshBatch">
                             <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
-                            <button type="submit" class="dashboard-button company-primary-button">Validate Run →</button>
+                            <button type="submit" class="dashboard-button company-cancel-button">Refresh calculations</button>
                         </form>
                     }
 
-                    @if (currentStatus == "Validated")
+                    @if (currentStatus is "Calculated" or "Validated" && Model.CanManagePayroll)
                     {
                         <form method="post" asp-page-handler="ApproveBatch">
                             <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
-                            <button type="submit" class="dashboard-button company-primary-button">Approve Payroll →</button>
+                            <button type="submit" class="dashboard-button company-primary-button">Validate &amp; Approve Payroll →</button>
                         </form>
                     }
 
-                    @if (currentStatus == "Approved")
+                    @if (currentStatus == "Approved" && Model.CanManagePayroll)
                     {
                         <form method="post" asp-page-handler="GenerateBankFile">
                             <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
@@ -172,20 +172,20 @@
                         </form>
                     }
 
-                    @if (currentStatus == "Bank File Generated")
+                    @if (Model.CanExportBankFile && currentStatus is "Bank File Generated" or "Bank File Sent" or "Paid")
                     {
-                        <a asp-page-handler="DownloadBankFile" asp-route-batchId="@Model.CurrentBatch.PayrollRunID"
-                           class="dashboard-button company-cancel-button">
-                            Download Bank File
-                        </a>
-
+                        <a asp-page-handler="DownloadBankFile" asp-route-batchId="@Model.CurrentBatch.PayrollRunID" class="dashboard-button company-cancel-button">Download bank file</a>
+                        <a asp-page-handler="DownloadBankPdf" asp-route-batchId="@Model.CurrentBatch.PayrollRunID" class="dashboard-button company-cancel-button">Download bank PDF</a>
+                    }
+                    @if (currentStatus == "Bank File Generated" && Model.CanManagePayroll)
+                    {
                         <form method="post" asp-page-handler="MarkBankFileSent">
                             <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
                             <button type="submit" class="dashboard-button company-primary-button">Mark Bank File Sent →</button>
                         </form>
                     }
 
-                    @if (currentStatus == "Bank File Sent")
+                    @if (currentStatus == "Bank File Sent" && Model.CanManagePayroll)
                     {
                         <form method="post" asp-page-handler="MarkPaid">
                             <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />

@@ -32,5 +32,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="HRMS.Tests" />
+    <EmbeddedResource Include="Data/Templates/EmployeeCandidateForm.xlsx" />
   </ItemGroup>
 </Project>

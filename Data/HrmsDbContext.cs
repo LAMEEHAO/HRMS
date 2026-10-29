@@ -101,6 +101,7 @@ public sealed partial class HrmsDbContext(
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
+        builder.ConfigureEmployeeImports();
         builder.ConfigureAssets();
         builder.ConfigureEmailTemplates();
         builder.ConfigureProfileImages();

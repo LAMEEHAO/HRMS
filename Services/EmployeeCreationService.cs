@@ -69,32 +69,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
                 await EnsureLoginEmailFreeAsync(login.Email, ct);
             }
 
-            var status = await lifecycle.ValidateReferenceAsync(employment.StatusId, "EMPLOYMENT_STATUS", ct);
-            if (status.ValueCode is not ("PROBATION" or "CONFIRMED"))
-                throw new EmployeeRuleException("Choose Probation or Confirmed for a new employee.");
-            await lifecycle.ValidateReferenceAsync(employment.EmploymentTypeId, "EMPLOYMENT_TYPE", ct);
-            var joined = employment.DateOfJoining!.Value;
-            DateOnly? probationEnd = null, confirmation = null;
-            if (status.ValueCode == "PROBATION")
-            {
-                if (!employment.ProbationEndDate.HasValue || employment.ProbationEndDate < joined)
-                    throw new EmployeeRuleException("Enter a probation end date on or after the hire date.");
-                probationEnd = employment.ProbationEndDate;
-            }
-            else
-            {
-                if (!employment.ConfirmationDate.HasValue)
-                    throw new EmployeeRuleException("Enter the confirmation date for confirmed employment.");
-                var maxConfirmationDate = joined > today ? joined : today;
-                if (employment.ConfirmationDate < joined || employment.ConfirmationDate > maxConfirmationDate)
-                    throw new EmployeeRuleException("Confirmation date must be between hire date and today.");
-                confirmation = employment.ConfirmationDate;
-            }
-
-            var position = await lifecycle.ValidateAssignmentAsync(null, new(employment.BranchId, employment.PositionId, employment.SuperiorId), true, ct);
-            foreach (var (id, type) in new[] { (personal.GenderId, "GENDER"), (personal.RaceId, "RACE"), (personal.ReligionId, "RELIGION"),
-                         (personal.NationalityId, "NATIONALITY"), (personal.MaritalStatusId, "MARITAL_STATUS") })
-                if (id.HasValue) await lifecycle.ValidateReferenceAsync(id, type, ct);
+            var (status, position, joined, probationEnd, confirmation) = await ValidateEmploymentAsync(input, today, ct);
 
             var ciphertext = options?.Identity?.Ciphertext ?? protector.Encrypt(plan.Identity)!;
             var blindIndex = options?.Identity?.BlindIndex ?? protector.BlindIndex(plan.Identity!);

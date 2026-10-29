@@ -858,15 +858,20 @@ public sealed class NotificationRouter(
             }
         );
         if (!existingEmail && preference?.EmailEnabled != false)
+        {
+            var pin=templates==null?null:await templates.PinAsync(EmailTemplateCatalog.NotificationKey(category,false),company,ct);
             db.NotificationDeliveries.Add(
                 new NotificationDelivery
                 {
                     RecipientId = row.Id,
                     Channel = "EMAIL",
                     EmailTemplateKey=templates==null?null:EmailTemplateCatalog.NotificationKey(category,false),
-                    EmailTemplateVersionId=templates==null?null:await templates.PublishedVersionAsync(EmailTemplateCatalog.NotificationKey(category,false),ct),
+                    EmailTemplateVersionId=pin?.VersionId,
+                    EmailTemplateDefaultSubject=pin?.DefaultSubject,
+                    EmailTemplateDefaultBody=pin?.DefaultBody,
                     NextAttemptAt = DateTimeOffset.UtcNow,
                 }
             );
+        }
     }
 }

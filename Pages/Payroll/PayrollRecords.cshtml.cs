@@ -107,6 +107,9 @@ namespace HrmsLogin.Pages.Payroll
         }
 
         public string ProcessedByName { get; private set; } = "System";
+        // Preserve fail-closed behaviour for old bookmarked/form endpoints. No payroll deletion is supported.
+        public Task<IActionResult> OnPostDeleteTestRunAsync(int id) => Task.FromResult<IActionResult>(Forbid());
+        public Task<IActionResult> OnPostDeletePayrollRunAsync(int payrollRunId) => Task.FromResult<IActionResult>(Forbid());
         public string ApprovedByName { get; private set; } = "N/A";
 
         private async Task<string?> ResolveDisplayNameAsync(string? stored)

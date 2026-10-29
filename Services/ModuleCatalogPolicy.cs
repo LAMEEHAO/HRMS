@@ -31,6 +31,8 @@ public static class ModuleCatalogPolicy
     public static bool IsVisibleInSetup(string? moduleCode) =>
         moduleCode is not null
         && !InternalSelfServiceCodes.Contains(moduleCode);
+    public static bool IsVisibleInSetup(string? moduleCode,bool companyAuthorizationEnabled) =>
+        IsVisibleInSetup(moduleCode) && (companyAuthorizationEnabled || moduleCode!="EMAIL_TEMPLATES_COMPANY");
 
     /// <summary>
     /// Ids of the modules a group's "module count" may include: not deleted, visible
@@ -47,7 +49,7 @@ public static class ModuleCatalogPolicy
             .Where(module => module.DeletedAt == null)
             .Select(module => new { module.Id, module.ModuleCode, module.WorkspaceScope })
             .ToListAsync(cancellationToken);
-        var configurable = modules.Where(module => IsVisibleInSetup(module.ModuleCode)).ToList();
+        var configurable = modules.Where(module => IsVisibleInSetup(module.ModuleCode,db.CompanyAuthorizationEnabled)).ToList();
 
         return new ConfigurableModuleIds(
             configurable.Where(module => module.WorkspaceScope == ModuleSetupConstants.ScopeSystem)

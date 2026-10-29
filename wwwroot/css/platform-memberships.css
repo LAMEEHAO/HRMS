@@ -1,0 +1,93 @@
+/* Page-scoped refinements: all colours follow the current HRMS theme. */
+.platform-memberships-page .company-workspace { gap:24px; }
+.platform-memberships-page .company-list-card {
+  overflow:hidden;
+  border:1px solid var(--dash-border);
+  border-radius:20px;
+  background:var(--dash-surface);
+}
+.platform-memberships-page .company-card-header {
+  align-items:center;
+  padding:22px 24px 18px;
+}
+.platform-memberships-page .company-card-header p {
+  margin:5px 0 0;
+  color:var(--dash-muted);
+  font-size:12px;
+  line-height:1.6;
+}
+.platform-memberships-page .platform-membership-count {
+  flex-shrink:0;
+  padding:7px 11px;
+  border:1px solid var(--dash-border);
+  border-radius:999px;
+  color:var(--dash-blue);
+  background:var(--dash-blue-soft);
+  font-size:11px;
+  font-weight:750;
+  letter-spacing:normal;
+  text-transform:none;
+}
+.platform-memberships-page .platform-membership-filters {
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:end;
+  gap:14px;
+  padding:18px 24px 22px;
+}
+.platform-memberships-page .platform-membership-filters label {
+  display:grid;
+  gap:9px;
+  color:var(--dash-ink);
+  font-size:12px;
+  font-weight:650;
+}
+.platform-memberships-page .platform-membership-filters input {
+  height:42px;
+  padding:0 14px;
+  font-size:12px;
+  font-weight:400;
+  border-radius:11px;
+  background:var(--dash-surface);
+}
+.platform-membership-filter-actions { display:flex; gap:10px; }
+.platform-memberships-page .platform-membership-filter-actions .dashboard-button {
+  min-height:42px;
+  border-radius:11px;
+}
+.platform-memberships-page .company-table-wrap { overflow-x:auto; }
+.platform-memberships-page .company-table { min-width:740px; }
+.platform-memberships-page .company-table th { padding:14px 20px; }
+.platform-memberships-page .company-table td { padding:17px 20px; }
+.platform-memberships-page .company-table td:last-child { width:1%; white-space:nowrap; }
+.platform-memberships-page .platform-membership-account { font-weight:650; overflow-wrap:anywhere; }
+.platform-membership-group {
+  display:inline-flex;
+  padding:6px 10px;
+  border:1px solid var(--dash-border);
+  border-radius:8px;
+  background:var(--dash-blue-soft);
+  color:var(--dash-ink);
+  font-size:11px;
+  font-weight:600;
+}
+.platform-membership-readonly { color:var(--dash-muted); }
+.platform-memberships-page .company-table .platform-membership-empty { padding:32px 20px; text-align:center; color:var(--dash-muted); }
+.platform-membership-footer { padding:17px 24px; color:var(--dash-muted); line-height:1.6; }
+.platform-membership-footer small { font-size:11px; }
+.platform-memberships-page .platform-membership-assignment .company-form { padding:0 24px 24px; }
+.platform-membership-assignment .company-form > footer {
+  display:flex;
+  justify-content:flex-end;
+  margin-top:22px;
+  padding-top:18px;
+  border-top:1px solid var(--dash-border);
+}
+.platform-memberships-page .company-table-wrap:focus-visible { outline:2px solid var(--dash-blue); outline-offset:-3px; }
+@media(max-width:640px) {
+  .platform-memberships-page .company-card-header { padding:18px 16px 16px; align-items:flex-start; }
+  .platform-memberships-page .platform-membership-filters { grid-template-columns:minmax(0,1fr); padding:16px 16px 18px; }
+  .platform-membership-filter-actions .dashboard-button { flex:1; justify-content:center; }
+  .platform-membership-footer { padding:16px; }
+  .platform-memberships-page .platform-membership-assignment .company-form { padding:0 16px 18px; }
+  .platform-membership-assignment .company-form > footer .dashboard-button { width:100%; justify-content:center; }
+}
