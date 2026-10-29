@@ -30,7 +30,7 @@
         </div>
     </header>
 
-    <nav class="module-tabs page-tabs" aria-label="Leave setup sections">
+    <nav class="module-tabs page-tabs" aria-label="Leave setup sections" style="margin-bottom: 15px;">
         <a class="@(!onBalances ? "active" : "")" asp-page="./LeaveSetup" asp-route-tab="types">Leave types</a>
         @if (Model.CanViewBalances)
         {
@@ -161,44 +161,51 @@
                                     </td>
 
                                     <td class="num actions">
-                                        <div class="module-actions end">
-                                            <button type="button" class="ms-mini-button sm btn-edit"
-                                                    data-id="@leave.LeaveTypeID" data-name="@leave.Name"
-                                                    data-description="@leave.Description" data-days="@leave.DefaultDays"
-                                                    data-is-paid="@leave.IsPaid.ToString().ToLower()"
-                                                    data-carry-forward="@leave.CarryForwardAllowed.ToString().ToLower()"
-                                                    data-max-carry-forward="@leave.MaxCarryForwardDays"
-                                                    data-is-standard="@leave.IsStandardLeave.ToString().ToLower()"
-                                                    data-color="@leave.ColorCode"
-                                                    data-proration-basis="@LeaveProrationBasis.Normalize(leave.ProrationBasis)"
-                                                    data-proration-days="@leave.ProrationFixedDays" data-tiers="@System.Text.Json.JsonSerializer.Serialize(
-                                                    Model.Tiers.TryGetValue(leave.LeaveTypeID, out var tj)
-                                                    ? tj.OrderBy(x => x.MinYearsOfService).Select(x => new { years = x.MinYearsOfService, days = x.Days })
-                                                    : Enumerable.Empty<object>())">
-                                                Edit
-                                            </button>
+                                        @if (Model.CanEditBalances)
+                                        {
+                                            <div class="module-actions end">
+                                                <button type="button" class="ms-mini-button sm btn-edit"
+                                                        data-id="@leave.LeaveTypeID" data-name="@leave.Name"
+                                                        data-description="@leave.Description" data-days="@leave.DefaultDays"
+                                                        data-is-paid="@leave.IsPaid.ToString().ToLower()"
+                                                        data-carry-forward="@leave.CarryForwardAllowed.ToString().ToLower()"
+                                                        data-max-carry-forward="@leave.MaxCarryForwardDays"
+                                                        data-is-standard="@leave.IsStandardLeave.ToString().ToLower()"
+                                                        data-color="@leave.ColorCode"
+                                                        data-proration-basis="@LeaveProrationBasis.Normalize(leave.ProrationBasis)"
+                                                        data-proration-days="@leave.ProrationFixedDays" data-tiers="@System.Text.Json.JsonSerializer.Serialize(
+                                                        Model.Tiers.TryGetValue(leave.LeaveTypeID, out var tj)
+                                                        ? tj.OrderBy(x => x.MinYearsOfService).Select(x => new { years = x.MinYearsOfService, days = x.Days })
+                                                        : Enumerable.Empty<object>())">
+                                                    Edit
+                                                </button>
 
-                                            @if (leave.IsActive)
-                                            {
-                                                <form method="post" asp-page-handler="Delete"
-                                                      onsubmit="return confirm('Are you sure you want to deactivate this leave type?');">
-                                                    <input type="hidden" name="id" value="@leave.LeaveTypeID" />
-                                                    <button type="submit" class="ms-mini-button sm danger btn-delete">
-                                                        Deactivate
-                                                    </button>
-                                                </form>
-                                            }
-                                            else
-                                            {
-                                                <form method="post" asp-page-handler="Delete"
-                                                      onsubmit="return confirm('Are you sure you want to reactivate this leave type?');">
-                                                    <input type="hidden" name="id" value="@leave.LeaveTypeID" />
-                                                    <button type="submit" class="ms-mini-button sm success btn-edit">
-                                                        Reactivate
-                                                    </button>
-                                                </form>
-                                            }
-                                        </div>
+                                                @if (leave.IsActive)
+                                                {
+                                                    <form method="post" asp-page-handler="Delete"
+                                                          onsubmit="return confirm('Are you sure you want to deactivate this leave type?');">
+                                                        <input type="hidden" name="id" value="@leave.LeaveTypeID" />
+                                                        <button type="submit" class="ms-mini-button sm danger btn-delete">
+                                                            Deactivate
+                                                        </button>
+                                                    </form>
+                                                }
+                                                else
+                                                {
+                                                    <form method="post" asp-page-handler="Delete"
+                                                          onsubmit="return confirm('Are you sure you want to reactivate this leave type?');">
+                                                        <input type="hidden" name="id" value="@leave.LeaveTypeID" />
+                                                        <button type="submit" class="ms-mini-button sm success btn-edit">
+                                                            Reactivate
+                                                        </button>
+                                                    </form>
+                                                }
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div style="text-align: center;">—</div>
+                                        }
                                     </td>
                                 </tr>
                             }
@@ -626,8 +633,8 @@
                     <text>
                             {id: @leave.LeaveTypeID, color: "@leave.ColorCode.ToUpperInvariant()" },
                     </text>
-                                                                }
-                                                            ]; return usedColors.some(x =>
+                                                                            }
+                                                                        ]; return usedColors.some(x =>
                     x.id !== currentLeaveId && x.color === normalizedColor);
         }
 
