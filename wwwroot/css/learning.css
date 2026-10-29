@@ -403,6 +403,102 @@
 .cert-formal-value { font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px; }
 .cert-formal-actions { display: flex; gap: 12px; }
 
+/* Records Filter & Grid */
+.records-filter-form {
+  padding: 16px 20px;
+  background: #f8fafc;
+  border-bottom: 1px solid var(--lms-border);
+}
+.filter-row {
+  display: flex;
+  gap: 16px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 180px;
+}
+.filter-group.flex-2 {
+  flex: 2;
+  min-width: 260px;
+}
+.filter-group label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+}
+.filter-group input,
+.filter-group select {
+  padding: 8px 12px;
+  border: 1px solid var(--lms-border);
+  border-radius: 6px;
+  font-size: 13px;
+  background: #fff;
+}
+.filter-group-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.records-table td strong {
+  display: block;
+  color: #0f172a;
+}
+.records-table .emp-code {
+  color: #64748b;
+  font-size: 12px;
+}
+.records-table .meta-cat {
+  display: block;
+  color: #0f766e;
+  font-size: 11px;
+  font-weight: 600;
+}
+.records-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.records-progress-bar {
+  flex: 1;
+  height: 6px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+  min-width: 60px;
+}
+.records-progress-fill {
+  height: 100%;
+  background: #0f766e;
+  border-radius: 999px;
+}
+.cert-link-pill {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
+  color: #0f766e;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+.cert-link-pill:hover {
+  background: #ccfbf1;
+  border-color: #5eead4;
+}
+.learning-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
 @media print {
   .breadcrumb, .page-heading, .cert-formal-actions, .dashboard-nav, .dashboard-header {
     display: none !important;

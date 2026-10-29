@@ -1,0 +1,213 @@
+@page "/Learning/Records"
+@model HrmsLogin.Pages.Learning.RecordsModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Training Records - Learning (LMS)";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "training-records";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
+
+<div class="dashboard-enter">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+        <span>›</span>
+        <a asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">Learning (LMS)</a>
+        <span>›</span>
+        <strong>Training Records</strong>
+    </nav>
+
+    <header class="page-heading">
+        <div>
+            <span class="page-kicker">Compliance &amp; Audit Reporting</span>
+            <h1>Training Records</h1>
+            <p>Monitor company-wide employee enrollment, track compliance module completions, review quiz scores, and verify issued certificates.</p>
+        </div>
+    </header>
+
+    <!-- Common Learning Tabs -->
+    <nav class="learning-tabs" aria-label="Learning Tabs">
+        <a class="learning-tab-link"
+           asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
+            📚 Course Catalogue
+        </a>
+        <a class="learning-tab-link"
+           asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
+            🎯 My Training
+        </a>
+        @if (Model.CanManage)
+        {
+            <a class="learning-tab-link"
+               asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
+                ⚙️ Course Management
+            </a>
+            <a class="learning-tab-link active"
+               asp-page="/Learning/Records" asp-route-roleDashboard="@role">
+                📊 Training Records
+            </a>
+        }
+    </nav>
+
+    <!-- Metric Summary -->
+    <section class="learning-metrics-grid">
+        <article class="metric-card hoverable blue">
+            <span class="metric-icon">👥</span>
+            <div>
+                <strong>@Model.TotalRecords</strong>
+                <span>Total Enrolled Records</span>
+            </div>
+        </article>
+        <article class="metric-card hoverable green">
+            <span class="metric-icon">✓</span>
+            <div>
+                <strong>@Model.CompletedCount</strong>
+                <span>Completed Records</span>
+            </div>
+        </article>
+        <article class="metric-card hoverable amber">
+            <span class="metric-icon">⏳</span>
+            <div>
+                <strong>@Model.InProgressCount</strong>
+                <span>In Progress</span>
+            </div>
+        </article>
+        <article class="metric-card hoverable cyan">
+            <span class="metric-icon">🏆</span>
+            <div>
+                <strong>@(Model.TotalRecords > 0 ? (int)Math.Round((double)Model.CompletedCount / Model.TotalRecords * 100) : 0)%</strong>
+                <span>Company Completion Rate</span>
+            </div>
+        </article>
+    </section>
+
+    <!-- Records Filter & Search Toolbar -->
+    <section class="content-card">
+        <header class="card-heading">
+            <div>
+                <span>Record Filters</span>
+                <h2>Search Training Logs</h2>
+            </div>
+        </header>
+
+        <form method="get" class="records-filter-form">
+            <input type="hidden" name="roleDashboard" value="@role" />
+            <div class="filter-row">
+                <div class="filter-group flex-2">
+                    <label for="search">Employee or Course Search</label>
+                    <input type="search" id="search" name="search" value="@Model.Search" placeholder="Search by employee name, employee ID, or course title..." />
+                </div>
+                <div class="filter-group">
+                    <label for="courseId">Filter by Course</label>
+                    <select id="courseId" name="courseId">
+                        <option value="">All Courses</option>
+                        @foreach (var c in Model.CourseOptions)
+                        {
+                            <option value="@c.Id" selected="@(Model.CourseId == c.Id ? "selected" : null)">@c.Title</option>
+                        }
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label for="status">Status</label>
+                    <select id="status" name="status">
+                        <option value="">All Statuses</option>
+                        <option value="In Progress" selected="@(Model.Status == "In Progress" ? "selected" : null)">In Progress</option>
+                        <option value="Completed" selected="@(Model.Status == "Completed" ? "selected" : null)">Completed</option>
+                    </select>
+                </div>
+                <div class="filter-group-actions">
+                    <button type="submit" class="dashboard-button primary">Apply Filters</button>
+                    <a class="dashboard-button secondary" asp-page="/Learning/Records" asp-route-roleDashboard="@role">Reset</a>
+                </div>
+            </div>
+        </form>
+
+        @if (Model.Records.Count == 0)
+        {
+            <div class="learning-empty-state">
+                <div class="empty-icon">📊</div>
+                <h3>No training records found</h3>
+                <p>No enrollment records match the selected filters. Clear filters to see all employee training activity.</p>
+            </div>
+        }
+        else
+        {
+            <div class="company-table-wrap">
+                <table class="company-table records-table">
+                    <thead>
+                        <tr>
+                            <th>Employee</th>
+                            <th>Department</th>
+                            <th>Course Title</th>
+                            <th>Enrolled Date</th>
+                            <th>Progress</th>
+                            <th>Status</th>
+                            <th>Quiz Score</th>
+                            <th>Completed Date</th>
+                            <th>Certificate</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in Model.Records)
+                        {
+                            <tr>
+                                <td>
+                                    <strong>@r.FullName</strong>
+                                    <small class="emp-code">@r.EmployeeNo</small>
+                                </td>
+                                <td>@(r.DepartmentName ?? "-")</td>
+                                <td>
+                                    <strong>@r.CourseTitle</strong>
+                                    @if (!string.IsNullOrWhiteSpace(r.Category))
+                                    {
+                                        <small class="meta-cat">@r.Category</small>
+                                    }
+                                </td>
+                                <td>@r.EnrolledAt.ToString("dd MMM yyyy")</td>
+                                <td>
+                                    <div class="records-progress">
+                                        <div class="records-progress-bar">
+                                            <div class="records-progress-fill" style="width: @(r.ProgressPercentage)%"></div>
+                                        </div>
+                                        <span>@(r.ProgressPercentage)%</span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="status-pill @(r.Status == "Completed" ? "completed" : "in-progress")">
+                                        @r.Status
+                                    </span>
+                                </td>
+                                <td>
+                                    @if (r.QuizScore.HasValue)
+                                    {
+                                        <strong>@r.QuizScore%</strong>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
+                                <td>
+                                    @(r.CompletionDate?.ToString("dd MMM yyyy") ?? "-")
+                                </td>
+                                <td>
+                                    @if (r.CertificateId.HasValue)
+                                    {
+                                        <a class="cert-link-pill" asp-page="/Learning/Certificate" asp-route-certificateId="@r.CertificateId" target="_blank" title="View certificate @r.CertificateCode">
+                                            📜 @r.CertificateCode
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+</div>

@@ -1,0 +1,184 @@
+@page "/Learning/Catalog"
+@model HrmsLogin.Pages.Learning.CatalogModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Course Catalogue - Learning (LMS)";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "course-catalogue";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
+
+<div class="dashboard-enter">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+        <span>›</span>
+        <a asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">Learning (LMS)</a>
+        <span>›</span>
+        <strong>Course Catalogue</strong>
+    </nav>
+
+    <header class="page-heading">
+        <div>
+            <span class="page-kicker">Professional Development</span>
+            <h1>Course Catalogue</h1>
+            <p>Browse company training courses, mandatory compliance modules, and self-paced professional certifications.</p>
+        </div>
+        <div class="header-actions">
+            @if (Model.CanManage)
+            {
+                <a class="dashboard-button primary" asp-page="/Learning/CourseEdit" asp-route-roleDashboard="@role">
+                    + Create Course
+                </a>
+            }
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Message))
+    {
+        <div class="company-alert success" role="status">
+            <p>@Model.Message</p>
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert">
+            <span>!</span>
+            <p>@Model.ErrorMessage</p>
+        </div>
+    }
+
+    <!-- Common Learning Tabs -->
+    <nav class="learning-tabs" aria-label="Learning Tabs">
+        <a class="learning-tab-link active"
+           asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
+            📚 Course Catalogue
+        </a>
+        <a class="learning-tab-link"
+           asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
+            🎯 My Training
+        </a>
+        @if (Model.CanManage)
+        {
+            <a class="learning-tab-link"
+               asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
+                ⚙️ Course Management
+            </a>
+            <a class="learning-tab-link"
+               asp-page="/Learning/Records" asp-route-roleDashboard="@role">
+                📊 Training Records
+            </a>
+        }
+    </nav>
+
+    <!-- Filters & Search Toolbar -->
+    <section class="learning-toolbar">
+        <form method="get" class="learning-search-form">
+            <input type="hidden" name="roleDashboard" value="@role" />
+            <div class="search-input-wrap">
+                <input type="search" name="q" value="@Model.SearchQuery" placeholder="Search courses by title or keyword..." aria-label="Search courses" />
+                <button type="submit" class="dashboard-button secondary">Search</button>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Model.SelectedCategory))
+            {
+                <input type="hidden" name="category" value="@Model.SelectedCategory" />
+            }
+        </form>
+
+        <div class="learning-filter-pills">
+            <a class="filter-pill @(string.IsNullOrWhiteSpace(Model.SelectedCategory) ? "active" : "")"
+               asp-page="/Learning/Catalog" asp-route-roleDashboard="@role" asp-route-q="@Model.SearchQuery">
+                All Categories
+            </a>
+            @foreach (var cat in Model.Categories)
+            {
+                <a class="filter-pill @(Model.SelectedCategory == cat ? "active" : "")"
+                   asp-page="/Learning/Catalog" asp-route-roleDashboard="@role" asp-route-category="@cat" asp-route-q="@Model.SearchQuery">
+                    @cat
+                </a>
+            }
+        </div>
+    </section>
+
+    <!-- Course Catalog Cards -->
+    @if (Model.CatalogCourses.Count == 0)
+    {
+        <div class="learning-empty-state">
+            <div class="empty-icon">🔍</div>
+            <h3>No courses found</h3>
+            <p>Try adjusting your search terms or filter criteria.</p>
+        </div>
+    }
+    else
+    {
+        <div class="course-grid">
+            @foreach (var course in Model.CatalogCourses)
+            {
+                <article class="course-card @(course.IsMandatory ? "mandatory-card" : "")">
+                    <div class="course-card-header">
+                        @if (!string.IsNullOrWhiteSpace(course.ThumbnailUrl))
+                        {
+                            <img src="@course.ThumbnailUrl" alt="@course.Title thumbnail" class="course-thumb" />
+                        }
+                        else
+                        {
+                            <div class="course-thumb-fallback">
+                                <span>📖</span>
+                            </div>
+                        }
+                        @if (course.IsMandatory)
+                        {
+                            <span class="badge mandatory">Mandatory</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(course.Category))
+                        {
+                            <span class="badge category">@course.Category</span>
+                        }
+                    </div>
+
+                    <div class="course-card-body">
+                        <div class="course-meta">
+                            <span>⏱️ @(course.DurationMinutes ?? 30) min</span>
+                            <span>📑 @course.ModulesCount modules</span>
+                            @if (course.HasQuiz)
+                            {
+                                <span>📝 Quiz</span>
+                            }
+                        </div>
+
+                        <h3 class="course-title">@course.Title</h3>
+                        <p class="course-desc">@(course.Description ?? "Complete this course to satisfy compliance requirements and earn your digital completion certificate.")</p>
+
+                        @if (course.IsEnrolled)
+                        {
+                            <div class="course-progress-mini">
+                                <div class="progress-bar-bg">
+                                    <div class="progress-bar-fill" style="width: @(course.ProgressPercentage)%"></div>
+                                </div>
+                                <span class="progress-label">@(course.ProgressPercentage)% (@(course.EnrollmentStatus ?? "In Progress"))</span>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="course-card-footer">
+                        @if (course.IsEnrolled)
+                        {
+                            <a class="dashboard-button primary block" asp-page="/Learning/Player" asp-route-courseId="@course.Id">
+                                @(course.EnrollmentStatus == "Completed" ? "Review Course" : "Continue Learning") →
+                            </a>
+                        }
+                        else
+                        {
+                            <form method="post" asp-page-handler="Enroll" asp-route-courseId="@course.Id">
+                                <button type="submit" class="dashboard-button secondary block">
+                                    Enroll in Course
+                                </button>
+                            </form>
+                        }
+                    </div>
+                </article>
+            }
+        </div>
+    }
+</div>

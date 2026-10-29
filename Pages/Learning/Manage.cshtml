@@ -1,0 +1,193 @@
+@page "/Learning/Manage"
+@model HrmsLogin.Pages.Learning.ManageModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Course Management - Learning (LMS)";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "courses-training";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
+
+<div class="dashboard-enter">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+        <span>›</span>
+        <a asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">Learning (LMS)</a>
+        <span>›</span>
+        <strong>Course Management</strong>
+    </nav>
+
+    <header class="page-heading">
+        <div>
+            <span class="page-kicker">Administrative Learning Hub</span>
+            <h1>Course Management</h1>
+            <p>Author and publish company courses, structure lesson modules with videos &amp; PDFs, and configure assessment quizzes.</p>
+        </div>
+        <div class="header-actions">
+            <a class="dashboard-button primary" asp-page="/Learning/CourseEdit" asp-route-roleDashboard="@role">
+                + Create Course
+            </a>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Message))
+    {
+        <div class="company-alert success" role="status">
+            <p>@Model.Message</p>
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert">
+            <span>!</span>
+            <p>@Model.ErrorMessage</p>
+        </div>
+    }
+
+    <!-- Common Learning Tabs -->
+    <nav class="learning-tabs" aria-label="Learning Tabs">
+        <a class="learning-tab-link"
+           asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
+            📚 Course Catalogue
+        </a>
+        <a class="learning-tab-link"
+           asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
+            🎯 My Training
+        </a>
+        <a class="learning-tab-link active"
+           asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
+            ⚙️ Course Management
+        </a>
+        <a class="learning-tab-link"
+           asp-page="/Learning/Records" asp-route-roleDashboard="@role">
+            📊 Training Records
+        </a>
+    </nav>
+
+    <!-- Admin Metric Summary -->
+    <section class="learning-metrics-grid">
+        <article class="metric-card hoverable blue">
+            <span class="metric-icon">📚</span>
+            <div>
+                <strong>@Model.TotalCourses</strong>
+                <span>Total Courses</span>
+            </div>
+        </article>
+        <article class="metric-card hoverable green">
+            <span class="metric-icon">✓</span>
+            <div>
+                <strong>@Model.PublishedCourses</strong>
+                <span>Published Courses</span>
+            </div>
+        </article>
+        <article class="metric-card hoverable amber">
+            <span class="metric-icon">✎</span>
+            <div>
+                <strong>@Model.DraftCourses</strong>
+                <span>Drafts In Progress</span>
+            </div>
+        </article>
+        <article class="metric-card hoverable cyan">
+            <span class="metric-icon">👥</span>
+            <div>
+                <strong>@Model.TotalEnrollments</strong>
+                <span>Total Enrollments</span>
+            </div>
+        </article>
+    </section>
+
+    <!-- Admin Course Management Table -->
+    <section class="content-card">
+        <header class="card-heading">
+            <div>
+                <span>Course Inventory</span>
+                <h2>All Created Courses</h2>
+            </div>
+            <a class="dashboard-button primary sm" asp-page="/Learning/CourseEdit" asp-route-roleDashboard="@role">
+                + Add New Course
+            </a>
+        </header>
+
+        @if (Model.AdminCourses.Count == 0)
+        {
+            <div class="learning-empty-state">
+                <div class="empty-icon">📝</div>
+                <h3>No courses created yet</h3>
+                <p>Click the button below to start creating your first training course with modules and quizzes.</p>
+                <a class="dashboard-button primary" asp-page="/Learning/CourseEdit" asp-route-roleDashboard="@role">+ Create First Course</a>
+            </div>
+        }
+        else
+        {
+            <div class="company-table-wrap">
+                <table class="company-table learning-admin-table">
+                    <thead>
+                        <tr>
+                            <th>Course Title</th>
+                            <th>Category</th>
+                            <th>Status</th>
+                            <th>Type</th>
+                            <th>Modules</th>
+                            <th>Quiz</th>
+                            <th class="num">Enrolled</th>
+                            <th>Created</th>
+                            <th class="actions">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in Model.AdminCourses)
+                        {
+                            <tr>
+                                <td>
+                                    <strong class="course-name-title">@c.Title</strong>
+                                    @if (c.IsMandatory)
+                                    {
+                                        <span class="badge mandatory-sm">Mandatory</span>
+                                    }
+                                </td>
+                                <td>@(c.Category ?? "General")</td>
+                                <td>
+                                    <span class="status-pill @(c.Status.ToLowerInvariant())">
+                                        @c.Status
+                                    </span>
+                                </td>
+                                <td>@c.TrainingType</td>
+                                <td>@c.ModulesCount module(s)</td>
+                                <td>
+                                    @if (c.HasQuiz)
+                                    {
+                                        <span class="quiz-badge yes">Yes</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="quiz-badge no">None</span>
+                                    }
+                                </td>
+                                <td class="num">@c.EnrollmentsCount</td>
+                                <td>@c.CreatedAt.ToString("dd MMM yyyy")</td>
+                                <td class="actions-cell">
+                                    <div class="action-btn-group">
+                                        <a class="table-action-link" asp-page="/Learning/CourseEdit" asp-route-id="@c.Id" asp-route-roleDashboard="@role" title="Edit course structure">
+                                            ✏️ Edit
+                                        </a>
+                                        <a class="table-action-link" asp-page="/Learning/Player" asp-route-courseId="@c.Id" target="_blank" title="Preview course as student">
+                                            👁️ Preview
+                                        </a>
+                                        <form method="post" asp-page-handler="TogglePublish" asp-route-courseId="@c.Id" class="inline-form">
+                                            <button type="submit" class="table-action-btn-mini @(c.Status == "Published" ? "btn-unpublish" : "btn-publish")"
+                                                    onclick="return confirm('Change status of \'@c.Title\' to @(c.Status == "Published" ? "Draft" : "Published")?')">
+                                                @(c.Status == "Published" ? "Unpublish" : "Publish")
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+</div>
