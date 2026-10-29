@@ -285,6 +285,8 @@ if (builder.Configuration.GetValue("Recruitment:BackgroundProcessingEnabled", tr
 builder.Services.AddScoped<AssetService>();
 builder.Services.AddScoped<AssetExitClearanceService>();
 builder.Services.AddScoped<EmployeeCreationService>();
+builder.Services.AddScoped<EmployeeImportService>();
+builder.Services.AddHostedService<EmployeeImportRetentionWorker>();
 builder.Services.AddScoped<AddEmployeeAccessService>();
 builder.Services.AddScoped<FormSubmissionTokenService>();
 builder.Services.AddSingleton<IdentityBlindIndexKeyProvider>();

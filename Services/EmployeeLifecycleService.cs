@@ -60,7 +60,15 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
             var savepoint = "lc_" + Guid.NewGuid().ToString("N")[..24];
             await outer.CreateSavepointAsync(savepoint, ct);
             try { var value = await action(); await db.SaveChangesAsync(ct); return value; }
-            catch { await outer.RollbackToSavepointAsync(savepoint, ct); db.ChangeTracker.Clear(); throw; }
+            catch
+            {
+                // A deadlock can already have rolled back the entire SQL transaction.
+                // Preserve that original error so the outer execution strategy can retry.
+                try { await outer.RollbackToSavepointAsync(savepoint, ct); }
+                catch (Exception rollbackError) when (rollbackError is System.Data.Common.DbException or InvalidOperationException) { }
+                db.ChangeTracker.Clear();
+                throw;
+            }
         }
         // Every retry reloads tracked state. Serializable protects reporting-root/headcount checks
         // even while a legacy data issue prevents the filtered index from being installed.

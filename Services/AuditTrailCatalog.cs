@@ -58,6 +58,7 @@ public static class AuditTrailCatalog
                 "EmployeeDocument",
                 "EmployeeSensitiveView",
                 "EmployeeLoginCreation",
+                "EmployeeImport",
                 "UserAccount",
             ],
             "Shows recorded employee and staff-linked login events. Unattributable historical account events are excluded; sensitive values are never inferred."

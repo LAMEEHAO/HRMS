@@ -28,6 +28,7 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         ["/Dashboard/AccessRightSetup"] = "access-right-setup",
         ["/Dashboard/UserAccessGroupSetup"] = "user-access-group-setup",
         ["/Dashboard/PlatformMemberships"] = "platform-memberships",
+        ["/Dashboard/EmployeeImport"] = "add-employee",
         ["/Dashboard/SystemParameterSetup"] = "system-parameter-setup",
         ["/Dashboard/CompanyAccessSetup"] = "company-access-setup",
         ["/Leave/HolidayCalendar"] = "holiday-calendar",
