@@ -180,9 +180,15 @@ public sealed class ModuleModel(
         if (moduleSlug.Equals("platform-access-rights", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, permissionEditor = "platform-access-rights" });
         if (moduleSlug.Equals("system-parameter-global", StringComparison.OrdinalIgnoreCase))
-            return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, ParameterScope = "global" });
+            return RedirectToPage(
+                "/Dashboard/SystemParameterSetup",
+                new { roleDashboard, ParameterScope = "global" }
+            );
         if (moduleSlug.Equals("system-parameter-company", StringComparison.OrdinalIgnoreCase))
-            return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, ParameterScope = "company" });
+            return RedirectToPage(
+                "/Dashboard/SystemParameterSetup",
+                new { roleDashboard, ParameterScope = "company" }
+            );
 
         if (moduleSlug.Equals("user-access-group-setup", StringComparison.OrdinalIgnoreCase))
         {
@@ -272,6 +278,10 @@ public sealed class ModuleModel(
         if (moduleSlug.Equals("leave-records", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Leave/LeaveRecord", new { roleDashboard, scope = "full" });
+        }
+        if (moduleSlug.Equals("employee-leave-balances", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Leave/EmployeeLeaveBalances", new { roleDashboard, scope = "full" });
         }
 
         //Payroll
@@ -364,9 +374,12 @@ public sealed class ModuleModel(
 
         if (moduleSlug.Equals("employee-epf", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage("/Payroll/EmployeeEPF", new { roleDashboard, scope = "own" });
-        
+
         if (moduleSlug.Equals("employee-tabung-haji", StringComparison.OrdinalIgnoreCase))
-            return RedirectToPage("/Payroll/EmployeeTabungHaji", new { roleDashboard, scope = "own" });
+            return RedirectToPage(
+                "/Payroll/EmployeeTabungHaji",
+                new { roleDashboard, scope = "own" }
+            );
 
         //If no page rendered
 
