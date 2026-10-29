@@ -13,7 +13,8 @@ namespace HrmsLogin.Pages.Learning;
 public sealed class QuizModel(
     HrmsDbContext db,
     INavigationPermissionService navigation,
-    CourseCertificateService certificateService) : PageModel
+    CourseCertificateService certificateService,
+    IHrmsAuditWriter audit) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public Course CourseData { get; private set; } = null!;
@@ -124,11 +125,45 @@ public sealed class QuizModel(
             Enrollment.CompletionDate = DateTimeOffset.UtcNow;
 
             var cert = await certificateService.IssueIfNotExistsAsync(Enrollment, CourseData, ct);
+            audit.Record(
+                "CourseCertificate",
+                AuditAction.Create,
+                cert?.Id ?? Enrollment.Id,
+                $"Passed quiz for '{CourseData.Title}' with score {score}% and issued certificate {cert?.CertificateCode}",
+                new
+                {
+                    action = "certificate_issued",
+                    courseId = course.Id,
+                    courseTitle = CourseData.Title,
+                    employeeId = employeeId,
+                    score = score,
+                    passed = true,
+                    certificateNumber = cert?.CertificateCode,
+                    companyId = CourseData.CompanyId
+                }
+            );
             await db.SaveChangesAsync(ct);
             GeneratedCertificateId = cert?.Id;
         }
         else
         {
+            audit.Record(
+                "CourseQuiz",
+                AuditAction.Update,
+                course.Id,
+                $"Attempted quiz for '{CourseData.Title}' with score {score}% (Passing score: {QuizData.PassingScore}%) - Failed",
+                new
+                {
+                    action = "quiz_failed",
+                    courseId = course.Id,
+                    courseTitle = CourseData.Title,
+                    employeeId = employeeId,
+                    score = score,
+                    passed = false,
+                    passingScore = QuizData.PassingScore,
+                    companyId = CourseData.CompanyId
+                }
+            );
             await db.SaveChangesAsync(ct);
         }
 

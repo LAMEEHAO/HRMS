@@ -13,7 +13,8 @@ namespace HrmsLogin.Pages.Learning;
 public sealed class MyTrainingModel(
     HrmsDbContext db,
     INavigationPermissionService navigation,
-    ICurrentCompanyContext companyContext) : PageModel
+    ICurrentCompanyContext companyContext,
+    IHrmsAuditWriter audit) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public bool CanManage { get; private set; }
@@ -233,6 +234,20 @@ public sealed class MyTrainingModel(
             enrollment.UpdatedAt = DateTimeOffset.UtcNow;
         }
 
+        audit.Record(
+            "CourseEnrollment",
+            AuditAction.Update,
+            enrollment.Id,
+            $"Activated annual recertification refresher for course '{course.Title}'",
+            new
+            {
+                action = "recertify",
+                courseId = course.Id,
+                courseTitle = course.Title,
+                employeeId = employeeId.Value,
+                companyId = enrollment.CompanyId
+            }
+        );
         await db.SaveChangesAsync(ct);
         Message = $"Refresher enrollment activated for '{course.Title}'. Complete the modules and assessment to renew your certificate.";
         return RedirectToPage("/Learning/Player", new { courseId });

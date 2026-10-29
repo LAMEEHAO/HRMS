@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -113,6 +113,13 @@ public sealed class ModuleModel(
             return RedirectToPage("/Dashboard/EmailTemplates", new { roleDashboard });
         if (moduleSlug == EmailTemplateAdminService.CompanySlug)
             return RedirectToPage("/Dashboard/CompanyEmailTemplates", new { roleDashboard });
+
+        if (moduleSlug.Equals("learning-audit-trail", StringComparison.OrdinalIgnoreCase) ||
+            moduleSlug.Equals("learning-audit", StringComparison.OrdinalIgnoreCase) ||
+            moduleSlug.Equals("training-audit", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Learning/Audit", new { roleDashboard });
+        }
 
         if (AuditTrailCatalog.Find(moduleSlug) is { Reused: false })
             return RedirectToPage(

@@ -13,7 +13,8 @@ namespace HrmsLogin.Pages.Learning;
 public sealed class TeamTrainingModel(
     HrmsDbContext db,
     INavigationPermissionService navigation,
-    ICurrentCompanyContext companyContext) : PageModel
+    ICurrentCompanyContext companyContext,
+    IHrmsAuditWriter audit) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public bool CanManage { get; private set; }
@@ -214,6 +215,22 @@ public sealed class TeamTrainingModel(
                 InAppVisible = true,
                 CreatedAt = DateTimeOffset.UtcNow
             });
+            await db.SaveChangesAsync(ct);
+            audit.Record(
+                "LearningNudge",
+                AuditAction.Create,
+                course.Id,
+                $"Sent training reminder to {targetEmp.FullName} for '{course.Title}'",
+                new
+                {
+                    action = "nudge",
+                    courseId = course.Id,
+                    courseTitle = course.Title,
+                    recipientEmployeeId = targetEmp.Id,
+                    recipientName = targetEmp.FullName,
+                    companyId = companyId
+                }
+            );
             await db.SaveChangesAsync(ct);
         }
 

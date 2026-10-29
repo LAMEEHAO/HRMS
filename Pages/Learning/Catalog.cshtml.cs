@@ -13,7 +13,8 @@ namespace HrmsLogin.Pages.Learning;
 public sealed class CatalogModel(
     HrmsDbContext db,
     INavigationPermissionService navigation,
-    ICurrentCompanyContext companyContext) : PageModel
+    ICurrentCompanyContext companyContext,
+    IHrmsAuditWriter audit) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public bool CanManage { get; private set; }
@@ -214,6 +215,21 @@ public sealed class CatalogModel(
             db.CourseEnrollments.Add(enrollment);
             await db.SaveChangesAsync(ct);
             Message = $"Successfully enrolled in '{course.Title}'! You can begin learning now.";
+            audit.Record(
+                "CourseEnrollment",
+                AuditAction.Create,
+                enrollment.Id,
+                $"Learner self-enrolled in course '{course.Title}'",
+                new
+                {
+                    action = "enroll",
+                    courseId = course.Id,
+                    courseTitle = course.Title,
+                    employeeId = employeeId.Value,
+                    companyId = companyId.Value
+                }
+            );
+            await db.SaveChangesAsync(ct);
         }
         else
         {

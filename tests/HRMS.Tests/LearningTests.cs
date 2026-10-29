@@ -1,4 +1,4 @@
-﻿using HrmsLogin.Data;
+using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
 using Microsoft.EntityFrameworkCore;
@@ -340,5 +340,87 @@ public sealed class LearningDatabaseIntegrationTests(SqlServerFixture fixture) :
         Assert.Equal(oldCert.Id, renewedCert.Id);
         Assert.NotEqual("CERT-OLDEXPIRED", renewedCert.CertificateCode);
         Assert.True(renewedCert.ExpiryDate > DateTimeOffset.UtcNow);
+    }
+
+    [Fact]
+    public void Lms_audit_defines_all_required_lms_entity_types()
+    {
+        var types = HrmsLogin.Pages.Learning.AuditModel.LmsEntityTypes;
+
+        Assert.Contains("Course", types);
+        Assert.Contains("CourseModule", types);
+        Assert.Contains("CourseQuiz", types);
+        Assert.Contains("CourseEnrollment", types);
+        Assert.Contains("CourseCertificate", types);
+        Assert.Contains("LearningNudge", types);
+    }
+
+    [Fact]
+    public void AuditTrailDisplay_renders_lms_audit_events_cleanly()
+    {
+        var log = new AuditLog
+        {
+            Id = 8888,
+            ActionTypeId = 159,
+            EntityType = "Course",
+            EntityId = 101,
+            ActionDescription = "Published course 'Cybersecurity Awareness'",
+            MetadataJson = "{\"action\":\"publish\",\"courseTitle\":\"Cybersecurity Awareness\",\"isPublished\":true}",
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+
+        var row = AuditTrailDisplay.Render(log, TimeZoneInfo.Utc, "Admin User", true);
+
+        Assert.Equal("Published", row.Action);
+        Assert.Equal("Course", row.EntityType);
+        Assert.Equal(101L, row.EntityId);
+    }
+
+    [Fact]
+    public void AuditTrailDisplay_renders_certificate_issuance_outcome_as_passed()
+    {
+        var log = new AuditLog
+        {
+            Id = 8889,
+            ActionTypeId = 158,
+            EntityType = "CourseCertificate",
+            EntityId = 502,
+            ActionDescription = "Passed quiz for 'Data Privacy' and issued certificate",
+            MetadataJson = "{\"action\":\"certificate_issued\",\"passed\":true,\"score\":95,\"certificateNumber\":\"CERT-TEST99\"}",
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+
+        var row = AuditTrailDisplay.Render(log, TimeZoneInfo.Utc, "Learner User", true);
+
+        Assert.Equal("Certificate Issued", row.Action);
+        Assert.Equal("Passed", row.Outcome);
+    }
+
+    [Fact]
+    public async Task Lms_audit_events_are_recorded_and_queryable_in_database()
+    {
+        await using var db = fixture.NewContext();
+        var (companyId, employeeId, courseId) = await SeedLearningEnvironment(db);
+
+        var auditLog = new AuditLog
+        {
+            CompanyId = companyId,
+            EntityType = "Course",
+            EntityId = courseId,
+            ActionTypeId = 158,
+            ActionDescription = "Created course 'Anti-Bribery and Corruption 101'",
+            MetadataJson = "{\"action\":\"create\",\"title\":\"Anti-Bribery and Corruption 101\",\"category\":\"Compliance\",\"audience\":\"ALL\"}",
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.AuditLogs.Add(auditLog);
+        await db.SaveChangesAsync();
+
+        var retrieved = await db.AuditLogs
+            .AsNoTracking()
+            .FirstOrDefaultAsync(a => a.CompanyId == companyId && a.EntityType == "Course" && a.EntityId == courseId);
+
+        Assert.NotNull(retrieved);
+        Assert.Equal("Created course 'Anti-Bribery and Corruption 101'", retrieved.ActionDescription);
+        Assert.Contains("\"action\":\"create\"", retrieved.MetadataJson);
     }
 }

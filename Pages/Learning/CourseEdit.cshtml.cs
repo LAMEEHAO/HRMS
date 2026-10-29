@@ -14,7 +14,8 @@ namespace HrmsLogin.Pages.Learning;
 public sealed class CourseEditModel(
     HrmsDbContext db,
     INavigationPermissionService navigation,
-    ICurrentCompanyContext companyContext) : PageModel
+    ICurrentCompanyContext companyContext,
+    IHrmsAuditWriter audit) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public bool IsNew => CourseId == null || CourseId == 0;
@@ -520,6 +521,55 @@ public sealed class CourseEditModel(
                     });
                 }
             }
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        if (CourseId.HasValue && CourseId.Value > 0)
+        {
+            audit.Record(
+                "Course",
+                AuditAction.Update,
+                course.Id,
+                $"Updated course '{course.Title}' (Category: {course.Category ?? "General"}, Audience: {course.TargetAudienceType}, Status: {course.Status})",
+                new
+                {
+                    action = "edit",
+                    title = course.Title,
+                    category = course.Category,
+                    audience = course.TargetAudienceType,
+                    isMandatory = course.IsMandatory,
+                    isPublished = course.Status == "Published",
+                    autoEnroll = course.AutoEnroll,
+                    dueDays = course.DueDays,
+                    modulesCount = Input.Modules.Count(m => !string.IsNullOrWhiteSpace(m.Title)),
+                    hasQuiz = Input.EnableQuiz,
+                    companyId = companyId
+                }
+            );
+        }
+        else
+        {
+            audit.Record(
+                "Course",
+                AuditAction.Create,
+                course.Id,
+                $"Created course '{course.Title}' (Category: {course.Category ?? "General"}, Audience: {course.TargetAudienceType}, Status: {course.Status})",
+                new
+                {
+                    action = "create",
+                    title = course.Title,
+                    category = course.Category,
+                    audience = course.TargetAudienceType,
+                    isMandatory = course.IsMandatory,
+                    isPublished = course.Status == "Published",
+                    autoEnroll = course.AutoEnroll,
+                    dueDays = course.DueDays,
+                    modulesCount = Input.Modules.Count(m => !string.IsNullOrWhiteSpace(m.Title)),
+                    hasQuiz = Input.EnableQuiz,
+                    companyId = companyId
+                }
+            );
         }
 
         await db.SaveChangesAsync(ct);

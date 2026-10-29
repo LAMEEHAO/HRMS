@@ -12,7 +12,8 @@ namespace HrmsLogin.Pages.Learning;
 public sealed class ManageModel(
     HrmsDbContext db,
     INavigationPermissionService navigation,
-    ICurrentCompanyContext companyContext) : PageModel
+    ICurrentCompanyContext companyContext,
+    IHrmsAuditWriter audit) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public bool CanManage { get; private set; }
@@ -133,6 +134,25 @@ public sealed class ManageModel(
 
         course.Status = course.Status == "Published" ? "Draft" : "Published";
         course.UpdatedAt = DateTimeOffset.UtcNow;
+        var actionOp = course.Status == "Published" ? "publish" : "unpublish";
+        audit.Record(
+            "Course",
+            AuditAction.Update,
+            course.Id,
+            course.Status == "Published"
+                ? $"Published course '{course.Title}'"
+                : $"Unpublished course '{course.Title}' to draft",
+            new
+            {
+                operation = actionOp,
+                action = actionOp,
+                courseTitle = course.Title,
+                isPublished = course.Status == "Published",
+                status = course.Status,
+                targetAudience = course.TargetAudienceType,
+                companyId = companyId
+            }
+        );
 
         if (course.Status == "Published" && course.AutoEnroll)
         {
@@ -160,6 +180,21 @@ public sealed class ManageModel(
         }
 
         var addedCount = await RunAutoEnrollAsync(course, companyId, ct);
+        audit.Record(
+            "Course",
+            AuditAction.Update,
+            course.Id,
+            $"Assigned target audience & enrolled {addedCount} employee(s) for course '{course.Title}'",
+            new
+            {
+                operation = "assign",
+                action = "assign",
+                courseTitle = course.Title,
+                targetAudience = course.TargetAudienceType,
+                enrolledCount = addedCount,
+                companyId = companyId
+            }
+        );
         await db.SaveChangesAsync(ct);
 
         Message = addedCount > 0
