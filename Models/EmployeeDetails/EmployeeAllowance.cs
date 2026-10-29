@@ -55,8 +55,11 @@ public class EmployeeAllowance
     [MaxLength(100)]
     public string? UpdatedBy { get; set; }
 
+    // Set when this row comes from a general allowance / deduction (one definition shared by many employees).
+    // Edit it from Allowance & Deduction Setup > General items, not per employee.
+    public int? GeneralPayrollItemID { get; set; }
+
     // Employee relationship
     [ForeignKey(nameof(EmployeeID))]
     public virtual Employee? Employee { get; set; }
-    
 }

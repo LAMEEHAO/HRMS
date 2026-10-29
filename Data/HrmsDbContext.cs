@@ -9,7 +9,8 @@ public sealed partial class HrmsDbContext(
     DbContextOptions<HrmsDbContext> options,
     Microsoft.Extensions.Options.IOptions<HrmsLogin.Options.NotificationOptions>? notificationOptions =
         null,
-    Microsoft.Extensions.Options.IOptions<HrmsLogin.Options.CompanyAuthorizationOptions>? companyAuthorization = null,
+    Microsoft.Extensions.Options.IOptions<HrmsLogin.Options.CompanyAuthorizationOptions>? companyAuthorization =
+        null,
     Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null
 ) : DbContext(options)
 {
@@ -95,6 +96,7 @@ public sealed partial class HrmsDbContext(
     public DbSet<ApprovalFlowRequest> ApprovalFlowRequests => Set<ApprovalFlowRequest>();
     public DbSet<ApprovalFlowRequestStep> ApprovalFlowRequestSteps =>
         Set<ApprovalFlowRequestStep>();
+    public DbSet<GeneralPayrollItem> GeneralPayrollItems { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

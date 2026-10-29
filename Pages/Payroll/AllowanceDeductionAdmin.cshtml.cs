@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using HrmsLogin.Data;
+using HrmsLogin.Models;
 using HrmsLogin.Models.EmployeeDetails;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -83,6 +84,32 @@ public class AllowanceDeductionAdminModel : PageModel
     }
 
     // ============================================================
+    // GENERAL ALLOWANCES / DEDUCTIONS
+    // ============================================================
+
+    public List<GeneralItemRow> GeneralItems { get; set; } = new();
+
+    public class GeneralItemRow
+    {
+        public int Id { get; set; }
+        public string ItemType { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public decimal Amount { get; set; }
+        public string Frequency { get; set; } = string.Empty;
+        public string EffectiveFrom { get; set; } = string.Empty;
+        public string? EffectiveTo { get; set; }
+        public bool IsTaxable { get; set; }
+        public string? Reason { get; set; }
+        public string Scope { get; set; } = "All";
+        public List<long> DepartmentIds { get; set; } = new();
+        public string AppliesTo { get; set; } = string.Empty;
+        public bool IsActive { get; set; }
+
+        /// <summary>Employees that currently receive this item.</summary>
+        public int LinkedCount { get; set; }
+    }
+
+    // ============================================================
     // PAGE LOAD
     // ============================================================
 
@@ -159,6 +186,78 @@ public class AllowanceDeductionAdminModel : PageModel
                 EmployeeCount = counts.FirstOrDefault(c => c.DepartmentId == d.Id)?.Count ?? 0,
             })
             .ToList();
+
+        await LoadGeneralItemsAsync(
+            companyId,
+            departments.ToDictionary(d => d.Id, d => d.DepartmentName)
+        );
+    }
+
+    private async Task LoadGeneralItemsAsync(
+        long companyId,
+        Dictionary<long, string> departmentNames
+    )
+    {
+        var items = await _context
+            .GeneralPayrollItems.AsNoTracking()
+            .Where(g => g.CompanyId == companyId)
+            .OrderByDescending(g => g.IsActive)
+            .ThenBy(g => g.ItemType)
+            .ThenBy(g => g.Name)
+            .ToListAsync();
+
+        // How many employees currently receive each item.
+        var allowanceCounts = await _context
+            .EmployeeAllowance.AsNoTracking()
+            .Where(x => x.GeneralPayrollItemID != null && x.IsActive)
+            .GroupBy(x => x.GeneralPayrollItemID!.Value)
+            .Select(g => new { Id = g.Key, Count = g.Count() })
+            .ToListAsync();
+
+        var deductionCounts = await _context
+            .EmployeeDeduction.AsNoTracking()
+            .Where(x => x.GeneralPayrollItemID != null && x.IsActive)
+            .GroupBy(x => x.GeneralPayrollItemID!.Value)
+            .Select(g => new { Id = g.Key, Count = g.Count() })
+            .ToListAsync();
+
+        GeneralItems = items
+            .Select(item =>
+            {
+                var ids = ParseDepartmentIds(item.DepartmentIds);
+                var linked =
+                    item.ItemType == GeneralPayrollItemTypes.Allowance
+                        ? allowanceCounts.FirstOrDefault(c => c.Id == item.Id)?.Count ?? 0
+                        : deductionCounts.FirstOrDefault(c => c.Id == item.Id)?.Count ?? 0;
+
+                return new GeneralItemRow
+                {
+                    Id = item.Id,
+                    ItemType = item.ItemType,
+                    Name = item.Name,
+                    Amount = item.Amount,
+                    Frequency = item.Frequency,
+                    EffectiveFrom = item.EffectiveFrom.ToString("yyyy-MM-dd"),
+                    EffectiveTo = item.EffectiveTo?.ToString("yyyy-MM-dd"),
+                    IsTaxable = item.IsTaxable,
+                    Reason = item.Reason,
+                    Scope = item.Scope,
+                    DepartmentIds = ids,
+                    AppliesTo =
+                        item.Scope == "Departments"
+                            ? string.Join(
+                                ", ",
+                                ids.Select(id =>
+                                        departmentNames.TryGetValue(id, out var n) ? n : null
+                                    )
+                                    .Where(n => n != null)
+                            )
+                            : "All active employees",
+                    IsActive = item.IsActive,
+                    LinkedCount = linked,
+                };
+            })
+            .ToList();
     }
 
     // ============================================================
@@ -196,6 +295,7 @@ public class AllowanceDeductionAdminModel : PageModel
                     ? x.EffectiveTo.Value.ToString("yyyy-MM-dd")
                     : null,
                 IsTaxable = x.IsTaxable,
+                GeneralItemId = x.GeneralPayrollItemID,
             })
             .ToListAsync();
 
@@ -218,6 +318,7 @@ public class AllowanceDeductionAdminModel : PageModel
                 EffectiveTo = x.EffectiveTo.HasValue
                     ? x.EffectiveTo.Value.ToString("yyyy-MM-dd")
                     : null,
+                GeneralItemId = x.GeneralPayrollItemID,
             })
             .ToListAsync();
 
@@ -328,6 +429,11 @@ public class AllowanceDeductionAdminModel : PageModel
             return RedirectWithError("Allowance could not be found.");
         }
 
+        if (allowance.GeneralPayrollItemID != null)
+        {
+            return RedirectWithError(GeneralManagedMessage("allowance"));
+        }
+
         if (string.IsNullOrWhiteSpace(allowanceName))
         {
             return RedirectWithError("Allowance name is required.");
@@ -380,6 +486,11 @@ public class AllowanceDeductionAdminModel : PageModel
         if (allowance == null)
         {
             return RedirectWithError("Allowance could not be found.");
+        }
+
+        if (allowance.GeneralPayrollItemID != null)
+        {
+            return RedirectWithError(GeneralManagedMessage("allowance"));
         }
 
         allowance.IsActive = false;
@@ -498,6 +609,11 @@ public class AllowanceDeductionAdminModel : PageModel
             return RedirectWithError("Deduction could not be found.");
         }
 
+        if (deduction.GeneralPayrollItemID != null)
+        {
+            return RedirectWithError(GeneralManagedMessage("deduction"));
+        }
+
         if (string.IsNullOrWhiteSpace(deductionName))
         {
             return RedirectWithError("Deduction name is required.");
@@ -558,6 +674,11 @@ public class AllowanceDeductionAdminModel : PageModel
             return RedirectWithError("Deduction could not be found.");
         }
 
+        if (deduction.GeneralPayrollItemID != null)
+        {
+            return RedirectWithError(GeneralManagedMessage("deduction"));
+        }
+
         deduction.IsActive = false;
 
         deduction.EffectiveTo = DateTime.Today;
@@ -575,6 +696,8 @@ public class AllowanceDeductionAdminModel : PageModel
 
     // ============================================================
     // BULK ADD (all employees, or selected departments)
+    // Adds one separate row per employee. For a single definition that is edited once and
+    // applies to everyone, use the General items section instead.
     // ============================================================
 
     public async Task<IActionResult> OnPostBulkAddAsync(
@@ -725,6 +848,408 @@ public class AllowanceDeductionAdminModel : PageModel
     }
 
     // ============================================================
+    // GENERAL ALLOWANCES / DEDUCTIONS
+    // One definition, edited once, applied to every employee it covers.
+    // ============================================================
+
+    public async Task<IActionResult> OnPostSaveGeneralAsync(
+        int? id,
+        string itemType,
+        string itemName,
+        decimal amount,
+        string frequency,
+        DateTime effectiveFrom,
+        DateTime? effectiveTo,
+        bool isTaxable,
+        string? reason,
+        string scope,
+        List<long>? departmentIds
+    )
+    {
+        if (!GeneralPayrollItemTypes.IsValid(itemType))
+            return RedirectWithError("Choose Allowance or Deduction.");
+
+        var isAllowance = itemType == GeneralPayrollItemTypes.Allowance;
+        var label = isAllowance ? "Allowance" : "Deduction";
+
+        if (string.IsNullOrWhiteSpace(itemName))
+            return RedirectWithError($"{label} name is required.");
+
+        if (itemName.Trim().Length > 100)
+            return RedirectWithError($"{label} name must be 100 characters or fewer.");
+
+        if (amount <= 0)
+            return RedirectWithError($"{label} amount must be greater than zero.");
+
+        if (!IsValidFrequency(frequency))
+            return RedirectWithError($"Invalid {label.ToLower()} frequency.");
+
+        if (effectiveFrom == default)
+            return RedirectWithError("Enter the effective from date.");
+
+        if (effectiveTo.HasValue && effectiveTo.Value.Date < effectiveFrom.Date)
+            return RedirectWithError("The end date cannot be earlier than the start date.");
+
+        if (scope != "All" && scope != "Departments")
+            return RedirectWithError("Choose who this applies to.");
+
+        var selectedDepartments = (departmentIds ?? new()).Distinct().ToList();
+        if (scope == "Departments" && selectedDepartments.Count == 0)
+            return RedirectWithError("Select at least one department.");
+
+        var companyId = _companyContext.RequireCompanyId();
+        var user = CurrentUserName();
+        var now = DateTime.UtcNow;
+        var isNew = !(id is > 0);
+
+        GeneralPayrollItem item;
+        if (isNew)
+        {
+            item = new GeneralPayrollItem
+            {
+                CompanyId = companyId,
+                ItemType = itemType,
+                IsActive = true,
+                CreatedBy = user,
+                CreatedAt = now,
+            };
+            _context.GeneralPayrollItems.Add(item);
+        }
+        else
+        {
+            var existing = await _context.GeneralPayrollItems.FirstOrDefaultAsync(x =>
+                x.Id == id && x.CompanyId == companyId
+            );
+
+            if (existing == null)
+                return RedirectWithError("General item could not be found.");
+
+            if (existing.ItemType != itemType)
+                return RedirectWithError("The type of an existing general item cannot be changed.");
+
+            if (!existing.IsActive)
+                return RedirectWithError(
+                    "This general item is deactivated. Create a new one instead."
+                );
+
+            item = existing;
+            item.UpdatedBy = user;
+            item.UpdatedAt = now;
+        }
+
+        item.Name = itemName.Trim();
+        item.Amount = amount;
+        item.Frequency = frequency;
+        item.EffectiveFrom = effectiveFrom.Date;
+        item.EffectiveTo = effectiveTo?.Date;
+        item.IsTaxable = isAllowance && isTaxable;
+        item.Reason = !isAllowance && !string.IsNullOrWhiteSpace(reason) ? reason.Trim() : null;
+        item.Scope = scope;
+        item.DepartmentIds = scope == "Departments" ? string.Join(",", selectedDepartments) : null;
+
+        // The item is saved first so its Id exists, then the employee rows are written.
+        // If the second step ever fails, "Sync" on the item completes it.
+        await _context.SaveChangesAsync();
+
+        var result = await ApplyGeneralItemAsync(item, user);
+        await _context.SaveChangesAsync();
+
+        TempData["Success"] = isNew
+            ? $"General {label.ToLower()} \"{item.Name}\" created for {result.Added} employee(s)."
+            : $"General {label.ToLower()} \"{item.Name}\" updated: {result.Updated} employee(s) updated, "
+                + $"{result.Added} added, {result.Removed} removed.";
+
+        if (result.Skipped > 0)
+            TempData["Success"] +=
+                $" {result.Skipped} employee(s) already had a separate {label.ToLower()} with the same name and were skipped.";
+
+        return RedirectToPage();
+    }
+
+    /// <summary>Apply a general item to employees who joined its scope since it was saved.</summary>
+    public async Task<IActionResult> OnPostSyncGeneralAsync(int id)
+    {
+        var companyId = _companyContext.RequireCompanyId();
+
+        var item = await _context.GeneralPayrollItems.FirstOrDefaultAsync(x =>
+            x.Id == id && x.CompanyId == companyId
+        );
+
+        if (item == null)
+            return RedirectWithError("General item could not be found.");
+
+        if (!item.IsActive)
+            return RedirectWithError("This general item is deactivated.");
+
+        var result = await ApplyGeneralItemAsync(item, CurrentUserName());
+        await _context.SaveChangesAsync();
+
+        TempData["Success"] =
+            $"\"{item.Name}\" synced: {result.Added} added, {result.Updated} already up to date, "
+            + $"{result.Removed} removed (no longer covered).";
+
+        return RedirectToPage();
+    }
+
+    /// <summary>Stop a general item: every employee row it created is ended today.</summary>
+    public async Task<IActionResult> OnPostDeactivateGeneralAsync(int id)
+    {
+        var companyId = _companyContext.RequireCompanyId();
+
+        var item = await _context.GeneralPayrollItems.FirstOrDefaultAsync(x =>
+            x.Id == id && x.CompanyId == companyId
+        );
+
+        if (item == null)
+            return RedirectWithError("General item could not be found.");
+
+        var user = CurrentUserName();
+        item.IsActive = false;
+        item.UpdatedBy = user;
+        item.UpdatedAt = DateTime.UtcNow;
+
+        var result = await ApplyGeneralItemAsync(item, user); // inactive item: ends its rows
+        await _context.SaveChangesAsync();
+
+        TempData["Success"] =
+            $"General {item.ItemType.ToLower()} \"{item.Name}\" deactivated for {result.Removed} employee(s).";
+
+        return RedirectToPage();
+    }
+
+    private sealed record GeneralApplyResult(int Added, int Updated, int Removed, int Skipped);
+
+    /// <summary>
+    /// Make the per-employee rows match the general item: update the rows it already owns, add rows
+    /// for covered employees that have none, and end the rows of employees no longer covered (or all
+    /// rows when the item is inactive). Changes are tracked only; the caller saves.
+    /// </summary>
+    private async Task<GeneralApplyResult> ApplyGeneralItemAsync(
+        GeneralPayrollItem item,
+        string user
+    )
+    {
+        var today = DateTime.Today;
+        var now = DateTime.UtcNow;
+        var targets = (await ResolveGeneralTargetsAsync(item)).ToHashSet();
+
+        int added = 0,
+            updated = 0,
+            removed = 0,
+            skipped = 0;
+
+        var from = item.EffectiveFrom.Date;
+        var to = item.EffectiveTo?.Date ?? DateTime.MaxValue.Date;
+        var nameLower = item.Name.ToLower();
+
+        if (item.ItemType == GeneralPayrollItemTypes.Allowance)
+        {
+            var linked = await _context
+                .EmployeeAllowance.Where(x => x.GeneralPayrollItemID == item.Id)
+                .ToListAsync();
+
+            foreach (var row in linked)
+            {
+                if (item.IsActive && targets.Contains(row.EmployeeID))
+                {
+                    row.AllowanceName = item.Name;
+                    row.Amount = item.Amount;
+                    row.Frequency = item.Frequency;
+                    row.EffectiveFrom = from;
+                    row.EffectiveTo = item.EffectiveTo?.Date;
+                    row.IsTaxable = item.IsTaxable;
+                    row.IsActive = true;
+                    row.UpdatedBy = user;
+                    row.UpdatedAt = now;
+                    updated++;
+                }
+                else if (row.IsActive)
+                {
+                    row.IsActive = false;
+                    row.EffectiveTo = EndedOn(row.EffectiveFrom, today);
+                    row.UpdatedBy = user;
+                    row.UpdatedAt = now;
+                    removed++;
+                }
+            }
+
+            if (item.IsActive)
+            {
+                var have = linked.Select(x => x.EmployeeID).ToHashSet();
+                var missing = targets.Where(t => !have.Contains(t)).ToList();
+
+                if (missing.Count > 0)
+                {
+                    // An employee who already has a separate allowance with the same name would be
+                    // paid twice, so they are skipped (same rule as Bulk add).
+                    var alreadyHave = (
+                        await _context
+                            .EmployeeAllowance.Where(x =>
+                                missing.Contains(x.EmployeeID)
+                                && x.GeneralPayrollItemID == null
+                                && x.IsActive
+                                && x.AllowanceName.ToLower() == nameLower
+                                && x.EffectiveFrom <= to
+                                && (x.EffectiveTo == null || x.EffectiveTo >= from)
+                            )
+                            .Select(x => x.EmployeeID)
+                            .ToListAsync()
+                    ).ToHashSet();
+
+                    foreach (var employeeId in missing)
+                    {
+                        if (alreadyHave.Contains(employeeId))
+                        {
+                            skipped++;
+                            continue;
+                        }
+
+                        _context.EmployeeAllowance.Add(
+                            new EmployeeAllowance
+                            {
+                                EmployeeID = employeeId,
+                                AllowanceName = item.Name,
+                                Amount = item.Amount,
+                                Frequency = item.Frequency,
+                                EffectiveFrom = from,
+                                EffectiveTo = item.EffectiveTo?.Date,
+                                IsActive = true,
+                                IsTaxable = item.IsTaxable,
+                                GeneralPayrollItemID = item.Id,
+                                CreatedBy = user,
+                                CreatedAt = now,
+                            }
+                        );
+                        added++;
+                    }
+                }
+            }
+        }
+        else
+        {
+            var linked = await _context
+                .EmployeeDeduction.Where(x => x.GeneralPayrollItemID == item.Id)
+                .ToListAsync();
+
+            foreach (var row in linked)
+            {
+                if (item.IsActive && targets.Contains(row.EmployeeID))
+                {
+                    row.DeductionName = item.Name;
+                    row.Amount = item.Amount;
+                    row.Frequency = item.Frequency;
+                    row.EffectiveFrom = from;
+                    row.EffectiveTo = item.EffectiveTo?.Date;
+                    row.Reason = item.Reason;
+                    row.IsActive = true;
+                    row.UpdatedBy = user;
+                    row.UpdatedAt = now;
+                    updated++;
+                }
+                else if (row.IsActive)
+                {
+                    row.IsActive = false;
+                    row.EffectiveTo = EndedOn(row.EffectiveFrom, today);
+                    row.UpdatedBy = user;
+                    row.UpdatedAt = now;
+                    removed++;
+                }
+            }
+
+            if (item.IsActive)
+            {
+                var have = linked.Select(x => x.EmployeeID).ToHashSet();
+                var missing = targets.Where(t => !have.Contains(t)).ToList();
+
+                if (missing.Count > 0)
+                {
+                    var alreadyHave = (
+                        await _context
+                            .EmployeeDeduction.Where(x =>
+                                missing.Contains(x.EmployeeID)
+                                && x.GeneralPayrollItemID == null
+                                && x.IsActive
+                                && x.DeductionName.ToLower() == nameLower
+                                && x.EffectiveFrom <= to
+                                && (x.EffectiveTo == null || x.EffectiveTo >= from)
+                            )
+                            .Select(x => x.EmployeeID)
+                            .ToListAsync()
+                    ).ToHashSet();
+
+                    foreach (var employeeId in missing)
+                    {
+                        if (alreadyHave.Contains(employeeId))
+                        {
+                            skipped++;
+                            continue;
+                        }
+
+                        _context.EmployeeDeduction.Add(
+                            new EmployeeDeduction
+                            {
+                                EmployeeID = employeeId,
+                                DeductionName = item.Name,
+                                Amount = item.Amount,
+                                Frequency = item.Frequency,
+                                EffectiveFrom = from,
+                                EffectiveTo = item.EffectiveTo?.Date,
+                                IsActive = true,
+                                Reason = item.Reason,
+                                GeneralPayrollItemID = item.Id,
+                                CreatedBy = user,
+                                CreatedAt = now,
+                            }
+                        );
+                        added++;
+                    }
+                }
+            }
+        }
+
+        return new GeneralApplyResult(added, updated, removed, skipped);
+    }
+
+    /// <summary>Active employees of the company that the item covers.</summary>
+    private async Task<List<long>> ResolveGeneralTargetsAsync(GeneralPayrollItem item)
+    {
+        var query = _context
+            .Employees.AsNoTracking()
+            .Where(e => e.CompanyId == item.CompanyId && e.DeletedAt == null && e.IsActive);
+
+        if (item.Scope == "Departments")
+        {
+            var departmentIds = ParseDepartmentIds(item.DepartmentIds);
+            query = query.Where(e => departmentIds.Contains(e.DepartmentId));
+        }
+
+        return await query.Select(e => e.Id).ToListAsync();
+    }
+
+    private static List<long> ParseDepartmentIds(string? csv)
+    {
+        if (string.IsNullOrWhiteSpace(csv))
+            return new List<long>();
+
+        return csv.Split(
+                ',',
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+            )
+            .Select(x => long.TryParse(x, out var id) ? id : 0)
+            .Where(x => x > 0)
+            .Distinct()
+            .ToList();
+    }
+
+    // A row can only end on or after the day it starts.
+    private static DateTime EndedOn(DateTime effectiveFrom, DateTime today) =>
+        today < effectiveFrom.Date ? effectiveFrom.Date : today;
+
+    private static string GeneralManagedMessage(string kind) =>
+        $"This {kind} comes from a general item, so it is edited once for everyone. "
+        + "Change it under General allowances & deductions.";
+
+    // ============================================================
     // HELPERS
     // ============================================================
 
@@ -781,6 +1306,9 @@ public class AllowanceDeductionAdminModel : PageModel
         public string? EffectiveTo { get; set; }
 
         public bool IsTaxable { get; set; }
+
+        /// <summary>Set when the row comes from a general item (cannot be edited per employee).</summary>
+        public int? GeneralItemId { get; set; }
     }
 
     // ============================================================
@@ -800,5 +1328,8 @@ public class AllowanceDeductionAdminModel : PageModel
         public string EffectiveFrom { get; set; } = string.Empty;
 
         public string? EffectiveTo { get; set; }
+
+        /// <summary>Set when the row comes from a general item (cannot be edited per employee).</summary>
+        public int? GeneralItemId { get; set; }
     }
 }
