@@ -95,7 +95,7 @@ public sealed class QuizModel(
             .Include(e => e.Certificate)
             .FirstOrDefaultAsync(e => e.CourseId == courseId && e.EmployeeId == employeeId && e.DeletedAt == null, ct);
 
-        if (Enrollment is null) return RedirectToPage("/Learning/Index", new { roleDashboard });
+        if (Enrollment is null) return RedirectToPage("/Learning/MyTraining", new { roleDashboard });
 
         var total = QuizData.Questions.Count;
         var correct = 0;

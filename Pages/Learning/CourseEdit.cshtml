@@ -14,7 +14,7 @@
     <nav class="breadcrumb" aria-label="Breadcrumb">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
         <span>›</span>
-        <a asp-page="/Learning/Index" asp-route-roleDashboard="@role" asp-route-tab="manage">Course Management</a>
+        <a asp-page="/Learning/Manage" asp-route-roleDashboard="@role">Course Management</a>
         <span>›</span>
         <strong>@(Model.IsNew ? "Create Course" : "Edit Course")</strong>
     </nav>
@@ -26,7 +26,7 @@
             <p>Configure course syllabus, multimedia learning materials, and final assessment quizzes.</p>
         </div>
         <div class="header-actions">
-            <a class="dashboard-button secondary" asp-page="/Learning/Index" asp-route-roleDashboard="@role" asp-route-tab="manage">
+            <a class="dashboard-button secondary" asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
                 Cancel
             </a>
         </div>
@@ -244,7 +244,7 @@
         </section>
 
         <div style="display:flex;justify-content:flex-end;gap:12px;margin-bottom:40px;">
-            <a class="dashboard-button secondary" asp-page="/Learning/Index" asp-route-roleDashboard="@role" asp-route-tab="manage">
+            <a class="dashboard-button secondary" asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
                 Cancel
             </a>
             <button type="submit" class="dashboard-button primary" style="padding:10px 24px;font-size:14.5px;">

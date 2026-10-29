@@ -344,6 +344,6 @@ public sealed class CourseEditModel(
         await db.SaveChangesAsync(ct);
 
         Message = $"Course '{course.Title}' saved successfully!";
-        return RedirectToPage("/Learning/Index", new { roleDashboard, tab = "manage" });
+        return RedirectToPage("/Learning/Manage", new { roleDashboard });
     }
 }

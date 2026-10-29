@@ -133,7 +133,7 @@ public sealed class PlayerModel(
         var enrollment = await db.CourseEnrollments
             .FirstOrDefaultAsync(e => e.CourseId == courseId && e.EmployeeId == employeeId && e.DeletedAt == null, ct);
 
-        if (enrollment is null) return RedirectToPage("/Learning/Index", new { roleDashboard });
+        if (enrollment is null) return RedirectToPage("/Learning/MyTraining", new { roleDashboard });
 
         var completed = (enrollment.CompletedItemsCsv ?? string.Empty)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -161,7 +161,7 @@ public sealed class PlayerModel(
             {
                 return RedirectToPage("/Learning/Certificate", new { roleDashboard, certificateId = cert.Id });
             }
-            return RedirectToPage("/Learning/Index", new { roleDashboard, tab = "my-learning" });
+            return RedirectToPage("/Learning/MyTraining", new { roleDashboard });
         }
 
         await db.SaveChangesAsync(ct);
@@ -180,7 +180,7 @@ public sealed class PlayerModel(
             return RedirectToPage("/Learning/Quiz", new { roleDashboard, courseId });
         }
 
-        return RedirectToPage("/Learning/Index", new { roleDashboard, tab = "my-learning" });
+        return RedirectToPage("/Learning/MyTraining", new { roleDashboard });
     }
 
     public static string? GetVideoEmbedUrl(string url)
