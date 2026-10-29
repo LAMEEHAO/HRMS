@@ -287,6 +287,7 @@ builder.Services.AddScoped<AssetExitClearanceService>();
 builder.Services.AddScoped<EmployeeCreationService>();
 builder.Services.AddScoped<AddEmployeeAccessService>();
 builder.Services.AddScoped<FormSubmissionTokenService>();
+builder.Services.AddScoped<CourseCertificateService>();
 builder.Services.AddSingleton<IdentityBlindIndexKeyProvider>();
 builder.Services.AddScoped<PersonalDataProtector>();
 builder.Services.AddScoped<DevelopmentProtectedDataRepair>();

@@ -1,0 +1,336 @@
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace HrmsLogin.Models;
+
+[Table("courses")]
+public sealed class Course
+{
+    [Key]
+    [Column("id")]
+    public long Id { get; set; }
+
+    [Column("company_id")]
+    public long? CompanyId { get; set; }
+    public Company? Company { get; set; }
+
+    [Required]
+    [StringLength(200)]
+    [Column("title")]
+    public string Title { get; set; } = string.Empty;
+
+    [StringLength(100)]
+    [Column("category")]
+    public string? Category { get; set; }
+
+    [Column("description")]
+    public string? Description { get; set; }
+
+    [Column("duration_minutes")]
+    public int? DurationMinutes { get; set; }
+
+    [Column("is_mandatory")]
+    public bool IsMandatory { get; set; }
+
+    [Required]
+    [StringLength(30)]
+    [Column("training_type")]
+    public string TrainingType { get; set; } = "ONLINE";
+
+    [Required]
+    [StringLength(30)]
+    [Column("status")]
+    public string Status { get; set; } = "Draft";
+
+    [StringLength(500)]
+    [Column("thumbnail_url")]
+    public string? ThumbnailUrl { get; set; }
+
+    [Column("certificate_validity_months")]
+    public int? CertificateValidityMonths { get; set; }
+
+    [Column("created_at")]
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    [Column("created_by")]
+    public long? CreatedBy { get; set; }
+
+    [Column("updated_at")]
+    public DateTimeOffset? UpdatedAt { get; set; }
+
+    [Column("updated_by")]
+    public long? UpdatedBy { get; set; }
+
+    [Column("deleted_at")]
+    public DateTimeOffset? DeletedAt { get; set; }
+
+    public List<CourseModule> Modules { get; set; } = new();
+    public CourseQuiz? Quiz { get; set; }
+    public List<CourseEnrollment> Enrollments { get; set; } = new();
+}
+
+[Table("course_modules")]
+public sealed class CourseModule
+{
+    [Key]
+    [Column("id")]
+    public long Id { get; set; }
+
+    [Column("course_id")]
+    public long CourseId { get; set; }
+    public Course? Course { get; set; }
+
+    [Required]
+    [StringLength(200)]
+    [Column("title")]
+    public string Title { get; set; } = string.Empty;
+
+    [Column("duration_minutes")]
+    public int DurationMinutes { get; set; } = 10;
+
+    [Column("sort_order")]
+    public int SortOrder { get; set; } = 1;
+
+    [Column("created_at")]
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    [Column("updated_at")]
+    public DateTimeOffset? UpdatedAt { get; set; }
+
+    [Column("deleted_at")]
+    public DateTimeOffset? DeletedAt { get; set; }
+
+    public List<CourseContentBlock> Blocks { get; set; } = new();
+}
+
+public enum ContentBlockType
+{
+    Markdown,
+    Video,
+    Pdf
+}
+
+[Table("course_content_blocks")]
+public sealed class CourseContentBlock
+{
+    [Key]
+    [Column("id")]
+    public long Id { get; set; }
+
+    [Column("module_id")]
+    public long ModuleId { get; set; }
+    public CourseModule? Module { get; set; }
+
+    [Required]
+    [StringLength(30)]
+    [Column("block_type")]
+    public string BlockType { get; set; } = "Markdown";
+
+    [Required]
+    [Column("content")]
+    public string Content { get; set; } = string.Empty;
+
+    [Column("sort_order")]
+    public int SortOrder { get; set; } = 1;
+
+    [Column("created_at")]
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    [Column("updated_at")]
+    public DateTimeOffset? UpdatedAt { get; set; }
+
+    [Column("deleted_at")]
+    public DateTimeOffset? DeletedAt { get; set; }
+}
+
+[Table("course_quizzes")]
+public sealed class CourseQuiz
+{
+    [Key]
+    [Column("id")]
+    public long Id { get; set; }
+
+    [Column("course_id")]
+    public long CourseId { get; set; }
+    public Course? Course { get; set; }
+
+    [Required]
+    [StringLength(200)]
+    [Column("title")]
+    public string Title { get; set; } = "Final Assessment";
+
+    [Column("passing_score")]
+    public int PassingScore { get; set; } = 80;
+
+    [Column("duration_minutes")]
+    public int DurationMinutes { get; set; } = 15;
+
+    [Column("created_at")]
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    [Column("updated_at")]
+    public DateTimeOffset? UpdatedAt { get; set; }
+
+    [Column("deleted_at")]
+    public DateTimeOffset? DeletedAt { get; set; }
+
+    public List<QuizQuestion> Questions { get; set; } = new();
+}
+
+[Table("quiz_questions")]
+public sealed class QuizQuestion
+{
+    [Key]
+    [Column("id")]
+    public long Id { get; set; }
+
+    [Column("quiz_id")]
+    public long QuizId { get; set; }
+    public CourseQuiz? Quiz { get; set; }
+
+    [Required]
+    [StringLength(1000)]
+    [Column("question_text")]
+    public string QuestionText { get; set; } = string.Empty;
+
+    [Column("correct_option_index")]
+    public int CorrectOptionIndex { get; set; } = 0;
+
+    [Column("sort_order")]
+    public int SortOrder { get; set; } = 1;
+
+    [Column("created_at")]
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    [Column("updated_at")]
+    public DateTimeOffset? UpdatedAt { get; set; }
+
+    [Column("deleted_at")]
+    public DateTimeOffset? DeletedAt { get; set; }
+
+    public List<QuizOption> Options { get; set; } = new();
+}
+
+[Table("quiz_options")]
+public sealed class QuizOption
+{
+    [Key]
+    [Column("id")]
+    public long Id { get; set; }
+
+    [Column("question_id")]
+    public long QuestionId { get; set; }
+    public QuizQuestion? Question { get; set; }
+
+    [Required]
+    [StringLength(500)]
+    [Column("option_text")]
+    public string OptionText { get; set; } = string.Empty;
+
+    [Column("option_index")]
+    public int OptionIndex { get; set; } = 0;
+
+    [Column("created_at")]
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    [Column("updated_at")]
+    public DateTimeOffset? UpdatedAt { get; set; }
+
+    [Column("deleted_at")]
+    public DateTimeOffset? DeletedAt { get; set; }
+}
+
+[Table("course_enrollments")]
+public sealed class CourseEnrollment
+{
+    [Key]
+    [Column("id")]
+    public long Id { get; set; }
+
+    [Column("company_id")]
+    public long CompanyId { get; set; }
+    public Company? Company { get; set; }
+
+    [Column("course_id")]
+    public long CourseId { get; set; }
+    public Course? Course { get; set; }
+
+    [Column("employee_id")]
+    public long EmployeeId { get; set; }
+    public Employee? Employee { get; set; }
+
+    [Column("user_id")]
+    public long? UserId { get; set; }
+    public UserAccount? User { get; set; }
+
+    [Required]
+    [StringLength(30)]
+    [Column("status")]
+    public string Status { get; set; } = "In Progress";
+
+    [Column("progress_percentage")]
+    public int ProgressPercentage { get; set; } = 0;
+
+    [Column("completed_items_csv")]
+    public string CompletedItemsCsv { get; set; } = string.Empty;
+
+    [Column("quiz_score")]
+    public int? QuizScore { get; set; }
+
+    [Column("enrolled_at")]
+    public DateTimeOffset EnrolledAt { get; set; } = DateTimeOffset.UtcNow;
+
+    [Column("completion_date")]
+    public DateTimeOffset? CompletionDate { get; set; }
+
+    [Column("created_at")]
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    [Column("updated_at")]
+    public DateTimeOffset? UpdatedAt { get; set; }
+
+    [Column("deleted_at")]
+    public DateTimeOffset? DeletedAt { get; set; }
+
+    public CourseCertificate? Certificate { get; set; }
+}
+
+[Table("course_certificates")]
+public sealed class CourseCertificate
+{
+    [Key]
+    [Column("id")]
+    public long Id { get; set; }
+
+    [Column("enrollment_id")]
+    public long EnrollmentId { get; set; }
+    public CourseEnrollment? Enrollment { get; set; }
+
+    [Column("employee_id")]
+    public long EmployeeId { get; set; }
+    public Employee? Employee { get; set; }
+
+    [Column("course_id")]
+    public long CourseId { get; set; }
+    public Course? Course { get; set; }
+
+    [Required]
+    [StringLength(50)]
+    [Column("certificate_code")]
+    public string CertificateCode { get; set; } = string.Empty;
+
+    [Column("issue_date")]
+    public DateTimeOffset IssueDate { get; set; } = DateTimeOffset.UtcNow;
+
+    [Column("expiry_date")]
+    public DateTimeOffset? ExpiryDate { get; set; }
+
+    [Column("created_at")]
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    [Column("updated_at")]
+    public DateTimeOffset? UpdatedAt { get; set; }
+
+    [Column("deleted_at")]
+    public DateTimeOffset? DeletedAt { get; set; }
+}

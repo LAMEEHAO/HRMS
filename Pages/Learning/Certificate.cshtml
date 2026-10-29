@@ -1,0 +1,68 @@
+@page "/Learning/Certificate"
+@model HrmsLogin.Pages.Learning.CertificateModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Certificate of Completion";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "courses-training";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
+
+<div class="dashboard-enter">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+        <span>›</span>
+        <a asp-page="/Learning/Index" asp-route-roleDashboard="@role" asp-route-tab="my-learning">My Learning</a>
+        <span>›</span>
+        <strong>Certificate</strong>
+    </nav>
+
+    <div class="cert-formal-wrap">
+        <div class="cert-formal">
+            <div class="cert-formal-mark">HQ</div>
+            <div class="cert-formal-heading">CERTIFICATE OF COMPLETION</div>
+            <div class="cert-formal-sub">@Model.CompanyName &bull; Learning Management System</div>
+
+            <p class="cert-formal-line">This is to officially certify that</p>
+            <h2 class="cert-formal-name">@Model.LearnerName</h2>
+            <p class="cert-formal-line">has successfully completed all modules and passed the assessment for</p>
+            <h3 class="cert-formal-course">@Model.CertificateData.Course?.Title</h3>
+
+            <div class="cert-formal-footer">
+                <div>
+                    <div class="cert-formal-label">Issue Date</div>
+                    <div class="cert-formal-value">@Model.CertificateData.IssueDate.ToString("dd MMMM yyyy")</div>
+                </div>
+
+                <div class="cert-formal-sig">
+                    <div class="cert-formal-sig-line"></div>
+                    <div class="cert-formal-label">Authorized Signature</div>
+                    <div class="cert-formal-value">HR &amp; Training Division</div>
+                </div>
+
+                <div class="cert-formal-right">
+                    <div class="cert-formal-label">Certificate ID</div>
+                    <div class="cert-formal-value" style="font-family:monospace;">@Model.CertificateData.CertificateCode</div>
+                    @if (Model.CertificateData.ExpiryDate.HasValue)
+                    {
+                        <div class="cert-formal-label" style="margin-top:6px;">Valid Until</div>
+                        <div class="cert-formal-value" style="font-size:12px;color:#d97706;">
+                            @Model.CertificateData.ExpiryDate.Value.ToString("dd MMMM yyyy")
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="cert-formal-actions">
+            <button type="button" class="dashboard-button primary" onclick="window.print()">
+                🖨️ Print / Save as PDF
+            </button>
+            <a asp-page="/Learning/Index" asp-route-roleDashboard="@role" asp-route-tab="my-learning" class="dashboard-button secondary">
+                Back to My Learning
+            </a>
+        </div>
+    </div>
+</div>

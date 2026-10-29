@@ -212,6 +212,33 @@ public sealed class ModuleModel(
             return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "team" });
         }
 
+        // Learning (LMS) navigation redirects
+        if (moduleSlug.Equals("courses-training", StringComparison.OrdinalIgnoreCase) ||
+            moduleSlug.Equals("course-catalogue", StringComparison.OrdinalIgnoreCase) ||
+            moduleSlug.Equals("course-index", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Learning/Index", new { roleDashboard, tab = "catalog" });
+        }
+
+        if (moduleSlug.Equals("my-training", StringComparison.OrdinalIgnoreCase) ||
+            moduleSlug.Equals("my-enrollment", StringComparison.OrdinalIgnoreCase) ||
+            moduleSlug.Equals("my-training-progress", StringComparison.OrdinalIgnoreCase) ||
+            moduleSlug.Equals("my-training-history", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Learning/Index", new { roleDashboard, tab = "my-learning" });
+        }
+
+        if (moduleSlug.Equals("training-assignment", StringComparison.OrdinalIgnoreCase) ||
+            moduleSlug.Equals("training-progress", StringComparison.OrdinalIgnoreCase) ||
+            moduleSlug.Equals("training-records", StringComparison.OrdinalIgnoreCase) ||
+            moduleSlug.Equals("team-training", StringComparison.OrdinalIgnoreCase) ||
+            moduleSlug.Equals("team-training-progress", StringComparison.OrdinalIgnoreCase) ||
+            moduleSlug.Equals("recommend-training", StringComparison.OrdinalIgnoreCase) ||
+            moduleSlug.Equals("enrollment", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Learning/Index", new { roleDashboard, tab = "manage" });
+        }
+
         var lifecycleAction = moduleSlug.ToLowerInvariant() switch
         {
             "employment-management"

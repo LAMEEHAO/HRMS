@@ -1,0 +1,112 @@
+@page "/Learning/Quiz"
+@model HrmsLogin.Pages.Learning.QuizModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = Model.QuizData.Title;
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "courses-training";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
+
+<div class="dashboard-enter" style="max-width:800px;margin:0 auto;">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+        <span>›</span>
+        <a asp-page="/Learning/Index" asp-route-roleDashboard="@role">Learning (LMS)</a>
+        <span>›</span>
+        <a asp-page="/Learning/Player" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id">@Model.CourseData.Title</a>
+        <span>›</span>
+        <strong>Assessment</strong>
+    </nav>
+
+    <div style="margin-bottom:20px;">
+        <a asp-page="/Learning/Player" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id"
+           class="dashboard-button secondary" style="padding:6px 12px;font-size:13px;">
+            &larr; Back to Course Modules
+        </a>
+    </div>
+
+    @if (Model.ShowResult)
+    {
+        var total = Model.QuizData.Questions.Count;
+        <div class="quiz-result-card @(Model.ResultPassed ? "pass" : "fail")">
+            <div class="quiz-result-icon">
+                @(Model.ResultPassed ? "🏆" : "⚠️")
+            </div>
+            <h2>@(Model.ResultPassed ? "Congratulations! You Passed!" : "Assessment Incomplete — Try Again")</h2>
+            <p style="font-size:15px;color:var(--lms-text-muted);margin-bottom:8px;">
+                You scored <strong style="color:var(--lms-text);font-size:18px;">@Model.ResultScore%</strong> (@Model.ResultCorrectCount of @total questions correct).
+            </p>
+            <p style="font-size:13.5px;color:var(--lms-text-muted);">
+                @(Model.ResultPassed
+                    ? "You have successfully demonstrated competence in this subject and fulfilled all course requirements."
+                    : $"The passing requirement is {Model.QuizData.PassingScore}%. Please review the course materials and retake the test.")
+            </p>
+
+            <div class="quiz-result-actions">
+                @if (Model.ResultPassed && Model.GeneratedCertificateId != null)
+                {
+                    <a asp-page="/Learning/Certificate" asp-route-roleDashboard="@role" asp-route-certificateId="@Model.GeneratedCertificateId"
+                       class="dashboard-button primary" style="font-size:14px;padding:10px 20px;">
+                        📜 View &amp; Print Certificate
+                    </a>
+                }
+                @if (!Model.ResultPassed)
+                {
+                    <a asp-page="/Learning/Quiz" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id"
+                       class="dashboard-button primary" style="font-size:14px;padding:10px 20px;">
+                        🔄 Retake Assessment
+                    </a>
+                }
+                <a asp-page="/Learning/Index" asp-route-roleDashboard="@role" asp-route-tab="my-learning"
+                   class="dashboard-button secondary" style="font-size:14px;padding:10px 20px;">
+                    Back to My Learning
+                </a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="quiz-intro-card">
+            <div class="quiz-intro-icon">📝</div>
+            <span class="page-kicker">@Model.CourseData.Title</span>
+            <h1>@Model.QuizData.Title</h1>
+            <p style="color:var(--lms-text-muted);font-size:14px;">
+                Answer the questions below to verify your understanding. A passing score of <strong>@Model.QuizData.PassingScore%</strong> is required to complete the course and issue your certificate.
+            </p>
+            <div class="quiz-intro-meta">
+                <span>📚 @Model.QuizData.Questions.Count Questions</span>
+                <span>🎯 Passing Score: @Model.QuizData.PassingScore%</span>
+                <span>⏱️ Time Limit: @Model.QuizData.DurationMinutes mins</span>
+            </div>
+        </div>
+
+        <form method="post" asp-page-handler="Submit" asp-route-courseId="@Model.CourseData.Id" asp-route-roleDashboard="@role" class="quiz-form">
+            @{ var qIndex = 0; }
+            @foreach (var q in Model.QuizData.Questions)
+            {
+                qIndex++;
+                <div class="quiz-question-card">
+                    <h3>@qIndex. @q.QuestionText</h3>
+                    <div class="quiz-options">
+                        @foreach (var opt in q.Options)
+                        {
+                            <label class="quiz-option-row">
+                                <input type="radio" name="Answers[@q.Id]" value="@opt.OptionIndex" required />
+                                <span>@opt.OptionText</span>
+                            </label>
+                        }
+                    </div>
+                </div>
+            }
+
+            <div style="display:flex;justify-content:flex-end;margin-top:10px;margin-bottom:30px;">
+                <button type="submit" class="dashboard-button primary" style="font-size:15px;padding:12px 28px;">
+                    Submit Assessment ➔
+                </button>
+            </div>
+        </form>
+    }
+</div>

@@ -1,0 +1,200 @@
+@page "/Learning/Player"
+@model HrmsLogin.Pages.Learning.PlayerModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = Model.CourseData.Title;
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "courses-training";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
+
+<div class="dashboard-enter">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+        <span>›</span>
+        <a asp-page="/Learning/Index" asp-route-roleDashboard="@role">Learning (LMS)</a>
+        <span>›</span>
+        <strong>@Model.CourseData.Title</strong>
+    </nav>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+        <div>
+            <a asp-page="/Learning/Index" asp-route-roleDashboard="@role" class="dashboard-button secondary" style="padding:6px 12px;font-size:13px;">
+                &larr; Back to Catalog
+            </a>
+        </div>
+        @if (Model.Enrollment != null)
+        {
+            <div style="display:flex;align-items:center;gap:12px;">
+                <span style="font-size:13px;font-weight:600;color:var(--lms-text-muted);">
+                    Course Progress: @Model.Enrollment.ProgressPercentage%
+                </span>
+                <div class="lms-progress-bar-wrap" style="width:140px;margin-top:0;">
+                    <div class="lms-progress-bar" style="width: @(Model.Enrollment.ProgressPercentage)%;"></div>
+                </div>
+            </div>
+        }
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Message))
+    {
+        <div class="company-alert success" role="status">
+            <p>@Model.Message</p>
+        </div>
+    }
+
+    <div class="player-wrap">
+        <!-- Sidebar Navigation -->
+        <aside class="player-sidebar">
+            <div class="player-nav-title">Course Modules</div>
+            <div class="player-nav-list">
+                @foreach (var m in Model.CourseData.Modules)
+                {
+                    var isDone = Model.CompletedModuleIds.Contains(m.Id.ToString());
+                    var isActive = Model.ActiveModule?.Id == m.Id;
+                    <a class="player-nav-item @(isActive ? "active" : "")"
+                       asp-page="/Learning/Player" asp-route-roleDashboard="@role"
+                       asp-route-courseId="@Model.CourseData.Id" asp-route-moduleId="@m.Id">
+                        <span class="player-nav-check @(isDone ? "done" : "")">
+                            @(isDone ? "✓" : "")
+                        </span>
+                        <div style="flex:1;">
+                            <div>@m.Title</div>
+                            <small style="color:var(--lms-text-muted);font-size:11px;">@m.DurationMinutes mins</small>
+                        </div>
+                    </a>
+                }
+
+                @if (Model.CourseData.Quiz != null)
+                {
+                    var allModulesDone = Model.CourseData.Modules.All(m => Model.CompletedModuleIds.Contains(m.Id.ToString()));
+                    var quizPassed = Model.Enrollment?.Status == "Completed";
+                    <a class="player-nav-item @(quizPassed ? "active" : "")"
+                       asp-page="/Learning/Quiz" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id"
+                       style="margin-top:8px;border-top:1px solid var(--lms-border);padding-top:10px;">
+                        <span class="player-nav-check @(quizPassed ? "done" : "")">
+                            @(quizPassed ? "🏆" : "📝")
+                        </span>
+                        <div style="flex:1;">
+                            <div style="font-weight:600;">@Model.CourseData.Quiz.Title</div>
+                            <small style="color:var(--lms-text-muted);font-size:11px;">
+                                Passing score: @Model.CourseData.Quiz.PassingScore%
+                            </small>
+                        </div>
+                    </a>
+                }
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main>
+            @if (Model.ActiveModule == null)
+            {
+                <div class="content-card" style="text-align:center;padding:60px 20px;">
+                    <h3>No modules available for this course</h3>
+                    <p style="color:var(--lms-text-muted);">This course is currently in preparation.</p>
+                </div>
+            }
+            else
+            {
+                <div class="player-card">
+                    <header class="player-head">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                            <div>
+                                <span class="page-kicker">@Model.CourseData.Title</span>
+                                <h1>@Model.ActiveModule.Title</h1>
+                            </div>
+                            @if (Model.IsActiveModuleCompleted)
+                            {
+                                <span class="badge" style="background:#dcfce7;color:#15803d;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:600;">
+                                    ✓ Module Completed
+                                </span>
+                            }
+                        </div>
+                        <div class="player-meta">⏱️ @Model.ActiveModule.DurationMinutes minutes estimated read/watch time</div>
+                    </header>
+
+                    <div class="player-blocks">
+                        @if (Model.ActiveModule.Blocks.Count == 0)
+                        {
+                            <div style="padding:40px;text-align:center;color:var(--lms-text-muted);">
+                                No content blocks added to this module yet.
+                            </div>
+                        }
+
+                        @foreach (var block in Model.ActiveModule.Blocks)
+                        {
+                            <div class="player-block">
+                                @if (string.Equals(block.BlockType, "Video", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    var embedUrl = HrmsLogin.Pages.Learning.PlayerModel.GetVideoEmbedUrl(block.Content);
+                                    <div class="player-video">
+                                        @if (!string.IsNullOrWhiteSpace(embedUrl))
+                                        {
+                                            <iframe src="@embedUrl" title="Video Player" allowfullscreen
+                                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe>
+                                        }
+                                        else
+                                        {
+                                            <video src="@block.Content" controls></video>
+                                        }
+                                    </div>
+                                }
+                                else if (string.Equals(block.BlockType, "Markdown", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <div class="player-markdown">@block.Content</div>
+                                }
+                                else if (string.Equals(block.BlockType, "Pdf", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <div style="padding:30px;text-align:center;">
+                                        <div style="font-size:36px;margin-bottom:8px;">📄</div>
+                                        <h4>Training Reference Document (PDF)</h4>
+                                        <p style="color:var(--lms-text-muted);font-size:13px;margin-bottom:14px;">@block.Content</p>
+                                        @if (Uri.TryCreate(block.Content, UriKind.Absolute, out _))
+                                        {
+                                            <a href="@block.Content" target="_blank" rel="noopener noreferrer" class="dashboard-button secondary">
+                                                Open Document ↗
+                                            </a>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="player-markdown">@block.Content</div>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <div class="player-actions">
+                        <div style="display:flex;justify-content:space-between;width:100%;align-items:center;">
+                            <div>
+                                @if (Model.PrevModule != null)
+                                {
+                                    <a class="dashboard-button secondary"
+                                       asp-page="/Learning/Player" asp-route-roleDashboard="@role"
+                                       asp-route-courseId="@Model.CourseData.Id" asp-route-moduleId="@Model.PrevModule.Id">
+                                        &larr; Previous Module
+                                    </a>
+                                }
+                            </div>
+
+                            <div style="display:flex;gap:10px;">
+                                <form method="post" asp-page-handler="Complete"
+                                      asp-route-courseId="@Model.CourseData.Id"
+                                      asp-route-moduleId="@Model.ActiveModule.Id"
+                                      asp-route-roleDashboard="@role">
+                                    <button type="submit" class="dashboard-button primary">
+                                        @(Model.NextModule != null ? "Mark Complete & Next ➔" : (Model.CourseData.Quiz != null ? "Complete & Take Quiz ➔" : "Complete Course 🏆"))
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </main>
+    </div>
+</div>

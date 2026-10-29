@@ -1,0 +1,425 @@
+@page "/Learning"
+@model HrmsLogin.Pages.Learning.IndexModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Learning & Training (LMS)";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "courses-training";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
+
+<div class="dashboard-enter">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+        <span>›</span>
+        <strong>Learning (LMS)</strong>
+    </nav>
+
+    <header class="page-heading">
+        <div>
+            <span class="page-kicker">Professional Development</span>
+            <h1>Learning Management (LMS)</h1>
+            <p>Access company training courses, mandatory compliance modules, interactive quizzes, and earned certificates.</p>
+        </div>
+        <div class="header-actions">
+            @if (Model.CanManage)
+            {
+                <a class="dashboard-button primary" asp-page="/Learning/CourseEdit" asp-route-roleDashboard="@role">
+                    + Create Course
+                </a>
+            }
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Message))
+    {
+        <div class="company-alert success" role="status">
+            <p>@Model.Message</p>
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert">
+            <span>!</span>
+            <p>@Model.ErrorMessage</p>
+        </div>
+    }
+
+    <!-- Tab Bar -->
+    <nav class="learning-tabs" aria-label="Learning Tabs">
+        <a class="learning-tab-link @(Model.ActiveTab == "catalog" ? "active" : "")"
+           asp-page="/Learning/Index" asp-route-roleDashboard="@role" asp-route-tab="catalog">
+            📚 Course Catalog
+        </a>
+        <a class="learning-tab-link @(Model.ActiveTab == "my-learning" ? "active" : "")"
+           asp-page="/Learning/Index" asp-route-roleDashboard="@role" asp-route-tab="my-learning">
+            🎯 My Learning
+            @if (Model.ActionRequired.Count > 0)
+            {
+                <span class="badge" style="background:#fee2e2;color:#dc2626;margin-left:4px;padding:2px 6px;border-radius:10px;font-size:11px;">
+                    @Model.ActionRequired.Count
+                </span>
+            }
+        </a>
+        @if (Model.CanManage)
+        {
+            <a class="learning-tab-link @(Model.ActiveTab == "manage" ? "active" : "")"
+               asp-page="/Learning/Index" asp-route-roleDashboard="@role" asp-route-tab="manage">
+                ⚙️ Manage Courses (@Model.AdminCourses.Count)
+            </a>
+        }
+    </nav>
+
+    <!-- TAB 1: CATALOG -->
+    @if (Model.ActiveTab == "catalog")
+    {
+        <form method="get" class="learning-filters">
+            <input type="hidden" name="roleDashboard" value="@role" />
+            <input type="hidden" name="tab" value="catalog" />
+
+            <div class="learning-search-box">
+                <input type="text" name="q" value="@Model.SearchQuery" placeholder="Search courses by title or topic..." />
+            </div>
+
+            <select name="category" onchange="this.form.submit()" style="padding:8px 12px;border:1px solid var(--lms-border);border-radius:8px;font-size:14px;background:#fff;">
+                <option value="">All Categories</option>
+                @foreach (var cat in Model.Categories)
+                {
+                    <option value="@cat" selected="@(Model.SelectedCategory == cat ? "selected" : null)">@cat</option>
+                }
+            </select>
+
+            <button type="submit" class="dashboard-button secondary" style="padding:8px 14px;">Filter</button>
+            @if (!string.IsNullOrWhiteSpace(Model.SearchQuery) || !string.IsNullOrWhiteSpace(Model.SelectedCategory))
+            {
+                <a asp-page="/Learning/Index" asp-route-roleDashboard="@role" asp-route-tab="catalog" class="dashboard-button secondary" style="padding:8px 14px;">Clear</a>
+            }
+        </form>
+
+        @if (Model.CatalogCourses.Count == 0)
+        {
+            <div class="content-card" style="text-align:center;padding:48px 24px;">
+                <div style="font-size:40px;margin-bottom:12px;">🔍</div>
+                <h3>No courses found</h3>
+                <p style="color:var(--lms-text-muted);">Try adjusting your search terms or category filter.</p>
+            </div>
+        }
+        else
+        {
+            <div class="course-grid">
+                @foreach (var course in Model.CatalogCourses)
+                {
+                    <div class="course-card">
+                        @if (!string.IsNullOrWhiteSpace(course.ThumbnailUrl))
+                        {
+                            <img src="@course.ThumbnailUrl" alt="@course.Title" class="course-thumb" onerror="this.style.display='none'" />
+                        }
+                        else
+                        {
+                            <div class="course-thumb" style="display:grid;place-items:center;color:#94a3b8;font-size:36px;background:#f8fafc;">
+                                📖
+                            </div>
+                        }
+
+                        <div class="course-body">
+                            <div class="course-badges">
+                                @if (course.IsMandatory)
+                                {
+                                    <span class="course-badge mandatory">Mandatory</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(course.Category))
+                                {
+                                    <span class="course-badge category">@course.Category</span>
+                                }
+                                <span class="course-badge online">@course.TrainingType</span>
+                            </div>
+
+                            <h3 class="course-title">@course.Title</h3>
+                            <p class="course-desc">@course.Description</p>
+
+                            @if (course.IsEnrolled)
+                            {
+                                <div>
+                                    <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-top:8px;">
+                                        <span>Progress</span>
+                                        <span>@course.ProgressPercentage%</span>
+                                    </div>
+                                    <div class="lms-progress-bar-wrap">
+                                        <div class="lms-progress-bar" style="width: @(course.ProgressPercentage)%;"></div>
+                                    </div>
+                                </div>
+                            }
+
+                            <div class="course-meta">
+                                <span>⏱️ @(course.DurationMinutes ?? 15) mins</span>
+                                <span>📚 @course.ModulesCount Modules @(course.HasQuiz ? "• Quiz" : "")</span>
+                            </div>
+                        </div>
+
+                        <div class="course-card-actions">
+                            @if (course.EnrollmentStatus == "Completed")
+                            {
+                                <span class="badge" style="background:#dcfce7;color:#15803d;padding:6px 12px;border-radius:6px;font-weight:600;font-size:12px;align-self:center;">
+                                    ✓ Completed
+                                </span>
+                                <a class="dashboard-button secondary" asp-page="/Learning/Player" asp-route-roleDashboard="@role" asp-route-courseId="@course.Id">
+                                    Review Course
+                                </a>
+                            }
+                            else if (course.IsEnrolled)
+                            {
+                                <a class="dashboard-button primary" asp-page="/Learning/Player" asp-route-roleDashboard="@role" asp-route-courseId="@course.Id">
+                                    Continue Learning ➔
+                                </a>
+                            }
+                            else
+                            {
+                                <form method="post" asp-page-handler="Enroll" asp-route-courseId="@course.Id" asp-route-roleDashboard="@role">
+                                    <button type="submit" class="dashboard-button primary">
+                                        Enroll Now
+                                    </button>
+                                </form>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    }
+
+    <!-- TAB 2: MY LEARNING -->
+    @if (Model.ActiveTab == "my-learning")
+    {
+        <!-- Action Required: Mandatory Courses -->
+        @if (Model.ActionRequired.Count > 0)
+        {
+            <div style="background:#fef2f2;border:1.5px solid #fecaca;border-radius:12px;padding:20px;margin-bottom:28px;">
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+                    <span style="font-size:22px;">⚠️</span>
+                    <h2 style="font-size:17px;font-weight:700;color:#991b1b;margin:0;">
+                        Action Required: Mandatory Compliance Training (@Model.ActionRequired.Count)
+                    </h2>
+                </div>
+                <p style="font-size:13.5px;color:#7f1d1d;margin-bottom:16px;">
+                    The following mandatory training must be completed as part of your company compliance policy.
+                </p>
+
+                <div class="course-grid">
+                    @foreach (var m in Model.ActionRequired)
+                    {
+                        <div class="course-card" style="border-color:#fca5a5;">
+                            <div class="course-body">
+                                <span class="course-badge mandatory" style="align-self:flex-start;">Mandatory</span>
+                                <h3 class="course-title" style="margin-top:6px;">@m.Title</h3>
+                                <p class="course-desc">@m.Description</p>
+                                
+                                @if (m.IsEnrolled)
+                                {
+                                    <div style="margin-top:8px;">
+                                        <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;">
+                                            <span>Progress</span>
+                                            <span>@m.ProgressPercentage%</span>
+                                        </div>
+                                        <div class="lms-progress-bar-wrap">
+                                            <div class="lms-progress-bar" style="width: @(m.ProgressPercentage)%;"></div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                            <div class="course-card-actions">
+                                @if (m.IsEnrolled)
+                                {
+                                    <a class="dashboard-button primary" asp-page="/Learning/Player" asp-route-roleDashboard="@role" asp-route-courseId="@m.CourseId">
+                                        Complete Training ➔
+                                    </a>
+                                }
+                                else
+                                {
+                                    <form method="post" asp-page-handler="Enroll" asp-route-courseId="@m.CourseId" asp-route-roleDashboard="@role">
+                                        <button type="submit" class="dashboard-button primary">
+                                            Start Now
+                                        </button>
+                                    </form>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        <!-- In Progress Courses -->
+        <div style="margin-bottom:32px;">
+            <h2 style="font-size:18px;font-weight:700;margin-bottom:16px;display:flex;align-items:center;gap:8px;">
+                <span>⏳ Courses In Progress</span>
+                <span class="badge" style="background:#e0f2fe;color:#0369a1;font-size:12px;padding:2px 8px;border-radius:12px;">@Model.InProgress.Count</span>
+            </h2>
+
+            @if (Model.InProgress.Count == 0)
+            {
+                <div class="content-card" style="text-align:center;padding:36px 20px;">
+                    <p style="color:var(--lms-text-muted);margin-bottom:14px;">You have no active courses in progress right now.</p>
+                    <a class="dashboard-button secondary" asp-page="/Learning/Index" asp-route-roleDashboard="@role" asp-route-tab="catalog">
+                        Browse Course Catalog
+                    </a>
+                </div>
+            }
+            else
+            {
+                <div class="course-grid">
+                    @foreach (var c in Model.InProgress)
+                    {
+                        <div class="course-card">
+                            <div class="course-body">
+                                @if (!string.IsNullOrWhiteSpace(c.Category))
+                                {
+                                    <span class="course-badge category" style="align-self:flex-start;">@c.Category</span>
+                                }
+                                <h3 class="course-title" style="margin-top:6px;">@c.Title</h3>
+                                <div style="margin-top:12px;">
+                                    <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;">
+                                        <span>Progress</span>
+                                        <span>@c.ProgressPercentage%</span>
+                                    </div>
+                                    <div class="lms-progress-bar-wrap">
+                                        <div class="lms-progress-bar" style="width: @(c.ProgressPercentage)%;"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="course-card-actions">
+                                <a class="dashboard-button primary" asp-page="/Learning/Player" asp-route-roleDashboard="@role" asp-route-courseId="@c.CourseId">
+                                    Resume Course ➔
+                                </a>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <!-- Completed Courses & Certificates -->
+        <div>
+            <h2 style="font-size:18px;font-weight:700;margin-bottom:16px;display:flex;align-items:center;gap:8px;">
+                <span>🏆 Completed Courses &amp; Certificates</span>
+                <span class="badge" style="background:#dcfce7;color:#15803d;font-size:12px;padding:2px 8px;border-radius:12px;">@Model.Completed.Count</span>
+            </h2>
+
+            @if (Model.Completed.Count == 0)
+            {
+                <div class="content-card" style="text-align:center;padding:36px 20px;">
+                    <p style="color:var(--lms-text-muted);">You haven't completed any courses yet. Finish a course to earn your official certificate!</p>
+                </div>
+            }
+            else
+            {
+                <div class="course-grid">
+                    @foreach (var cert in Model.Completed)
+                    {
+                        <div class="course-card" style="border-left:4px solid #16a34a;">
+                            <div class="course-body">
+                                <span class="badge" style="background:#dcfce7;color:#15803d;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;align-self:flex-start;">
+                                    COMPLETED
+                                </span>
+                                <h3 class="course-title" style="margin-top:8px;">@cert.Title</h3>
+                                <div style="font-size:12px;color:var(--lms-text-muted);margin-top:4px;">
+                                    Completed: @(cert.CompletedDate?.ToString("dd MMM yyyy") ?? "N/A")
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(cert.CertificateCode))
+                                {
+                                    <div style="font-family:monospace;font-size:12px;background:#f8fafc;padding:4px 8px;border-radius:6px;border:1px solid #e2e8f0;margin-top:8px;">
+                                        ID: @cert.CertificateCode
+                                    </div>
+                                }
+                            </div>
+                            <div class="course-card-actions">
+                                @if (cert.CertificateId != null)
+                                {
+                                    <a class="dashboard-button primary" asp-page="/Learning/Certificate" asp-route-roleDashboard="@role" asp-route-certificateId="@cert.CertificateId">
+                                        📜 View Certificate
+                                    </a>
+                                }
+                                <a class="dashboard-button secondary" asp-page="/Learning/Player" asp-route-roleDashboard="@role" asp-route-courseId="@cert.CourseId">
+                                    Review
+                                </a>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    <!-- TAB 3: MANAGE COURSES (ADMIN) -->
+    @if (Model.ActiveTab == "manage" && Model.CanManage)
+    {
+        <div class="content-card" style="overflow-x:auto;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                <h2 style="font-size:16px;font-weight:700;margin:0;">Course Catalog Administration</h2>
+                <a class="dashboard-button primary" asp-page="/Learning/CourseEdit" asp-route-roleDashboard="@role">
+                    + Add New Course
+                </a>
+            </div>
+
+            <table class="dashboard-table" style="width:100%;text-align:left;border-collapse:collapse;">
+                <thead>
+                    <tr style="border-bottom:2px solid var(--lms-border);font-size:13px;color:var(--lms-text-muted);">
+                        <th style="padding:10px 14px;">Course Title</th>
+                        <th style="padding:10px 14px;">Category</th>
+                        <th style="padding:10px 14px;">Type</th>
+                        <th style="padding:10px 14px;">Status</th>
+                        <th style="padding:10px 14px;">Modules</th>
+                        <th style="padding:10px 14px;">Enrolled</th>
+                        <th style="padding:10px 14px;text-align:right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in Model.AdminCourses)
+                    {
+                        <tr style="border-bottom:1px solid var(--lms-border);font-size:13.5px;">
+                            <td style="padding:12px 14px;font-weight:600;">
+                                @c.Title
+                                @if (c.IsMandatory)
+                                {
+                                    <span class="badge" style="background:#fee2e2;color:#dc2626;font-size:10.5px;margin-left:6px;padding:2px 6px;border-radius:4px;">Mandatory</span>
+                                }
+                            </td>
+                            <td style="padding:12px 14px;color:var(--lms-text-muted);">@(c.Category ?? "—")</td>
+                            <td style="padding:12px 14px;"><span class="badge" style="background:#f1f5f9;color:#334155;font-size:11px;">@c.TrainingType</span></td>
+                            <td style="padding:12px 14px;">
+                                <span class="badge @(c.Status == "Published" ? "course-badge published" : "course-badge draft")" style="font-size:11px;">
+                                    @c.Status
+                                </span>
+                            </td>
+                            <td style="padding:12px 14px;">@c.ModulesCount @(c.HasQuiz ? "(+ Quiz)" : "")</td>
+                            <td style="padding:12px 14px;">@c.EnrollmentsCount learners</td>
+                            <td style="padding:12px 14px;text-align:right;">
+                                <div style="display:flex;justify-content:flex-end;gap:6px;">
+                                    <a class="dashboard-button secondary" style="padding:4px 10px;font-size:12px;"
+                                       asp-page="/Learning/CourseEdit" asp-route-roleDashboard="@role" asp-route-id="@c.Id">
+                                        Edit
+                                    </a>
+                                    <a class="dashboard-button secondary" style="padding:4px 10px;font-size:12px;"
+                                       asp-page="/Learning/Player" asp-route-roleDashboard="@role" asp-route-courseId="@c.Id">
+                                        Preview
+                                    </a>
+                                    <form method="post" asp-page-handler="ToggleStatus" asp-route-courseId="@c.Id" asp-route-roleDashboard="@role" style="display:inline;">
+                                        <button type="submit" class="dashboard-button secondary" style="padding:4px 10px;font-size:12px;">
+                                            @(c.Status == "Published" ? "Unpublish" : "Publish")
+                                        </button>
+                                    </form>
+                                    <form method="post" asp-page-handler="DeleteCourse" asp-route-courseId="@c.Id" asp-route-roleDashboard="@role" style="display:inline;" onsubmit="return confirm('Archive this course?');">
+                                        <button type="submit" class="dashboard-button secondary" style="padding:4px 10px;font-size:12px;color:#dc2626;">
+                                            Archive
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

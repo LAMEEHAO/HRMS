@@ -1,0 +1,210 @@
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using HrmsLogin.Services;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace HRMS.Tests;
+
+public sealed class CourseCertificateServiceUnitTests
+{
+    [Fact]
+    public void Generates_valid_certificate_code_format()
+    {
+        var code = CourseCertificateService.GenerateCertificateCode();
+
+        Assert.NotNull(code);
+        Assert.StartsWith("CERT-", code);
+        Assert.Equal(13, code.Length); // "CERT-" + 8 hex chars
+    }
+
+    [Fact]
+    public void Generates_unique_codes_for_consecutive_invocations()
+    {
+        var code1 = CourseCertificateService.GenerateCertificateCode();
+        var code2 = CourseCertificateService.GenerateCertificateCode();
+
+        Assert.NotEqual(code1, code2);
+    }
+}
+
+public sealed class LearningDatabaseIntegrationTests(SqlServerFixture fixture) : IClassFixture<SqlServerFixture>
+{
+    private static long seed = 960000;
+
+    private async Task<(long CompanyId, long EmployeeId, long CourseId)> SeedLearningEnvironment(HrmsDbContext db)
+    {
+        var id = Interlocked.Add(ref seed, 30);
+        var now = DateTimeOffset.UtcNow;
+
+        var company = new Company { Id = id, CompanyCode = "C" + id, CompanyName = "Learning Corp", IsActive = true };
+        db.Companies.Add(company);
+
+        var branch = new BranchSite { Id = id, CompanyId = id, SiteCode = "HQ", SiteName = "HQ Branch" };
+        var dept = new Department { Id = id, CompanyId = id, DepartmentCode = "HR", DepartmentName = "Human Resources" };
+        var grade = new JobGrade { Id = id, GradeCode = "JG" + id, GradeName = "Grade " + id };
+        var pos = new Position { Id = id, CompanyId = id, DepartmentId = id, JobGradeId = id, PositionCode = "P" + id, PositionTitle = "Specialist" };
+        db.BranchSites.Add(branch);
+        db.Departments.Add(dept);
+        db.JobGrades.Add(grade);
+        db.Positions.Add(pos);
+
+        var emp = new Employee
+        {
+            Id = id,
+            CompanyId = id,
+            BranchId = id,
+            DepartmentId = id,
+            PositionId = id,
+            JobGradeId = id,
+            EmployeeNo = "EMP" + id,
+            FullName = "Student Employee",
+            DateOfJoining = DateOnly.FromDateTime(DateTime.Today.AddYears(-1)),
+            IsActive = true,
+            CreatedAt = now
+        };
+        db.Employees.Add(emp);
+
+        var course = new Course
+        {
+            Id = id,
+            CompanyId = id,
+            Title = "Anti-Bribery and Corruption 101",
+            Category = "Compliance",
+            Description = "Comprehensive compliance course",
+            DurationMinutes = 45,
+            IsMandatory = true,
+            TrainingType = "ONLINE",
+            Status = "Published",
+            CertificateValidityMonths = 12,
+            CreatedAt = now
+        };
+        db.Courses.Add(course);
+
+        var mod1 = new CourseModule { Id = id, CourseId = id, Title = "Module 1: Principles", DurationMinutes = 15, SortOrder = 1, CreatedAt = now };
+        var mod2 = new CourseModule { Id = id + 1, CourseId = id, Title = "Module 2: Scenarios", DurationMinutes = 20, SortOrder = 2, CreatedAt = now };
+        db.CourseModules.AddRange(mod1, mod2);
+
+        var block1 = new CourseContentBlock { Id = id, ModuleId = id, BlockType = "Markdown", Content = "# Principles\r\nAlways adhere to company anti-bribery policies.", SortOrder = 1, CreatedAt = now };
+        var block2 = new CourseContentBlock { Id = id + 1, ModuleId = id + 1, BlockType = "Video", Content = "https://www.youtube.com/watch?v=dQw4w9WgXcQ", SortOrder = 1, CreatedAt = now };
+        db.CourseContentBlocks.AddRange(block1, block2);
+
+        var quiz = new CourseQuiz { Id = id, CourseId = id, Title = "Compliance Assessment", PassingScore = 80, DurationMinutes = 10, CreatedAt = now };
+        db.CourseQuizzes.Add(quiz);
+
+        var q1 = new QuizQuestion { Id = id, QuizId = id, QuestionText = "Can an employee accept a secret kickback?", CorrectOptionIndex = 1, SortOrder = 1, CreatedAt = now };
+        var q2 = new QuizQuestion { Id = id + 1, QuizId = id, QuestionText = "Whom should suspicious gifts be reported to?", CorrectOptionIndex = 0, SortOrder = 2, CreatedAt = now };
+        db.QuizQuestions.AddRange(q1, q2);
+
+        db.QuizOptions.AddRange(
+            new QuizOption { Id = id, QuestionId = id, OptionText = "Yes, unconditionally", OptionIndex = 0, CreatedAt = now },
+            new QuizOption { Id = id + 1, QuestionId = id, OptionText = "No, strictly forbidden", OptionIndex = 1, CreatedAt = now },
+            new QuizOption { Id = id + 2, QuestionId = id + 1, OptionText = "HR / Compliance officer", OptionIndex = 0, CreatedAt = now },
+            new QuizOption { Id = id + 3, QuestionId = id + 1, OptionText = "Ignore it", OptionIndex = 1, CreatedAt = now }
+        );
+
+        await db.SaveChangesAsync();
+        return (id, id, id);
+    }
+
+    [Fact]
+    public async Task Can_load_course_with_full_module_content_and_quiz_hierarchy()
+    {
+        await using var db = fixture.NewContext();
+        var (companyId, employeeId, courseId) = await SeedLearningEnvironment(db);
+
+        var course = await db.Courses
+            .Include(c => c.Modules)
+                .ThenInclude(m => m.Blocks)
+            .Include(c => c.Quiz)
+                .ThenInclude(q => q!.Questions)
+                    .ThenInclude(q => q.Options)
+            .FirstOrDefaultAsync(c => c.Id == courseId);
+
+        Assert.NotNull(course);
+        Assert.Equal("Anti-Bribery and Corruption 101", course.Title);
+        Assert.Equal(2, course.Modules.Count);
+        Assert.Single(course.Modules[0].Blocks);
+        Assert.Equal("Markdown", course.Modules[0].Blocks[0].BlockType);
+        Assert.NotNull(course.Quiz);
+        Assert.Equal(80, course.Quiz.PassingScore);
+        Assert.Equal(2, course.Quiz.Questions.Count);
+        Assert.Equal(2, course.Quiz.Questions[0].Options.Count);
+    }
+
+    [Fact]
+    public async Task Can_enroll_progress_and_issue_certificate_with_validity()
+    {
+        await using var db = fixture.NewContext();
+        var (companyId, employeeId, courseId) = await SeedLearningEnvironment(db);
+        var now = DateTimeOffset.UtcNow;
+
+        var enrollmentId = Interlocked.Add(ref seed, 1);
+        var enrollment = new CourseEnrollment
+        {
+            Id = enrollmentId,
+            CompanyId = companyId,
+            CourseId = courseId,
+            EmployeeId = employeeId,
+            Status = "In Progress",
+            ProgressPercentage = 0,
+            CompletedItemsCsv = string.Empty,
+            EnrolledAt = now,
+            CreatedAt = now
+        };
+        db.CourseEnrollments.Add(enrollment);
+        await db.SaveChangesAsync();
+
+        // 1. Mark first module completed
+        var course = await db.Courses.Include(c => c.Modules).FirstAsync(c => c.Id == courseId);
+        var firstModuleId = course.Modules.First().Id;
+        var completedItems = new HashSet<string> { $"mod_{firstModuleId}" };
+        enrollment.CompletedItemsCsv = string.Join(",", completedItems);
+        var totalTrackable = course.Modules.Count + 1; // 2 modules + 1 quiz = 3
+        enrollment.ProgressPercentage = (int)Math.Round((double)completedItems.Count / totalTrackable * 100);
+        await db.SaveChangesAsync();
+
+        Assert.Equal(33, enrollment.ProgressPercentage);
+        Assert.Equal("In Progress", enrollment.Status);
+
+        // 2. Complete all modules & pass quiz
+        var secondModuleId = course.Modules.Last().Id;
+        completedItems.Add($"mod_{secondModuleId}");
+        completedItems.Add("quiz");
+        enrollment.CompletedItemsCsv = string.Join(",", completedItems);
+        enrollment.ProgressPercentage = 100;
+        enrollment.QuizScore = 100;
+        enrollment.Status = "Completed";
+        enrollment.CompletionDate = DateTimeOffset.UtcNow;
+
+        // 3. Issue certificate via CourseCertificateService
+        var certService = new CourseCertificateService(db);
+        var cert = await certService.IssueIfNotExistsAsync(enrollment, course);
+        Assert.NotNull(cert);
+        await db.SaveChangesAsync();
+
+        // Verify certificate properties
+        Assert.StartsWith("CERT-", cert.CertificateCode);
+        Assert.Equal(courseId, cert.CourseId);
+        Assert.Equal(employeeId, cert.EmployeeId);
+        Assert.NotNull(cert.ExpiryDate); // course has 12 months validity
+        Assert.True(cert.ExpiryDate > cert.IssueDate.AddMonths(11));
+
+        // 4. Test idempotency: calling issue again returns the same certificate
+        var certAgain = await certService.IssueIfNotExistsAsync(enrollment, course);
+        Assert.NotNull(certAgain);
+        Assert.Equal(cert.Id, certAgain.Id);
+
+        // 5. Verify enrollment now has certificate linked via navigation
+        var reloadedEnrollment = await db.CourseEnrollments
+            .Include(e => e.Certificate)
+            .Include(e => e.Course)
+            .Include(e => e.Employee)
+            .FirstAsync(e => e.Id == enrollmentId);
+
+        Assert.Equal("Completed", reloadedEnrollment.Status);
+        Assert.Equal(100, reloadedEnrollment.ProgressPercentage);
+        Assert.NotNull(reloadedEnrollment.Certificate);
+        Assert.Equal(cert.CertificateCode, reloadedEnrollment.Certificate.CertificateCode);
+    }
+}
