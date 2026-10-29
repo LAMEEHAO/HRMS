@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -44,7 +44,7 @@ public sealed class ModuleModel(
         if (RetiredModuleSlugs.IsTeamProfile(moduleSlug))
             return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "team" });
 
-        // The Employee Profile pages were retired; Employee List → View details shows
+        // The Employee Profile pages were retired; Employee List â†’ View details shows
         // every section. Employee List performs its own access check.
         if (RetiredModuleSlugs.IsEmployeeProfile(moduleSlug))
             return RedirectToPage(
@@ -235,10 +235,14 @@ public sealed class ModuleModel(
             return RedirectToPage("/Learning/Manage", new { roleDashboard });
         }
 
-        if (moduleSlug.Equals("training-records", StringComparison.OrdinalIgnoreCase) ||
-            moduleSlug.Equals("training-progress", StringComparison.OrdinalIgnoreCase) ||
-            moduleSlug.Equals("team-training", StringComparison.OrdinalIgnoreCase) ||
+        if (moduleSlug.Equals("team-training", StringComparison.OrdinalIgnoreCase) ||
             moduleSlug.Equals("team-training-progress", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Learning/TeamTraining", new { roleDashboard });
+        }
+
+        if (moduleSlug.Equals("training-records", StringComparison.OrdinalIgnoreCase) ||
+            moduleSlug.Equals("training-progress", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Learning/Records", new { roleDashboard });
         }

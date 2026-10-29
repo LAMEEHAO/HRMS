@@ -11,20 +11,34 @@ public sealed class CourseCertificateService(HrmsDbContext db)
         var existing = await db.CourseCertificates
             .FirstOrDefaultAsync(c => c.EnrollmentId == enrollment.Id && c.DeletedAt == null, ct);
 
-        if (existing is not null) return existing;
+        var now = DateTimeOffset.UtcNow;
 
-        var issueDate = DateTimeOffset.UtcNow;
+        if (existing is not null)
+        {
+            // If the certificate is expired, renew it upon successful recertification
+            if (existing.ExpiryDate.HasValue && existing.ExpiryDate.Value < now)
+            {
+                existing.CertificateCode = GenerateCertificateCode();
+                existing.IssueDate = now;
+                existing.ExpiryDate = course.CertificateValidityMonths is int m
+                    ? now.AddMonths(m)
+                    : null;
+                existing.UpdatedAt = now;
+            }
+            return existing;
+        }
+
         var cert = new CourseCertificate
         {
             EnrollmentId = enrollment.Id,
             EmployeeId = enrollment.EmployeeId,
             CourseId = course.Id,
             CertificateCode = GenerateCertificateCode(),
-            IssueDate = issueDate,
+            IssueDate = now,
             ExpiryDate = course.CertificateValidityMonths is int months
-                ? issueDate.AddMonths(months)
+                ? now.AddMonths(months)
                 : null,
-            CreatedAt = issueDate
+            CreatedAt = now
         };
 
         db.CourseCertificates.Add(cert);

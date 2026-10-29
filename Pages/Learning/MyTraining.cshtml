@@ -23,12 +23,18 @@
         <div>
             <span class="page-kicker">Learner Portal</span>
             <h1>My Training &amp; Certifications</h1>
-            <p>Track your mandatory compliance assignments, ongoing courses, and earned certifications.</p>
+            <p>Track your mandatory compliance assignments, ongoing courses, certificate validity, and annual refresher courses.</p>
         </div>
         <div class="learning-header-actions">
             <a class="dashboard-button primary" asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
                 📚 Explore Catalog
             </a>
+            @if (Model.IsManager)
+            {
+                <a class="dashboard-button secondary" asp-page="/Learning/TeamTraining" asp-route-roleDashboard="@role">
+                    👥 Team Training
+                </a>
+            }
             @if (Model.CanManage)
             {
                 <a class="dashboard-button secondary" asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
@@ -63,6 +69,13 @@
            asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
             🎯 My Training
         </a>
+        @if (Model.IsManager)
+        {
+            <a class="learning-tab-link"
+               asp-page="/Learning/TeamTraining" asp-route-roleDashboard="@role">
+                👥 Team Training
+            </a>
+        }
         @if (Model.CanManage)
         {
             <a class="learning-tab-link"
@@ -101,12 +114,12 @@
         </article>
     </section>
 
-    <!-- SECTION 1: Action Required (Mandatory) -->
+    <!-- SECTION 1: Action Required (Mandatory & Refresher Due) -->
     @if (Model.ActionRequired.Count > 0)
     {
         <section class="learning-section alert-section">
             <div class="section-title-wrap">
-                <h2>⚠️ Mandatory Training Required</h2>
+                <h2>⚠️ Mandatory Training &amp; Recertification Due</h2>
                 <span class="section-count">@Model.ActionRequired.Count compliance item(s)</span>
             </div>
             <div class="learning-card-list">
@@ -115,8 +128,22 @@
                     <article class="learning-list-card mandatory-border">
                         <div class="list-card-icon">⚡</div>
                         <div class="list-card-content">
+                            <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+                                @if (item.IsRecertificationDue)
+                                {
+                                    <span class="badge" style="background:#fee2e2;color:#991b1b;font-weight:700;">🔄 Annual Refresher Due</span>
+                                }
+                                else
+                                {
+                                    <span class="badge mandatory-sm">Mandatory</span>
+                                }
+                            </div>
                             <h3>@item.Title</h3>
-                            <p>@(item.Description ?? "Mandatory compliance module required for company personnel.")</p>
+                            <p>
+                                @(item.IsRecertificationDue
+                                    ? "Your previous certificate has expired. Please complete the refresher module to renew your compliance certification."
+                                    : (item.Description ?? "Mandatory compliance module required for company personnel."))
+                            </p>
                             <div style="display:flex;gap:8px;align-items:center;margin-top:6px;">
                                 <span class="meta-tag">⏱️ @(item.DurationMinutes ?? 30) min</span>
                                 @if (item.DueDate.HasValue)
@@ -129,9 +156,20 @@
                             </div>
                         </div>
                         <div class="list-card-actions">
-                            <a class="dashboard-button primary" asp-page="/Learning/Player" asp-route-courseId="@item.CourseId">
-                                Start Training →
-                            </a>
+                            @if (item.IsRecertificationDue)
+                            {
+                                <form method="post" asp-page-handler="Recertify" asp-route-courseId="@item.CourseId">
+                                    <button type="submit" class="dashboard-button primary">
+                                        🔄 Start Refresher →
+                                    </button>
+                                </form>
+                            }
+                            else
+                            {
+                                <a class="dashboard-button primary" asp-page="/Learning/Player" asp-route-courseId="@item.CourseId">
+                                    Start Training →
+                                </a>
+                            }
                         </div>
                     </article>
                 }
@@ -205,11 +243,27 @@
             <div class="learning-card-list">
                 @foreach (var item in Model.Completed)
                 {
-                    <article class="learning-list-card completed-border">
-                        <div class="list-card-icon">🎓</div>
+                    <article class="learning-list-card @(item.IsExpired ? "mandatory-border" : "completed-border")">
+                        <div class="list-card-icon">@(item.IsExpired ? "⚠️" : "🎓")</div>
                         <div class="list-card-content">
-                            <span class="meta-category">@(item.Category ?? "General")</span>
+                            <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+                                <span class="meta-category">@(item.Category ?? "General")</span>
+                                @if (item.IsExpired)
+                                {
+                                    <span class="badge" style="background:#fee2e2;color:#991b1b;font-weight:700;">⚠️ Expired on @item.ExpiryDate?.ToString("dd MMM yyyy")</span>
+                                }
+                                else if (item.DaysUntilExpiry.HasValue && item.DaysUntilExpiry.Value <= 30)
+                                {
+                                    <span class="badge" style="background:#fef3c7;color:#92400e;font-weight:600;">⏳ Expires in @item.DaysUntilExpiry days</span>
+                                }
+                                else if (item.ExpiryDate.HasValue)
+                                {
+                                    <span class="meta-tag" style="font-size:11px;">Valid until @item.ExpiryDate.Value.ToString("dd MMM yyyy")</span>
+                                }
+                            </div>
+
                             <h3>@item.Title</h3>
+
                             <div class="completed-meta">
                                 <span>Completed on @(item.CompletedDate?.ToString("dd MMM yyyy") ?? "Completed")</span>
                                 @if (item.QuizScore.HasValue)
@@ -222,7 +276,25 @@
                                 }
                             </div>
                         </div>
+
                         <div class="list-card-actions">
+                            @if (item.IsExpired)
+                            {
+                                <form method="post" asp-page-handler="Recertify" asp-route-courseId="@item.CourseId">
+                                    <button type="submit" class="dashboard-button primary sm">
+                                        🔄 Recertify Now
+                                    </button>
+                                </form>
+                            }
+                            else if (item.DaysUntilExpiry.HasValue && item.DaysUntilExpiry.Value <= 30)
+                            {
+                                <form method="post" asp-page-handler="Recertify" asp-route-courseId="@item.CourseId">
+                                    <button type="submit" class="dashboard-button secondary sm">
+                                        🔄 Early Renewal
+                                    </button>
+                                </form>
+                            }
+
                             @if (item.CertificateId.HasValue)
                             {
                                 <a class="dashboard-button secondary" asp-page="/Learning/Certificate" asp-route-certificateId="@item.CertificateId" target="_blank">

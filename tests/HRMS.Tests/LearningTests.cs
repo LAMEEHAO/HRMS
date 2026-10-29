@@ -289,4 +289,56 @@ public sealed class LearningDatabaseIntegrationTests(SqlServerFixture fixture) :
         Assert.Single(reloadedCourse.TargetEmployees);
         Assert.Equal(employeeId, reloadedCourse.TargetEmployees[0].EmployeeId);
     }
+
+    [Fact]
+    public async Task Can_recertify_and_renew_expired_certificate()
+    {
+        await using var db = fixture.NewContext();
+        var (companyId, employeeId, courseId) = await SeedLearningEnvironment(db);
+        var now = DateTimeOffset.UtcNow;
+
+        var enrollmentId = Interlocked.Add(ref seed, 1);
+        var enrollment = new CourseEnrollment
+        {
+            Id = enrollmentId,
+            CompanyId = companyId,
+            CourseId = courseId,
+            EmployeeId = employeeId,
+            Status = "Completed",
+            ProgressPercentage = 100,
+            CompletedItemsCsv = "mod_1,mod_2,quiz",
+            EnrolledAt = now.AddYears(-2),
+            CompletionDate = now.AddYears(-2),
+            CreatedAt = now.AddYears(-2)
+        };
+        db.CourseEnrollments.Add(enrollment);
+        await db.SaveChangesAsync();
+
+        var course = await db.Courses.FirstAsync(c => c.Id == courseId);
+        var certService = new CourseCertificateService(db);
+
+        var oldCert = new CourseCertificate
+        {
+            Id = Interlocked.Add(ref seed, 1),
+            EnrollmentId = enrollment.Id,
+            EmployeeId = employeeId,
+            CourseId = courseId,
+            CertificateCode = "CERT-OLDEXPIRED",
+            IssueDate = now.AddYears(-2),
+            ExpiryDate = now.AddYears(-1),
+            CreatedAt = now.AddYears(-2)
+        };
+        db.CourseCertificates.Add(oldCert);
+        await db.SaveChangesAsync();
+
+        Assert.True(oldCert.ExpiryDate < DateTimeOffset.UtcNow);
+
+        var renewedCert = await certService.IssueIfNotExistsAsync(enrollment, course);
+        await db.SaveChangesAsync();
+
+        Assert.NotNull(renewedCert);
+        Assert.Equal(oldCert.Id, renewedCert.Id);
+        Assert.NotEqual("CERT-OLDEXPIRED", renewedCert.CertificateCode);
+        Assert.True(renewedCert.ExpiryDate > DateTimeOffset.UtcNow);
+    }
 }

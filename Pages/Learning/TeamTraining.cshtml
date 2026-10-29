@@ -1,0 +1,252 @@
+@page "/Learning/TeamTraining"
+@model HrmsLogin.Pages.Learning.TeamTrainingModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Team Training";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "team-training";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
+
+<div class="learning-container dashboard-enter">
+    <!-- Breadcrumb -->
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+        <span>›</span>
+        <strong>Team Training</strong>
+    </nav>
+
+    <!-- Page Header -->
+    <header class="learning-header">
+        <div>
+            <span class="page-kicker">Supervisor &amp; Department Oversight</span>
+            <h1>Team Training &amp; Compliance</h1>
+            <p>Supervise training assignments, monitor compliance rates, track overdue certifications, and nudge direct reports.</p>
+        </div>
+        <div class="learning-header-actions">
+            <a class="dashboard-button secondary" asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
+                🎯 My Own Training
+            </a>
+            @if (Model.CanManage)
+            {
+                <a class="dashboard-button primary" asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
+                    ⚙️ Course Management
+                </a>
+            }
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Message))
+    {
+        <div class="company-alert success" role="alert">
+            <span>✓</span>
+            <div>@Model.Message</div>
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert">
+            <span>!</span>
+            <div>@Model.ErrorMessage</div>
+        </div>
+    }
+
+    <!-- LMS Secondary Navigation -->
+    <nav class="learning-tab-nav" aria-label="Learning Sections">
+        <a class="learning-tab-link"
+           asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
+            📚 Course Catalogue
+        </a>
+        <a class="learning-tab-link"
+           asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
+            🎯 My Training
+        </a>
+        <a class="learning-tab-link active"
+           asp-page="/Learning/TeamTraining" asp-route-roleDashboard="@role">
+            👥 Team Training
+        </a>
+        @if (Model.CanManage)
+        {
+            <a class="learning-tab-link"
+               asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
+                ⚙️ Course Management
+            </a>
+            <a class="learning-tab-link"
+               asp-page="/Learning/Records" asp-route-roleDashboard="@role">
+                📊 Training Records
+            </a>
+        }
+    </nav>
+
+    <!-- KPI Metric Summary -->
+    <section class="learning-metrics-grid">
+        <article class="metric-card hoverable blue">
+            <span class="metric-icon">👥</span>
+            <div>
+                <strong>@Model.TotalTeamMembers</strong>
+                <span>Direct Reports / Team</span>
+            </div>
+        </article>
+        <article class="metric-card hoverable @(Model.TeamComplianceRate >= 80 ? "green" : "amber")">
+            <span class="metric-icon">📈</span>
+            <div>
+                <strong>@Model.TeamComplianceRate%</strong>
+                <span>Team Compliance Rate</span>
+            </div>
+        </article>
+        <article class="metric-card hoverable cyan">
+            <span class="metric-icon">⏳</span>
+            <div>
+                <strong>@Model.TotalIncompleteCourses</strong>
+                <span>Courses In Progress</span>
+            </div>
+        </article>
+        <article class="metric-card hoverable @(Model.TotalOverdueCourses > 0 ? "rose" : "green")">
+            <span class="metric-icon">@(Model.TotalOverdueCourses > 0 ? "⚠️" : "✓")</span>
+            <div>
+                <strong>@Model.TotalOverdueCourses</strong>
+                <span>Overdue Deadlines</span>
+            </div>
+        </article>
+    </section>
+
+    <!-- Team Members Oversight Card -->
+    <section class="content-card">
+        <header class="card-heading" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+            <div>
+                <span>Team Overview</span>
+                <h2>Subordinate Progress &amp; Course Status</h2>
+            </div>
+            <form method="get" style="display:flex;gap:8px;">
+                <input type="hidden" name="roleDashboard" value="@role" />
+                <input type="search" name="search" value="@Model.Search" placeholder="Filter team members..." style="padding:6px 12px;font-size:13px;border:1px solid var(--lms-border);border-radius:8px;width:220px;" />
+                <button type="submit" class="dashboard-button secondary sm">Filter</button>
+                @if (!string.IsNullOrWhiteSpace(Model.Search))
+                {
+                    <a asp-page="/Learning/TeamTraining" asp-route-roleDashboard="@role" class="dashboard-button ghost sm">Reset</a>
+                }
+            </form>
+        </header>
+
+        @if (Model.TeamMembers.Count == 0)
+        {
+            <div class="learning-empty-state">
+                <div class="empty-icon">👥</div>
+                <h3>No team members found</h3>
+                <p>
+                    @if (!string.IsNullOrWhiteSpace(Model.Search))
+                    {
+                        <span>No direct reports matched "@Model.Search". Try clearing your search filter.</span>
+                    }
+                    else
+                    {
+                        <span>You do not have any active direct reports assigned under your supervisor profile.</span>
+                    }
+                </p>
+            </div>
+        }
+        else
+        {
+            <div style="display:flex;flex-direction:column;gap:16px;margin-top:16px;">
+                @foreach (var member in Model.TeamMembers)
+                {
+                    <div style="background:#fff;border:1px solid var(--lms-border);border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,0.04);">
+                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px;border-bottom:1px solid var(--lms-border);padding-bottom:12px;">
+                            <div style="display:flex;align-items:center;gap:12px;">
+                                <div style="width:40px;height:40px;border-radius:50%;background:#e2e8f0;display:flex;align-items:center;justify-content:center;font-weight:700;color:#475569;font-size:14px;">
+                                    @(member.FullName.Length > 0 ? member.FullName[..1].ToUpper() : "?")
+                                </div>
+                                <div>
+                                    <strong style="font-size:15px;display:block;">@member.FullName</strong>
+                                    <span style="font-size:12px;color:var(--lms-text-muted);">
+                                        #@member.EmployeeNo &bull; @member.DepartmentName
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div style="display:flex;gap:12px;align-items:center;">
+                                <div style="text-align:right;">
+                                    <span style="font-size:12px;color:var(--lms-text-muted);display:block;">Compliance</span>
+                                    <strong style="font-size:14px;color:@(member.CompletionRate == 100 ? "#16a34a" : (member.OverdueCount > 0 ? "#dc2626" : "#2563eb"));">
+                                        @member.CompletedCount / @member.TotalCourses Completed (@member.CompletionRate%)
+                                    </strong>
+                                </div>
+                                @if (member.OverdueCount > 0)
+                                {
+                                    <span class="badge" style="background:#fee2e2;color:#991b1b;font-weight:700;">
+                                        ⚠️ @member.OverdueCount Overdue
+                                    </span>
+                                }
+                            </div>
+                        </div>
+
+                        @if (member.Courses.Count == 0)
+                        {
+                            <p style="font-size:13px;color:var(--lms-text-muted);margin:0;font-style:italic;">
+                                No courses assigned or enrolled for this employee yet.
+                            </p>
+                        }
+                        else
+                        {
+                            <div style="display:flex;flex-direction:column;gap:10px;">
+                                @foreach (var course in member.Courses)
+                                {
+                                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 14px;background:#f8fafc;border-radius:8px;border:1px solid #f1f5f9;">
+                                        <div style="flex:1;min-width:240px;">
+                                            <strong style="font-size:13.5px;display:block;">@course.Title</strong>
+                                            <div style="display:flex;gap:12px;align-items:center;font-size:12px;color:var(--lms-text-muted);margin-top:2px;">
+                                                <span>@(course.Category ?? "General")</span>
+                                                @if (course.DueDate.HasValue)
+                                                {
+                                                    <span style="color:@(course.IsOverdue ? "#dc2626" : "#64748b");font-weight:@(course.IsOverdue ? "700" : "400");">
+                                                        📅 Due: @course.DueDate.Value.ToString("dd MMM yyyy") @(course.IsOverdue ? "(Overdue!)" : "")
+                                                    </span>
+                                                }
+                                                @if (course.QuizScore.HasValue)
+                                                {
+                                                    <span style="color:#16a34a;font-weight:600;">Score: @course.QuizScore%</span>
+                                                }
+                                                @if (course.IsCertificateExpired)
+                                                {
+                                                    <span style="color:#dc2626;font-weight:600;">⚠️ Expired Refresher Needed</span>
+                                                }
+                                            </div>
+                                        </div>
+
+                                        <div style="display:flex;align-items:center;gap:16px;">
+                                            <div style="width:120px;">
+                                                <div class="records-progress-bar" style="margin-bottom:2px;">
+                                                    <div class="records-progress-fill" style="width:@(course.ProgressPercentage)%;"></div>
+                                                </div>
+                                                <span style="font-size:11px;color:var(--lms-text-muted);display:block;text-align:right;">
+                                                    @course.ProgressPercentage% (@course.Status)
+                                                </span>
+                                            </div>
+
+                                            <div>
+                                                @if (course.Status == "Completed" && !course.IsCertificateExpired)
+                                                {
+                                                    <span class="status-pill completed" style="font-size:11px;">Completed</span>
+                                                }
+                                                else
+                                                {
+                                                    <form method="post" asp-page-handler="SendReminder" asp-route-employeeId="@member.EmployeeId" asp-route-courseId="@course.CourseId">
+                                                        <button type="submit" class="dashboard-button ghost sm" style="font-size:11px;padding:3px 8px;" title="Send an in-app reminder notification to this employee">
+                                                            🔔 Nudge / Remind
+                                                        </button>
+                                                    </form>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </section>
+</div>

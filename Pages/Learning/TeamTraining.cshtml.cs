@@ -1,0 +1,229 @@
+using System.Security.Claims;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Pages.Learning;
+
+[Authorize]
+public sealed class TeamTrainingModel(
+    HrmsDbContext db,
+    INavigationPermissionService navigation,
+    ICurrentCompanyContext companyContext) : PageModel
+{
+    public RoleDashboardDefinition Definition { get; private set; } = null!;
+    public bool CanManage { get; private set; }
+    public bool IsManager { get; private set; }
+
+    public List<TeamMemberView> TeamMembers { get; private set; } = new();
+
+    public int TotalTeamMembers => TeamMembers.Count;
+    public int TotalAssignedCourses => TeamMembers.Sum(m => m.TotalCourses);
+    public int TotalCompletedCourses => TeamMembers.Sum(m => m.CompletedCount);
+    public int TotalIncompleteCourses => TeamMembers.Sum(m => m.InProgressCount);
+    public int TotalOverdueCourses => TeamMembers.Sum(m => m.OverdueCount);
+    public int TeamComplianceRate => TotalAssignedCourses > 0
+        ? (int)Math.Round((double)TotalCompletedCourses / TotalAssignedCourses * 100)
+        : 100;
+
+    [BindProperty(SupportsGet = true)]
+    public string? Search { get; set; }
+
+    [TempData]
+    public string? Message { get; set; }
+
+    [TempData]
+    public string? ErrorMessage { get; set; }
+
+    public sealed class TeamMemberView
+    {
+        public long EmployeeId { get; set; }
+        public string EmployeeNo { get; set; } = string.Empty;
+        public string FullName { get; set; } = string.Empty;
+        public string DepartmentName { get; set; } = string.Empty;
+        public List<TeamMemberCourseView> Courses { get; set; } = new();
+
+        public int TotalCourses => Courses.Count;
+        public int CompletedCount => Courses.Count(c => c.Status == "Completed");
+        public int InProgressCount => Courses.Count(c => c.Status == "In Progress");
+        public int OverdueCount => Courses.Count(c => c.IsOverdue);
+        public int CompletionRate => TotalCourses > 0 ? (int)Math.Round((double)CompletedCount / TotalCourses * 100) : 100;
+    }
+
+    public sealed class TeamMemberCourseView
+    {
+        public long CourseId { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string? Category { get; set; }
+        public string Status { get; set; } = "In Progress";
+        public int ProgressPercentage { get; set; }
+        public int? QuizScore { get; set; }
+        public DateTimeOffset EnrolledAt { get; set; }
+        public DateTimeOffset? DueDate { get; set; }
+        public DateTimeOffset? CompletionDate { get; set; }
+        public bool IsOverdue => Status != "Completed" && DueDate.HasValue && DueDate.Value < DateTimeOffset.UtcNow;
+        public bool IsCertificateExpired { get; set; }
+    }
+
+    public async Task<IActionResult> OnGetAsync(string? roleDashboard, CancellationToken ct)
+    {
+        Definition = (await navigation.GetDefinitionAsync(User, ct))!;
+        if (Definition is null) return Forbid();
+
+        var access = await navigation.GetModuleAccessAsync(User, "team-training", ct);
+        if (access is null)
+        {
+            access = await navigation.GetModuleAccessAsync(User, "courses-training", ct);
+            if (access is null)
+            {
+                access = await navigation.GetModuleAccessAsync(User, "my-training", ct);
+                if (access is null) return Forbid();
+            }
+        }
+
+        var manageAccess = await navigation.GetModuleAccessAsync(User, "courses-training", ct);
+        CanManage = manageAccess is not null && (manageAccess.CanCreate || manageAccess.CanEdit);
+
+        var companyId = companyContext.CompanyId ?? User.GetCompanyId();
+        var employeeId = GetCurrentEmployeeId();
+
+        var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+        var isHrOrAdmin = roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER";
+
+        List<long> headDeptIds = new();
+        if (employeeId.HasValue)
+        {
+            headDeptIds = await db.Departments
+                .Where(d => d.DepartmentHeadId == employeeId.Value && d.DeletedAt == null)
+                .Select(d => d.Id)
+                .ToListAsync(ct);
+        }
+
+        IsManager = isHrOrAdmin ||
+            (employeeId.HasValue && await db.Employees.AnyAsync(e => e.SuperiorId == employeeId.Value && e.DeletedAt == null, ct)) ||
+            headDeptIds.Count > 0;
+
+        var teamQuery = db.Employees
+            .AsNoTracking()
+            .Include(e => e.Department)
+            .Where(e => (companyId == null || e.CompanyId == companyId.Value) && e.DeletedAt == null && e.IsActive);
+
+        if (!isHrOrAdmin)
+        {
+            if (!employeeId.HasValue)
+            {
+                TeamMembers = new();
+                return Page();
+            }
+
+            teamQuery = teamQuery.Where(e =>
+                e.SuperiorId == employeeId.Value ||
+                headDeptIds.Contains(e.DepartmentId)
+            );
+        }
+
+        if (!string.IsNullOrWhiteSpace(Search))
+        {
+            var term = Search.Trim().ToLowerInvariant();
+            teamQuery = teamQuery.Where(e =>
+                (e.FullName != null && e.FullName.ToLower().Contains(term)) ||
+                (e.EmployeeNo != null && e.EmployeeNo.ToLower().Contains(term)) ||
+                (e.Department != null && e.Department.DepartmentName.ToLower().Contains(term))
+            );
+        }
+
+        var employees = await teamQuery
+            .OrderBy(e => e.FullName)
+            .ToListAsync(ct);
+
+        var teamMemberIds = employees.Select(e => e.Id).ToList();
+
+        var enrollments = await db.CourseEnrollments
+            .AsNoTracking()
+            .Include(e => e.Course)
+            .Include(e => e.Certificate)
+            .Where(e => teamMemberIds.Contains(e.EmployeeId) && e.DeletedAt == null && e.Course != null && e.Course.DeletedAt == null)
+            .OrderByDescending(e => e.EnrolledAt)
+            .ToListAsync(ct);
+
+        var enrollmentsByEmp = enrollments
+            .GroupBy(e => e.EmployeeId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var now = DateTimeOffset.UtcNow;
+        TeamMembers = employees.Select(emp =>
+        {
+            var empEnrollments = enrollmentsByEmp.TryGetValue(emp.Id, out var list) ? list : new List<CourseEnrollment>();
+
+            var courses = empEnrollments.Select(enr => new TeamMemberCourseView
+            {
+                CourseId = enr.CourseId,
+                Title = enr.Course!.Title,
+                Category = enr.Course.Category,
+                Status = enr.Status,
+                ProgressPercentage = enr.ProgressPercentage,
+                QuizScore = enr.QuizScore,
+                EnrolledAt = enr.EnrolledAt,
+                DueDate = enr.DueDate,
+                CompletionDate = enr.CompletionDate,
+                IsCertificateExpired = enr.Certificate?.ExpiryDate.HasValue == true && enr.Certificate.ExpiryDate.Value < now
+            }).ToList();
+
+            return new TeamMemberView
+            {
+                EmployeeId = emp.Id,
+                EmployeeNo = emp.EmployeeNo ?? $"EMP-{emp.Id}",
+                FullName = emp.FullName ?? "Unnamed Employee",
+                DepartmentName = emp.Department?.DepartmentName ?? "General",
+                Courses = courses
+            };
+        }).ToList();
+
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostSendReminderAsync(long employeeId, long courseId, CancellationToken ct)
+    {
+        var companyId = companyContext.CompanyId ?? User.GetCompanyId();
+        var targetEmp = await db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId && e.DeletedAt == null, ct);
+        var course = await db.Courses.FirstOrDefaultAsync(c => c.Id == courseId && c.DeletedAt == null, ct);
+
+        if (targetEmp == null || course == null)
+        {
+            ErrorMessage = "Target employee or course not found.";
+            return RedirectToPage(new { Search });
+        }
+
+        var targetUser = await db.Users.FirstOrDefaultAsync(u => u.EmployeeId == targetEmp.Id && u.DeletedAt == null, ct);
+        if (targetUser != null && companyId.HasValue)
+        {
+            db.NotificationRecipients.Add(new NotificationRecipient
+            {
+                UserId = targetUser.Id,
+                CompanyId = companyId.Value,
+                Category = "LEARNING",
+                Kind = "REMINDER",
+                Title = "Training Reminder",
+                Summary = $"Supervisor Reminder: Please complete your assigned training course '{course.Title}'.",
+                ModuleSlug = "my-training",
+                RequiresAction = true,
+                InAppVisible = true,
+                CreatedAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync(ct);
+        }
+
+        Message = $"Reminder notification delivered to {targetEmp.FullName} for '{course.Title}'.";
+        return RedirectToPage(new { Search });
+    }
+
+    private long? GetCurrentEmployeeId()
+    {
+        var claim = User.FindFirstValue("employee_id");
+        return long.TryParse(claim, out var empId) ? empId : null;
+    }
+}
