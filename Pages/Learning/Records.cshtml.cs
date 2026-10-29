@@ -1,3 +1,4 @@
+using System.Text;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
@@ -21,9 +22,9 @@ public sealed class RecordsModel(
     public List<CourseOptionView> CourseOptions { get; private set; } = new();
 
     public int TotalRecords => Records.Count;
-    public int CompletedCount => Records.Count(r => r.Status == "Completed");
-    public int InProgressCount => Records.Count(r => r.Status == "In Progress");
-    public int PassingCount => Records.Count(r => r.QuizScore >= 80);
+    public int InProgressRecords => Records.Count(r => r.Status == "In Progress");
+    public int CompletedRecords => Records.Count(r => r.Status == "Completed");
+    public int CertifiedRecords => Records.Count(r => r.CertificateCode != null);
 
     [BindProperty(SupportsGet = true)]
     public string? Search { get; set; }
@@ -49,6 +50,7 @@ public sealed class RecordsModel(
         int ProgressPercentage,
         int? QuizScore,
         DateTimeOffset EnrolledAt,
+        DateTimeOffset? DueDate,
         DateTimeOffset? CompletionDate,
         long? CertificateId,
         string? CertificateCode
@@ -76,6 +78,70 @@ public sealed class RecordsModel(
             .Select(c => new CourseOptionView(c.Id, c.Title))
             .ToListAsync(ct);
 
+        var query = BuildQuery(companyId);
+
+        var list = await query
+            .OrderByDescending(e => e.EnrolledAt)
+            .ToListAsync(ct);
+
+        Records = list.Select(e => new TrainingRecordRowView(
+            e.Id,
+            e.EmployeeId,
+            e.Employee?.EmployeeNo ?? $"EMP-{e.EmployeeId}",
+            e.Employee?.FullName ?? "Unknown Employee",
+            e.Employee?.Department?.DepartmentName,
+            e.CourseId,
+            e.Course?.Title ?? "Course",
+            e.Course?.Category,
+            e.Status,
+            e.ProgressPercentage,
+            e.QuizScore,
+            e.EnrolledAt,
+            e.DueDate,
+            e.CompletionDate,
+            e.Certificate?.Id,
+            e.Certificate?.CertificateCode
+        )).ToList();
+
+        return Page();
+    }
+
+    public async Task<IActionResult> OnGetExportCsvAsync(CancellationToken ct)
+    {
+        var companyId = companyContext.CompanyId ?? User.GetCompanyId();
+        var query = BuildQuery(companyId);
+
+        var list = await query
+            .OrderByDescending(e => e.EnrolledAt)
+            .ToListAsync(ct);
+
+        var sb = new StringBuilder();
+        sb.AppendLine("Employee No,Full Name,Department,Course Title,Category,Status,Progress %,Quiz Score %,Enrolled Date,Due Date,Completion Date,Certificate Code");
+
+        foreach (var e in list)
+        {
+            var empNo = EscapeCsv(e.Employee?.EmployeeNo ?? "");
+            var name = EscapeCsv(e.Employee?.FullName ?? "");
+            var dept = EscapeCsv(e.Employee?.Department?.DepartmentName ?? "General");
+            var course = EscapeCsv(e.Course?.Title ?? "");
+            var cat = EscapeCsv(e.Course?.Category ?? "");
+            var st = EscapeCsv(e.Status);
+            var prog = e.ProgressPercentage.ToString();
+            var score = e.QuizScore?.ToString() ?? "";
+            var enrolled = e.EnrolledAt.ToString("yyyy-MM-dd");
+            var due = e.DueDate?.ToString("yyyy-MM-dd") ?? "";
+            var completed = e.CompletionDate?.ToString("yyyy-MM-dd") ?? "";
+            var cert = EscapeCsv(e.Certificate?.CertificateCode ?? "");
+
+            sb.AppendLine($"{empNo},{name},{dept},{course},{cat},{st},{prog},{score},{enrolled},{due},{completed},{cert}");
+        }
+
+        var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
+        return File(bytes, "text/csv", $"Training_Records_{DateTime.UtcNow:yyyyMMdd_HHmmss}.csv");
+    }
+
+    private IQueryable<CourseEnrollment> BuildQuery(long? companyId)
+    {
         var query = db.CourseEnrollments
             .AsNoTracking()
             .Include(e => e.Employee)
@@ -103,28 +169,16 @@ public sealed class RecordsModel(
             );
         }
 
-        var list = await query
-            .OrderByDescending(e => e.EnrolledAt)
-            .ToListAsync(ct);
+        return query;
+    }
 
-        Records = list.Select(e => new TrainingRecordRowView(
-            e.Id,
-            e.EmployeeId,
-            e.Employee?.EmployeeNo ?? $"EMP-{e.EmployeeId}",
-            e.Employee?.FullName ?? "Unknown Employee",
-            e.Employee?.Department?.DepartmentName,
-            e.CourseId,
-            e.Course?.Title ?? "Course",
-            e.Course?.Category,
-            e.Status,
-            e.ProgressPercentage,
-            e.QuizScore,
-            e.EnrolledAt,
-            e.CompletionDate,
-            e.Certificate?.Id,
-            e.Certificate?.CertificateCode
-        )).ToList();
-
-        return Page();
+    private static string EscapeCsv(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+        if (value.Contains(',') || value.Contains('"') || value.Contains('\n') || value.Contains('\r'))
+        {
+            return $"\"{value.Replace("\"", "\"\"")}\"";
+        }
+        return value;
     }
 }

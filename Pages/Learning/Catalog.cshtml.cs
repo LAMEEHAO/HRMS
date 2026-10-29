@@ -42,7 +42,8 @@ public sealed class CatalogModel(
         bool HasQuiz,
         bool IsEnrolled,
         string? EnrollmentStatus,
-        int ProgressPercentage
+        int ProgressPercentage,
+        string TargetAudienceType = "ALL"
     );
 
     public async Task<IActionResult> OnGetAsync(
@@ -68,9 +69,31 @@ public sealed class CatalogModel(
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
         var employeeId = GetCurrentEmployeeId();
 
+        long? employeeDepartmentId = null;
+        if (employeeId.HasValue)
+        {
+            employeeDepartmentId = await db.Employees
+                .Where(e => e.Id == employeeId.Value)
+                .Select(e => (long?)e.DepartmentId)
+                .FirstOrDefaultAsync(ct);
+        }
+
         var query = db.Courses
             .AsNoTracking()
             .Where(c => c.DeletedAt == null && c.Status == "Published" && (c.CompanyId == null || c.CompanyId == companyId));
+
+        // If not HR Admin / Manager, enforce Target Audience scope
+        if (!CanManage)
+        {
+            var curEmpId = employeeId ?? 0;
+            var curDeptId = employeeDepartmentId ?? 0;
+
+            query = query.Where(c =>
+                c.TargetAudienceType == "ALL" ||
+                (c.TargetAudienceType == "DEPARTMENT" && c.TargetDepartments.Any(td => td.DepartmentId == curDeptId && td.DeletedAt == null)) ||
+                (c.TargetAudienceType == "INDIVIDUAL" && c.TargetEmployees.Any(te => te.EmployeeId == curEmpId && te.DeletedAt == null))
+            );
+        }
 
         if (!string.IsNullOrWhiteSpace(category))
         {
@@ -116,7 +139,8 @@ public sealed class CatalogModel(
                 c.Quiz is not null,
                 isEnrolled,
                 enrollment?.Status,
-                enrollment?.ProgressPercentage ?? 0
+                enrollment?.ProgressPercentage ?? 0,
+                c.TargetAudienceType ?? "ALL"
             );
         }).ToList();
 
@@ -148,12 +172,32 @@ public sealed class CatalogModel(
             return RedirectToPage(new { category = SelectedCategory, q = SearchQuery });
         }
 
+        // Verify audience access
+        var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+        var isHrOrAdmin = roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER";
+        if (!isHrOrAdmin && course.TargetAudienceType != "ALL")
+        {
+            var emp = await db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId.Value, ct);
+            var isAllowed = (course.TargetAudienceType == "DEPARTMENT" && await db.CourseTargetDepartments.AnyAsync(td => td.CourseId == courseId && td.DepartmentId == emp!.DepartmentId && td.DeletedAt == null, ct))
+                || (course.TargetAudienceType == "INDIVIDUAL" && await db.CourseTargetEmployees.AnyAsync(te => te.CourseId == courseId && te.EmployeeId == employeeId.Value && te.DeletedAt == null, ct));
+
+            if (!isAllowed)
+            {
+                ErrorMessage = "This course is restricted to specific departments or employees.";
+                return RedirectToPage(new { category = SelectedCategory, q = SearchQuery });
+            }
+        }
+
         var existing = await db.CourseEnrollments
             .FirstOrDefaultAsync(e => e.CourseId == courseId && e.EmployeeId == employeeId.Value && e.DeletedAt == null, ct);
 
         if (existing is null)
         {
             var userId = long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? (long?)uid : null;
+            var dueDate = course.DueDays.HasValue && course.DueDays.Value > 0
+                ? (DateTimeOffset?)DateTimeOffset.UtcNow.AddDays(course.DueDays.Value)
+                : null;
+
             var enrollment = new CourseEnrollment
             {
                 CompanyId = companyId.Value,
@@ -164,6 +208,7 @@ public sealed class CatalogModel(
                 ProgressPercentage = 0,
                 CompletedItemsCsv = string.Empty,
                 EnrolledAt = DateTimeOffset.UtcNow,
+                DueDate = dueDate,
                 CreatedAt = DateTimeOffset.UtcNow
             };
             db.CourseEnrollments.Add(enrollment);

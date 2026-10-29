@@ -2,7 +2,7 @@
 @model HrmsLogin.Pages.Learning.RecordsModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Training Records - Learning (LMS)";
+    ViewData["Title"] = "Training Records";
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "training-records";
     var role = Model.Definition.Slug;
@@ -10,11 +10,10 @@
 
 <link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
 
-<div class="dashboard-enter">
+<div class="learning-container dashboard-enter">
+    <!-- Breadcrumb -->
     <nav class="breadcrumb" aria-label="Breadcrumb">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
-        <span>›</span>
-        <a asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">Learning (LMS)</a>
         <span>›</span>
         <strong>Training Records</strong>
     </nav>
@@ -24,6 +23,11 @@
             <span class="page-kicker">Compliance &amp; Audit Reporting</span>
             <h1>Training Records</h1>
             <p>Monitor company-wide employee enrollment, track compliance module completions, review quiz scores, and verify issued certificates.</p>
+        </div>
+        <div class="header-actions">
+            <a class="dashboard-button secondary" asp-page-handler="ExportCsv" asp-route-CourseId="@Model.CourseId" asp-route-Status="@Model.Status" asp-route-Search="@Model.Search">
+                📥 Export to CSV
+            </a>
         </div>
     </header>
 
@@ -56,47 +60,41 @@
             <span class="metric-icon">👥</span>
             <div>
                 <strong>@Model.TotalRecords</strong>
-                <span>Total Enrolled Records</span>
-            </div>
-        </article>
-        <article class="metric-card hoverable green">
-            <span class="metric-icon">✓</span>
-            <div>
-                <strong>@Model.CompletedCount</strong>
-                <span>Completed Records</span>
+                <span>Total Enrollments</span>
             </div>
         </article>
         <article class="metric-card hoverable amber">
             <span class="metric-icon">⏳</span>
             <div>
-                <strong>@Model.InProgressCount</strong>
+                <strong>@Model.InProgressRecords</strong>
                 <span>In Progress</span>
             </div>
         </article>
-        <article class="metric-card hoverable cyan">
-            <span class="metric-icon">🏆</span>
+        <article class="metric-card hoverable green">
+            <span class="metric-icon">✓</span>
             <div>
-                <strong>@(Model.TotalRecords > 0 ? (int)Math.Round((double)Model.CompletedCount / Model.TotalRecords * 100) : 0)%</strong>
-                <span>Company Completion Rate</span>
+                <strong>@Model.CompletedRecords</strong>
+                <span>Completed</span>
+            </div>
+        </article>
+        <article class="metric-card hoverable cyan">
+            <span class="metric-icon">📜</span>
+            <div>
+                <strong>@Model.CertifiedRecords</strong>
+                <span>Certificates Issued</span>
             </div>
         </article>
     </section>
 
-    <!-- Records Filter & Search Toolbar -->
+    <!-- Filter Card -->
     <section class="content-card">
-        <header class="card-heading">
-            <div>
-                <span>Record Filters</span>
-                <h2>Search Training Logs</h2>
-            </div>
-        </header>
-
         <form method="get" class="records-filter-form">
             <input type="hidden" name="roleDashboard" value="@role" />
+
             <div class="filter-row">
-                <div class="filter-group flex-2">
-                    <label for="search">Employee or Course Search</label>
-                    <input type="search" id="search" name="search" value="@Model.Search" placeholder="Search by employee name, employee ID, or course title..." />
+                <div class="filter-group grow">
+                    <label for="search">Employee or Course</label>
+                    <input type="search" id="search" name="search" value="@Model.Search" placeholder="Search by employee name, code, or course title..." />
                 </div>
                 <div class="filter-group">
                     <label for="courseId">Filter by Course</label>
@@ -104,7 +102,9 @@
                         <option value="">All Courses</option>
                         @foreach (var c in Model.CourseOptions)
                         {
-                            <option value="@c.Id" selected="@(Model.CourseId == c.Id ? "selected" : null)">@c.Title</option>
+                            <option value="@c.Id" selected="@(Model.CourseId == c.Id ? "selected" : null)">
+                                @c.Title
+                            </option>
                         }
                     </select>
                 </div>
@@ -117,8 +117,11 @@
                     </select>
                 </div>
                 <div class="filter-group-actions">
-                    <button type="submit" class="dashboard-button primary">Apply Filters</button>
+                    <button type="submit" class="dashboard-button primary">Apply</button>
                     <a class="dashboard-button secondary" asp-page="/Learning/Records" asp-route-roleDashboard="@role">Reset</a>
+                    <a class="dashboard-button secondary" asp-page-handler="ExportCsv" asp-route-CourseId="@Model.CourseId" asp-route-Status="@Model.Status" asp-route-Search="@Model.Search" title="Export filtered records as CSV">
+                        📥 CSV
+                    </a>
                 </div>
             </div>
         </form>
@@ -141,6 +144,7 @@
                             <th>Department</th>
                             <th>Course Title</th>
                             <th>Enrolled Date</th>
+                            <th>Due Date</th>
                             <th>Progress</th>
                             <th>Status</th>
                             <th>Quiz Score</th>
@@ -165,6 +169,23 @@
                                     }
                                 </td>
                                 <td>@r.EnrolledAt.ToString("dd MMM yyyy")</td>
+                                <td>
+                                    @if (r.DueDate.HasValue)
+                                    {
+                                        var isOverdue = r.Status != "Completed" && r.DueDate.Value < DateTimeOffset.UtcNow;
+                                        <span style="color:@(isOverdue ? "#dc2626" : "#475569");font-weight:@(isOverdue ? "700" : "400");">
+                                            @r.DueDate.Value.ToString("dd MMM yyyy")
+                                            @if (isOverdue)
+                                            {
+                                                <small style="display:block;color:#dc2626;">(Overdue)</small>
+                                            }
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
                                 <td>
                                     <div class="records-progress">
                                         <div class="records-progress-bar">

@@ -2,7 +2,7 @@
 @model HrmsLogin.Pages.Learning.CatalogModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Course Catalogue - Learning (LMS)";
+    ViewData["Title"] = "Course Catalogue";
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "course-catalogue";
     var role = Model.Definition.Slug;
@@ -10,22 +10,25 @@
 
 <link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
 
-<div class="dashboard-enter">
+<div class="learning-container dashboard-enter">
+    <!-- Breadcrumb -->
     <nav class="breadcrumb" aria-label="Breadcrumb">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
-        <span>›</span>
-        <a asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">Learning (LMS)</a>
         <span>›</span>
         <strong>Course Catalogue</strong>
     </nav>
 
-    <header class="page-heading">
+    <!-- Page Header -->
+    <header class="learning-header">
         <div>
-            <span class="page-kicker">Professional Development</span>
+            <span class="page-kicker">Learning &amp; Development</span>
             <h1>Course Catalogue</h1>
-            <p>Browse company training courses, mandatory compliance modules, and self-paced professional certifications.</p>
+            <p>Explore online e-learning modules, compliance workshops, and skill-building assessments.</p>
         </div>
-        <div class="header-actions">
+        <div class="learning-header-actions">
+            <a class="dashboard-button secondary" asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
+                🎯 My Learning Dashboard
+            </a>
             @if (Model.CanManage)
             {
                 <a class="dashboard-button primary" asp-page="/Learning/CourseEdit" asp-route-roleDashboard="@role">
@@ -37,20 +40,21 @@
 
     @if (!string.IsNullOrWhiteSpace(Model.Message))
     {
-        <div class="company-alert success" role="status">
-            <p>@Model.Message</p>
+        <div class="company-alert success" role="alert">
+            <span>✓</span>
+            <div>@Model.Message</div>
         </div>
     }
     @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
     {
         <div class="company-alert error" role="alert">
             <span>!</span>
-            <p>@Model.ErrorMessage</p>
+            <div>@Model.ErrorMessage</div>
         </div>
     }
 
-    <!-- Common Learning Tabs -->
-    <nav class="learning-tabs" aria-label="Learning Tabs">
+    <!-- LMS Secondary Navigation -->
+    <nav class="learning-tab-nav" aria-label="Learning Sections">
         <a class="learning-tab-link active"
            asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
             📚 Course Catalogue
@@ -130,6 +134,14 @@
                         @if (course.IsMandatory)
                         {
                             <span class="badge mandatory">Mandatory</span>
+                        }
+                        @if (course.TargetAudienceType == "DEPARTMENT")
+                        {
+                            <span class="badge" style="background:#e0e7ff;color:#3730a3;font-weight:600;">🏢 Dept Restricted</span>
+                        }
+                        else if (course.TargetAudienceType == "INDIVIDUAL")
+                        {
+                            <span class="badge" style="background:#fef3c7;color:#92400e;font-weight:600;">👤 Assigned</span>
                         }
                         @if (!string.IsNullOrWhiteSpace(course.Category))
                         {

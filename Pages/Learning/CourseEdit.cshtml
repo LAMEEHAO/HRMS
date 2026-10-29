@@ -23,7 +23,7 @@
         <div>
             <span class="page-kicker">Course Administration</span>
             <h1>@(Model.IsNew ? "Create New Training Course" : "Edit Course: " + Model.Input.Title)</h1>
-            <p>Configure course syllabus, multimedia learning materials, and final assessment quizzes.</p>
+            <p>Configure course syllabus, target audience, multimedia learning materials, and final assessment quizzes.</p>
         </div>
         <div class="header-actions">
             <a class="dashboard-button secondary" asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
@@ -102,17 +102,115 @@
                 <div style="display:flex;align-items:center;margin-top:22px;">
                     <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;font-weight:600;">
                         <input type="checkbox" asp-for="Input.IsMandatory" style="width:18px;height:18px;accent-color:var(--lms-primary);" />
-                        <span>Mandatory for all Employees</span>
+                        <span>Mandatory Course</span>
                     </label>
                 </div>
             </div>
         </section>
 
-        <!-- 2. MODULES & LEARNING CONTENT -->
+        <!-- 2. PUBLISHING SCOPE & TARGET AUDIENCE -->
+        <section class="content-card" style="margin-bottom:24px;padding:24px;">
+            <h2 style="font-size:16px;font-weight:700;margin:0 0 16px;border-bottom:1px solid var(--lms-border);padding-bottom:10px;">
+                2. Publishing Scope &amp; Target Audience
+            </h2>
+            <p style="font-size:13px;color:var(--lms-text-muted);margin-bottom:16px;">
+                Specify who is permitted to view and enroll in this course. You can publish for all employees company-wide, targeted departments, or specific individual employees.
+            </p>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:14px;margin-bottom:20px;">
+                <label style="display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid var(--lms-border);border-radius:10px;cursor:pointer;background:#fff;">
+                    <input type="radio" asp-for="Input.TargetAudienceType" value="ALL" style="margin-top:3px;accent-color:var(--lms-primary);" onchange="toggleAudienceScope()" />
+                    <div>
+                        <strong style="display:block;font-size:14px;margin-bottom:2px;">🌐 All Employees</strong>
+                        <span style="font-size:12px;color:var(--lms-text-muted);">Company-wide availability. Every active employee can discover and take this course.</span>
+                    </div>
+                </label>
+
+                <label style="display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid var(--lms-border);border-radius:10px;cursor:pointer;background:#fff;">
+                    <input type="radio" asp-for="Input.TargetAudienceType" value="DEPARTMENT" style="margin-top:3px;accent-color:var(--lms-primary);" onchange="toggleAudienceScope()" />
+                    <div>
+                        <strong style="display:block;font-size:14px;margin-bottom:2px;">🏢 By Department</strong>
+                        <span style="font-size:12px;color:var(--lms-text-muted);">Restricted to selected departments (e.g. Sales, IT, Finance).</span>
+                    </div>
+                </label>
+
+                <label style="display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid var(--lms-border);border-radius:10px;cursor:pointer;background:#fff;">
+                    <input type="radio" asp-for="Input.TargetAudienceType" value="INDIVIDUAL" style="margin-top:3px;accent-color:var(--lms-primary);" onchange="toggleAudienceScope()" />
+                    <div>
+                        <strong style="display:block;font-size:14px;margin-bottom:2px;">👤 By Individual</strong>
+                        <span style="font-size:12px;color:var(--lms-text-muted);">Assigned to specific employees only (e.g. specialized onboarding, PIP).</span>
+                    </div>
+                </label>
+            </div>
+
+            <!-- Department Scope Panel -->
+            <div id="deptScopePanel" style="display:none;background:#f8fafc;border:1px solid var(--lms-border);border-radius:10px;padding:16px;margin-bottom:20px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                    <strong style="font-size:13px;">Select Target Departments:</strong>
+                    <div style="display:flex;gap:8px;">
+                        <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none" style="font-size:12px;" onclick="selectAllDepts(true)">Select All</button>
+                        <span style="color:#cbd5e1;">|</span>
+                        <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none text-secondary" style="font-size:12px;" onclick="selectAllDepts(false)">Deselect All</button>
+                    </div>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(220px, 1fr));gap:10px;max-height:220px;overflow-y:auto;padding:10px;background:#fff;border:1px solid var(--lms-border);border-radius:8px;">
+                    @foreach (var dept in Model.AvailableDepartments)
+                    {
+                        var isChecked = Model.Input.SelectedDepartmentIds.Contains(dept.Id);
+                        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;padding:4px 0;">
+                            <input type="checkbox" name="Input.SelectedDepartmentIds" value="@dept.Id" checked="@(isChecked ? "checked" : null)" class="dept-checkbox" style="accent-color:var(--lms-primary);" />
+                            <span>@dept.Name (@dept.Code)</span>
+                        </label>
+                    }
+                </div>
+            </div>
+
+            <!-- Individual Scope Panel -->
+            <div id="empScopePanel" style="display:none;background:#f8fafc;border:1px solid var(--lms-border);border-radius:10px;padding:16px;margin-bottom:20px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                    <strong style="font-size:13px;">Select Target Employees:</strong>
+                    <input type="text" id="empSearchInput" placeholder="Filter employee name or ID..." onkeyup="filterEmployeeList()" style="padding:4px 10px;font-size:12px;border:1px solid var(--lms-border);border-radius:6px;width:240px;" />
+                </div>
+                <div id="empListContainer" style="display:grid;grid-template-columns:repeat(auto-fill, minmax(260px, 1fr));gap:10px;max-height:240px;overflow-y:auto;padding:10px;background:#fff;border:1px solid var(--lms-border);border-radius:8px;">
+                    @foreach (var emp in Model.AvailableEmployees)
+                    {
+                        var isChecked = Model.Input.SelectedEmployeeIds.Contains(emp.Id);
+                        <label class="emp-row" style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;padding:4px 0;" data-search="@emp.FullName.ToLowerInvariant() @emp.EmployeeNo.ToLowerInvariant() @emp.DepartmentName.ToLowerInvariant()">
+                            <input type="checkbox" name="Input.SelectedEmployeeIds" value="@emp.Id" checked="@(isChecked ? "checked" : null)" class="emp-checkbox" style="accent-color:var(--lms-primary);" />
+                            <span>
+                                <strong>@emp.FullName</strong>
+                                <span style="font-size:11px;color:var(--lms-text-muted);display:block;">#@emp.EmployeeNo &bull; @emp.DepartmentName</span>
+                            </span>
+                        </label>
+                    }
+                </div>
+            </div>
+
+            <!-- Auto-Enrollment & Due Window -->
+            <div style="display:grid;grid-template-columns:2fr 1fr;gap:16px;background:#f1f5f9;padding:14px;border-radius:8px;border:1px solid var(--lms-border);">
+                <div>
+                    <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;">
+                        <input type="checkbox" asp-for="Input.AutoEnroll" style="width:18px;height:18px;margin-top:2px;accent-color:var(--lms-primary);" />
+                        <div>
+                            <strong style="font-size:13px;display:block;">⚡ Auto-Enroll Target Employees Immediately</strong>
+                            <span style="font-size:12px;color:var(--lms-text-muted);">
+                                Automatically assign this course directly into the learner's "My Training" portal upon publishing.
+                            </span>
+                        </div>
+                    </label>
+                </div>
+                <div>
+                    <label asp-for="Input.DueDays" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Completion Due Window (Days)</label>
+                    <input type="number" asp-for="Input.DueDays" style="width:100%;padding:6px 10px;border:1px solid var(--lms-border);border-radius:6px;" placeholder="e.g. 14, 30 days" min="1" max="365" />
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. MODULES & LEARNING CONTENT -->
         <section class="content-card" style="margin-bottom:24px;padding:24px;">
             <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--lms-border);padding-bottom:10px;margin-bottom:16px;">
                 <h2 style="font-size:16px;font-weight:700;margin:0;">
-                    2. Syllabus &amp; Modules (@Model.Input.Modules.Count)
+                    3. Syllabus &amp; Modules (@Model.Input.Modules.Count)
                 </h2>
                 <button type="button" class="dashboard-button secondary" style="font-size:12px;padding:4px 10px;" onclick="addModule()">
                     + Add Module
@@ -166,33 +264,33 @@
             </div>
         </section>
 
-        <!-- 3. ASSESSMENT / QUIZ BUILDER -->
+        <!-- 4. ASSESSMENT / QUIZ BUILDER -->
         <section class="content-card" style="margin-bottom:30px;padding:24px;">
             <div style="border-bottom:1px solid var(--lms-border);padding-bottom:10px;margin-bottom:16px;">
                 <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
                     <input type="checkbox" asp-for="Input.EnableQuiz" id="enableQuizCheck" style="width:18px;height:18px;accent-color:var(--lms-primary);" onchange="toggleQuizSection()" />
-                    <span style="font-size:16px;font-weight:700;">3. Final Assessment Quiz (Required to pass for Certificate)</span>
+                    <span style="font-size:16px;font-weight:700;">4. Final Assessment Quiz (Required to pass for Certificate)</span>
                 </label>
             </div>
 
             <div id="quizSectionWrap" style="@(Model.Input.EnableQuiz ? "" : "display:none;")">
                 <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:16px;margin-bottom:16px;">
                     <div>
-                        <label asp-for="Input.QuizTitle" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Quiz Title</label>
+                        <label asp-for="Input.QuizTitle" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Quiz Title</label>
                         <input asp-for="Input.QuizTitle" style="width:100%;padding:8px 12px;border:1px solid var(--lms-border);border-radius:8px;" />
                     </div>
                     <div>
-                        <label asp-for="Input.QuizPassingScore" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Passing Score (%)</label>
-                        <input type="number" asp-for="Input.QuizPassingScore" min="1" max="100" style="width:100%;padding:8px 12px;border:1px solid var(--lms-border);border-radius:8px;" />
+                        <label asp-for="Input.QuizPassingScore" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Passing Score (%)</label>
+                        <input type="number" asp-for="Input.QuizPassingScore" style="width:100%;padding:8px 12px;border:1px solid var(--lms-border);border-radius:8px;" min="1" max="100" />
                     </div>
                     <div>
-                        <label asp-for="Input.QuizDurationMinutes" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Time Limit (mins)</label>
-                        <input type="number" asp-for="Input.QuizDurationMinutes" min="1" max="180" style="width:100%;padding:8px 12px;border:1px solid var(--lms-border);border-radius:8px;" />
+                        <label asp-for="Input.QuizDurationMinutes" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Quiz Timer (mins)</label>
+                        <input type="number" asp-for="Input.QuizDurationMinutes" style="width:100%;padding:8px 12px;border:1px solid var(--lms-border);border-radius:8px;" min="1" max="180" />
                     </div>
                 </div>
 
-                <div style="display:flex;justify-content:space-between;align-items:center;margin:20px 0 12px;">
-                    <h3 style="font-size:14px;font-weight:700;margin:0;">Quiz Questions</h3>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                    <h3 style="font-size:14px;font-weight:600;margin:0;">Questions</h3>
                     <button type="button" class="dashboard-button secondary" style="font-size:12px;padding:4px 10px;" onclick="addQuestion()">
                         + Add Question
                     </button>
@@ -204,15 +302,18 @@
                         <div class="question-card-item" style="background:#f8fafc;border:1px solid var(--lms-border);border-radius:10px;padding:16px;">
                             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
                                 <strong style="font-size:13.5px;">Question #@(q + 1)</strong>
-                                <button type="button" style="background:none;border:0;color:#dc2626;cursor:pointer;font-size:12px;" onclick="this.closest('.question-card-item').remove()">
-                                    ✕ Remove
-                                </button>
+                                @if (Model.Input.QuizQuestions.Count > 1)
+                                {
+                                    <button type="button" style="background:none;border:0;color:#dc2626;cursor:pointer;font-size:12px;" onclick="this.closest('.question-card-item').remove()">
+                                        ✕ Remove
+                                    </button>
+                                }
                             </div>
 
                             <div style="margin-bottom:12px;">
                                 <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Question Text *</label>
                                 <input name="Input.QuizQuestions[@q].QuestionText" value="@Model.Input.QuizQuestions[q].QuestionText"
-                                       style="width:100%;padding:8px 12px;border:1px solid var(--lms-border);border-radius:6px;" placeholder="e.g. What is the minimum password length?" required />
+                                       style="width:100%;padding:8px 12px;border:1px solid var(--lms-border);border-radius:6px;" placeholder="Question text..." required />
                             </div>
 
                             <div style="margin-bottom:6px;font-size:12px;font-weight:600;color:var(--lms-text-muted);">
@@ -221,20 +322,24 @@
 
                             <div style="display:flex;flex-direction:column;gap:8px;">
                                 <div style="display:flex;align-items:center;gap:10px;">
-                                    <input type="radio" name="Input.QuizQuestions[@q].CorrectOptionIndex" value="0" @(Model.Input.QuizQuestions[q].CorrectOptionIndex == 0 ? "checked" : "") style="width:18px;height:18px;accent-color:var(--lms-primary);" />
-                                    <input name="Input.QuizQuestions[@q].Option0" value="@Model.Input.QuizQuestions[q].Option0" placeholder="Option 1" style="flex:1;padding:6px 10px;border:1px solid var(--lms-border);border-radius:6px;" required />
+                                    <input type="radio" name="Input.QuizQuestions[@q].CorrectOptionIndex" value="0" checked="@(Model.Input.QuizQuestions[q].CorrectOptionIndex == 0 ? "checked" : null)" style="width:18px;height:18px;accent-color:var(--lms-primary);" />
+                                    <input name="Input.QuizQuestions[@q].Option0" value="@Model.Input.QuizQuestions[q].Option0" placeholder="Option 1"
+                                           style="flex:1;padding:6px 10px;border:1px solid var(--lms-border);border-radius:6px;" required />
                                 </div>
                                 <div style="display:flex;align-items:center;gap:10px;">
-                                    <input type="radio" name="Input.QuizQuestions[@q].CorrectOptionIndex" value="1" @(Model.Input.QuizQuestions[q].CorrectOptionIndex == 1 ? "checked" : "") style="width:18px;height:18px;accent-color:var(--lms-primary);" />
-                                    <input name="Input.QuizQuestions[@q].Option1" value="@Model.Input.QuizQuestions[q].Option1" placeholder="Option 2" style="flex:1;padding:6px 10px;border:1px solid var(--lms-border);border-radius:6px;" required />
+                                    <input type="radio" name="Input.QuizQuestions[@q].CorrectOptionIndex" value="1" checked="@(Model.Input.QuizQuestions[q].CorrectOptionIndex == 1 ? "checked" : null)" style="width:18px;height:18px;accent-color:var(--lms-primary);" />
+                                    <input name="Input.QuizQuestions[@q].Option1" value="@Model.Input.QuizQuestions[q].Option1" placeholder="Option 2"
+                                           style="flex:1;padding:6px 10px;border:1px solid var(--lms-border);border-radius:6px;" required />
                                 </div>
                                 <div style="display:flex;align-items:center;gap:10px;">
-                                    <input type="radio" name="Input.QuizQuestions[@q].CorrectOptionIndex" value="2" @(Model.Input.QuizQuestions[q].CorrectOptionIndex == 2 ? "checked" : "") style="width:18px;height:18px;accent-color:var(--lms-primary);" />
-                                    <input name="Input.QuizQuestions[@q].Option2" value="@Model.Input.QuizQuestions[q].Option2" placeholder="Option 3 (optional)" style="flex:1;padding:6px 10px;border:1px solid var(--lms-border);border-radius:6px;" />
+                                    <input type="radio" name="Input.QuizQuestions[@q].CorrectOptionIndex" value="2" checked="@(Model.Input.QuizQuestions[q].CorrectOptionIndex == 2 ? "checked" : null)" style="width:18px;height:18px;accent-color:var(--lms-primary);" />
+                                    <input name="Input.QuizQuestions[@q].Option2" value="@Model.Input.QuizQuestions[q].Option2" placeholder="Option 3 (optional)"
+                                           style="flex:1;padding:6px 10px;border:1px solid var(--lms-border);border-radius:6px;" />
                                 </div>
                                 <div style="display:flex;align-items:center;gap:10px;">
-                                    <input type="radio" name="Input.QuizQuestions[@q].CorrectOptionIndex" value="3" @(Model.Input.QuizQuestions[q].CorrectOptionIndex == 3 ? "checked" : "") style="width:18px;height:18px;accent-color:var(--lms-primary);" />
-                                    <input name="Input.QuizQuestions[@q].Option3" value="@Model.Input.QuizQuestions[q].Option3" placeholder="Option 4 (optional)" style="flex:1;padding:6px 10px;border:1px solid var(--lms-border);border-radius:6px;" />
+                                    <input type="radio" name="Input.QuizQuestions[@q].CorrectOptionIndex" value="3" checked="@(Model.Input.QuizQuestions[q].CorrectOptionIndex == 3 ? "checked" : null)" style="width:18px;height:18px;accent-color:var(--lms-primary);" />
+                                    <input name="Input.QuizQuestions[@q].Option3" value="@Model.Input.QuizQuestions[q].Option3" placeholder="Option 4 (optional)"
+                                           style="flex:1;padding:6px 10px;border:1px solid var(--lms-border);border-radius:6px;" />
                                 </div>
                             </div>
                         </div>
@@ -243,21 +348,50 @@
             </div>
         </section>
 
-        <div style="display:flex;justify-content:flex-end;gap:12px;margin-bottom:40px;">
+        <!-- FORM ACTIONS -->
+        <div style="display:flex;justify-content:flex-end;gap:12px;margin-bottom:60px;">
             <a class="dashboard-button secondary" asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
                 Cancel
             </a>
-            <button type="submit" class="dashboard-button primary" style="padding:10px 24px;font-size:14.5px;">
-                💾 Save Course
+            <button type="submit" class="dashboard-button primary">
+                @(Model.IsNew ? "Create & Save Course" : "Save Changes")
             </button>
         </div>
     </form>
 </div>
 
 <script>
+    function toggleAudienceScope() {
+        const radios = document.getElementsByName('Input.TargetAudienceType');
+        let selected = 'ALL';
+        for (const r of radios) {
+            if (r.checked) {
+                selected = r.value;
+                break;
+            }
+        }
+        const deptPanel = document.getElementById('deptScopePanel');
+        const empPanel = document.getElementById('empScopePanel');
+
+        deptPanel.style.display = selected === 'DEPARTMENT' ? 'block' : 'none';
+        empPanel.style.display = selected === 'INDIVIDUAL' ? 'block' : 'none';
+    }
+
+    function selectAllDepts(checked) {
+        document.querySelectorAll('.dept-checkbox').forEach(cb => cb.checked = checked);
+    }
+
+    function filterEmployeeList() {
+        const term = (document.getElementById('empSearchInput').value || '').toLowerCase().trim();
+        document.querySelectorAll('#empListContainer .emp-row').forEach(row => {
+            const data = (row.getAttribute('data-search') || '').toLowerCase();
+            row.style.display = data.includes(term) ? 'flex' : 'none';
+        });
+    }
+
     function toggleQuizSection() {
-        const wrap = document.getElementById('quizSectionWrap');
         const check = document.getElementById('enableQuizCheck');
+        const wrap = document.getElementById('quizSectionWrap');
         wrap.style.display = check.checked ? 'block' : 'none';
     }
 
@@ -275,7 +409,7 @@
             <div style="display:grid;grid-template-columns:3fr 1fr;gap:12px;margin-bottom:12px;">
                 <div>
                     <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Module Title *</label>
-                    <input name="Input.Modules[${idx}].Title" value="New Module" style="width:100%;padding:6px 10px;border:1px solid var(--lms-border);border-radius:6px;" required />
+                    <input name="Input.Modules[${idx}].Title" style="width:100%;padding:6px 10px;border:1px solid var(--lms-border);border-radius:6px;" required />
                 </div>
                 <div>
                     <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Duration (mins)</label>
@@ -339,4 +473,8 @@
         `;
         container.appendChild(div);
     }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        toggleAudienceScope();
+    });
 </script>

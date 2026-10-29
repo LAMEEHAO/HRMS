@@ -49,6 +49,17 @@ public sealed class Course
     [Column("certificate_validity_months")]
     public int? CertificateValidityMonths { get; set; }
 
+    [Required]
+    [StringLength(30)]
+    [Column("target_audience_type")]
+    public string TargetAudienceType { get; set; } = "ALL"; // ALL, DEPARTMENT, INDIVIDUAL
+
+    [Column("auto_enroll")]
+    public bool AutoEnroll { get; set; } = false;
+
+    [Column("due_days")]
+    public int? DueDays { get; set; }
+
     [Column("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
@@ -67,6 +78,8 @@ public sealed class Course
     public List<CourseModule> Modules { get; set; } = new();
     public CourseQuiz? Quiz { get; set; }
     public List<CourseEnrollment> Enrollments { get; set; } = new();
+    public List<CourseTargetDepartment> TargetDepartments { get; set; } = new();
+    public List<CourseTargetEmployee> TargetEmployees { get; set; } = new();
 }
 
 [Table("course_modules")]
@@ -283,6 +296,9 @@ public sealed class CourseEnrollment
     [Column("completion_date")]
     public DateTimeOffset? CompletionDate { get; set; }
 
+    [Column("due_date")]
+    public DateTimeOffset? DueDate { get; set; }
+
     [Column("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
@@ -330,6 +346,50 @@ public sealed class CourseCertificate
 
     [Column("updated_at")]
     public DateTimeOffset? UpdatedAt { get; set; }
+
+    [Column("deleted_at")]
+    public DateTimeOffset? DeletedAt { get; set; }
+}
+
+[Table("course_target_departments")]
+public sealed class CourseTargetDepartment
+{
+    [Key]
+    [Column("id")]
+    public long Id { get; set; }
+
+    [Column("course_id")]
+    public long CourseId { get; set; }
+    public Course? Course { get; set; }
+
+    [Column("department_id")]
+    public long DepartmentId { get; set; }
+    public Department? Department { get; set; }
+
+    [Column("created_at")]
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    [Column("deleted_at")]
+    public DateTimeOffset? DeletedAt { get; set; }
+}
+
+[Table("course_target_employees")]
+public sealed class CourseTargetEmployee
+{
+    [Key]
+    [Column("id")]
+    public long Id { get; set; }
+
+    [Column("course_id")]
+    public long CourseId { get; set; }
+    public Course? Course { get; set; }
+
+    [Column("employee_id")]
+    public long EmployeeId { get; set; }
+    public Employee? Employee { get; set; }
+
+    [Column("created_at")]
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     [Column("deleted_at")]
     public DateTimeOffset? DeletedAt { get; set; }

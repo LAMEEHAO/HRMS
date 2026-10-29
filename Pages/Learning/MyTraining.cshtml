@@ -2,7 +2,7 @@
 @model HrmsLogin.Pages.Learning.MyTrainingModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "My Training - Learning (LMS)";
+    ViewData["Title"] = "My Training";
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "my-training";
     var role = Model.Definition.Slug;
@@ -10,44 +10,51 @@
 
 <link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
 
-<div class="dashboard-enter">
+<div class="learning-container dashboard-enter">
+    <!-- Breadcrumb -->
     <nav class="breadcrumb" aria-label="Breadcrumb">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
-        <span>›</span>
-        <a asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">Learning (LMS)</a>
         <span>›</span>
         <strong>My Training</strong>
     </nav>
 
-    <header class="page-heading">
+    <!-- Page Header -->
+    <header class="learning-header">
         <div>
-            <span class="page-kicker">Personal Workspace</span>
+            <span class="page-kicker">Learner Portal</span>
             <h1>My Training &amp; Certifications</h1>
-            <p>Track your active courses, continue incomplete modules, and view or print your digital completion certificates.</p>
+            <p>Track your mandatory compliance assignments, ongoing courses, and earned certifications.</p>
         </div>
-        <div class="header-actions">
-            <a class="dashboard-button secondary" asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
-                Browse Catalogue →
+        <div class="learning-header-actions">
+            <a class="dashboard-button primary" asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
+                📚 Explore Catalog
             </a>
+            @if (Model.CanManage)
+            {
+                <a class="dashboard-button secondary" asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
+                    ⚙️ Course Management
+                </a>
+            }
         </div>
     </header>
 
     @if (!string.IsNullOrWhiteSpace(Model.Message))
     {
-        <div class="company-alert success" role="status">
-            <p>@Model.Message</p>
+        <div class="company-alert success" role="alert">
+            <span>✓</span>
+            <div>@Model.Message</div>
         </div>
     }
     @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
     {
         <div class="company-alert error" role="alert">
             <span>!</span>
-            <p>@Model.ErrorMessage</p>
+            <div>@Model.ErrorMessage</div>
         </div>
     }
 
-    <!-- Common Learning Tabs -->
-    <nav class="learning-tabs" aria-label="Learning Tabs">
+    <!-- LMS Secondary Navigation -->
+    <nav class="learning-tab-nav" aria-label="Learning Sections">
         <a class="learning-tab-link"
            asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
             📚 Course Catalogue
@@ -55,10 +62,6 @@
         <a class="learning-tab-link active"
            asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
             🎯 My Training
-            @if (Model.ActionRequired.Count > 0)
-            {
-                <span class="tab-badge alert">@Model.ActionRequired.Count</span>
-            }
         </a>
         @if (Model.CanManage)
         {
@@ -73,33 +76,26 @@
         }
     </nav>
 
-    <!-- Personal Metrics -->
+    <!-- Learner KPI Grid -->
     <section class="learning-metrics-grid">
+        <article class="metric-card hoverable blue">
+            <span class="metric-icon">⏳</span>
+            <div>
+                <strong>@Model.InProgressCount</strong>
+                <span>Courses In Progress</span>
+            </div>
+        </article>
         <article class="metric-card hoverable amber">
             <span class="metric-icon">⚠️</span>
             <div>
-                <strong>@Model.ActionRequired.Count</strong>
-                <span>Mandatory Pending</span>
-            </div>
-        </article>
-        <article class="metric-card hoverable blue">
-            <span class="metric-icon">📖</span>
-            <div>
-                <strong>@Model.InProgress.Count</strong>
-                <span>In Progress</span>
+                <strong>@Model.ActionRequiredCount</strong>
+                <span>Action Required</span>
             </div>
         </article>
         <article class="metric-card hoverable green">
-            <span class="metric-icon">🎓</span>
+            <span class="metric-icon">🏆</span>
             <div>
-                <strong>@Model.Completed.Count</strong>
-                <span>Completed Courses</span>
-            </div>
-        </article>
-        <article class="metric-card hoverable cyan">
-            <span class="metric-icon">📜</span>
-            <div>
-                <strong>@Model.CertificatesEarned</strong>
+                <strong>@Model.CompletedCount</strong>
                 <span>Certificates Earned</span>
             </div>
         </article>
@@ -121,7 +117,16 @@
                         <div class="list-card-content">
                             <h3>@item.Title</h3>
                             <p>@(item.Description ?? "Mandatory compliance module required for company personnel.")</p>
-                            <span class="meta-tag">⏱️ @(item.DurationMinutes ?? 30) min</span>
+                            <div style="display:flex;gap:8px;align-items:center;margin-top:6px;">
+                                <span class="meta-tag">⏱️ @(item.DurationMinutes ?? 30) min</span>
+                                @if (item.DueDate.HasValue)
+                                {
+                                    var isOverdue = item.DueDate.Value < DateTimeOffset.UtcNow;
+                                    <span class="meta-tag" style="background:@(isOverdue ? "#fee2e2" : "#fef3c7");color:@(isOverdue ? "#991b1b" : "#92400e");font-weight:600;">
+                                        📅 Due: @item.DueDate.Value.ToString("dd MMM yyyy") @(isOverdue ? "(Overdue!)" : "")
+                                    </span>
+                                }
+                            </div>
                         </div>
                         <div class="list-card-actions">
                             <a class="dashboard-button primary" asp-page="/Learning/Player" asp-route-courseId="@item.CourseId">
@@ -154,7 +159,16 @@
                     <article class="learning-list-card">
                         <div class="list-card-icon">📖</div>
                         <div class="list-card-content">
-                            <span class="meta-category">@(item.Category ?? "General")</span>
+                            <div style="display:flex;align-items:center;gap:8px;">
+                                <span class="meta-category">@(item.Category ?? "General")</span>
+                                @if (item.DueDate.HasValue)
+                                {
+                                    var isOverdue = item.DueDate.Value < DateTimeOffset.UtcNow;
+                                    <span class="meta-tag" style="background:@(isOverdue ? "#fee2e2" : "#f1f5f9");color:@(isOverdue ? "#991b1b" : "#475569");font-weight:600;font-size:11px;">
+                                        📅 Due: @item.DueDate.Value.ToString("dd MMM yyyy") @(isOverdue ? "(Overdue)" : "")
+                                    </span>
+                                }
+                            </div>
                             <h3>@item.Title</h3>
                             <div class="progress-wrap-list">
                                 <div class="progress-bar-bg">
@@ -165,7 +179,7 @@
                         </div>
                         <div class="list-card-actions">
                             <a class="dashboard-button primary" asp-page="/Learning/Player" asp-route-courseId="@item.CourseId">
-                                Resume Course →
+                                Continue →
                             </a>
                         </div>
                     </article>
@@ -177,13 +191,13 @@
     <!-- SECTION 3: Completed Courses & Certificates -->
     <section class="learning-section">
         <div class="section-title-wrap">
-            <h2>🏆 Completed Courses &amp; Certificates</h2>
-            <span class="section-count">@Model.Completed.Count course(s)</span>
+            <h2>🏆 Completed Courses &amp; Certifications</h2>
+            <span class="section-count">@Model.Completed.Count credential(s)</span>
         </div>
         @if (Model.Completed.Count == 0)
         {
             <div class="learning-empty-box">
-                <p>No completed courses yet. Once you complete course modules and pass the final assessment quiz, your digital certificate will appear here.</p>
+                <p>You haven't completed any courses yet. Once you complete a syllabus and pass the final quiz, your certificate of completion will appear here.</p>
             </div>
         }
         else
@@ -192,30 +206,30 @@
                 @foreach (var item in Model.Completed)
                 {
                     <article class="learning-list-card completed-border">
-                        <div class="list-card-icon success">🎓</div>
+                        <div class="list-card-icon">🎓</div>
                         <div class="list-card-content">
                             <span class="meta-category">@(item.Category ?? "General")</span>
                             <h3>@item.Title</h3>
-                            <p class="meta-sub">
-                                Completed on @(item.CompletedDate?.ToString("dd MMM yyyy") ?? "Completed")
+                            <div class="completed-meta">
+                                <span>Completed on @(item.CompletedDate?.ToString("dd MMM yyyy") ?? "Completed")</span>
                                 @if (item.QuizScore.HasValue)
                                 {
-                                    <span> • Score: <strong>@item.QuizScore%</strong></span>
+                                    <span class="score-pill">Score: @item.QuizScore%</span>
                                 }
-                            </p>
-                            @if (!string.IsNullOrWhiteSpace(item.CertificateCode))
-                            {
-                                <span class="cert-code-tag">Certificate: @item.CertificateCode</span>
-                            }
+                                @if (item.CertificateCode != null)
+                                {
+                                    <span class="cert-code">ID: @item.CertificateCode</span>
+                                }
+                            </div>
                         </div>
                         <div class="list-card-actions">
                             @if (item.CertificateId.HasValue)
                             {
-                                <a class="dashboard-button success" asp-page="/Learning/Certificate" asp-route-certificateId="@item.CertificateId">
-                                    📜 View Certificate
+                                <a class="dashboard-button secondary" asp-page="/Learning/Certificate" asp-route-certificateId="@item.CertificateId" target="_blank">
+                                    📄 Certificate
                                 </a>
                             }
-                            <a class="dashboard-button secondary" asp-page="/Learning/Player" asp-route-courseId="@item.CourseId">
+                            <a class="dashboard-button ghost" asp-page="/Learning/Player" asp-route-courseId="@item.CourseId">
                                 Review Content
                             </a>
                         </div>

@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations.Schema;
+﻿using System.ComponentModel.DataAnnotations.Schema;
 using HrmsLogin.Models;
 using HrmsLogin.Models.EmployeeDetails;
 using Microsoft.EntityFrameworkCore;
@@ -106,6 +106,8 @@ public sealed partial class HrmsDbContext(
     public DbSet<QuizOption> QuizOptions => Set<QuizOption>();
     public DbSet<CourseEnrollment> CourseEnrollments => Set<CourseEnrollment>();
     public DbSet<CourseCertificate> CourseCertificates => Set<CourseCertificate>();
+    public DbSet<CourseTargetDepartment> CourseTargetDepartments => Set<CourseTargetDepartment>();
+    public DbSet<CourseTargetEmployee> CourseTargetEmployees => Set<CourseTargetEmployee>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -367,12 +369,16 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<QuizOption>(builder, "quiz_options");
         MapLifecycleEntity<CourseEnrollment>(builder, "course_enrollments");
         MapLifecycleEntity<CourseCertificate>(builder, "course_certificates");
+        MapLifecycleEntity<CourseTargetDepartment>(builder, "course_target_departments");
+        MapLifecycleEntity<CourseTargetEmployee>(builder, "course_target_employees");
 
         builder.Entity<Course>(entity =>
         {
             entity.HasMany(c => c.Modules).WithOne(m => m.Course).HasForeignKey(m => m.CourseId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(c => c.Quiz).WithOne(q => q.Course).HasForeignKey<CourseQuiz>(q => q.CourseId).OnDelete(DeleteBehavior.Cascade);
             entity.HasMany(c => c.Enrollments).WithOne(e => e.Course).HasForeignKey(e => e.CourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(c => c.TargetDepartments).WithOne(td => td.Course).HasForeignKey(td => td.CourseId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(c => c.TargetEmployees).WithOne(te => te.Course).HasForeignKey(te => te.CourseId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(c => c.Company).WithMany().HasForeignKey(c => c.CompanyId).OnDelete(DeleteBehavior.Restrict);
         });
 

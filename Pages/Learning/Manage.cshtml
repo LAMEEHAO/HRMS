@@ -2,7 +2,7 @@
 @model HrmsLogin.Pages.Learning.ManageModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Course Management - Learning (LMS)";
+    ViewData["Title"] = "Course Management";
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "courses-training";
     var role = Model.Definition.Slug;
@@ -10,44 +10,48 @@
 
 <link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
 
-<div class="dashboard-enter">
+<div class="learning-container dashboard-enter">
+    <!-- Breadcrumb -->
     <nav class="breadcrumb" aria-label="Breadcrumb">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
-        <span>›</span>
-        <a asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">Learning (LMS)</a>
         <span>›</span>
         <strong>Course Management</strong>
     </nav>
 
-    <header class="page-heading">
+    <!-- Page Header -->
+    <header class="learning-header">
         <div>
-            <span class="page-kicker">Administrative Learning Hub</span>
+            <span class="page-kicker">Administrator Workspace</span>
             <h1>Course Management</h1>
-            <p>Author and publish company courses, structure lesson modules with videos &amp; PDFs, and configure assessment quizzes.</p>
+            <p>Author, publish, target audiences, and oversee all corporate learning courses.</p>
         </div>
-        <div class="header-actions">
+        <div class="learning-header-actions">
+            <a class="dashboard-button secondary" asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
+                📚 View Catalogue
+            </a>
             <a class="dashboard-button primary" asp-page="/Learning/CourseEdit" asp-route-roleDashboard="@role">
-                + Create Course
+                + Add New Course
             </a>
         </div>
     </header>
 
     @if (!string.IsNullOrWhiteSpace(Model.Message))
     {
-        <div class="company-alert success" role="status">
-            <p>@Model.Message</p>
+        <div class="company-alert success" role="alert">
+            <span>✓</span>
+            <div>@Model.Message</div>
         </div>
     }
     @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
     {
         <div class="company-alert error" role="alert">
             <span>!</span>
-            <p>@Model.ErrorMessage</p>
+            <div>@Model.ErrorMessage</div>
         </div>
     }
 
-    <!-- Common Learning Tabs -->
-    <nav class="learning-tabs" aria-label="Learning Tabs">
+    <!-- LMS Secondary Navigation -->
+    <nav class="learning-tab-nav" aria-label="Learning Sections">
         <a class="learning-tab-link"
            asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
             📚 Course Catalogue
@@ -66,7 +70,7 @@
         </a>
     </nav>
 
-    <!-- Admin Metric Summary -->
+    <!-- KPI Metric Cards -->
     <section class="learning-metrics-grid">
         <article class="metric-card hoverable blue">
             <span class="metric-icon">📚</span>
@@ -127,6 +131,7 @@
                         <tr>
                             <th>Course Title</th>
                             <th>Category</th>
+                            <th>Audience</th>
                             <th>Status</th>
                             <th>Type</th>
                             <th>Modules</th>
@@ -149,6 +154,30 @@
                                 </td>
                                 <td>@(c.Category ?? "General")</td>
                                 <td>
+                                    @if (c.TargetAudienceType == "ALL")
+                                    {
+                                        <span class="badge" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;font-size:11px;">
+                                            🌐 All Staff
+                                        </span>
+                                    }
+                                    else if (c.TargetAudienceType == "DEPARTMENT")
+                                    {
+                                        <span class="badge" style="background:#e0e7ff;color:#3730a3;border:1px solid #c7d2fe;font-size:11px;" title="@c.AudienceSummary">
+                                            🏢 @c.AudienceSummary
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge" style="background:#fef3c7;color:#92400e;border:1px solid #fde68a;font-size:11px;" title="@c.AudienceSummary">
+                                            👤 @c.AudienceSummary
+                                        </span>
+                                    }
+                                    @if (c.AutoEnroll)
+                                    {
+                                        <span title="Auto-enroll enabled" style="font-size:11px;margin-left:4px;">⚡</span>
+                                    }
+                                </td>
+                                <td>
                                     <span class="status-pill @(c.Status.ToLowerInvariant())">
                                         @c.Status
                                     </span>
@@ -169,12 +198,17 @@
                                 <td>@c.CreatedAt.ToString("dd MMM yyyy")</td>
                                 <td class="actions-cell">
                                     <div class="action-btn-group">
-                                        <a class="table-action-link" asp-page="/Learning/CourseEdit" asp-route-id="@c.Id" asp-route-roleDashboard="@role" title="Edit course structure">
+                                        <a class="table-action-link" asp-page="/Learning/CourseEdit" asp-route-id="@c.Id" asp-route-roleDashboard="@role" title="Edit course structure & audience">
                                             ✏️ Edit
                                         </a>
                                         <a class="table-action-link" asp-page="/Learning/Player" asp-route-courseId="@c.Id" target="_blank" title="Preview course as student">
                                             👁️ Preview
                                         </a>
+                                        <form method="post" asp-page-handler="SyncEnrollments" asp-route-courseId="@c.Id" class="inline-form" title="Enroll any un-enrolled target employees now">
+                                            <button type="submit" class="table-action-btn-mini" style="background:#f8fafc;border:1px solid #cbd5e1;color:#1e293b;" onclick="return confirm('Assign and auto-enroll any un-enrolled target employees for \'@c.Title\'?')">
+                                                ⚡ Assign
+                                            </button>
+                                        </form>
                                         <form method="post" asp-page-handler="TogglePublish" asp-route-courseId="@c.Id" class="inline-form">
                                             <button type="submit" class="table-action-btn-mini @(c.Status == "Published" ? "btn-unpublish" : "btn-publish")"
                                                     onclick="return confirm('Change status of \'@c.Title\' to @(c.Status == "Published" ? "Draft" : "Published")?')">

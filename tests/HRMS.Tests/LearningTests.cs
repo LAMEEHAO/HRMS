@@ -1,4 +1,4 @@
-using HrmsLogin.Data;
+﻿using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
 using Microsoft.EntityFrameworkCore;
@@ -206,5 +206,87 @@ public sealed class LearningDatabaseIntegrationTests(SqlServerFixture fixture) :
         Assert.Equal(100, reloadedEnrollment.ProgressPercentage);
         Assert.NotNull(reloadedEnrollment.Certificate);
         Assert.Equal(cert.CertificateCode, reloadedEnrollment.Certificate.CertificateCode);
+    }
+
+    [Fact]
+    public async Task Can_configure_target_audience_and_auto_enroll_by_department()
+    {
+        await using var db = fixture.NewContext();
+        var (companyId, employeeId, courseId) = await SeedLearningEnvironment(db);
+        var now = DateTimeOffset.UtcNow;
+
+        var course = await db.Courses.FirstAsync(c => c.Id == courseId);
+        course.TargetAudienceType = "DEPARTMENT";
+        course.AutoEnroll = true;
+        course.DueDays = 14;
+
+        var targetDept = new CourseTargetDepartment
+        {
+            Id = Interlocked.Add(ref seed, 1),
+            CourseId = courseId,
+            DepartmentId = employeeId,
+            CreatedAt = now
+        };
+        db.CourseTargetDepartments.Add(targetDept);
+        await db.SaveChangesAsync();
+
+        var reloadedCourse = await db.Courses
+            .Include(c => c.TargetDepartments)
+            .FirstAsync(c => c.Id == courseId);
+
+        Assert.Equal("DEPARTMENT", reloadedCourse.TargetAudienceType);
+        Assert.True(reloadedCourse.AutoEnroll);
+        Assert.Equal(14, reloadedCourse.DueDays);
+        Assert.Single(reloadedCourse.TargetDepartments);
+
+        var dueDate = DateTimeOffset.UtcNow.AddDays(course.DueDays.Value);
+        var autoEnrollment = new CourseEnrollment
+        {
+            Id = Interlocked.Add(ref seed, 1),
+            CompanyId = companyId,
+            CourseId = courseId,
+            EmployeeId = employeeId,
+            Status = "In Progress",
+            ProgressPercentage = 0,
+            CompletedItemsCsv = string.Empty,
+            EnrolledAt = now,
+            DueDate = dueDate,
+            CreatedAt = now
+        };
+        db.CourseEnrollments.Add(autoEnrollment);
+        await db.SaveChangesAsync();
+
+        var reloadedEnrollment = await db.CourseEnrollments.FirstAsync(e => e.Id == autoEnrollment.Id);
+        Assert.NotNull(reloadedEnrollment.DueDate);
+        Assert.True(reloadedEnrollment.DueDate > DateTimeOffset.UtcNow.AddDays(13));
+    }
+
+    [Fact]
+    public async Task Can_configure_target_audience_by_individual_employee()
+    {
+        await using var db = fixture.NewContext();
+        var (companyId, employeeId, courseId) = await SeedLearningEnvironment(db);
+        var now = DateTimeOffset.UtcNow;
+
+        var course = await db.Courses.FirstAsync(c => c.Id == courseId);
+        course.TargetAudienceType = "INDIVIDUAL";
+
+        var targetEmp = new CourseTargetEmployee
+        {
+            Id = Interlocked.Add(ref seed, 1),
+            CourseId = courseId,
+            EmployeeId = employeeId,
+            CreatedAt = now
+        };
+        db.CourseTargetEmployees.Add(targetEmp);
+        await db.SaveChangesAsync();
+
+        var reloadedCourse = await db.Courses
+            .Include(c => c.TargetEmployees)
+            .FirstAsync(c => c.Id == courseId);
+
+        Assert.Equal("INDIVIDUAL", reloadedCourse.TargetAudienceType);
+        Assert.Single(reloadedCourse.TargetEmployees);
+        Assert.Equal(employeeId, reloadedCourse.TargetEmployees[0].EmployeeId);
     }
 }

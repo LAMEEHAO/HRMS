@@ -25,6 +25,9 @@ public sealed class CourseEditModel(
     [BindProperty]
     public CourseInputForm Input { get; set; } = new();
 
+    public List<DepartmentOption> AvailableDepartments { get; private set; } = new();
+    public List<EmployeeOption> AvailableEmployees { get; private set; } = new();
+
     [TempData]
     public string? Message { get; set; }
 
@@ -57,6 +60,19 @@ public sealed class CourseEditModel(
         [Range(1, 120)]
         public int? CertificateValidityMonths { get; set; }
 
+        // Target Audience (ALL, DEPARTMENT, INDIVIDUAL)
+        [Required]
+        public string TargetAudienceType { get; set; } = "ALL";
+
+        public List<long> SelectedDepartmentIds { get; set; } = new();
+
+        public List<long> SelectedEmployeeIds { get; set; } = new();
+
+        public bool AutoEnroll { get; set; } = false;
+
+        [Range(1, 365)]
+        public int? DueDays { get; set; }
+
         // Modules
         public List<ModuleInput> Modules { get; set; } = new();
 
@@ -88,6 +104,21 @@ public sealed class CourseEditModel(
         public string Option3 { get; set; } = string.Empty;
     }
 
+    public sealed class DepartmentOption
+    {
+        public long Id { get; set; }
+        public string Code { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+    }
+
+    public sealed class EmployeeOption
+    {
+        public long Id { get; set; }
+        public string EmployeeNo { get; set; } = string.Empty;
+        public string FullName { get; set; } = string.Empty;
+        public string DepartmentName { get; set; } = string.Empty;
+    }
+
     private async Task<bool> AuthorizeAsync(CancellationToken ct)
     {
         Definition = (await navigation.GetDefinitionAsync(User, ct))!;
@@ -97,12 +128,44 @@ public sealed class CourseEditModel(
         return roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER";
     }
 
+    private async Task LoadOptionsAsync(long? companyId, CancellationToken ct)
+    {
+        AvailableDepartments = await db.Departments
+            .AsNoTracking()
+            .Where(d => (companyId == null || d.CompanyId == companyId.Value) && d.DeletedAt == null && d.IsActive)
+            .OrderBy(d => d.DepartmentName)
+            .Select(d => new DepartmentOption
+            {
+                Id = d.Id,
+                Code = d.DepartmentCode,
+                Name = d.DepartmentName
+            })
+            .ToListAsync(ct);
+
+        AvailableEmployees = await db.Employees
+            .AsNoTracking()
+            .Include(e => e.Department)
+            .Where(e => (companyId == null || e.CompanyId == companyId.Value) && e.DeletedAt == null && e.IsActive)
+            .OrderBy(e => e.FullName)
+            .Select(e => new EmployeeOption
+            {
+                Id = e.Id,
+                EmployeeNo = e.EmployeeNo ?? "",
+                FullName = e.FullName ?? "",
+                DepartmentName = e.Department != null ? e.Department.DepartmentName : "General"
+            })
+            .ToListAsync(ct);
+    }
+
     public async Task<IActionResult> OnGetAsync(
         long? id,
         string? roleDashboard,
         CancellationToken ct)
     {
         if (!await AuthorizeAsync(ct)) return Forbid();
+
+        var companyId = companyContext.CompanyId ?? User.GetCompanyId();
+        await LoadOptionsAsync(companyId, ct);
 
         CourseId = id;
 
@@ -114,6 +177,8 @@ public sealed class CourseEditModel(
                 .Include(c => c.Quiz)
                     .ThenInclude(q => q!.Questions.OrderBy(x => x.SortOrder))
                         .ThenInclude(q => q.Options.OrderBy(o => o.OptionIndex))
+                .Include(c => c.TargetDepartments)
+                .Include(c => c.TargetEmployees)
                 .FirstOrDefaultAsync(c => c.Id == id.Value && c.DeletedAt == null, ct);
 
             if (course is null) return NotFound();
@@ -129,6 +194,17 @@ public sealed class CourseEditModel(
                 Status = course.Status,
                 ThumbnailUrl = course.ThumbnailUrl,
                 CertificateValidityMonths = course.CertificateValidityMonths,
+                TargetAudienceType = course.TargetAudienceType ?? "ALL",
+                AutoEnroll = course.AutoEnroll,
+                DueDays = course.DueDays,
+                SelectedDepartmentIds = course.TargetDepartments
+                    .Where(td => td.DeletedAt == null)
+                    .Select(td => td.DepartmentId)
+                    .ToList(),
+                SelectedEmployeeIds = course.TargetEmployees
+                    .Where(te => te.DeletedAt == null)
+                    .Select(te => te.EmployeeId)
+                    .ToList(),
                 Modules = course.Modules.Select(m => new ModuleInput
                 {
                     Id = m.Id,
@@ -173,6 +249,8 @@ public sealed class CourseEditModel(
                 Title = "",
                 Category = "Technical",
                 DurationMinutes = 20,
+                TargetAudienceType = "ALL",
+                AutoEnroll = false,
                 Modules = new List<ModuleInput>
                 {
                     new() { Title = "Module 1: Introduction", DurationMinutes = 10, BlockType = "Markdown", Content = "# Welcome to the Course\n\nEnter training content here." }
@@ -203,12 +281,14 @@ public sealed class CourseEditModel(
     {
         if (!await AuthorizeAsync(ct)) return Forbid();
 
+        var companyId = companyContext.CompanyId ?? User.GetCompanyId();
+
         if (!ModelState.IsValid)
         {
+            await LoadOptionsAsync(companyId, ct);
             return Page();
         }
 
-        var companyId = companyContext.CompanyId ?? User.GetCompanyId();
         var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
         long.TryParse(userIdStr, out var currentUserId);
 
@@ -221,6 +301,8 @@ public sealed class CourseEditModel(
                 .Include(c => c.Quiz)
                     .ThenInclude(q => q!.Questions)
                         .ThenInclude(q => q.Options)
+                .Include(c => c.TargetDepartments)
+                .Include(c => c.TargetEmployees)
                 .FirstOrDefaultAsync(c => c.Id == CourseId.Value && c.DeletedAt == null, ct);
 
             if (course is null) return NotFound();
@@ -247,14 +329,59 @@ public sealed class CourseEditModel(
         course.Status = Input.Status;
         course.ThumbnailUrl = string.IsNullOrWhiteSpace(Input.ThumbnailUrl) ? null : Input.ThumbnailUrl.Trim();
         course.CertificateValidityMonths = Input.CertificateValidityMonths;
+        course.TargetAudienceType = Input.TargetAudienceType switch
+        {
+            "DEPARTMENT" => "DEPARTMENT",
+            "INDIVIDUAL" => "INDIVIDUAL",
+            _ => "ALL"
+        };
+        course.AutoEnroll = Input.AutoEnroll;
+        course.DueDays = Input.DueDays;
 
         // Save course first to ensure ID is populated if new
         await db.SaveChangesAsync(ct);
 
+        // Update target departments
+        var existingDeptTargets = await db.CourseTargetDepartments
+            .Where(td => td.CourseId == course.Id)
+            .ToListAsync(ct);
+        db.CourseTargetDepartments.RemoveRange(existingDeptTargets);
+
+        if (course.TargetAudienceType == "DEPARTMENT" && Input.SelectedDepartmentIds.Count > 0)
+        {
+            foreach (var deptId in Input.SelectedDepartmentIds.Distinct())
+            {
+                db.CourseTargetDepartments.Add(new CourseTargetDepartment
+                {
+                    CourseId = course.Id,
+                    DepartmentId = deptId,
+                    CreatedAt = DateTimeOffset.UtcNow
+                });
+            }
+        }
+
+        // Update target employees
+        var existingEmpTargets = await db.CourseTargetEmployees
+            .Where(te => te.CourseId == course.Id)
+            .ToListAsync(ct);
+        db.CourseTargetEmployees.RemoveRange(existingEmpTargets);
+
+        if (course.TargetAudienceType == "INDIVIDUAL" && Input.SelectedEmployeeIds.Count > 0)
+        {
+            foreach (var empId in Input.SelectedEmployeeIds.Distinct())
+            {
+                db.CourseTargetEmployees.Add(new CourseTargetEmployee
+                {
+                    CourseId = course.Id,
+                    EmployeeId = empId,
+                    CreatedAt = DateTimeOffset.UtcNow
+                });
+            }
+        }
+
         // Update modules
         if (CourseId.HasValue && CourseId.Value > 0)
         {
-            // Clean up existing modules & quiz for complete sync
             db.CourseContentBlocks.RemoveRange(course.Modules.SelectMany(m => m.Blocks));
             db.CourseModules.RemoveRange(course.Modules);
             if (course.Quiz != null)
@@ -337,6 +464,60 @@ public sealed class CourseEditModel(
                         };
                         db.QuizOptions.Add(opt);
                     }
+                }
+            }
+        }
+
+        // Auto-Enrollment logic: if AutoEnroll is checked and course is Published
+        if (course.AutoEnroll && course.Status == "Published")
+        {
+            List<long> targetEmployeeIds = new();
+
+            if (course.TargetAudienceType == "ALL")
+            {
+                targetEmployeeIds = await db.Employees
+                    .Where(e => (companyId == null || e.CompanyId == companyId.Value) && e.DeletedAt == null && e.IsActive)
+                    .Select(e => e.Id)
+                    .ToListAsync(ct);
+            }
+            else if (course.TargetAudienceType == "DEPARTMENT" && Input.SelectedDepartmentIds.Count > 0)
+            {
+                targetEmployeeIds = await db.Employees
+                    .Where(e => (companyId == null || e.CompanyId == companyId.Value) && e.DeletedAt == null && e.IsActive && Input.SelectedDepartmentIds.Contains(e.DepartmentId))
+                    .Select(e => e.Id)
+                    .ToListAsync(ct);
+            }
+            else if (course.TargetAudienceType == "INDIVIDUAL" && Input.SelectedEmployeeIds.Count > 0)
+            {
+                targetEmployeeIds = Input.SelectedEmployeeIds.Distinct().ToList();
+            }
+
+            if (targetEmployeeIds.Count > 0)
+            {
+                var alreadyEnrolled = await db.CourseEnrollments
+                    .Where(e => e.CourseId == course.Id && targetEmployeeIds.Contains(e.EmployeeId) && e.DeletedAt == null)
+                    .Select(e => e.EmployeeId)
+                    .ToHashSetAsync(ct);
+
+                var newTargetIds = targetEmployeeIds.Where(id => !alreadyEnrolled.Contains(id)).ToList();
+                var dueDate = course.DueDays.HasValue && course.DueDays.Value > 0
+                    ? (DateTimeOffset?)DateTimeOffset.UtcNow.AddDays(course.DueDays.Value)
+                    : null;
+
+                foreach (var empId in newTargetIds)
+                {
+                    db.CourseEnrollments.Add(new CourseEnrollment
+                    {
+                        CompanyId = companyId ?? 1,
+                        CourseId = course.Id,
+                        EmployeeId = empId,
+                        Status = "In Progress",
+                        ProgressPercentage = 0,
+                        CompletedItemsCsv = "",
+                        EnrolledAt = DateTimeOffset.UtcNow,
+                        DueDate = dueDate,
+                        CreatedAt = DateTimeOffset.UtcNow
+                    });
                 }
             }
         }

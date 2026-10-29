@@ -22,8 +22,9 @@ public sealed class MyTrainingModel(
     public List<InProgressView> InProgress { get; private set; } = new();
     public List<CompletedView> Completed { get; private set; } = new();
 
-    public int TotalEnrolled => InProgress.Count + Completed.Count;
-    public int CertificatesEarned => Completed.Count(c => c.CertificateId.HasValue);
+    public int InProgressCount => InProgress.Count;
+    public int ActionRequiredCount => ActionRequired.Count;
+    public int CompletedCount => Completed.Count;
 
     [TempData]
     public string? Message { get; set; }
@@ -38,7 +39,8 @@ public sealed class MyTrainingModel(
         int? DurationMinutes,
         string? ThumbnailUrl,
         bool IsEnrolled,
-        int ProgressPercentage
+        int ProgressPercentage,
+        DateTimeOffset? DueDate = null
     );
 
     public sealed record InProgressView(
@@ -48,7 +50,8 @@ public sealed class MyTrainingModel(
         string? Category,
         string? ThumbnailUrl,
         int ProgressPercentage,
-        DateTimeOffset EnrolledAt
+        DateTimeOffset EnrolledAt,
+        DateTimeOffset? DueDate = null
     );
 
     public sealed record CompletedView(
@@ -84,6 +87,15 @@ public sealed class MyTrainingModel(
 
         if (employeeId.HasValue)
         {
+            var emp = await db.Employees
+                .AsNoTracking()
+                .Where(e => e.Id == employeeId.Value)
+                .Select(e => new { e.Id, e.DepartmentId })
+                .FirstOrDefaultAsync(ct);
+
+            var curEmpId = emp?.Id ?? 0;
+            var curDeptId = emp?.DepartmentId ?? 0;
+
             var myEnrollments = await db.CourseEnrollments
                 .AsNoTracking()
                 .Include(e => e.Course)
@@ -101,7 +113,8 @@ public sealed class MyTrainingModel(
                     e.Course.Category,
                     e.Course.ThumbnailUrl,
                     e.ProgressPercentage,
-                    e.EnrolledAt
+                    e.EnrolledAt,
+                    e.DueDate
                 )).ToList();
 
             Completed = myEnrollments
@@ -123,6 +136,11 @@ public sealed class MyTrainingModel(
             var mandatoryCourses = await db.Courses
                 .AsNoTracking()
                 .Where(c => c.DeletedAt == null && c.Status == "Published" && c.IsMandatory && (c.CompanyId == null || c.CompanyId == companyId))
+                .Where(c =>
+                    c.TargetAudienceType == "ALL" ||
+                    (c.TargetAudienceType == "DEPARTMENT" && c.TargetDepartments.Any(td => td.DepartmentId == curDeptId && td.DeletedAt == null)) ||
+                    (c.TargetAudienceType == "INDIVIDUAL" && c.TargetEmployees.Any(te => te.EmployeeId == curEmpId && te.DeletedAt == null))
+                )
                 .ToListAsync(ct);
 
             var enrollmentDict = myEnrollments.ToDictionary(e => e.CourseId, e => e);
@@ -130,15 +148,16 @@ public sealed class MyTrainingModel(
                 .Where(c => !completedCourseIds.Contains(c.Id))
                 .Select(c =>
                 {
-                    var enrolled = enrollmentDict.TryGetValue(c.Id, out var en);
+                    var isEnrolled = enrollmentDict.TryGetValue(c.Id, out var enr);
                     return new ActionRequiredView(
                         c.Id,
                         c.Title,
                         c.Description,
                         c.DurationMinutes,
                         c.ThumbnailUrl,
-                        enrolled,
-                        en?.ProgressPercentage ?? 0
+                        isEnrolled,
+                        enr?.ProgressPercentage ?? 0,
+                        enr?.DueDate
                     );
                 }).ToList();
         }
