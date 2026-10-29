@@ -70,38 +70,43 @@ public sealed class RecordsModel(
 
         CanManage = access.CanCreate || access.CanEdit;
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
+        if (!companyId.HasValue) return Forbid();
 
         CourseOptions = await db.Courses
             .AsNoTracking()
-            .Where(c => c.DeletedAt == null && (c.CompanyId == null || c.CompanyId == companyId))
+            .Where(c => c.DeletedAt == null && (c.CompanyId == null || c.CompanyId == companyId.Value))
             .OrderBy(c => c.Title)
             .Select(c => new CourseOptionView(c.Id, c.Title))
             .ToListAsync(ct);
 
-        var query = BuildQuery(companyId);
+        var query = BuildQuery(companyId.Value);
 
         var list = await query
             .OrderByDescending(e => e.EnrolledAt)
             .ToListAsync(ct);
 
-        Records = list.Select(e => new TrainingRecordRowView(
-            e.Id,
-            e.EmployeeId,
-            e.Employee?.EmployeeNo ?? $"EMP-{e.EmployeeId}",
-            e.Employee?.FullName ?? "Unknown Employee",
-            e.Employee?.Department?.DepartmentName,
-            e.CourseId,
-            e.Course?.Title ?? "Course",
-            e.Course?.Category,
-            e.Status,
-            e.ProgressPercentage,
-            e.QuizScore,
-            e.EnrolledAt,
-            e.DueDate,
-            e.CompletionDate,
-            e.Certificate?.Id,
-            e.Certificate?.CertificateCode
-        )).ToList();
+        Records = list.Select(e =>
+        {
+            var activeCert = e.Certificates.FirstOrDefault(c => c.DeletedAt == null && c.SupersededAt == null);
+            return new TrainingRecordRowView(
+                e.Id,
+                e.EmployeeId,
+                e.Employee?.EmployeeNo ?? $"EMP-{e.EmployeeId}",
+                e.Employee?.FullName ?? "Unknown Employee",
+                e.Employee?.Department?.DepartmentName,
+                e.CourseId,
+                e.Course?.Title ?? "Course",
+                e.Course?.Category,
+                e.Status,
+                e.ProgressPercentage,
+                e.QuizScore,
+                e.EnrolledAt,
+                e.DueDate,
+                e.CompletionDate,
+                activeCert?.Id,
+                activeCert?.CertificateCode
+            );
+        }).ToList();
 
         return Page();
     }
@@ -109,7 +114,9 @@ public sealed class RecordsModel(
     public async Task<IActionResult> OnGetExportCsvAsync(CancellationToken ct)
     {
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
-        var query = BuildQuery(companyId);
+        if (!companyId.HasValue) return Forbid();
+
+        var query = BuildQuery(companyId.Value);
 
         var list = await query
             .OrderByDescending(e => e.EnrolledAt)
@@ -120,6 +127,7 @@ public sealed class RecordsModel(
 
         foreach (var e in list)
         {
+            var activeCert = e.Certificates.FirstOrDefault(c => c.DeletedAt == null && c.SupersededAt == null);
             var empNo = EscapeCsv(e.Employee?.EmployeeNo ?? "");
             var name = EscapeCsv(e.Employee?.FullName ?? "");
             var dept = EscapeCsv(e.Employee?.Department?.DepartmentName ?? "General");
@@ -131,7 +139,7 @@ public sealed class RecordsModel(
             var enrolled = e.EnrolledAt.ToString("yyyy-MM-dd");
             var due = e.DueDate?.ToString("yyyy-MM-dd") ?? "";
             var completed = e.CompletionDate?.ToString("yyyy-MM-dd") ?? "";
-            var cert = EscapeCsv(e.Certificate?.CertificateCode ?? "");
+            var cert = EscapeCsv(activeCert?.CertificateCode ?? "");
 
             sb.AppendLine($"{empNo},{name},{dept},{course},{cat},{st},{prog},{score},{enrolled},{due},{completed},{cert}");
         }
@@ -140,15 +148,15 @@ public sealed class RecordsModel(
         return File(bytes, "text/csv", $"Training_Records_{DateTime.UtcNow:yyyyMMdd_HHmmss}.csv");
     }
 
-    private IQueryable<CourseEnrollment> BuildQuery(long? companyId)
+    private IQueryable<CourseEnrollment> BuildQuery(long companyId)
     {
         var query = db.CourseEnrollments
             .AsNoTracking()
             .Include(e => e.Employee)
                 .ThenInclude(emp => emp!.Department)
             .Include(e => e.Course)
-            .Include(e => e.Certificate)
-            .Where(e => e.DeletedAt == null && (e.CompanyId == companyId || (e.Employee != null && e.Employee.CompanyId == companyId)));
+            .Include(e => e.Certificates)
+            .Where(e => e.DeletedAt == null && e.CompanyId == companyId);
 
         if (CourseId.HasValue)
         {

@@ -56,6 +56,7 @@ public sealed class AuditModel(
         "Course",
         "CourseModule",
         "CourseQuiz",
+        "QuizAttempt",
         "CourseEnrollment",
         "CourseCertificate",
         "LearningNudge"
@@ -94,6 +95,7 @@ public sealed class AuditModel(
         }
 
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
+        if (!companyId.HasValue) return Forbid();
         var zone = await timeService.GetTimeZoneAsync(ct);
 
         // Overall KPIs for LMS in this company
@@ -148,6 +150,7 @@ public sealed class AuditModel(
         if (access is null || (!access.CanCreate && !access.CanEdit && !access.CanExport && !access.CanViewSensitive)) return Forbid();
 
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
+        if (!companyId.HasValue) return Forbid();
         var zone = await timeService.GetTimeZoneAsync(ct);
 
         var query = BuildFilteredQuery(companyId, zone);

@@ -53,9 +53,9 @@ public sealed class CourseEditModel(
 
         public string TrainingType { get; set; } = "ONLINE";
 
-        public string Status { get; set; } = "Published";
+        // E.3: New courses default to Draft
+        public string Status { get; set; } = "Draft";
 
-        [Url(ErrorMessage = "Enter a valid image URL.")]
         public string? ThumbnailUrl { get; set; }
 
         [Range(1, 120)]
@@ -82,6 +82,8 @@ public sealed class CourseEditModel(
         public string QuizTitle { get; set; } = "Final Assessment";
         public int QuizPassingScore { get; set; } = 80;
         public int QuizDurationMinutes { get; set; } = 15;
+        public int? QuizMaxAttempts { get; set; }
+        public int? QuizRetakeCooldownMinutes { get; set; }
         public List<QuestionInput> QuizQuestions { get; set; } = new();
     }
 
@@ -120,20 +122,22 @@ public sealed class CourseEditModel(
         public string DepartmentName { get; set; } = string.Empty;
     }
 
-    private async Task<bool> AuthorizeAsync(CancellationToken ct)
+    private async Task<bool> AuthorizeAccessAsync(bool isCreating, CancellationToken ct)
     {
         Definition = (await navigation.GetDefinitionAsync(User, ct))!;
         if (Definition == null) return false;
 
-        var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        return roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER";
+        var access = await navigation.GetModuleAccessAsync(User, "courses-training", ct);
+        if (access is null) return false;
+
+        return isCreating ? access.CanCreate : (access.CanEdit || access.CanCreate);
     }
 
-    private async Task LoadOptionsAsync(long? companyId, CancellationToken ct)
+    private async Task LoadOptionsAsync(long companyId, CancellationToken ct)
     {
         AvailableDepartments = await db.Departments
             .AsNoTracking()
-            .Where(d => (companyId == null || d.CompanyId == companyId.Value) && d.DeletedAt == null && d.IsActive)
+            .Where(d => d.CompanyId == companyId && d.DeletedAt == null && d.IsActive)
             .OrderBy(d => d.DepartmentName)
             .Select(d => new DepartmentOption
             {
@@ -146,7 +150,7 @@ public sealed class CourseEditModel(
         AvailableEmployees = await db.Employees
             .AsNoTracking()
             .Include(e => e.Department)
-            .Where(e => (companyId == null || e.CompanyId == companyId.Value) && e.DeletedAt == null && e.IsActive)
+            .Where(e => e.CompanyId == companyId && e.DeletedAt == null && e.IsActive)
             .OrderBy(e => e.FullName)
             .Select(e => new EmployeeOption
             {
@@ -163,10 +167,12 @@ public sealed class CourseEditModel(
         string? roleDashboard,
         CancellationToken ct)
     {
-        if (!await AuthorizeAsync(ct)) return Forbid();
-
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
-        await LoadOptionsAsync(companyId, ct);
+        if (!companyId.HasValue) return Forbid();
+
+        if (!await AuthorizeAccessAsync(id == null || id == 0, ct)) return Forbid();
+
+        await LoadOptionsAsync(companyId.Value, ct);
 
         CourseId = id;
 
@@ -183,6 +189,13 @@ public sealed class CourseEditModel(
                 .FirstOrDefaultAsync(c => c.Id == id.Value && c.DeletedAt == null, ct);
 
             if (course is null) return NotFound();
+
+            // B.4: User can only edit a course whose CompanyId equals active company.
+            // Shared courses (CompanyId == null) are read-only for company users.
+            if (course.CompanyId != companyId.Value)
+            {
+                return Forbid();
+            }
 
             Input = new CourseInputForm
             {
@@ -206,25 +219,27 @@ public sealed class CourseEditModel(
                     .Where(te => te.DeletedAt == null)
                     .Select(te => te.EmployeeId)
                     .ToList(),
-                Modules = course.Modules.Select(m => new ModuleInput
+                Modules = course.Modules.Where(m => m.DeletedAt == null).Select(m => new ModuleInput
                 {
                     Id = m.Id,
                     Title = m.Title,
                     DurationMinutes = m.DurationMinutes,
-                    BlockType = m.Blocks.FirstOrDefault()?.BlockType ?? "Markdown",
-                    Content = m.Blocks.FirstOrDefault()?.Content ?? string.Empty
+                    BlockType = m.Blocks.FirstOrDefault(b => b.DeletedAt == null)?.BlockType ?? "Markdown",
+                    Content = m.Blocks.FirstOrDefault(b => b.DeletedAt == null)?.Content ?? string.Empty
                 }).ToList()
             };
 
-            if (course.Quiz != null)
+            if (course.Quiz != null && course.Quiz.DeletedAt == null)
             {
                 Input.EnableQuiz = true;
                 Input.QuizTitle = course.Quiz.Title;
                 Input.QuizPassingScore = course.Quiz.PassingScore;
                 Input.QuizDurationMinutes = course.Quiz.DurationMinutes;
-                Input.QuizQuestions = course.Quiz.Questions.Select(q =>
+                Input.QuizMaxAttempts = course.Quiz.MaxAttempts;
+                Input.QuizRetakeCooldownMinutes = course.Quiz.RetakeCooldownMinutes;
+                Input.QuizQuestions = course.Quiz.Questions.Where(q => q.DeletedAt == null).Select(q =>
                 {
-                    var opts = q.Options.OrderBy(o => o.OptionIndex).ToList();
+                    var opts = q.Options.Where(o => o.DeletedAt == null).OrderBy(o => o.OptionIndex).ToList();
                     return new QuestionInput
                     {
                         Id = q.Id,
@@ -244,12 +259,13 @@ public sealed class CourseEditModel(
         }
         else
         {
-            // Seed defaults for a fresh course
+            // E.3: Seed defaults for fresh course (Status defaults to Draft)
             Input = new CourseInputForm
             {
                 Title = "",
                 Category = "Technical",
                 DurationMinutes = 20,
+                Status = "Draft",
                 TargetAudienceType = "ALL",
                 AutoEnroll = false,
                 Modules = new List<ModuleInput>
@@ -280,13 +296,96 @@ public sealed class CourseEditModel(
 
     public async Task<IActionResult> OnPostAsync(string? roleDashboard, CancellationToken ct)
     {
-        if (!await AuthorizeAsync(ct)) return Forbid();
-
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
+        if (!companyId.HasValue) return Forbid();
+
+        var isCreating = !CourseId.HasValue || CourseId.Value == 0;
+        if (!await AuthorizeAccessAsync(isCreating, ct)) return Forbid();
+
+        // B.8: Validate SelectedDepartmentIds and SelectedEmployeeIds belong to active company
+        if (Input.TargetAudienceType == "DEPARTMENT" && Input.SelectedDepartmentIds.Count > 0)
+        {
+            var validDeptIds = await db.Departments
+                .Where(d => d.CompanyId == companyId.Value && d.DeletedAt == null && Input.SelectedDepartmentIds.Contains(d.Id))
+                .Select(d => d.Id)
+                .ToListAsync(ct);
+
+            if (validDeptIds.Count != Input.SelectedDepartmentIds.Distinct().Count())
+            {
+                ModelState.AddModelError("Input.SelectedDepartmentIds", "All selected departments must belong to the active company.");
+            }
+        }
+
+        if (Input.TargetAudienceType == "INDIVIDUAL" && Input.SelectedEmployeeIds.Count > 0)
+        {
+            var validEmpIds = await db.Employees
+                .Where(e => e.CompanyId == companyId.Value && e.DeletedAt == null && Input.SelectedEmployeeIds.Contains(e.Id))
+                .Select(e => e.Id)
+                .ToListAsync(ct);
+
+            if (validEmpIds.Count != Input.SelectedEmployeeIds.Distinct().Count())
+            {
+                ModelState.AddModelError("Input.SelectedEmployeeIds", "All selected employees must belong to the active company.");
+            }
+        }
+
+        // B.9: Validate URLs
+        if (!string.IsNullOrWhiteSpace(Input.ThumbnailUrl) && !LearningUrlValidator.IsValidResourceUrl(Input.ThumbnailUrl))
+        {
+            ModelState.AddModelError("Input.ThumbnailUrl", "Thumbnail URL must use https (or a safe local upload path).");
+        }
+
+        for (var i = 0; i < Input.Modules.Count; i++)
+        {
+            var m = Input.Modules[i];
+            if (string.Equals(m.BlockType, "Video", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!LearningUrlValidator.IsValidVideoUrl(m.Content, out _))
+                {
+                    ModelState.AddModelError($"Input.Modules[{i}].Content", $"Module #{i + 1} video link must be an https YouTube, Vimeo, or direct video URL.");
+                }
+            }
+            else if (string.Equals(m.BlockType, "Pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!LearningUrlValidator.IsValidResourceUrl(m.Content))
+                {
+                    ModelState.AddModelError($"Input.Modules[{i}].Content", $"Module #{i + 1} document link must use https (or a local uploads path).");
+                }
+            }
+        }
+
+        // D.4: Validate quiz questions: PassingScore between 1-100, >= 2 non-blank options, CorrectOptionIndex valid
+        if (Input.EnableQuiz)
+        {
+            if (Input.QuizPassingScore < 1 || Input.QuizPassingScore > 100)
+            {
+                ModelState.AddModelError("Input.QuizPassingScore", "Passing score must be between 1% and 100%.");
+            }
+
+            for (var q = 0; q < Input.QuizQuestions.Count; q++)
+            {
+                var qInput = Input.QuizQuestions[q];
+                if (string.IsNullOrWhiteSpace(qInput.QuestionText)) continue;
+
+                var options = new[] { qInput.Option0, qInput.Option1, qInput.Option2, qInput.Option3 }
+                    .Select((txt, idx) => (Text: txt?.Trim(), Index: idx))
+                    .Where(x => !string.IsNullOrEmpty(x.Text))
+                    .ToList();
+
+                if (options.Count < 2)
+                {
+                    ModelState.AddModelError($"Input.QuizQuestions[{q}].Option0", $"Question #{q + 1} must have at least two non-blank options.");
+                }
+                else if (!options.Any(o => o.Index == qInput.CorrectOptionIndex))
+                {
+                    ModelState.AddModelError($"Input.QuizQuestions[{q}].CorrectOptionIndex", $"Question #{q + 1} correct option selection must point to a non-blank option.");
+                }
+            }
+        }
 
         if (!ModelState.IsValid)
         {
-            await LoadOptionsAsync(companyId, ct);
+            await LoadOptionsAsync(companyId.Value, ct);
             return Page();
         }
 
@@ -294,7 +393,7 @@ public sealed class CourseEditModel(
         long.TryParse(userIdStr, out var currentUserId);
 
         Course? course;
-        if (CourseId.HasValue && CourseId.Value > 0)
+        if (!isCreating)
         {
             course = await db.Courses
                 .Include(c => c.Modules)
@@ -304,9 +403,16 @@ public sealed class CourseEditModel(
                         .ThenInclude(q => q.Options)
                 .Include(c => c.TargetDepartments)
                 .Include(c => c.TargetEmployees)
-                .FirstOrDefaultAsync(c => c.Id == CourseId.Value && c.DeletedAt == null, ct);
+                .FirstOrDefaultAsync(c => c.Id == CourseId!.Value && c.DeletedAt == null, ct);
 
             if (course is null) return NotFound();
+
+            // User can only edit course whose CompanyId equals active company
+            if (course.CompanyId != companyId.Value)
+            {
+                return Forbid();
+            }
+
             course.UpdatedAt = DateTimeOffset.UtcNow;
             course.UpdatedBy = currentUserId > 0 ? currentUserId : null;
         }
@@ -314,7 +420,7 @@ public sealed class CourseEditModel(
         {
             course = new Course
             {
-                CompanyId = companyId,
+                CompanyId = companyId.Value,
                 CreatedAt = DateTimeOffset.UtcNow,
                 CreatedBy = currentUserId > 0 ? currentUserId : null
             };
@@ -339,242 +445,318 @@ public sealed class CourseEditModel(
         course.AutoEnroll = Input.AutoEnroll;
         course.DueDays = Input.DueDays;
 
-        // Save course first to ensure ID is populated if new
-        await db.SaveChangesAsync(ct);
+        var now = DateTimeOffset.UtcNow;
 
-        // Update target departments
-        var existingDeptTargets = await db.CourseTargetDepartments
-            .Where(td => td.CourseId == course.Id)
-            .ToListAsync(ct);
-        db.CourseTargetDepartments.RemoveRange(existingDeptTargets);
-
-        if (course.TargetAudienceType == "DEPARTMENT" && Input.SelectedDepartmentIds.Count > 0)
+        // E.2: Perform entire save in one transaction using the execution strategy
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
         {
-            foreach (var deptId in Input.SelectedDepartmentIds.Distinct())
-            {
-                db.CourseTargetDepartments.Add(new CourseTargetDepartment
-                {
-                    CourseId = course.Id,
-                    DepartmentId = deptId,
-                    CreatedAt = DateTimeOffset.UtcNow
-                });
-            }
-        }
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
 
-        // Update target employees
-        var existingEmpTargets = await db.CourseTargetEmployees
-            .Where(te => te.CourseId == course.Id)
-            .ToListAsync(ct);
-        db.CourseTargetEmployees.RemoveRange(existingEmpTargets);
-
-        if (course.TargetAudienceType == "INDIVIDUAL" && Input.SelectedEmployeeIds.Count > 0)
-        {
-            foreach (var empId in Input.SelectedEmployeeIds.Distinct())
-            {
-                db.CourseTargetEmployees.Add(new CourseTargetEmployee
-                {
-                    CourseId = course.Id,
-                    EmployeeId = empId,
-                    CreatedAt = DateTimeOffset.UtcNow
-                });
-            }
-        }
-
-        // Update modules
-        if (CourseId.HasValue && CourseId.Value > 0)
-        {
-            db.CourseContentBlocks.RemoveRange(course.Modules.SelectMany(m => m.Blocks));
-            db.CourseModules.RemoveRange(course.Modules);
-            if (course.Quiz != null)
-            {
-                db.QuizOptions.RemoveRange(course.Quiz.Questions.SelectMany(q => q.Options));
-                db.QuizQuestions.RemoveRange(course.Quiz.Questions);
-                db.CourseQuizzes.Remove(course.Quiz);
-            }
-            await db.SaveChangesAsync(ct);
-        }
-
-        // Add modules
-        var modOrder = 1;
-        foreach (var mInput in Input.Modules.Where(m => !string.IsNullOrWhiteSpace(m.Title)))
-        {
-            var mod = new CourseModule
-            {
-                CourseId = course.Id,
-                Title = mInput.Title.Trim(),
-                DurationMinutes = mInput.DurationMinutes,
-                SortOrder = modOrder++,
-                CreatedAt = DateTimeOffset.UtcNow
-            };
-            db.CourseModules.Add(mod);
             await db.SaveChangesAsync(ct);
 
-            if (!string.IsNullOrWhiteSpace(mInput.Content))
-            {
-                var block = new CourseContentBlock
-                {
-                    ModuleId = mod.Id,
-                    BlockType = mInput.BlockType,
-                    Content = mInput.Content.Trim(),
-                    SortOrder = 1,
-                    CreatedAt = DateTimeOffset.UtcNow
-                };
-                db.CourseContentBlocks.Add(block);
-            }
-        }
+            // Target departments
+            var existingDeptTargets = await db.CourseTargetDepartments
+                .Where(td => td.CourseId == course.Id)
+                .ToListAsync(ct);
 
-        // Add quiz if enabled
-        if (Input.EnableQuiz && Input.QuizQuestions.Any(q => !string.IsNullOrWhiteSpace(q.QuestionText)))
-        {
-            var quiz = new CourseQuiz
+            if (course.TargetAudienceType == "DEPARTMENT" && Input.SelectedDepartmentIds.Count > 0)
             {
-                CourseId = course.Id,
-                Title = string.IsNullOrWhiteSpace(Input.QuizTitle) ? "Final Assessment" : Input.QuizTitle.Trim(),
-                PassingScore = Input.QuizPassingScore,
-                DurationMinutes = Input.QuizDurationMinutes,
-                CreatedAt = DateTimeOffset.UtcNow
-            };
-            db.CourseQuizzes.Add(quiz);
-            await db.SaveChangesAsync(ct);
-
-            var qOrder = 1;
-            foreach (var qInput in Input.QuizQuestions.Where(q => !string.IsNullOrWhiteSpace(q.QuestionText)))
-            {
-                var question = new QuizQuestion
+                var distinctDepts = Input.SelectedDepartmentIds.Distinct().ToHashSet();
+                foreach (var existing in existingDeptTargets)
                 {
-                    QuizId = quiz.Id,
-                    QuestionText = qInput.QuestionText.Trim(),
-                    CorrectOptionIndex = qInput.CorrectOptionIndex,
-                    SortOrder = qOrder++,
-                    CreatedAt = DateTimeOffset.UtcNow
-                };
-                db.QuizQuestions.Add(question);
-                await db.SaveChangesAsync(ct);
-
-                var options = new[] { qInput.Option0, qInput.Option1, qInput.Option2, qInput.Option3 };
-                for (var i = 0; i < options.Length; i++)
-                {
-                    if (!string.IsNullOrWhiteSpace(options[i]))
+                    if (!distinctDepts.Contains(existing.DepartmentId))
                     {
-                        var opt = new QuizOption
-                        {
-                            QuestionId = question.Id,
-                            OptionText = options[i].Trim(),
-                            OptionIndex = i,
-                            CreatedAt = DateTimeOffset.UtcNow
-                        };
-                        db.QuizOptions.Add(opt);
+                        existing.DeletedAt = now;
+                    }
+                    else
+                    {
+                        existing.DeletedAt = null;
+                        distinctDepts.Remove(existing.DepartmentId);
                     }
                 }
-            }
-        }
 
-        // Auto-Enrollment logic: if AutoEnroll is checked and course is Published
-        if (course.AutoEnroll && course.Status == "Published")
-        {
-            List<long> targetEmployeeIds = new();
-
-            if (course.TargetAudienceType == "ALL")
-            {
-                targetEmployeeIds = await db.Employees
-                    .Where(e => (companyId == null || e.CompanyId == companyId.Value) && e.DeletedAt == null && e.IsActive)
-                    .Select(e => e.Id)
-                    .ToListAsync(ct);
-            }
-            else if (course.TargetAudienceType == "DEPARTMENT" && Input.SelectedDepartmentIds.Count > 0)
-            {
-                targetEmployeeIds = await db.Employees
-                    .Where(e => (companyId == null || e.CompanyId == companyId.Value) && e.DeletedAt == null && e.IsActive && Input.SelectedDepartmentIds.Contains(e.DepartmentId))
-                    .Select(e => e.Id)
-                    .ToListAsync(ct);
-            }
-            else if (course.TargetAudienceType == "INDIVIDUAL" && Input.SelectedEmployeeIds.Count > 0)
-            {
-                targetEmployeeIds = Input.SelectedEmployeeIds.Distinct().ToList();
-            }
-
-            if (targetEmployeeIds.Count > 0)
-            {
-                var alreadyEnrolled = await db.CourseEnrollments
-                    .Where(e => e.CourseId == course.Id && targetEmployeeIds.Contains(e.EmployeeId) && e.DeletedAt == null)
-                    .Select(e => e.EmployeeId)
-                    .ToHashSetAsync(ct);
-
-                var newTargetIds = targetEmployeeIds.Where(id => !alreadyEnrolled.Contains(id)).ToList();
-                var dueDate = course.DueDays.HasValue && course.DueDays.Value > 0
-                    ? (DateTimeOffset?)DateTimeOffset.UtcNow.AddDays(course.DueDays.Value)
-                    : null;
-
-                foreach (var empId in newTargetIds)
+                foreach (var deptId in distinctDepts)
                 {
-                    db.CourseEnrollments.Add(new CourseEnrollment
+                    db.CourseTargetDepartments.Add(new CourseTargetDepartment
                     {
-                        CompanyId = companyId ?? 1,
                         CourseId = course.Id,
-                        EmployeeId = empId,
-                        Status = "In Progress",
-                        ProgressPercentage = 0,
-                        CompletedItemsCsv = "",
-                        EnrolledAt = DateTimeOffset.UtcNow,
-                        DueDate = dueDate,
-                        CreatedAt = DateTimeOffset.UtcNow
+                        DepartmentId = deptId,
+                        CreatedAt = now
                     });
                 }
             }
-        }
+            else
+            {
+                foreach (var dt in existingDeptTargets) dt.DeletedAt = now;
+            }
 
-        await db.SaveChangesAsync(ct);
+            // Target employees
+            var existingEmpTargets = await db.CourseTargetEmployees
+                .Where(te => te.CourseId == course.Id)
+                .ToListAsync(ct);
 
-        if (CourseId.HasValue && CourseId.Value > 0)
-        {
+            if (course.TargetAudienceType == "INDIVIDUAL" && Input.SelectedEmployeeIds.Count > 0)
+            {
+                var distinctEmps = Input.SelectedEmployeeIds.Distinct().ToHashSet();
+                foreach (var existing in existingEmpTargets)
+                {
+                    if (!distinctEmps.Contains(existing.EmployeeId))
+                    {
+                        existing.DeletedAt = now;
+                    }
+                    else
+                    {
+                        existing.DeletedAt = null;
+                        distinctEmps.Remove(existing.EmployeeId);
+                    }
+                }
+
+                foreach (var empId in distinctEmps)
+                {
+                    db.CourseTargetEmployees.Add(new CourseTargetEmployee
+                    {
+                        CourseId = course.Id,
+                        EmployeeId = empId,
+                        CreatedAt = now
+                    });
+                }
+            }
+            else
+            {
+                foreach (var et in existingEmpTargets) et.DeletedAt = now;
+            }
+
+            // E.1: In-place module updates (keep IDs stable, add new rows, soft delete removed)
+            var inputModuleIds = Input.Modules
+                .Where(m => m.Id.HasValue && m.Id.Value > 0)
+                .Select(m => m.Id!.Value)
+                .ToHashSet();
+
+            // Soft-delete removed modules
+            foreach (var existingMod in course.Modules.Where(m => m.DeletedAt == null))
+            {
+                if (!inputModuleIds.Contains(existingMod.Id))
+                {
+                    existingMod.DeletedAt = now;
+                    foreach (var b in existingMod.Blocks.Where(x => x.DeletedAt == null))
+                    {
+                        b.DeletedAt = now;
+                    }
+                }
+            }
+
+            var modOrder = 1;
+            foreach (var mInput in Input.Modules.Where(m => !string.IsNullOrWhiteSpace(m.Title)))
+            {
+                CourseModule mod;
+                if (mInput.Id.HasValue && mInput.Id.Value > 0 && course.Modules.FirstOrDefault(m => m.Id == mInput.Id.Value) is { } matched)
+                {
+                    mod = matched;
+                    mod.Title = mInput.Title.Trim();
+                    mod.DurationMinutes = mInput.DurationMinutes;
+                    mod.SortOrder = modOrder++;
+                    mod.UpdatedAt = now;
+                    mod.DeletedAt = null;
+                }
+                else
+                {
+                    mod = new CourseModule
+                    {
+                        CourseId = course.Id,
+                        Title = mInput.Title.Trim(),
+                        DurationMinutes = mInput.DurationMinutes,
+                        SortOrder = modOrder++,
+                        CreatedAt = now
+                    };
+                    db.CourseModules.Add(mod);
+                    course.Modules.Add(mod);
+                }
+
+                await db.SaveChangesAsync(ct);
+
+                // Update content block in place
+                var block = mod.Blocks.FirstOrDefault(b => b.DeletedAt == null);
+                if (!string.IsNullOrWhiteSpace(mInput.Content))
+                {
+                    if (block is null)
+                    {
+                        block = new CourseContentBlock
+                        {
+                            ModuleId = mod.Id,
+                            BlockType = mInput.BlockType,
+                            Content = mInput.Content.Trim(),
+                            SortOrder = 1,
+                            CreatedAt = now
+                        };
+                        db.CourseContentBlocks.Add(block);
+                        mod.Blocks.Add(block);
+                    }
+                    else
+                    {
+                        block.BlockType = mInput.BlockType;
+                        block.Content = mInput.Content.Trim();
+                        block.UpdatedAt = now;
+                        block.DeletedAt = null;
+                    }
+                }
+                else if (block is not null)
+                {
+                    block.DeletedAt = now;
+                }
+            }
+
+            // E.1: In-place Quiz updates
+            if (Input.EnableQuiz && Input.QuizQuestions.Any(q => !string.IsNullOrWhiteSpace(q.QuestionText)))
+            {
+                CourseQuiz quiz;
+                if (course.Quiz is not null)
+                {
+                    quiz = course.Quiz;
+                    quiz.Title = string.IsNullOrWhiteSpace(Input.QuizTitle) ? "Final Assessment" : Input.QuizTitle.Trim();
+                    quiz.PassingScore = Input.QuizPassingScore;
+                    quiz.DurationMinutes = Input.QuizDurationMinutes;
+                    quiz.MaxAttempts = Input.QuizMaxAttempts;
+                    quiz.RetakeCooldownMinutes = Input.QuizRetakeCooldownMinutes;
+                    quiz.UpdatedAt = now;
+                    quiz.DeletedAt = null;
+                }
+                else
+                {
+                    quiz = new CourseQuiz
+                    {
+                        CourseId = course.Id,
+                        Title = string.IsNullOrWhiteSpace(Input.QuizTitle) ? "Final Assessment" : Input.QuizTitle.Trim(),
+                        PassingScore = Input.QuizPassingScore,
+                        DurationMinutes = Input.QuizDurationMinutes,
+                        MaxAttempts = Input.QuizMaxAttempts,
+                        RetakeCooldownMinutes = Input.QuizRetakeCooldownMinutes,
+                        CreatedAt = now
+                    };
+                    db.CourseQuizzes.Add(quiz);
+                    course.Quiz = quiz;
+                }
+
+                await db.SaveChangesAsync(ct);
+
+                var inputQIds = Input.QuizQuestions
+                    .Where(q => q.Id.HasValue && q.Id.Value > 0)
+                    .Select(q => q.Id!.Value)
+                    .ToHashSet();
+
+                // Soft-delete removed questions
+                foreach (var existingQ in quiz.Questions.Where(q => q.DeletedAt == null))
+                {
+                    if (!inputQIds.Contains(existingQ.Id))
+                    {
+                        existingQ.DeletedAt = now;
+                        foreach (var opt in existingQ.Options.Where(o => o.DeletedAt == null))
+                        {
+                            opt.DeletedAt = now;
+                        }
+                    }
+                }
+
+                var qOrder = 1;
+                foreach (var qInput in Input.QuizQuestions.Where(q => !string.IsNullOrWhiteSpace(q.QuestionText)))
+                {
+                    QuizQuestion question;
+                    if (qInput.Id.HasValue && qInput.Id.Value > 0 && quiz.Questions.FirstOrDefault(q => q.Id == qInput.Id.Value) is { } matchedQ)
+                    {
+                        question = matchedQ;
+                        question.QuestionText = qInput.QuestionText.Trim();
+                        question.CorrectOptionIndex = qInput.CorrectOptionIndex;
+                        question.SortOrder = qOrder++;
+                        question.UpdatedAt = now;
+                        question.DeletedAt = null;
+                    }
+                    else
+                    {
+                        question = new QuizQuestion
+                        {
+                            QuizId = quiz.Id,
+                            QuestionText = qInput.QuestionText.Trim(),
+                            CorrectOptionIndex = qInput.CorrectOptionIndex,
+                            SortOrder = qOrder++,
+                            CreatedAt = now
+                        };
+                        db.QuizQuestions.Add(question);
+                        quiz.Questions.Add(question);
+                    }
+
+                    await db.SaveChangesAsync(ct);
+
+                    // Update options in place
+                    var optInputs = new[] { qInput.Option0, qInput.Option1, qInput.Option2, qInput.Option3 };
+                    for (var optIdx = 0; optIdx < optInputs.Length; optIdx++)
+                    {
+                        var optText = optInputs[optIdx]?.Trim() ?? "";
+                        var existingOpt = question.Options.FirstOrDefault(o => o.OptionIndex == optIdx);
+                        if (!string.IsNullOrEmpty(optText))
+                        {
+                            if (existingOpt is null)
+                            {
+                                existingOpt = new QuizOption
+                                {
+                                    QuestionId = question.Id,
+                                    OptionIndex = optIdx,
+                                    OptionText = optText,
+                                    CreatedAt = now
+                                };
+                                db.QuizOptions.Add(existingOpt);
+                                question.Options.Add(existingOpt);
+                            }
+                            else
+                            {
+                                existingOpt.OptionText = optText;
+                                existingOpt.UpdatedAt = now;
+                                existingOpt.DeletedAt = null;
+                            }
+                        }
+                        else if (existingOpt is not null)
+                        {
+                            existingOpt.DeletedAt = now;
+                        }
+                    }
+                }
+            }
+            else if (course.Quiz is not null)
+            {
+                course.Quiz.DeletedAt = now;
+            }
+
+            await db.SaveChangesAsync(ct);
+
+            // Audit
             audit.Record(
                 "Course",
-                AuditAction.Update,
+                isCreating ? AuditAction.Create : AuditAction.Update,
                 course.Id,
-                $"Updated course '{course.Title}' (Category: {course.Category ?? "General"}, Audience: {course.TargetAudienceType}, Status: {course.Status})",
+                isCreating
+                    ? $"Created new course '{course.Title}' (Status: {course.Status})"
+                    : $"Updated syllabus & details for course '{course.Title}'",
                 new
                 {
-                    action = "edit",
-                    title = course.Title,
-                    category = course.Category,
-                    audience = course.TargetAudienceType,
-                    isMandatory = course.IsMandatory,
-                    isPublished = course.Status == "Published",
+                    action = isCreating ? "create" : "edit",
+                    courseId = course.Id,
+                    courseTitle = course.Title,
+                    status = course.Status,
+                    targetAudience = course.TargetAudienceType,
                     autoEnroll = course.AutoEnroll,
-                    dueDays = course.DueDays,
-                    modulesCount = Input.Modules.Count(m => !string.IsNullOrWhiteSpace(m.Title)),
-                    hasQuiz = Input.EnableQuiz,
-                    companyId = companyId
+                    modulesCount = course.Modules.Count(m => m.DeletedAt == null),
+                    hasQuiz = course.Quiz != null && course.Quiz.DeletedAt == null,
+                    companyId = course.CompanyId
                 }
             );
-        }
-        else
-        {
-            audit.Record(
-                "Course",
-                AuditAction.Create,
-                course.Id,
-                $"Created course '{course.Title}' (Category: {course.Category ?? "General"}, Audience: {course.TargetAudienceType}, Status: {course.Status})",
-                new
-                {
-                    action = "create",
-                    title = course.Title,
-                    category = course.Category,
-                    audience = course.TargetAudienceType,
-                    isMandatory = course.IsMandatory,
-                    isPublished = course.Status == "Published",
-                    autoEnroll = course.AutoEnroll,
-                    dueDays = course.DueDays,
-                    modulesCount = Input.Modules.Count(m => !string.IsNullOrWhiteSpace(m.Title)),
-                    hasQuiz = Input.EnableQuiz,
-                    companyId = companyId
-                }
-            );
-        }
 
-        await db.SaveChangesAsync(ct);
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        });
 
-        Message = $"Course '{course.Title}' saved successfully!";
+        Message = isCreating
+            ? $"Course '{course.Title}' created successfully."
+            : $"Course '{course.Title}' updated successfully.";
+
         return RedirectToPage("/Learning/Manage", new { roleDashboard });
     }
 }

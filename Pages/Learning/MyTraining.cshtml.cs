@@ -14,6 +14,7 @@ public sealed class MyTrainingModel(
     HrmsDbContext db,
     INavigationPermissionService navigation,
     ICurrentCompanyContext companyContext,
+    ICourseAccessService courseAccess,
     IHrmsAuditWriter audit) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
@@ -88,17 +89,19 @@ public sealed class MyTrainingModel(
         CanManage = manageAccess is not null && (manageAccess.CanCreate || manageAccess.CanEdit);
 
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
+        if (!companyId.HasValue) return Forbid();
+
         var employeeId = GetCurrentEmployeeId();
 
         if (employeeId.HasValue)
         {
             IsManager = CanManage ||
-                await db.Employees.AnyAsync(e => e.SuperiorId == employeeId.Value && e.DeletedAt == null, ct) ||
-                await db.Departments.AnyAsync(d => d.DepartmentHeadId == employeeId.Value && d.DeletedAt == null, ct);
+                await db.Employees.AnyAsync(e => e.SuperiorId == employeeId.Value && e.CompanyId == companyId.Value && e.DeletedAt == null, ct) ||
+                await db.Departments.AnyAsync(d => d.DepartmentHeadId == employeeId.Value && d.CompanyId == companyId.Value && d.DeletedAt == null, ct);
 
             var emp = await db.Employees
                 .AsNoTracking()
-                .Where(e => e.Id == employeeId.Value)
+                .Where(e => e.Id == employeeId.Value && e.CompanyId == companyId.Value)
                 .Select(e => new { e.Id, e.DepartmentId })
                 .FirstOrDefaultAsync(ct);
 
@@ -108,8 +111,9 @@ public sealed class MyTrainingModel(
             var myEnrollments = await db.CourseEnrollments
                 .AsNoTracking()
                 .Include(e => e.Course)
-                .Include(e => e.Certificate)
-                .Where(e => e.EmployeeId == employeeId.Value && e.DeletedAt == null && e.Course != null && e.Course.DeletedAt == null)
+                .Include(e => e.Certificates)
+                .Include(e => e.Progress)
+                .Where(e => e.EmployeeId == employeeId.Value && e.CompanyId == companyId.Value && e.DeletedAt == null && e.Course != null && e.Course.DeletedAt == null)
                 .OrderByDescending(e => e.EnrolledAt)
                 .ToListAsync(ct);
 
@@ -131,9 +135,10 @@ public sealed class MyTrainingModel(
                 .Where(e => e.Status == "Completed")
                 .Select(e =>
                 {
-                    var isExpired = e.Certificate?.ExpiryDate.HasValue == true && e.Certificate.ExpiryDate.Value < now;
-                    var daysUntil = e.Certificate?.ExpiryDate.HasValue == true
-                        ? (int)Math.Ceiling((e.Certificate.ExpiryDate.Value - now).TotalDays)
+                    var activeCert = e.Certificates.FirstOrDefault(c => c.DeletedAt == null && c.SupersededAt == null);
+                    var isExpired = activeCert?.ExpiryDate.HasValue == true && activeCert.ExpiryDate.Value < now;
+                    var daysUntil = activeCert?.ExpiryDate.HasValue == true
+                        ? (int)Math.Ceiling((activeCert.ExpiryDate.Value - now).TotalDays)
                         : (int?)null;
 
                     return new CompletedView(
@@ -144,9 +149,9 @@ public sealed class MyTrainingModel(
                         e.Course.ThumbnailUrl,
                         e.QuizScore,
                         e.CompletionDate,
-                        e.Certificate?.Id,
-                        e.Certificate?.CertificateCode,
-                        e.Certificate?.ExpiryDate,
+                        activeCert?.Id,
+                        activeCert?.CertificateCode,
+                        activeCert?.ExpiryDate,
                         isExpired,
                         daysUntil
                     );
@@ -160,7 +165,7 @@ public sealed class MyTrainingModel(
 
             var mandatoryCourses = await db.Courses
                 .AsNoTracking()
-                .Where(c => c.DeletedAt == null && c.Status == "Published" && c.IsMandatory && (c.CompanyId == null || c.CompanyId == companyId))
+                .Where(c => c.DeletedAt == null && c.Status == "Published" && c.IsMandatory && (c.CompanyId == null || c.CompanyId == companyId.Value))
                 .Where(c =>
                     c.TargetAudienceType == "ALL" ||
                     (c.TargetAudienceType == "DEPARTMENT" && c.TargetDepartments.Any(td => td.DepartmentId == curDeptId && td.DeletedAt == null)) ||
@@ -174,7 +179,8 @@ public sealed class MyTrainingModel(
                 .Select(c =>
                 {
                     var isEnrolled = enrollmentDict.TryGetValue(c.Id, out var enr);
-                    var isExpiredRefresher = enr?.Certificate?.ExpiryDate.HasValue == true && enr.Certificate.ExpiryDate.Value < now;
+                    var activeCert = enr?.Certificates.FirstOrDefault(cert => cert.DeletedAt == null && cert.SupersededAt == null);
+                    var isExpiredRefresher = activeCert?.ExpiryDate.HasValue == true && activeCert.ExpiryDate.Value < now;
 
                     return new ActionRequiredView(
                         c.Id,
@@ -195,44 +201,57 @@ public sealed class MyTrainingModel(
 
     public async Task<IActionResult> OnPostRecertifyAsync(long courseId, CancellationToken ct)
     {
+        var companyId = companyContext.CompanyId ?? User.GetCompanyId();
+        if (!companyId.HasValue) return Forbid();
+
         var employeeId = GetCurrentEmployeeId();
         if (!employeeId.HasValue) return Forbid();
 
-        var course = await db.Courses.FirstOrDefaultAsync(c => c.Id == courseId && c.DeletedAt == null, ct);
-        if (course is null) return NotFound();
+        var access = await courseAccess.ValidateCourseAccessAsync(courseId, User, ct);
+        if (access.IsNotFound) return NotFound();
+        if (access.IsForbidden || !access.IsAllowed) return Forbid();
+
+        var course = access.Course!;
 
         var enrollment = await db.CourseEnrollments
+            .Include(e => e.Certificates)
+            .Include(e => e.Progress)
             .FirstOrDefaultAsync(e => e.CourseId == courseId && e.EmployeeId == employeeId.Value && e.DeletedAt == null, ct);
 
         if (enrollment is null)
         {
-            var companyId = companyContext.CompanyId ?? User.GetCompanyId();
-            enrollment = new CourseEnrollment
-            {
-                CompanyId = companyId ?? 1,
-                CourseId = courseId,
-                EmployeeId = employeeId.Value,
-                Status = "In Progress",
-                ProgressPercentage = 0,
-                CompletedItemsCsv = string.Empty,
-                EnrolledAt = DateTimeOffset.UtcNow,
-                CreatedAt = DateTimeOffset.UtcNow
-            };
-            db.CourseEnrollments.Add(enrollment);
+            ErrorMessage = "You must be enrolled and previously completed to initiate recertification.";
+            return RedirectToPage();
         }
-        else
+
+        var activeCert = enrollment.Certificates.FirstOrDefault(c => c.DeletedAt == null && c.SupersededAt == null);
+        var now = DateTimeOffset.UtcNow;
+
+        // F.2: Recertify is allowed only when the certificate is expired or expires within window (default 60 days)
+        if (!CourseCertificateService.IsEligibleForRecertification(activeCert, now))
+        {
+            ErrorMessage = "Recertification is only available when your certificate has expired or expires within 60 days.";
+            return RedirectToPage();
+        }
+
+        // F.2: It must NOT flip a compliant learner back to In Progress while the old certificate is still valid
+        var isExpired = activeCert?.ExpiryDate.HasValue == true && activeCert.ExpiryDate.Value <= now;
+        if (isExpired)
         {
             enrollment.Status = "In Progress";
-            enrollment.ProgressPercentage = 0;
-            enrollment.CompletedItemsCsv = string.Empty;
-            enrollment.QuizScore = null;
-            enrollment.CompletionDate = null;
-            enrollment.EnrolledAt = DateTimeOffset.UtcNow;
-            enrollment.DueDate = course.DueDays.HasValue && course.DueDays.Value > 0
-                ? DateTimeOffset.UtcNow.AddDays(course.DueDays.Value)
-                : DateTimeOffset.UtcNow.AddDays(30);
-            enrollment.UpdatedAt = DateTimeOffset.UtcNow;
         }
+
+        // Reset module progress for the new recertification cycle (F.3)
+        var existingProgress = await db.CourseEnrollmentProgress
+            .Where(p => p.EnrollmentId == enrollment.Id)
+            .ToListAsync(ct);
+        db.CourseEnrollmentProgress.RemoveRange(existingProgress);
+
+        enrollment.ProgressPercentage = 0;
+        enrollment.DueDate = course.DueDays.HasValue && course.DueDays.Value > 0
+            ? now.AddDays(course.DueDays.Value)
+            : now.AddDays(30);
+        enrollment.UpdatedAt = now;
 
         audit.Record(
             "CourseEnrollment",
@@ -245,10 +264,13 @@ public sealed class MyTrainingModel(
                 courseId = course.Id,
                 courseTitle = course.Title,
                 employeeId = employeeId.Value,
-                companyId = enrollment.CompanyId
+                isExpiredPriorToRenewal = isExpired,
+                certificateCode = activeCert?.CertificateCode,
+                companyId = companyId.Value
             }
         );
         await db.SaveChangesAsync(ct);
+
         Message = $"Refresher enrollment activated for '{course.Title}'. Complete the modules and assessment to renew your certificate.";
         return RedirectToPage("/Learning/Player", new { courseId });
     }

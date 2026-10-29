@@ -14,6 +14,7 @@ public sealed class CatalogModel(
     HrmsDbContext db,
     INavigationPermissionService navigation,
     ICurrentCompanyContext companyContext,
+    ICourseAccessService courseAccess,
     IHrmsAuditWriter audit) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
@@ -63,27 +64,30 @@ public sealed class CatalogModel(
             if (access is null) return Forbid();
         }
 
-        CanManage = access.CanCreate || access.CanEdit;
+        var manageAccess = await navigation.GetModuleAccessAsync(User, "courses-training", ct);
+        CanManage = manageAccess is not null && (manageAccess.CanCreate || manageAccess.CanEdit);
         SelectedCategory = category;
         SearchQuery = q;
 
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
+        if (!companyId.HasValue) return Forbid();
+
         var employeeId = GetCurrentEmployeeId();
 
         long? employeeDepartmentId = null;
         if (employeeId.HasValue)
         {
             employeeDepartmentId = await db.Employees
-                .Where(e => e.Id == employeeId.Value)
+                .Where(e => e.Id == employeeId.Value && e.CompanyId == companyId.Value)
                 .Select(e => (long?)e.DepartmentId)
                 .FirstOrDefaultAsync(ct);
         }
 
         var query = db.Courses
             .AsNoTracking()
-            .Where(c => c.DeletedAt == null && c.Status == "Published" && (c.CompanyId == null || c.CompanyId == companyId));
+            .Where(c => c.DeletedAt == null && c.Status == "Published" && (c.CompanyId == null || c.CompanyId == companyId.Value));
 
-        // If not HR Admin / Manager, enforce Target Audience scope
+        // If not manager, enforce Target Audience scope
         if (!CanManage)
         {
             var curEmpId = employeeId ?? 0;
@@ -119,7 +123,7 @@ public sealed class CatalogModel(
         {
             var list = await db.CourseEnrollments
                 .AsNoTracking()
-                .Where(e => e.EmployeeId == employeeId.Value && e.DeletedAt == null)
+                .Where(e => e.EmployeeId == employeeId.Value && e.CompanyId == companyId.Value && e.DeletedAt == null)
                 .ToListAsync(ct);
             enrollments = list.ToDictionary(e => e.CourseId, e => e);
         }
@@ -127,6 +131,8 @@ public sealed class CatalogModel(
         CatalogCourses = courses.Select(c =>
         {
             var isEnrolled = enrollments.TryGetValue(c.Id, out var enrollment);
+            var safeThumb = LearningUrlValidator.SanitizeRenderUrl(c.ThumbnailUrl);
+
             return new CourseCardView(
                 c.Id,
                 c.Title,
@@ -135,9 +141,9 @@ public sealed class CatalogModel(
                 c.DurationMinutes,
                 c.IsMandatory,
                 c.TrainingType,
-                c.ThumbnailUrl,
-                c.Modules.Count,
-                c.Quiz is not null,
+                safeThumb,
+                c.Modules.Count(m => m.DeletedAt == null),
+                c.Quiz is not null && c.Quiz.DeletedAt == null,
                 isEnrolled,
                 enrollment?.Status,
                 enrollment?.ProgressPercentage ?? 0,
@@ -147,7 +153,7 @@ public sealed class CatalogModel(
 
         Categories = await db.Courses
             .AsNoTracking()
-            .Where(c => c.DeletedAt == null && c.Status == "Published" && (c.CompanyId == null || c.CompanyId == companyId) && c.Category != null)
+            .Where(c => c.DeletedAt == null && c.Status == "Published" && (c.CompanyId == null || c.CompanyId == companyId.Value) && c.Category != null)
             .Select(c => c.Category!)
             .Distinct()
             .OrderBy(c => c)
@@ -166,76 +172,36 @@ public sealed class CatalogModel(
             return RedirectToPage(new { category = SelectedCategory, q = SearchQuery });
         }
 
-        var course = await db.Courses.FirstOrDefaultAsync(c => c.Id == courseId && c.DeletedAt == null, ct);
-        if (course is null || course.Status != "Published")
+        var access = await courseAccess.ValidateCourseAccessAsync(courseId, User, ct);
+        if (access.IsNotFound)
         {
             ErrorMessage = "Course is not available for enrollment.";
             return RedirectToPage(new { category = SelectedCategory, q = SearchQuery });
         }
-
-        // Verify audience access
-        var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        var isHrOrAdmin = roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER";
-        if (!isHrOrAdmin && course.TargetAudienceType != "ALL")
+        if (access.IsForbidden || !access.IsAllowed)
         {
-            var emp = await db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId.Value, ct);
-            var isAllowed = (course.TargetAudienceType == "DEPARTMENT" && await db.CourseTargetDepartments.AnyAsync(td => td.CourseId == courseId && td.DepartmentId == emp!.DepartmentId && td.DeletedAt == null, ct))
-                || (course.TargetAudienceType == "INDIVIDUAL" && await db.CourseTargetEmployees.AnyAsync(te => te.CourseId == courseId && te.EmployeeId == employeeId.Value && te.DeletedAt == null, ct));
-
-            if (!isAllowed)
-            {
-                ErrorMessage = "This course is restricted to specific departments or employees.";
-                return RedirectToPage(new { category = SelectedCategory, q = SearchQuery });
-            }
+            ErrorMessage = access.FailureReason ?? "Access denied.";
+            return RedirectToPage(new { category = SelectedCategory, q = SearchQuery });
         }
 
-        var existing = await db.CourseEnrollments
-            .FirstOrDefaultAsync(e => e.CourseId == courseId && e.EmployeeId == employeeId.Value && e.DeletedAt == null, ct);
+        var course = access.Course!;
 
-        if (existing is null)
+        // B.2: Self-enrolment is allowed ONLY for published courses with TargetAudienceType ALL visible to caller's company.
+        // Targeted courses (DEPARTMENT, INDIVIDUAL) are entered only through assignment.
+        if (!string.Equals(course.TargetAudienceType ?? "ALL", "ALL", StringComparison.OrdinalIgnoreCase))
         {
-            var userId = long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? (long?)uid : null;
-            var dueDate = course.DueDays.HasValue && course.DueDays.Value > 0
-                ? (DateTimeOffset?)DateTimeOffset.UtcNow.AddDays(course.DueDays.Value)
-                : null;
-
-            var enrollment = new CourseEnrollment
-            {
-                CompanyId = companyId.Value,
-                CourseId = courseId,
-                EmployeeId = employeeId.Value,
-                UserId = userId,
-                Status = "In Progress",
-                ProgressPercentage = 0,
-                CompletedItemsCsv = string.Empty,
-                EnrolledAt = DateTimeOffset.UtcNow,
-                DueDate = dueDate,
-                CreatedAt = DateTimeOffset.UtcNow
-            };
-            db.CourseEnrollments.Add(enrollment);
-            await db.SaveChangesAsync(ct);
-            Message = $"Successfully enrolled in '{course.Title}'! You can begin learning now.";
-            audit.Record(
-                "CourseEnrollment",
-                AuditAction.Create,
-                enrollment.Id,
-                $"Learner self-enrolled in course '{course.Title}'",
-                new
-                {
-                    action = "enroll",
-                    courseId = course.Id,
-                    courseTitle = course.Title,
-                    employeeId = employeeId.Value,
-                    companyId = companyId.Value
-                }
-            );
-            await db.SaveChangesAsync(ct);
-        }
-        else
-        {
-            Message = "You are already enrolled in this course.";
+            ErrorMessage = "Targeted courses are entered only through assignment.";
+            return RedirectToPage(new { category = SelectedCategory, q = SearchQuery });
         }
 
+        var enrollment = await courseAccess.EnrollAsync(courseId, User, ct);
+        if (enrollment is null)
+        {
+            ErrorMessage = "Unable to enroll in course.";
+            return RedirectToPage(new { category = SelectedCategory, q = SearchQuery });
+        }
+
+        Message = $"Successfully enrolled in '{course.Title}'! You can begin learning now.";
         return RedirectToPage("/Learning/Player", new { courseId });
     }
 

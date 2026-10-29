@@ -6,29 +6,36 @@ namespace HrmsLogin.Services;
 
 public sealed class CourseCertificateService(HrmsDbContext db)
 {
-    public async Task<CourseCertificate?> IssueIfNotExistsAsync(CourseEnrollment enrollment, Course course, CancellationToken ct = default)
-    {
-        var existing = await db.CourseCertificates
-            .FirstOrDefaultAsync(c => c.EnrollmentId == enrollment.Id && c.DeletedAt == null, ct);
+    public const int DefaultRecertificationWindowDays = 60;
 
+    public static bool IsEligibleForRecertification(CourseCertificate? cert, DateTimeOffset now, int windowDays = DefaultRecertificationWindowDays)
+    {
+        if (cert is null) return false;
+        if (!cert.ExpiryDate.HasValue) return false;
+        return cert.ExpiryDate.Value <= now.AddDays(windowDays);
+    }
+
+    public async Task<CourseCertificate?> IssueOrRenewCertificateAsync(CourseEnrollment enrollment, Course course, CancellationToken ct = default)
+    {
         var now = DateTimeOffset.UtcNow;
 
-        if (existing is not null)
+        var activeCert = await db.CourseCertificates
+            .FirstOrDefaultAsync(c => c.EnrollmentId == enrollment.Id && c.DeletedAt == null && c.SupersededAt == null, ct);
+
+        if (activeCert is not null)
         {
-            // If the certificate is expired, renew it upon successful recertification
-            if (existing.ExpiryDate.HasValue && existing.ExpiryDate.Value < now)
+            // If already has an unexpired certificate outside the recertification window, return it
+            if (activeCert.ExpiryDate.HasValue && activeCert.ExpiryDate.Value > now.AddDays(DefaultRecertificationWindowDays))
             {
-                existing.CertificateCode = GenerateCertificateCode();
-                existing.IssueDate = now;
-                existing.ExpiryDate = course.CertificateValidityMonths is int m
-                    ? now.AddMonths(m)
-                    : null;
-                existing.UpdatedAt = now;
+                return activeCert;
             }
-            return existing;
+
+            // Certificate is expired or within renewal window -> Mark active certificate as superseded
+            activeCert.SupersededAt = now;
+            activeCert.UpdatedAt = now;
         }
 
-        var cert = new CourseCertificate
+        var newCert = new CourseCertificate
         {
             EnrollmentId = enrollment.Id,
             EmployeeId = enrollment.EmployeeId,
@@ -41,9 +48,26 @@ public sealed class CourseCertificateService(HrmsDbContext db)
             CreatedAt = now
         };
 
-        db.CourseCertificates.Add(cert);
-        return cert;
+        db.CourseCertificates.Add(newCert);
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return newCert;
+        }
+        catch (DbUpdateException)
+        {
+            // Gracefully handle concurrent double-submit unique-index collision
+            db.ChangeTracker.Clear();
+            var existing = await db.CourseCertificates
+                .FirstOrDefaultAsync(c => c.EnrollmentId == enrollment.Id && c.DeletedAt == null && c.SupersededAt == null, ct);
+            return existing ?? newCert;
+        }
     }
+
+    // Keep IssueIfNotExistsAsync for backward compatibility
+    public Task<CourseCertificate?> IssueIfNotExistsAsync(CourseEnrollment enrollment, Course course, CancellationToken ct = default)
+        => IssueOrRenewCertificateAsync(enrollment, course, ct);
 
     public static string GenerateCertificateCode()
     {

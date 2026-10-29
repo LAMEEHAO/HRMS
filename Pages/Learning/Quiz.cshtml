@@ -28,9 +28,16 @@
                 ← Back to Course Modules
             </a>
             <span class="meta-tag">
-                ⏱️ Passing Requirement: <strong>@Model.QuizData.PassingScore%</strong>
+                ⏱️ Passing Requirement: <strong>@Model.QuizData.PassingScore%</strong> | Time Limit: <strong>@Model.QuizData.DurationMinutes mins</strong>
             </span>
         </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+        {
+            <div class="company-alert error" role="alert" style="margin-bottom:20px;">
+                <p>@Model.ErrorMessage</p>
+            </div>
+        }
 
         @if (Model.ShowResult)
         {
@@ -57,7 +64,7 @@
                             📜 View &amp; Print Certificate
                         </a>
                     }
-                    @if (!Model.ResultPassed)
+                    @if (!Model.ResultPassed && !Model.MaxAttemptsReached && !Model.CooldownActive)
                     {
                         <a asp-page="/Learning/Quiz" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id"
                            class="dashboard-button primary" style="padding:10px 22px;">
@@ -69,6 +76,36 @@
                     </a>
                 </div>
             </div>
+
+            @if (!Model.ResultPassed && Model.QuestionFeedbacks.Count > 0)
+            {
+                <div class="content-card" style="padding:24px;margin-bottom:24px;">
+                    <header class="card-heading" style="margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid #e2e8f0;">
+                        <div>
+                            <h3 style="margin:0;font-size:16px;">Question Review</h3>
+                            <p style="color:var(--lms-text-muted);font-size:13px;margin:4px 0 0;">
+                                See which questions were answered correctly. Correct answers are withheld to uphold assessment integrity.
+                            </p>
+                        </div>
+                    </header>
+                    <div style="display:flex;flex-direction:column;gap:12px;">
+                        @for (var i = 0; i < Model.QuestionFeedbacks.Count; i++)
+                        {
+                            var fb = Model.QuestionFeedbacks[i];
+                            <div style="padding:14px 18px;border-radius:8px;border:1px solid @(fb.IsCorrect ? "#bbf7d0" : "#fecaca");background:@(fb.IsCorrect ? "#f0fdf4" : "#fef2f2");">
+                                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                                    <strong>Question @(i + 1)</strong>
+                                    <span style="font-weight:600;font-size:13px;color:@(fb.IsCorrect ? "#15803d" : "#b91c1c");">
+                                        @(fb.IsCorrect ? "✓ Correct" : "✗ Incorrect")
+                                    </span>
+                                </div>
+                                <p style="margin:0 0 6px;font-size:14px;color:#1e293b;">@fb.QuestionText</p>
+                                <small style="color:var(--lms-text-muted);font-size:12.5px;">Your submitted answer: <strong>@fb.SelectedOptionText</strong></small>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
         }
 
         <div class="content-card" style="padding:28px;margin-bottom:24px;">
@@ -83,9 +120,11 @@
             </header>
         </div>
 
-        @if (!Model.ShowResult)
+        @if (!Model.ShowResult && !Model.MaxAttemptsReached && !Model.CooldownActive)
         {
-            <form method="post" asp-page-handler="SubmitQuiz" asp-route-courseId="@Model.CourseData.Id">
+            <form method="post" asp-page-handler="Submit" asp-route-courseId="@Model.CourseData.Id">
+                <input type="hidden" name="StartedAtTicks" value="@Model.StartedAtTicks" />
+
                 @for (var qIndex = 0; qIndex < Model.QuizData.Questions.Count; qIndex++)
                 {
                     var question = Model.QuizData.Questions[qIndex];
@@ -100,7 +139,7 @@
                             {
                                 <label class="quiz-option-label">
                                     <input type="radio"
-                                           name="SelectedAnswers[@question.Id]"
+                                           name="Answers[@question.Id]"
                                            value="@option.OptionIndex"
                                            required />
                                     <span>@option.OptionText</span>

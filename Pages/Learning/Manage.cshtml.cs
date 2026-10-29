@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
@@ -17,6 +18,9 @@ public sealed class ManageModel(
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public bool CanManage { get; private set; }
+    public bool CanCreate { get; private set; }
+    public bool CanEdit { get; private set; }
+    public bool CanDelete { get; private set; }
 
     public List<AdminCourseView> AdminCourses { get; private set; } = new();
 
@@ -44,7 +48,9 @@ public sealed class ManageModel(
         DateTimeOffset CreatedAt,
         string TargetAudienceType,
         string AudienceSummary,
-        bool AutoEnroll
+        bool AutoEnroll,
+        bool IsShared,
+        long? CompanyId
     );
 
     public async Task<IActionResult> OnGetAsync(string? roleDashboard, CancellationToken ct)
@@ -53,23 +59,21 @@ public sealed class ManageModel(
         if (Definition is null) return Forbid();
 
         var access = await navigation.GetModuleAccessAsync(User, "courses-training", ct);
-        if (access is null)
-        {
-            access = await navigation.GetModuleAccessAsync(User, "course-catalogue", ct);
-            if (access is null) return Forbid();
-        }
+        if (access is null) return Forbid();
 
+        CanCreate = access.CanCreate;
+        CanEdit = access.CanEdit;
+        CanDelete = access.CanDelete;
         CanManage = access.CanCreate || access.CanEdit;
-        if (!CanManage)
-        {
-            return RedirectToPage("/Learning/MyTraining", new { roleDashboard });
-        }
 
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
+        if (!companyId.HasValue) return Forbid();
 
+        // B.4: CourseEdit and Manage must load courses filtered by company.
+        // Shared courses (CompanyId NULL) are visible as read-only.
         var courses = await db.Courses
             .AsNoTracking()
-            .Where(c => c.DeletedAt == null && (c.CompanyId == null || c.CompanyId == companyId))
+            .Where(c => c.DeletedAt == null && (c.CompanyId == null || c.CompanyId == companyId.Value))
             .Include(c => c.Modules)
             .Include(c => c.Quiz)
             .Include(c => c.Enrollments)
@@ -96,13 +100,15 @@ public sealed class ManageModel(
                 c.Status,
                 c.IsMandatory,
                 c.TrainingType,
-                c.Modules.Count,
-                c.Quiz is not null,
-                c.Enrollments.Count,
+                c.Modules.Count(m => m.DeletedAt == null),
+                c.Quiz is not null && c.Quiz.DeletedAt == null,
+                c.Enrollments.Count(e => e.DeletedAt == null),
                 c.CreatedAt,
                 audType,
                 audSummary,
-                c.AutoEnroll
+                c.AutoEnroll,
+                c.CompanyId == null,
+                c.CompanyId
             );
         }).ToList();
 
@@ -121,20 +127,33 @@ public sealed class ManageModel(
     public async Task<IActionResult> OnPostTogglePublishAsync(long courseId, CancellationToken ct)
     {
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
+        if (!companyId.HasValue) return Forbid();
+
+        var access = await navigation.GetModuleAccessAsync(User, "courses-training", ct);
+        if (access is null || !access.CanEdit) return Forbid();
+
         var course = await db.Courses
             .Include(c => c.TargetDepartments)
             .Include(c => c.TargetEmployees)
             .FirstOrDefaultAsync(c => c.Id == courseId && c.DeletedAt == null, ct);
 
-        if (course is null || (course.CompanyId != null && course.CompanyId != companyId))
+        if (course is null)
         {
             ErrorMessage = "Course not found.";
+            return RedirectToPage();
+        }
+
+        // B.4: Shared courses (CompanyId NULL) are read-only for company users.
+        if (course.CompanyId != companyId.Value)
+        {
+            ErrorMessage = "Shared courses are read-only. Duplicate the course to your company to make changes.";
             return RedirectToPage();
         }
 
         course.Status = course.Status == "Published" ? "Draft" : "Published";
         course.UpdatedAt = DateTimeOffset.UtcNow;
         var actionOp = course.Status == "Published" ? "publish" : "unpublish";
+
         audit.Record(
             "Course",
             AuditAction.Update,
@@ -144,19 +163,18 @@ public sealed class ManageModel(
                 : $"Unpublished course '{course.Title}' to draft",
             new
             {
-                operation = actionOp,
                 action = actionOp,
                 courseTitle = course.Title,
                 isPublished = course.Status == "Published",
                 status = course.Status,
                 targetAudience = course.TargetAudienceType,
-                companyId = companyId
+                companyId = companyId.Value
             }
         );
 
         if (course.Status == "Published" && course.AutoEnroll)
         {
-            await RunAutoEnrollAsync(course, companyId, ct);
+            await RunAutoEnrollAsync(course, companyId.Value, ct);
         }
 
         await db.SaveChangesAsync(ct);
@@ -165,21 +183,209 @@ public sealed class ManageModel(
         return RedirectToPage();
     }
 
-    public async Task<IActionResult> OnPostSyncEnrollmentsAsync(long courseId, CancellationToken ct)
+    public async Task<IActionResult> OnPostArchiveAsync(long courseId, CancellationToken ct)
     {
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
-        var course = await db.Courses
-            .Include(c => c.TargetDepartments)
-            .Include(c => c.TargetEmployees)
-            .FirstOrDefaultAsync(c => c.Id == courseId && c.DeletedAt == null, ct);
+        if (!companyId.HasValue) return Forbid();
 
-        if (course is null || (course.CompanyId != null && course.CompanyId != companyId))
+        var access = await navigation.GetModuleAccessAsync(User, "courses-training", ct);
+        if (access is null || !access.CanDelete) return Forbid();
+
+        var course = await db.Courses.FirstOrDefaultAsync(c => c.Id == courseId && c.DeletedAt == null, ct);
+        if (course is null)
         {
             ErrorMessage = "Course not found.";
             return RedirectToPage();
         }
 
-        var addedCount = await RunAutoEnrollAsync(course, companyId, ct);
+        if (course.CompanyId != companyId.Value)
+        {
+            ErrorMessage = "Shared courses cannot be archived by company users.";
+            return RedirectToPage();
+        }
+
+        course.DeletedAt = DateTimeOffset.UtcNow;
+        audit.Record(
+            "Course",
+            AuditAction.Delete,
+            course.Id,
+            $"Archived course '{course.Title}'",
+            new
+            {
+                action = "archive",
+                courseTitle = course.Title,
+                companyId = companyId.Value
+            }
+        );
+        await db.SaveChangesAsync(ct);
+
+        Message = $"Course '{course.Title}' has been archived.";
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostDuplicateAsync(long courseId, CancellationToken ct)
+    {
+        var companyId = companyContext.CompanyId ?? User.GetCompanyId();
+        if (!companyId.HasValue) return Forbid();
+
+        var access = await navigation.GetModuleAccessAsync(User, "courses-training", ct);
+        if (access is null || !access.CanCreate) return Forbid();
+
+        var source = await db.Courses
+            .AsNoTracking()
+            .Include(c => c.Modules)
+                .ThenInclude(m => m.Blocks)
+            .Include(c => c.Quiz)
+                .ThenInclude(q => q!.Questions)
+                    .ThenInclude(q => q.Options)
+            .FirstOrDefaultAsync(c => c.Id == courseId && c.DeletedAt == null, ct);
+
+        if (source is null)
+        {
+            ErrorMessage = "Source course not found.";
+            return RedirectToPage();
+        }
+
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        long.TryParse(userIdStr, out var currentUserId);
+        var now = DateTimeOffset.UtcNow;
+
+        var copy = new Course
+        {
+            CompanyId = companyId.Value,
+            Title = $"{source.Title} (Copy)",
+            Category = source.Category,
+            Description = source.Description,
+            DurationMinutes = source.DurationMinutes,
+            IsMandatory = source.IsMandatory,
+            TrainingType = source.TrainingType,
+            Status = "Draft",
+            ThumbnailUrl = source.ThumbnailUrl,
+            CertificateValidityMonths = source.CertificateValidityMonths,
+            TargetAudienceType = "ALL",
+            AutoEnroll = false,
+            DueDays = source.DueDays,
+            CreatedAt = now,
+            CreatedBy = currentUserId > 0 ? currentUserId : null
+        };
+
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+            db.Courses.Add(copy);
+            await db.SaveChangesAsync(ct);
+
+            // Copy modules and blocks
+            foreach (var sm in source.Modules.Where(m => m.DeletedAt == null).OrderBy(m => m.SortOrder))
+            {
+                var modCopy = new CourseModule
+                {
+                    CourseId = copy.Id,
+                    Title = sm.Title,
+                    DurationMinutes = sm.DurationMinutes,
+                    SortOrder = sm.SortOrder,
+                    CreatedAt = now
+                };
+                db.CourseModules.Add(modCopy);
+                await db.SaveChangesAsync(ct);
+
+                foreach (var sb in sm.Blocks.Where(b => b.DeletedAt == null).OrderBy(b => b.SortOrder))
+                {
+                    db.CourseContentBlocks.Add(new CourseContentBlock
+                    {
+                        ModuleId = modCopy.Id,
+                        BlockType = sb.BlockType,
+                        Content = sb.Content,
+                        SortOrder = sb.SortOrder,
+                        CreatedAt = now
+                    });
+                }
+            }
+
+            // Copy quiz if present
+            if (source.Quiz is not null && source.Quiz.DeletedAt == null)
+            {
+                var quizCopy = new CourseQuiz
+                {
+                    CourseId = copy.Id,
+                    Title = source.Quiz.Title,
+                    PassingScore = source.Quiz.PassingScore,
+                    DurationMinutes = source.Quiz.DurationMinutes,
+                    MaxAttempts = source.Quiz.MaxAttempts,
+                    RetakeCooldownMinutes = source.Quiz.RetakeCooldownMinutes,
+                    CreatedAt = now
+                };
+                db.CourseQuizzes.Add(quizCopy);
+                await db.SaveChangesAsync(ct);
+
+                foreach (var sq in source.Quiz.Questions.Where(q => q.DeletedAt == null).OrderBy(q => q.SortOrder))
+                {
+                    var qCopy = new QuizQuestion
+                    {
+                        QuizId = quizCopy.Id,
+                        QuestionText = sq.QuestionText,
+                        CorrectOptionIndex = sq.CorrectOptionIndex,
+                        SortOrder = sq.SortOrder,
+                        CreatedAt = now
+                    };
+                    db.QuizQuestions.Add(qCopy);
+                    await db.SaveChangesAsync(ct);
+
+                    foreach (var so in sq.Options.Where(o => o.DeletedAt == null).OrderBy(o => o.OptionIndex))
+                    {
+                        db.QuizOptions.Add(new QuizOption
+                        {
+                            QuestionId = qCopy.Id,
+                            OptionText = so.OptionText,
+                            OptionIndex = so.OptionIndex,
+                            CreatedAt = now
+                        });
+                    }
+                }
+            }
+
+            audit.Record(
+                "Course",
+                AuditAction.Create,
+                copy.Id,
+                $"Duplicated course '{source.Title}' into company workspace as draft '{copy.Title}'",
+                new
+                {
+                    action = "duplicate",
+                    sourceCourseId = source.Id,
+                    newCourseId = copy.Id,
+                    courseTitle = copy.Title,
+                    companyId = companyId.Value
+                }
+            );
+
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        });
+
+        Message = $"Course '{source.Title}' duplicated into your company as Draft '{copy.Title}'.";
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostSyncEnrollmentsAsync(long courseId, CancellationToken ct)
+    {
+        var companyId = companyContext.CompanyId ?? User.GetCompanyId();
+        if (!companyId.HasValue) return Forbid();
+
+        var course = await db.Courses
+            .Include(c => c.TargetDepartments)
+            .Include(c => c.TargetEmployees)
+            .FirstOrDefaultAsync(c => c.Id == courseId && c.DeletedAt == null, ct);
+
+        if (course is null || (course.CompanyId != null && course.CompanyId != companyId.Value))
+        {
+            ErrorMessage = "Course not found in active company.";
+            return RedirectToPage();
+        }
+
+        var addedCount = await RunAutoEnrollAsync(course, companyId.Value, ct);
         audit.Record(
             "Course",
             AuditAction.Update,
@@ -187,12 +393,11 @@ public sealed class ManageModel(
             $"Assigned target audience & enrolled {addedCount} employee(s) for course '{course.Title}'",
             new
             {
-                operation = "assign",
                 action = "assign",
                 courseTitle = course.Title,
                 targetAudience = course.TargetAudienceType,
                 enrolledCount = addedCount,
-                companyId = companyId
+                companyId = companyId.Value
             }
         );
         await db.SaveChangesAsync(ct);
@@ -204,14 +409,14 @@ public sealed class ManageModel(
         return RedirectToPage();
     }
 
-    private async Task<int> RunAutoEnrollAsync(Course course, long? companyId, CancellationToken ct)
+    private async Task<int> RunAutoEnrollAsync(Course course, long companyId, CancellationToken ct)
     {
         List<long> targetEmployeeIds = new();
 
         if (course.TargetAudienceType == "ALL")
         {
             targetEmployeeIds = await db.Employees
-                .Where(e => (companyId == null || e.CompanyId == companyId.Value) && e.DeletedAt == null && e.IsActive)
+                .Where(e => e.CompanyId == companyId && e.DeletedAt == null && e.IsActive)
                 .Select(e => e.Id)
                 .ToListAsync(ct);
         }
@@ -225,7 +430,7 @@ public sealed class ManageModel(
             if (deptIds.Count > 0)
             {
                 targetEmployeeIds = await db.Employees
-                    .Where(e => (companyId == null || e.CompanyId == companyId.Value) && e.DeletedAt == null && e.IsActive && deptIds.Contains(e.DepartmentId))
+                    .Where(e => e.CompanyId == companyId && e.DeletedAt == null && e.IsActive && deptIds.Contains(e.DepartmentId))
                     .Select(e => e.Id)
                     .ToListAsync(ct);
             }
@@ -250,20 +455,44 @@ public sealed class ManageModel(
             ? (DateTimeOffset?)DateTimeOffset.UtcNow.AddDays(course.DueDays.Value)
             : null;
 
+        var usersByEmp = await db.Users
+            .Where(u => newTargetIds.Contains(u.EmployeeId ?? 0) && u.DeletedAt == null)
+            .ToDictionaryAsync(u => u.EmployeeId!.Value, u => u.Id, ct);
+
+        var now = DateTimeOffset.UtcNow;
         foreach (var empId in newTargetIds)
         {
+            usersByEmp.TryGetValue(empId, out var uid);
             db.CourseEnrollments.Add(new CourseEnrollment
             {
-                CompanyId = companyId ?? 1,
+                CompanyId = companyId,
                 CourseId = course.Id,
                 EmployeeId = empId,
+                UserId = uid > 0 ? uid : null,
                 Status = "In Progress",
                 ProgressPercentage = 0,
                 CompletedItemsCsv = "",
-                EnrolledAt = DateTimeOffset.UtcNow,
+                EnrolledAt = now,
                 DueDate = dueDate,
-                CreatedAt = DateTimeOffset.UtcNow
+                CreatedAt = now
             });
+
+            if (uid > 0)
+            {
+                db.NotificationRecipients.Add(new NotificationRecipient
+                {
+                    UserId = uid,
+                    CompanyId = companyId,
+                    Category = "LEARNING",
+                    Kind = "ASSIGNMENT",
+                    Title = "New Training Course Assigned",
+                    Summary = $"You have been assigned to complete the training course '{course.Title}'.",
+                    ModuleSlug = "my-training",
+                    RequiresAction = true,
+                    InAppVisible = true,
+                    CreatedAt = now
+                });
+            }
         }
 
         return newTargetIds.Count;

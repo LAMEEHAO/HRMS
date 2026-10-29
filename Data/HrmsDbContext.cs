@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations.Schema;
+using System.ComponentModel.DataAnnotations.Schema;
 using HrmsLogin.Models;
 using HrmsLogin.Models.EmployeeDetails;
 using Microsoft.EntityFrameworkCore;
@@ -108,6 +108,8 @@ public sealed partial class HrmsDbContext(
     public DbSet<CourseCertificate> CourseCertificates => Set<CourseCertificate>();
     public DbSet<CourseTargetDepartment> CourseTargetDepartments => Set<CourseTargetDepartment>();
     public DbSet<CourseTargetEmployee> CourseTargetEmployees => Set<CourseTargetEmployee>();
+    public DbSet<CourseEnrollmentProgress> CourseEnrollmentProgress => Set<CourseEnrollmentProgress>();
+    public DbSet<QuizAttempt> QuizAttempts => Set<QuizAttempt>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -371,6 +373,8 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<CourseCertificate>(builder, "course_certificates");
         MapLifecycleEntity<CourseTargetDepartment>(builder, "course_target_departments");
         MapLifecycleEntity<CourseTargetEmployee>(builder, "course_target_employees");
+        MapLifecycleEntity<CourseEnrollmentProgress>(builder, "course_enrollment_progress");
+        MapLifecycleEntity<QuizAttempt>(builder, "quiz_attempts");
 
         builder.Entity<Course>(entity =>
         {
@@ -390,6 +394,7 @@ public sealed partial class HrmsDbContext(
         builder.Entity<CourseQuiz>(entity =>
         {
             entity.HasMany(q => q.Questions).WithOne(x => x.Quiz).HasForeignKey(x => x.QuizId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(q => q.Attempts).WithOne(a => a.Quiz).HasForeignKey(a => a.QuizId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<QuizQuestion>(entity =>
@@ -399,7 +404,9 @@ public sealed partial class HrmsDbContext(
 
         builder.Entity<CourseEnrollment>(entity =>
         {
-            entity.HasOne(e => e.Certificate).WithOne(c => c.Enrollment).HasForeignKey<CourseCertificate>(c => c.EnrollmentId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(e => e.Certificates).WithOne(c => c.Enrollment).HasForeignKey(c => c.EnrollmentId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(e => e.Progress).WithOne(p => p.Enrollment).HasForeignKey(p => p.EnrollmentId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(e => e.QuizAttempts).WithOne(a => a.Enrollment).HasForeignKey(a => a.EnrollmentId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(e => e.Employee).WithMany().HasForeignKey(e => e.EmployeeId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(e => e.Company).WithMany().HasForeignKey(e => e.CompanyId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(e => e.User).WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Restrict);
@@ -409,6 +416,11 @@ public sealed partial class HrmsDbContext(
         {
             entity.HasOne(c => c.Employee).WithMany().HasForeignKey(c => c.EmployeeId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(c => c.Course).WithMany().HasForeignKey(c => c.CourseId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<CourseEnrollmentProgress>(entity =>
+        {
+            entity.HasOne(p => p.Module).WithMany().HasForeignKey(p => p.ModuleId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<EmployeeBonus>(entity =>

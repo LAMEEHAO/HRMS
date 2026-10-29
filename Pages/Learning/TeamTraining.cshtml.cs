@@ -75,47 +75,44 @@ public sealed class TeamTrainingModel(
         Definition = (await navigation.GetDefinitionAsync(User, ct))!;
         if (Definition is null) return Forbid();
 
-        var access = await navigation.GetModuleAccessAsync(User, "team-training", ct);
-        if (access is null)
+        var teamAccess = await navigation.GetModuleAccessAsync(User, "team-training", ct);
+        var coursesAccess = await navigation.GetModuleAccessAsync(User, "courses-training", ct);
+        if (teamAccess is null && coursesAccess is null)
         {
-            access = await navigation.GetModuleAccessAsync(User, "courses-training", ct);
-            if (access is null)
-            {
-                access = await navigation.GetModuleAccessAsync(User, "my-training", ct);
-                if (access is null) return Forbid();
-            }
+            return Forbid();
         }
 
-        var manageAccess = await navigation.GetModuleAccessAsync(User, "courses-training", ct);
-        CanManage = manageAccess is not null && (manageAccess.CanCreate || manageAccess.CanEdit);
+        CanManage = coursesAccess is not null && (coursesAccess.CanCreate || coursesAccess.CanEdit);
 
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
+        if (!companyId.HasValue) return Forbid();
+
         var employeeId = GetCurrentEmployeeId();
 
-        var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        var isHrOrAdmin = roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER";
+        var isHrOrAdmin = coursesAccess is not null
+            || await navigation.IsSystemAccountAsync(User, ct);
 
         List<long> headDeptIds = new();
         if (employeeId.HasValue)
         {
             headDeptIds = await db.Departments
-                .Where(d => d.DepartmentHeadId == employeeId.Value && d.DeletedAt == null)
+                .Where(d => d.DepartmentHeadId == employeeId.Value && d.CompanyId == companyId.Value && d.DeletedAt == null)
                 .Select(d => d.Id)
                 .ToListAsync(ct);
         }
 
         IsManager = isHrOrAdmin ||
-            (employeeId.HasValue && await db.Employees.AnyAsync(e => e.SuperiorId == employeeId.Value && e.DeletedAt == null, ct)) ||
+            (employeeId.HasValue && await db.Employees.AnyAsync(e => e.SuperiorId == employeeId.Value && e.CompanyId == companyId.Value && e.DeletedAt == null, ct)) ||
             headDeptIds.Count > 0;
 
         var teamQuery = db.Employees
             .AsNoTracking()
             .Include(e => e.Department)
-            .Where(e => (companyId == null || e.CompanyId == companyId.Value) && e.DeletedAt == null && e.IsActive);
+            .Where(e => e.CompanyId == companyId.Value && e.DeletedAt == null && e.IsActive);
 
         if (!isHrOrAdmin)
         {
-            if (!employeeId.HasValue)
+            if (!employeeId.HasValue || !IsManager)
             {
                 TeamMembers = new();
                 return Page();
@@ -146,8 +143,8 @@ public sealed class TeamTrainingModel(
         var enrollments = await db.CourseEnrollments
             .AsNoTracking()
             .Include(e => e.Course)
-            .Include(e => e.Certificate)
-            .Where(e => teamMemberIds.Contains(e.EmployeeId) && e.DeletedAt == null && e.Course != null && e.Course.DeletedAt == null)
+            .Include(e => e.Certificates)
+            .Where(e => teamMemberIds.Contains(e.EmployeeId) && e.CompanyId == companyId.Value && e.DeletedAt == null && e.Course != null && e.Course.DeletedAt == null)
             .OrderByDescending(e => e.EnrolledAt)
             .ToListAsync(ct);
 
@@ -160,18 +157,24 @@ public sealed class TeamTrainingModel(
         {
             var empEnrollments = enrollmentsByEmp.TryGetValue(emp.Id, out var list) ? list : new List<CourseEnrollment>();
 
-            var courses = empEnrollments.Select(enr => new TeamMemberCourseView
+            var courses = empEnrollments.Select(enr =>
             {
-                CourseId = enr.CourseId,
-                Title = enr.Course!.Title,
-                Category = enr.Course.Category,
-                Status = enr.Status,
-                ProgressPercentage = enr.ProgressPercentage,
-                QuizScore = enr.QuizScore,
-                EnrolledAt = enr.EnrolledAt,
-                DueDate = enr.DueDate,
-                CompletionDate = enr.CompletionDate,
-                IsCertificateExpired = enr.Certificate?.ExpiryDate.HasValue == true && enr.Certificate.ExpiryDate.Value < now
+                var activeCert = enr.Certificates.FirstOrDefault(c => c.DeletedAt == null && c.SupersededAt == null);
+                var isExpired = activeCert?.ExpiryDate.HasValue == true && activeCert.ExpiryDate.Value < now;
+
+                return new TeamMemberCourseView
+                {
+                    CourseId = enr.CourseId,
+                    Title = enr.Course!.Title,
+                    Category = enr.Course.Category,
+                    Status = enr.Status,
+                    ProgressPercentage = enr.ProgressPercentage,
+                    QuizScore = enr.QuizScore,
+                    EnrolledAt = enr.EnrolledAt,
+                    DueDate = enr.DueDate,
+                    CompletionDate = enr.CompletionDate,
+                    IsCertificateExpired = isExpired
+                };
             }).ToList();
 
             return new TeamMemberView
@@ -189,50 +192,117 @@ public sealed class TeamTrainingModel(
 
     public async Task<IActionResult> OnPostSendReminderAsync(long employeeId, long courseId, CancellationToken ct)
     {
+        Definition = (await navigation.GetDefinitionAsync(User, ct))!;
+        if (Definition is null) return Forbid();
+
+        var teamAccess = await navigation.GetModuleAccessAsync(User, "team-training", ct);
+        var coursesAccess = await navigation.GetModuleAccessAsync(User, "courses-training", ct);
+        if (teamAccess is null && coursesAccess is null)
+        {
+            return Forbid();
+        }
+
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
-        var targetEmp = await db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId && e.DeletedAt == null, ct);
-        var course = await db.Courses.FirstOrDefaultAsync(c => c.Id == courseId && c.DeletedAt == null, ct);
+        if (!companyId.HasValue) return Forbid();
+
+        var callerEmployeeId = GetCurrentEmployeeId();
+        var isHrOrAdmin = coursesAccess is not null
+            || await navigation.IsSystemAccountAsync(User, ct);
+
+        // Verify target employee is in caller's scope and active company
+        var targetEmp = await db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId && e.CompanyId == companyId.Value && e.DeletedAt == null, ct);
+        var course = await db.Courses.FirstOrDefaultAsync(c => c.Id == courseId && c.DeletedAt == null && (c.CompanyId == null || c.CompanyId == companyId.Value), ct);
 
         if (targetEmp == null || course == null)
         {
-            ErrorMessage = "Target employee or course not found.";
+            ErrorMessage = "Target employee or course not found in current company.";
+            return RedirectToPage(new { Search });
+        }
+
+        if (!isHrOrAdmin)
+        {
+            if (!callerEmployeeId.HasValue) return Forbid();
+
+            var headDeptIds = await db.Departments
+                .Where(d => d.DepartmentHeadId == callerEmployeeId.Value && d.CompanyId == companyId.Value && d.DeletedAt == null)
+                .Select(d => d.Id)
+                .ToListAsync(ct);
+
+            var isDirectReport = targetEmp.SuperiorId == callerEmployeeId.Value;
+            var isDeptMember = headDeptIds.Contains(targetEmp.DepartmentId);
+
+            if (!isDirectReport && !isDeptMember)
+            {
+                ErrorMessage = "Target employee is outside your supervisory scope.";
+                return RedirectToPage(new { Search });
+            }
+        }
+
+        // Require the course to be assigned to that employee and not completed
+        var enrollment = await db.CourseEnrollments
+            .FirstOrDefaultAsync(e => e.CourseId == courseId && e.EmployeeId == employeeId && e.DeletedAt == null, ct);
+
+        if (enrollment is null)
+        {
+            ErrorMessage = $"Course '{course.Title}' is not assigned to {targetEmp.FullName}.";
+            return RedirectToPage(new { Search });
+        }
+
+        if (enrollment.Status == "Completed")
+        {
+            ErrorMessage = $"{targetEmp.FullName} has already completed '{course.Title}'.";
             return RedirectToPage(new { Search });
         }
 
         var targetUser = await db.Users.FirstOrDefaultAsync(u => u.EmployeeId == targetEmp.Id && u.DeletedAt == null, ct);
-        if (targetUser != null && companyId.HasValue)
+        if (targetUser == null)
         {
-            db.NotificationRecipients.Add(new NotificationRecipient
-            {
-                UserId = targetUser.Id,
-                CompanyId = companyId.Value,
-                Category = "LEARNING",
-                Kind = "REMINDER",
-                Title = "Training Reminder",
-                Summary = $"Supervisor Reminder: Please complete your assigned training course '{course.Title}'.",
-                ModuleSlug = "my-training",
-                RequiresAction = true,
-                InAppVisible = true,
-                CreatedAt = DateTimeOffset.UtcNow
-            });
-            await db.SaveChangesAsync(ct);
-            audit.Record(
-                "LearningNudge",
-                AuditAction.Create,
-                course.Id,
-                $"Sent training reminder to {targetEmp.FullName} for '{course.Title}'",
-                new
-                {
-                    action = "nudge",
-                    courseId = course.Id,
-                    courseTitle = course.Title,
-                    recipientEmployeeId = targetEmp.Id,
-                    recipientName = targetEmp.FullName,
-                    companyId = companyId
-                }
-            );
-            await db.SaveChangesAsync(ct);
+            ErrorMessage = $"Cannot send reminder: No active login account is associated with {targetEmp.FullName}.";
+            return RedirectToPage(new { Search });
         }
+
+        // Rate limit: One reminder per employee and course per 24 hours
+        var cutoff24h = DateTimeOffset.UtcNow.AddHours(-24);
+        var recentReminderExists = await db.NotificationRecipients
+            .AnyAsync(n => n.UserId == targetUser.Id && n.Category == "LEARNING" && n.Kind == "REMINDER"
+                && n.Summary.Contains($"'{course.Title}'") && n.CreatedAt >= cutoff24h, ct);
+
+        if (recentReminderExists)
+        {
+            ErrorMessage = $"A reminder for '{course.Title}' was already sent to {targetEmp.FullName} within the last 24 hours.";
+            return RedirectToPage(new { Search });
+        }
+
+        db.NotificationRecipients.Add(new NotificationRecipient
+        {
+            UserId = targetUser.Id,
+            CompanyId = companyId.Value,
+            Category = "LEARNING",
+            Kind = "REMINDER",
+            Title = "Training Reminder",
+            Summary = $"Supervisor Reminder: Please complete your assigned training course '{course.Title}'.",
+            ModuleSlug = "my-training",
+            RequiresAction = true,
+            InAppVisible = true,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+
+        audit.Record(
+            "LearningNudge",
+            AuditAction.Create,
+            course.Id,
+            $"Sent training reminder to {targetEmp.FullName} for '{course.Title}'",
+            new
+            {
+                action = "nudge",
+                courseId = course.Id,
+                courseTitle = course.Title,
+                recipientEmployeeId = targetEmp.Id,
+                recipientName = targetEmp.FullName,
+                companyId = companyId.Value
+            }
+        );
+        await db.SaveChangesAsync(ct);
 
         Message = $"Reminder notification delivered to {targetEmp.FullName} for '{course.Title}'.";
         return RedirectToPage(new { Search });

@@ -197,7 +197,7 @@ public sealed class LearningDatabaseIntegrationTests(SqlServerFixture fixture) :
 
         // 5. Verify enrollment now has certificate linked via navigation
         var reloadedEnrollment = await db.CourseEnrollments
-            .Include(e => e.Certificate)
+            .Include(e => e.Certificates)
             .Include(e => e.Course)
             .Include(e => e.Employee)
             .FirstAsync(e => e.Id == enrollmentId);
@@ -337,9 +337,13 @@ public sealed class LearningDatabaseIntegrationTests(SqlServerFixture fixture) :
         await db.SaveChangesAsync();
 
         Assert.NotNull(renewedCert);
-        Assert.Equal(oldCert.Id, renewedCert.Id);
+        Assert.NotEqual(oldCert.Id, renewedCert.Id);
         Assert.NotEqual("CERT-OLDEXPIRED", renewedCert.CertificateCode);
         Assert.True(renewedCert.ExpiryDate > DateTimeOffset.UtcNow);
+
+        // F.1: Verify old certificate row is preserved and marked superseded
+        var reloadedOldCert = await db.CourseCertificates.FirstAsync(c => c.Id == oldCert.Id);
+        Assert.NotNull(reloadedOldCert.SupersededAt);
     }
 
     [Fact]

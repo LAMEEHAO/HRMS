@@ -31,7 +31,8 @@ public sealed class DuplicateIdentityException(string acknowledgementToken)
 /// </summary>
 public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLifecycleService lifecycle,
     IHrmsAuditWriter audit, PersonalDataProtector protector, ISystemParameterService parameters,
-    IPasswordHasher<UserAccount> passwordHasher, UserGroupGrantService userGroups)
+    IPasswordHasher<UserAccount> passwordHasher, UserGroupGrantService userGroups,
+    ICourseAccessService? courseAccess = null)
 {
     public const string DuplicateIdentityMessage = "This identity matches an existing employee, possibly a rehire. Confirm the duplicate-identity warning to continue.";
     public const string DuplicateLoginEmailMessage = "This login email is already used by another account. Nothing was saved.";
@@ -224,6 +225,11 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
                 employmentHistory = plan.History.Count, hasStatutory = plan.HasStatutory, hasBank = plan.BankDigits != null,
                 duplicateIdentityAcknowledged = duplicate
             });
+
+            if (courseAccess is not null)
+            {
+                await courseAccess.AutoEnrollEmployeeAsync(e.Id, ct);
+            }
 
             if (login is null || group is null)
                 return new EmployeeCreationResult(e.Id, e.EmployeeNo!, e.FullName!, warning);

@@ -155,6 +155,10 @@
                             <tr>
                                 <td>
                                     <strong class="course-name-title">@c.Title</strong>
+                                    @if (c.IsShared)
+                                    {
+                                        <span class="badge" style="background:#e0f2fe;color:#0369a1;font-size:10px;padding:2px 6px;margin-left:4px;" title="Shared global course template (Read-Only)">Shared</span>
+                                    }
                                     @if (c.IsMandatory)
                                     {
                                         <span class="badge mandatory-sm">Mandatory</span>
@@ -206,23 +210,43 @@
                                 <td>@c.CreatedAt.ToString("dd MMM yyyy")</td>
                                 <td class="actions-cell">
                                     <div class="action-btn-group">
-                                        <a class="table-action-link" asp-page="/Learning/CourseEdit" asp-route-id="@c.Id" asp-route-roleDashboard="@role" title="Edit course structure & audience">
-                                            ✏️ Edit
-                                        </a>
-                                        <a class="table-action-link" asp-page="/Learning/Player" asp-route-courseId="@c.Id" target="_blank" title="Preview course as student">
-                                            👁️ Preview
-                                        </a>
-                                        <form method="post" asp-page-handler="SyncEnrollments" asp-route-courseId="@c.Id" class="inline-form" title="Enroll any un-enrolled target employees now">
-                                            <button type="submit" class="table-action-btn-mini" style="background:#f8fafc;border:1px solid #cbd5e1;color:#1e293b;" onclick="return confirm('Assign and auto-enroll any un-enrolled target employees for \'@c.Title\'?')">
-                                                ⚡ Assign
-                                            </button>
-                                        </form>
-                                        <form method="post" asp-page-handler="TogglePublish" asp-route-courseId="@c.Id" class="inline-form">
-                                            <button type="submit" class="table-action-btn-mini @(c.Status == "Published" ? "btn-unpublish" : "btn-publish")"
-                                                    onclick="return confirm('Change status of \'@c.Title\' to @(c.Status == "Published" ? "Draft" : "Published")?')">
-                                                @(c.Status == "Published" ? "Unpublish" : "Publish")
-                                            </button>
-                                        </form>
+                                        @if (c.IsShared)
+                                        {
+                                            <form method="post" asp-page-handler="Duplicate" asp-route-courseId="@c.Id" class="inline-form" title="Copy course into your company workspace as a Draft">
+                                                <button type="submit" class="table-action-btn-mini" style="background:#f0fdf4;border:1px solid #86efac;color:#15803d;" onclick="return confirm('Duplicate \'@c.Title\' into your company as a Draft?')">
+                                                    📋 Duplicate to My Company
+                                                </button>
+                                            </form>
+                                            <a class="table-action-link" asp-page="/Learning/Player" asp-route-courseId="@c.Id" target="_blank" title="Preview course as student">
+                                                👁️ Preview
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <a class="table-action-link" asp-page="/Learning/CourseEdit" asp-route-id="@c.Id" asp-route-roleDashboard="@role" title="Edit course structure & audience">
+                                                ✏️ Edit
+                                            </a>
+                                            <a class="table-action-link" asp-page="/Learning/Player" asp-route-courseId="@c.Id" target="_blank" title="Preview course as student">
+                                                👁️ Preview
+                                            </a>
+                                            <form method="post" asp-page-handler="SyncEnrollments" asp-route-courseId="@c.Id" class="inline-form" title="Enroll any un-enrolled target employees now">
+                                                <button type="submit" class="table-action-btn-mini" style="background:#f8fafc;border:1px solid #cbd5e1;color:#1e293b;" onclick="return confirm('Assign and auto-enroll any un-enrolled target employees for \'@c.Title\'?')">
+                                                    ⚡ Assign
+                                                </button>
+                                            </form>
+                                            <form method="post" asp-page-handler="TogglePublish" asp-route-courseId="@c.Id" class="inline-form">
+                                                <button type="submit" class="table-action-btn-mini @(c.Status == "Published" ? "btn-unpublish" : "btn-publish")"
+                                                        onclick="return confirm('Change status of \'@c.Title\' to @(c.Status == "Published" ? "Draft" : "Published")?')">
+                                                    @(c.Status == "Published" ? "Unpublish" : "Publish")
+                                                </button>
+                                            </form>
+                                            <form method="post" asp-page-handler="Archive" asp-route-courseId="@c.Id" class="inline-form">
+                                                <button type="submit" class="table-action-btn-mini" style="background:#fef2f2;border:1px solid #fecaca;color:#dc2626;"
+                                                        onclick="return confirm('Archive course \'@c.Title\'? It will be removed from learner catalogs.')">
+                                                    🗑️ Archive
+                                                </button>
+                                            </form>
+                                        }
                                     </div>
                                 </td>
                             </tr>
