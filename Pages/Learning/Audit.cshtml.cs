@@ -82,11 +82,12 @@ public sealed class AuditModel(
         Definition = (await navigation.GetDefinitionAsync(User, ct))!;
         if (Definition is null) return Forbid();
 
-        var access = await navigation.GetModuleAccessAsync(User, "courses-training", ct)
+        var access = await navigation.GetModuleAccessAsync(User, "learning-audit-trail", ct)
+            ?? await navigation.GetModuleAccessAsync(User, "courses-training", ct)
             ?? await navigation.GetModuleAccessAsync(User, "course-catalogue", ct);
 
         if (access is null) return Forbid();
-        CanManage = access.CanCreate || access.CanEdit;
+        CanManage = access.CanCreate || access.CanEdit || access.CanViewSensitive || access.CanExport;
         if (!CanManage)
         {
             return RedirectToPage("/Learning/MyTraining", new { roleDashboard });
@@ -140,10 +141,11 @@ public sealed class AuditModel(
 
     public async Task<IActionResult> OnGetExportCsvAsync(string? roleDashboard, CancellationToken ct)
     {
-        var access = await navigation.GetModuleAccessAsync(User, "courses-training", ct)
+        var access = await navigation.GetModuleAccessAsync(User, "learning-audit-trail", ct)
+            ?? await navigation.GetModuleAccessAsync(User, "courses-training", ct)
             ?? await navigation.GetModuleAccessAsync(User, "course-catalogue", ct);
 
-        if (access is null || (!access.CanCreate && !access.CanEdit)) return Forbid();
+        if (access is null || (!access.CanCreate && !access.CanEdit && !access.CanExport && !access.CanViewSensitive)) return Forbid();
 
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
         var zone = await timeService.GetTimeZoneAsync(ct);
