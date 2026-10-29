@@ -3122,7 +3122,7 @@ summary {
   overflow-x: auto;
 }
 .company-workspace.editor-open .company-table {
-  min-width: 760px;
+  min-width: 0px;
 }
 .company-list-card {
   min-width: 0;
