@@ -13,6 +13,7 @@ public interface ILeaveBalanceService
         int year,
         CancellationToken ct = default
     );
+    Task<int> GenerateForCompanyAsync(long companyId, int year, CancellationToken ct = default);
 }
 
 public sealed class LeaveBalanceService : ILeaveBalanceService
@@ -38,6 +39,52 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
         var companyId = employee.CompanyId;
 
         await EnsureEmployeeBalancesAsync(employee.Id, companyId, year, ct);
+    }
+
+    public static int CompletedYears(DateOnly start, DateOnly asAt)
+    {
+        var years = asAt.Year - start.Year;
+        if (asAt < start.AddYears(years))
+            years--;
+        return Math.Max(0, years);
+    }
+
+    // Highest tier the employee has reached, otherwise the leave type's default.
+    public static decimal EntitlementFor(
+        IEnumerable<LeaveEntitlementTier> tiers,
+        int defaultDays,
+        int yearsOfService
+    ) =>
+        tiers
+            .Where(t => t.MinYearsOfService <= yearsOfService)
+            .OrderByDescending(t => t.MinYearsOfService)
+            .Select(t => t.Days)
+            .DefaultIfEmpty(defaultDays)
+            .First();
+
+    // HR's "Generate balances" button. Returns how many balance rows were created.
+    public async Task<int> GenerateForCompanyAsync(
+        long companyId,
+        int year,
+        CancellationToken ct = default
+    )
+    {
+        var ids = await _context
+            .Employees.AsNoTracking()
+            .Where(e => e.CompanyId == companyId && e.DeletedAt == null && e.IsActive)
+            .Select(e => (long?)e.Id)
+            .ToListAsync(ct);
+
+        var before = await _context.LeaveBalances.CountAsync(
+            b => b.Year == year && ids.Contains(b.EmployeeID),
+            ct
+        );
+        await EnsureBalancesForActiveEmployeesAsync(companyId, year, ct);
+        var after = await _context.LeaveBalances.CountAsync(
+            b => b.Year == year && ids.Contains(b.EmployeeID),
+            ct
+        );
+        return after - before;
     }
 
     public async Task EnsureBalancesForActiveEmployeesAsync(
@@ -72,7 +119,18 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
 
         if (leaveTypes.Count == 0)
             return;
+        var serviceStart = await _context
+            .Employees.AsNoTracking()
+            .Where(e => e.Id == employeeId)
+            .Select(e => e.ServiceContinuityDate ?? e.DateOfJoining)
+            .FirstAsync(ct);
+        var years = CompletedYears(serviceStart, new DateOnly(year, 1, 1));
 
+        var typeIds = leaveTypes.Select(t => t.LeaveTypeID).ToList();
+        var tiers = await _context
+            .LeaveEntitlementTiers.AsNoTracking()
+            .Where(t => typeIds.Contains(t.LeaveTypeID))
+            .ToListAsync(ct);
         var balances = await _context
             .LeaveBalances.Where(b => b.EmployeeID == employeeId && b.Year == year)
             .ToListAsync(ct);
@@ -114,7 +172,12 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
                     EmployeeID = employeeId,
                     LeaveTypeID = leaveType.LeaveTypeID,
                     Year = year,
-                    TotalDays = leaveType.DefaultDays + carryForwardDays,
+                    TotalDays =
+                        EntitlementFor(
+                            tiers.Where(t => t.LeaveTypeID == leaveType.LeaveTypeID),
+                            leaveType.DefaultDays,
+                            years
+                        ) + carryForwardDays,
                     UsedDays = 0m,
                 };
 

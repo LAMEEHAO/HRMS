@@ -16,19 +16,24 @@ public class LeaveSetupModel : PageModel
 
     private const string UnpaidLeaveColor = "#DC2626";
     private const string OtherLeaveColor = "#2563EB";
+    private readonly ILeaveBalanceService _balances;
 
     public LeaveSetupModel(
         HrmsDbContext context,
         ICurrentCompanyContext currentCompanyContext,
-        IHrmsAuditWriter audit
+        IHrmsAuditWriter audit,
+        ILeaveBalanceService balances
     )
     {
         _context = context;
         _currentCompanyContext = currentCompanyContext;
         _audit = audit;
+        _balances = balances;
     }
+    public string ActiveTab { get; private set; } = "calendar";
 
     public List<LeaveType> LeaveTypes { get; set; } = new();
+    public Dictionary<int, List<LeaveEntitlementTier>> Tiers { get; set; } = new();
     public string CurrentCompanyName { get; set; } = string.Empty;
 
     [TempData]
@@ -45,8 +50,14 @@ public class LeaveSetupModel : PageModel
         return _currentCompanyContext.RequireCompanyId();
     }
 
+    public bool IsLeaveSetup =>
+        string.Equals(ActiveTab, "calendar", StringComparison.OrdinalIgnoreCase);
+
     public async Task OnGetAsync()
-    {
+    {   ActiveTab = string.Equals(tab, "settings", StringComparison.OrdinalIgnoreCase)
+            ? "settings"
+            : "calendar";
+
         var companyId = GetCompanyId();
 
         CurrentCompanyName =
@@ -61,6 +72,15 @@ public class LeaveSetupModel : PageModel
             .OrderByDescending(x => x.IsActive)
             .ThenBy(x => x.Name)
             .ToListAsync();
+        var typeIds = LeaveTypes.Select(x => x.LeaveTypeID).ToList();
+        Tiers = (
+            await _context
+                .LeaveEntitlementTiers.AsNoTracking()
+                .Where(t => typeIds.Contains(t.LeaveTypeID))
+                .ToListAsync()
+        )
+            .GroupBy(t => t.LeaveTypeID)
+            .ToDictionary(g => g.Key, g => g.ToList());
     }
 
     // CREATE OR UPDATE
@@ -145,7 +165,17 @@ public class LeaveSetupModel : PageModel
         {
             Input.ProrationFixedDays = null;
         }
-
+        var tierInputs = (Input.Tiers ?? new()).ToList();
+        if (tierInputs.Any(t => t.MinYearsOfService is < 0 or > 60 || t.Days is < 0 or > 365))
+            ModelState.AddModelError(
+                "Input.Tiers",
+                "Tier years must be 0 to 60 and days 0 to 365."
+            );
+        if (tierInputs.GroupBy(t => t.MinYearsOfService).Any(g => g.Count() > 1))
+            ModelState.AddModelError(
+                "Input.Tiers",
+                "Each years-of-service value can only appear once."
+            );
         if (!ModelState.IsValid)
         {
             IsSuccess = false;
@@ -180,6 +210,7 @@ public class LeaveSetupModel : PageModel
 
             // Save first so the generated LeaveTypeID can be recorded in the audit trail.
             await _context.SaveChangesAsync();
+            await ReplaceTiersAsync(newLeave.LeaveTypeID, tierInputs);
 
             _audit.RecordChanges(
                 "LeaveType",
@@ -221,6 +252,7 @@ public class LeaveSetupModel : PageModel
                 : null;
             existing.ProrationBasis = Input.ProrationBasis;
             existing.ProrationFixedDays = Input.ProrationFixedDays;
+            await ReplaceTiersAsync(existing.LeaveTypeID, tierInputs);
 
             _audit.RecordChanges(
                 "LeaveType",
@@ -348,6 +380,89 @@ public class LeaveSetupModel : PageModel
         return changes;
     }
 
+    private async Task ReplaceTiersAsync(
+        int leaveTypeId,
+        List<LeaveTypeInputModel.TierInput> inputs
+    )
+    {
+        var old = await _context
+            .LeaveEntitlementTiers.Where(t => t.LeaveTypeID == leaveTypeId)
+            .ToListAsync();
+        string Text(IEnumerable<(int y, decimal d)> x) =>
+            x.Any()
+                ? string.Join("; ", x.OrderBy(a => a.y).Select(a => $"{a.y}+ yrs = {a.d:0.##}"))
+                : "none";
+
+        var before = Text(old.Select(t => (t.MinYearsOfService, t.Days)));
+        var after = Text(inputs.Select(t => (t.MinYearsOfService, t.Days)));
+
+        _context.LeaveEntitlementTiers.RemoveRange(old);
+        foreach (var t in inputs)
+            _context.LeaveEntitlementTiers.Add(
+                new LeaveEntitlementTier
+                {
+                    LeaveTypeID = leaveTypeId,
+                    MinYearsOfService = t.MinYearsOfService,
+                    Days = t.Days,
+                }
+            );
+
+        if (before != after)
+            _audit.RecordChanges(
+                "LeaveType",
+                AuditAction.Update,
+                leaveTypeId,
+                "Changed leave entitlement tiers",
+                "Leave Type",
+                new List<AuditChange>
+                {
+                    new()
+                    {
+                        Field = "Entitlement by years of service",
+                        OldValue = before,
+                        NewValue = after,
+                    },
+                }
+            );
+    }
+
+    // HR's yearly "Generate balances" button
+    public async Task<IActionResult> OnPostGenerateAsync(int year)
+    {
+        if (year < 2000 || year > 2100)
+        {
+            IsSuccess = false;
+            Message = "Enter a valid year.";
+            return RedirectToPage();
+        }
+
+        var created = await _balances.GenerateForCompanyAsync(GetCompanyId(), year);
+        _audit.RecordChanges(
+            "LeaveBalance",
+            AuditAction.Create,
+            0,
+            $"Generated {year} leave balances ({created} created)",
+            "Leave Balance",
+            new List<AuditChange>
+            {
+                new()
+                {
+                    Field = "Balances created",
+                    OldValue = 0,
+                    NewValue = created,
+                },
+            }
+        );
+        await _context.SaveChangesAsync();
+
+        IsSuccess = true;
+        Message =
+            created == 0
+                ? $"All {year} balances already exist. Nothing was created."
+                : $"{year} leave balances generated: {created} created. Existing balances were not changed.";
+        return RedirectToPage();
+    }
+
     public class LeaveTypeInputModel
     {
         public int LeaveTypeID { get; set; }
@@ -378,5 +493,12 @@ public class LeaveSetupModel : PageModel
         public string ProrationBasis { get; set; } = LeaveProrationBasis.PayrollDefault;
 
         public int? ProrationFixedDays { get; set; }
+        public List<TierInput> Tiers { get; set; } = new();
+
+        public class TierInput
+        {
+            public int MinYearsOfService { get; set; }
+            public decimal Days { get; set; }
+        }
     }
 }
