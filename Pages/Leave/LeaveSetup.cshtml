@@ -30,7 +30,7 @@
         </div>
     </header>
 
-    <nav class="module-tabs page-tabs" aria-label="Leave setup sections" style="margin-bottom: 15px;">
+    <nav class="module-tabs page-tabs" aria-label="Leave setup sections">
         <a class="@(!onBalances ? "active" : "")" asp-page="./LeaveSetup" asp-route-tab="types">Leave types</a>
         @if (Model.CanViewBalances)
         {
@@ -633,8 +633,8 @@
                     <text>
                             {id: @leave.LeaveTypeID, color: "@leave.ColorCode.ToUpperInvariant()" },
                     </text>
-                                                                            }
-                                                                        ]; return usedColors.some(x =>
+                                                                                }
+                                                                            ]; return usedColors.some(x =>
                     x.id !== currentLeaveId && x.color === normalizedColor);
         }
 
