@@ -139,17 +139,24 @@
                                 <span>📖</span>
                             </div>
                         }
+                        @if (course.IsShared)
+                        {
+                            <span class="badge" style="background:#e0f2fe;color:#0369a1;font-weight:600;">🌐 Shared Course</span>
+                        }
                         @if (course.IsMandatory)
                         {
                             <span class="badge mandatory">Mandatory</span>
                         }
-                        @if (course.TargetAudienceType == "DEPARTMENT")
+                        @if (!course.IsShared)
                         {
-                            <span class="badge" style="background:#e0e7ff;color:#3730a3;font-weight:600;">🏢 Dept Restricted</span>
-                        }
-                        else if (course.TargetAudienceType == "INDIVIDUAL")
-                        {
-                            <span class="badge" style="background:#fef3c7;color:#92400e;font-weight:600;">👤 Assigned</span>
+                            @if (course.TargetAudienceType == "DEPARTMENT")
+                            {
+                                <span class="badge" style="background:#e0e7ff;color:#3730a3;font-weight:600;">🏢 Dept Restricted</span>
+                            }
+                            else if (course.TargetAudienceType == "INDIVIDUAL")
+                            {
+                                <span class="badge" style="background:#fef3c7;color:#92400e;font-weight:600;">👤 Assigned</span>
+                            }
                         }
                         @if (!string.IsNullOrWhiteSpace(course.Category))
                         {
@@ -188,13 +195,19 @@
                                 @(course.EnrollmentStatus == "Completed" ? "Review Course" : "Continue Learning") →
                             </a>
                         }
-                        else
+                        else if (course.CanEnroll)
                         {
                             <form method="post" asp-page-handler="Enroll" asp-route-courseId="@course.Id">
                                 <button type="submit" class="dashboard-button secondary block">
-                                    Enroll in Course
+                                    Start Course
                                 </button>
                             </form>
+                        }
+                        else
+                        {
+                            <button type="button" class="dashboard-button secondary block" disabled style="opacity:0.6;cursor:not-allowed;" title="Assigned by company HR">
+                                Assigned Only
+                            </button>
                         }
                     </div>
                 </article>

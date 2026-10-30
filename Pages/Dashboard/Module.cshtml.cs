@@ -121,6 +121,11 @@ public sealed class ModuleModel(
             return RedirectToPage("/Learning/Audit", new { roleDashboard });
         }
 
+        if (moduleSlug.Equals("shared-course-library", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Learning/SharedLibrary", new { roleDashboard });
+        }
+
         if (AuditTrailCatalog.Find(moduleSlug) is { Reused: false })
             return RedirectToPage(
                 "/Dashboard/AuditTrail",

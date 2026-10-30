@@ -5,6 +5,7 @@ using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace HrmsLogin.Services;
 
@@ -31,7 +32,8 @@ public sealed class LifecycleInput
 public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter audit,
     IHttpContextAccessor http, ICurrentCompanyContext company, ISystemParameterService parameters,
     ICompanyTimeService? companyTime = null,
-    ICourseAccessService? courseAccess = null)
+    ICourseAccessService? courseAccess = null,
+    ILogger<EmployeeLifecycleService>? logger = null)
 {
     // UTC fallback retained for standalone verification tools; production code calls TodayAsync.
     public static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
@@ -361,7 +363,14 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
 
         if (courseAccess is not null && deptChanged)
         {
-            await courseAccess.AutoEnrollEmployeeAsync(employeeId, companyId, ct);
+            try
+            {
+                await courseAccess.AutoEnrollEmployeeAsync(employeeId, companyId, ct);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogError(ex, "Failed to auto-enrol employee {EmployeeId} in company {CompanyId} after assignment change.", employeeId, companyId);
+            }
         }
     }
 
@@ -484,7 +493,14 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
 
         if (courseAccess is not null)
         {
-            await courseAccess.AutoEnrollEmployeeAsync(employeeId, companyId, ct);
+            try
+            {
+                await courseAccess.AutoEnrollEmployeeAsync(employeeId, companyId, ct);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogError(ex, "Failed to auto-enrol employee {EmployeeId} in company {CompanyId} after reactivation.", employeeId, companyId);
+            }
         }
     }
 }

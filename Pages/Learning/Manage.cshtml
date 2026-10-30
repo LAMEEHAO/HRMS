@@ -157,7 +157,7 @@
                                     <strong class="course-name-title">@c.Title</strong>
                                     @if (c.IsShared)
                                     {
-                                        <span class="badge" style="background:#e0f2fe;color:#0369a1;font-size:10px;padding:2px 6px;margin-left:4px;" title="Shared global course template (Read-Only)">Shared</span>
+                                        <span class="badge" style="background:#e0f2fe;color:#0369a1;font-size:10px;padding:2px 6px;margin-left:4px;" title="Shared global course template (Read-Only)">Shared by Group</span>
                                     }
                                     @if (c.IsMandatory)
                                     {
@@ -166,7 +166,13 @@
                                 </td>
                                 <td>@(c.Category ?? "General")</td>
                                 <td>
-                                    @if (c.TargetAudienceType == "ALL")
+                                    @if (c.IsShared)
+                                    {
+                                        <span class="badge" style="background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;font-size:11px;" title="@c.AudienceSummary (Mode: @c.EnrolmentMode)">
+                                            🌐 @c.AudienceSummary (@c.EnrolmentMode)
+                                        </span>
+                                    }
+                                    else if (c.TargetAudienceType == "ALL")
                                     {
                                         <span class="badge" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;font-size:11px;">
                                             🌐 All Staff
@@ -212,6 +218,12 @@
                                     <div class="action-btn-group">
                                         @if (c.IsShared)
                                         {
+                                            @if (c.CanAssignStaff)
+                                            {
+                                                <button type="button" class="table-action-btn-mini" style="background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;" onclick="openAssignModal(@c.Id, '@c.Title.Replace("'", "\\'")')">
+                                                    👥 Assign Staff
+                                                </button>
+                                            }
                                             <form method="post" asp-page-handler="Duplicate" asp-route-courseId="@c.Id" class="inline-form" title="Copy course into your company workspace as a Draft">
                                                 <button type="submit" class="table-action-btn-mini" style="background:#f0fdf4;border:1px solid #86efac;color:#15803d;" onclick="return confirm('Duplicate \'@c.Title\' into your company as a Draft?')">
                                                     📋 Duplicate to My Company
@@ -256,4 +268,52 @@
             </div>
         }
     </section>
+
+    <!-- Assign Staff Modal for Assigned-Only Courses -->
+    <dialog id="assignStaffModal" style="border:none;border-radius:8px;box-shadow:0 10px 25px rgba(0,0,0,0.2);max-width:550px;width:100%;padding:0;">
+        <div style="padding:20px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;">
+            <h3 style="margin:0;font-size:18px;">Assign Course to Employees</h3>
+            <button type="button" onclick="document.getElementById('assignStaffModal').close()" style="border:none;background:none;font-size:20px;cursor:pointer;">&times;</button>
+        </div>
+        <form method="post" asp-page-handler="AssignStaff" style="padding:20px;">
+            <input type="hidden" name="courseId" id="assignCourseId" value="0" />
+            <p id="assignCourseTitle" style="font-weight:600;margin-bottom:12px;color:#1e293b;"></p>
+            <p style="font-size:13px;color:#64748b;margin-bottom:16px;">
+                Select active employees from your company to enrol in this course:
+            </p>
+            <div style="max-height:260px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px;padding:10px;margin-bottom:16px;">
+                @if (Model.AvailableEmployees.Count == 0)
+                {
+                    <p style="font-size:13px;color:#94a3b8;">No active employees found in your company.</p>
+                }
+                else
+                {
+                    @foreach (var emp in Model.AvailableEmployees)
+                    {
+                        <label style="display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px;cursor:pointer;border-bottom:1px solid #f8fafc;">
+                            <input type="checkbox" name="selectedEmployeeIds" value="@emp.Id" />
+                            <span><strong>@emp.FullName</strong> (@(emp.EmployeeNo ?? "No ID") - @(emp.DepartmentCode ?? "General"))</span>
+                        </label>
+                    }
+                }
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:10px;">
+                <button type="button" class="dashboard-button secondary" onclick="document.getElementById('assignStaffModal').close()">Cancel</button>
+                <button type="submit" class="dashboard-button primary">Assign Selected Staff</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script>
+        function openAssignModal(courseId, courseTitle) {
+            document.getElementById('assignCourseId').value = courseId;
+            document.getElementById('assignCourseTitle').textContent = 'Course: ' + courseTitle;
+            var modal = document.getElementById('assignStaffModal');
+            if (modal.showModal) {
+                modal.showModal();
+            } else {
+                modal.setAttribute('open', '');
+            }
+        }
+    </script>
 </div>

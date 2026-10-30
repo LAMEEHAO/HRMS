@@ -14,8 +14,11 @@ public sealed class ManageModel(
     HrmsDbContext db,
     INavigationPermissionService navigation,
     ICurrentCompanyContext companyContext,
-    IHrmsAuditWriter audit) : PageModel
+    IHrmsAuditWriter audit,
+    ICourseAccessService? courseAccess = null) : PageModel
 {
+    private readonly ICourseAccessService _courseAccess = courseAccess ?? new CourseAccessService(db, navigation, companyContext, audit);
+
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public bool CanManage { get; private set; }
     public bool CanCreate { get; private set; }
@@ -23,6 +26,7 @@ public sealed class ManageModel(
     public bool CanDelete { get; private set; }
 
     public List<AdminCourseView> AdminCourses { get; private set; } = new();
+    public List<EmployeeOption> AvailableEmployees { get; private set; } = new();
 
     public int TotalCourses => AdminCourses.Count;
     public int PublishedCourses => AdminCourses.Count(c => c.Status == "Published");
@@ -34,6 +38,8 @@ public sealed class ManageModel(
 
     [TempData]
     public string? ErrorMessage { get; set; }
+
+    public sealed record EmployeeOption(long Id, string FullName, string? EmployeeNo, string? DepartmentCode);
 
     public sealed record AdminCourseView(
         long Id,
@@ -50,7 +56,9 @@ public sealed class ManageModel(
         string AudienceSummary,
         bool AutoEnroll,
         bool IsShared,
-        long? CompanyId
+        long? CompanyId,
+        string? EnrolmentMode = null,
+        bool CanAssignStaff = false
     );
 
     public async Task<IActionResult> OnGetAsync(string? roleDashboard, CancellationToken ct)
@@ -69,14 +77,28 @@ public sealed class ManageModel(
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
         if (!companyId.HasValue) return Forbid();
 
+        AvailableEmployees = await db.Employees
+            .AsNoTracking()
+            .Where(e => e.CompanyId == companyId.Value && e.DeletedAt == null && e.IsActive)
+            .OrderBy(e => e.FullName)
+            .Select(e => new EmployeeOption(e.Id, e.FullName, e.EmployeeNo, e.Department != null ? e.Department.DepartmentCode : null))
+            .ToListAsync(ct);
+
         // B.4: CourseEdit and Manage must load courses filtered by company.
-        // Shared courses (CompanyId NULL) are visible as read-only.
+        // Shared courses (CompanyId NULL) are visible as read-only if Published and available to active company.
         var courses = await db.Courses
             .AsNoTracking()
-            .Where(c => c.DeletedAt == null && (c.CompanyId == null || c.CompanyId == companyId.Value))
+            .Where(c => c.DeletedAt == null && (
+                c.CompanyId == companyId.Value ||
+                (c.CompanyId == null && c.Status == "Published" && (
+                    c.AudienceScope == "ALL" ||
+                    c.AudienceCompanies.Any(ac => ac.CompanyId == companyId.Value && ac.DeletedAt == null)
+                ))
+            ))
             .Include(c => c.Modules)
             .Include(c => c.Quiz)
             .Include(c => c.Enrollments)
+            .Include(c => c.AudienceCompanies)
             .Include(c => c.TargetDepartments)
                 .ThenInclude(td => td.Department)
             .Include(c => c.TargetEmployees)
@@ -85,13 +107,25 @@ public sealed class ManageModel(
 
         AdminCourses = courses.Select(c =>
         {
-            var audType = c.TargetAudienceType ?? "ALL";
-            var audSummary = audType switch
-            {
-                "DEPARTMENT" => FormatDeptSummary(c.TargetDepartments),
-                "INDIVIDUAL" => $"{c.TargetEmployees.Count(te => te.DeletedAt == null)} Staff",
-                _ => "All Employees"
-            };
+            var isShared = c.CompanyId == null;
+            var mode = c.EnrolmentMode ?? "SELF";
+            var audType = isShared ? (c.AudienceScope ?? "ALL") : (c.TargetAudienceType ?? "ALL");
+            var audSummary = isShared
+                ? (string.Equals(c.AudienceScope, "ALL", StringComparison.OrdinalIgnoreCase) ? "All Group Companies" : "Selected Companies")
+                : (audType switch
+                {
+                    "DEPARTMENT" => FormatDeptSummary(c.TargetDepartments),
+                    "INDIVIDUAL" => $"{c.TargetEmployees.Count(te => te.DeletedAt == null)} Staff",
+                    _ => "All Employees"
+                });
+
+            var canAssignStaff = isShared
+                ? string.Equals(mode, "ASSIGNED_ONLY", StringComparison.OrdinalIgnoreCase)
+                : true;
+
+            var enrolledCount = c.Enrollments.Count(e =>
+                (c.CompanyId == null ? e.CompanyId == companyId.Value : true) &&
+                e.DeletedAt == null && !e.RemovedByHr);
 
             return new AdminCourseView(
                 c.Id,
@@ -102,13 +136,15 @@ public sealed class ManageModel(
                 c.TrainingType,
                 c.Modules.Count(m => m.DeletedAt == null),
                 c.Quiz is not null && c.Quiz.DeletedAt == null,
-                c.Enrollments.Count(e => e.DeletedAt == null),
+                enrolledCount,
                 c.CreatedAt,
                 audType,
                 audSummary,
                 c.AutoEnroll,
-                c.CompanyId == null,
-                c.CompanyId
+                isShared,
+                c.CompanyId,
+                mode,
+                canAssignStaff
             );
         }).ToList();
 
@@ -265,6 +301,7 @@ public sealed class ManageModel(
             TargetAudienceType = "ALL",
             AutoEnroll = false,
             DueDays = source.DueDays,
+            CopiedFromCourseId = source.Id,
             CreatedAt = now,
             CreatedBy = currentUserId > 0 ? currentUserId : null
         };
@@ -277,12 +314,25 @@ public sealed class ManageModel(
             db.Courses.Add(copy);
             await db.SaveChangesAsync(ct);
 
+            var v1 = new CourseVersion
+            {
+                CourseId = copy.Id,
+                VersionNo = 1,
+                Status = "Draft",
+                ChangeNote = $"Duplicated from course '{source.Title}'",
+                CreatedAt = now,
+                CreatedBy = currentUserId > 0 ? currentUserId : null
+            };
+            db.CourseVersions.Add(v1);
+            await db.SaveChangesAsync(ct);
+
             // Copy modules and blocks
             foreach (var sm in source.Modules.Where(m => m.DeletedAt == null).OrderBy(m => m.SortOrder))
             {
                 var modCopy = new CourseModule
                 {
                     CourseId = copy.Id,
+                    CourseVersionId = v1.Id,
                     Title = sm.Title,
                     DurationMinutes = sm.DurationMinutes,
                     SortOrder = sm.SortOrder,
@@ -310,6 +360,7 @@ public sealed class ManageModel(
                 var quizCopy = new CourseQuiz
                 {
                     CourseId = copy.Id,
+                    CourseVersionId = v1.Id,
                     Title = source.Quiz.Title,
                     PassingScore = source.Quiz.PassingScore,
                     DurationMinutes = source.Quiz.DurationMinutes,
@@ -366,6 +417,31 @@ public sealed class ManageModel(
         });
 
         Message = $"Course '{source.Title}' duplicated into your company as Draft '{copy.Title}'.";
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostAssignStaffAsync(long courseId, List<long> selectedEmployeeIds, CancellationToken ct)
+    {
+        var companyId = companyContext.CompanyId ?? User.GetCompanyId();
+        if (!companyId.HasValue) return Forbid();
+
+        var access = await navigation.GetModuleAccessAsync(User, "courses-training", ct);
+        if (access is null || (!access.CanCreate && !access.CanEdit)) return Forbid();
+
+        if (selectedEmployeeIds == null || selectedEmployeeIds.Count == 0)
+        {
+            ErrorMessage = "Please select at least one employee to assign.";
+            return RedirectToPage();
+        }
+
+        var result = await _courseAccess.AssignEmployeesAsync(courseId, selectedEmployeeIds, User, ct);
+        if (!result.Succeeded)
+        {
+            ErrorMessage = result.Message;
+            return RedirectToPage();
+        }
+
+        Message = $"Successfully assigned {result.AssignedCount} employee(s).";
         return RedirectToPage();
     }
 
@@ -446,7 +522,7 @@ public sealed class ManageModel(
         if (targetEmployeeIds.Count == 0) return 0;
 
         var alreadyEnrolled = await db.CourseEnrollments
-            .Where(e => e.CourseId == course.Id && targetEmployeeIds.Contains(e.EmployeeId) && e.DeletedAt == null)
+            .Where(e => e.CourseId == course.Id && targetEmployeeIds.Contains(e.EmployeeId) && (e.DeletedAt == null || e.RemovedByHr))
             .Select(e => e.EmployeeId)
             .ToHashSetAsync(ct);
 

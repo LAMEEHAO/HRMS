@@ -16,6 +16,11 @@ public interface ICourseAccessService
     Task<int> AutoEnrollEmployeeAsync(long employeeId, CancellationToken ct = default);
     Task<int> AutoEnrollEmployeeAsync(long employeeId, long? overrideCompanyId, CancellationToken ct = default);
     Task<int> AutoEnrollEmployeeAsync(long employeeId, long? overrideCompanyId, long? overrideDepartmentId, bool? overrideIsActive = null, CancellationToken ct = default);
+    Task<int> AutoEnrollCourseAsync(long courseId, CancellationToken ct = default);
+    Task<AssignResult> AssignEmployeesAsync(long courseId, List<long> employeeIds, ClaimsPrincipal actor, CancellationToken ct = default);
+    Task<bool> IsEligibleLearnerAsync(Course course, long companyId, long departmentId, long employeeId, CancellationToken ct = default);
+    Task<bool> IsCourseAvailableToCompanyAsync(Course course, long companyId, CancellationToken ct = default);
+    Task<bool> IsAuthorizedPlatformManagerAsync(ClaimsPrincipal user, CancellationToken ct = default);
 }
 
 public sealed record CourseAccessResult(
@@ -26,7 +31,15 @@ public sealed record CourseAccessResult(
     Course? Course = null,
     long? EmployeeId = null,
     long? CompanyId = null,
-    bool HasManagementAccess = false
+    bool HasManagementAccess = false,
+    CourseEnrollment? Enrollment = null
+);
+
+public sealed record AssignResult(
+    bool Succeeded,
+    int AssignedCount,
+    string Message,
+    List<string> Errors
 );
 
 public sealed class CourseAccessService(
@@ -41,13 +54,16 @@ public sealed class CourseAccessService(
     public async Task<CourseAccessResult> ValidateCourseAccessAsync(long courseId, ClaimsPrincipal user, CancellationToken ct = default)
     {
         var course = await db.Courses
+            .Include(c => c.Versions)
+            .Include(c => c.AudienceCompanies)
+            .Include(c => c.AudienceDepartments)
+            .Include(c => c.TargetDepartments)
+            .Include(c => c.TargetEmployees)
             .Include(c => c.Modules.OrderBy(m => m.SortOrder))
                 .ThenInclude(m => m.Blocks.OrderBy(b => b.SortOrder))
             .Include(c => c.Quiz)
                 .ThenInclude(q => q!.Questions.OrderBy(x => x.SortOrder))
                     .ThenInclude(q => q.Options.OrderBy(o => o.OptionIndex))
-            .Include(c => c.TargetDepartments)
-            .Include(c => c.TargetEmployees)
             .FirstOrDefaultAsync(c => c.Id == courseId && c.DeletedAt == null, ct);
 
         if (course is null)
@@ -71,21 +87,26 @@ public sealed class CourseAccessService(
             return new CourseAccessResult(false, IsNotFound: false, IsForbidden: true, "Active company required.");
         }
 
-        // Shared course (CompanyId == null) is accessible to all companies; company-scoped course must match active company
+        // Shared course (CompanyId == null) is available if in audience; company course must belong to active company
         if (course.CompanyId.HasValue && course.CompanyId.Value != activeCompanyId.Value)
         {
             return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, "Course not found in active company.");
         }
 
         var manageAccess = await navigation.GetModuleAccessAsync(user, "courses-training", ct);
-        var hasManagementAccess = manageAccess is not null;
+        var hasManagementAccess = manageAccess is not null && (manageAccess.CanCreate || manageAccess.CanEdit);
 
         var employeeIdStr = user.FindFirstValue("employee_id");
         long.TryParse(employeeIdStr, out var employeeId);
 
-        // Management users may inspect courses regardless of audience/status
+        // Management users may inspect courses in their company or available shared courses
         if (hasManagementAccess)
         {
+            if (course.CompanyId == null && !await IsCourseAvailableToCompanyAsync(course, activeCompanyId.Value, ct))
+            {
+                return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, "Shared course not available to your company.");
+            }
+
             return new CourseAccessResult(
                 true,
                 IsNotFound: false,
@@ -95,12 +116,6 @@ public sealed class CourseAccessService(
                 CompanyId: activeCompanyId.Value,
                 HasManagementAccess: true
             );
-        }
-
-        // Standard learner checks: Must be Published
-        if (!string.Equals(course.Status, "Published", StringComparison.OrdinalIgnoreCase))
-        {
-            return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, "Course is not published.");
         }
 
         if (employeeId <= 0)
@@ -117,17 +132,37 @@ public sealed class CourseAccessService(
             return new CourseAccessResult(false, IsNotFound: false, IsForbidden: true, "Active employee record in current company not found.");
         }
 
-        // Audience scoping
-        var audienceType = course.TargetAudienceType ?? "ALL";
-        var isAudienceAllowed = audienceType switch
-        {
-            "ALL" => true,
-            "DEPARTMENT" => course.TargetDepartments.Any(td => td.DepartmentId == employee.DepartmentId && td.DeletedAt == null),
-            "INDIVIDUAL" => course.TargetEmployees.Any(te => te.EmployeeId == employee.Id && te.DeletedAt == null),
-            _ => true
-        };
+        // 1. Existing enrolment check:
+        // An existing enrolment always keeps access to the version it started, even if the audience
+        // later changes or the course is retired (retire blocks only new enrolments).
+        var existingEnrollment = await db.CourseEnrollments
+            .Include(e => e.Certificates)
+            .Include(e => e.Version)
+            .FirstOrDefaultAsync(e => e.CourseId == course.Id && e.EmployeeId == employeeId && e.DeletedAt == null && !e.RemovedByHr, ct);
 
-        if (!isAudienceAllowed)
+        if (existingEnrollment is not null)
+        {
+            return new CourseAccessResult(
+                true,
+                IsNotFound: false,
+                IsForbidden: false,
+                Course: course,
+                EmployeeId: employeeId,
+                CompanyId: activeCompanyId.Value,
+                HasManagementAccess: false,
+                Enrollment: existingEnrollment
+            );
+        }
+
+        // 2. For learners without an existing enrolment: Must be Published
+        if (!string.Equals(course.Status, "Published", StringComparison.OrdinalIgnoreCase))
+        {
+            return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, "Course is not published.");
+        }
+
+        // 3. Must be eligible according to audience rules
+        var isEligible = await IsEligibleLearnerAsync(course, activeCompanyId.Value, employee.DepartmentId, employee.Id, ct);
+        if (!isEligible)
         {
             return new CourseAccessResult(false, IsNotFound: false, IsForbidden: true, "This course is restricted to specific departments or staff members.");
         }
@@ -143,30 +178,115 @@ public sealed class CourseAccessService(
         );
     }
 
-    public async Task<bool> CanSelfEnrollAsync(Course course, ClaimsPrincipal user, CancellationToken ct = default)
+    public async Task<bool> IsCourseAvailableToCompanyAsync(Course course, long companyId, CancellationToken ct = default)
     {
-        var access = await ValidateCourseAccessAsync(course, user, ct);
-        if (!access.IsAllowed || !access.EmployeeId.HasValue) return false;
+        if (course.DeletedAt != null) return false;
+        if (course.CompanyId.HasValue) return course.CompanyId.Value == companyId;
 
-        // Self-enrollment is allowed ONLY for published courses with TargetAudienceType ALL visible to active company.
-        // Targeted courses (DEPARTMENT, INDIVIDUAL) are entered only through assignment.
-        if (!string.Equals(course.Status, "Published", StringComparison.OrdinalIgnoreCase)) return false;
-        if (!string.Equals(course.TargetAudienceType ?? "ALL", "ALL", StringComparison.OrdinalIgnoreCase)) return false;
+        // Shared course
+        if (string.Equals(course.AudienceScope, "ALL", StringComparison.OrdinalIgnoreCase)) return true;
+
+        return await db.CourseAudienceCompanies
+            .AnyAsync(ac => ac.CourseId == course.Id && ac.CompanyId == companyId && ac.DeletedAt == null, ct);
+    }
+
+    public async Task<bool> IsEligibleLearnerAsync(Course course, long companyId, long departmentId, long employeeId, CancellationToken ct = default)
+    {
+        if (course.DeletedAt != null) return false;
+
+        // Shared course
+        if (course.CompanyId == null)
+        {
+            var scope = course.AudienceScope ?? "ALL";
+            if (string.Equals(scope, "ALL", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            // For ASSIGNED_ONLY the audience decides which COMPANIES may assign; departments are ignored
+            if (string.Equals(course.EnrolmentMode, "ASSIGNED_ONLY", StringComparison.OrdinalIgnoreCase))
+            {
+                return await db.CourseAudienceCompanies.AnyAsync(ac =>
+                    ac.CourseId == course.Id && ac.CompanyId == companyId && ac.DeletedAt == null, ct);
+            }
+
+            // For SELECTED with SELF or REQUIRED:
+            var companyMatch = await db.CourseAudienceCompanies.AnyAsync(ac =>
+                ac.CourseId == course.Id && ac.CompanyId == companyId && ac.AllDepartments && ac.DeletedAt == null, ct);
+            if (companyMatch) return true;
+
+            return await db.CourseAudienceDepartments.AnyAsync(ad =>
+                ad.CourseId == course.Id && ad.CompanyId == companyId && ad.DepartmentId == departmentId && ad.DeletedAt == null, ct);
+        }
+
+        // Company course
+        if (course.CompanyId.Value != companyId) return false;
+
+        var targetAudience = course.TargetAudienceType ?? "ALL";
+        if (string.Equals(targetAudience, "ALL", StringComparison.OrdinalIgnoreCase)) return true;
+
+        if (string.Equals(targetAudience, "DEPARTMENT", StringComparison.OrdinalIgnoreCase))
+        {
+            return await db.CourseTargetDepartments.AnyAsync(td =>
+                td.CourseId == course.Id && td.DepartmentId == departmentId && td.DeletedAt == null, ct);
+        }
+
+        if (string.Equals(targetAudience, "INDIVIDUAL", StringComparison.OrdinalIgnoreCase))
+        {
+            return await db.CourseTargetEmployees.AnyAsync(te =>
+                te.CourseId == course.Id && te.EmployeeId == employeeId && te.DeletedAt == null, ct);
+        }
 
         return true;
+    }
+
+    public async Task<bool> CanSelfEnrollAsync(Course course, ClaimsPrincipal user, CancellationToken ct = default)
+    {
+        if (!string.Equals(course.Status, "Published", StringComparison.OrdinalIgnoreCase)) return false;
+
+        var activeCompanyId = companyContext.CompanyId ?? user.GetCompanyId();
+        var employeeIdStr = user.FindFirstValue("employee_id");
+        if (!activeCompanyId.HasValue || !long.TryParse(employeeIdStr, out var employeeId) || employeeId <= 0)
+        {
+            return false;
+        }
+
+        var employee = await db.Employees
+            .AsNoTracking()
+            .FirstOrDefaultAsync(e => e.Id == employeeId && e.CompanyId == activeCompanyId.Value && e.DeletedAt == null && e.IsActive, ct);
+        if (employee is null) return false;
+
+        // Check if already enrolled
+        var alreadyEnrolled = await db.CourseEnrollments
+            .AnyAsync(e => e.CourseId == course.Id && e.EmployeeId == employeeId && e.DeletedAt == null && !e.RemovedByHr, ct);
+        if (alreadyEnrolled) return false;
+
+        var isEligible = await IsEligibleLearnerAsync(course, activeCompanyId.Value, employee.DepartmentId, employee.Id, ct);
+        if (!isEligible) return false;
+
+        // Shared course: Only mode SELF may self-enrol
+        if (course.CompanyId == null)
+        {
+            var mode = course.EnrolmentMode ?? "SELF";
+            return string.Equals(mode, "SELF", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Company course: Only audience ALL may self-enrol (DEPARTMENT and INDIVIDUAL are assigned by HR)
+        var targetType = course.TargetAudienceType ?? "ALL";
+        return string.Equals(targetType, "ALL", StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task<CourseEnrollment?> EnrollAsync(long courseId, ClaimsPrincipal user, CancellationToken ct = default)
     {
         var course = await db.Courses
+            .Include(c => c.Versions)
+            .Include(c => c.AudienceCompanies)
+            .Include(c => c.AudienceDepartments)
             .Include(c => c.TargetDepartments)
             .Include(c => c.TargetEmployees)
             .FirstOrDefaultAsync(c => c.Id == courseId && c.DeletedAt == null, ct);
 
         if (course is null) return null;
-
-        var canEnroll = await CanSelfEnrollAsync(course, user, ct);
-        if (!canEnroll) return null;
 
         var activeCompanyId = companyContext.CompanyId ?? user.GetCompanyId();
         var employeeIdStr = user.FindFirstValue("employee_id");
@@ -177,12 +297,16 @@ public sealed class CourseAccessService(
 
         var existing = await db.CourseEnrollments
             .Include(e => e.Certificates)
-            .FirstOrDefaultAsync(e => e.CourseId == courseId && e.EmployeeId == employeeId && e.DeletedAt == null, ct);
+            .Include(e => e.Version)
+            .FirstOrDefaultAsync(e => e.CourseId == courseId && e.EmployeeId == employeeId && e.DeletedAt == null && !e.RemovedByHr, ct);
 
         if (existing is not null)
         {
             return existing;
         }
+
+        var canEnroll = await CanSelfEnrollAsync(course, user, ct);
+        if (!canEnroll) return null;
 
         var userIdStr = user.FindFirstValue(ClaimTypes.NameIdentifier);
         long.TryParse(userIdStr, out var userId);
@@ -191,13 +315,19 @@ public sealed class CourseAccessService(
             ? (DateTimeOffset?)DateTimeOffset.UtcNow.AddDays(course.DueDays.Value)
             : null;
 
+        var publishedVersion = course.LatestPublishedVersion
+            ?? await db.CourseVersions.Where(v => v.CourseId == course.Id && v.Status == "Published" && v.DeletedAt == null)
+                .OrderByDescending(v => v.VersionNo).FirstOrDefaultAsync(ct);
+
         var enrollment = new CourseEnrollment
         {
             CompanyId = activeCompanyId.Value,
             CourseId = courseId,
+            CourseVersionId = publishedVersion?.Id,
             EmployeeId = employeeId,
             UserId = userId > 0 ? userId : null,
             Status = "In Progress",
+            EnrolSource = "SELF",
             ProgressPercentage = 0,
             CompletedItemsCsv = string.Empty,
             EnrolledAt = DateTimeOffset.UtcNow,
@@ -215,6 +345,7 @@ public sealed class CourseAccessService(
             db.Entry(enrollment).State = EntityState.Detached;
             var concurrentExisting = await db.CourseEnrollments
                 .Include(e => e.Certificates)
+                .Include(e => e.Version)
                 .FirstOrDefaultAsync(e => e.CourseId == courseId && e.EmployeeId == employeeId && e.DeletedAt == null, ct);
             if (concurrentExisting is not null)
             {
@@ -234,7 +365,10 @@ public sealed class CourseAccessService(
                 courseId = course.Id,
                 courseTitle = course.Title,
                 employeeId = employeeId,
-                companyId = activeCompanyId.Value
+                companyId = activeCompanyId.Value,
+                source = "SELF",
+                versionId = publishedVersion?.Id,
+                versionNo = publishedVersion?.VersionNo
             }
         );
         await db.SaveChangesAsync(ct);
@@ -266,7 +400,7 @@ public sealed class CourseAccessService(
         }
         catch
         {
-            // fallback to db
+            // fallback
         }
         return (db, null, false);
     }
@@ -294,12 +428,13 @@ public sealed class CourseAccessService(
             var companyId = overrideCompanyId ?? employee.CompanyId;
             var deptId = overrideDepartmentId ?? employee.DepartmentId;
 
-            var matchingCourses = await context.Courses
+            // 1. Company courses with AutoEnroll = true
+            var companyCourses = await context.Courses
                 .AsNoTracking()
+                .Include(c => c.Versions)
                 .Include(c => c.TargetDepartments)
                 .Include(c => c.TargetEmployees)
-                .Where(c => c.DeletedAt == null && c.Status == "Published" && c.AutoEnroll
-                    && (c.CompanyId == null || c.CompanyId == companyId))
+                .Where(c => c.DeletedAt == null && c.CompanyId == companyId && c.Status == "Published" && c.AutoEnroll)
                 .Where(c =>
                     c.TargetAudienceType == "ALL" ||
                     (c.TargetAudienceType == "DEPARTMENT" && c.TargetDepartments.Any(td => td.DepartmentId == deptId && td.DeletedAt == null)) ||
@@ -307,11 +442,29 @@ public sealed class CourseAccessService(
                 )
                 .ToListAsync(ct);
 
-            if (matchingCourses.Count == 0) return 0;
+            // 2. Shared courses with EnrolmentMode = REQUIRED
+            var sharedCourses = await context.Courses
+                .AsNoTracking()
+                .Include(c => c.Versions)
+                .Include(c => c.AudienceCompanies)
+                .Include(c => c.AudienceDepartments)
+                .Where(c => c.DeletedAt == null && c.CompanyId == null && c.Status == "Published"
+                    && c.EnrolmentMode == "REQUIRED")
+                .Where(c =>
+                    c.AudienceScope == "ALL" ||
+                    (c.AudienceScope == "SELECTED" && (
+                        c.AudienceCompanies.Any(ac => ac.CompanyId == companyId && ac.AllDepartments && ac.DeletedAt == null) ||
+                        c.AudienceDepartments.Any(ad => ad.CompanyId == companyId && ad.DepartmentId == deptId && ad.DeletedAt == null)
+                    ))
+                )
+                .ToListAsync(ct);
+
+            var candidateCourses = companyCourses.Concat(sharedCourses).ToList();
+            if (candidateCourses.Count == 0) return 0;
 
             var existingCourseIds = await context.CourseEnrollments
                 .AsNoTracking()
-                .Where(e => e.EmployeeId == employeeId && e.DeletedAt == null)
+                .Where(e => e.EmployeeId == employeeId && (e.DeletedAt == null || e.RemovedByHr))
                 .Select(e => e.CourseId)
                 .ToHashSetAsync(ct);
 
@@ -322,19 +475,29 @@ public sealed class CourseAccessService(
             var enrolledCount = 0;
             var now = DateTimeOffset.UtcNow;
 
-            foreach (var course in matchingCourses.Where(c => !existingCourseIds.Contains(c.Id)))
+            foreach (var course in candidateCourses.Where(c => !existingCourseIds.Contains(c.Id)))
             {
                 var dueDate = course.DueDays.HasValue && course.DueDays.Value > 0
                     ? (DateTimeOffset?)now.AddDays(course.DueDays.Value)
                     : null;
 
+                var publishedVersion = course.Versions
+                    .Where(v => v.Status == "Published" && v.DeletedAt == null)
+                    .OrderByDescending(v => v.VersionNo)
+                    .FirstOrDefault();
+
+                var isShared = course.CompanyId == null;
+                var enrolSource = isShared ? "AUTO_REQUIRED" : (course.IsMandatory ? "AUTO_REQUIRED" : "COMPANY_AUDIENCE");
+
                 var enr = new CourseEnrollment
                 {
                     CompanyId = companyId,
                     CourseId = course.Id,
+                    CourseVersionId = publishedVersion?.Id,
                     EmployeeId = employeeId,
                     UserId = userAccount?.Id,
                     Status = "In Progress",
+                    EnrolSource = enrolSource,
                     ProgressPercentage = 0,
                     CompletedItemsCsv = string.Empty,
                     EnrolledAt = now,
@@ -344,25 +507,29 @@ public sealed class CourseAccessService(
 
                 context.CourseEnrollments.Add(enr);
 
+                audit.Record(
+                    context,
+                    "CourseEnrollment",
+                    AuditAction.Create,
+                    course.Id,
+                    $"Auto-enrolled employee {employee.FullName} in course '{course.Title}'",
+                    new
+                    {
+                        action = "auto_enroll",
+                        courseId = course.Id,
+                        courseTitle = course.Title,
+                        employeeId = employee.Id,
+                        companyId = companyId,
+                        source = enrolSource,
+                        versionId = publishedVersion?.Id,
+                        versionNo = publishedVersion?.VersionNo
+                    }
+                );
+
                 try
                 {
                     await context.SaveChangesAsync(ct);
                     enrolledCount++;
-
-                    audit.Record(
-                        "CourseEnrollment",
-                        AuditAction.Create,
-                        course.Id,
-                        $"Auto-enrolled employee {employee.FullName} in course '{course.Title}'",
-                        new
-                        {
-                            action = "auto_enroll",
-                            courseId = course.Id,
-                            courseTitle = course.Title,
-                            employeeId = employee.Id,
-                            companyId = companyId
-                        }
-                    );
 
                     if (userAccount is not null)
                     {
@@ -398,6 +565,10 @@ public sealed class CourseAccessService(
                 catch (DbUpdateException ex)
                 {
                     context.Entry(enr).State = EntityState.Detached;
+                    foreach (var auditEntry in context.ChangeTracker.Entries<AuditLog>().Where(e => e.State == EntityState.Added))
+                    {
+                        auditEntry.State = EntityState.Detached;
+                    }
 
                     if (IsDuplicateKeyException(ex))
                     {
@@ -420,6 +591,412 @@ public sealed class CourseAccessService(
             }
             scope?.Dispose();
         }
+    }
+
+    public async Task<int> AutoEnrollCourseAsync(long courseId, CancellationToken ct = default)
+    {
+        var (context, scope, isOwner) = CreateIsolatedContext();
+        try
+        {
+            var course = await context.Courses
+                .AsNoTracking()
+                .Include(c => c.Versions)
+                .Include(c => c.AudienceCompanies)
+                .Include(c => c.AudienceDepartments)
+                .Include(c => c.TargetDepartments)
+                .Include(c => c.TargetEmployees)
+                .FirstOrDefaultAsync(c => c.Id == courseId && c.DeletedAt == null && c.Status == "Published", ct);
+
+            if (course is null) return 0;
+
+            var isShared = course.CompanyId == null;
+            var isAuto = isShared
+                ? string.Equals(course.EnrolmentMode, "REQUIRED", StringComparison.OrdinalIgnoreCase)
+                : course.AutoEnroll;
+
+            if (!isAuto) return 0;
+
+            // Find all candidate active employees
+            IQueryable<Employee> empQuery = context.Employees
+                .AsNoTracking()
+                .Include(e => e.Company)
+                .Where(e => e.DeletedAt == null && e.IsActive && e.Company.DeletedAt == null && e.Company.IsActive);
+
+            if (isShared)
+            {
+                var scopeType = course.AudienceScope ?? "ALL";
+                if (!string.Equals(scopeType, "ALL", StringComparison.OrdinalIgnoreCase))
+                {
+                    var allDeptCompanyIds = course.AudienceCompanies
+                        .Where(ac => ac.AllDepartments && ac.DeletedAt == null)
+                        .Select(ac => ac.CompanyId)
+                        .ToList();
+
+                    var specificDeptPairs = course.AudienceDepartments
+                        .Where(ad => ad.DeletedAt == null)
+                        .Select(ad => new { ad.CompanyId, ad.DepartmentId })
+                        .ToList();
+
+                    var specificDeptIds = specificDeptPairs.Select(p => p.DepartmentId).ToList();
+
+                    empQuery = empQuery.Where(e =>
+                        allDeptCompanyIds.Contains(e.CompanyId) ||
+                        specificDeptIds.Contains(e.DepartmentId)
+                    );
+                }
+            }
+            else
+            {
+                var companyId = course.CompanyId!.Value;
+                empQuery = empQuery.Where(e => e.CompanyId == companyId);
+
+                var targetAudience = course.TargetAudienceType ?? "ALL";
+                if (string.Equals(targetAudience, "DEPARTMENT", StringComparison.OrdinalIgnoreCase))
+                {
+                    var deptIds = course.TargetDepartments.Where(d => d.DeletedAt == null).Select(d => d.DepartmentId).ToList();
+                    empQuery = empQuery.Where(e => deptIds.Contains(e.DepartmentId));
+                }
+                else if (string.Equals(targetAudience, "INDIVIDUAL", StringComparison.OrdinalIgnoreCase))
+                {
+                    var empIds = course.TargetEmployees.Where(te => te.DeletedAt == null).Select(te => te.EmployeeId).ToList();
+                    empQuery = empQuery.Where(e => empIds.Contains(e.Id));
+                }
+            }
+
+            var candidateEmployees = await empQuery.ToListAsync(ct);
+            if (candidateEmployees.Count == 0) return 0;
+
+            var existingEmpIds = await context.CourseEnrollments
+                .AsNoTracking()
+                .Where(e => e.CourseId == course.Id && (e.DeletedAt == null || e.RemovedByHr))
+                .Select(e => e.EmployeeId)
+                .ToHashSetAsync(ct);
+
+            var toEnroll = candidateEmployees.Where(e => !existingEmpIds.Contains(e.Id)).ToList();
+            if (toEnroll.Count == 0) return 0;
+
+            var candidateEmpIds = toEnroll.Select(e => e.Id).ToList();
+            var userMap = await context.Users
+                .AsNoTracking()
+                .Where(u => u.EmployeeId.HasValue && candidateEmpIds.Contains(u.EmployeeId.Value) && u.DeletedAt == null)
+                .ToDictionaryAsync(u => u.EmployeeId!.Value, u => u.Id, ct);
+
+            var publishedVersion = course.Versions
+                .Where(v => v.Status == "Published" && v.DeletedAt == null)
+                .OrderByDescending(v => v.VersionNo)
+                .FirstOrDefault();
+
+            var now = DateTimeOffset.UtcNow;
+            var dueDate = course.DueDays.HasValue && course.DueDays.Value > 0
+                ? (DateTimeOffset?)now.AddDays(course.DueDays.Value)
+                : null;
+
+            var enrolSource = isShared ? "AUTO_REQUIRED" : (course.IsMandatory ? "AUTO_REQUIRED" : "COMPANY_AUDIENCE");
+            var enrolledCount = 0;
+
+            foreach (var emp in toEnroll)
+            {
+                userMap.TryGetValue(emp.Id, out var userId);
+
+                var enr = new CourseEnrollment
+                {
+                    CompanyId = emp.CompanyId,
+                    CourseId = course.Id,
+                    CourseVersionId = publishedVersion?.Id,
+                    EmployeeId = emp.Id,
+                    UserId = userId > 0 ? userId : null,
+                    Status = "In Progress",
+                    EnrolSource = enrolSource,
+                    ProgressPercentage = 0,
+                    CompletedItemsCsv = string.Empty,
+                    EnrolledAt = now,
+                    DueDate = dueDate,
+                    CreatedAt = now
+                };
+
+                context.CourseEnrollments.Add(enr);
+
+                audit.Record(
+                    context,
+                    "CourseEnrollment",
+                    AuditAction.Create,
+                    course.Id,
+                    $"Auto-enrolled employee {emp.FullName} in course '{course.Title}'",
+                    new
+                    {
+                        action = "auto_enroll",
+                        courseId = course.Id,
+                        courseTitle = course.Title,
+                        employeeId = emp.Id,
+                        companyId = emp.CompanyId,
+                        source = enrolSource,
+                        versionId = publishedVersion?.Id,
+                        versionNo = publishedVersion?.VersionNo
+                    }
+                );
+
+                try
+                {
+                    await context.SaveChangesAsync(ct);
+                    enrolledCount++;
+
+                    if (userId > 0)
+                    {
+                        var notif = new NotificationRecipient
+                        {
+                            UserId = userId,
+                            CompanyId = emp.CompanyId,
+                            DeduplicationKey = $"learning-auto-enroll-{course.Id}-{userId}",
+                            Category = "LEARNING",
+                            Kind = "ASSIGNMENT",
+                            Title = "New Training Course Assigned",
+                            Summary = $"You have been assigned to complete the training course '{course.Title}'.",
+                            ModuleSlug = "my-training",
+                            EntityType = "Course",
+                            EntityId = course.Id,
+                            RequiresAction = true,
+                            InAppVisible = true,
+                            CreatedAt = now
+                        };
+
+                        try
+                        {
+                            context.NotificationRecipients.Add(notif);
+                            await context.SaveChangesAsync(ct);
+                        }
+                        catch (Exception exNotif)
+                        {
+                            context.Entry(notif).State = EntityState.Detached;
+                            logger?.LogWarning(exNotif, "Failed to deliver auto-enroll notification for user {UserId} and course {CourseId}", userId, course.Id);
+                        }
+                    }
+                }
+                catch (DbUpdateException ex)
+                {
+                    context.Entry(enr).State = EntityState.Detached;
+                    foreach (var auditEntry in context.ChangeTracker.Entries<AuditLog>().Where(e => e.State == EntityState.Added))
+                    {
+                        auditEntry.State = EntityState.Detached;
+                    }
+
+                    if (IsDuplicateKeyException(ex))
+                    {
+                        logger?.LogDebug(ex, "Enrollment already exists for employee {EmployeeId} and course {CourseId}", emp.Id, course.Id);
+                    }
+                    else
+                    {
+                        logger?.LogError(ex, "Failed to auto-enroll employee {EmployeeId} into course {CourseId}", emp.Id, course.Id);
+                    }
+                }
+            }
+
+            return enrolledCount;
+        }
+        finally
+        {
+            if (isOwner)
+            {
+                await context.DisposeAsync();
+            }
+            scope?.Dispose();
+        }
+    }
+
+    public async Task<AssignResult> AssignEmployeesAsync(long courseId, List<long> employeeIds, ClaimsPrincipal actor, CancellationToken ct = default)
+    {
+        var activeCompanyId = companyContext.CompanyId ?? actor.GetCompanyId();
+        if (!activeCompanyId.HasValue)
+        {
+            return new AssignResult(false, 0, "Active company required.", ["Active company required."]);
+        }
+
+        var manageAccess = await navigation.GetModuleAccessAsync(actor, "courses-training", ct);
+        if (manageAccess is null || (!manageAccess.CanCreate && !manageAccess.CanEdit))
+        {
+            return new AssignResult(false, 0, "You do not have permission to assign courses.", ["Unauthorized."]);
+        }
+
+        var course = await db.Courses
+            .Include(c => c.Versions)
+            .Include(c => c.AudienceCompanies)
+            .FirstOrDefaultAsync(c => c.Id == courseId && c.DeletedAt == null && c.Status == "Published", ct);
+
+        if (course is null)
+        {
+            return new AssignResult(false, 0, "Course not found or not published.", ["Course not found or not published."]);
+        }
+
+        // Validate course availability for active company
+        if (course.CompanyId.HasValue)
+        {
+            if (course.CompanyId.Value != activeCompanyId.Value)
+            {
+                return new AssignResult(false, 0, "Course does not belong to your company.", ["Cross-company assignment rejected."]);
+            }
+        }
+        else
+        {
+            // Shared course: Check if active company is in audience
+            var isAvailable = string.Equals(course.AudienceScope, "ALL", StringComparison.OrdinalIgnoreCase)
+                || course.AudienceCompanies.Any(ac => ac.CompanyId == activeCompanyId.Value && ac.DeletedAt == null);
+
+            if (!isAvailable)
+            {
+                return new AssignResult(false, 0, "This shared course is not available to your company.", ["Company outside course audience."]);
+            }
+        }
+
+        if (employeeIds == null || employeeIds.Count == 0)
+        {
+            return new AssignResult(false, 0, "No employees selected.", ["No employees selected."]);
+        }
+
+        // Validate ALL employees belong to active company
+        var targetEmployees = await db.Employees
+            .Where(e => employeeIds.Contains(e.Id) && e.CompanyId == activeCompanyId.Value && e.DeletedAt == null && e.IsActive)
+            .ToListAsync(ct);
+
+        if (targetEmployees.Count != employeeIds.Distinct().Count())
+        {
+            return new AssignResult(false, 0, "All assigned employees must belong to the active company.", ["One or more employees do not belong to the active company."]);
+        }
+
+        var existingEmpIds = await db.CourseEnrollments
+            .Where(e => e.CourseId == course.Id && (e.DeletedAt == null || e.RemovedByHr))
+            .Select(e => e.EmployeeId)
+            .ToHashSetAsync(ct);
+
+        var toAssign = targetEmployees.Where(e => !existingEmpIds.Contains(e.Id)).ToList();
+        if (toAssign.Count == 0)
+        {
+            return new AssignResult(true, 0, "Selected employees are already enrolled or were previously removed.", []);
+        }
+
+        var toAssignIds = toAssign.Select(e => e.Id).ToList();
+        var userMap = await db.Users
+            .Where(u => u.EmployeeId.HasValue && toAssignIds.Contains(u.EmployeeId.Value) && u.DeletedAt == null)
+            .ToDictionaryAsync(u => u.EmployeeId!.Value, u => u.Id, ct);
+
+        var actorUserIdStr = actor.FindFirstValue(ClaimTypes.NameIdentifier);
+        long.TryParse(actorUserIdStr, out var actorUserId);
+
+        var publishedVersion = course.LatestPublishedVersion
+            ?? await db.CourseVersions.Where(v => v.CourseId == course.Id && v.Status == "Published" && v.DeletedAt == null)
+                .OrderByDescending(v => v.VersionNo).FirstOrDefaultAsync(ct);
+
+        var now = DateTimeOffset.UtcNow;
+        var dueDate = course.DueDays.HasValue && course.DueDays.Value > 0
+            ? (DateTimeOffset?)now.AddDays(course.DueDays.Value)
+            : null;
+
+        var assignedCount = 0;
+
+        foreach (var emp in toAssign)
+        {
+            userMap.TryGetValue(emp.Id, out var userId);
+
+            var enr = new CourseEnrollment
+            {
+                CompanyId = activeCompanyId.Value,
+                CourseId = course.Id,
+                CourseVersionId = publishedVersion?.Id,
+                EmployeeId = emp.Id,
+                UserId = userId > 0 ? userId : null,
+                Status = "In Progress",
+                EnrolSource = "ASSIGNED",
+                AssignedByUserId = actorUserId > 0 ? actorUserId : null,
+                ProgressPercentage = 0,
+                CompletedItemsCsv = string.Empty,
+                EnrolledAt = now,
+                DueDate = dueDate,
+                CreatedAt = now
+            };
+
+            db.CourseEnrollments.Add(enr);
+
+            audit.Record(
+                "CourseEnrollment",
+                AuditAction.Create,
+                course.Id,
+                $"HR assigned employee {emp.FullName} to course '{course.Title}'",
+                new
+                {
+                    action = "assign",
+                    courseId = course.Id,
+                    courseTitle = course.Title,
+                    employeeId = emp.Id,
+                    companyId = activeCompanyId.Value,
+                    assignedByUserId = actorUserId,
+                    source = "ASSIGNED",
+                    versionId = publishedVersion?.Id,
+                    versionNo = publishedVersion?.VersionNo
+                }
+            );
+
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                assignedCount++;
+
+                if (userId > 0)
+                {
+                    var notif = new NotificationRecipient
+                    {
+                        UserId = userId,
+                        CompanyId = activeCompanyId.Value,
+                        DeduplicationKey = $"learning-assigned-{course.Id}-{userId}",
+                        Category = "LEARNING",
+                        Kind = "ASSIGNMENT",
+                        Title = "New Training Course Assigned",
+                        Summary = $"You have been assigned to complete the training course '{course.Title}'.",
+                        ModuleSlug = "my-training",
+                        EntityType = "Course",
+                        EntityId = course.Id,
+                        RequiresAction = true,
+                        InAppVisible = true,
+                        CreatedAt = now
+                    };
+
+                    try
+                    {
+                        db.NotificationRecipients.Add(notif);
+                        await db.SaveChangesAsync(ct);
+                    }
+                    catch (Exception exNotif)
+                    {
+                        db.Entry(notif).State = EntityState.Detached;
+                        logger?.LogWarning(exNotif, "Failed to deliver assignment notification for user {UserId} and course {CourseId}", userId, course.Id);
+                    }
+                }
+            }
+            catch (DbUpdateException ex)
+            {
+                db.Entry(enr).State = EntityState.Detached;
+                if (!IsDuplicateKeyException(ex))
+                {
+                    logger?.LogError(ex, "Failed to assign employee {EmployeeId} to course {CourseId}", emp.Id, course.Id);
+                }
+            }
+        }
+
+        return new AssignResult(true, assignedCount, $"Successfully assigned {assignedCount} employee(s).", []);
+    }
+
+    public async Task<bool> IsAuthorizedPlatformManagerAsync(ClaimsPrincipal user, CancellationToken ct = default)
+    {
+        if (!long.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)) return false;
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var isPlatformMember = await db.PlatformUserRoles.AsNoTracking().AnyAsync(r =>
+            r.UserId == userId &&
+            r.User.IsActive && r.User.DeletedAt == null && r.User.LockedAt == null &&
+            r.Role.IsActive && r.Role.DeletedAt == null &&
+            r.ValidFrom <= today && (r.ValidUntil == null || r.ValidUntil >= today), ct);
+
+        if (!isPlatformMember) return false;
+
+        var access = await navigation.GetModuleAccessAsync(user, "shared-course-library", ct);
+        return access is not null;
     }
 
     private static bool IsDuplicateKeyException(DbUpdateException ex)

@@ -455,6 +455,22 @@ public sealed class CourseEditModel(
 
             await db.SaveChangesAsync(ct);
 
+            var version1 = await db.CourseVersions.FirstOrDefaultAsync(v => v.CourseId == course.Id && v.DeletedAt == null, ct);
+            if (version1 == null)
+            {
+                version1 = new CourseVersion
+                {
+                    CourseId = course.Id,
+                    VersionNo = 1,
+                    Status = course.Status ?? "Draft",
+                    ChangeNote = "Initial version",
+                    CreatedAt = now,
+                    CreatedBy = currentUserId > 0 ? currentUserId : null
+                };
+                db.CourseVersions.Add(version1);
+                await db.SaveChangesAsync(ct);
+            }
+
             // Target departments
             var existingDeptTargets = await db.CourseTargetDepartments
                 .Where(td => td.CourseId == course.Id)
@@ -558,12 +574,17 @@ public sealed class CourseEditModel(
                     mod.SortOrder = modOrder++;
                     mod.UpdatedAt = now;
                     mod.DeletedAt = null;
+                    if (mod.CourseVersionId == null && version1 != null)
+                    {
+                        mod.CourseVersionId = version1.Id;
+                    }
                 }
                 else
                 {
                     mod = new CourseModule
                     {
                         CourseId = course.Id,
+                        CourseVersionId = version1?.Id,
                         Title = mInput.Title.Trim(),
                         DurationMinutes = mInput.DurationMinutes,
                         SortOrder = modOrder++,
@@ -620,12 +641,17 @@ public sealed class CourseEditModel(
                     quiz.RetakeCooldownMinutes = Input.QuizRetakeCooldownMinutes;
                     quiz.UpdatedAt = now;
                     quiz.DeletedAt = null;
+                    if (quiz.CourseVersionId == null && version1 != null)
+                    {
+                        quiz.CourseVersionId = version1.Id;
+                    }
                 }
                 else
                 {
                     quiz = new CourseQuiz
                     {
                         CourseId = course.Id,
+                        CourseVersionId = version1?.Id,
                         Title = string.IsNullOrWhiteSpace(Input.QuizTitle) ? "Final Assessment" : Input.QuizTitle.Trim(),
                         PassingScore = Input.QuizPassingScore,
                         DurationMinutes = Input.QuizDurationMinutes,

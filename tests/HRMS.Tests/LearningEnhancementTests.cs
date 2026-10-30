@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace HRMS.Tests;
@@ -1316,13 +1317,13 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
             ?? new ReferenceType { Id = Interlocked.Add(ref seed, 100), TypeCode = "EMPLOYMENT_STATUS", Name = "Employment Status", IsActive = true, CreatedAt = now };
         if (statusType.Id > 0 && !await db.ReferenceTypes.AnyAsync(t => t.Id == statusType.Id)) db.ReferenceTypes.Add(statusType);
 
-        var statusConfirmed = await db.ReferenceValues.FirstOrDefaultAsync(r => r.ReferenceTypeId == statusType.Id && r.ValueCode == "CONFIRMED" && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == c1))
-            ?? new ReferenceValue { Id = Interlocked.Add(ref seed, 100), ReferenceTypeId = statusType.Id, ValueCode = "CONFIRMED", ValueName = "Confirmed", IsActive = true, CompanyId = c1, CreatedAt = now };
-        if (!await db.ReferenceValues.AnyAsync(r => r.Id == statusConfirmed.Id)) db.ReferenceValues.Add(statusConfirmed);
+        var statusConfirmed = await db.ReferenceValues.FirstOrDefaultAsync(r => r.ReferenceTypeId == statusType.Id && r.ValueCode == "CONFIRMED")
+            ?? new ReferenceValue { Id = Interlocked.Add(ref seed, 100), ReferenceTypeId = statusType.Id, ValueCode = "CONFIRMED", ValueName = "Confirmed", IsActive = true, CreatedAt = now };
+        if (statusConfirmed.Id > 0 && !await db.ReferenceValues.AnyAsync(r => r.Id == statusConfirmed.Id)) db.ReferenceValues.Add(statusConfirmed);
 
-        var statusProbation = await db.ReferenceValues.FirstOrDefaultAsync(r => r.ReferenceTypeId == statusType.Id && r.ValueCode == "PROBATION" && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == c1))
-            ?? new ReferenceValue { Id = Interlocked.Add(ref seed, 100), ReferenceTypeId = statusType.Id, ValueCode = "PROBATION", ValueName = "Probation", IsActive = true, CompanyId = c1, CreatedAt = now };
-        if (!await db.ReferenceValues.AnyAsync(r => r.Id == statusProbation.Id)) db.ReferenceValues.Add(statusProbation);
+        var statusProbation = await db.ReferenceValues.FirstOrDefaultAsync(r => r.ReferenceTypeId == statusType.Id && r.ValueCode == "PROBATION")
+            ?? new ReferenceValue { Id = Interlocked.Add(ref seed, 100), ReferenceTypeId = statusType.Id, ValueCode = "PROBATION", ValueName = "Probation", IsActive = true, CreatedAt = now };
+        if (statusProbation.Id > 0 && !await db.ReferenceValues.AnyAsync(r => r.Id == statusProbation.Id)) db.ReferenceValues.Add(statusProbation);
 
         // New department course with AutoEnroll = true
         var rndCourseId = Interlocked.Add(ref seed, 100);
@@ -1507,6 +1508,346 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         // Calling AutoEnrollEmployeeAsync again when all courses are enrolled returns 0
         var secondCount = await courseAccess.AutoEnrollEmployeeAsync(e1, c1, CancellationToken.None);
         Assert.Equal(0, secondCount);
+    }
+
+    [Fact]
+    public async Task AutoEnroll_creates_exactly_one_audit_row_direct_lifecycle_and_reconciler()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, _) = await SeedEnvironmentAsync(db);
+        var now = DateTimeOffset.UtcNow;
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var http = new HttpContextAccessor
+        {
+            HttpContext = new DefaultHttpContext
+            {
+                User = CreatePrincipal(c1, e1, u1)
+            }
+        };
+        var audit = new HrmsAuditWriter(db, http);
+        var nav = new TestNavigation(("courses-training", new ModuleAccess(1, "COURSES_TRAINING", "Course Management", "courses-training", "Learning", true, true, true, false, false, false)));
+        var courseAccess = new CourseAccessService(db, nav, new TestCompanyContext(c1), audit);
+
+        // 1. Direct call to AutoEnrollEmployeeAsync: exactly 1 audit row in database
+        var directCourseId = Interlocked.Add(ref seed, 100);
+        db.Courses.Add(new Course
+        {
+            Id = directCourseId,
+            CompanyId = c1,
+            Title = "Direct Compliance " + directCourseId,
+            Status = "Published",
+            AutoEnroll = true,
+            TargetAudienceType = "ALL",
+            CreatedAt = now
+        });
+        await db.SaveChangesAsync();
+
+        var directCount = await courseAccess.AutoEnrollEmployeeAsync(e1, c1, CancellationToken.None);
+        Assert.Equal(1, directCount);
+
+        var directAuditCount = await db.AuditLogs.CountAsync(a => a.EntityType == "CourseEnrollment" && a.EntityId == directCourseId);
+        Assert.Equal(1, directAuditCount);
+
+        // 2. Lifecycle department change: exactly 1 audit row in database
+        var d1 = await db.Departments.FirstAsync(d => d.CompanyId == c1);
+        var d2 = new Department { Id = Interlocked.Add(ref seed, 100), CompanyId = c1, DepartmentCode = "MKT_" + c1, DepartmentName = "Marketing" };
+        db.Departments.Add(d2);
+
+        var branch = new BranchSite { Id = Interlocked.Add(ref seed, 100), CompanyId = c1, SiteCode = "BR_" + c1, SiteName = "Branch", IsActive = true, CreatedAt = now };
+        var grade = new JobGrade { Id = Interlocked.Add(ref seed, 100), GradeCode = "JG_M_" + c1, GradeName = "Grade", IsActive = true, CreatedAt = now };
+        var position = new Position { Id = Interlocked.Add(ref seed, 100), CompanyId = c1, DepartmentId = d2.Id, JobGradeId = grade.Id, PositionCode = "POS_M_" + c1, PositionTitle = "Officer", IsActive = true, CreatedAt = now };
+        db.BranchSites.Add(branch);
+        db.JobGrades.Add(grade);
+        db.CompanyJobGrades.Add(new CompanyJobGrade { Id = Interlocked.Add(ref seed, 100), CompanyId = c1, JobGradeId = grade.Id, IsActive = true, CreatedAt = now });
+        db.Positions.Add(position);
+
+        var refType = await db.ReferenceTypes.FirstOrDefaultAsync(t => t.TypeCode == "EMPLOYEE_CHANGE_REASON")
+            ?? new ReferenceType { Id = Interlocked.Add(ref seed, 100), TypeCode = "EMPLOYEE_CHANGE_REASON", Name = "Reason", IsActive = true, CreatedAt = now };
+        if (refType.Id > 0 && !await db.ReferenceTypes.AnyAsync(t => t.Id == refType.Id)) db.ReferenceTypes.Add(refType);
+        var reason = await db.ReferenceValues.FirstOrDefaultAsync(r => r.ReferenceTypeId == refType.Id && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == c1))
+            ?? new ReferenceValue { Id = Interlocked.Add(ref seed, 100), ReferenceTypeId = refType.Id, ValueCode = "TRANSFER", ValueName = "Transfer", IsActive = true, CompanyId = c1, CreatedAt = now };
+        if (!await db.ReferenceValues.AnyAsync(r => r.Id == reason.Id)) db.ReferenceValues.Add(reason);
+
+        var lifecycleCourseId = Interlocked.Add(ref seed, 100);
+        db.Courses.Add(new Course
+        {
+            Id = lifecycleCourseId,
+            CompanyId = c1,
+            Title = "Marketing Induction " + lifecycleCourseId,
+            Status = "Published",
+            AutoEnroll = true,
+            TargetAudienceType = "DEPARTMENT",
+            CreatedAt = now
+        });
+        db.CourseTargetDepartments.Add(new CourseTargetDepartment { Id = Interlocked.Add(ref seed, 100), CourseId = lifecycleCourseId, DepartmentId = d2.Id });
+
+        var emp1 = await db.Employees.FirstAsync(e => e.Id == e1);
+        emp1.BranchId = branch.Id;
+        emp1.JobGradeId = grade.Id;
+        emp1.PositionId = position.Id;
+        emp1.DateOfJoining = today.AddDays(-100);
+        emp1.ConfirmationDate = today.AddDays(-50);
+        await db.SaveChangesAsync();
+
+        var timeService = new TestCompanyTimeService();
+        var lifecycle = new EmployeeLifecycleService(db, audit, http, new TestCompanyContext(c1), null!, timeService, courseAccess);
+
+        var changeInput = new LifecycleInput
+        {
+            EmployeeId = e1,
+            RowVersion = Convert.ToBase64String(emp1.RowVersion),
+            EffectiveDate = today,
+            ReasonId = reason.Id,
+            BranchId = branch.Id,
+            PositionId = position.Id,
+            SuperiorId = null,
+            Remarks = "Department transfer to Marketing",
+            AcknowledgeWarning = true
+        };
+        await lifecycle.ChangeAsync(changeInput, CancellationToken.None);
+
+        var lifecycleAuditCount = await db.AuditLogs.CountAsync(a => a.EntityType == "CourseEnrollment" && a.EntityId == lifecycleCourseId);
+        Assert.Equal(1, lifecycleAuditCount);
+
+        // 3. Reconciler: exactly 1 audit row in database
+        var reconcileCourseId = Interlocked.Add(ref seed, 100);
+        db.Courses.Add(new Course
+        {
+            Id = reconcileCourseId,
+            CompanyId = c1,
+            Title = "All Company Safety " + reconcileCourseId,
+            Status = "Published",
+            AutoEnroll = true,
+            TargetAudienceType = "ALL",
+            CreatedAt = now
+        });
+        await db.SaveChangesAsync();
+
+        var reconciler = new CourseAutoEnrollReconcileService(db, courseAccess, Microsoft.Extensions.Logging.Abstractions.NullLogger<CourseAutoEnrollReconcileService>.Instance);
+        var reconciledCount = await reconciler.ReconcileAsync(CancellationToken.None);
+        Assert.True(reconciledCount >= 1);
+
+        var reconcileAuditCount = await db.AuditLogs.CountAsync(a => a.EntityType == "CourseEnrollment" && a.EntityId == reconcileCourseId);
+        Assert.Equal(1, reconcileAuditCount);
+    }
+
+    private sealed class FailingCourseAccessService : ICourseAccessService
+    {
+        public Task<CourseAccessResult> ValidateCourseAccessAsync(long courseId, ClaimsPrincipal user, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<CourseAccessResult> ValidateCourseAccessAsync(Course course, ClaimsPrincipal user, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<bool> CanSelfEnrollAsync(Course course, ClaimsPrincipal user, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<CourseEnrollment?> EnrollAsync(long courseId, ClaimsPrincipal user, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> AutoEnrollEmployeeAsync(long employeeId, CancellationToken ct = default) => throw new InvalidOperationException("Simulated auto-enrol network failure");
+        public Task<int> AutoEnrollEmployeeAsync(long employeeId, long? overrideCompanyId, CancellationToken ct = default) => throw new InvalidOperationException("Simulated auto-enrol network failure");
+        public Task<int> AutoEnrollEmployeeAsync(long employeeId, long? overrideCompanyId, long? overrideDepartmentId, bool? overrideIsActive = null, CancellationToken ct = default) => throw new InvalidOperationException("Simulated auto-enrol network failure");
+        public Task<int> AutoEnrollCourseAsync(long courseId, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<AssignResult> AssignEmployeesAsync(long courseId, List<long> employeeIds, ClaimsPrincipal actor, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<bool> IsEligibleLearnerAsync(Course course, long companyId, long departmentId, long employeeId, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<bool> IsCourseAvailableToCompanyAsync(Course course, long companyId, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<bool> IsAuthorizedPlatformManagerAsync(ClaimsPrincipal user, CancellationToken ct = default) => throw new NotImplementedException();
+    }
+
+    [Fact]
+    public async Task EmployeeLifecycleService_assignment_change_and_reactivation_succeeds_even_if_auto_enroll_fails()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, _) = await SeedEnvironmentAsync(db);
+        var now = DateTimeOffset.UtcNow;
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var d1 = await db.Departments.FirstAsync(d => d.CompanyId == c1);
+        var d2 = new Department { Id = Interlocked.Add(ref seed, 100), CompanyId = c1, DepartmentCode = "FIN_" + c1, DepartmentName = "Finance" };
+        db.Departments.Add(d2);
+
+        var branch = new BranchSite { Id = Interlocked.Add(ref seed, 100), CompanyId = c1, SiteCode = "BR_FIN_" + c1, SiteName = "Finance Branch", IsActive = true, CreatedAt = now };
+        var grade = new JobGrade { Id = Interlocked.Add(ref seed, 100), GradeCode = "JG_FIN_" + c1, GradeName = "Finance Grade", IsActive = true, CreatedAt = now };
+        var position = new Position { Id = Interlocked.Add(ref seed, 100), CompanyId = c1, DepartmentId = d2.Id, JobGradeId = grade.Id, PositionCode = "POS_FIN_" + c1, PositionTitle = "Finance Officer", IsActive = true, CreatedAt = now };
+        db.BranchSites.Add(branch);
+        db.JobGrades.Add(grade);
+        db.CompanyJobGrades.Add(new CompanyJobGrade { Id = Interlocked.Add(ref seed, 100), CompanyId = c1, JobGradeId = grade.Id, IsActive = true, CreatedAt = now });
+        db.Positions.Add(position);
+
+        var refType = await db.ReferenceTypes.FirstOrDefaultAsync(t => t.TypeCode == "EMPLOYEE_CHANGE_REASON")
+            ?? new ReferenceType { Id = Interlocked.Add(ref seed, 100), TypeCode = "EMPLOYEE_CHANGE_REASON", Name = "Reason", IsActive = true, CreatedAt = now };
+        if (refType.Id > 0 && !await db.ReferenceTypes.AnyAsync(t => t.Id == refType.Id)) db.ReferenceTypes.Add(refType);
+        var reason = await db.ReferenceValues.FirstOrDefaultAsync(r => r.ReferenceTypeId == refType.Id && r.ValueCode == "REASON_FIN")
+            ?? new ReferenceValue { Id = Interlocked.Add(ref seed, 100), ReferenceTypeId = refType.Id, ValueCode = "REASON_FIN", ValueName = "Finance Reason", IsActive = true, CreatedAt = now };
+        if (reason.Id > 0 && !await db.ReferenceValues.AnyAsync(r => r.Id == reason.Id)) db.ReferenceValues.Add(reason);
+
+        var statusType = await db.ReferenceTypes.FirstOrDefaultAsync(t => t.TypeCode == "EMPLOYMENT_STATUS")
+            ?? new ReferenceType { Id = Interlocked.Add(ref seed, 100), TypeCode = "EMPLOYMENT_STATUS", Name = "Employment Status", IsActive = true, CreatedAt = now };
+        if (statusType.Id > 0 && !await db.ReferenceTypes.AnyAsync(t => t.Id == statusType.Id)) db.ReferenceTypes.Add(statusType);
+        var statusConfirmed = await db.ReferenceValues.FirstOrDefaultAsync(r => r.ReferenceTypeId == statusType.Id && r.ValueCode == "CONFIRMED")
+            ?? new ReferenceValue { Id = Interlocked.Add(ref seed, 100), ReferenceTypeId = statusType.Id, ValueCode = "CONFIRMED", ValueName = "Confirmed", IsActive = true, CreatedAt = now };
+        if (statusConfirmed.Id > 0 && !await db.ReferenceValues.AnyAsync(r => r.Id == statusConfirmed.Id)) db.ReferenceValues.Add(statusConfirmed);
+
+        var emp1 = await db.Employees.FirstAsync(e => e.Id == e1);
+        emp1.BranchId = branch.Id;
+        emp1.JobGradeId = grade.Id;
+        emp1.PositionId = position.Id;
+        emp1.DateOfJoining = today.AddDays(-100);
+        emp1.ConfirmationDate = today.AddDays(-50);
+        emp1.StatusId = statusConfirmed.Id;
+
+        var eInact = Interlocked.Add(ref seed, 100);
+        var empInact = new Employee
+        {
+            Id = eInact,
+            CompanyId = c1,
+            DepartmentId = d1.Id,
+            FullName = "Temporarily Inactive",
+            EmployeeNo = "EMP_INACT_" + eInact,
+            IsActive = false,
+            LastWorkingDate = today.AddDays(-10),
+            DateOfJoining = today.AddDays(-100),
+            ConfirmationDate = today.AddDays(-50),
+            StatusId = statusConfirmed.Id,
+            BranchId = branch.Id,
+            JobGradeId = grade.Id,
+            PositionId = position.Id,
+            CreatedAt = now
+        };
+        db.Employees.Add(empInact);
+        await db.SaveChangesAsync();
+
+        var audit = new RecordingAuditWriter();
+        var http = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
+        var timeService = new TestCompanyTimeService();
+        var failingCourseAccess = new FailingCourseAccessService();
+
+        var lifecycle = new EmployeeLifecycleService(db, audit, http, new TestCompanyContext(c1), null!, timeService, failingCourseAccess);
+
+        // 1. ChangeAsync must succeed even though auto-enroll throws an exception
+        var changeInput = new LifecycleInput
+        {
+            EmployeeId = e1,
+            RowVersion = Convert.ToBase64String(emp1.RowVersion),
+            EffectiveDate = today,
+            ReasonId = reason.Id,
+            BranchId = branch.Id,
+            PositionId = position.Id,
+            SuperiorId = null,
+            Remarks = "Transfer to Finance",
+            AcknowledgeWarning = true
+        };
+        await lifecycle.ChangeAsync(changeInput, CancellationToken.None);
+
+        var emp1Reloaded = await db.Employees.FirstAsync(e => e.Id == e1);
+        Assert.Equal(d2.Id, emp1Reloaded.DepartmentId);
+
+        // 2. ReactivateAsync must succeed even though auto-enroll throws an exception
+        var reactivateInput = new LifecycleInput
+        {
+            EmployeeId = eInact,
+            RowVersion = Convert.ToBase64String(empInact.RowVersion),
+            EffectiveDate = today,
+            ReasonId = reason.Id,
+            BranchId = branch.Id,
+            PositionId = position.Id,
+            SuperiorId = e1,
+            Remarks = "Reactivation test",
+            AcknowledgeWarning = true
+        };
+        await lifecycle.ReactivateAsync(reactivateInput, CancellationToken.None);
+
+        var empInactReloaded = await db.Employees.FirstAsync(e => e.Id == eInact);
+        Assert.True(empInactReloaded.IsActive);
+    }
+
+    [Fact]
+    public void CourseAutoEnrollReconciliationWorker_schedule_and_startup_configuration()
+    {
+        // 1. Default fallback: 18:00 UTC and RunOnStartup = false
+        var (defaultTime, defaultStartup) = CourseAutoEnrollReconciliationWorker.ResolveScheduleOptions(null, null);
+        Assert.Equal(new TimeOnly(18, 0), defaultTime);
+        Assert.False(defaultStartup);
+
+        // 2. Configuration override
+        var inMemoryConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Learning:AutoEnrollReconcile:TimeUtc"] = "03:30",
+                ["Learning:AutoEnrollReconcile:RunOnStartup"] = "true"
+            })
+            .Build();
+
+        var (configTime, configStartup) = CourseAutoEnrollReconciliationWorker.ResolveScheduleOptions(inMemoryConfig, null);
+        Assert.Equal(new TimeOnly(3, 30), configTime);
+        Assert.True(configStartup);
+
+        // 3. Delay calculation: before scheduled time
+        var fixedUtc = new DateTimeOffset(2026, 10, 30, 10, 0, 0, TimeSpan.Zero);
+        var delaySameDay = CourseAutoEnrollReconciliationWorker.CalculateDelayUntilNextRun(fixedUtc, new TimeOnly(18, 0));
+        Assert.Equal(TimeSpan.FromHours(8), delaySameDay);
+
+        // 4. Delay calculation: after scheduled time rolls to next day
+        var fixedUtcAfter = new DateTimeOffset(2026, 10, 30, 19, 0, 0, TimeSpan.Zero);
+        var delayNextDay = CourseAutoEnrollReconciliationWorker.CalculateDelayUntilNextRun(fixedUtcAfter, new TimeOnly(18, 0));
+        Assert.Equal(TimeSpan.FromHours(23), delayNextDay);
+    }
+
+    [Fact]
+    public async Task Reconciler_does_not_re_enroll_learner_whose_enrollment_was_removed_by_hr()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, _) = await SeedEnvironmentAsync(db);
+        var now = DateTimeOffset.UtcNow;
+
+        var autoCourseId = Interlocked.Add(ref seed, 100);
+        var course = new Course
+        {
+            Id = autoCourseId,
+            CompanyId = c1,
+            Title = "Mandatory Policy 2026",
+            Category = "Compliance",
+            Status = "Published",
+            AutoEnroll = true,
+            TargetAudienceType = "ALL",
+            CreatedAt = now
+        };
+        db.Courses.Add(course);
+
+        // Employee 1 had an enrollment that was removed on purpose by HR
+        var removedEnrollment = new CourseEnrollment
+        {
+            Id = Interlocked.Add(ref seed, 100),
+            CompanyId = c1,
+            CourseId = autoCourseId,
+            EmployeeId = e1,
+            UserId = u1,
+            Status = "Archived",
+            ProgressPercentage = 20,
+            CompletedItemsCsv = string.Empty,
+            EnrolledAt = now.AddDays(-30),
+            CreatedAt = now.AddDays(-30),
+            DeletedAt = now.AddDays(-1),
+            RemovedByHr = true,
+            RemovalReason = "Exempted by HR: completed equivalent external course"
+        };
+        db.CourseEnrollments.Add(removedEnrollment);
+        await db.SaveChangesAsync();
+
+        var nav = new TestNavigation(("courses-training", new ModuleAccess(1, "COURSES_TRAINING", "Course Management", "courses-training", "Learning", true, true, true, false, false, false)));
+        var audit = new RecordingAuditWriter();
+        var courseAccess = new CourseAccessService(db, nav, new TestCompanyContext(c1), audit);
+
+        // 1. Direct AutoEnrollEmployeeAsync must skip this course and return 0
+        var enrolledDirect = await courseAccess.AutoEnrollEmployeeAsync(e1, c1, CancellationToken.None);
+        Assert.Equal(0, enrolledDirect);
+
+        // 2. Daily reconciler must also skip this employee and course pair
+        var reconciler = new CourseAutoEnrollReconcileService(db, courseAccess, Microsoft.Extensions.Logging.Abstractions.NullLogger<CourseAutoEnrollReconcileService>.Instance);
+        var reconciledCount = await reconciler.ReconcileAsync(CancellationToken.None);
+
+        // Verify only 1 total enrollment exists in db for (course, employee 1), which is the soft-deleted one with RemovedByHr = true
+        var allEnrollmentsForEmp1 = await db.CourseEnrollments
+            .Where(e => e.CourseId == autoCourseId && e.EmployeeId == e1)
+            .ToListAsync();
+        Assert.Single(allEnrollmentsForEmp1);
+        Assert.True(allEnrollmentsForEmp1[0].RemovedByHr);
+        Assert.NotNull(allEnrollmentsForEmp1[0].DeletedAt);
+        Assert.Equal("Exempted by HR: completed equivalent external course", allEnrollmentsForEmp1[0].RemovalReason);
     }
 
     private sealed class TestCompanyTimeService : ICompanyTimeService

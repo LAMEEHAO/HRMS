@@ -45,7 +45,9 @@ public sealed class CatalogModel(
         bool IsEnrolled,
         string? EnrollmentStatus,
         int ProgressPercentage,
-        string TargetAudienceType = "ALL"
+        string TargetAudienceType = "ALL",
+        bool IsShared = false,
+        bool CanEnroll = false
     );
 
     public async Task<IActionResult> OnGetAsync(
@@ -83,22 +85,25 @@ public sealed class CatalogModel(
                 .FirstOrDefaultAsync(ct);
         }
 
+        var enrollments = new Dictionary<long, CourseEnrollment>();
+        if (employeeId.HasValue)
+        {
+            var list = await db.CourseEnrollments
+                .AsNoTracking()
+                .Where(e => e.EmployeeId == employeeId.Value && e.CompanyId == companyId.Value && e.DeletedAt == null && !e.RemovedByHr)
+                .ToListAsync(ct);
+            enrollments = list.ToDictionary(e => e.CourseId, e => e);
+        }
+
         var query = db.Courses
             .AsNoTracking()
+            .Include(c => c.Modules)
+            .Include(c => c.Quiz)
+            .Include(c => c.AudienceCompanies)
+            .Include(c => c.AudienceDepartments)
+            .Include(c => c.TargetDepartments)
+            .Include(c => c.TargetEmployees)
             .Where(c => c.DeletedAt == null && c.Status == "Published" && (c.CompanyId == null || c.CompanyId == companyId.Value));
-
-        // If not manager, enforce Target Audience scope
-        if (!CanManage)
-        {
-            var curEmpId = employeeId ?? 0;
-            var curDeptId = employeeDepartmentId ?? 0;
-
-            query = query.Where(c =>
-                c.TargetAudienceType == "ALL" ||
-                (c.TargetAudienceType == "DEPARTMENT" && c.TargetDepartments.Any(td => td.DepartmentId == curDeptId && td.DeletedAt == null)) ||
-                (c.TargetAudienceType == "INDIVIDUAL" && c.TargetEmployees.Any(te => te.EmployeeId == curEmpId && te.DeletedAt == null))
-            );
-        }
 
         if (!string.IsNullOrWhiteSpace(category))
         {
@@ -112,26 +117,74 @@ public sealed class CatalogModel(
         }
 
         var courses = await query
-            .Include(c => c.Modules)
-            .Include(c => c.Quiz)
             .OrderByDescending(c => c.IsMandatory)
             .ThenBy(c => c.Title)
             .ToListAsync(ct);
 
-        var enrollments = new Dictionary<long, CourseEnrollment>();
-        if (employeeId.HasValue)
-        {
-            var list = await db.CourseEnrollments
-                .AsNoTracking()
-                .Where(e => e.EmployeeId == employeeId.Value && e.CompanyId == companyId.Value && e.DeletedAt == null)
-                .ToListAsync(ct);
-            enrollments = list.ToDictionary(e => e.CourseId, e => e);
-        }
+        var curEmpId = employeeId ?? 0;
+        var curDeptId = employeeDepartmentId ?? 0;
 
-        CatalogCourses = courses.Select(c =>
+        // Apply eligibility and ASSIGNED_ONLY filtering
+        var visibleCourses = courses.Where(c =>
+        {
+            var isEnrolled = enrollments.ContainsKey(c.Id);
+            if (isEnrolled) return true; // Existing enrolments always retain access
+
+            var isShared = c.CompanyId == null;
+            if (isShared)
+            {
+                // Mode ASSIGNED_ONLY is hidden unless already enrolled
+                if (string.Equals(c.EnrolmentMode, "ASSIGNED_ONLY", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                // Check shared audience eligibility
+                var audienceScope = c.AudienceScope ?? "ALL";
+                if (string.Equals(audienceScope, "ALL", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                var audCompany = c.AudienceCompanies.FirstOrDefault(ac => ac.CompanyId == companyId.Value && ac.DeletedAt == null);
+                if (audCompany == null) return false;
+                if (audCompany.AllDepartments) return true;
+
+                if (curDeptId <= 0) return false;
+                return c.AudienceDepartments.Any(ad => ad.CompanyId == companyId.Value && ad.DepartmentId == curDeptId && ad.DeletedAt == null);
+            }
+
+            // Company course
+            if (CanManage) return true;
+
+            var targetAudience = c.TargetAudienceType ?? "ALL";
+            return targetAudience switch
+            {
+                "DEPARTMENT" => c.TargetDepartments.Any(td => td.DepartmentId == curDeptId && td.DeletedAt == null),
+                "INDIVIDUAL" => c.TargetEmployees.Any(te => te.EmployeeId == curEmpId && te.DeletedAt == null),
+                _ => true
+            };
+        }).ToList();
+
+        CatalogCourses = visibleCourses.Select(c =>
         {
             var isEnrolled = enrollments.TryGetValue(c.Id, out var enrollment);
             var safeThumb = LearningUrlValidator.SanitizeRenderUrl(c.ThumbnailUrl);
+            var isShared = c.CompanyId == null;
+
+            bool canEnroll = false;
+            if (!isEnrolled)
+            {
+                if (isShared)
+                {
+                    canEnroll = string.Equals(c.EnrolmentMode ?? "SELF", "SELF", StringComparison.OrdinalIgnoreCase);
+                }
+                else
+                {
+                    var target = c.TargetAudienceType ?? "ALL";
+                    canEnroll = string.Equals(target, "ALL", StringComparison.OrdinalIgnoreCase);
+                }
+            }
 
             return new CourseCardView(
                 c.Id,
@@ -147,7 +200,9 @@ public sealed class CatalogModel(
                 isEnrolled,
                 enrollment?.Status,
                 enrollment?.ProgressPercentage ?? 0,
-                c.TargetAudienceType ?? "ALL"
+                c.TargetAudienceType ?? "ALL",
+                isShared,
+                canEnroll
             );
         }).ToList();
 
@@ -186,11 +241,17 @@ public sealed class CatalogModel(
 
         var course = access.Course!;
 
-        // B.2: Self-enrolment is allowed ONLY for published courses with TargetAudienceType ALL visible to caller's company.
-        // Targeted courses (DEPARTMENT, INDIVIDUAL) are entered only through assignment.
-        if (!string.Equals(course.TargetAudienceType ?? "ALL", "ALL", StringComparison.OrdinalIgnoreCase))
+        var canSelfEnroll = await courseAccess.CanSelfEnrollAsync(course, User, ct);
+        if (!canSelfEnroll)
         {
-            ErrorMessage = "Targeted courses are entered only through assignment.";
+            if (course.CompanyId != null && !string.Equals(course.TargetAudienceType ?? "ALL", "ALL", StringComparison.OrdinalIgnoreCase))
+            {
+                ErrorMessage = "Targeted courses are entered only through assignment.";
+            }
+            else
+            {
+                ErrorMessage = "This course is not open for self-enrolment.";
+            }
             return RedirectToPage(new { category = SelectedCategory, q = SearchQuery });
         }
 

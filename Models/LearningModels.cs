@@ -54,6 +54,18 @@ public sealed class Course
     [Column("target_audience_type")]
     public string TargetAudienceType { get; set; } = "ALL"; // ALL, DEPARTMENT, INDIVIDUAL
 
+    [StringLength(30)]
+    [Column("enrolment_mode")]
+    public string? EnrolmentMode { get; set; } // SELF, REQUIRED, ASSIGNED_ONLY
+
+    [StringLength(30)]
+    [Column("audience_scope")]
+    public string AudienceScope { get; set; } = "ALL"; // ALL, SELECTED
+
+    [Column("copied_from_course_id")]
+    public long? CopiedFromCourseId { get; set; }
+    public Course? CopiedFromCourse { get; set; }
+
     [Column("auto_enroll")]
     public bool AutoEnroll { get; set; } = false;
 
@@ -75,11 +87,135 @@ public sealed class Course
     [Column("deleted_at")]
     public DateTimeOffset? DeletedAt { get; set; }
 
+    public List<CourseVersion> Versions { get; set; } = new();
+    public List<CourseAudienceCompany> AudienceCompanies { get; set; } = new();
+    public List<CourseAudienceDepartment> AudienceDepartments { get; set; } = new();
     public List<CourseModule> Modules { get; set; } = new();
     public CourseQuiz? Quiz { get; set; }
     public List<CourseEnrollment> Enrollments { get; set; } = new();
     public List<CourseTargetDepartment> TargetDepartments { get; set; } = new();
     public List<CourseTargetEmployee> TargetEmployees { get; set; } = new();
+
+    [NotMapped]
+    public CourseVersion? LatestPublishedVersion =>
+        Versions.Where(v => v.Status == "Published" && v.DeletedAt == null).OrderByDescending(v => v.VersionNo).FirstOrDefault();
+
+    [NotMapped]
+    public CourseVersion? LatestVersion =>
+        Versions.Where(v => v.DeletedAt == null).OrderByDescending(v => v.VersionNo).FirstOrDefault();
+}
+
+[Table("course_versions")]
+public sealed class CourseVersion
+{
+    [Key]
+    [Column("id")]
+    public long Id { get; set; }
+
+    [Column("course_id")]
+    public long CourseId { get; set; }
+    public Course? Course { get; set; }
+
+    [Column("version_no")]
+    public int VersionNo { get; set; } = 1;
+
+    [Required]
+    [StringLength(30)]
+    [Column("status")]
+    public string Status { get; set; } = "Draft"; // Draft, PendingApproval, Published, Retired
+
+    [StringLength(500)]
+    [Column("change_note")]
+    public string? ChangeNote { get; set; }
+
+    [Column("created_by")]
+    public long? CreatedBy { get; set; }
+    public UserAccount? CreatedByUser { get; set; }
+
+    [Column("created_at")]
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    [Column("submitted_by")]
+    public long? SubmittedBy { get; set; }
+    public UserAccount? SubmittedByUser { get; set; }
+
+    [Column("submitted_at")]
+    public DateTimeOffset? SubmittedAt { get; set; }
+
+    [Column("published_by")]
+    public long? PublishedBy { get; set; }
+    public UserAccount? PublishedByUser { get; set; }
+
+    [Column("published_at")]
+    public DateTimeOffset? PublishedAt { get; set; }
+
+    [Column("retired_by")]
+    public long? RetiredBy { get; set; }
+    public UserAccount? RetiredByUser { get; set; }
+
+    [Column("retired_at")]
+    public DateTimeOffset? RetiredAt { get; set; }
+
+    [Column("updated_at")]
+    public DateTimeOffset? UpdatedAt { get; set; }
+
+    [Column("deleted_at")]
+    public DateTimeOffset? DeletedAt { get; set; }
+
+    public List<CourseModule> Modules { get; set; } = new();
+    public CourseQuiz? Quiz { get; set; }
+    public List<CourseEnrollment> Enrollments { get; set; } = new();
+}
+
+[Table("course_audience_companies")]
+public sealed class CourseAudienceCompany
+{
+    [Key]
+    [Column("id")]
+    public long Id { get; set; }
+
+    [Column("course_id")]
+    public long CourseId { get; set; }
+    public Course? Course { get; set; }
+
+    [Column("company_id")]
+    public long CompanyId { get; set; }
+    public Company? Company { get; set; }
+
+    [Column("all_departments")]
+    public bool AllDepartments { get; set; } = true;
+
+    [Column("created_at")]
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    [Column("deleted_at")]
+    public DateTimeOffset? DeletedAt { get; set; }
+}
+
+[Table("course_audience_departments")]
+public sealed class CourseAudienceDepartment
+{
+    [Key]
+    [Column("id")]
+    public long Id { get; set; }
+
+    [Column("course_id")]
+    public long CourseId { get; set; }
+    public Course? Course { get; set; }
+
+    [Column("company_id")]
+    public long CompanyId { get; set; }
+    public Company? Company { get; set; }
+
+    [Column("department_id")]
+    public long DepartmentId { get; set; }
+    public Department? Department { get; set; }
+
+    [Column("created_at")]
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    [Column("deleted_at")]
+    public DateTimeOffset? DeletedAt { get; set; }
 }
 
 [Table("course_modules")]
@@ -92,6 +228,10 @@ public sealed class CourseModule
     [Column("course_id")]
     public long CourseId { get; set; }
     public Course? Course { get; set; }
+
+    [Column("course_version_id")]
+    public long? CourseVersionId { get; set; }
+    public CourseVersion? Version { get; set; }
 
     [Required]
     [StringLength(200)]
@@ -166,6 +306,10 @@ public sealed class CourseQuiz
     [Column("course_id")]
     public long CourseId { get; set; }
     public Course? Course { get; set; }
+
+    [Column("course_version_id")]
+    public long? CourseVersionId { get; set; }
+    public CourseVersion? Version { get; set; }
 
     [Required]
     [StringLength(200)]
@@ -275,6 +419,10 @@ public sealed class CourseEnrollment
     public long CourseId { get; set; }
     public Course? Course { get; set; }
 
+    [Column("course_version_id")]
+    public long? CourseVersionId { get; set; }
+    public CourseVersion? Version { get; set; }
+
     [Column("employee_id")]
     public long EmployeeId { get; set; }
     public Employee? Employee { get; set; }
@@ -287,6 +435,14 @@ public sealed class CourseEnrollment
     [StringLength(30)]
     [Column("status")]
     public string Status { get; set; } = "In Progress";
+
+    [StringLength(30)]
+    [Column("enrol_source")]
+    public string? EnrolSource { get; set; } = "SELF"; // SELF, AUTO_REQUIRED, ASSIGNED, COMPANY_AUDIENCE
+
+    [Column("assigned_by_user_id")]
+    public long? AssignedByUserId { get; set; }
+    public UserAccount? AssignedByUser { get; set; }
 
     [Column("progress_percentage")]
     public int ProgressPercentage { get; set; } = 0;
@@ -320,6 +476,13 @@ public sealed class CourseEnrollment
 
     [Column("deleted_at")]
     public DateTimeOffset? DeletedAt { get; set; }
+
+    [Column("removed_by_hr")]
+    public bool RemovedByHr { get; set; }
+
+    [Column("removal_reason")]
+    [StringLength(255)]
+    public string? RemovalReason { get; set; }
 
     public List<CourseCertificate> Certificates { get; set; } = new();
 

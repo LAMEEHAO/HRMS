@@ -1,0 +1,220 @@
+@page "/Learning/SharedCourseEdit"
+@model HrmsLogin.Pages.Learning.SharedCourseEditModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = Model.IsNew ? "Create Shared Course" : $"Edit Shared Course v{Model.Input.VersionNo}";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "shared-course-library";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
+
+<div class="learning-container dashboard-enter">
+    <!-- Breadcrumb -->
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+        <span>›</span>
+        <span>Platform Administration</span>
+        <span>›</span>
+        <a asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role">Shared Course Library</a>
+        <span>›</span>
+        <strong>@(Model.IsNew ? "Create Course" : $"Edit Course (v{Model.Input.VersionNo})")</strong>
+    </nav>
+
+    <!-- Page Header -->
+    <header class="learning-header">
+        <div>
+            <span class="page-kicker">Course Authoring</span>
+            <h1>@(Model.IsNew ? "Create Shared Course Template" : $"Edit Shared Course: {Model.Input.Title}")</h1>
+            <p>Define group-wide learning content, audience eligibility, and enrolment rules.</p>
+        </div>
+        <div class="learning-header-actions">
+            <a class="dashboard-button secondary" asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role">
+                ← Back to Library
+            </a>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert">
+            <span>!</span>
+            <div>@Model.ErrorMessage</div>
+        </div>
+    }
+
+    <form method="post" class="course-edit-form">
+        <input type="hidden" asp-for="Input.CourseId" />
+        <input type="hidden" asp-for="Input.VersionId" />
+        <input type="hidden" asp-for="Input.VersionNo" />
+        <input type="hidden" asp-for="Input.VersionStatus" />
+
+        <!-- 1. Basic Metadata -->
+        <section class="content-card mb-4">
+            <header class="card-heading">
+                <div>
+                    <span>Course Information</span>
+                    <h2>General Metadata</h2>
+                </div>
+                @if (!Model.IsNew)
+                {
+                    <span class="badge" style="background:#f1f5f9;color:#334155;font-weight:600;">
+                        Version @Model.Input.VersionNo (@Model.Input.VersionStatus)
+                    </span>
+                }
+            </header>
+
+            <div class="form-grid">
+                <div class="form-group full-width">
+                    <label asp-for="Input.Title">Course Title <span class="required">*</span></label>
+                    <input asp-for="Input.Title" class="form-control" placeholder="e.g., Code of Conduct & Anti-Bribery Compliance" required />
+                    <span asp-validation-for="Input.Title" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="Input.Category">Category</label>
+                    <input asp-for="Input.Category" class="form-control" placeholder="e.g., Compliance, Security, Leadership" />
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="Input.DurationMinutes">Estimated Duration (Minutes)</label>
+                    <input asp-for="Input.DurationMinutes" type="number" min="1" max="1000" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="Input.CertificateValidityMonths">Certificate Validity (Months)</label>
+                    <input asp-for="Input.CertificateValidityMonths" type="number" min="1" max="120" class="form-control" placeholder="e.g., 12 (Leave blank for no expiry)" />
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="Input.DueDays">Due Period (Days after Enrolment)</label>
+                    <input asp-for="Input.DueDays" type="number" min="1" max="365" class="form-control" placeholder="e.g., 30 days" />
+                </div>
+
+                <div class="form-group full-width">
+                    <label asp-for="Input.Description">Course Description</label>
+                    <textarea asp-for="Input.Description" rows="3" class="form-control" placeholder="Provide a summary of learning objectives..."></textarea>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. Enrolment & Audience Governance -->
+        <section class="content-card mb-4">
+            <header class="card-heading">
+                <div>
+                    <span>Governance &amp; Distribution</span>
+                    <h2>Enrolment Mode &amp; Target Audience</h2>
+                </div>
+            </header>
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label asp-for="Input.EnrolmentMode">Enrolment Mode <span class="required">*</span></label>
+                    <select asp-for="Input.EnrolmentMode" class="form-control" id="enrolmentModeSelect">
+                        <option value="SELF">SELF — Eligible staff may enrol voluntarily from the catalogue</option>
+                        <option value="REQUIRED">REQUIRED — Mandatory auto-enrolment across eligible staff</option>
+                        <option value="ASSIGNED_ONLY">ASSIGNED_ONLY — Dedicated assignment by operating company HR</option>
+                    </select>
+                    <small class="form-text text-muted" style="color:#64748b;font-size:12px;margin-top:4px;display:block;">
+                        For shared courses, company HR cannot modify whether a course is mandatory or change due days.
+                    </small>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="Input.AudienceScope">Audience Scope <span class="required">*</span></label>
+                    <select asp-for="Input.AudienceScope" class="form-control" id="audienceScopeSelect" onchange="toggleAudiencePicker()">
+                        <option value="ALL">ALL — All operating companies and all departments</option>
+                        <option value="SELECTED">SELECTED — Specific companies and departments</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Audience Company & Department Picker -->
+            <div id="audiencePickerPanel" style="margin-top:20px;padding:16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;@(Model.Input.AudienceScope == "ALL" ? "display:none;" : "")">
+                <h4 style="margin:0 0 12px 0;font-size:14px;color:#1e293b;">Select Operating Companies &amp; Departments</h4>
+                <p style="font-size:12px;color:#64748b;margin-bottom:16px;">
+                    Choose which companies should have access to this shared course template:
+                </p>
+
+                <div style="display:flex;flex-direction:column;gap:16px;">
+                    @foreach (var comp in Model.AvailableCompanies)
+                    {
+                        var isCompanyChecked = Model.Input.SelectedCompanyIds.Contains(comp.CompanyId);
+                        var isAllDeptsChecked = Model.Input.AllDepartmentsCompanyIds.Contains(comp.CompanyId);
+
+                        <div style="background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:12px;">
+                            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+                                <label style="display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;cursor:pointer;">
+                                    <input type="checkbox" name="Input.SelectedCompanyIds" value="@comp.CompanyId"
+                                           checked="@isCompanyChecked" onchange="toggleCompanyDepts(@comp.CompanyId, this.checked)" />
+                                    <span>@comp.CompanyName (@comp.CompanyCode)</span>
+                                </label>
+                                <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#475569;cursor:pointer;">
+                                    <input type="checkbox" name="Input.AllDepartmentsCompanyIds" value="@comp.CompanyId"
+                                           id="allDepts_@comp.CompanyId" checked="@isAllDeptsChecked" />
+                                    <span>All Departments</span>
+                                </label>
+                            </div>
+
+                            @if (comp.Departments.Count > 0)
+                            {
+                                <div id="deptList_@comp.CompanyId" style="display:grid;grid-template-columns:repeat(auto-fill, minmax(200px, 1fr));gap:8px;margin-top:8px;padding-left:24px;border-top:1px dashed #e2e8f0;padding-top:8px;">
+                                    @foreach (var dept in comp.Departments)
+                                    {
+                                        var deptKey = $"{comp.CompanyId}_{dept.DepartmentId}";
+                                        var isDeptChecked = Model.Input.SelectedDepartmentKeys.Contains(deptKey);
+
+                                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#334155;cursor:pointer;">
+                                            <input type="checkbox" name="Input.SelectedDepartmentKeys" value="@deptKey" checked="@isDeptChecked" />
+                                            <span>@dept.DepartmentName (@dept.DepartmentCode)</span>
+                                        </label>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. Version Notes -->
+        <section class="content-card mb-4">
+            <header class="card-heading">
+                <div>
+                    <span>Version History</span>
+                    <h2>Change Summary Note</h2>
+                </div>
+            </header>
+            <div class="form-group full-width">
+                <label asp-for="Input.ChangeNote">Version Change Note</label>
+                <textarea asp-for="Input.ChangeNote" rows="2" class="form-control" placeholder="Describe revisions in this version (e.g. Annual regulatory updates, updated policy links)..."></textarea>
+            </div>
+        </section>
+
+        <!-- Actions Footer -->
+        <div class="form-actions" style="display:flex;justify-content:flex-end;gap:12px;margin-top:20px;">
+            <a class="dashboard-button secondary" asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role">
+                Cancel
+            </a>
+            <button type="submit" class="dashboard-button primary">
+                💾 Save Course
+            </button>
+        </div>
+    </form>
+</div>
+
+<script>
+    function toggleAudiencePicker() {
+        var scope = document.getElementById('audienceScopeSelect').value;
+        var panel = document.getElementById('audiencePickerPanel');
+        panel.style.display = scope === 'SELECTED' ? 'block' : 'none';
+    }
+
+    function toggleCompanyDepts(companyId, isChecked) {
+        var allDeptsCb = document.getElementById('allDepts_' + companyId);
+        if (allDeptsCb && isChecked && !allDeptsCb.checked) {
+            allDeptsCb.checked = true;
+        }
+    }
+</script>

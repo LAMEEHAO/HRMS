@@ -99,6 +99,9 @@ public sealed partial class HrmsDbContext(
 
     // Learning (LMS)
     public DbSet<Course> Courses => Set<Course>();
+    public DbSet<CourseVersion> CourseVersions => Set<CourseVersion>();
+    public DbSet<CourseAudienceCompany> CourseAudienceCompanies => Set<CourseAudienceCompany>();
+    public DbSet<CourseAudienceDepartment> CourseAudienceDepartments => Set<CourseAudienceDepartment>();
     public DbSet<CourseModule> CourseModules => Set<CourseModule>();
     public DbSet<CourseContentBlock> CourseContentBlocks => Set<CourseContentBlock>();
     public DbSet<CourseQuiz> CourseQuizzes => Set<CourseQuiz>();
@@ -364,6 +367,9 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<EmployeeExit>(builder, "employee_exits");
 
         MapLifecycleEntity<Course>(builder, "courses");
+        MapLifecycleEntity<CourseVersion>(builder, "course_versions");
+        MapLifecycleEntity<CourseAudienceCompany>(builder, "course_audience_companies");
+        MapLifecycleEntity<CourseAudienceDepartment>(builder, "course_audience_departments");
         MapLifecycleEntity<CourseModule>(builder, "course_modules");
         MapLifecycleEntity<CourseContentBlock>(builder, "course_content_blocks");
         MapLifecycleEntity<CourseQuiz>(builder, "course_quizzes");
@@ -378,12 +384,38 @@ public sealed partial class HrmsDbContext(
 
         builder.Entity<Course>(entity =>
         {
-            entity.HasMany(c => c.Modules).WithOne(m => m.Course).HasForeignKey(m => m.CourseId).OnDelete(DeleteBehavior.Cascade);
-            entity.HasOne(c => c.Quiz).WithOne(q => q.Course).HasForeignKey<CourseQuiz>(q => q.CourseId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(c => c.Versions).WithOne(v => v.Course).HasForeignKey(v => v.CourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(c => c.AudienceCompanies).WithOne(ac => ac.Course).HasForeignKey(ac => ac.CourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(c => c.AudienceDepartments).WithOne(ad => ad.Course).HasForeignKey(ad => ad.CourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(c => c.CopiedFromCourse).WithMany().HasForeignKey(c => c.CopiedFromCourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(c => c.Modules).WithOne(m => m.Course).HasForeignKey(m => m.CourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(c => c.Quiz).WithOne(q => q.Course).HasForeignKey<CourseQuiz>(q => q.CourseId).OnDelete(DeleteBehavior.Restrict);
             entity.HasMany(c => c.Enrollments).WithOne(e => e.Course).HasForeignKey(e => e.CourseId).OnDelete(DeleteBehavior.Restrict);
             entity.HasMany(c => c.TargetDepartments).WithOne(td => td.Course).HasForeignKey(td => td.CourseId).OnDelete(DeleteBehavior.Cascade);
             entity.HasMany(c => c.TargetEmployees).WithOne(te => te.Course).HasForeignKey(te => te.CourseId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(c => c.Company).WithMany().HasForeignKey(c => c.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<CourseVersion>(entity =>
+        {
+            entity.HasMany(v => v.Modules).WithOne(m => m.Version).HasForeignKey(m => m.CourseVersionId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(v => v.Quiz).WithOne(q => q.Version).HasForeignKey<CourseQuiz>(q => q.CourseVersionId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(v => v.Enrollments).WithOne(e => e.Version).HasForeignKey(e => e.CourseVersionId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(v => v.CreatedByUser).WithMany().HasForeignKey(v => v.CreatedBy).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(v => v.SubmittedByUser).WithMany().HasForeignKey(v => v.SubmittedBy).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(v => v.PublishedByUser).WithMany().HasForeignKey(v => v.PublishedBy).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(v => v.RetiredByUser).WithMany().HasForeignKey(v => v.RetiredBy).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<CourseAudienceCompany>(entity =>
+        {
+            entity.HasOne(ac => ac.Company).WithMany().HasForeignKey(ac => ac.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<CourseAudienceDepartment>(entity =>
+        {
+            entity.HasOne(ad => ad.Company).WithMany().HasForeignKey(ad => ad.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(ad => ad.Department).WithMany().HasForeignKey(ad => ad.DepartmentId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<CourseModule>(entity =>
@@ -410,6 +442,7 @@ public sealed partial class HrmsDbContext(
             entity.HasOne(e => e.Employee).WithMany().HasForeignKey(e => e.EmployeeId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(e => e.Company).WithMany().HasForeignKey(e => e.CompanyId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(e => e.User).WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.AssignedByUser).WithMany().HasForeignKey(e => e.AssignedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<CourseCertificate>(entity =>
