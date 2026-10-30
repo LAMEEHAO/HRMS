@@ -389,7 +389,7 @@ public sealed partial class HrmsDbContext(
             entity.HasMany(c => c.AudienceDepartments).WithOne(ad => ad.Course).HasForeignKey(ad => ad.CourseId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(c => c.CopiedFromCourse).WithMany().HasForeignKey(c => c.CopiedFromCourseId).OnDelete(DeleteBehavior.Restrict);
             entity.HasMany(c => c.Modules).WithOne(m => m.Course).HasForeignKey(m => m.CourseId).OnDelete(DeleteBehavior.Restrict);
-            entity.HasOne(c => c.Quiz).WithOne(q => q.Course).HasForeignKey<CourseQuiz>(q => q.CourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(c => c.Quizzes).WithOne(q => q.Course).HasForeignKey(q => q.CourseId).OnDelete(DeleteBehavior.Restrict);
             entity.HasMany(c => c.Enrollments).WithOne(e => e.Course).HasForeignKey(e => e.CourseId).OnDelete(DeleteBehavior.Restrict);
             entity.HasMany(c => c.TargetDepartments).WithOne(td => td.Course).HasForeignKey(td => td.CourseId).OnDelete(DeleteBehavior.Cascade);
             entity.HasMany(c => c.TargetEmployees).WithOne(te => te.Course).HasForeignKey(te => te.CourseId).OnDelete(DeleteBehavior.Cascade);
@@ -425,8 +425,12 @@ public sealed partial class HrmsDbContext(
 
         builder.Entity<CourseQuiz>(entity =>
         {
+            entity.HasOne(q => q.Course).WithMany(c => c.Quizzes).HasForeignKey(q => q.CourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(q => q.Version).WithOne(v => v.Quiz).HasForeignKey<CourseQuiz>(q => q.CourseVersionId).OnDelete(DeleteBehavior.Restrict);
             entity.HasMany(q => q.Questions).WithOne(x => x.Quiz).HasForeignKey(x => x.QuizId).OnDelete(DeleteBehavior.Cascade);
             entity.HasMany(q => q.Attempts).WithOne(a => a.Quiz).HasForeignKey(a => a.QuizId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(q => q.CourseVersionId).IsUnique().HasFilter("[course_version_id] IS NOT NULL AND [deleted_at] IS NULL");
+            entity.HasIndex(q => q.CourseId).IsUnique().HasFilter("[course_version_id] IS NULL AND [deleted_at] IS NULL");
         });
 
         builder.Entity<QuizQuestion>(entity =>

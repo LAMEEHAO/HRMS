@@ -116,8 +116,8 @@ public sealed class LearningDatabaseIntegrationTests(SqlServerFixture fixture) :
         var course = await db.Courses
             .Include(c => c.Modules)
                 .ThenInclude(m => m.Blocks)
-            .Include(c => c.Quiz)
-                .ThenInclude(q => q!.Questions)
+            .Include(c => c.Quizzes)
+                .ThenInclude(q => q.Questions)
                     .ThenInclude(q => q.Options)
             .FirstOrDefaultAsync(c => c.Id == courseId);
 

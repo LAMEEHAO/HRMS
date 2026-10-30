@@ -97,8 +97,12 @@ public sealed class CatalogModel(
 
         var query = db.Courses
             .AsNoTracking()
+            .Include(c => c.Versions)
+                .ThenInclude(v => v.Modules)
+            .Include(c => c.Versions)
+                .ThenInclude(v => v.Quiz)
+            .Include(c => c.Quizzes)
             .Include(c => c.Modules)
-            .Include(c => c.Quiz)
             .Include(c => c.AudienceCompanies)
             .Include(c => c.AudienceDepartments)
             .Include(c => c.TargetDepartments)
@@ -186,6 +190,21 @@ public sealed class CatalogModel(
                 }
             }
 
+            CourseVersion? displayVersion = null;
+            if (isEnrolled && enrollment?.CourseVersionId != null)
+            {
+                displayVersion = c.Versions.FirstOrDefault(v => v.Id == enrollment.CourseVersionId && v.DeletedAt == null);
+            }
+            displayVersion ??= c.LatestPublishedVersion ?? c.Versions.FirstOrDefault(v => v.VersionNo == 1 && v.DeletedAt == null);
+
+            var moduleCount = displayVersion != null
+                ? displayVersion.Modules.Count(m => m.DeletedAt == null)
+                : c.Modules.Count(m => m.DeletedAt == null);
+
+            var hasQuiz = displayVersion != null
+                ? displayVersion.Quiz != null && displayVersion.Quiz.DeletedAt == null
+                : ((c.Quiz != null && c.Quiz.DeletedAt == null) || c.Quizzes.Any(q => q.DeletedAt == null));
+
             return new CourseCardView(
                 c.Id,
                 c.Title,
@@ -195,8 +214,8 @@ public sealed class CatalogModel(
                 c.IsMandatory,
                 c.TrainingType,
                 safeThumb,
-                c.Modules.Count(m => m.DeletedAt == null),
-                c.Quiz is not null && c.Quiz.DeletedAt == null,
+                moduleCount,
+                hasQuiz,
                 isEnrolled,
                 enrollment?.Status,
                 enrollment?.ProgressPercentage ?? 0,

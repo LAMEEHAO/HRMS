@@ -21,6 +21,12 @@ public interface ISharedCourseLibraryService
     Task<SharedCourseOperationResult> MoveLearnersToLatestVersionAsync(long courseId, ClaimsPrincipal user, CancellationToken ct = default);
     Task<SharedCourseOperationResult> DeleteCourseAsync(long courseId, ClaimsPrincipal user, CancellationToken ct = default);
     Task<List<SharedCourseAggregateReportItem>> GetAggregateReportAsync(long? courseId = null, CancellationToken ct = default);
+    Task<List<SharedCourseLearnerReportItem>> GetLearnerReportAsync(
+        long? courseId = null,
+        long? companyId = null,
+        string? status = null,
+        string? search = null,
+        CancellationToken ct = default);
     Task<List<AuditLog>> GetPlatformAuditLogsAsync(CancellationToken ct = default);
     Task<bool> GetRequireSeparateApproverSettingAsync(CancellationToken ct = default);
 }
@@ -88,6 +94,31 @@ public sealed record SharedCourseAggregateReportItem(
     int InProgressCount,
     int CompletedCount,
     int OverdueCount
+)
+{
+    public int CompletionPercentage => EnrolledCount > 0 ? (int)Math.Round((double)CompletedCount / EnrolledCount * 100) : 0;
+}
+
+public sealed record SharedCourseLearnerReportItem(
+    long EnrollmentId,
+    long EmployeeId,
+    string EmployeeNo,
+    string FullName,
+    long CompanyId,
+    string CompanyName,
+    string CompanyCode,
+    string? DepartmentName,
+    long CourseId,
+    string CourseTitle,
+    string Status,
+    int ProgressPercentage,
+    int? QuizScore,
+    DateTimeOffset EnrolledAt,
+    DateTimeOffset? DueDate,
+    DateTimeOffset? CompletionDate,
+    bool IsOverdue,
+    string? CertificateCode = null,
+    long? CertificateId = null
 );
 
 public sealed class SharedCourseLibraryService(
@@ -972,6 +1003,104 @@ public sealed class SharedCourseLibraryService(
         }
 
         return report.OrderBy(r => r.CourseTitle).ThenBy(r => r.CompanyName).ToList();
+    }
+
+    public async Task<List<SharedCourseLearnerReportItem>> GetLearnerReportAsync(
+        long? courseId = null,
+        long? companyId = null,
+        string? status = null,
+        string? search = null,
+        CancellationToken ct = default)
+    {
+        var coursesQuery = db.Courses
+            .AsNoTracking()
+            .Where(c => c.CompanyId == null && c.DeletedAt == null);
+
+        if (courseId.HasValue && courseId.Value > 0)
+        {
+            coursesQuery = coursesQuery.Where(c => c.Id == courseId.Value);
+        }
+
+        var sharedCourseIds = await coursesQuery.Select(c => c.Id).ToListAsync(ct);
+        if (sharedCourseIds.Count == 0) return [];
+
+        var query = db.CourseEnrollments
+            .AsNoTracking()
+            .Include(e => e.Employee)
+                .ThenInclude(emp => emp!.Department)
+            .Include(e => e.Employee)
+                .ThenInclude(emp => emp!.Company)
+            .Include(e => e.Course)
+            .Include(e => e.Certificates)
+            .Where(e => sharedCourseIds.Contains(e.CourseId) && e.DeletedAt == null && !e.RemovedByHr);
+
+        if (companyId.HasValue && companyId.Value > 0)
+        {
+            query = query.Where(e => e.CompanyId == companyId.Value);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            if (string.Equals(status, "Completed", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(e => e.Status == "Completed");
+            }
+            else if (string.Equals(status, "In Progress", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(e => e.Status != "Completed");
+            }
+            else if (string.Equals(status, "Overdue", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(e => e.Status != "Completed" && e.DueDate.HasValue && e.DueDate.Value < now);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(e =>
+                (e.Employee != null && (
+                    (e.Employee.FullName != null && e.Employee.FullName.Contains(term)) ||
+                    (e.Employee.EmployeeNo != null && e.Employee.EmployeeNo.Contains(term))
+                )) ||
+                (e.Course != null && e.Course.Title.Contains(term)) ||
+                (e.Employee != null && e.Employee.Company != null && e.Employee.Company.CompanyName.Contains(term))
+            );
+        }
+
+        var enrollments = await query
+            .OrderByDescending(e => e.EnrolledAt)
+            .ToListAsync(ct);
+
+        return enrollments.Select(e =>
+        {
+            var isOverdue = e.Status != "Completed" && e.DueDate.HasValue && e.DueDate.Value < now;
+            var activeCert = e.Certificates.FirstOrDefault(c => c.DeletedAt == null && c.SupersededAt == null);
+
+            return new SharedCourseLearnerReportItem(
+                e.Id,
+                e.EmployeeId,
+                e.Employee?.EmployeeNo ?? $"EMP-{e.EmployeeId}",
+                e.Employee?.FullName ?? "Unknown Employee",
+                e.CompanyId,
+                e.Employee?.Company?.CompanyName ?? "Unknown Company",
+                e.Employee?.Company?.CompanyCode ?? "UNK",
+                e.Employee?.Department?.DepartmentName,
+                e.CourseId,
+                e.Course?.Title ?? "Course",
+                e.Status,
+                e.ProgressPercentage,
+                e.QuizScore,
+                e.EnrolledAt,
+                e.DueDate,
+                e.CompletionDate,
+                isOverdue,
+                activeCert?.CertificateCode,
+                activeCert?.Id
+            );
+        }).ToList();
     }
 
     public async Task<List<AuditLog>> GetPlatformAuditLogsAsync(CancellationToken ct = default)

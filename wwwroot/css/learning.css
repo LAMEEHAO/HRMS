@@ -727,6 +727,11 @@
   color: #b45309;
 }
 
+.status-pill.overdue {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
 /* ---- Course Player View ---- */
 .player-wrap {
   display: grid;

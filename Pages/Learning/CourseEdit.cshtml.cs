@@ -181,8 +181,12 @@ public sealed class CourseEditModel(
             var course = await db.Courses
                 .Include(c => c.Modules.OrderBy(m => m.SortOrder))
                     .ThenInclude(m => m.Blocks.OrderBy(b => b.SortOrder))
-                .Include(c => c.Quiz)
-                    .ThenInclude(q => q!.Questions.OrderBy(x => x.SortOrder))
+                .Include(c => c.Versions)
+                    .ThenInclude(v => v.Quiz)
+                        .ThenInclude(q => q!.Questions.OrderBy(x => x.SortOrder))
+                            .ThenInclude(q => q.Options.OrderBy(o => o.OptionIndex))
+                .Include(c => c.Quizzes)
+                    .ThenInclude(q => q.Questions.OrderBy(x => x.SortOrder))
                         .ThenInclude(q => q.Options.OrderBy(o => o.OptionIndex))
                 .Include(c => c.TargetDepartments)
                 .Include(c => c.TargetEmployees)
@@ -398,8 +402,12 @@ public sealed class CourseEditModel(
             course = await db.Courses
                 .Include(c => c.Modules)
                     .ThenInclude(m => m.Blocks)
-                .Include(c => c.Quiz)
-                    .ThenInclude(q => q!.Questions)
+                .Include(c => c.Versions)
+                    .ThenInclude(v => v.Quiz)
+                        .ThenInclude(q => q!.Questions)
+                            .ThenInclude(q => q.Options)
+                .Include(c => c.Quizzes)
+                    .ThenInclude(q => q.Questions)
                         .ThenInclude(q => q.Options)
                 .Include(c => c.TargetDepartments)
                 .Include(c => c.TargetEmployees)
@@ -660,6 +668,7 @@ public sealed class CourseEditModel(
                         CreatedAt = now
                     };
                     db.CourseQuizzes.Add(quiz);
+                    course.Quizzes.Add(quiz);
                     course.Quiz = quiz;
                 }
 

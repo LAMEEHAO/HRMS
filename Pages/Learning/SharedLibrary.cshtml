@@ -271,8 +271,54 @@
     }
     else if (Model.CurrentTab == "report")
     {
+        <!-- KPI Metric Cards -->
+        <section class="learning-metrics-grid" style="margin-bottom:20px;">
+            <article class="metric-card hoverable blue">
+                <span class="metric-icon">👥</span>
+                <div>
+                    <strong>@Model.Report.Sum(r => r.EligibleCount)</strong>
+                    <span>Eligible Staff</span>
+                </div>
+            </article>
+            <article class="metric-card hoverable cyan">
+                <span class="metric-icon">📥</span>
+                <div>
+                    <strong>@Model.ReportTotalEnrolled</strong>
+                    <span>Total Enrolled</span>
+                </div>
+            </article>
+            <article class="metric-card hoverable amber">
+                <span class="metric-icon">⏳</span>
+                <div>
+                    <strong>@Model.ReportInProgress</strong>
+                    <span>In Progress</span>
+                </div>
+            </article>
+            <article class="metric-card hoverable green">
+                <span class="metric-icon">✓</span>
+                <div>
+                    <strong>@Model.ReportCompleted</strong>
+                    <span>Completed</span>
+                </div>
+            </article>
+            <article class="metric-card hoverable @(Model.ReportOverdue > 0 ? "red" : "blue")">
+                <span class="metric-icon">⚠️</span>
+                <div>
+                    <strong style="@(Model.ReportOverdue > 0 ? "color:#dc2626;" : "")">@Model.ReportOverdue</strong>
+                    <span>Overdue</span>
+                </div>
+            </article>
+            <article class="metric-card hoverable purple">
+                <span class="metric-icon">📈</span>
+                <div>
+                    <strong>@Model.ReportCompletionRate%</strong>
+                    <span>Completion Rate</span>
+                </div>
+            </article>
+        </section>
+
         <!-- Aggregate Learner Report -->
-        <section class="content-card">
+        <section class="content-card" style="margin-bottom:24px;">
             <header class="card-heading">
                 <div>
                     <span>Platform Learning Analytics</span>
@@ -281,6 +327,7 @@
                 <form method="get" class="company-filter-bar" style="margin:0;">
                     <input type="hidden" name="roleDashboard" value="@role" />
                     <input type="hidden" name="tab" value="report" />
+                    <input type="search" name="q" value="@Model.SearchQuery" placeholder="Search learner or course..." style="min-width:180px;" />
                     <select name="courseId" onchange="this.form.submit()">
                         <option value="">All Shared Courses</option>
                         @foreach (var c in Model.Courses)
@@ -288,13 +335,28 @@
                             <option value="@c.Id" selected="@(Model.SelectedCourseId == c.Id)">@c.Title</option>
                         }
                     </select>
+                    <select name="companyId" onchange="this.form.submit()">
+                        <option value="">All Companies</option>
+                        @foreach (var comp in Model.AvailableCompanies)
+                        {
+                            <option value="@comp.Id" selected="@(Model.SelectedCompanyId == comp.Id)">@comp.CompanyName (@comp.CompanyCode)</option>
+                        }
+                    </select>
+                    <select name="status" onchange="this.form.submit()">
+                        <option value="">All Statuses</option>
+                        <option value="Completed" selected="@(Model.StatusFilter == "Completed")">Completed</option>
+                        <option value="In Progress" selected="@(Model.StatusFilter == "In Progress")">In Progress</option>
+                        <option value="Overdue" selected="@(Model.StatusFilter == "Overdue")">Overdue</option>
+                    </select>
+                    <button type="submit" class="dashboard-button secondary sm">Filter</button>
+                    <a asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role" asp-route-tab="report" class="dashboard-button secondary sm">Reset</a>
                 </form>
             </header>
 
             <div class="company-alert" style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;margin-bottom:16px;">
                 <span>ℹ️</span>
                 <div>
-                    <strong>Privacy Notice:</strong> Platform aggregate reports contain anonymized statistical counts only. Individual learner identities and records are strictly restricted to operating company HR.
+                    <strong>Group Learning Analytics:</strong> Review aggregate enrolment statistics and individual learner progress percentages across operating companies.
                 </div>
             </div>
 
@@ -302,8 +364,8 @@
             {
                 <div class="learning-empty-state">
                     <div class="empty-icon">📊</div>
-                    <h3>No report data available</h3>
-                    <p>There are no active enrolments or audience assignments for the selected course.</p>
+                    <h3>No aggregate report data available</h3>
+                    <p>There are no active enrolments or audience assignments matching the selected filters.</p>
                 </div>
             }
             else
@@ -319,6 +381,7 @@
                                 <th class="num">In Progress</th>
                                 <th class="num">Completed</th>
                                 <th class="num">Overdue</th>
+                                <th class="num">% Done</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -335,6 +398,138 @@
                                     <td class="num">@r.InProgressCount</td>
                                     <td class="num" style="color:#16a34a;font-weight:600;">@r.CompletedCount</td>
                                     <td class="num" style="@(r.OverdueCount > 0 ? "color:#dc2626;font-weight:600;" : "")">@r.OverdueCount</td>
+                                    <td class="num">
+                                        <div class="records-progress" style="justify-content:flex-end;">
+                                            <div class="records-progress-bar" style="max-width:80px;">
+                                                <div class="records-progress-fill" style="width: @(r.CompletionPercentage)%"></div>
+                                            </div>
+                                            <span style="font-weight:600;min-width:36px;text-align:right;">@(r.CompletionPercentage)%</span>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <!-- Detailed Individual Learner Breakdown Table -->
+        <section class="content-card">
+            <header class="card-heading">
+                <div>
+                    <span>Learner Level Tracking</span>
+                    <h2>Learner Enrolment &amp; Completion Breakdown</h2>
+                    <p style="margin:4px 0 0 0;font-size:13px;color:#64748b;">
+                        See who enrolled, who completed, their module completion percentages, quiz scores, and certificates across all companies.
+                    </p>
+                </div>
+                <div style="font-size:13px;color:#64748b;font-weight:600;">
+                    Showing @Model.LearnerReport.Count learner(s)
+                </div>
+            </header>
+
+            @if (Model.LearnerReport.Count == 0)
+            {
+                <div class="learning-empty-state">
+                    <div class="empty-icon">👥</div>
+                    <h3>No learner records found</h3>
+                    <p>No individual employee enrolments match the selected filters.</p>
+                </div>
+            }
+            else
+            {
+                <div class="company-table-wrap">
+                    <table class="company-table records-table">
+                        <thead>
+                            <tr>
+                                <th>Learner</th>
+                                <th>Company</th>
+                                <th>Department</th>
+                                <th>Course Title</th>
+                                <th>Enrolled Date</th>
+                                <th>Due Date</th>
+                                <th>Progress %</th>
+                                <th>Status</th>
+                                <th>Quiz Score</th>
+                                <th>Completed Date</th>
+                                <th>Certificate</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Model.LearnerReport)
+                            {
+                                <tr>
+                                    <td>
+                                        <strong>@l.FullName</strong>
+                                        <small class="emp-code" style="display:block;color:#64748b;font-size:11px;">@l.EmployeeNo</small>
+                                    </td>
+                                    <td>
+                                        <span>@l.CompanyName</span>
+                                        <small style="color:#64748b;display:block;font-size:11px;">(@l.CompanyCode)</small>
+                                    </td>
+                                    <td>@(l.DepartmentName ?? "-")</td>
+                                    <td><strong>@l.CourseTitle</strong></td>
+                                    <td>@l.EnrolledAt.ToString("dd MMM yyyy")</td>
+                                    <td>
+                                        @if (l.DueDate.HasValue)
+                                        {
+                                            <span style="color:@(l.IsOverdue ? "#dc2626" : "#475569");font-weight:@(l.IsOverdue ? "700" : "400");">
+                                                @l.DueDate.Value.ToString("dd MMM yyyy")
+                                                @if (l.IsOverdue)
+                                                {
+                                                    <small style="display:block;color:#dc2626;">(Overdue)</small>
+                                                }
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <div class="records-progress">
+                                            <div class="records-progress-bar">
+                                                <div class="records-progress-fill" style="width: @(l.ProgressPercentage)%"></div>
+                                            </div>
+                                            <span style="font-weight:600;">@(l.ProgressPercentage)%</span>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        @if (l.IsOverdue)
+                                        {
+                                            <span class="status-pill overdue">Overdue</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="status-pill @(l.Status == "Completed" ? "completed" : "in-progress")">
+                                                @l.Status
+                                            </span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (l.QuizScore.HasValue)
+                                        {
+                                            <strong>@l.QuizScore%</strong>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                    </td>
+                                    <td>@(l.CompletionDate?.ToString("dd MMM yyyy") ?? "-")</td>
+                                    <td>
+                                        @if (l.CertificateId.HasValue)
+                                        {
+                                            <a class="cert-link-pill" asp-page="/Learning/Certificate" asp-route-certificateId="@l.CertificateId" target="_blank" title="View certificate @l.CertificateCode">
+                                                📜 @l.CertificateCode
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                    </td>
                                 </tr>
                             }
                         </tbody>

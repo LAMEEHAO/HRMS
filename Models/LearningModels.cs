@@ -91,7 +91,16 @@ public sealed class Course
     public List<CourseAudienceCompany> AudienceCompanies { get; set; } = new();
     public List<CourseAudienceDepartment> AudienceDepartments { get; set; } = new();
     public List<CourseModule> Modules { get; set; } = new();
-    public CourseQuiz? Quiz { get; set; }
+    public List<CourseQuiz> Quizzes { get; set; } = new();
+
+    private CourseQuiz? _quiz;
+    [NotMapped]
+    public CourseQuiz? Quiz
+    {
+        get => _quiz ?? LatestPublishedVersion?.Quiz ?? LatestVersion?.Quiz ?? Quizzes.FirstOrDefault(q => q.DeletedAt == null);
+        set => _quiz = value;
+    }
+
     public List<CourseEnrollment> Enrollments { get; set; } = new();
     public List<CourseTargetDepartment> TargetDepartments { get; set; } = new();
     public List<CourseTargetEmployee> TargetEmployees { get; set; } = new();

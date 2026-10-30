@@ -186,7 +186,7 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         };
         db.CourseEnrollments.Add(enrollment);
 
-        var course = await db.Courses.Include(c => c.Modules).Include(c => c.Quiz).FirstAsync(c => c.Id == courseId);
+        var course = await db.Courses.Include(c => c.Modules).Include(c => c.Quizzes).FirstAsync(c => c.Id == courseId);
         foreach (var m in course.Modules)
         {
             db.CourseEnrollmentProgress.Add(new CourseEnrollmentProgress
@@ -256,7 +256,7 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         };
         db.CourseEnrollments.Add(enrollment);
 
-        var course = await db.Courses.Include(c => c.Modules).Include(c => c.Quiz).FirstAsync(c => c.Id == courseId);
+        var course = await db.Courses.Include(c => c.Modules).Include(c => c.Quizzes).FirstAsync(c => c.Id == courseId);
         foreach (var m in course.Modules)
         {
             db.CourseEnrollmentProgress.Add(new CourseEnrollmentProgress
@@ -545,7 +545,7 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         await using var db = fixture.NewContext();
         var (c1, c2, e1, e2, u1, u2, courseId) = await SeedEnvironmentAsync(db);
 
-        var course = await db.Courses.Include(c => c.Modules).Include(c => c.Quiz).FirstAsync(c => c.Id == courseId);
+        var course = await db.Courses.Include(c => c.Modules).Include(c => c.Quizzes).FirstAsync(c => c.Id == courseId);
         course.Quiz!.MaxAttempts = 1;
         course.Quiz.RetakeCooldownMinutes = 30;
         course.Quiz.DurationMinutes = 10;
@@ -625,7 +625,7 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         await using var db = fixture.NewContext();
         var (c1, c2, e1, e2, u1, u2, courseId) = await SeedEnvironmentAsync(db);
 
-        var course = await db.Courses.Include(c => c.Modules).Include(c => c.Quiz).ThenInclude(q => q!.Questions).FirstAsync(c => c.Id == courseId);
+        var course = await db.Courses.Include(c => c.Modules).Include(c => c.Quizzes).ThenInclude(q => q.Questions).FirstAsync(c => c.Id == courseId);
         var originalMod1Id = course.Modules[0].Id;
         var originalMod2Id = course.Modules[1].Id;
         var originalQ1Id = course.Quiz!.Questions[0].Id;
@@ -671,7 +671,7 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         Assert.IsType<RedirectToPageResult>(postRes);
 
         // Reload course
-        var reloaded = await db.Courses.Include(c => c.Modules).Include(c => c.Quiz).ThenInclude(q => q!.Questions).FirstAsync(c => c.Id == courseId);
+        var reloaded = await db.Courses.Include(c => c.Modules).Include(c => c.Quizzes).ThenInclude(q => q.Questions).FirstAsync(c => c.Id == courseId);
         Assert.Equal("Updated Course Title", reloaded.Title);
 
         // Mod 1 id preserved!
@@ -899,7 +899,7 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         var (c1, c2, e1, e2, u1, u2, courseId) = await SeedEnvironmentAsync(db);
         var now = DateTimeOffset.UtcNow;
 
-        var course = await db.Courses.Include(c => c.Modules).Include(c => c.Quiz).ThenInclude(q => q!.Questions).FirstAsync(c => c.Id == courseId);
+        var course = await db.Courses.Include(c => c.Modules).Include(c => c.Quizzes).ThenInclude(q => q.Questions).FirstAsync(c => c.Id == courseId);
         course.Quiz!.MaxAttempts = 1; // 1 attempt allowed per cycle
 
         var enrollment = new CourseEnrollment

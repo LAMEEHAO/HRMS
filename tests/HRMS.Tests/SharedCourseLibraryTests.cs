@@ -109,6 +109,14 @@ public sealed class SharedCourseLibraryTests(SqlServerFixture fixture) : IClassF
         return new ClaimsPrincipal(new ClaimsIdentity(claims, "TestAuth"));
     }
 
+    private static PageContext CreatePageContext(ClaimsPrincipal user)
+    {
+        var httpContext = new DefaultHttpContext { User = user };
+        var modelState = new ModelStateDictionary();
+        var actionContext = new ActionContext(httpContext, new RouteData(), new Microsoft.AspNetCore.Mvc.RazorPages.PageActionDescriptor(), modelState);
+        return new PageContext(actionContext);
+    }
+
     private async Task<(Company C1, Company C2, Department D1, Department D2, Employee E1, Employee E2, UserAccount U1, UserAccount U2, UserAccount AdminUser, Role PlatformRole)> SetupTestDataAsync(HrmsDbContext db)
     {
         await db.Database.ExecuteSqlRawAsync("""
@@ -777,6 +785,195 @@ public sealed class SharedCourseLibraryTests(SqlServerFixture fixture) : IClassF
     }
 
     [Fact]
+    public async Task SharedAndCompanyCourse_LearnerEnrolmentReport_TracksWhoEnrolledWhoCompletedAndPercentages()
+    {
+        await using var db = fixture.NewScopedContext();
+        var data = await SetupTestDataAsync(db);
+        var audit = new RecordingAuditWriter();
+
+        var nav = new TestNavigation(
+            ("shared-course-library", CreateAccess("shared-course-library")),
+            ("courses-training", CreateAccess("courses-training")),
+            ("training-records", CreateAccess("training-records"))
+        );
+        var courseAccess = new CourseAccessService(db, nav, new TestCompanyContext(null), audit);
+        var sharedService = new SharedCourseLibraryService(db, nav, courseAccess, audit);
+
+        var id = Interlocked.Add(ref seed, 30);
+        var now = DateTimeOffset.UtcNow;
+
+        // 1. Setup shared course
+        var sharedCourse = new Course
+        {
+            Id = id,
+            CompanyId = null,
+            Title = "PDPA & Cybersecurity Masterclass " + id,
+            Category = "Compliance",
+            AudienceScope = "ALL",
+            EnrolmentMode = "SELF",
+            Status = "Published",
+            CreatedAt = now.AddDays(-10)
+        };
+        db.Courses.Add(sharedCourse);
+
+        // Learner 1 (Company 1): Completed with 100% progress and 95% quiz score
+        var enr1 = new CourseEnrollment
+        {
+            Id = id + 1,
+            CourseId = sharedCourse.Id,
+            CompanyId = data.C1.Id,
+            EmployeeId = data.E1.Id,
+            Status = "Completed",
+            ProgressPercentage = 100,
+            QuizScore = 95,
+            EnrolledAt = now.AddDays(-5),
+            CompletionDate = now.AddDays(-1),
+            DueDate = now.AddDays(5)
+        };
+
+        // Learner 2 (Company 2): In progress, 45% progress, overdue
+        var enr2 = new CourseEnrollment
+        {
+            Id = id + 2,
+            CourseId = sharedCourse.Id,
+            CompanyId = data.C2.Id,
+            EmployeeId = data.E2.Id,
+            Status = "In Progress",
+            ProgressPercentage = 45,
+            QuizScore = null,
+            EnrolledAt = now.AddDays(-10),
+            DueDate = now.AddDays(-2) // Past due
+        };
+
+        // 2. Setup company-specific course for Company 1
+        var companyCourse = new Course
+        {
+            Id = id + 10,
+            CompanyId = data.C1.Id,
+            Title = "Company 1 Internal Onboarding " + id,
+            Category = "Onboarding",
+            TargetAudienceType = "ALL",
+            Status = "Published",
+            CreatedAt = now.AddDays(-15)
+        };
+        db.Courses.Add(companyCourse);
+
+        // Employee 1 enrolled in company course: In Progress, 75%
+        var enr3 = new CourseEnrollment
+        {
+            Id = id + 11,
+            CourseId = companyCourse.Id,
+            CompanyId = data.C1.Id,
+            EmployeeId = data.E1.Id,
+            Status = "In Progress",
+            ProgressPercentage = 75,
+            EnrolledAt = now.AddDays(-4),
+            DueDate = now.AddDays(10)
+        };
+
+        db.CourseEnrollments.AddRange(enr1, enr2, enr3);
+        await db.SaveChangesAsync();
+
+        // --- PART A: Verify Shared Course Aggregate & Learner Reports ---
+        var aggReport = await sharedService.GetAggregateReportAsync(sharedCourse.Id);
+        Assert.NotEmpty(aggReport);
+        var rC1 = aggReport.FirstOrDefault(r => r.CompanyId == data.C1.Id);
+        var rC2 = aggReport.FirstOrDefault(r => r.CompanyId == data.C2.Id);
+        Assert.NotNull(rC1);
+        Assert.NotNull(rC2);
+        Assert.Equal(1, rC1.CompletedCount);
+        Assert.Equal(100, rC1.CompletionPercentage);
+        Assert.Equal(1, rC2.InProgressCount);
+        Assert.Equal(1, rC2.OverdueCount);
+        Assert.Equal(0, rC2.CompletionPercentage);
+
+        // Test GetLearnerReportAsync returns who enrolled, who completed, percentages
+        var allLearners = await sharedService.GetLearnerReportAsync(sharedCourse.Id);
+        Assert.Equal(2, allLearners.Count);
+
+        var l1 = allLearners.FirstOrDefault(l => l.EmployeeId == data.E1.Id);
+        Assert.NotNull(l1);
+        Assert.Equal(data.E1.FullName, l1.FullName);
+        Assert.Equal(data.E1.EmployeeNo, l1.EmployeeNo);
+        Assert.Equal("Completed", l1.Status);
+        Assert.Equal(100, l1.ProgressPercentage);
+        Assert.Equal(95, l1.QuizScore);
+        Assert.False(l1.IsOverdue);
+        Assert.NotNull(l1.CompletionDate);
+
+        var l2 = allLearners.FirstOrDefault(l => l.EmployeeId == data.E2.Id);
+        Assert.NotNull(l2);
+        Assert.Equal(data.E2.FullName, l2.FullName);
+        Assert.Equal("In Progress", l2.Status);
+        Assert.Equal(45, l2.ProgressPercentage);
+        Assert.Null(l2.QuizScore);
+        Assert.True(l2.IsOverdue);
+
+        // Test status filters
+        var completedOnly = await sharedService.GetLearnerReportAsync(sharedCourse.Id, status: "Completed");
+        Assert.Single(completedOnly);
+        Assert.Equal(data.E1.Id, completedOnly[0].EmployeeId);
+
+        var inProgressOnly = await sharedService.GetLearnerReportAsync(sharedCourse.Id, status: "In Progress");
+        Assert.Single(inProgressOnly);
+        Assert.Equal(data.E2.Id, inProgressOnly[0].EmployeeId);
+
+        var overdueOnly = await sharedService.GetLearnerReportAsync(sharedCourse.Id, status: "Overdue");
+        Assert.Single(overdueOnly);
+        Assert.Equal(data.E2.Id, overdueOnly[0].EmployeeId);
+
+        // Test SharedLibraryModel OnGetAsync with tab = "report"
+        var adminPrincipal = CreatePrincipal(null, null, data.AdminUser.Id, "SUPER_ADMIN");
+        var sharedModel = new SharedLibraryModel(sharedService, nav, db)
+        {
+            PageContext = CreatePageContext(adminPrincipal)
+        };
+        var getSharedResult = await sharedModel.OnGetAsync("report", null, null, sharedCourse.Id, null, CancellationToken.None);
+        Assert.IsType<PageResult>(getSharedResult);
+        Assert.Equal("report", sharedModel.CurrentTab);
+        Assert.NotEmpty(sharedModel.Report);
+        Assert.NotEmpty(sharedModel.LearnerReport);
+        Assert.Equal(2, sharedModel.ReportTotalEnrolled);
+        Assert.Equal(1, sharedModel.ReportCompleted);
+        Assert.Equal(1, sharedModel.ReportInProgress);
+        Assert.Equal(1, sharedModel.ReportOverdue);
+        Assert.Equal(50, sharedModel.ReportCompletionRate); // 1 out of 2 = 50%
+
+        // --- PART B: Verify Company-Based Course Management Enrolment Report ---
+        var hrPrincipal = CreatePrincipal(data.C1.Id, data.E1.Id, data.U1.Id, "HR_MANAGER");
+        var companyCtx = new TestCompanyContext(data.C1.Id);
+        var manageModel = new ManageModel(db, nav, companyCtx, audit, courseAccess)
+        {
+            PageContext = CreatePageContext(hrPrincipal)
+        };
+
+        var getManageResult = await manageModel.OnGetAsync(null, "report", companyCourse.Id, null, null, CancellationToken.None);
+        Assert.IsType<PageResult>(getManageResult);
+        Assert.Equal("report", manageModel.CurrentTab);
+
+        // Course summary checks
+        Assert.NotEmpty(manageModel.CourseReports);
+        var compReportItem = manageModel.CourseReports.FirstOrDefault(r => r.CourseId == companyCourse.Id);
+        Assert.NotNull(compReportItem);
+        Assert.True(compReportItem.EligibleStaff > 0);
+        Assert.Equal(1, compReportItem.EnrolledCount);
+        Assert.Equal(1, compReportItem.InProgressCount);
+        Assert.Equal(0, compReportItem.CompletedCount);
+        Assert.Equal(0, compReportItem.OverdueCount);
+        Assert.Equal(0, compReportItem.CompletionRate);
+
+        // Learner breakdown checks: who enrolled, progress %
+        Assert.NotEmpty(manageModel.LearnerProgress);
+        var companyLearner = manageModel.LearnerProgress.FirstOrDefault(l => l.EmployeeId == data.E1.Id);
+        Assert.NotNull(companyLearner);
+        Assert.Equal(data.E1.FullName, companyLearner.FullName);
+        Assert.Equal(data.E1.EmployeeNo, companyLearner.EmployeeNo);
+        Assert.Equal("In Progress", companyLearner.Status);
+        Assert.Equal(75, companyLearner.ProgressPercentage); // 75% done
+        Assert.False(companyLearner.IsOverdue);
+    }
+
+    [Fact]
     public async Task AuditTrail_SharedCourseOperations_LoggedUnderSharedCourseWithNullCompany()
     {
         await using var db = fixture.NewScopedContext();
@@ -816,5 +1013,372 @@ public sealed class SharedCourseLibraryTests(SqlServerFixture fixture) : IClassF
         var firstLog = auditEntries.First();
         Assert.Equal("SharedCourse", firstLog.EntityType);
         Assert.Null(firstLog.CompanyId); // Must be NULL for platform shared course operations
+    }
+
+    [Fact]
+    public async Task LearnerPages_AreVersionAware_LearnerPinsToEnrolledVersion_NewLearnerGetsLatestPublished_DraftNeverVisible()
+    {
+        await using var db = fixture.NewScopedContext();
+        var data = await SetupTestDataAsync(db);
+        var audit = new RecordingAuditWriter();
+        var now = DateTimeOffset.UtcNow;
+
+        var course = new Course
+        {
+            CompanyId = null,
+            Title = "Multi-Version Course",
+            Status = "Published",
+            EnrolmentMode = "SELF",
+            AudienceScope = "ALL",
+            CreatedAt = now
+        };
+        db.Courses.Add(course);
+        await db.SaveChangesAsync();
+
+        // Version 1 (Published): 2 modules, Quiz V1 (passing score 80)
+        var v1 = new CourseVersion { CourseId = course.Id, VersionNo = 1, Status = "Published", CreatedAt = now };
+        db.CourseVersions.Add(v1);
+        await db.SaveChangesAsync();
+
+        var m1_v1 = new CourseModule { CourseId = course.Id, CourseVersionId = v1.Id, Title = "V1 Mod 1", SortOrder = 1, CreatedAt = now };
+        var m2_v1 = new CourseModule { CourseId = course.Id, CourseVersionId = v1.Id, Title = "V1 Mod 2", SortOrder = 2, CreatedAt = now };
+        db.CourseModules.AddRange(m1_v1, m2_v1);
+
+        var quiz_v1 = new CourseQuiz { CourseId = course.Id, CourseVersionId = v1.Id, Title = "Quiz V1", PassingScore = 80, DurationMinutes = 15, CreatedAt = now };
+        db.CourseQuizzes.Add(quiz_v1);
+        await db.SaveChangesAsync();
+
+        var q1_v1 = new QuizQuestion { QuizId = quiz_v1.Id, QuestionText = "V1 Question?", CorrectOptionIndex = 0, SortOrder = 1, CreatedAt = now };
+        db.QuizQuestions.Add(q1_v1);
+        await db.SaveChangesAsync();
+        db.QuizOptions.Add(new QuizOption { QuestionId = q1_v1.Id, OptionText = "Correct V1", OptionIndex = 0, CreatedAt = now });
+        await db.SaveChangesAsync();
+
+        var nav = new TestNavigation(
+            ("my-training", CreateAccess("my-training", create: false, edit: false)),
+            ("course-catalogue", CreateAccess("course-catalogue", create: false, edit: false))
+        );
+        var companyCtx = new TestCompanyContext(data.C1.Id);
+        var courseAccess = new CourseAccessService(db, nav, companyCtx, audit);
+
+        var learner1Principal = CreatePrincipal(data.C1.Id, data.E1.Id, data.U1.Id, "EMPLOYEE");
+
+        // Learner 1 self-enrols on Version 1
+        var enr1 = await courseAccess.EnrollAsync(course.Id, learner1Principal);
+        Assert.NotNull(enr1);
+        Assert.Equal(v1.Id, enr1.CourseVersionId);
+
+        // Learner 1 validates access: sees only Version 1 (2 modules, Quiz V1)
+        var accessL1_before = await courseAccess.ValidateCourseAccessAsync(course.Id, learner1Principal);
+        Assert.True(accessL1_before.IsAllowed);
+        Assert.Equal(2, accessL1_before.Course!.Modules.Count);
+        Assert.Contains(accessL1_before.Course.Modules, m => m.Id == m1_v1.Id);
+        Assert.Contains(accessL1_before.Course.Modules, m => m.Id == m2_v1.Id);
+        Assert.NotNull(accessL1_before.Course.Quiz);
+        Assert.Equal(quiz_v1.Id, accessL1_before.Course.Quiz!.Id);
+        Assert.Equal(80, accessL1_before.Course.Quiz.PassingScore);
+
+        // Now create and publish Version 2: 3 modules, Quiz V2 (passing score 90)
+        var v2 = new CourseVersion { CourseId = course.Id, VersionNo = 2, Status = "Published", CreatedAt = now };
+        db.CourseVersions.Add(v2);
+        await db.SaveChangesAsync();
+
+        var m1_v2 = new CourseModule { CourseId = course.Id, CourseVersionId = v2.Id, Title = "V2 Mod 1", SortOrder = 1, CreatedAt = now };
+        var m2_v2 = new CourseModule { CourseId = course.Id, CourseVersionId = v2.Id, Title = "V2 Mod 2", SortOrder = 2, CreatedAt = now };
+        var m3_v2 = new CourseModule { CourseId = course.Id, CourseVersionId = v2.Id, Title = "V2 Mod 3 (New)", SortOrder = 3, CreatedAt = now };
+        db.CourseModules.AddRange(m1_v2, m2_v2, m3_v2);
+
+        var quiz_v2 = new CourseQuiz { CourseId = course.Id, CourseVersionId = v2.Id, Title = "Quiz V2", PassingScore = 90, DurationMinutes = 20, CreatedAt = now };
+        db.CourseQuizzes.Add(quiz_v2);
+        await db.SaveChangesAsync();
+
+        var q1_v2 = new QuizQuestion { QuizId = quiz_v2.Id, QuestionText = "V2 Question?", CorrectOptionIndex = 1, SortOrder = 1, CreatedAt = now };
+        db.QuizQuestions.Add(q1_v2);
+        await db.SaveChangesAsync();
+        db.QuizOptions.Add(new QuizOption { QuestionId = q1_v2.Id, OptionText = "Option 1", OptionIndex = 0, CreatedAt = now });
+        db.QuizOptions.Add(new QuizOption { QuestionId = q1_v2.Id, OptionText = "Option 2 Correct", OptionIndex = 1, CreatedAt = now });
+        await db.SaveChangesAsync();
+
+        // 1. Learner 1 (enrolled on v1) keeps seeing ONLY Version 1 after Version 2 is published!
+        var accessL1_after = await courseAccess.ValidateCourseAccessAsync(course.Id, learner1Principal);
+        Assert.True(accessL1_after.IsAllowed);
+        Assert.Equal(2, accessL1_after.Course!.Modules.Count); // Still exactly 2 modules
+        Assert.DoesNotContain(accessL1_after.Course.Modules, m => m.Id == m3_v2.Id); // Version 2 module NOT present
+        Assert.Equal(quiz_v1.Id, accessL1_after.Course.Quiz!.Id); // Still Quiz V1
+        Assert.Equal(80, accessL1_after.Course.Quiz.PassingScore);
+
+        // 2. Learner 2 (new learner, not yet enrolled) gets Version 2
+        var emp2InC1 = new Employee
+        {
+            Id = Interlocked.Add(ref seed, 10),
+            CompanyId = data.C1.Id,
+            DepartmentId = data.D1.Id,
+            FullName = "Learner Two C1",
+            EmployeeNo = "E2_C1_" + seed,
+            IsActive = true,
+            CreatedAt = now
+        };
+        var user2InC1 = new UserAccount
+        {
+            Id = Interlocked.Add(ref seed, 10),
+            EmployeeId = emp2InC1.Id,
+            Email = $"user2_c1_{seed}@hrms.test",
+            PasswordHash = "hash",
+            IsActive = true,
+            CreatedAt = now
+        };
+        db.Employees.Add(emp2InC1);
+        db.Users.Add(user2InC1);
+        await db.SaveChangesAsync();
+
+        var learner2Principal = CreatePrincipal(data.C1.Id, emp2InC1.Id, user2InC1.Id, "EMPLOYEE");
+        var accessL2 = await courseAccess.ValidateCourseAccessAsync(course.Id, learner2Principal);
+        Assert.True(accessL2.IsAllowed);
+        Assert.Equal(3, accessL2.Course!.Modules.Count); // Version 2 has 3 modules
+        Assert.Contains(accessL2.Course.Modules, m => m.Id == m3_v2.Id);
+        Assert.Equal(quiz_v2.Id, accessL2.Course.Quiz!.Id); // Quiz V2
+        Assert.Equal(90, accessL2.Course.Quiz.PassingScore);
+
+        // When Learner 2 enrols, their enrolment is pinned to Version 2
+        var enr2 = await courseAccess.EnrollAsync(course.Id, learner2Principal);
+        Assert.NotNull(enr2);
+        Assert.Equal(v2.Id, enr2.CourseVersionId);
+
+        // 3. Draft or PendingApproval version is never visible to learners
+        var v3_draft = new CourseVersion { CourseId = course.Id, VersionNo = 3, Status = "Draft", CreatedAt = now };
+        db.CourseVersions.Add(v3_draft);
+        await db.SaveChangesAsync();
+
+        var m1_v3 = new CourseModule { CourseId = course.Id, CourseVersionId = v3_draft.Id, Title = "V3 Secret Draft Mod", SortOrder = 1, CreatedAt = now };
+        db.CourseModules.Add(m1_v3);
+        await db.SaveChangesAsync();
+
+        // An unenrolled 3rd employee visits
+        var extraEmp = new Employee { Id = Interlocked.Add(ref seed, 10), CompanyId = data.C1.Id, DepartmentId = data.D1.Id, FullName = "Learner Three", EmployeeNo = "E3_" + seed, IsActive = true, CreatedAt = now };
+        var extraUser = new UserAccount { Id = Interlocked.Add(ref seed, 10), EmployeeId = extraEmp.Id, Email = $"user3_{seed}@hrms.test", PasswordHash = "hash", IsActive = true, CreatedAt = now };
+        db.Employees.Add(extraEmp);
+        db.Users.Add(extraUser);
+        await db.SaveChangesAsync();
+
+        var learner3Principal = CreatePrincipal(data.C1.Id, extraEmp.Id, extraUser.Id, "EMPLOYEE");
+        var accessL3 = await courseAccess.ValidateCourseAccessAsync(course.Id, learner3Principal);
+        Assert.True(accessL3.IsAllowed);
+        // Learner 3 sees Version 2 (the latest Published version), NOT Version 3 Draft!
+        Assert.Equal(3, accessL3.Course!.Modules.Count);
+        Assert.DoesNotContain(accessL3.Course.Modules, m => m.Id == m1_v3.Id);
+
+        // If a course is entirely Draft (no published versions at all), it is completely not visible
+        var draftCourse = new Course { CompanyId = null, Title = "Draft Only Course", Status = "Draft", EnrolmentMode = "SELF", AudienceScope = "ALL", CreatedAt = now };
+        db.Courses.Add(draftCourse);
+        await db.SaveChangesAsync();
+        var draftV1 = new CourseVersion { CourseId = draftCourse.Id, VersionNo = 1, Status = "Draft", CreatedAt = now };
+        db.CourseVersions.Add(draftV1);
+        await db.SaveChangesAsync();
+
+        var accessDraft = await courseAccess.ValidateCourseAccessAsync(draftCourse.Id, learner3Principal);
+        Assert.False(accessDraft.IsAllowed);
+        Assert.True(accessDraft.IsNotFound);
+    }
+
+    [Fact]
+    public async Task QuizzesPerVersion_CreateDraftFromPublished_CopiesQuizQuestionsOptionsIndependently()
+    {
+        await using var db = fixture.NewScopedContext();
+        var data = await SetupTestDataAsync(db);
+        var audit = new RecordingAuditWriter();
+        var now = DateTimeOffset.UtcNow;
+
+        var nav = new TestNavigation(("shared-course-library", CreateAccess("shared-course-library")));
+        var companyCtx = new TestCompanyContext(null);
+        var courseAccess = new CourseAccessService(db, nav, companyCtx, audit);
+        var sharedService = new SharedCourseLibraryService(db, nav, courseAccess, audit);
+
+        var adminPrincipal = CreatePrincipal(null, null, data.AdminUser.Id, "SUPER_ADMIN");
+
+        var course = new Course
+        {
+            CompanyId = null,
+            Title = "Shared Course With Quiz",
+            Status = "Published",
+            EnrolmentMode = "SELF",
+            AudienceScope = "ALL",
+            CreatedAt = now
+        };
+        db.Courses.Add(course);
+        await db.SaveChangesAsync();
+
+        var v1 = new CourseVersion { CourseId = course.Id, VersionNo = 1, Status = "Published", CreatedAt = now };
+        db.CourseVersions.Add(v1);
+        await db.SaveChangesAsync();
+
+        var mod1 = new CourseModule { CourseId = course.Id, CourseVersionId = v1.Id, Title = "Module 1", SortOrder = 1, CreatedAt = now };
+        db.CourseModules.Add(mod1);
+
+        var quiz1 = new CourseQuiz
+        {
+            CourseId = course.Id,
+            CourseVersionId = v1.Id,
+            Title = "V1 Assessment Quiz",
+            PassingScore = 80,
+            DurationMinutes = 15,
+            MaxAttempts = 3,
+            RetakeCooldownMinutes = 10,
+            CreatedAt = now
+        };
+        db.CourseQuizzes.Add(quiz1);
+        await db.SaveChangesAsync();
+
+        var q1 = new QuizQuestion { QuizId = quiz1.Id, QuestionText = "Is data security important?", CorrectOptionIndex = 0, SortOrder = 1, CreatedAt = now };
+        db.QuizQuestions.Add(q1);
+        await db.SaveChangesAsync();
+
+        db.QuizOptions.AddRange(
+            new QuizOption { QuestionId = q1.Id, OptionIndex = 0, OptionText = "Yes", CreatedAt = now },
+            new QuizOption { QuestionId = q1.Id, OptionIndex = 1, OptionText = "No", CreatedAt = now }
+        );
+        await db.SaveChangesAsync();
+
+        // Call CreateDraftFromPublishedAsync
+        var result = await sharedService.CreateDraftFromPublishedAsync(course.Id, adminPrincipal, "Draft for version 2");
+        Assert.True(result.Succeeded);
+
+        // Fetch both versions and verify they have separate quizzes
+        var v2 = await db.CourseVersions.Include(v => v.Quiz).ThenInclude(q => q!.Questions).ThenInclude(x => x.Options)
+            .FirstOrDefaultAsync(v => v.CourseId == course.Id && v.VersionNo == 2);
+        Assert.NotNull(v2);
+        Assert.Equal("Draft", v2.Status);
+
+        var v1Reloaded = await db.CourseVersions.Include(v => v.Quiz).ThenInclude(q => q!.Questions).ThenInclude(x => x.Options)
+            .FirstOrDefaultAsync(v => v.Id == v1.Id);
+        Assert.NotNull(v1Reloaded);
+
+        Assert.NotNull(v1Reloaded.Quiz);
+        Assert.NotNull(v2.Quiz);
+
+        // Both versions have distinct quiz records
+        Assert.NotEqual(v1Reloaded.Quiz!.Id, v2.Quiz!.Id);
+        Assert.Equal(v1.Id, v1Reloaded.Quiz.CourseVersionId);
+        Assert.Equal(v2.Id, v2.Quiz.CourseVersionId);
+        Assert.Equal("V1 Assessment Quiz", v2.Quiz.Title);
+        Assert.Equal(80, v2.Quiz.PassingScore);
+
+        // Questions and options are independently copied
+        Assert.Single(v2.Quiz.Questions);
+        Assert.NotEqual(v1Reloaded.Quiz.Questions[0].Id, v2.Quiz.Questions[0].Id);
+        Assert.Equal(2, v2.Quiz.Questions[0].Options.Count);
+
+        // Modifying Version 2 quiz does NOT affect Version 1 quiz
+        v2.Quiz.Title = "V2 Revamped Assessment";
+        v2.Quiz.PassingScore = 95;
+        await db.SaveChangesAsync();
+
+        var v1Check = await db.CourseQuizzes.AsNoTracking().FirstAsync(q => q.Id == quiz1.Id);
+        Assert.Equal("V1 Assessment Quiz", v1Check.Title);
+        Assert.Equal(80, v1Check.PassingScore);
+    }
+
+    [Fact]
+    public async Task SqlMigration_Enforces_FilteredUniqueIndexes_OnCourseQuizzes()
+    {
+        await using var db = fixture.NewScopedContext();
+        var data = await SetupTestDataAsync(db);
+
+        // Run Migration 155 and Verification 156
+        await ExecuteSqlFile(db, "155_CourseQuizVersionAndBackfillFix.sql");
+        await ExecuteSqlFile(db, "156_VerifyCourseQuizVersionAndBackfillFix.sql");
+
+        var course = new Course { CompanyId = null, Title = "Index Enforcement Course", Status = "Published", CreatedAt = DateTimeOffset.UtcNow };
+        db.Courses.Add(course);
+        await db.SaveChangesAsync();
+
+        var v1 = new CourseVersion { CourseId = course.Id, VersionNo = 1, Status = "Published", CreatedAt = DateTimeOffset.UtcNow };
+        var v2 = new CourseVersion { CourseId = course.Id, VersionNo = 2, Status = "Draft", CreatedAt = DateTimeOffset.UtcNow };
+        db.CourseVersions.AddRange(v1, v2);
+        await db.SaveChangesAsync();
+
+        // 1. Quizzes with DIFFERENT course_version_id on same course succeed
+        var q1 = new CourseQuiz { CourseId = course.Id, CourseVersionId = v1.Id, Title = "V1 Quiz" };
+        var q2 = new CourseQuiz { CourseId = course.Id, CourseVersionId = v2.Id, Title = "V2 Quiz" };
+        db.CourseQuizzes.AddRange(q1, q2);
+        await db.SaveChangesAsync();
+
+        // 2. Duplicate quiz with SAME course_version_id violates UQ_course_quizzes_version in SQL Server
+        await using (var isolatedDb = fixture.NewScopedContext())
+        {
+            var qDuplicate = new CourseQuiz { CourseId = course.Id, CourseVersionId = v1.Id, Title = "Another V1 Quiz" };
+            isolatedDb.CourseQuizzes.Add(qDuplicate);
+            await Assert.ThrowsAnyAsync<DbUpdateException>(async () => await isolatedDb.SaveChangesAsync());
+        }
+
+        // 3. Duplicate legacy quiz with course_version_id IS NULL on SAME course violates UQ_course_quizzes_course_legacy
+        var legacy1 = new CourseQuiz { CourseId = course.Id, CourseVersionId = null, Title = "Legacy Quiz 1" };
+        db.CourseQuizzes.Add(legacy1);
+        await db.SaveChangesAsync();
+
+        await using (var isolatedDb2 = fixture.NewScopedContext())
+        {
+            var legacyDuplicate = new CourseQuiz { CourseId = course.Id, CourseVersionId = null, Title = "Legacy Quiz 2" };
+            isolatedDb2.CourseQuizzes.Add(legacyDuplicate);
+            await Assert.ThrowsAnyAsync<DbUpdateException>(async () => await isolatedDb2.SaveChangesAsync());
+        }
+
+        // 4. Soft-deleting q1 allows a new quiz on v1
+        q1.DeletedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+
+        var qNew = new CourseQuiz { CourseId = course.Id, CourseVersionId = v1.Id, Title = "Replaced V1 Quiz" };
+        db.CourseQuizzes.Add(qNew);
+        await db.SaveChangesAsync(); // Succeeds because index is filtered on deleted_at IS NULL
+    }
+
+    [Fact]
+    public async Task Migration153_Backfill_EnforcesValidStatuses_And_SystemSettingsSchema()
+    {
+        await using var db = fixture.NewScopedContext();
+        var data = await SetupTestDataAsync(db);
+
+        var cArchived = new Course { CompanyId = null, Title = "Archived Course", Status = "Archived", CreatedAt = DateTimeOffset.UtcNow };
+        db.Courses.Add(cArchived);
+        await db.SaveChangesAsync();
+
+        var vArchived = new CourseVersion { CourseId = cArchived.Id, VersionNo = 1, Status = "Archived", CreatedAt = DateTimeOffset.UtcNow };
+        db.CourseVersions.Add(vArchived);
+        await db.SaveChangesAsync();
+
+        // Run Migration 155
+        await ExecuteSqlFile(db, "155_CourseQuizVersionAndBackfillFix.sql");
+        await ExecuteSqlFile(db, "156_VerifyCourseQuizVersionAndBackfillFix.sql");
+
+        db.ChangeTracker.Clear();
+        var reloadedV = await db.CourseVersions.AsNoTracking().FirstAsync(v => v.Id == vArchived.Id);
+        Assert.Equal("Retired", reloadedV.Status);
+
+        // Verify system_setting Learning.RequireSeparateApprover exists
+        var setting = await db.SystemSettings.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.SettingKey == "Learning.RequireSeparateApprover" && s.CompanyId == null);
+        Assert.NotNull(setting);
+        Assert.False(string.IsNullOrWhiteSpace(setting.ValueJson));
+    }
+
+    private static async Task ExecuteSqlFile(HrmsDbContext db, string name)
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "HRMS.Login.csproj"))) root = root.Parent;
+        var sql = await File.ReadAllTextAsync(Path.Combine(root!.FullName, "Database", name));
+        var conn = db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open)
+        {
+            await conn.OpenAsync();
+        }
+
+        foreach (var batch in System.Text.RegularExpressions.Regex.Split(sql, @"^\s*GO\s*(?:--.*)?$", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+        {
+            if (!string.IsNullOrWhiteSpace(batch))
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = batch;
+                await cmd.ExecuteNonQueryAsync();
+            }
+        }
     }
 }

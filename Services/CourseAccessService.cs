@@ -54,16 +54,12 @@ public sealed class CourseAccessService(
     public async Task<CourseAccessResult> ValidateCourseAccessAsync(long courseId, ClaimsPrincipal user, CancellationToken ct = default)
     {
         var course = await db.Courses
+            .AsNoTracking()
             .Include(c => c.Versions)
             .Include(c => c.AudienceCompanies)
             .Include(c => c.AudienceDepartments)
             .Include(c => c.TargetDepartments)
             .Include(c => c.TargetEmployees)
-            .Include(c => c.Modules.OrderBy(m => m.SortOrder))
-                .ThenInclude(m => m.Blocks.OrderBy(b => b.SortOrder))
-            .Include(c => c.Quiz)
-                .ThenInclude(q => q!.Questions.OrderBy(x => x.SortOrder))
-                    .ThenInclude(q => q.Options.OrderBy(o => o.OptionIndex))
             .FirstOrDefaultAsync(c => c.Id == courseId && c.DeletedAt == null, ct);
 
         if (course is null)
@@ -107,6 +103,9 @@ public sealed class CourseAccessService(
                 return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, "Shared course not available to your company.");
             }
 
+            var targetVersion = course.LatestPublishedVersion ?? course.LatestVersion ?? course.Versions.OrderBy(v => v.VersionNo).FirstOrDefault();
+            await LoadVersionContentAsync(course, targetVersion?.Id, ct);
+
             return new CourseAccessResult(
                 true,
                 IsNotFound: false,
@@ -142,6 +141,15 @@ public sealed class CourseAccessService(
 
         if (existingEnrollment is not null)
         {
+            long? targetVersionId = existingEnrollment.CourseVersionId;
+            if (!targetVersionId.HasValue)
+            {
+                var v1 = course.Versions.FirstOrDefault(v => v.VersionNo == 1 && v.DeletedAt == null);
+                targetVersionId = v1?.Id;
+            }
+
+            await LoadVersionContentAsync(course, targetVersionId, ct);
+
             return new CourseAccessResult(
                 true,
                 IsNotFound: false,
@@ -155,9 +163,26 @@ public sealed class CourseAccessService(
         }
 
         // 2. For learners without an existing enrolment: Must be Published
-        if (!string.Equals(course.Status, "Published", StringComparison.OrdinalIgnoreCase))
+        // "a Draft or PendingApproval version is never visible to learners."
+        var publishedVersion = course.Versions
+            .Where(v => v.Status == "Published" && v.DeletedAt == null)
+            .OrderByDescending(v => v.VersionNo)
+            .FirstOrDefault();
+
+        if (course.Versions.Any())
         {
-            return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, "Course is not published.");
+            if (publishedVersion is null || !string.Equals(course.Status, "Published", StringComparison.OrdinalIgnoreCase))
+            {
+                return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, "Course is not published.");
+            }
+        }
+        else
+        {
+            // Legacy course without versions table entries
+            if (!string.Equals(course.Status, "Published", StringComparison.OrdinalIgnoreCase))
+            {
+                return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, "Course is not published.");
+            }
         }
 
         // 3. Must be eligible according to audience rules
@@ -166,6 +191,8 @@ public sealed class CourseAccessService(
         {
             return new CourseAccessResult(false, IsNotFound: false, IsForbidden: true, "This course is restricted to specific departments or staff members.");
         }
+
+        await LoadVersionContentAsync(course, publishedVersion?.Id, ct);
 
         return new CourseAccessResult(
             true,
@@ -176,6 +203,69 @@ public sealed class CourseAccessService(
             CompanyId: activeCompanyId.Value,
             HasManagementAccess: false
         );
+    }
+
+    private async Task LoadVersionContentAsync(Course course, long? targetVersionId, CancellationToken ct)
+    {
+        if (!targetVersionId.HasValue)
+        {
+            var v1 = course.Versions.FirstOrDefault(v => v.VersionNo == 1 && v.DeletedAt == null);
+            if (v1 != null)
+            {
+                targetVersionId = v1.Id;
+            }
+        }
+
+        List<CourseModule> versionModules;
+        if (targetVersionId.HasValue)
+        {
+            versionModules = await db.CourseModules
+                .AsNoTracking()
+                .Include(m => m.Blocks.OrderBy(b => b.SortOrder))
+                .Where(m => m.CourseVersionId == targetVersionId.Value && m.DeletedAt == null)
+                .OrderBy(m => m.SortOrder)
+                .ToListAsync(ct);
+        }
+        else
+        {
+            versionModules = await db.CourseModules
+                .AsNoTracking()
+                .Include(m => m.Blocks.OrderBy(b => b.SortOrder))
+                .Where(m => m.CourseId == course.Id && m.CourseVersionId == null && m.DeletedAt == null)
+                .OrderBy(m => m.SortOrder)
+                .ToListAsync(ct);
+        }
+
+        CourseQuiz? versionQuiz = null;
+        if (targetVersionId.HasValue)
+        {
+            versionQuiz = await db.CourseQuizzes
+                .AsNoTracking()
+                .Include(q => q.Questions.OrderBy(x => x.SortOrder))
+                    .ThenInclude(q => q.Options.OrderBy(o => o.OptionIndex))
+                .FirstOrDefaultAsync(q => q.CourseVersionId == targetVersionId.Value && q.DeletedAt == null, ct);
+        }
+        if (versionQuiz is null)
+        {
+            versionQuiz = await db.CourseQuizzes
+                .AsNoTracking()
+                .Include(q => q.Questions.OrderBy(x => x.SortOrder))
+                    .ThenInclude(q => q.Options.OrderBy(o => o.OptionIndex))
+                .FirstOrDefaultAsync(q => q.CourseId == course.Id && q.CourseVersionId == null && q.DeletedAt == null, ct);
+        }
+
+        course.Modules = versionModules;
+        course.Quiz = versionQuiz;
+
+        if (targetVersionId.HasValue)
+        {
+            var v = course.Versions.FirstOrDefault(x => x.Id == targetVersionId.Value);
+            if (v != null)
+            {
+                v.Modules = versionModules;
+                v.Quiz = versionQuiz;
+            }
+        }
     }
 
     public async Task<bool> IsCourseAvailableToCompanyAsync(Course course, long companyId, CancellationToken ct = default)

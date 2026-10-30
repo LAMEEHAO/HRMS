@@ -25,6 +25,12 @@
             <p>Monitor company-wide employee enrollment, track compliance module completions, review quiz scores, and verify issued certificates.</p>
         </div>
         <div class="header-actions">
+            @if (Model.CanManage)
+            {
+                <a class="dashboard-button secondary" asp-page="/Learning/Manage" asp-route-tab="report" asp-route-roleDashboard="@role" title="View Course Enrolment & Completion Analytics">
+                    📊 Course Analytics
+                </a>
+            }
             <a class="dashboard-button secondary" asp-page-handler="ExportCsv" asp-route-CourseId="@Model.CourseId" asp-route-Status="@Model.Status" asp-route-Search="@Model.Search">
                 📥 Export to CSV
             </a>

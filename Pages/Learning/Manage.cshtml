@@ -78,196 +78,471 @@
         </a>
     </nav>
 
-    <!-- KPI Metric Cards -->
-    <section class="learning-metrics-grid">
-        <article class="metric-card hoverable blue">
-            <span class="metric-icon">📚</span>
-            <div>
-                <strong>@Model.TotalCourses</strong>
-                <span>Total Courses</span>
-            </div>
-        </article>
-        <article class="metric-card hoverable green">
-            <span class="metric-icon">✓</span>
-            <div>
-                <strong>@Model.PublishedCourses</strong>
-                <span>Published Courses</span>
-            </div>
-        </article>
-        <article class="metric-card hoverable amber">
-            <span class="metric-icon">✎</span>
-            <div>
-                <strong>@Model.DraftCourses</strong>
-                <span>Drafts In Progress</span>
-            </div>
-        </article>
-        <article class="metric-card hoverable cyan">
-            <span class="metric-icon">👥</span>
-            <div>
-                <strong>@Model.TotalEnrollments</strong>
-                <span>Total Enrollments</span>
-            </div>
-        </article>
-    </section>
+    <!-- Manage Sub-Tabs -->
+    <nav class="learning-tab-nav" aria-label="Course Management Sections" style="margin-top:16px;">
+        <a class="learning-tab-link @(Model.CurrentTab == "courses" ? "active" : "")"
+           asp-page="/Learning/Manage" asp-route-roleDashboard="@role" asp-route-tab="courses">
+            📚 Course Inventory
+        </a>
+        <a class="learning-tab-link @(Model.CurrentTab == "report" ? "active" : "")"
+           asp-page="/Learning/Manage" asp-route-roleDashboard="@role" asp-route-tab="report">
+            📊 Enrolment &amp; Completion Report
+        </a>
+    </nav>
 
-    <!-- Admin Course Management Table -->
-    <section class="content-card">
-        <header class="card-heading">
-            <div>
-                <span>Course Inventory</span>
-                <h2>All Created Courses</h2>
-            </div>
-            <a class="dashboard-button primary sm" asp-page="/Learning/CourseEdit" asp-route-roleDashboard="@role">
-                + Add New Course
-            </a>
-        </header>
+    @if (Model.CurrentTab == "courses")
+    {
+        <!-- KPI Metric Cards -->
+        <section class="learning-metrics-grid">
+            <article class="metric-card hoverable blue">
+                <span class="metric-icon">📚</span>
+                <div>
+                    <strong>@Model.TotalCourses</strong>
+                    <span>Total Courses</span>
+                </div>
+            </article>
+            <article class="metric-card hoverable green">
+                <span class="metric-icon">✓</span>
+                <div>
+                    <strong>@Model.PublishedCourses</strong>
+                    <span>Published Courses</span>
+                </div>
+            </article>
+            <article class="metric-card hoverable amber">
+                <span class="metric-icon">✎</span>
+                <div>
+                    <strong>@Model.DraftCourses</strong>
+                    <span>Drafts In Progress</span>
+                </div>
+            </article>
+            <article class="metric-card hoverable cyan">
+                <span class="metric-icon">👥</span>
+                <div>
+                    <strong>@Model.TotalEnrollments</strong>
+                    <span>Total Enrollments</span>
+                </div>
+            </article>
+        </section>
 
-        @if (Model.AdminCourses.Count == 0)
-        {
-            <div class="learning-empty-state">
-                <div class="empty-icon">📝</div>
-                <h3>No courses created yet</h3>
-                <p>Click the button below to start creating your first training course with modules and quizzes.</p>
-                <a class="dashboard-button primary" asp-page="/Learning/CourseEdit" asp-route-roleDashboard="@role">+ Create First Course</a>
-            </div>
-        }
-        else
-        {
-            <div class="company-table-wrap">
-                <table class="company-table learning-admin-table">
-                    <thead>
-                        <tr>
-                            <th>Course Title</th>
-                            <th>Category</th>
-                            <th>Audience</th>
-                            <th>Status</th>
-                            <th>Type</th>
-                            <th>Modules</th>
-                            <th>Quiz</th>
-                            <th class="num">Enrolled</th>
-                            <th>Created</th>
-                            <th class="actions">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var c in Model.AdminCourses)
-                        {
+        <!-- Admin Course Management Table -->
+        <section class="content-card">
+            <header class="card-heading">
+                <div>
+                    <span>Course Inventory</span>
+                    <h2>All Created Courses</h2>
+                </div>
+                <a class="dashboard-button primary sm" asp-page="/Learning/CourseEdit" asp-route-roleDashboard="@role">
+                    + Add New Course
+                </a>
+            </header>
+
+            @if (Model.AdminCourses.Count == 0)
+            {
+                <div class="learning-empty-state">
+                    <div class="empty-icon">📝</div>
+                    <h3>No courses created yet</h3>
+                    <p>Click the button below to start creating your first training course with modules and quizzes.</p>
+                    <a class="dashboard-button primary" asp-page="/Learning/CourseEdit" asp-route-roleDashboard="@role">+ Create First Course</a>
+                </div>
+            }
+            else
+            {
+                <div class="company-table-wrap">
+                    <table class="company-table learning-admin-table">
+                        <thead>
                             <tr>
-                                <td>
-                                    <strong class="course-name-title">@c.Title</strong>
-                                    @if (c.IsShared)
-                                    {
-                                        <span class="badge" style="background:#e0f2fe;color:#0369a1;font-size:10px;padding:2px 6px;margin-left:4px;" title="Shared global course template (Read-Only)">Shared by Group</span>
-                                    }
-                                    @if (c.IsMandatory)
-                                    {
-                                        <span class="badge mandatory-sm">Mandatory</span>
-                                    }
-                                </td>
-                                <td>@(c.Category ?? "General")</td>
-                                <td>
-                                    @if (c.IsShared)
-                                    {
-                                        <span class="badge" style="background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;font-size:11px;" title="@c.AudienceSummary (Mode: @c.EnrolmentMode)">
-                                            🌐 @c.AudienceSummary (@c.EnrolmentMode)
-                                        </span>
-                                    }
-                                    else if (c.TargetAudienceType == "ALL")
-                                    {
-                                        <span class="badge" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;font-size:11px;">
-                                            🌐 All Staff
-                                        </span>
-                                    }
-                                    else if (c.TargetAudienceType == "DEPARTMENT")
-                                    {
-                                        <span class="badge" style="background:#e0e7ff;color:#3730a3;border:1px solid #c7d2fe;font-size:11px;" title="@c.AudienceSummary">
-                                            🏢 @c.AudienceSummary
-                                        </span>
-                                    }
-                                    else
-                                    {
-                                        <span class="badge" style="background:#fef3c7;color:#92400e;border:1px solid #fde68a;font-size:11px;" title="@c.AudienceSummary">
-                                            👤 @c.AudienceSummary
-                                        </span>
-                                    }
-                                    @if (c.AutoEnroll)
-                                    {
-                                        <span title="Auto-enroll enabled" style="font-size:11px;margin-left:4px;">⚡</span>
-                                    }
-                                </td>
-                                <td>
-                                    <span class="status-pill @(c.Status.ToLowerInvariant())">
-                                        @c.Status
-                                    </span>
-                                </td>
-                                <td>@c.TrainingType</td>
-                                <td>@c.ModulesCount module(s)</td>
-                                <td>
-                                    @if (c.HasQuiz)
-                                    {
-                                        <span class="quiz-badge yes">Yes</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="quiz-badge no">None</span>
-                                    }
-                                </td>
-                                <td class="num">@c.EnrollmentsCount</td>
-                                <td>@c.CreatedAt.ToString("dd MMM yyyy")</td>
-                                <td class="actions-cell">
-                                    <div class="action-btn-group">
+                                <th>Course Title</th>
+                                <th>Category</th>
+                                <th>Audience</th>
+                                <th>Status</th>
+                                <th>Type</th>
+                                <th>Modules</th>
+                                <th>Quiz</th>
+                                <th class="num">Enrolled</th>
+                                <th>Created</th>
+                                <th class="actions">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var c in Model.AdminCourses)
+                            {
+                                <tr>
+                                    <td>
+                                        <strong class="course-name-title">@c.Title</strong>
                                         @if (c.IsShared)
                                         {
-                                            @if (c.CanAssignStaff)
+                                            <span class="badge" style="background:#e0f2fe;color:#0369a1;font-size:10px;padding:2px 6px;margin-left:4px;" title="Shared global course template (Read-Only)">Shared by Group</span>
+                                        }
+                                        @if (c.IsMandatory)
+                                        {
+                                            <span class="badge mandatory-sm">Mandatory</span>
+                                        }
+                                    </td>
+                                    <td>@(c.Category ?? "General")</td>
+                                    <td>
+                                        @if (c.IsShared)
+                                        {
+                                            <span class="badge" style="background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;font-size:11px;" title="@c.AudienceSummary (Mode: @c.EnrolmentMode)">
+                                                🌐 @c.AudienceSummary (@c.EnrolmentMode)
+                                            </span>
+                                        }
+                                        else if (c.TargetAudienceType == "ALL")
+                                        {
+                                            <span class="badge" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;font-size:11px;">
+                                                🌐 All Staff
+                                            </span>
+                                        }
+                                        else if (c.TargetAudienceType == "DEPARTMENT")
+                                        {
+                                            <span class="badge" style="background:#e0e7ff;color:#3730a3;border:1px solid #c7d2fe;font-size:11px;" title="@c.AudienceSummary">
+                                                🏢 @c.AudienceSummary
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge" style="background:#fef3c7;color:#92400e;border:1px solid #fde68a;font-size:11px;" title="@c.AudienceSummary">
+                                                👤 @c.AudienceSummary
+                                            </span>
+                                        }
+                                        @if (c.AutoEnroll)
+                                        {
+                                            <span title="Auto-enroll enabled" style="font-size:11px;margin-left:4px;">⚡</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="status-pill @(c.Status.ToLowerInvariant())">
+                                            @c.Status
+                                        </span>
+                                    </td>
+                                    <td>@c.TrainingType</td>
+                                    <td>@c.ModulesCount module(s)</td>
+                                    <td>
+                                        @if (c.HasQuiz)
+                                        {
+                                            <span class="quiz-badge yes">Yes</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="quiz-badge no">None</span>
+                                        }
+                                    </td>
+                                    <td class="num">
+                                        <a asp-page="/Learning/Manage" asp-route-tab="report" asp-route-courseId="@c.Id" asp-route-roleDashboard="@role" title="View enrolment report for @c.Title" style="color:var(--lms-primary);font-weight:700;text-decoration:underline;">
+                                            @c.EnrollmentsCount
+                                        </a>
+                                    </td>
+                                    <td>@c.CreatedAt.ToString("dd MMM yyyy")</td>
+                                    <td class="actions-cell">
+                                        <div class="action-btn-group">
+                                            <a class="table-action-link" asp-page="/Learning/Manage" asp-route-tab="report" asp-route-courseId="@c.Id" asp-route-roleDashboard="@role" title="View enrolment & completion analytics">
+                                                📊 Report
+                                            </a>
+                                            @if (c.IsShared)
                                             {
-                                                <button type="button" class="table-action-btn-mini" style="background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;" onclick="openAssignModal(@c.Id, '@c.Title.Replace("'", "\\'")')">
-                                                    👥 Assign Staff
-                                                </button>
+                                                @if (c.CanAssignStaff)
+                                                {
+                                                    <button type="button" class="table-action-btn-mini" style="background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;" onclick="openAssignModal(@c.Id, '@c.Title.Replace("'", "\\'")')">
+                                                        👥 Assign Staff
+                                                    </button>
+                                                }
+                                                <form method="post" asp-page-handler="Duplicate" asp-route-courseId="@c.Id" class="inline-form" title="Copy course into your company workspace as a Draft">
+                                                    <button type="submit" class="table-action-btn-mini" style="background:#f0fdf4;border:1px solid #86efac;color:#15803d;" onclick="return confirm('Duplicate \'@c.Title\' into your company as a Draft?')">
+                                                        📋 Duplicate to My Company
+                                                    </button>
+                                                </form>
+                                                <a class="table-action-link" asp-page="/Learning/Player" asp-route-courseId="@c.Id" target="_blank" title="Preview course as student">
+                                                    👁️ Preview
+                                                </a>
                                             }
-                                            <form method="post" asp-page-handler="Duplicate" asp-route-courseId="@c.Id" class="inline-form" title="Copy course into your company workspace as a Draft">
-                                                <button type="submit" class="table-action-btn-mini" style="background:#f0fdf4;border:1px solid #86efac;color:#15803d;" onclick="return confirm('Duplicate \'@c.Title\' into your company as a Draft?')">
-                                                    📋 Duplicate to My Company
-                                                </button>
-                                            </form>
-                                            <a class="table-action-link" asp-page="/Learning/Player" asp-route-courseId="@c.Id" target="_blank" title="Preview course as student">
-                                                👁️ Preview
+                                            else
+                                            {
+                                                <a class="table-action-link" asp-page="/Learning/CourseEdit" asp-route-id="@c.Id" asp-route-roleDashboard="@role" title="Edit course structure & audience">
+                                                    ✏️ Edit
+                                                </a>
+                                                <a class="table-action-link" asp-page="/Learning/Player" asp-route-courseId="@c.Id" target="_blank" title="Preview course as student">
+                                                    👁️ Preview
+                                                </a>
+                                                <form method="post" asp-page-handler="SyncEnrollments" asp-route-courseId="@c.Id" class="inline-form" title="Enroll any un-enrolled target employees now">
+                                                    <button type="submit" class="table-action-btn-mini" style="background:#f8fafc;border:1px solid #cbd5e1;color:#1e293b;" onclick="return confirm('Assign and auto-enroll any un-enrolled target employees for \'@c.Title\'?')">
+                                                        ⚡ Assign
+                                                    </button>
+                                                </form>
+                                                <form method="post" asp-page-handler="TogglePublish" asp-route-courseId="@c.Id" class="inline-form">
+                                                    <button type="submit" class="table-action-btn-mini @(c.Status == "Published" ? "btn-unpublish" : "btn-publish")"
+                                                            onclick="return confirm('Change status of \'@c.Title\' to @(c.Status == "Published" ? "Draft" : "Published")?')">
+                                                        @(c.Status == "Published" ? "Unpublish" : "Publish")
+                                                    </button>
+                                                </form>
+                                                <form method="post" asp-page-handler="Archive" asp-route-courseId="@c.Id" class="inline-form">
+                                                    <button type="submit" class="table-action-btn-mini" style="background:#fef2f2;border:1px solid #fecaca;color:#dc2626;"
+                                                            onclick="return confirm('Archive course \'@c.Title\'? It will be removed from learner catalogs.')">
+                                                        🗑️ Archive
+                                                    </button>
+                                                </form>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    }
+    else if (Model.CurrentTab == "report")
+    {
+        <!-- KPI Metric Cards -->
+        <section class="learning-metrics-grid" style="margin-bottom:20px;">
+            <article class="metric-card hoverable blue">
+                <span class="metric-icon">👥</span>
+                <div>
+                    <strong>@Model.ReportTotalEligible</strong>
+                    <span>Eligible Staff</span>
+                </div>
+            </article>
+            <article class="metric-card hoverable cyan">
+                <span class="metric-icon">📥</span>
+                <div>
+                    <strong>@Model.ReportTotalEnrolled</strong>
+                    <span>Total Enrolled</span>
+                </div>
+            </article>
+            <article class="metric-card hoverable amber">
+                <span class="metric-icon">⏳</span>
+                <div>
+                    <strong>@Model.ReportInProgress</strong>
+                    <span>In Progress</span>
+                </div>
+            </article>
+            <article class="metric-card hoverable green">
+                <span class="metric-icon">✓</span>
+                <div>
+                    <strong>@Model.ReportCompleted</strong>
+                    <span>Completed</span>
+                </div>
+            </article>
+            <article class="metric-card hoverable @(Model.ReportOverdue > 0 ? "red" : "blue")">
+                <span class="metric-icon">⚠️</span>
+                <div>
+                    <strong style="@(Model.ReportOverdue > 0 ? "color:#dc2626;" : "")">@Model.ReportOverdue</strong>
+                    <span>Overdue</span>
+                </div>
+            </article>
+            <article class="metric-card hoverable purple">
+                <span class="metric-icon">📈</span>
+                <div>
+                    <strong>@Model.ReportCompletionRate%</strong>
+                    <span>Completion Rate</span>
+                </div>
+            </article>
+        </section>
+
+        <!-- Course Summary Table (Matching Platform Aggregate Report Layout) -->
+        <section class="content-card" style="margin-bottom:24px;">
+            <header class="card-heading">
+                <div>
+                    <span>Company Learning Analytics</span>
+                    <h2>Course Enrolment &amp; Completion Report</h2>
+                </div>
+                <form method="get" class="company-filter-bar" style="margin:0;">
+                    <input type="hidden" name="roleDashboard" value="@role" />
+                    <input type="hidden" name="tab" value="report" />
+                    <input type="search" name="q" value="@Model.SearchQuery" placeholder="Search learner or course..." style="min-width:180px;" />
+                    <select name="courseId" onchange="this.form.submit()">
+                        <option value="">All Company Courses</option>
+                        @foreach (var c in Model.AdminCourses)
+                        {
+                            <option value="@c.Id" selected="@(Model.SelectedCourseId == c.Id)">@c.Title</option>
+                        }
+                    </select>
+                    <select name="status" onchange="this.form.submit()">
+                        <option value="">All Statuses</option>
+                        <option value="Completed" selected="@(Model.StatusFilter == "Completed")">Completed</option>
+                        <option value="In Progress" selected="@(Model.StatusFilter == "In Progress")">In Progress</option>
+                        <option value="Overdue" selected="@(Model.StatusFilter == "Overdue")">Overdue</option>
+                    </select>
+                    <button type="submit" class="dashboard-button secondary sm">Filter</button>
+                    <a asp-page="/Learning/Manage" asp-route-roleDashboard="@role" asp-route-tab="report" class="dashboard-button secondary sm">Reset</a>
+                </form>
+            </header>
+
+            @if (Model.CourseReports.Count == 0)
+            {
+                <div class="learning-empty-state">
+                    <div class="empty-icon">📊</div>
+                    <h3>No course report data available</h3>
+                    <p>There are no courses matching the selected filters.</p>
+                </div>
+            }
+            else
+            {
+                <div class="company-table-wrap">
+                    <table class="company-table">
+                        <thead>
+                            <tr>
+                                <th>Course Title</th>
+                                <th>Audience</th>
+                                <th class="num">Eligible Staff</th>
+                                <th class="num">Enrolled</th>
+                                <th class="num">In Progress</th>
+                                <th class="num">Completed</th>
+                                <th class="num">Overdue</th>
+                                <th class="num">% Done</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in Model.CourseReports)
+                            {
+                                <tr>
+                                    <td>
+                                        <strong>@r.CourseTitle</strong>
+                                    </td>
+                                    <td>
+                                        <span class="badge" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;font-size:11px;">
+                                            @r.AudienceSummary
+                                        </span>
+                                    </td>
+                                    <td class="num">@r.EligibleStaff</td>
+                                    <td class="num">@r.EnrolledCount</td>
+                                    <td class="num">@r.InProgressCount</td>
+                                    <td class="num" style="color:#16a34a;font-weight:600;">@r.CompletedCount</td>
+                                    <td class="num" style="@(r.OverdueCount > 0 ? "color:#dc2626;font-weight:600;" : "")">@r.OverdueCount</td>
+                                    <td class="num">
+                                        <div class="records-progress" style="justify-content:flex-end;">
+                                            <div class="records-progress-bar" style="max-width:80px;">
+                                                <div class="records-progress-fill" style="width: @(r.CompletionRate)%"></div>
+                                            </div>
+                                            <span style="font-weight:600;min-width:36px;text-align:right;">@(r.CompletionRate)%</span>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <!-- Detailed Individual Learner Breakdown Table -->
+        <section class="content-card">
+            <header class="card-heading">
+                <div>
+                    <span>Learner Level Tracking</span>
+                    <h2>Learner Enrolment &amp; Completion Breakdown</h2>
+                    <p style="margin:4px 0 0 0;font-size:13px;color:#64748b;">
+                        See who enrolled, who completed, their module completion percentages, quiz scores, and certificates.
+                    </p>
+                </div>
+                <div style="font-size:13px;color:#64748b;font-weight:600;">
+                    Showing @Model.LearnerProgress.Count learner(s)
+                </div>
+            </header>
+
+            @if (Model.LearnerProgress.Count == 0)
+            {
+                <div class="learning-empty-state">
+                    <div class="empty-icon">👥</div>
+                    <h3>No learner records found</h3>
+                    <p>No individual employee enrolments match the selected filters.</p>
+                </div>
+            }
+            else
+            {
+                <div class="company-table-wrap">
+                    <table class="company-table records-table">
+                        <thead>
+                            <tr>
+                                <th>Employee</th>
+                                <th>Department</th>
+                                <th>Course Title</th>
+                                <th>Enrolled Date</th>
+                                <th>Due Date</th>
+                                <th>Progress %</th>
+                                <th>Status</th>
+                                <th>Quiz Score</th>
+                                <th>Completed Date</th>
+                                <th>Certificate</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Model.LearnerProgress)
+                            {
+                                <tr>
+                                    <td>
+                                        <strong>@l.FullName</strong>
+                                        <small class="emp-code" style="display:block;color:#64748b;font-size:11px;">@l.EmployeeNo</small>
+                                    </td>
+                                    <td>@(l.DepartmentName ?? "-")</td>
+                                    <td><strong>@l.CourseTitle</strong></td>
+                                    <td>@l.EnrolledAt.ToString("dd MMM yyyy")</td>
+                                    <td>
+                                        @if (l.DueDate.HasValue)
+                                        {
+                                            <span style="color:@(l.IsOverdue ? "#dc2626" : "#475569");font-weight:@(l.IsOverdue ? "700" : "400");">
+                                                @l.DueDate.Value.ToString("dd MMM yyyy")
+                                                @if (l.IsOverdue)
+                                                {
+                                                    <small style="display:block;color:#dc2626;">(Overdue)</small>
+                                                }
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <div class="records-progress">
+                                            <div class="records-progress-bar">
+                                                <div class="records-progress-fill" style="width: @(l.ProgressPercentage)%"></div>
+                                            </div>
+                                            <span style="font-weight:600;">@(l.ProgressPercentage)%</span>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        @if (l.IsOverdue)
+                                        {
+                                            <span class="status-pill overdue">Overdue</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="status-pill @(l.Status == "Completed" ? "completed" : "in-progress")">
+                                                @l.Status
+                                            </span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (l.QuizScore.HasValue)
+                                        {
+                                            <strong>@l.QuizScore%</strong>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                    </td>
+                                    <td>@(l.CompletionDate?.ToString("dd MMM yyyy") ?? "-")</td>
+                                    <td>
+                                        @if (l.CertificateId.HasValue)
+                                        {
+                                            <a class="cert-link-pill" asp-page="/Learning/Certificate" asp-route-certificateId="@l.CertificateId" target="_blank" title="View certificate @l.CertificateCode">
+                                                📜 @l.CertificateCode
                                             </a>
                                         }
                                         else
                                         {
-                                            <a class="table-action-link" asp-page="/Learning/CourseEdit" asp-route-id="@c.Id" asp-route-roleDashboard="@role" title="Edit course structure & audience">
-                                                ✏️ Edit
-                                            </a>
-                                            <a class="table-action-link" asp-page="/Learning/Player" asp-route-courseId="@c.Id" target="_blank" title="Preview course as student">
-                                                👁️ Preview
-                                            </a>
-                                            <form method="post" asp-page-handler="SyncEnrollments" asp-route-courseId="@c.Id" class="inline-form" title="Enroll any un-enrolled target employees now">
-                                                <button type="submit" class="table-action-btn-mini" style="background:#f8fafc;border:1px solid #cbd5e1;color:#1e293b;" onclick="return confirm('Assign and auto-enroll any un-enrolled target employees for \'@c.Title\'?')">
-                                                    ⚡ Assign
-                                                </button>
-                                            </form>
-                                            <form method="post" asp-page-handler="TogglePublish" asp-route-courseId="@c.Id" class="inline-form">
-                                                <button type="submit" class="table-action-btn-mini @(c.Status == "Published" ? "btn-unpublish" : "btn-publish")"
-                                                        onclick="return confirm('Change status of \'@c.Title\' to @(c.Status == "Published" ? "Draft" : "Published")?')">
-                                                    @(c.Status == "Published" ? "Unpublish" : "Publish")
-                                                </button>
-                                            </form>
-                                            <form method="post" asp-page-handler="Archive" asp-route-courseId="@c.Id" class="inline-form">
-                                                <button type="submit" class="table-action-btn-mini" style="background:#fef2f2;border:1px solid #fecaca;color:#dc2626;"
-                                                        onclick="return confirm('Archive course \'@c.Title\'? It will be removed from learner catalogs.')">
-                                                    🗑️ Archive
-                                                </button>
-                                            </form>
+                                            <span class="text-muted">-</span>
                                         }
-                                    </div>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        }
-    </section>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    }
 
     <!-- Assign Staff Modal for Assigned-Only Courses -->
     <dialog id="assignStaffModal" style="border:none;border-radius:8px;box-shadow:0 10px 25px rgba(0,0,0,0.2);max-width:550px;width:100%;padding:0;">
