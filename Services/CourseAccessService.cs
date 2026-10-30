@@ -2,6 +2,8 @@ using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace HrmsLogin.Services;
 
@@ -13,6 +15,7 @@ public interface ICourseAccessService
     Task<CourseEnrollment?> EnrollAsync(long courseId, ClaimsPrincipal user, CancellationToken ct = default);
     Task<int> AutoEnrollEmployeeAsync(long employeeId, CancellationToken ct = default);
     Task<int> AutoEnrollEmployeeAsync(long employeeId, long? overrideCompanyId, CancellationToken ct = default);
+    Task<int> AutoEnrollEmployeeAsync(long employeeId, long? overrideCompanyId, long? overrideDepartmentId, bool? overrideIsActive = null, CancellationToken ct = default);
 }
 
 public sealed record CourseAccessResult(
@@ -30,7 +33,10 @@ public sealed class CourseAccessService(
     HrmsDbContext db,
     INavigationPermissionService navigation,
     ICurrentCompanyContext companyContext,
-    IHrmsAuditWriter audit) : ICourseAccessService
+    IHrmsAuditWriter audit,
+    IServiceScopeFactory? scopeFactory = null,
+    ILogger<CourseAccessService>? logger = null,
+    Func<HrmsDbContext>? dbContextFactory = null) : ICourseAccessService
 {
     public async Task<CourseAccessResult> ValidateCourseAccessAsync(long courseId, ClaimsPrincipal user, CancellationToken ct = default)
     {
@@ -236,113 +242,192 @@ public sealed class CourseAccessService(
         return enrollment;
     }
 
-    public Task<int> AutoEnrollEmployeeAsync(long employeeId, CancellationToken ct = default)
-        => AutoEnrollEmployeeAsync(employeeId, null, ct);
-
-    public async Task<int> AutoEnrollEmployeeAsync(long employeeId, long? overrideCompanyId, CancellationToken ct = default)
+    private (HrmsDbContext Context, IDisposable? Scope, bool IsOwner) CreateIsolatedContext()
     {
-        var employee = await db.Employees
-            .AsNoTracking()
-            .FirstOrDefaultAsync(e => e.Id == employeeId && e.DeletedAt == null && e.IsActive, ct);
-
-        if (employee is null) return 0;
-
-        var companyId = overrideCompanyId ?? employee.CompanyId;
-        var deptId = employee.DepartmentId;
-
-        var matchingCourses = await db.Courses
-            .Include(c => c.TargetDepartments)
-            .Include(c => c.TargetEmployees)
-            .Where(c => c.DeletedAt == null && c.Status == "Published" && c.AutoEnroll
-                && (c.CompanyId == null || c.CompanyId == companyId))
-            .Where(c =>
-                c.TargetAudienceType == "ALL" ||
-                (c.TargetAudienceType == "DEPARTMENT" && c.TargetDepartments.Any(td => td.DepartmentId == deptId && td.DeletedAt == null)) ||
-                (c.TargetAudienceType == "INDIVIDUAL" && c.TargetEmployees.Any(te => te.EmployeeId == employee.Id && te.DeletedAt == null))
-            )
-            .ToListAsync(ct);
-
-        if (matchingCourses.Count == 0) return 0;
-
-        var existingCourseIds = await db.CourseEnrollments
-            .Where(e => e.EmployeeId == employeeId && e.DeletedAt == null)
-            .Select(e => e.CourseId)
-            .ToHashSetAsync(ct);
-
-        var userAccount = await db.Users
-            .FirstOrDefaultAsync(u => u.EmployeeId == employeeId && u.DeletedAt == null, ct);
-
-        var enrolledCount = 0;
-        var now = DateTimeOffset.UtcNow;
-
-        foreach (var course in matchingCourses.Where(c => !existingCourseIds.Contains(c.Id)))
+        if (scopeFactory != null)
         {
-            var dueDate = course.DueDays.HasValue && course.DueDays.Value > 0
-                ? (DateTimeOffset?)now.AddDays(course.DueDays.Value)
-                : null;
-
-            var enr = new CourseEnrollment
+            var scope = scopeFactory.CreateScope();
+            return (scope.ServiceProvider.GetRequiredService<HrmsDbContext>(), scope, true);
+        }
+        if (dbContextFactory != null)
+        {
+            return (dbContextFactory(), null, true);
+        }
+        try
+        {
+            var connStr = db.Database.GetConnectionString();
+            if (!string.IsNullOrWhiteSpace(connStr))
             {
-                CompanyId = companyId,
-                CourseId = course.Id,
-                EmployeeId = employeeId,
-                UserId = userAccount?.Id,
-                Status = "In Progress",
-                ProgressPercentage = 0,
-                CompletedItemsCsv = string.Empty,
-                EnrolledAt = now,
-                DueDate = dueDate,
-                CreatedAt = now
-            };
+                var options = new DbContextOptionsBuilder<HrmsDbContext>()
+                    .UseSqlServer(connStr, sql => sql.EnableRetryOnFailure(3))
+                    .Options;
+                return (new HrmsDbContext(options), null, true);
+            }
+        }
+        catch
+        {
+            // fallback to db
+        }
+        return (db, null, false);
+    }
 
-            db.CourseEnrollments.Add(enr);
-            enrolledCount++;
+    public Task<int> AutoEnrollEmployeeAsync(long employeeId, CancellationToken ct = default)
+        => AutoEnrollEmployeeAsync(employeeId, null, null, null, ct);
 
-            if (userAccount is not null)
+    public Task<int> AutoEnrollEmployeeAsync(long employeeId, long? overrideCompanyId, CancellationToken ct = default)
+        => AutoEnrollEmployeeAsync(employeeId, overrideCompanyId, null, null, ct);
+
+    public async Task<int> AutoEnrollEmployeeAsync(long employeeId, long? overrideCompanyId, long? overrideDepartmentId, bool? overrideIsActive = null, CancellationToken ct = default)
+    {
+        var (context, scope, isOwner) = CreateIsolatedContext();
+        try
+        {
+            var employee = await context.Employees
+                .AsNoTracking()
+                .FirstOrDefaultAsync(e => e.Id == employeeId && e.DeletedAt == null, ct);
+
+            if (employee is null) return 0;
+
+            var isActive = overrideIsActive ?? employee.IsActive;
+            if (!isActive) return 0;
+
+            var companyId = overrideCompanyId ?? employee.CompanyId;
+            var deptId = overrideDepartmentId ?? employee.DepartmentId;
+
+            var matchingCourses = await context.Courses
+                .AsNoTracking()
+                .Include(c => c.TargetDepartments)
+                .Include(c => c.TargetEmployees)
+                .Where(c => c.DeletedAt == null && c.Status == "Published" && c.AutoEnroll
+                    && (c.CompanyId == null || c.CompanyId == companyId))
+                .Where(c =>
+                    c.TargetAudienceType == "ALL" ||
+                    (c.TargetAudienceType == "DEPARTMENT" && c.TargetDepartments.Any(td => td.DepartmentId == deptId && td.DeletedAt == null)) ||
+                    (c.TargetAudienceType == "INDIVIDUAL" && c.TargetEmployees.Any(te => te.EmployeeId == employee.Id && te.DeletedAt == null))
+                )
+                .ToListAsync(ct);
+
+            if (matchingCourses.Count == 0) return 0;
+
+            var existingCourseIds = await context.CourseEnrollments
+                .AsNoTracking()
+                .Where(e => e.EmployeeId == employeeId && e.DeletedAt == null)
+                .Select(e => e.CourseId)
+                .ToHashSetAsync(ct);
+
+            var userAccount = await context.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(u => u.EmployeeId == employeeId && u.DeletedAt == null, ct);
+
+            var enrolledCount = 0;
+            var now = DateTimeOffset.UtcNow;
+
+            foreach (var course in matchingCourses.Where(c => !existingCourseIds.Contains(c.Id)))
             {
-                db.NotificationRecipients.Add(new NotificationRecipient
+                var dueDate = course.DueDays.HasValue && course.DueDays.Value > 0
+                    ? (DateTimeOffset?)now.AddDays(course.DueDays.Value)
+                    : null;
+
+                var enr = new CourseEnrollment
                 {
-                    UserId = userAccount.Id,
                     CompanyId = companyId,
-                    Category = "LEARNING",
-                    Kind = "ASSIGNMENT",
-                    Title = "New Training Course Assigned",
-                    Summary = $"You have been assigned to complete the training course '{course.Title}'.",
-                    ModuleSlug = "my-training",
-                    RequiresAction = true,
-                    InAppVisible = true,
+                    CourseId = course.Id,
+                    EmployeeId = employeeId,
+                    UserId = userAccount?.Id,
+                    Status = "In Progress",
+                    ProgressPercentage = 0,
+                    CompletedItemsCsv = string.Empty,
+                    EnrolledAt = now,
+                    DueDate = dueDate,
                     CreatedAt = now
-                });
-            }
+                };
 
-            audit.Record(
-                "CourseEnrollment",
-                AuditAction.Create,
-                course.Id,
-                $"Auto-enrolled employee {employee.FullName} in course '{course.Title}'",
-                new
+                context.CourseEnrollments.Add(enr);
+
+                try
                 {
-                    action = "auto_enroll",
-                    courseId = course.Id,
-                    courseTitle = course.Title,
-                    employeeId = employee.Id,
-                    companyId = companyId
+                    await context.SaveChangesAsync(ct);
+                    enrolledCount++;
+
+                    audit.Record(
+                        "CourseEnrollment",
+                        AuditAction.Create,
+                        course.Id,
+                        $"Auto-enrolled employee {employee.FullName} in course '{course.Title}'",
+                        new
+                        {
+                            action = "auto_enroll",
+                            courseId = course.Id,
+                            courseTitle = course.Title,
+                            employeeId = employee.Id,
+                            companyId = companyId
+                        }
+                    );
+
+                    if (userAccount is not null)
+                    {
+                        var notif = new NotificationRecipient
+                        {
+                            UserId = userAccount.Id,
+                            CompanyId = companyId,
+                            DeduplicationKey = $"learning-auto-enroll-{course.Id}-{userAccount.Id}",
+                            Category = "LEARNING",
+                            Kind = "ASSIGNMENT",
+                            Title = "New Training Course Assigned",
+                            Summary = $"You have been assigned to complete the training course '{course.Title}'.",
+                            ModuleSlug = "my-training",
+                            EntityType = "Course",
+                            EntityId = course.Id,
+                            RequiresAction = true,
+                            InAppVisible = true,
+                            CreatedAt = now
+                        };
+
+                        try
+                        {
+                            context.NotificationRecipients.Add(notif);
+                            await context.SaveChangesAsync(ct);
+                        }
+                        catch (Exception exNotif)
+                        {
+                            context.Entry(notif).State = EntityState.Detached;
+                            logger?.LogWarning(exNotif, "Failed to deliver auto-enroll notification for user {UserId} and course {CourseId}", userAccount.Id, course.Id);
+                        }
+                    }
                 }
-            );
-        }
+                catch (DbUpdateException ex)
+                {
+                    context.Entry(enr).State = EntityState.Detached;
 
-        if (enrolledCount > 0)
+                    if (IsDuplicateKeyException(ex))
+                    {
+                        logger?.LogDebug(ex, "Enrollment already exists for employee {EmployeeId} and course {CourseId}", employeeId, course.Id);
+                    }
+                    else
+                    {
+                        logger?.LogError(ex, "Failed to auto-enroll employee {EmployeeId} into course {CourseId}", employeeId, course.Id);
+                    }
+                }
+            }
+
+            return enrolledCount;
+        }
+        finally
         {
-            try
+            if (isOwner)
             {
-                await db.SaveChangesAsync(ct);
+                await context.DisposeAsync();
             }
-            catch (DbUpdateException)
-            {
-                db.ChangeTracker.Clear();
-            }
+            scope?.Dispose();
         }
+    }
 
-        return enrolledCount;
+    private static bool IsDuplicateKeyException(DbUpdateException ex)
+    {
+        var message = ex.InnerException?.Message ?? ex.Message;
+        return message.Contains("IX_course_enrollments", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("duplicate key", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("unique constraint", StringComparison.OrdinalIgnoreCase)
+            || (ex.InnerException is Microsoft.Data.SqlClient.SqlException sqlEx && (sqlEx.Number == 2601 || sqlEx.Number == 2627));
     }
 }

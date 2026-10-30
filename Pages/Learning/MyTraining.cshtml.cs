@@ -224,6 +224,14 @@ public sealed class MyTrainingModel(
             return RedirectToPage();
         }
 
+        // Refuse when a recertification is already active (RecertStartedAt has a value)
+        if (enrollment.RecertStartedAt.HasValue)
+        {
+            ErrorMessage = "A recertification cycle is already in progress for this course.";
+            Message = ErrorMessage;
+            return RedirectToPage();
+        }
+
         var activeCert = enrollment.Certificates.FirstOrDefault(c => c.DeletedAt == null && c.SupersededAt == null);
         var now = DateTimeOffset.UtcNow;
 

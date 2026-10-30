@@ -1089,7 +1089,7 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
             CreatedAt = now
         };
         db.Courses.Add(course);
-        db.CourseTargetDepartments.Add(new CourseTargetDepartment { CourseId = autoCourseId, DepartmentId = d2.Id });
+        db.CourseTargetDepartments.Add(new CourseTargetDepartment { Id = Interlocked.Add(ref seed, 100), CourseId = autoCourseId, DepartmentId = d2.Id });
         await db.SaveChangesAsync();
 
         var nav = new TestNavigation(("courses-training", new ModuleAccess(1, "COURSES_TRAINING", "Course Management", "courses-training", "Learning", true, true, true, false, false, false)));
@@ -1194,6 +1194,319 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
 
         var adminExport = await modelAdmin.OnGetExportCsvAsync(null, CancellationToken.None);
         Assert.IsType<FileContentResult>(adminExport);
+    }
+
+    [Fact]
+    public async Task MyTraining_recertify_twice_refuses_second_and_preserves_cycle_and_attempts()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, courseId) = await SeedEnvironmentAsync(db);
+        var now = DateTimeOffset.UtcNow;
+
+        var nav = new TestNavigation(
+            ("my-training", new ModuleAccess(1, "MY_TRAINING", "My Training", "my-training", "Learning", true, true, false, false, false, false)),
+            ("course-catalogue", new ModuleAccess(2, "COURSE_CATALOGUE", "Course Catalogue", "course-catalogue", "Learning", true, false, false, false, false, false))
+        );
+        var learnerUser = CreatePrincipal(c1, e1, u1);
+        var audit = new RecordingAuditWriter();
+        var courseAccess = new CourseAccessService(db, nav, new TestCompanyContext(c1), audit);
+
+        var course = await db.Courses.FirstAsync(c => c.Id == courseId);
+        course.CertificateValidityMonths = 12;
+
+        var enrollment = new CourseEnrollment
+        {
+            CompanyId = c1,
+            CourseId = courseId,
+            EmployeeId = e1,
+            UserId = u1,
+            Status = "Completed",
+            ProgressPercentage = 100,
+            EnrolledAt = now.AddMonths(-14),
+            RecertCycle = 1,
+            RecertStartedAt = null
+        };
+        db.CourseEnrollments.Add(enrollment);
+        await db.SaveChangesAsync();
+
+        var cert = new CourseCertificate
+        {
+            EnrollmentId = enrollment.Id,
+            CourseId = courseId,
+            EmployeeId = e1,
+            CertificateCode = "CERT-OLD-001",
+            IssueDate = now.AddMonths(-14),
+            ExpiryDate = now.AddMonths(-2), // Expired 2 months ago
+            CreatedAt = now.AddMonths(-14)
+        };
+        db.CourseCertificates.Add(cert);
+        await db.SaveChangesAsync();
+
+        var myTraining = new MyTrainingModel(db, nav, new TestCompanyContext(c1), courseAccess, audit)
+        {
+            PageContext = CreatePageContext(learnerUser)
+        };
+
+        // 1. First Recertify -> Starts recertification cycle 2
+        var res1 = await myTraining.OnPostRecertifyAsync(courseId, CancellationToken.None);
+        Assert.IsType<RedirectToPageResult>(res1);
+
+        db.ChangeTracker.Clear();
+        var enrAfterFirst = await db.CourseEnrollments.FirstAsync(e => e.Id == enrollment.Id);
+        Assert.Equal(2, enrAfterFirst.RecertCycle);
+        Assert.NotNull(enrAfterFirst.RecertStartedAt);
+
+        // Record a quiz attempt in cycle 2
+        var quiz = await db.CourseQuizzes.FirstAsync(q => q.CourseId == courseId);
+        var attempt = new QuizAttempt
+        {
+            EnrollmentId = enrollment.Id,
+            QuizId = quiz.Id,
+            Cycle = 2,
+            StartedAt = now.AddMinutes(5),
+            SubmittedAt = now.AddMinutes(10),
+            Score = 50,
+            Passed = false,
+            AnswersJson = "{}"
+        };
+        db.QuizAttempts.Add(attempt);
+        await db.SaveChangesAsync();
+
+        // 2. Second Recertify pressed while cycle is still active -> Refused!
+        var myTraining2 = new MyTrainingModel(db, nav, new TestCompanyContext(c1), courseAccess, audit)
+        {
+            PageContext = CreatePageContext(learnerUser)
+        };
+        var res2 = await myTraining2.OnPostRecertifyAsync(courseId, CancellationToken.None);
+        Assert.IsType<RedirectToPageResult>(res2);
+        Assert.Contains("already in progress", myTraining2.ErrorMessage ?? myTraining2.Message, StringComparison.OrdinalIgnoreCase);
+
+        db.ChangeTracker.Clear();
+        var enrAfterSecond = await db.CourseEnrollments.FirstAsync(e => e.Id == enrollment.Id);
+        // Cycle must remain 2 (not bumped to 3)
+        Assert.Equal(2, enrAfterSecond.RecertCycle);
+        Assert.NotNull(enrAfterSecond.RecertStartedAt);
+
+        // Attempts in cycle 2 must NOT be reset or deleted
+        var attemptsInCycle2 = await db.QuizAttempts.Where(a => a.EnrollmentId == enrollment.Id && a.Cycle == 2).CountAsync();
+        Assert.Equal(1, attemptsInCycle2);
+    }
+
+    [Fact]
+    public async Task EmployeeLifecycleService_department_transfer_and_reactivation_auto_enrolls_properly()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, _) = await SeedEnvironmentAsync(db);
+        var now = DateTimeOffset.UtcNow;
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var d1 = await db.Departments.FirstAsync(d => d.CompanyId == c1);
+        var d2 = new Department { Id = Interlocked.Add(ref seed, 100), CompanyId = c1, DepartmentCode = "RND", DepartmentName = "R&D" };
+        db.Departments.Add(d2);
+
+        var refType = await db.ReferenceTypes.FirstOrDefaultAsync(t => t.TypeCode == "EMPLOYEE_CHANGE_REASON")
+            ?? new ReferenceType { Id = Interlocked.Add(ref seed, 100), TypeCode = "EMPLOYEE_CHANGE_REASON", Name = "Change Reason", IsActive = true, CreatedAt = now };
+        if (refType.Id > 0 && !await db.ReferenceTypes.AnyAsync(t => t.Id == refType.Id)) db.ReferenceTypes.Add(refType);
+
+        var reason = await db.ReferenceValues.FirstOrDefaultAsync(r => r.ReferenceTypeId == refType.Id && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == c1))
+            ?? new ReferenceValue { Id = Interlocked.Add(ref seed, 100), ReferenceTypeId = refType.Id, ValueCode = "PROMOTION", ValueName = "Promotion", IsActive = true, CompanyId = c1, CreatedAt = now };
+        if (!await db.ReferenceValues.AnyAsync(r => r.Id == reason.Id)) db.ReferenceValues.Add(reason);
+
+        var statusType = await db.ReferenceTypes.FirstOrDefaultAsync(t => t.TypeCode == "EMPLOYMENT_STATUS")
+            ?? new ReferenceType { Id = Interlocked.Add(ref seed, 100), TypeCode = "EMPLOYMENT_STATUS", Name = "Employment Status", IsActive = true, CreatedAt = now };
+        if (statusType.Id > 0 && !await db.ReferenceTypes.AnyAsync(t => t.Id == statusType.Id)) db.ReferenceTypes.Add(statusType);
+
+        var statusConfirmed = await db.ReferenceValues.FirstOrDefaultAsync(r => r.ReferenceTypeId == statusType.Id && r.ValueCode == "CONFIRMED" && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == c1))
+            ?? new ReferenceValue { Id = Interlocked.Add(ref seed, 100), ReferenceTypeId = statusType.Id, ValueCode = "CONFIRMED", ValueName = "Confirmed", IsActive = true, CompanyId = c1, CreatedAt = now };
+        if (!await db.ReferenceValues.AnyAsync(r => r.Id == statusConfirmed.Id)) db.ReferenceValues.Add(statusConfirmed);
+
+        var statusProbation = await db.ReferenceValues.FirstOrDefaultAsync(r => r.ReferenceTypeId == statusType.Id && r.ValueCode == "PROBATION" && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == c1))
+            ?? new ReferenceValue { Id = Interlocked.Add(ref seed, 100), ReferenceTypeId = statusType.Id, ValueCode = "PROBATION", ValueName = "Probation", IsActive = true, CompanyId = c1, CreatedAt = now };
+        if (!await db.ReferenceValues.AnyAsync(r => r.Id == statusProbation.Id)) db.ReferenceValues.Add(statusProbation);
+
+        // New department course with AutoEnroll = true
+        var rndCourseId = Interlocked.Add(ref seed, 100);
+        var rndCourse = new Course
+        {
+            Id = rndCourseId,
+            CompanyId = c1,
+            Title = "R&D Safety Standards",
+            Category = "Compliance",
+            Status = "Published",
+            AutoEnroll = true,
+            TargetAudienceType = "DEPARTMENT",
+            CreatedAt = now
+        };
+        db.Courses.Add(rndCourse);
+        db.CourseTargetDepartments.Add(new CourseTargetDepartment { Id = Interlocked.Add(ref seed, 100), CourseId = rndCourseId, DepartmentId = d2.Id });
+
+        // General company course for all active employees
+        var allCourseId = Interlocked.Add(ref seed, 100);
+        var allCourse = new Course
+        {
+            Id = allCourseId,
+            CompanyId = c1,
+            Title = "General Company Orientation",
+            Category = "Orientation",
+            Status = "Published",
+            AutoEnroll = true,
+            TargetAudienceType = "ALL",
+            CreatedAt = now
+        };
+        db.Courses.Add(allCourse);
+
+        var branch = new BranchSite { Id = Interlocked.Add(ref seed, 100), CompanyId = c1, SiteCode = "HQ_" + c1, SiteName = "HQ Branch", IsActive = true, CreatedAt = now };
+        var grade = new JobGrade { Id = Interlocked.Add(ref seed, 100), GradeCode = "JG_" + c1, GradeName = "Grade " + c1, IsActive = true, CreatedAt = now };
+        var position = new Position { Id = Interlocked.Add(ref seed, 100), CompanyId = c1, DepartmentId = d2.Id, JobGradeId = grade.Id, PositionCode = "P_" + c1, PositionTitle = "Specialist", IsActive = true, CreatedAt = now };
+        db.BranchSites.Add(branch);
+        db.JobGrades.Add(grade);
+        db.CompanyJobGrades.Add(new CompanyJobGrade { Id = Interlocked.Add(ref seed, 100), CompanyId = c1, JobGradeId = grade.Id, IsActive = true, CreatedAt = now });
+        db.Positions.Add(position);
+
+        var emp1 = await db.Employees.FirstAsync(e => e.Id == e1);
+        emp1.BranchId = branch.Id;
+        emp1.JobGradeId = grade.Id;
+        emp1.PositionId = position.Id;
+        emp1.DateOfJoining = today.AddDays(-100);
+        emp1.ConfirmationDate = today.AddDays(-50);
+        emp1.StatusId = statusConfirmed.Id;
+
+        var eReactivate = Interlocked.Add(ref seed, 100);
+        var empReactivate = new Employee
+        {
+            Id = eReactivate,
+            CompanyId = c1,
+            DepartmentId = d1.Id,
+            FullName = "Inactive Learner",
+            EmployeeNo = "E_INACT_" + eReactivate,
+            IsActive = false,
+            LastWorkingDate = today.AddDays(-10),
+            DateOfJoining = today.AddDays(-100),
+            ConfirmationDate = today.AddDays(-50),
+            StatusId = statusConfirmed.Id,
+            BranchId = branch.Id,
+            JobGradeId = grade.Id,
+            PositionId = position.Id,
+            CreatedAt = now
+        };
+        db.Employees.Add(empReactivate);
+
+        await db.SaveChangesAsync();
+
+        var nav = new TestNavigation(("courses-training", new ModuleAccess(1, "COURSES_TRAINING", "Course Management", "courses-training", "Learning", true, true, true, false, false, false)));
+        var audit = new RecordingAuditWriter();
+        var courseAccess = new CourseAccessService(db, nav, new TestCompanyContext(c1), audit);
+        var timeService = new TestCompanyTimeService();
+        var http = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
+
+        var lifecycle = new EmployeeLifecycleService(db, audit, http, new TestCompanyContext(c1), null!, timeService, courseAccess);
+
+        // 1. Transfer Employee 1 from d1 to d2
+
+        var changeInput = new LifecycleInput
+        {
+            EmployeeId = e1,
+            RowVersion = Convert.ToBase64String(emp1.RowVersion),
+            EffectiveDate = today,
+            ReasonId = reason.Id,
+            BranchId = branch.Id,
+            PositionId = position.Id,
+            SuperiorId = null,
+            Remarks = "Transfer to R&D",
+            AcknowledgeWarning = true
+        };
+
+        await lifecycle.ChangeAsync(changeInput, CancellationToken.None);
+
+        // Verify that after transfer commits, employee 1 was enrolled in the NEW department's course
+        var enrTransfer = await db.CourseEnrollments.FirstOrDefaultAsync(e => e.CourseId == rndCourseId && e.EmployeeId == e1);
+        Assert.NotNull(enrTransfer);
+
+        // 2. Reactivate Employee (inactive)
+        var reactivateInput = new LifecycleInput
+        {
+            EmployeeId = eReactivate,
+            RowVersion = Convert.ToBase64String(empReactivate.RowVersion),
+            EffectiveDate = today,
+            ReasonId = reason.Id,
+            BranchId = branch.Id,
+            PositionId = position.Id,
+            SuperiorId = e1,
+            Remarks = "Reactivating employee",
+            AcknowledgeWarning = true
+        };
+
+        await lifecycle.ReactivateAsync(reactivateInput, CancellationToken.None);
+
+        // Verify that after reactivation commits, employee was auto-enrolled in active courses
+        var enrReactivated = await db.CourseEnrollments.FirstOrDefaultAsync(e => e.CourseId == allCourseId && e.EmployeeId == eReactivate);
+        Assert.NotNull(enrReactivated);
+    }
+
+    [Fact]
+    public async Task AutoEnrollEmployeeAsync_duplicate_does_not_discard_pending_changes_and_returns_correct_count()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, _) = await SeedEnvironmentAsync(db);
+        var now = DateTimeOffset.UtcNow;
+
+        // Create two auto-enrol courses
+        var cId1 = Interlocked.Add(ref seed, 100);
+        var cId2 = Interlocked.Add(ref seed, 100);
+
+        db.Courses.AddRange(
+            new Course { Id = cId1, CompanyId = c1, Title = "Course 1", Status = "Published", AutoEnroll = true, TargetAudienceType = "ALL", CreatedAt = now },
+            new Course { Id = cId2, CompanyId = c1, Title = "Course 2", Status = "Published", AutoEnroll = true, TargetAudienceType = "ALL", CreatedAt = now }
+        );
+        await db.SaveChangesAsync();
+
+        // Pre-enroll employee 1 in Course 1
+        db.CourseEnrollments.Add(new CourseEnrollment
+        {
+            CompanyId = c1,
+            CourseId = cId1,
+            EmployeeId = e1,
+            Status = "In Progress",
+            ProgressPercentage = 0,
+            EnrolledAt = now,
+            CreatedAt = now
+        });
+        await db.SaveChangesAsync();
+
+        var nav = new TestNavigation(("courses-training", new ModuleAccess(1, "COURSES_TRAINING", "Course Management", "courses-training", "Learning", true, true, true, false, false, false)));
+        var audit = new RecordingAuditWriter();
+        var courseAccess = new CourseAccessService(db, nav, new TestCompanyContext(c1), audit);
+
+        // Add a pending uncommitted entity to db's change tracker
+        var pendingDept = new Department
+        {
+            Id = Interlocked.Add(ref seed, 100),
+            CompanyId = c1,
+            DepartmentCode = "PENDING",
+            DepartmentName = "Pending Department"
+        };
+        db.Departments.Add(pendingDept);
+
+        // Verify pendingDept is in Added state
+        Assert.Equal(EntityState.Added, db.Entry(pendingDept).State);
+
+        // AutoEnrollEmployeeAsync for e1:
+        // Course 1 is already enrolled (existing)
+        // Course 2 is newly enrolled -> count should be exactly 1
+        var enrolledCount = await courseAccess.AutoEnrollEmployeeAsync(e1, c1, CancellationToken.None);
+        Assert.Equal(1, enrolledCount);
+
+        // Crucial requirement: pending changes on db must NOT be discarded or cleared
+        Assert.Equal(EntityState.Added, db.Entry(pendingDept).State);
+
+        // The caller can now commit their own pending changes successfully
+        await db.SaveChangesAsync();
+        var savedDept = await db.Departments.FirstOrDefaultAsync(d => d.DepartmentCode == "PENDING");
+        Assert.NotNull(savedDept);
+
+        // Calling AutoEnrollEmployeeAsync again when all courses are enrolled returns 0
+        var secondCount = await courseAccess.AutoEnrollEmployeeAsync(e1, c1, CancellationToken.None);
+        Assert.Equal(0, secondCount);
     }
 
     private sealed class TestCompanyTimeService : ICompanyTimeService
