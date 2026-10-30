@@ -12,6 +12,7 @@ public interface ICourseAccessService
     Task<bool> CanSelfEnrollAsync(Course course, ClaimsPrincipal user, CancellationToken ct = default);
     Task<CourseEnrollment?> EnrollAsync(long courseId, ClaimsPrincipal user, CancellationToken ct = default);
     Task<int> AutoEnrollEmployeeAsync(long employeeId, CancellationToken ct = default);
+    Task<int> AutoEnrollEmployeeAsync(long employeeId, long? overrideCompanyId, CancellationToken ct = default);
 }
 
 public sealed record CourseAccessResult(
@@ -198,8 +199,23 @@ public sealed class CourseAccessService(
             CreatedAt = DateTimeOffset.UtcNow
         };
 
-        db.CourseEnrollments.Add(enrollment);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            db.CourseEnrollments.Add(enrollment);
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            db.Entry(enrollment).State = EntityState.Detached;
+            var concurrentExisting = await db.CourseEnrollments
+                .Include(e => e.Certificates)
+                .FirstOrDefaultAsync(e => e.CourseId == courseId && e.EmployeeId == employeeId && e.DeletedAt == null, ct);
+            if (concurrentExisting is not null)
+            {
+                return concurrentExisting;
+            }
+            throw;
+        }
 
         audit.Record(
             "CourseEnrollment",
@@ -220,7 +236,10 @@ public sealed class CourseAccessService(
         return enrollment;
     }
 
-    public async Task<int> AutoEnrollEmployeeAsync(long employeeId, CancellationToken ct = default)
+    public Task<int> AutoEnrollEmployeeAsync(long employeeId, CancellationToken ct = default)
+        => AutoEnrollEmployeeAsync(employeeId, null, ct);
+
+    public async Task<int> AutoEnrollEmployeeAsync(long employeeId, long? overrideCompanyId, CancellationToken ct = default)
     {
         var employee = await db.Employees
             .AsNoTracking()
@@ -228,7 +247,7 @@ public sealed class CourseAccessService(
 
         if (employee is null) return 0;
 
-        var companyId = employee.CompanyId;
+        var companyId = overrideCompanyId ?? employee.CompanyId;
         var deptId = employee.DepartmentId;
 
         var matchingCourses = await db.Courses
@@ -314,7 +333,14 @@ public sealed class CourseAccessService(
 
         if (enrolledCount > 0)
         {
-            await db.SaveChangesAsync(ct);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                db.ChangeTracker.Clear();
+            }
         }
 
         return enrolledCount;

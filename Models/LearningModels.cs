@@ -297,6 +297,12 @@ public sealed class CourseEnrollment
     [Column("quiz_score")]
     public int? QuizScore { get; set; }
 
+    [Column("recert_cycle")]
+    public int RecertCycle { get; set; } = 1;
+
+    [Column("recert_started_at")]
+    public DateTimeOffset? RecertStartedAt { get; set; }
+
     [Column("enrolled_at")]
     public DateTimeOffset EnrolledAt { get; set; } = DateTimeOffset.UtcNow;
 
@@ -404,20 +410,23 @@ public sealed class QuizAttempt
     public long QuizId { get; set; }
     public CourseQuiz? Quiz { get; set; }
 
+    [Column("cycle")]
+    public int Cycle { get; set; } = 1;
+
     [Column("started_at")]
     public DateTimeOffset StartedAt { get; set; }
 
     [Column("submitted_at")]
-    public DateTimeOffset SubmittedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? SubmittedAt { get; set; }
 
     [Column("score")]
-    public int Score { get; set; }
+    public int? Score { get; set; }
 
     [Column("passed")]
-    public bool Passed { get; set; }
+    public bool? Passed { get; set; }
 
     [Column("answers_json")]
-    public string AnswersJson { get; set; } = "{}";
+    public string? AnswersJson { get; set; } = "{}";
 
     [Column("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;

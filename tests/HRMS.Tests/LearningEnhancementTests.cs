@@ -214,6 +214,7 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
             StartedAtTicks = DateTimeOffset.UtcNow.AddMinutes(-2).ToUnixTimeSeconds().ToString()
         };
 
+        await model.OnGetAsync(courseId, "employee", CancellationToken.None);
         var result = await model.OnPostSubmitAsync(courseId, "employee", CancellationToken.None);
         Assert.IsType<PageResult>(result);
 
@@ -283,6 +284,7 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
             StartedAtTicks = DateTimeOffset.UtcNow.AddMinutes(-3).ToUnixTimeSeconds().ToString()
         };
 
+        await model.OnGetAsync(courseId, "employee", CancellationToken.None);
         var result = await model.OnPostSubmitAsync(courseId, "employee", CancellationToken.None);
         Assert.IsType<PageResult>(result);
 
@@ -575,9 +577,9 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         var model1 = new QuizModel(db, nav, certService, courseAccess, audit)
         {
             PageContext = CreatePageContext(user),
-            Answers = new Dictionary<long, int> { { course.Quiz.Questions[0].Id, 1 }, { course.Quiz.Questions[1].Id, 0 } },
-            StartedAtTicks = DateTimeOffset.UtcNow.AddMinutes(-5).ToUnixTimeSeconds().ToString()
+            Answers = new Dictionary<long, int> { { course.Quiz.Questions[0].Id, 1 }, { course.Quiz.Questions[1].Id, 0 } }
         };
+        await model1.OnGetAsync(courseId, "employee", CancellationToken.None);
         await model1.OnPostSubmitAsync(courseId, "employee", CancellationToken.None);
         Assert.False(model1.ResultPassed);
 
@@ -585,14 +587,13 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         var model2 = new QuizModel(db, nav, certService, courseAccess, audit)
         {
             PageContext = CreatePageContext(user),
-            Answers = new Dictionary<long, int> { { course.Quiz.Questions[0].Id, 0 }, { course.Quiz.Questions[1].Id, 1 } },
-            StartedAtTicks = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString()
+            Answers = new Dictionary<long, int> { { course.Quiz.Questions[0].Id, 0 }, { course.Quiz.Questions[1].Id, 1 } }
         };
-        await model2.OnPostSubmitAsync(courseId, "employee", CancellationToken.None);
+        await model2.OnGetAsync(courseId, "employee", CancellationToken.None);
         Assert.True(model2.MaxAttemptsReached);
         Assert.Contains("maximum allowed attempts", model2.ErrorMessage, StringComparison.OrdinalIgnoreCase);
 
-        // 3. Test DurationMinutes timeout enforcement
+        // 3. Test DurationMinutes timeout enforcement (server-tracked, client tampering rejected)
         course.Quiz.MaxAttempts = 5;
         course.Quiz.RetakeCooldownMinutes = null;
         await db.SaveChangesAsync();
@@ -600,9 +601,17 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         var modelTimeout = new QuizModel(db, nav, certService, courseAccess, audit)
         {
             PageContext = CreatePageContext(user),
-            Answers = new Dictionary<long, int> { { course.Quiz.Questions[0].Id, 0 }, { course.Quiz.Questions[1].Id, 1 } },
-            StartedAtTicks = DateTimeOffset.UtcNow.AddMinutes(-25).ToUnixTimeSeconds().ToString() // Exceeded 10 min + 2 min margin
+            Answers = new Dictionary<long, int> { { course.Quiz.Questions[0].Id, 0 }, { course.Quiz.Questions[1].Id, 1 } }
         };
+        await modelTimeout.OnGetAsync(courseId, "employee", CancellationToken.None);
+
+        // Backdate server-recorded attempt
+        var inProgress = await db.QuizAttempts.FirstAsync(a => a.EnrollmentId == enrollment.Id && a.SubmittedAt == null);
+        inProgress.StartedAt = DateTimeOffset.UtcNow.AddMinutes(-25);
+        await db.SaveChangesAsync();
+
+        // Even if client sets a fresh StartedAtTicks to tamper with timer, server computes from DB
+        modelTimeout.StartedAtTicks = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
         await modelTimeout.OnPostSubmitAsync(courseId, "employee", CancellationToken.None);
         Assert.False(modelTimeout.ResultPassed);
         Assert.Equal(0, modelTimeout.ResultScore);
@@ -779,5 +788,419 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         Assert.False(LearningUrlValidator.IsValidResourceUrl("javascript:alert(1)"));
         Assert.False(LearningUrlValidator.IsValidResourceUrl("data:text/html,<script>alert(1)</script>"));
         Assert.False(LearningUrlValidator.IsValidResourceUrl("/uploads/../secret.txt"));
+    }
+
+    [Fact]
+    public async Task No_quiz_course_does_not_renew_certificate_without_recertification_cycle()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, _) = await SeedEnvironmentAsync(db);
+        var now = DateTimeOffset.UtcNow;
+
+        // Create a no-quiz course
+        var noQuizCourseId = Interlocked.Add(ref seed, 100);
+        var mod1Id = Interlocked.Add(ref seed, 1);
+        var course = new Course
+        {
+            Id = noQuizCourseId,
+            CompanyId = c1,
+            Title = "No Quiz Safety Course",
+            Category = "Safety",
+            Status = "Published",
+            TargetAudienceType = "ALL",
+            CertificateValidityMonths = 12,
+            CreatedAt = now.AddYears(-1)
+        };
+        db.Courses.Add(course);
+        db.CourseModules.Add(new CourseModule { Id = mod1Id, CourseId = noQuizCourseId, Title = "Safety Module", DurationMinutes = 10, CreatedAt = now.AddYears(-1) });
+
+        var enrollment = new CourseEnrollment
+        {
+            Id = Interlocked.Add(ref seed, 1),
+            CompanyId = c1,
+            CourseId = noQuizCourseId,
+            EmployeeId = e1,
+            UserId = u1,
+            Status = "Completed",
+            ProgressPercentage = 100,
+            RecertCycle = 1,
+            RecertStartedAt = null,
+            CreatedAt = now.AddYears(-1)
+        };
+        db.CourseEnrollments.Add(enrollment);
+
+        // Expired certificate
+        var cert = new CourseCertificate
+        {
+            Id = Interlocked.Add(ref seed, 1),
+            EnrollmentId = enrollment.Id,
+            EmployeeId = e1,
+            CourseId = noQuizCourseId,
+            CertificateCode = "CERT-NOQUIZ-OLD",
+            IssueDate = now.AddYears(-1),
+            ExpiryDate = now.AddDays(-5), // expired
+            CreatedAt = now.AddYears(-1)
+        };
+        db.CourseCertificates.Add(cert);
+        await db.SaveChangesAsync();
+
+        var nav = new TestNavigation(("my-training", new ModuleAccess(1, "MY_TRAINING", "My Training", "my-training", "Learning", true, true, false, false, false, false)));
+        var user = CreatePrincipal(c1, e1, u1);
+        var audit = new RecordingAuditWriter();
+        var certService = new CourseCertificateService(db);
+        var courseAccess = new CourseAccessService(db, nav, new TestCompanyContext(c1), audit);
+
+        var player = new PlayerModel(db, nav, certService, courseAccess, audit)
+        {
+            PageContext = CreatePageContext(user)
+        };
+
+        // 1. Learner clicks complete module without starting recertification -> MUST NOT renew expired cert!
+        await player.OnPostCompleteAsync(noQuizCourseId, mod1Id, "employee", CancellationToken.None);
+
+        var reloadedOldCert = await db.CourseCertificates.FirstAsync(c => c.Id == cert.Id);
+        Assert.Null(reloadedOldCert.SupersededAt); // not superseded
+        Assert.Equal(1, await db.CourseCertificates.CountAsync(c => c.EnrollmentId == enrollment.Id)); // still only 1 cert
+
+        // 2. Now start recertification cycle on MyTraining
+        var myTraining = new MyTrainingModel(db, nav, new TestCompanyContext(c1), courseAccess, audit)
+        {
+            PageContext = CreatePageContext(user)
+        };
+        await myTraining.OnPostRecertifyAsync(noQuizCourseId, CancellationToken.None);
+
+        var recertEnr = await db.CourseEnrollments.FirstAsync(e => e.Id == enrollment.Id);
+        Assert.Equal(2, recertEnr.RecertCycle);
+        Assert.NotNull(recertEnr.RecertStartedAt);
+        db.ChangeTracker.Clear();
+
+        // 3. Now complete module in the recertification cycle -> NOW it should renew!
+        var playerRecert = new PlayerModel(db, nav, certService, courseAccess, audit)
+        {
+            PageContext = CreatePageContext(user)
+        };
+        await playerRecert.OnPostCompleteAsync(noQuizCourseId, mod1Id, "employee", CancellationToken.None);
+
+        // Certificate renewed!
+        var certificates = await db.CourseCertificates.Where(c => c.EnrollmentId == enrollment.Id).ToListAsync();
+        Assert.Equal(2, certificates.Count);
+
+        var oldCert = certificates.First(c => c.Id == cert.Id);
+        var renewedCert = certificates.First(c => c.Id != cert.Id);
+        Assert.NotNull(oldCert.SupersededAt);
+        Assert.Null(renewedCert.SupersededAt);
+    }
+
+    [Fact]
+    public async Task Early_recertification_allows_quiz_retake_keeps_learner_compliant_and_scopes_attempts_to_cycle()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, courseId) = await SeedEnvironmentAsync(db);
+        var now = DateTimeOffset.UtcNow;
+
+        var course = await db.Courses.Include(c => c.Modules).Include(c => c.Quiz).ThenInclude(q => q!.Questions).FirstAsync(c => c.Id == courseId);
+        course.Quiz!.MaxAttempts = 1; // 1 attempt allowed per cycle
+
+        var enrollment = new CourseEnrollment
+        {
+            Id = Interlocked.Add(ref seed, 1),
+            CompanyId = c1,
+            CourseId = courseId,
+            EmployeeId = e1,
+            UserId = u1,
+            Status = "Completed",
+            ProgressPercentage = 100,
+            RecertCycle = 1,
+            RecertStartedAt = null,
+            CreatedAt = now.AddMonths(-11)
+        };
+        db.CourseEnrollments.Add(enrollment);
+
+        // Valid certificate (expires in 20 days)
+        var cert = new CourseCertificate
+        {
+            Id = Interlocked.Add(ref seed, 1),
+            EnrollmentId = enrollment.Id,
+            EmployeeId = e1,
+            CourseId = courseId,
+            CertificateCode = "CERT-EARLY-CYCLE1",
+            IssueDate = now.AddMonths(-11),
+            ExpiryDate = now.AddDays(20),
+            CreatedAt = now.AddMonths(-11)
+        };
+        db.CourseCertificates.Add(cert);
+
+        // Attempt from cycle 1
+        db.QuizAttempts.Add(new QuizAttempt
+        {
+            EnrollmentId = enrollment.Id,
+            QuizId = course.Quiz.Id,
+            Cycle = 1,
+            StartedAt = now.AddMonths(-11),
+            SubmittedAt = now.AddMonths(-11),
+            Score = 100,
+            Passed = true,
+            AnswersJson = "{}"
+        });
+        await db.SaveChangesAsync();
+
+        var nav = new TestNavigation(("my-training", new ModuleAccess(1, "MY_TRAINING", "My Training", "my-training", "Learning", true, true, false, false, false, false)));
+        var user = CreatePrincipal(c1, e1, u1);
+        var audit = new RecordingAuditWriter();
+        var certService = new CourseCertificateService(db);
+        var courseAccess = new CourseAccessService(db, nav, new TestCompanyContext(c1), audit);
+
+        // 1. Initiate early recertification
+        var myTraining = new MyTrainingModel(db, nav, new TestCompanyContext(c1), courseAccess, audit)
+        {
+            PageContext = CreatePageContext(user)
+        };
+        await myTraining.OnPostRecertifyAsync(courseId, CancellationToken.None);
+
+        var enr = await db.CourseEnrollments.FirstAsync(e => e.Id == enrollment.Id);
+        Assert.Equal("Completed", enr.Status); // Learner remains compliant!
+        Assert.Equal(2, enr.RecertCycle);
+        Assert.NotNull(enr.RecertStartedAt);
+
+        // Complete modules for cycle 2
+        foreach (var m in course.Modules)
+        {
+            db.CourseEnrollmentProgress.Add(new CourseEnrollmentProgress
+            {
+                EnrollmentId = enr.Id,
+                ModuleId = m.Id,
+                CompletedAt = enr.RecertStartedAt!.Value.AddSeconds(1)
+            });
+        }
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        // 2. Open quiz for cycle 2 -> Cycle 1 attempt does NOT lock out learner!
+        var quizModel = new QuizModel(db, nav, certService, courseAccess, audit)
+        {
+            PageContext = CreatePageContext(user)
+        };
+        await quizModel.OnGetAsync(courseId, "employee", CancellationToken.None);
+        Assert.False(quizModel.MaxAttemptsReached);
+        Assert.False(quizModel.CooldownActive);
+
+        // 3. Submit quiz for cycle 2 -> passes and issues cycle 2 certificate
+        quizModel.Answers = new Dictionary<long, int>
+        {
+            { course.Quiz.Questions[0].Id, 0 },
+            { course.Quiz.Questions[1].Id, 1 }
+        };
+        await quizModel.OnPostSubmitAsync(courseId, "employee", CancellationToken.None);
+        Assert.True(quizModel.ResultPassed);
+
+        // Verify cycle 2 attempt recorded with cycle 2
+        var attempts = await db.QuizAttempts.Where(a => a.EnrollmentId == enr.Id).ToListAsync();
+        Assert.Equal(2, attempts.Count);
+        Assert.Contains(attempts, a => a.Cycle == 2 && a.Passed == true);
+
+        // Old certificate superseded, new one active
+        var reloadedOld = await db.CourseCertificates.FirstAsync(c => c.Id == cert.Id);
+        Assert.NotNull(reloadedOld.SupersededAt);
+
+        var activeCert = await db.CourseCertificates.FirstAsync(c => c.EnrollmentId == enr.Id && c.SupersededAt == null);
+        Assert.NotEqual(cert.Id, activeCert.Id);
+    }
+
+    [Fact]
+    public async Task TeamTraining_send_reminder_requires_can_create_or_edit_and_rate_limits_by_course_id()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, courseId) = await SeedEnvironmentAsync(db);
+        var now = DateTimeOffset.UtcNow;
+
+        var subordinate = await db.Employees.FirstAsync(e => e.Id == e2);
+        subordinate.CompanyId = c1;
+
+        var enrollment = new CourseEnrollment
+        {
+            Id = Interlocked.Add(ref seed, 1),
+            CompanyId = c1,
+            CourseId = courseId,
+            EmployeeId = e2,
+            UserId = u2,
+            Status = "In Progress",
+            ProgressPercentage = 0,
+            CreatedAt = now
+        };
+        db.CourseEnrollments.Add(enrollment);
+        await db.SaveChangesAsync();
+
+        var audit = new RecordingAuditWriter();
+
+        // 1. HR user with only View on courses-training (CanCreate=false, CanEdit=false) and NO team-training access -> Forbid()
+        var navViewOnly = new TestNavigation(("courses-training", new ModuleAccess(1, "COURSES_TRAINING", "Course Management", "courses-training", "Learning", CanCreate: false, CanEdit: false, CanDelete: false, CanApprove: false, CanExport: false, CanViewSensitive: false)));
+        var hrViewOnlyUser = CreatePrincipal(c1, e1, u1, "HR_VIEWER");
+        var modelViewOnly = new TeamTrainingModel(db, navViewOnly, new TestCompanyContext(c1), audit)
+        {
+            PageContext = CreatePageContext(hrViewOnlyUser)
+        };
+        var forbidRes = await modelViewOnly.OnPostSendReminderAsync(e2, courseId, CancellationToken.None);
+        Assert.IsType<ForbidResult>(forbidRes);
+
+        // 2. HR user with CanEdit=true on courses-training -> Allowed to send reminder
+        var navEdit = new TestNavigation(("courses-training", new ModuleAccess(1, "COURSES_TRAINING", "Course Management", "courses-training", "Learning", CanCreate: false, CanEdit: true, CanDelete: false, CanApprove: false, CanExport: false, CanViewSensitive: false)));
+        var hrEditUser = CreatePrincipal(c1, e1, u1, "HR_MANAGER");
+        var modelEdit = new TeamTrainingModel(db, navEdit, new TestCompanyContext(c1), audit)
+        {
+            PageContext = CreatePageContext(hrEditUser)
+        };
+        var successRes = await modelEdit.OnPostSendReminderAsync(e2, courseId, CancellationToken.None);
+        Assert.IsType<RedirectToPageResult>(successRes);
+        Assert.Contains("delivered", modelEdit.Message, StringComparison.OrdinalIgnoreCase);
+
+        // Verify reminder recorded with EntityType = "Course" and EntityId = courseId
+        var notif = await db.NotificationRecipients.FirstAsync(n => n.UserId == u2);
+        Assert.Equal("Course", notif.EntityType);
+        Assert.Equal(courseId, notif.EntityId);
+
+        // 3. Rate limiting within 24 hours
+        var rateLimitRes = await modelEdit.OnPostSendReminderAsync(e2, courseId, CancellationToken.None);
+        Assert.IsType<RedirectToPageResult>(rateLimitRes);
+        Assert.Contains("within the last 24 hours", modelEdit.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Auto_enrollment_on_employee_activation_and_department_change_and_daily_reconcile()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, _) = await SeedEnvironmentAsync(db);
+        var now = DateTimeOffset.UtcNow;
+
+        var d1 = await db.Departments.FirstAsync(d => d.CompanyId == c1);
+        var d2 = new Department { Id = Interlocked.Add(ref seed, 100), CompanyId = c1, DepartmentCode = "ENG", DepartmentName = "Engineering" };
+        db.Departments.Add(d2);
+
+        // Course targeted to DEPARTMENT d2 with auto-enrol
+        var autoCourseId = Interlocked.Add(ref seed, 100);
+        var course = new Course
+        {
+            Id = autoCourseId,
+            CompanyId = c1,
+            Title = "Engineering Security Standard",
+            Category = "Security",
+            Status = "Published",
+            AutoEnroll = true,
+            TargetAudienceType = "DEPARTMENT",
+            CreatedAt = now
+        };
+        db.Courses.Add(course);
+        db.CourseTargetDepartments.Add(new CourseTargetDepartment { CourseId = autoCourseId, DepartmentId = d2.Id });
+        await db.SaveChangesAsync();
+
+        var nav = new TestNavigation(("courses-training", new ModuleAccess(1, "COURSES_TRAINING", "Course Management", "courses-training", "Learning", true, true, true, false, false, false)));
+        var audit = new RecordingAuditWriter();
+        var courseAccess = new CourseAccessService(db, nav, new TestCompanyContext(c1), audit);
+
+        // Employee 1 is currently in d1 -> not enrolled
+        var enrBefore = await db.CourseEnrollments.FirstOrDefaultAsync(e => e.CourseId == autoCourseId && e.EmployeeId == e1);
+        Assert.Null(enrBefore);
+
+        // Transfer employee 1 to d2
+        var emp = await db.Employees.FirstAsync(e => e.Id == e1);
+        emp.DepartmentId = d2.Id;
+        await db.SaveChangesAsync();
+
+        // Trigger AutoEnrollEmployeeAsync (as occurs on department change / activation)
+        var count = await courseAccess.AutoEnrollEmployeeAsync(e1, c1, CancellationToken.None);
+        Assert.Equal(1, count);
+
+        var enrAfter = await db.CourseEnrollments.FirstOrDefaultAsync(e => e.CourseId == autoCourseId && e.EmployeeId == e1);
+        Assert.NotNull(enrAfter);
+
+        // Test Daily Reconcile Job: CourseAutoEnrollReconcileService
+        var reconciler = new CourseAutoEnrollReconcileService(db, courseAccess, Microsoft.Extensions.Logging.Abstractions.NullLogger<CourseAutoEnrollReconcileService>.Instance);
+        var reconciledCount = await reconciler.ReconcileAsync(CancellationToken.None);
+        // Idempotent: already enrolled employee is not re-enrolled
+        Assert.Equal(0, reconciledCount);
+    }
+
+    [Fact]
+    public async Task Concurrent_enrollment_collision_handled_gracefully()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, courseId) = await SeedEnvironmentAsync(db);
+
+        var nav = new TestNavigation(("course-catalogue", new ModuleAccess(1, "COURSE_CATALOGUE", "Course Catalogue", "course-catalogue", "Learning", true, false, false, false, false, false)));
+        var user = CreatePrincipal(c1, e1, u1);
+        var audit = new RecordingAuditWriter();
+        var courseAccess = new CourseAccessService(db, nav, new TestCompanyContext(c1), audit);
+
+        // First enroll
+        var firstEnr = await courseAccess.EnrollAsync(courseId, user, CancellationToken.None);
+        Assert.NotNull(firstEnr);
+
+        // Concurrent/second enroll returns existing without throwing duplicate key exception
+        var secondEnr = await courseAccess.EnrollAsync(courseId, user, CancellationToken.None);
+        Assert.NotNull(secondEnr);
+        Assert.Equal(firstEnr.Id, secondEnr.Id);
+    }
+
+    [Fact]
+    public async Task Audit_trail_view_only_access_does_not_redirect_to_my_training()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, courseId) = await SeedEnvironmentAsync(db);
+
+        var timeService = new TestCompanyTimeService();
+
+        // 1. User with View-only access on learning-audit-trail (CanCreate=false, CanEdit=false, CanExport=false, CanViewSensitive=false)
+        var navViewOnly = new TestNavigation(
+            ("learning-audit-trail", new ModuleAccess(6, "LEARNING_AUDIT_TRAIL", "Audit Trail", "learning-audit-trail", "Learning", CanCreate: false, CanEdit: false, CanDelete: false, CanApprove: false, CanExport: false, CanViewSensitive: false))
+        );
+        var auditUser = CreatePrincipal(c1, e1, u1);
+        var model = new HrmsLogin.Pages.Learning.AuditModel(db, navViewOnly, new TestCompanyContext(c1), timeService)
+        {
+            PageContext = CreatePageContext(auditUser)
+        };
+
+        var result = await model.OnGetAsync(null, CancellationToken.None);
+        Assert.IsType<PageResult>(result);
+        Assert.False(model.CanManage);
+        Assert.False(model.CanExport);
+
+        // Export should be forbidden for view-only user
+        var exportResult = await model.OnGetExportCsvAsync(null, CancellationToken.None);
+        Assert.IsType<ForbidResult>(exportResult);
+
+        // 2. User with no audit trail or course management access (e.g. ordinary learner with only course-catalogue) -> Forbid()
+        var navCatalogueOnly = new TestNavigation(
+            ("course-catalogue", new ModuleAccess(1, "COURSE_CATALOGUE", "Course Catalogue", "course-catalogue", "Learning", CanCreate: false, CanEdit: false, CanDelete: false, CanApprove: false, CanExport: false, CanViewSensitive: false))
+        );
+        var modelForbidden = new HrmsLogin.Pages.Learning.AuditModel(db, navCatalogueOnly, new TestCompanyContext(c1), timeService)
+        {
+            PageContext = CreatePageContext(auditUser)
+        };
+        var forbiddenResult = await modelForbidden.OnGetAsync(null, CancellationToken.None);
+        Assert.IsType<ForbidResult>(forbiddenResult);
+
+        // 3. User with courses-training access and CanExport=true -> CanManage=true, CanExport=true, export succeeds
+        var navAdmin = new TestNavigation(
+            ("learning-audit-trail", new ModuleAccess(6, "LEARNING_AUDIT_TRAIL", "Audit Trail", "learning-audit-trail", "Learning", CanCreate: false, CanEdit: false, CanDelete: false, CanApprove: false, CanExport: true, CanViewSensitive: true)),
+            ("courses-training", new ModuleAccess(1, "COURSES_TRAINING", "Course Management", "courses-training", "Learning", CanCreate: true, CanEdit: true, CanDelete: false, CanApprove: false, CanExport: true, CanViewSensitive: true))
+        );
+        var modelAdmin = new HrmsLogin.Pages.Learning.AuditModel(db, navAdmin, new TestCompanyContext(c1), timeService)
+        {
+            PageContext = CreatePageContext(auditUser)
+        };
+        var adminResult = await modelAdmin.OnGetAsync(null, CancellationToken.None);
+        Assert.IsType<PageResult>(adminResult);
+        Assert.True(modelAdmin.CanManage);
+        Assert.True(modelAdmin.CanExport);
+
+        var adminExport = await modelAdmin.OnGetExportCsvAsync(null, CancellationToken.None);
+        Assert.IsType<FileContentResult>(adminExport);
+    }
+
+    private sealed class TestCompanyTimeService : ICompanyTimeService
+    {
+        public Task<TimeZoneInfo> GetTimeZoneAsync(CancellationToken cancellationToken = default) => Task.FromResult(TimeZoneInfo.Utc);
+        public Task<DateTimeOffset> GetNowAsync(CancellationToken cancellationToken = default) => Task.FromResult(DateTimeOffset.UtcNow);
+        public Task<DateOnly> GetTodayAsync(CancellationToken cancellationToken = default) => Task.FromResult(DateOnly.FromDateTime(DateTime.UtcNow));
+        public Task<DateOnly> GetTodayForCompanyAsync(long? companyId, CancellationToken cancellationToken = default) => Task.FromResult(DateOnly.FromDateTime(DateTime.UtcNow));
     }
 }

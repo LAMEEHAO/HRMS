@@ -22,17 +22,20 @@
             <h1>LMS Audit Trail</h1>
             <p>Comprehensive event log tracking course authoring, syllabus revisions, publishing lifecycle, target audience assignments, enrollments, assessment results, certificate awards, and supervisor nudges.</p>
         </div>
-        <div class="header-actions">
-            <a class="dashboard-button secondary"
-               asp-page-handler="ExportCsv"
-               asp-route-From="@Model.From"
-               asp-route-To="@Model.To"
-               asp-route-EntityType="@Model.EntityType"
-               asp-route-Action="@Model.Action"
-               asp-route-Search="@Model.Search">
-                📥 Export Audit Log to CSV
-            </a>
-        </div>
+        @if (Model.CanExport)
+        {
+            <div class="header-actions">
+                <a class="dashboard-button secondary"
+                   asp-page-handler="ExportCsv"
+                   asp-route-From="@Model.From"
+                   asp-route-To="@Model.To"
+                   asp-route-EntityType="@Model.EntityType"
+                   asp-route-Action="@Model.Action"
+                   asp-route-Search="@Model.Search">
+                    📥 Export Audit Log to CSV
+                </a>
+            </div>
+        }
     </header>
 
     <!-- Common Learning Tabs -->
@@ -59,11 +62,11 @@
                asp-page="/Learning/Records" asp-route-roleDashboard="@role">
                 📊 Training Records
             </a>
-            <a class="learning-tab-link active"
-               asp-page="/Learning/Audit" asp-route-roleDashboard="@role">
-                📜 Audit Trail
-            </a>
         }
+        <a class="learning-tab-link active"
+           asp-page="/Learning/Audit" asp-route-roleDashboard="@role">
+            📜 Audit Trail
+        </a>
     </nav>
 
     <!-- Metric Summary Cards -->

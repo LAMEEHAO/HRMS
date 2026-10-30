@@ -197,7 +197,10 @@ public sealed class TeamTrainingModel(
 
         var teamAccess = await navigation.GetModuleAccessAsync(User, "team-training", ct);
         var coursesAccess = await navigation.GetModuleAccessAsync(User, "courses-training", ct);
-        if (teamAccess is null && coursesAccess is null)
+        var isHrOrAdmin = (coursesAccess is not null && (coursesAccess.CanCreate || coursesAccess.CanEdit))
+            || await navigation.IsSystemAccountAsync(User, ct);
+
+        if (!isHrOrAdmin && teamAccess is null)
         {
             return Forbid();
         }
@@ -206,8 +209,6 @@ public sealed class TeamTrainingModel(
         if (!companyId.HasValue) return Forbid();
 
         var callerEmployeeId = GetCurrentEmployeeId();
-        var isHrOrAdmin = coursesAccess is not null
-            || await navigation.IsSystemAccountAsync(User, ct);
 
         // Verify target employee is in caller's scope and active company
         var targetEmp = await db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId && e.CompanyId == companyId.Value && e.DeletedAt == null, ct);
@@ -261,11 +262,15 @@ public sealed class TeamTrainingModel(
             return RedirectToPage(new { Search });
         }
 
-        // Rate limit: One reminder per employee and course per 24 hours
+        // Rate limit: One reminder per employee and course per 24 hours (by course id and user id)
         var cutoff24h = DateTimeOffset.UtcNow.AddHours(-24);
         var recentReminderExists = await db.NotificationRecipients
-            .AnyAsync(n => n.UserId == targetUser.Id && n.Category == "LEARNING" && n.Kind == "REMINDER"
-                && n.Summary.Contains($"'{course.Title}'") && n.CreatedAt >= cutoff24h, ct);
+            .AnyAsync(n => n.UserId == targetUser.Id
+                && n.Category == "LEARNING"
+                && n.Kind == "REMINDER"
+                && n.EntityType == "Course"
+                && n.EntityId == course.Id
+                && n.CreatedAt >= cutoff24h, ct);
 
         if (recentReminderExists)
         {
@@ -279,6 +284,9 @@ public sealed class TeamTrainingModel(
             CompanyId = companyId.Value,
             Category = "LEARNING",
             Kind = "REMINDER",
+            EntityType = "Course",
+            EntityId = course.Id,
+            DeduplicationKey = $"learning-reminder-{course.Id}-{targetUser.Id}-{DateTimeOffset.UtcNow:yyyyMMdd}",
             Title = "Training Reminder",
             Summary = $"Supervisor Reminder: Please complete your assigned training course '{course.Title}'.",
             ModuleSlug = "my-training",

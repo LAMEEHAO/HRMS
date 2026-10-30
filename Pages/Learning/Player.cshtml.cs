@@ -204,20 +204,27 @@ public sealed class PlayerModel(
             }
         );
 
-        // Course completion for courses without quiz (F.3)
+        // Course completion for courses without quiz (F.3, Item 2)
         if (course.Quiz is null && completedModuleIds.Count >= validModules.Count)
         {
-            // Do not renew an expired certificate merely from clicking complete unless in recertification
             var activeCert = enrollment.Certificate;
-            var isRenewalAllowed = activeCert == null || (activeCert.ExpiryDate.HasValue && activeCert.ExpiryDate.Value <= now.AddDays(CourseCertificateService.DefaultRecertificationWindowDays));
+            var allModulesCompletedSinceRecertStart = enrollment.RecertStartedAt.HasValue
+                && validModules.All(vm => enrollment.Progress.Any(p => p.ModuleId == vm.Id && p.CompletedAt >= enrollment.RecertStartedAt.Value));
+
+            var isInitialIssue = activeCert == null;
+            var isRecertificationRenewal = activeCert != null && allModulesCompletedSinceRecertStart;
 
             enrollment.Status = "Completed";
             enrollment.ProgressPercentage = 100;
             enrollment.CompletionDate = now;
+            if (isRecertificationRenewal)
+            {
+                enrollment.RecertStartedAt = null;
+            }
             await db.SaveChangesAsync(ct);
 
             CourseCertificate? cert = null;
-            if (activeCert == null || isRenewalAllowed)
+            if (isInitialIssue || isRecertificationRenewal)
             {
                 cert = await certificateService.IssueOrRenewCertificateAsync(enrollment, course, ct);
                 audit.Record(

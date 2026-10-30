@@ -22,6 +22,8 @@ public sealed class AuditModel(
 
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public bool CanManage { get; private set; }
+    public bool CanExport { get; private set; }
+    public bool CanViewSensitive { get; private set; }
 
     [BindProperty(SupportsGet = true)]
     public DateOnly? From { get; set; }
@@ -83,16 +85,16 @@ public sealed class AuditModel(
         Definition = (await navigation.GetDefinitionAsync(User, ct))!;
         if (Definition is null) return Forbid();
 
-        var access = await navigation.GetModuleAccessAsync(User, "learning-audit-trail", ct)
-            ?? await navigation.GetModuleAccessAsync(User, "courses-training", ct)
-            ?? await navigation.GetModuleAccessAsync(User, "course-catalogue", ct);
+        var auditAccess = await navigation.GetModuleAccessAsync(User, "learning-audit-trail", ct);
+        var coursesAccess = await navigation.GetModuleAccessAsync(User, "courses-training", ct);
+        var isSystem = await navigation.IsSystemAccountAsync(User, ct);
 
-        if (access is null) return Forbid();
-        CanManage = access.CanCreate || access.CanEdit || access.CanViewSensitive || access.CanExport;
-        if (!CanManage)
-        {
-            return RedirectToPage("/Learning/MyTraining", new { roleDashboard });
-        }
+        var canView = auditAccess is not null || coursesAccess is not null || isSystem;
+        if (!canView) return Forbid();
+
+        CanManage = (coursesAccess is not null && (coursesAccess.CanCreate || coursesAccess.CanEdit)) || isSystem;
+        CanExport = (auditAccess?.CanExport == true) || (coursesAccess?.CanExport == true) || isSystem;
+        CanViewSensitive = (auditAccess?.CanViewSensitive == true) || (coursesAccess?.CanViewSensitive == true) || isSystem;
 
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
         if (!companyId.HasValue) return Forbid();
@@ -143,11 +145,12 @@ public sealed class AuditModel(
 
     public async Task<IActionResult> OnGetExportCsvAsync(string? roleDashboard, CancellationToken ct)
     {
-        var access = await navigation.GetModuleAccessAsync(User, "learning-audit-trail", ct)
-            ?? await navigation.GetModuleAccessAsync(User, "courses-training", ct)
-            ?? await navigation.GetModuleAccessAsync(User, "course-catalogue", ct);
+        var auditAccess = await navigation.GetModuleAccessAsync(User, "learning-audit-trail", ct);
+        var coursesAccess = await navigation.GetModuleAccessAsync(User, "courses-training", ct);
+        var isSystem = await navigation.IsSystemAccountAsync(User, ct);
 
-        if (access is null || (!access.CanCreate && !access.CanEdit && !access.CanExport && !access.CanViewSensitive)) return Forbid();
+        var canExport = (auditAccess?.CanExport == true) || (coursesAccess?.CanExport == true) || isSystem;
+        if (!canExport) return Forbid();
 
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
         if (!companyId.HasValue) return Forbid();

@@ -30,7 +30,8 @@ public sealed class LifecycleInput
 /// <summary>Shared rules for directory hires, assignment changes, exits and offer conversion.</summary>
 public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter audit,
     IHttpContextAccessor http, ICurrentCompanyContext company, ISystemParameterService parameters,
-    ICompanyTimeService? companyTime = null)
+    ICompanyTimeService? companyTime = null,
+    ICourseAccessService? courseAccess = null)
 {
     // UTC fallback retained for standalone verification tools; production code calls TodayAsync.
     public static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
@@ -352,6 +353,12 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
             before,
             after = new { e.BranchId, e.DepartmentId, e.PositionId, e.JobGradeId, e.SuperiorId }
         });
+
+        if (courseAccess is not null && before.DepartmentId != e.DepartmentId)
+        {
+            await courseAccess.AutoEnrollEmployeeAsync(e.Id, e.CompanyId, ct);
+        }
+
         return true;
     }, ct);
 
@@ -466,6 +473,12 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
         { pending.DeletedAt = DateTimeOffset.UtcNow; pending.UpdatedAt = DateTimeOffset.UtcNow; pending.UpdatedBy = Actor; }
         // Login re-enablement stays an explicit account administration decision.
         audit.Record("Employee", AuditAction.Update, e.Id, "Employee reactivated; account access must be reviewed separately.", new { input.EffectiveDate, input.ReasonId });
+
+        if (courseAccess is not null)
+        {
+            await courseAccess.AutoEnrollEmployeeAsync(e.Id, e.CompanyId, ct);
+        }
+
         return true;
     }, ct);
 }

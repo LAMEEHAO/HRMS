@@ -234,6 +234,10 @@ public sealed class MyTrainingModel(
             return RedirectToPage();
         }
 
+        // F.2 & Items 2-4: Track recertification cycle and start timestamp
+        enrollment.RecertCycle = (enrollment.RecertCycle <= 0 ? 1 : enrollment.RecertCycle) + 1;
+        enrollment.RecertStartedAt = now;
+
         // F.2: It must NOT flip a compliant learner back to In Progress while the old certificate is still valid
         var isExpired = activeCert?.ExpiryDate.HasValue == true && activeCert.ExpiryDate.Value <= now;
         if (isExpired)
@@ -246,6 +250,7 @@ public sealed class MyTrainingModel(
             .Where(p => p.EnrollmentId == enrollment.Id)
             .ToListAsync(ct);
         db.CourseEnrollmentProgress.RemoveRange(existingProgress);
+        enrollment.Progress.Clear();
 
         enrollment.ProgressPercentage = 0;
         enrollment.DueDate = course.DueDays.HasValue && course.DueDays.Value > 0

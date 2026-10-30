@@ -22,7 +22,8 @@ public sealed class EmployeeListModel(
     AccountAdministrationService accountAdministration,
     PersonalDataProtector personalDataProtector,
     ExistingEmployeeLoginService? existingLogins = null,
-    ShiftAssignmentService? shiftAssignments = null) : PageModel
+    ShiftAssignmentService? shiftAssignments = null,
+    ICourseAccessService? courseAccess = null) : PageModel
 {
     private readonly ShiftAssignmentService shiftAssignments = shiftAssignments ?? new ShiftAssignmentService(db, audit);
     public bool SensitiveRevealed { get; private set; }
@@ -370,6 +371,10 @@ public sealed class EmployeeListModel(
                     "Employee information updated.", new { e.EmployeeNo, companyId = _companyId });
                 return e;
             }, cancellationToken);
+            if (courseAccess is not null && employee.IsActive)
+            {
+                await courseAccess.AutoEnrollEmployeeAsync(employee.Id, employee.CompanyId, cancellationToken);
+            }
             SuccessMessage = $"{employee.FullName} was updated.";
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateConcurrencyException or DbUpdateException)

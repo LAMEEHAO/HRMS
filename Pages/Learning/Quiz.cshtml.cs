@@ -31,6 +31,7 @@ public sealed class QuizModel(
     public bool MaxAttemptsReached { get; set; }
     public bool CooldownActive { get; set; }
     public int CooldownRemainingMinutes { get; set; }
+    public int RemainingSeconds { get; set; }
 
     public List<QuestionFeedback> QuestionFeedbacks { get; set; } = new();
 
@@ -81,25 +82,14 @@ public sealed class QuizModel(
                 return RedirectToPage("/Learning/MyTraining", new { roleDashboard });
             }
 
-            // Gating: All course modules must be completed before quiz can be opened
-            var validModuleIds = course.Modules.Where(m => m.DeletedAt == null).Select(m => m.Id).ToHashSet();
-            var completedModuleIds = Enrollment.Progress
-                .Where(p => validModuleIds.Contains(p.ModuleId))
-                .Select(p => p.ModuleId)
-                .ToHashSet();
-
-            if (validModuleIds.Count > 0 && !validModuleIds.IsSubsetOf(completedModuleIds))
-            {
-                ErrorMessage = "You must complete all course modules before taking the final assessment.";
-                return RedirectToPage("/Learning/Player", new { roleDashboard, courseId });
-            }
-
-            // Check if user already passed and has an unexpired certificate
             var now = DateTimeOffset.UtcNow;
+            var currentCycle = Enrollment.RecertCycle > 0 ? Enrollment.RecertCycle : 1;
+
+            // Early recertification: If user completed with a valid cert, but recertification was started, allow quiz
             var activeCert = Enrollment.Certificate;
             var hasValidCert = activeCert != null && (!activeCert.ExpiryDate.HasValue || activeCert.ExpiryDate.Value > now);
 
-            if (Enrollment.Status == "Completed" && hasValidCert)
+            if (Enrollment.Status == "Completed" && hasValidCert && !Enrollment.RecertStartedAt.HasValue)
             {
                 ShowResult = true;
                 ResultPassed = true;
@@ -109,34 +99,91 @@ public sealed class QuizModel(
                 return Page();
             }
 
-            // Enforce Max Attempts and Cooldown
+            // Gating: All course modules must be completed before quiz can be opened (since recert started, if applicable)
+            var validModuleIds = course.Modules.Where(m => m.DeletedAt == null).Select(m => m.Id).ToHashSet();
+            var completedModuleIds = Enrollment.Progress
+                .Where(p => validModuleIds.Contains(p.ModuleId) && (!Enrollment.RecertStartedAt.HasValue || p.CompletedAt >= Enrollment.RecertStartedAt.Value))
+                .Select(p => p.ModuleId)
+                .ToHashSet();
+
+            if (validModuleIds.Count > 0 && !validModuleIds.IsSubsetOf(completedModuleIds))
+            {
+                ErrorMessage = "You must complete all course modules before taking the final assessment.";
+                return RedirectToPage("/Learning/Player", new { roleDashboard, courseId });
+            }
+
+            // Query past completed attempts scoped to current recertification cycle
             var pastAttempts = await db.QuizAttempts
-                .Where(a => a.EnrollmentId == Enrollment.Id && a.QuizId == QuizData.Id)
+                .Where(a => a.EnrollmentId == Enrollment.Id && a.QuizId == QuizData.Id && a.Cycle == currentCycle && a.SubmittedAt != null)
                 .OrderByDescending(a => a.SubmittedAt)
                 .ToListAsync(ct);
 
-            if (QuizData.MaxAttempts.HasValue && pastAttempts.Count >= QuizData.MaxAttempts.Value)
-            {
-                MaxAttemptsReached = true;
-                ErrorMessage = $"You have reached the maximum allowed attempts ({QuizData.MaxAttempts.Value}) for this assessment.";
-                return Page();
-            }
+            var durationLimit = QuizData.DurationMinutes > 0 ? QuizData.DurationMinutes : 15;
 
-            if (QuizData.RetakeCooldownMinutes.HasValue && pastAttempts.Count > 0)
+            // Check if there is an active (in-progress) attempt for this cycle
+            var activeAttempt = await db.QuizAttempts
+                .FirstOrDefaultAsync(a => a.EnrollmentId == Enrollment.Id && a.QuizId == QuizData.Id && a.Cycle == currentCycle && a.SubmittedAt == null, ct);
+
+            if (activeAttempt is not null)
             {
-                var lastAttempt = pastAttempts[0];
-                var cooldownEnd = lastAttempt.SubmittedAt.AddMinutes(QuizData.RetakeCooldownMinutes.Value);
-                if (cooldownEnd > now)
+                var elapsed = (now - activeAttempt.StartedAt).TotalMinutes;
+                if (elapsed > (durationLimit + 2))
                 {
-                    CooldownActive = true;
-                    CooldownRemainingMinutes = (int)Math.Ceiling((cooldownEnd - now).TotalMinutes);
-                    ErrorMessage = $"Assessment retake cooldown is active. Please wait {CooldownRemainingMinutes} minute(s) before trying again.";
-                    return Page();
+                    // Attempt timed out while abandoned; finalize it
+                    activeAttempt.SubmittedAt = now;
+                    activeAttempt.Score = 0;
+                    activeAttempt.Passed = false;
+                    activeAttempt.AnswersJson = "{}";
+                    await db.SaveChangesAsync(ct);
+                    pastAttempts.Insert(0, activeAttempt);
+                    activeAttempt = null;
                 }
             }
+
+            if (activeAttempt is null)
+            {
+                // Enforce Max Attempts and Cooldown for new attempt start
+                if (QuizData.MaxAttempts.HasValue && pastAttempts.Count >= QuizData.MaxAttempts.Value)
+                {
+                    MaxAttemptsReached = true;
+                    ErrorMessage = $"You have reached the maximum allowed attempts ({QuizData.MaxAttempts.Value}) for this assessment.";
+                    return Page();
+                }
+
+                if (QuizData.RetakeCooldownMinutes.HasValue && pastAttempts.Count > 0)
+                {
+                    var lastAttempt = pastAttempts[0];
+                    var cooldownEnd = lastAttempt.SubmittedAt!.Value.AddMinutes(QuizData.RetakeCooldownMinutes.Value);
+                    if (cooldownEnd > now)
+                    {
+                        CooldownActive = true;
+                        CooldownRemainingMinutes = (int)Math.Ceiling((cooldownEnd - now).TotalMinutes);
+                        ErrorMessage = $"Assessment retake cooldown is active. Please wait {CooldownRemainingMinutes} minute(s) before trying again.";
+                        return Page();
+                    }
+                }
+
+                // Record server-side start of attempt
+                activeAttempt = new QuizAttempt
+                {
+                    EnrollmentId = Enrollment.Id,
+                    QuizId = QuizData.Id,
+                    Cycle = currentCycle,
+                    StartedAt = now,
+                    SubmittedAt = null,
+                    Score = null,
+                    Passed = null,
+                    AnswersJson = null,
+                    CreatedAt = now
+                };
+                db.QuizAttempts.Add(activeAttempt);
+                await db.SaveChangesAsync(ct);
+            }
+
+            RemainingSeconds = Math.Max(0, (int)((activeAttempt.StartedAt.AddMinutes(durationLimit) - now).TotalSeconds));
+            StartedAtTicks = activeAttempt.StartedAt.ToUnixTimeSeconds().ToString();
         }
 
-        StartedAtTicks = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
         return Page();
     }
 
@@ -175,11 +222,13 @@ public sealed class QuizModel(
         if (Enrollment is null) return RedirectToPage("/Learning/MyTraining", new { roleDashboard });
 
         var now = DateTimeOffset.UtcNow;
+        var currentCycle = Enrollment.RecertCycle > 0 ? Enrollment.RecertCycle : 1;
+
+        // Cycle-aware check: A completed enrolment with a valid certificate cannot be resubmitted unless recertifying
         var activeCert = Enrollment.Certificate;
         var hasValidCert = activeCert != null && (!activeCert.ExpiryDate.HasValue || activeCert.ExpiryDate.Value > now);
 
-        // A completed enrolment with a valid certificate cannot be resubmitted
-        if (Enrollment.Status == "Completed" && hasValidCert)
+        if (Enrollment.Status == "Completed" && hasValidCert && !Enrollment.RecertStartedAt.HasValue)
         {
             ShowResult = true;
             ResultPassed = true;
@@ -192,7 +241,7 @@ public sealed class QuizModel(
         // Gating: All modules must be complete
         var validModuleIds = course.Modules.Where(m => m.DeletedAt == null).Select(m => m.Id).ToHashSet();
         var completedModuleIds = Enrollment.Progress
-            .Where(p => validModuleIds.Contains(p.ModuleId))
+            .Where(p => validModuleIds.Contains(p.ModuleId) && (!Enrollment.RecertStartedAt.HasValue || p.CompletedAt >= Enrollment.RecertStartedAt.Value))
             .Select(p => p.ModuleId)
             .ToHashSet();
 
@@ -202,46 +251,21 @@ public sealed class QuizModel(
             return RedirectToPage("/Learning/Player", new { roleDashboard, courseId });
         }
 
-        // Server-side attempts and cooldown check
-        var pastAttempts = await db.QuizAttempts
-            .Where(a => a.EnrollmentId == Enrollment.Id && a.QuizId == QuizData.Id)
-            .OrderByDescending(a => a.SubmittedAt)
-            .ToListAsync(ct);
+        // Look up active server-side attempt (stop trusting client StartedAtTicks)
+        var activeAttempt = await db.QuizAttempts
+            .FirstOrDefaultAsync(a => a.EnrollmentId == Enrollment.Id && a.QuizId == QuizData.Id && a.Cycle == currentCycle && a.SubmittedAt == null, ct);
 
-        if (QuizData.MaxAttempts.HasValue && pastAttempts.Count >= QuizData.MaxAttempts.Value)
+        if (activeAttempt is null)
         {
-            MaxAttemptsReached = true;
-            ErrorMessage = $"You have reached the maximum allowed attempts ({QuizData.MaxAttempts.Value}) for this assessment.";
-            return Page();
+            ErrorMessage = "No active assessment attempt found or time has expired. Please restart the assessment.";
+            return RedirectToPage("/Learning/Quiz", new { roleDashboard, courseId });
         }
 
-        if (QuizData.RetakeCooldownMinutes.HasValue && pastAttempts.Count > 0)
-        {
-            var lastAttempt = pastAttempts[0];
-            var cooldownEnd = lastAttempt.SubmittedAt.AddMinutes(QuizData.RetakeCooldownMinutes.Value);
-            if (cooldownEnd > now)
-            {
-                CooldownActive = true;
-                CooldownRemainingMinutes = (int)Math.Ceiling((cooldownEnd - now).TotalMinutes);
-                ErrorMessage = $"Assessment retake cooldown is active. Please wait {CooldownRemainingMinutes} minute(s) before trying again.";
-                return Page();
-            }
-        }
-
-        // Server-side duration enforcement using started_at
-        var startedAt = now;
-        if (long.TryParse(StartedAtTicks, out var unixSeconds) && unixSeconds > 0)
-        {
-            var parsedStart = DateTimeOffset.FromUnixTimeSeconds(unixSeconds);
-            if (parsedStart <= now)
-            {
-                startedAt = parsedStart;
-            }
-        }
-
+        // Compute duration strictly from server-recorded activeAttempt.StartedAt
         var durationLimit = QuizData.DurationMinutes > 0 ? QuizData.DurationMinutes : 15;
+        var elapsedMinutes = (now - activeAttempt.StartedAt).TotalMinutes;
         // Allow a 2-minute latency margin
-        var isTimedOut = (now - startedAt).TotalMinutes > (durationLimit + 2);
+        var isTimedOut = elapsedMinutes > (durationLimit + 2);
 
         var total = QuizData.Questions.Count;
         var correct = 0;
@@ -260,10 +284,12 @@ public sealed class QuizModel(
             if (hasAns)
             {
                 var opt = q.Options.FirstOrDefault(o => o.OptionIndex == selectedIndex);
-                if (opt is not null) chosenOptionText = opt.OptionText;
+                if (opt is not null)
+                {
+                    chosenOptionText = opt.OptionText;
+                }
             }
 
-            // Per-question feedback WITHOUT revealing the correct answer
             QuestionFeedbacks.Add(new QuestionFeedback(
                 q.Id,
                 q.QuestionText,
@@ -283,29 +309,22 @@ public sealed class QuizModel(
             ErrorMessage = $"Assessment duration expired ({durationLimit} minutes allowed). Your submission was graded as 0%.";
         }
 
+        // Update server-side attempt record
+        activeAttempt.SubmittedAt = now;
+        activeAttempt.Score = score;
+        activeAttempt.Passed = ResultPassed;
+        activeAttempt.AnswersJson = JsonSerializer.Serialize(Answers);
+
         // Store best score (C.4: pass check must not lower a stored best score)
         Enrollment.QuizScore = Math.Max(Enrollment.QuizScore ?? 0, score);
         Enrollment.UpdatedAt = now;
 
-        // Record attempt row in dbo.quiz_attempts (D.1)
-        var attempt = new QuizAttempt
-        {
-            EnrollmentId = Enrollment.Id,
-            QuizId = QuizData.Id,
-            StartedAt = startedAt,
-            SubmittedAt = now,
-            Score = score,
-            Passed = ResultPassed,
-            AnswersJson = JsonSerializer.Serialize(Answers),
-            CreatedAt = now
-        };
-        db.QuizAttempts.Add(attempt);
         await db.SaveChangesAsync(ct);
 
         audit.Record(
             "QuizAttempt",
             AuditAction.Create,
-            attempt.Id,
+            activeAttempt.Id,
             $"Submitted quiz attempt for '{CourseData.Title}' with score {score}% (Passed: {ResultPassed})",
             new
             {
@@ -313,6 +332,7 @@ public sealed class QuizModel(
                 courseId = course.Id,
                 courseTitle = CourseData.Title,
                 employeeId = employeeId.Value,
+                cycle = currentCycle,
                 score = score,
                 passed = ResultPassed,
                 isTimedOut = isTimedOut,
@@ -325,6 +345,7 @@ public sealed class QuizModel(
             Enrollment.Status = "Completed";
             Enrollment.ProgressPercentage = 100;
             Enrollment.CompletionDate = now;
+            Enrollment.RecertStartedAt = null; // Recertification cycle successfully complete
             await db.SaveChangesAsync(ct);
 
             // Issue or renew certificate
@@ -343,6 +364,7 @@ public sealed class QuizModel(
                     courseId = course.Id,
                     courseTitle = CourseData.Title,
                     employeeId = employeeId.Value,
+                    cycle = currentCycle,
                     score = score,
                     passed = true,
                     certificateCode = cert?.CertificateCode,

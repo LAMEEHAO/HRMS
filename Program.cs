@@ -289,6 +289,8 @@ builder.Services.AddScoped<AddEmployeeAccessService>();
 builder.Services.AddScoped<FormSubmissionTokenService>();
 builder.Services.AddScoped<CourseCertificateService>();
 builder.Services.AddScoped<ICourseAccessService, CourseAccessService>();
+builder.Services.AddScoped<ICourseAutoEnrollReconcileService, CourseAutoEnrollReconcileService>();
+builder.Services.AddHostedService<CourseAutoEnrollReconciliationWorker>();
 builder.Services.AddSingleton<IdentityBlindIndexKeyProvider>();
 builder.Services.AddScoped<PersonalDataProtector>();
 builder.Services.AddScoped<DevelopmentProtectedDataRepair>();
