@@ -133,16 +133,19 @@ public sealed class ApprovalFlowService
     private readonly HrmsDbContext _db;
     private readonly IReadOnlyList<IApprovalOutcomeHandler> _handlers;
     private readonly IHrmsAuditWriter _audit;
+    private readonly ApprovalNotifier _notifier;
 
     public ApprovalFlowService(
         HrmsDbContext db,
         IEnumerable<IApprovalOutcomeHandler> handlers,
-        IHrmsAuditWriter audit
+        IHrmsAuditWriter audit,
+        ApprovalNotifier notifier
     )
     {
         _db = db;
         _handlers = handlers.ToList();
         _audit = audit;
+        _notifier = notifier;
     }
 
     public IReadOnlyList<IApprovalOutcomeHandler> Processes => _handlers;
@@ -342,6 +345,13 @@ public sealed class ApprovalFlowService
                 Levels = levels.Count,
             }
         );
+
+        await _notifier.ApproversAsync(
+            request,
+            request.Steps.First(s => s.LevelOrder == 1),
+            HandlerFor(input.ProcessCode)?.ProcessName ?? input.ProcessCode,
+            ct
+        );
         return request;
     }
 
@@ -484,7 +494,11 @@ public sealed class ApprovalFlowService
         step.Comment = comment;
 
         string? error = null;
+
+        ApprovalFlowRequestStep? advancedTo = null;
+
         string message;
+
         if (!approve)
         {
             request.Status = ApprovalStatuses.Rejected;
@@ -499,6 +513,7 @@ public sealed class ApprovalFlowService
             var next = request.Steps.First(s => s.LevelOrder == step.LevelOrder + 1);
             next.Status = ApprovalStatuses.Pending;
             request.CurrentLevel = next.LevelOrder;
+            advancedTo = next;
             message = $"Approved. It now goes to level {next.LevelOrder} ({next.LevelName}).";
         }
         else
@@ -514,6 +529,11 @@ public sealed class ApprovalFlowService
             _db.ChangeTracker.Clear(); // nothing from this decision is kept
             return new(false, error);
         }
+        
+        if (advancedTo != null)
+            await _notifier.ApproversAsync(request, advancedTo, handler.ProcessName, ct);
+        else
+            await _notifier.ApplicantAsync(request, approve, comment, handler.ProcessName, ct);
 
         _audit.RecordChanges(
             "ApprovalFlowRequest",
