@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -17,10 +18,113 @@ public class PayslipModel : PageModel
     // =========================================================
 
     private readonly HrmsDbContext _context;
+    private readonly IWebHostEnvironment _environment;
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
 
-    public PayslipModel(HrmsDbContext context)
+    public PayslipModel(HrmsDbContext context, IWebHostEnvironment environment)
     {
         _context = context;
+        _environment = environment;
+    }
+
+    private async Task<byte[]?> LoadLogoAsync(string? logoUrl)
+    {
+        if (string.IsNullOrWhiteSpace(logoUrl))
+        {
+            Console.WriteLine("Payslip logo URL is empty.");
+            return null;
+        }
+
+        try
+        {
+            var clean = logoUrl.Split('?')[0].Trim();
+            var ext = Path.GetExtension(clean).ToLowerInvariant();
+
+            if (ext is not (".png" or ".jpg" or ".jpeg" or ".webp"))
+            {
+                Console.WriteLine($"Unsupported payslip logo extension: {ext}");
+                return null;
+            }
+
+            // Remote logo
+            if (
+                Uri.TryCreate(clean, UriKind.Absolute, out var uri)
+                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            )
+            {
+                Console.WriteLine($"Downloading payslip logo: {uri}");
+
+                Console.WriteLine($"Logo URI created: {uri != null}");
+                Console.WriteLine($"HTTP client available: {Http != null}");
+
+                using var response = await Http.GetAsync(uri);
+
+                Console.WriteLine($"HTTP response received: {response != null}");
+
+                Console.WriteLine($"HTTP status: {(int)response.StatusCode}");
+
+                Console.WriteLine($"Response content available: {response.Content != null}");
+
+                response.EnsureSuccessStatusCode();
+
+                var bytes = await response.Content.ReadAsByteArrayAsync();
+
+                Console.WriteLine($"Logo bytes received: {bytes?.Length ?? 0}");
+
+                return bytes is { Length: > 0 } ? bytes : null;
+            }
+
+            // Local logo
+            if (_environment == null || string.IsNullOrWhiteSpace(_environment.WebRootPath))
+            {
+                Console.WriteLine("WebRootPath is unavailable.");
+                return null;
+            }
+
+            var root = Path.GetFullPath(_environment.WebRootPath);
+
+            var relativePath = clean
+                .TrimStart('~', '/', '\\')
+                .Replace('/', Path.DirectorySeparatorChar);
+
+            if (
+                relativePath.StartsWith(
+                    $"wwwroot{Path.DirectorySeparatorChar}",
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
+            {
+                relativePath = relativePath[$"wwwroot{Path.DirectorySeparatorChar}".Length..];
+            }
+
+            var fullPath = Path.GetFullPath(Path.Combine(root, relativePath));
+
+            var relativeCheck = Path.GetRelativePath(root, fullPath);
+
+            if (relativeCheck.StartsWith("..") || Path.IsPathRooted(relativeCheck))
+            {
+                Console.WriteLine("Payslip logo path is outside wwwroot.");
+                return null;
+            }
+
+            if (!System.IO.File.Exists(fullPath))
+            {
+                Console.WriteLine($"Payslip logo file not found: {fullPath}");
+                return null;
+            }
+
+            var localBytes = await System.IO.File.ReadAllBytesAsync(fullPath);
+
+            Console.WriteLine($"Payslip local logo loaded: {localBytes.Length} bytes");
+
+            return localBytes.Length > 0 ? localBytes : null;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Payslip logo loading failed:");
+            Console.WriteLine(ex.ToString());
+            return null;
+        }
     }
 
     // =========================================================
@@ -361,9 +465,17 @@ public class PayslipModel : PageModel
 
         if (payslip == null)
             return NotFound();
-
         QuestPDF.Settings.License = LicenseType.Community;
+        var companyName = string.IsNullOrWhiteSpace(payslip.CompanyName)
+            ? "Company"
+            : payslip.CompanyName;
 
+        var logo = await LoadLogoAsync(payslip.LogoUrl);
+
+        Console.WriteLine($"Payslip Company: {payslip.CompanyName}");
+        Console.WriteLine($"Payslip Logo URL: {payslip.LogoUrl}");
+        Console.WriteLine($"Payslip Logo Loaded: {logo != null}");
+        Console.WriteLine($"Payslip Logo Size: {logo?.Length ?? 0} bytes");
         // =====================================================
         // CREATE PDF
         // =====================================================
@@ -383,20 +495,24 @@ public class PayslipModel : PageModel
                 // =================================================
 
                 page.Header()
-                    .Element(header =>
+                    .Row(row =>
                     {
-                        header.Column(column =>
-                        {
-                            column.Item().Text("Original Intelligence Sdn Bhd").Bold().FontSize(18);
+                        if (logo != null)
+                            row.ConstantItem(80).Height(55).Image(logo).FitArea();
 
-                            column
-                                .Item()
-                                .Text($"Payslip — {payslip.Month} {payslip.Year}")
-                                .FontSize(12)
-                                .FontColor("#64748B");
-                        });
+                        row.RelativeItem()
+                            .PaddingLeft(logo != null ? 12 : 0)
+                            .AlignMiddle()
+                            .Column(column =>
+                            {
+                                column.Item().Text(companyName).Bold().FontSize(18);
+                                column
+                                    .Item()
+                                    .Text($"Payslip — {payslip.Month} {payslip.Year}")
+                                    .FontSize(12)
+                                    .FontColor("#64748B");
+                            });
                     });
-
                 // =================================================
                 // CONTENT
                 // =================================================
@@ -759,6 +875,11 @@ public class PayslipModel : PageModel
 
         var payrollSetup = await _context.PayrollSetup.AsNoTracking().FirstOrDefaultAsync();
 
+        var company = await _context
+            .Companies.AsNoTracking()
+            .Where(c => c.Id == employee.CompanyId)
+            .Select(c => new { c.CompanyName, c.LogoUrl })
+            .FirstOrDefaultAsync();
         // ---------------------------------------------------------
         // RETURN DETAILS
         // ---------------------------------------------------------
@@ -830,6 +951,9 @@ public class PayslipModel : PageModel
                 (payrollSetup, 
                 payslip.BasicSalary + (payslip.Allowances ?? 0m) + (payslip.Overtime ?? 0m) + (payslip.Bonus ?? 0m))
                 * 100m:0.##}%",
+
+            CompanyName = company?.CompanyName ?? "",
+            LogoUrl = company?.LogoUrl,
         };
     }
 
@@ -920,6 +1044,8 @@ public class PayslipModel : PageModel
         public string EpfEmployeeRate { get; set; } = "11%";
 
         public string EpfEmployerRate { get; set; } = "13%";
+        public string CompanyName { get; set; } = "";
+        public string? LogoUrl { get; set; }
     }
 
     private static decimal GetEmployerEpfRate(PayrollSetup? setup, decimal epfWage)
