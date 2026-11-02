@@ -73,6 +73,29 @@ public sealed class PlayerModel(
                     .ToHashSet();
 
                 AllModulesCompleted = validModuleIds.Count > 0 && validModuleIds.All(id => CompletedModuleIds.Contains(id.ToString()));
+
+                var hasQuiz = course.Quiz != null && course.Quiz.DeletedAt == null;
+                // Auto-sync: If course content was edited and enrollment is in an inconsistent state (e.g. 100% or Completed but has incomplete modules or unpassed quiz)
+                if ((!AllModulesCompleted || (hasQuiz && Enrollment.QuizScore == null)) && (Enrollment.ProgressPercentage == 100 || Enrollment.Status == "Completed"))
+                {
+                    Enrollment.ProgressPercentage = 0;
+                    Enrollment.CompletedItemsCsv = string.Empty;
+                    Enrollment.QuizScore = null;
+                    if (Enrollment.Status == "Completed")
+                    {
+                        Enrollment.Status = "In Progress";
+                    }
+                    Enrollment.CompletionDate = null;
+                    Enrollment.RecertCycle = (Enrollment.RecertCycle <= 0 ? 1 : Enrollment.RecertCycle) + 1;
+                    Enrollment.RecertStartedAt = null;
+                    if (Enrollment.Progress.Count > 0 && !AllModulesCompleted)
+                    {
+                        db.CourseEnrollmentProgress.RemoveRange(Enrollment.Progress);
+                        CompletedModuleIds.Clear();
+                        AllModulesCompleted = false;
+                    }
+                    await db.SaveChangesAsync(ct);
+                }
             }
         }
 

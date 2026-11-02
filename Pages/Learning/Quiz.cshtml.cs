@@ -85,6 +85,37 @@ public sealed class QuizModel(
             var now = DateTimeOffset.UtcNow;
             var currentCycle = Enrollment.RecertCycle > 0 ? Enrollment.RecertCycle : 1;
 
+            var validModuleIds = course.Modules.Where(m => m.DeletedAt == null).Select(m => m.Id).ToHashSet();
+            var completedModuleIds = Enrollment.Progress
+                .Where(p => validModuleIds.Contains(p.ModuleId) && (!Enrollment.RecertStartedAt.HasValue || p.CompletedAt >= Enrollment.RecertStartedAt.Value))
+                .Select(p => p.ModuleId)
+                .ToHashSet();
+
+            var allModulesCompleted = validModuleIds.Count > 0 && validModuleIds.IsSubsetOf(completedModuleIds);
+
+            // Auto-sync: If course was edited and has incomplete modules or unpassed quiz, reset stale 100%/Completed state
+            if ((!allModulesCompleted || Enrollment.QuizScore == null) && (Enrollment.ProgressPercentage == 100 || Enrollment.Status == "Completed"))
+            {
+                Enrollment.ProgressPercentage = 0;
+                Enrollment.CompletedItemsCsv = string.Empty;
+                Enrollment.QuizScore = null;
+                if (Enrollment.Status == "Completed")
+                {
+                    Enrollment.Status = "In Progress";
+                }
+                Enrollment.CompletionDate = null;
+                Enrollment.RecertCycle = (Enrollment.RecertCycle <= 0 ? 1 : Enrollment.RecertCycle) + 1;
+                Enrollment.RecertStartedAt = null;
+                if (Enrollment.Progress.Count > 0 && !allModulesCompleted)
+                {
+                    db.CourseEnrollmentProgress.RemoveRange(Enrollment.Progress);
+                    completedModuleIds.Clear();
+                    allModulesCompleted = false;
+                }
+                await db.SaveChangesAsync(ct);
+                currentCycle = Enrollment.RecertCycle;
+            }
+
             // Early recertification: If user completed with a valid cert, but recertification was started, allow quiz
             var activeCert = Enrollment.Certificate;
             var hasValidCert = activeCert != null && (!activeCert.ExpiryDate.HasValue || activeCert.ExpiryDate.Value > now);
@@ -100,13 +131,7 @@ public sealed class QuizModel(
             }
 
             // Gating: All course modules must be completed before quiz can be opened (since recert started, if applicable)
-            var validModuleIds = course.Modules.Where(m => m.DeletedAt == null).Select(m => m.Id).ToHashSet();
-            var completedModuleIds = Enrollment.Progress
-                .Where(p => validModuleIds.Contains(p.ModuleId) && (!Enrollment.RecertStartedAt.HasValue || p.CompletedAt >= Enrollment.RecertStartedAt.Value))
-                .Select(p => p.ModuleId)
-                .ToHashSet();
-
-            if (validModuleIds.Count > 0 && !validModuleIds.IsSubsetOf(completedModuleIds))
+            if (validModuleIds.Count > 0 && !allModulesCompleted)
             {
                 ErrorMessage = "You must complete all course modules before taking the final assessment.";
                 return RedirectToPage("/Learning/Player", new { roleDashboard, courseId });

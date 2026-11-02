@@ -431,7 +431,7 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
     }
 
     [Fact]
-    public async Task Shared_course_is_read_only_and_can_be_duplicated_to_my_company()
+    public async Task Shared_course_is_read_only_and_cannot_be_duplicated_by_company()
     {
         await using var db = fixture.NewContext();
         var (c1, c2, e1, e2, u1, u2, _) = await SeedEnvironmentAsync(db);
@@ -468,16 +468,37 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         Assert.IsType<RedirectToPageResult>(toggleResult);
         Assert.Contains("read-only", manageModel.ErrorMessage, StringComparison.OrdinalIgnoreCase);
 
-        // Duplicate to my company
+        // Attempting to duplicate global shared course must be rejected
         var dupResult = await manageModel.OnPostDuplicateAsync(sharedCourseId, CancellationToken.None);
         Assert.IsType<RedirectToPageResult>(dupResult);
-        Assert.Contains("duplicated", manageModel.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Global courses cannot be duplicated into company workspaces", manageModel.ErrorMessage);
 
-        // Verify duplicate exists with CompanyId = c1 and Status = "Draft"
-        var duplicated = await db.Courses.FirstOrDefaultAsync(c => c.CompanyId == c1 && c.Title == "Global Workplace Ethics (Copy)");
-        Assert.NotNull(duplicated);
-        Assert.Equal("Draft", duplicated.Status);
-        Assert.Equal(c1, duplicated.CompanyId);
+        // Verify no duplicate exists with CompanyId = c1
+        var duplicated = await db.Courses.FirstOrDefaultAsync(c => c.CompanyId == c1 && c.Title.StartsWith("Global Workplace Ethics"));
+        Assert.Null(duplicated);
+
+        // Create a company course and verify company CAN duplicate its own course
+        var companyCourseId = Interlocked.Add(ref seed, 1);
+        var companyCourse = new Course
+        {
+            Id = companyCourseId,
+            CompanyId = c1,
+            Title = "Company Induction",
+            Category = "HR",
+            Status = "Published",
+            CreatedAt = now
+        };
+        db.Courses.Add(companyCourse);
+        db.CourseModules.Add(new CourseModule { Id = Interlocked.Add(ref seed, 1), CourseId = companyCourseId, Title = "Mod 1", DurationMinutes = 5, CreatedAt = now });
+        await db.SaveChangesAsync();
+
+        var dupOwnResult = await manageModel.OnPostDuplicateAsync(companyCourseId, CancellationToken.None);
+        Assert.IsType<RedirectToPageResult>(dupOwnResult);
+        Assert.Contains("duplicated into your company as Draft", manageModel.Message);
+
+        var ownDuplicate = await db.Courses.FirstOrDefaultAsync(c => c.CompanyId == c1 && c.Title == "Company Induction (Copy)");
+        Assert.NotNull(ownDuplicate);
+        Assert.Equal("Draft", ownDuplicate.Status);
     }
 
     [Fact]
@@ -687,6 +708,116 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         var q1 = reloaded.Quiz!.Questions.First(q => q.Id == originalQ1Id);
         Assert.Equal("Question 1 Updated?", q1.QuestionText);
         Assert.Null(q1.DeletedAt);
+    }
+
+    [Fact]
+    public async Task CourseEdit_resets_existing_enrollments_progress_to_0_and_status_to_InProgress()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, courseId) = await SeedEnvironmentAsync(db);
+        var now = DateTimeOffset.UtcNow;
+
+        var course = await db.Courses.Include(c => c.Modules).Include(c => c.Quizzes).ThenInclude(q => q.Questions).FirstAsync(c => c.Id == courseId);
+        var originalMod1Id = course.Modules[0].Id;
+        var originalQ1Id = course.Quiz!.Questions[0].Id;
+
+        // Employee 1 previously completed the course
+        var enrollment = new CourseEnrollment
+        {
+            Id = Interlocked.Add(ref seed, 1),
+            CompanyId = c1,
+            CourseId = courseId,
+            EmployeeId = e1,
+            UserId = u1,
+            Status = "Completed",
+            ProgressPercentage = 100,
+            CompletionDate = now.AddDays(-10),
+            QuizScore = 100,
+            CompletedItemsCsv = originalMod1Id.ToString(),
+            CreatedAt = now.AddDays(-10)
+        };
+        db.CourseEnrollments.Add(enrollment);
+
+        var prog = new CourseEnrollmentProgress
+        {
+            EnrollmentId = enrollment.Id,
+            ModuleId = originalMod1Id,
+            CompletedAt = now.AddDays(-10),
+            CreatedAt = now.AddDays(-10)
+        };
+        db.CourseEnrollmentProgress.Add(prog);
+        await db.SaveChangesAsync();
+
+        var nav = new TestNavigation(
+            ("courses-training", new ModuleAccess(1, "COURSES_TRAINING", "Course Management", "courses-training", "Learning", true, true, true, false, false, false)),
+            ("my-training", new ModuleAccess(2, "MY_TRAINING", "My Training", "my-training", "Learning", true, true, false, false, false, false))
+        );
+        var admin = CreatePrincipal(c1, e1, u1, "HR_MANAGER");
+        var audit = new RecordingAuditWriter();
+
+        var editModel = new CourseEditModel(db, nav, new TestCompanyContext(c1), audit)
+        {
+            PageContext = CreatePageContext(admin),
+            CourseId = courseId,
+            Input = new CourseEditModel.CourseInputForm
+            {
+                Title = "Course With New Content",
+                Category = "Compliance",
+                DurationMinutes = 30,
+                TargetAudienceType = "ALL",
+                EnableQuiz = true,
+                QuizTitle = "Updated Assessment",
+                QuizPassingScore = 80,
+                QuizDurationMinutes = 20,
+                Modules = new List<CourseEditModel.ModuleInput>
+                {
+                    new() { Id = originalMod1Id, Title = "Module 1", DurationMinutes = 10, BlockType = "Markdown", Content = "Content 1" },
+                    new() { Title = "Module 2 (New Module)", DurationMinutes = 15, BlockType = "Markdown", Content = "Content 2" }
+                },
+                QuizQuestions = new List<CourseEditModel.QuestionInput>
+                {
+                    new()
+                    {
+                        Id = originalQ1Id,
+                        QuestionText = "Question 1?",
+                        CorrectOptionIndex = 0,
+                        Option0 = "Opt 1",
+                        Option1 = "Opt 2"
+                    }
+                }
+            }
+        };
+
+        var postRes = await editModel.OnPostAsync("hr_manager", CancellationToken.None);
+        Assert.IsType<RedirectToPageResult>(postRes);
+
+        // Verify enrollment was reset to 0% and In Progress
+        var reloadedEnrollment = await db.CourseEnrollments
+            .Include(e => e.Progress)
+            .FirstAsync(e => e.Id == enrollment.Id);
+
+        Assert.Equal(0, reloadedEnrollment.ProgressPercentage);
+        Assert.Equal("In Progress", reloadedEnrollment.Status);
+        Assert.Null(reloadedEnrollment.CompletionDate);
+        Assert.Null(reloadedEnrollment.QuizScore);
+        Assert.Empty(reloadedEnrollment.CompletedItemsCsv);
+        Assert.Empty(reloadedEnrollment.Progress);
+
+        // Learner opens Player: progress must be 0%
+        var learnerPrincipal = CreatePrincipal(c1, e1, u1, "EMPLOYEE");
+        var certService = new CourseCertificateService(db);
+        var courseAccess = new CourseAccessService(db, nav, new TestCompanyContext(c1), audit);
+        var playerModel = new PlayerModel(db, nav, certService, courseAccess, audit)
+        {
+            PageContext = CreatePageContext(learnerPrincipal)
+        };
+
+        await playerModel.OnGetAsync(courseId, null, "employee", CancellationToken.None);
+        Assert.NotNull(playerModel.Enrollment);
+        Assert.Equal(0, playerModel.Enrollment.ProgressPercentage);
+        Assert.Equal("In Progress", playerModel.Enrollment.Status);
+        Assert.Empty(playerModel.CompletedModuleIds);
+        Assert.False(playerModel.AllModulesCompleted);
     }
 
     [Fact]
@@ -1642,6 +1773,7 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         public Task<int> AutoEnrollEmployeeAsync(long employeeId, long? overrideCompanyId, CancellationToken ct = default) => throw new InvalidOperationException("Simulated auto-enrol network failure");
         public Task<int> AutoEnrollEmployeeAsync(long employeeId, long? overrideCompanyId, long? overrideDepartmentId, bool? overrideIsActive = null, CancellationToken ct = default) => throw new InvalidOperationException("Simulated auto-enrol network failure");
         public Task<int> AutoEnrollCourseAsync(long courseId, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> AutoEnrollCourseAsync(long courseId, HrmsDbContext? targetDb, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<AssignResult> AssignEmployeesAsync(long courseId, List<long> employeeIds, ClaimsPrincipal actor, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<bool> IsEligibleLearnerAsync(Course course, long companyId, long departmentId, long employeeId, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<bool> IsCourseAvailableToCompanyAsync(Course course, long companyId, CancellationToken ct = default) => throw new NotImplementedException();

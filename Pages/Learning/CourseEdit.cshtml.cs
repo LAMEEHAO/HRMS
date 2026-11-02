@@ -15,8 +15,10 @@ public sealed class CourseEditModel(
     HrmsDbContext db,
     INavigationPermissionService navigation,
     ICurrentCompanyContext companyContext,
-    IHrmsAuditWriter audit) : PageModel
+    IHrmsAuditWriter audit,
+    ICourseContentService? courseContent = null) : PageModel
 {
+    private readonly ICourseContentService _courseContent = courseContent ?? new CourseContentService(db);
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public bool IsNew => CourseId == null || CourseId == 0;
 
@@ -339,52 +341,39 @@ public sealed class CourseEditModel(
             ModelState.AddModelError("Input.ThumbnailUrl", "Thumbnail URL must use https (or a safe local upload path).");
         }
 
-        for (var i = 0; i < Input.Modules.Count; i++)
+        var moduleInputs = Input.Modules.Select(m => new ModuleContentInput
         {
-            var m = Input.Modules[i];
-            if (string.Equals(m.BlockType, "Video", StringComparison.OrdinalIgnoreCase))
-            {
-                if (!LearningUrlValidator.IsValidVideoUrl(m.Content, out _))
-                {
-                    ModelState.AddModelError($"Input.Modules[{i}].Content", $"Module #{i + 1} video link must be an https YouTube, Vimeo, or direct video URL.");
-                }
-            }
-            else if (string.Equals(m.BlockType, "Pdf", StringComparison.OrdinalIgnoreCase))
-            {
-                if (!LearningUrlValidator.IsValidResourceUrl(m.Content))
-                {
-                    ModelState.AddModelError($"Input.Modules[{i}].Content", $"Module #{i + 1} document link must use https (or a local uploads path).");
-                }
-            }
-        }
+            Id = m.Id,
+            Title = m.Title,
+            DurationMinutes = m.DurationMinutes,
+            BlockType = m.BlockType,
+            Content = m.Content
+        }).ToList();
 
-        // D.4: Validate quiz questions: PassingScore between 1-100, >= 2 non-blank options, CorrectOptionIndex valid
-        if (Input.EnableQuiz)
+        var quizInput = new QuizContentInput
         {
-            if (Input.QuizPassingScore < 1 || Input.QuizPassingScore > 100)
+            EnableQuiz = Input.EnableQuiz,
+            QuizTitle = Input.QuizTitle,
+            QuizPassingScore = Input.QuizPassingScore,
+            QuizDurationMinutes = Input.QuizDurationMinutes,
+            QuizMaxAttempts = Input.QuizMaxAttempts,
+            QuizRetakeCooldownMinutes = Input.QuizRetakeCooldownMinutes,
+            Questions = Input.QuizQuestions.Select(q => new QuestionContentInput
             {
-                ModelState.AddModelError("Input.QuizPassingScore", "Passing score must be between 1% and 100%.");
-            }
+                Id = q.Id,
+                QuestionText = q.QuestionText,
+                CorrectOptionIndex = q.CorrectOptionIndex,
+                Option0 = q.Option0,
+                Option1 = q.Option1,
+                Option2 = q.Option2,
+                Option3 = q.Option3
+            }).ToList()
+        };
 
-            for (var q = 0; q < Input.QuizQuestions.Count; q++)
-            {
-                var qInput = Input.QuizQuestions[q];
-                if (string.IsNullOrWhiteSpace(qInput.QuestionText)) continue;
-
-                var options = new[] { qInput.Option0, qInput.Option1, qInput.Option2, qInput.Option3 }
-                    .Select((txt, idx) => (Text: txt?.Trim(), Index: idx))
-                    .Where(x => !string.IsNullOrEmpty(x.Text))
-                    .ToList();
-
-                if (options.Count < 2)
-                {
-                    ModelState.AddModelError($"Input.QuizQuestions[{q}].Option0", $"Question #{q + 1} must have at least two non-blank options.");
-                }
-                else if (!options.Any(o => o.Index == qInput.CorrectOptionIndex))
-                {
-                    ModelState.AddModelError($"Input.QuizQuestions[{q}].CorrectOptionIndex", $"Question #{q + 1} correct option selection must point to a non-blank option.");
-                }
-            }
+        var contentErrors = _courseContent.ValidateContent(moduleInputs, quizInput);
+        foreach (var err in contentErrors)
+        {
+            ModelState.AddModelError(err.Field, err.Message);
         }
 
         if (!ModelState.IsValid)
@@ -551,216 +540,51 @@ public sealed class CourseEditModel(
                 foreach (var et in existingEmpTargets) et.DeletedAt = now;
             }
 
-            // E.1: In-place module updates (keep IDs stable, add new rows, soft delete removed)
-            var inputModuleIds = Input.Modules
-                .Where(m => m.Id.HasValue && m.Id.Value > 0)
-                .Select(m => m.Id!.Value)
-                .ToHashSet();
-
-            // Soft-delete removed modules
-            foreach (var existingMod in course.Modules.Where(m => m.DeletedAt == null))
+            // E.1: In-place module and quiz updates via CourseContentService
+            var contentSaveResult = await _courseContent.SaveVersionContentAsync(
+                course.Id,
+                version1.Id,
+                moduleInputs,
+                quizInput,
+                currentUserId,
+                ct
+            );
+            if (!contentSaveResult.Succeeded)
             {
-                if (!inputModuleIds.Contains(existingMod.Id))
-                {
-                    existingMod.DeletedAt = now;
-                    foreach (var b in existingMod.Blocks.Where(x => x.DeletedAt == null))
-                    {
-                        b.DeletedAt = now;
-                    }
-                }
+                throw new InvalidOperationException(contentSaveResult.Message);
             }
 
-            var modOrder = 1;
-            foreach (var mInput in Input.Modules.Where(m => !string.IsNullOrWhiteSpace(m.Title)))
+            // Reset enrolled learners' progress to 0% after course edit so they take updated content
+            if (!isCreating)
             {
-                CourseModule mod;
-                if (mInput.Id.HasValue && mInput.Id.Value > 0 && course.Modules.FirstOrDefault(m => m.Id == mInput.Id.Value) is { } matched)
-                {
-                    mod = matched;
-                    mod.Title = mInput.Title.Trim();
-                    mod.DurationMinutes = mInput.DurationMinutes;
-                    mod.SortOrder = modOrder++;
-                    mod.UpdatedAt = now;
-                    mod.DeletedAt = null;
-                    if (mod.CourseVersionId == null && version1 != null)
-                    {
-                        mod.CourseVersionId = version1.Id;
-                    }
-                }
-                else
-                {
-                    mod = new CourseModule
-                    {
-                        CourseId = course.Id,
-                        CourseVersionId = version1?.Id,
-                        Title = mInput.Title.Trim(),
-                        DurationMinutes = mInput.DurationMinutes,
-                        SortOrder = modOrder++,
-                        CreatedAt = now
-                    };
-                    db.CourseModules.Add(mod);
-                    course.Modules.Add(mod);
-                }
+                var existingEnrollments = await db.CourseEnrollments
+                    .Include(e => e.Progress)
+                    .Where(e => e.CourseId == course.Id && e.DeletedAt == null)
+                    .ToListAsync(ct);
 
-                await db.SaveChangesAsync(ct);
-
-                // Update content block in place
-                var block = mod.Blocks.FirstOrDefault(b => b.DeletedAt == null);
-                if (!string.IsNullOrWhiteSpace(mInput.Content))
+                if (existingEnrollments.Count > 0)
                 {
-                    if (block is null)
+                    foreach (var enr in existingEnrollments)
                     {
-                        block = new CourseContentBlock
+                        enr.ProgressPercentage = 0;
+                        enr.CompletedItemsCsv = string.Empty;
+                        enr.QuizScore = null;
+                        if (enr.Status == "Completed")
                         {
-                            ModuleId = mod.Id,
-                            BlockType = mInput.BlockType,
-                            Content = mInput.Content.Trim(),
-                            SortOrder = 1,
-                            CreatedAt = now
-                        };
-                        db.CourseContentBlocks.Add(block);
-                        mod.Blocks.Add(block);
-                    }
-                    else
-                    {
-                        block.BlockType = mInput.BlockType;
-                        block.Content = mInput.Content.Trim();
-                        block.UpdatedAt = now;
-                        block.DeletedAt = null;
-                    }
-                }
-                else if (block is not null)
-                {
-                    block.DeletedAt = now;
-                }
-            }
-
-            // E.1: In-place Quiz updates
-            if (Input.EnableQuiz && Input.QuizQuestions.Any(q => !string.IsNullOrWhiteSpace(q.QuestionText)))
-            {
-                CourseQuiz quiz;
-                if (course.Quiz is not null)
-                {
-                    quiz = course.Quiz;
-                    quiz.Title = string.IsNullOrWhiteSpace(Input.QuizTitle) ? "Final Assessment" : Input.QuizTitle.Trim();
-                    quiz.PassingScore = Input.QuizPassingScore;
-                    quiz.DurationMinutes = Input.QuizDurationMinutes;
-                    quiz.MaxAttempts = Input.QuizMaxAttempts;
-                    quiz.RetakeCooldownMinutes = Input.QuizRetakeCooldownMinutes;
-                    quiz.UpdatedAt = now;
-                    quiz.DeletedAt = null;
-                    if (quiz.CourseVersionId == null && version1 != null)
-                    {
-                        quiz.CourseVersionId = version1.Id;
-                    }
-                }
-                else
-                {
-                    quiz = new CourseQuiz
-                    {
-                        CourseId = course.Id,
-                        CourseVersionId = version1?.Id,
-                        Title = string.IsNullOrWhiteSpace(Input.QuizTitle) ? "Final Assessment" : Input.QuizTitle.Trim(),
-                        PassingScore = Input.QuizPassingScore,
-                        DurationMinutes = Input.QuizDurationMinutes,
-                        MaxAttempts = Input.QuizMaxAttempts,
-                        RetakeCooldownMinutes = Input.QuizRetakeCooldownMinutes,
-                        CreatedAt = now
-                    };
-                    db.CourseQuizzes.Add(quiz);
-                    course.Quizzes.Add(quiz);
-                    course.Quiz = quiz;
-                }
-
-                await db.SaveChangesAsync(ct);
-
-                var inputQIds = Input.QuizQuestions
-                    .Where(q => q.Id.HasValue && q.Id.Value > 0)
-                    .Select(q => q.Id!.Value)
-                    .ToHashSet();
-
-                // Soft-delete removed questions
-                foreach (var existingQ in quiz.Questions.Where(q => q.DeletedAt == null))
-                {
-                    if (!inputQIds.Contains(existingQ.Id))
-                    {
-                        existingQ.DeletedAt = now;
-                        foreach (var opt in existingQ.Options.Where(o => o.DeletedAt == null))
-                        {
-                            opt.DeletedAt = now;
+                            enr.Status = "In Progress";
                         }
-                    }
-                }
+                        enr.CompletionDate = null;
+                        enr.RecertCycle = (enr.RecertCycle <= 0 ? 1 : enr.RecertCycle) + 1;
+                        enr.RecertStartedAt = null;
+                        enr.UpdatedAt = now;
 
-                var qOrder = 1;
-                foreach (var qInput in Input.QuizQuestions.Where(q => !string.IsNullOrWhiteSpace(q.QuestionText)))
-                {
-                    QuizQuestion question;
-                    if (qInput.Id.HasValue && qInput.Id.Value > 0 && quiz.Questions.FirstOrDefault(q => q.Id == qInput.Id.Value) is { } matchedQ)
-                    {
-                        question = matchedQ;
-                        question.QuestionText = qInput.QuestionText.Trim();
-                        question.CorrectOptionIndex = qInput.CorrectOptionIndex;
-                        question.SortOrder = qOrder++;
-                        question.UpdatedAt = now;
-                        question.DeletedAt = null;
-                    }
-                    else
-                    {
-                        question = new QuizQuestion
+                        if (enr.Progress.Count > 0)
                         {
-                            QuizId = quiz.Id,
-                            QuestionText = qInput.QuestionText.Trim(),
-                            CorrectOptionIndex = qInput.CorrectOptionIndex,
-                            SortOrder = qOrder++,
-                            CreatedAt = now
-                        };
-                        db.QuizQuestions.Add(question);
-                        quiz.Questions.Add(question);
-                    }
-
-                    await db.SaveChangesAsync(ct);
-
-                    // Update options in place
-                    var optInputs = new[] { qInput.Option0, qInput.Option1, qInput.Option2, qInput.Option3 };
-                    for (var optIdx = 0; optIdx < optInputs.Length; optIdx++)
-                    {
-                        var optText = optInputs[optIdx]?.Trim() ?? "";
-                        var existingOpt = question.Options.FirstOrDefault(o => o.OptionIndex == optIdx);
-                        if (!string.IsNullOrEmpty(optText))
-                        {
-                            if (existingOpt is null)
-                            {
-                                existingOpt = new QuizOption
-                                {
-                                    QuestionId = question.Id,
-                                    OptionIndex = optIdx,
-                                    OptionText = optText,
-                                    CreatedAt = now
-                                };
-                                db.QuizOptions.Add(existingOpt);
-                                question.Options.Add(existingOpt);
-                            }
-                            else
-                            {
-                                existingOpt.OptionText = optText;
-                                existingOpt.UpdatedAt = now;
-                                existingOpt.DeletedAt = null;
-                            }
-                        }
-                        else if (existingOpt is not null)
-                        {
-                            existingOpt.DeletedAt = now;
+                            db.CourseEnrollmentProgress.RemoveRange(enr.Progress);
                         }
                     }
                 }
             }
-            else if (course.Quiz is not null)
-            {
-                course.Quiz.DeletedAt = now;
-            }
-
-            await db.SaveChangesAsync(ct);
 
             // Audit
             audit.Record(

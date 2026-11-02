@@ -17,6 +17,7 @@ public interface ICourseAccessService
     Task<int> AutoEnrollEmployeeAsync(long employeeId, long? overrideCompanyId, CancellationToken ct = default);
     Task<int> AutoEnrollEmployeeAsync(long employeeId, long? overrideCompanyId, long? overrideDepartmentId, bool? overrideIsActive = null, CancellationToken ct = default);
     Task<int> AutoEnrollCourseAsync(long courseId, CancellationToken ct = default);
+    Task<int> AutoEnrollCourseAsync(long courseId, HrmsDbContext? targetDb, CancellationToken ct = default);
     Task<AssignResult> AssignEmployeesAsync(long courseId, List<long> employeeIds, ClaimsPrincipal actor, CancellationToken ct = default);
     Task<bool> IsEligibleLearnerAsync(Course course, long companyId, long departmentId, long employeeId, CancellationToken ct = default);
     Task<bool> IsCourseAvailableToCompanyAsync(Course course, long companyId, CancellationToken ct = default);
@@ -89,13 +90,47 @@ public sealed class CourseAccessService(
             return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, "Course not found in active company.");
         }
 
-        var manageAccess = await navigation.GetModuleAccessAsync(user, "courses-training", ct);
-        var hasManagementAccess = manageAccess is not null && (manageAccess.CanCreate || manageAccess.CanEdit);
-
         var employeeIdStr = user.FindFirstValue("employee_id");
         long.TryParse(employeeIdStr, out var employeeId);
 
-        // Management users may inspect courses in their company or available shared courses
+        // 1. Existing enrolment check FIRST:
+        // A user's own enrolment is checked first and pins the version they started, even when
+        // the user has management (courses-training create/edit) rights.
+        if (employeeId > 0)
+        {
+            var existingEnrollment = await db.CourseEnrollments
+                .Include(e => e.Certificates)
+                .Include(e => e.Version)
+                .FirstOrDefaultAsync(e => e.CourseId == course.Id && e.EmployeeId == employeeId && e.DeletedAt == null && !e.RemovedByHr, ct);
+
+            if (existingEnrollment is not null)
+            {
+                long? targetVersionId = existingEnrollment.CourseVersionId;
+                if (!targetVersionId.HasValue)
+                {
+                    var v1 = course.Versions.FirstOrDefault(v => v.VersionNo == 1 && v.DeletedAt == null);
+                    targetVersionId = v1?.Id;
+                }
+
+                await LoadVersionContentAsync(course, targetVersionId, ct);
+
+                return new CourseAccessResult(
+                    true,
+                    IsNotFound: false,
+                    IsForbidden: false,
+                    Course: course,
+                    EmployeeId: employeeId,
+                    CompanyId: activeCompanyId.Value,
+                    HasManagementAccess: false,
+                    Enrollment: existingEnrollment
+                );
+            }
+        }
+
+        // 2. The management branch applies only when the user has no enrolment
+        var manageAccess = await navigation.GetModuleAccessAsync(user, "courses-training", ct);
+        var hasManagementAccess = manageAccess is not null && (manageAccess.CanCreate || manageAccess.CanEdit);
+
         if (hasManagementAccess)
         {
             if (course.CompanyId == null && !await IsCourseAvailableToCompanyAsync(course, activeCompanyId.Value, ct))
@@ -131,38 +166,7 @@ public sealed class CourseAccessService(
             return new CourseAccessResult(false, IsNotFound: false, IsForbidden: true, "Active employee record in current company not found.");
         }
 
-        // 1. Existing enrolment check:
-        // An existing enrolment always keeps access to the version it started, even if the audience
-        // later changes or the course is retired (retire blocks only new enrolments).
-        var existingEnrollment = await db.CourseEnrollments
-            .Include(e => e.Certificates)
-            .Include(e => e.Version)
-            .FirstOrDefaultAsync(e => e.CourseId == course.Id && e.EmployeeId == employeeId && e.DeletedAt == null && !e.RemovedByHr, ct);
-
-        if (existingEnrollment is not null)
-        {
-            long? targetVersionId = existingEnrollment.CourseVersionId;
-            if (!targetVersionId.HasValue)
-            {
-                var v1 = course.Versions.FirstOrDefault(v => v.VersionNo == 1 && v.DeletedAt == null);
-                targetVersionId = v1?.Id;
-            }
-
-            await LoadVersionContentAsync(course, targetVersionId, ct);
-
-            return new CourseAccessResult(
-                true,
-                IsNotFound: false,
-                IsForbidden: false,
-                Course: course,
-                EmployeeId: employeeId,
-                CompanyId: activeCompanyId.Value,
-                HasManagementAccess: false,
-                Enrollment: existingEnrollment
-            );
-        }
-
-        // 2. For learners without an existing enrolment: Must be Published
+        // 3. For learners without an existing enrolment: Must be Published
         // "a Draft or PendingApproval version is never visible to learners."
         var publishedVersion = course.Versions
             .Where(v => v.Status == "Published" && v.DeletedAt == null)
@@ -683,9 +687,12 @@ public sealed class CourseAccessService(
         }
     }
 
-    public async Task<int> AutoEnrollCourseAsync(long courseId, CancellationToken ct = default)
+    public Task<int> AutoEnrollCourseAsync(long courseId, CancellationToken ct = default)
+        => AutoEnrollCourseAsync(courseId, null, ct);
+
+    public async Task<int> AutoEnrollCourseAsync(long courseId, HrmsDbContext? targetDb, CancellationToken ct = default)
     {
-        var (context, scope, isOwner) = CreateIsolatedContext();
+        var (context, scope, isOwner) = targetDb != null ? (targetDb, (IServiceScope?)null, false) : CreateIsolatedContext();
         try
         {
             var course = await context.Courses

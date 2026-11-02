@@ -249,7 +249,7 @@ public sealed class SharedCourseLibraryTests(SqlServerFixture fixture) : IClassF
         };
 
         var toggleResult = await manageModel.OnPostTogglePublishAsync(sharedPublished.Id, default);
-        Assert.Equal("Shared courses are read-only. Duplicate the course to your company to make changes.", manageModel.ErrorMessage);
+        Assert.Equal("Shared courses are read-only and cannot be modified by company users.", manageModel.ErrorMessage);
 
         // Attempting to archive shared course from company HR
         var archiveResult = await manageModel.OnPostArchiveAsync(sharedPublished.Id, default);
@@ -630,7 +630,11 @@ public sealed class SharedCourseLibraryTests(SqlServerFixture fixture) : IClassF
             SelectedCompanyIds: null,
             AllDepartmentsCompanyIds: null,
             SelectedDepartments: null,
-            ChangeNote: "Initial draft"
+            ChangeNote: "Initial draft",
+            Modules: new List<ModuleContentInput>
+            {
+                new(null, "Module 1", 10, "Markdown", "Content")
+            }
         ), editorPrincipal);
 
         Assert.True(createResult.Succeeded);
@@ -1358,6 +1362,596 @@ public sealed class SharedCourseLibraryTests(SqlServerFixture fixture) : IClassF
             .FirstOrDefaultAsync(s => s.SettingKey == "Learning.RequireSeparateApprover" && s.CompanyId == null);
         Assert.NotNull(setting);
         Assert.False(string.IsNullOrWhiteSpace(setting.ValueJson));
+    }
+
+    [Fact]
+    public async Task PlatformAuthor_AddsModulesAndQuizToDraft_Publishes_AndLearnerCompletes()
+    {
+        await using var db = fixture.NewScopedContext();
+        var data = await SetupTestDataAsync(db);
+        var audit = new RecordingAuditWriter();
+
+        var navPlatform = new TestNavigation(
+            ("shared-course-library", CreateAccess("shared-course-library")),
+            ("my-training", CreateAccess("my-training", approve: false))
+        );
+        var courseAccess = new CourseAccessService(db, navPlatform, new TestCompanyContext(null), audit);
+        var sharedService = new SharedCourseLibraryService(db, navPlatform, courseAccess, audit);
+
+        var authorPrincipal = CreatePrincipal(null, null, data.AdminUser.Id, "SUPER_ADMIN");
+
+        // 1. Author creates draft with module and quiz
+        var createResult = await sharedService.SaveCourseAsync(new SharedCourseInput(
+            CourseId: null,
+            VersionId: null,
+            Title: "Platform Cybersecurity Essentials",
+            Category: "Security",
+            Description: "Covers safe browsing and phishing defense",
+            DurationMinutes: 30,
+            CertificateValidityMonths: 12,
+            DueDays: 14,
+            EnrolmentMode: "SELF",
+            AudienceScope: "ALL",
+            SelectedCompanyIds: null,
+            AllDepartmentsCompanyIds: null,
+            SelectedDepartments: null,
+            ChangeNote: "Initial curriculum with quiz",
+            Modules:
+            [
+                new ModuleContentInput(null, "Module 1: Phishing Awareness", 15, "Markdown", "Never click suspicious links.")
+            ],
+            Quiz: new QuizContentInput
+            {
+                EnableQuiz = true,
+                QuizTitle = "Cybersecurity Exam",
+                QuizPassingScore = 80,
+                QuizDurationMinutes = 10,
+                Questions =
+                [
+                    new QuestionContentInput(null, "What should you do with a suspicious email?", 0, "Report to IT", "Click all links", null, null)
+                ]
+            }
+        ), authorPrincipal);
+
+        Assert.True(createResult.Succeeded, createResult.Message);
+        var courseId = createResult.CourseId!.Value;
+        var versionId = createResult.VersionId!.Value;
+
+        // Verify module and quiz were saved in DB
+        var savedModule = await db.CourseModules.FirstOrDefaultAsync(m => m.CourseVersionId == versionId && m.DeletedAt == null);
+        Assert.NotNull(savedModule);
+        Assert.Equal("Module 1: Phishing Awareness", savedModule.Title);
+
+        var savedQuiz = await db.CourseQuizzes.Include(q => q.Questions).ThenInclude(x => x.Options)
+            .FirstOrDefaultAsync(q => q.CourseVersionId == versionId && q.DeletedAt == null);
+        Assert.NotNull(savedQuiz);
+        Assert.Single(savedQuiz.Questions);
+
+        // 2. Submit and publish version
+        var submitResult = await sharedService.SubmitVersionAsync(courseId, versionId, authorPrincipal);
+        Assert.True(submitResult.Succeeded, submitResult.Message);
+
+        var publishResult = await sharedService.PublishVersionAsync(courseId, versionId, authorPrincipal);
+        Assert.True(publishResult.Succeeded, publishResult.Message);
+
+        // 3. Learner in Company 1 accesses and enrolls
+        var learnerCtx = new TestCompanyContext(data.C1.Id);
+        var learnerAccess = new CourseAccessService(db, navPlatform, learnerCtx, audit);
+        var learnerPrincipal = CreatePrincipal(data.C1.Id, data.E1.Id, data.U1.Id, "EMPLOYEE");
+
+        var enrollResult = await learnerAccess.EnrollAsync(courseId, learnerPrincipal);
+        Assert.NotNull(enrollResult);
+
+        // 4. Learner completes module via Player
+        var certService = new CourseCertificateService(db);
+        var playerModel = new PlayerModel(db, navPlatform, certService, learnerAccess, audit)
+        {
+            PageContext = CreatePageContext(learnerPrincipal)
+        };
+        var completeResult = await playerModel.OnPostCompleteModuleAsync(courseId, savedModule.Id, "employee", CancellationToken.None);
+        Assert.NotNull(completeResult);
+
+        // 5. Learner takes and passes Quiz
+        var quizModel = new QuizModel(db, navPlatform, certService, learnerAccess, audit)
+        {
+            PageContext = CreatePageContext(learnerPrincipal),
+            Answers = new Dictionary<long, int>
+            {
+                { savedQuiz.Questions[0].Id, 0 } // Correct option
+            }
+        };
+
+        await quizModel.OnGetAsync(courseId, "employee", CancellationToken.None);
+        var quizPostResult = await quizModel.OnPostSubmitAsync(courseId, "employee", CancellationToken.None);
+        Assert.IsType<PageResult>(quizPostResult);
+
+        Assert.True(quizModel.ResultPassed);
+        Assert.Equal(100, quizModel.ResultScore);
+        Assert.NotNull(quizModel.GeneratedCertificateId);
+
+        // Verify enrollment is now Completed
+        var completedEnrollment = await db.CourseEnrollments.Include(e => e.Certificates).FirstAsync(e => e.Id == enrollResult.Id);
+        Assert.Equal("Completed", completedEnrollment.Status);
+        Assert.Equal(100, completedEnrollment.ProgressPercentage);
+        Assert.NotNull(completedEnrollment.Certificate);
+    }
+
+    [Fact]
+    public async Task EmptyVersion_Or_InvalidQuiz_Or_RequiredModeWithoutDueDays_CannotBeSubmittedOrPublished()
+    {
+        await using var db = fixture.NewScopedContext();
+        var data = await SetupTestDataAsync(db);
+        var audit = new RecordingAuditWriter();
+
+        var nav = new TestNavigation(("shared-course-library", CreateAccess("shared-course-library")));
+        var courseAccess = new CourseAccessService(db, nav, new TestCompanyContext(null), audit);
+        var sharedService = new SharedCourseLibraryService(db, nav, courseAccess, audit);
+
+        var authorPrincipal = CreatePrincipal(null, null, data.AdminUser.Id, "SUPER_ADMIN");
+
+        // 1. Course with 0 modules cannot be submitted or published
+        var emptyCourse = new Course
+        {
+            CompanyId = null,
+            Title = "Empty Shared Course",
+            Status = "Draft",
+            EnrolmentMode = "SELF",
+            AudienceScope = "ALL",
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Courses.Add(emptyCourse);
+        await db.SaveChangesAsync();
+
+        var emptyVersion = new CourseVersion
+        {
+            CourseId = emptyCourse.Id,
+            VersionNo = 1,
+            Status = "Draft",
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.CourseVersions.Add(emptyVersion);
+        await db.SaveChangesAsync();
+
+        var submitEmpty = await sharedService.SubmitVersionAsync(emptyCourse.Id, emptyVersion.Id, authorPrincipal);
+        Assert.False(submitEmpty.Succeeded);
+        Assert.Contains("must contain at least one module", submitEmpty.Message);
+
+        var publishEmpty = await sharedService.PublishVersionAsync(emptyCourse.Id, emptyVersion.Id, authorPrincipal);
+        Assert.False(publishEmpty.Succeeded);
+        Assert.Contains("must contain at least one module", publishEmpty.Message);
+
+        // 2. Add module, but add an INVALID quiz (e.g. question with only 1 option)
+        var mod = new CourseModule
+        {
+            CourseId = emptyCourse.Id,
+            CourseVersionId = emptyVersion.Id,
+            Title = "Module 1",
+            SortOrder = 1,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.CourseModules.Add(mod);
+
+        var invalidQuiz = new CourseQuiz
+        {
+            CourseId = emptyCourse.Id,
+            CourseVersionId = emptyVersion.Id,
+            Title = "Invalid Quiz",
+            PassingScore = 80,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.CourseQuizzes.Add(invalidQuiz);
+        await db.SaveChangesAsync();
+
+        var invalidQuestion = new QuizQuestion
+        {
+            QuizId = invalidQuiz.Id,
+            QuestionText = "Only one option question?",
+            CorrectOptionIndex = 0,
+            SortOrder = 1,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.QuizQuestions.Add(invalidQuestion);
+        await db.SaveChangesAsync();
+
+        db.QuizOptions.Add(new QuizOption
+        {
+            QuestionId = invalidQuestion.Id,
+            OptionIndex = 0,
+            OptionText = "The Only Option",
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        var submitInvalidQuiz = await sharedService.SubmitVersionAsync(emptyCourse.Id, emptyVersion.Id, authorPrincipal);
+        Assert.False(submitInvalidQuiz.Succeeded);
+        Assert.Contains("Quiz validation failed", submitInvalidQuiz.Message);
+
+        var publishInvalidQuiz = await sharedService.PublishVersionAsync(emptyCourse.Id, emptyVersion.Id, authorPrincipal);
+        Assert.False(publishInvalidQuiz.Succeeded);
+        Assert.Contains("Quiz validation failed", publishInvalidQuiz.Message);
+
+        // 3. Fix quiz, but set mode REQUIRED with due_days = null
+        db.QuizOptions.Add(new QuizOption
+        {
+            QuestionId = invalidQuestion.Id,
+            OptionIndex = 1,
+            OptionText = "Second Option",
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        emptyCourse.EnrolmentMode = "REQUIRED";
+        emptyCourse.DueDays = null;
+        await db.SaveChangesAsync();
+
+        var submitMissingDueDays = await sharedService.SubmitVersionAsync(emptyCourse.Id, emptyVersion.Id, authorPrincipal);
+        Assert.False(submitMissingDueDays.Succeeded);
+        Assert.Contains("REQUIRED enrolment mode must specify due days greater than 0", submitMissingDueDays.Message);
+
+        var publishMissingDueDays = await sharedService.PublishVersionAsync(emptyCourse.Id, emptyVersion.Id, authorPrincipal);
+        Assert.False(publishMissingDueDays.Succeeded);
+        Assert.Contains("REQUIRED enrolment mode must specify due days greater than 0", publishMissingDueDays.Message);
+    }
+
+    [Fact]
+    public async Task PublishedOrRetiredVersion_ContentCannotBeEdited_ShowsReadOnly()
+    {
+        await using var db = fixture.NewScopedContext();
+        var data = await SetupTestDataAsync(db);
+        var audit = new RecordingAuditWriter();
+
+        var nav = new TestNavigation(("shared-course-library", CreateAccess("shared-course-library")));
+        var courseAccess = new CourseAccessService(db, nav, new TestCompanyContext(null), audit);
+        var sharedService = new SharedCourseLibraryService(db, nav, courseAccess, audit);
+
+        var authorPrincipal = CreatePrincipal(null, null, data.AdminUser.Id, "SUPER_ADMIN");
+
+        // 1. Create and publish version 1
+        var createResult = await sharedService.SaveCourseAsync(new SharedCourseInput(
+            CourseId: null,
+            VersionId: null,
+            Title: "Published Version Safety Course",
+            Category: "Safety",
+            Description: "Safety at work",
+            DurationMinutes: 20,
+            CertificateValidityMonths: 12,
+            DueDays: 14,
+            EnrolmentMode: "SELF",
+            AudienceScope: "ALL",
+            SelectedCompanyIds: null,
+            AllDepartmentsCompanyIds: null,
+            SelectedDepartments: null,
+            ChangeNote: "v1 initial",
+            Modules: [new ModuleContentInput(null, "Safety Basics", 10, "Markdown", "Wear helmets.")],
+            Quiz: null
+        ), authorPrincipal);
+
+        Assert.True(createResult.Succeeded);
+        var courseId = createResult.CourseId!.Value;
+        var v1Id = createResult.VersionId!.Value;
+
+        var publishResult = await sharedService.PublishVersionAsync(courseId, v1Id, authorPrincipal);
+        Assert.True(publishResult.Succeeded);
+
+        // 2. Attempt to save / edit content on published version -> Refused!
+        var editPublishedResult = await sharedService.SaveCourseAsync(new SharedCourseInput(
+            CourseId: courseId,
+            VersionId: v1Id,
+            Title: "Illegal Edit of Published Course",
+            Category: "Safety",
+            Description: "Should be blocked",
+            DurationMinutes: 25,
+            CertificateValidityMonths: 12,
+            DueDays: 14,
+            EnrolmentMode: "SELF",
+            AudienceScope: "ALL",
+            SelectedCompanyIds: null,
+            AllDepartmentsCompanyIds: null,
+            SelectedDepartments: null,
+            ChangeNote: "Sneaky modification"
+        ), authorPrincipal);
+
+        Assert.False(editPublishedResult.Succeeded);
+        Assert.Contains("cannot be edited", editPublishedResult.Message);
+
+        // 3. SharedCourseEdit page model OnGetAsync sets IsReadOnly = true
+        var pageModel = new SharedCourseEditModel(sharedService, nav, db)
+        {
+            PageContext = CreatePageContext(authorPrincipal)
+        };
+        await pageModel.OnGetAsync(courseId, v1Id, CancellationToken.None);
+        Assert.True(pageModel.IsReadOnly);
+
+        // 4. SharedCourseEdit page model OnPostAsync refuses to edit published version
+        pageModel.Input.Title = "Another Illegal Edit Attempt";
+        var onPostResult = await pageModel.OnPostAsync(CancellationToken.None);
+        Assert.IsType<RedirectToPageResult>(onPostResult);
+        Assert.Contains("cannot be edited", pageModel.ErrorMessage);
+
+        // 5. Creating a new draft from published succeeds and produces an editable draft v2
+        var createDraftResult = await pageModel.OnPostCreateDraftAsync(courseId, CancellationToken.None);
+        Assert.IsType<RedirectToPageResult>(createDraftResult);
+
+        var v2 = await db.CourseVersions.FirstOrDefaultAsync(v => v.CourseId == courseId && v.VersionNo == 2);
+        Assert.NotNull(v2);
+        Assert.Equal("Draft", v2.Status);
+
+        // v2 is editable!
+        var editV2Result = await sharedService.SaveCourseAsync(new SharedCourseInput(
+            CourseId: courseId,
+            VersionId: v2.Id,
+            Title: "Published Version Safety Course - Updated",
+            Category: "Safety",
+            Description: "Revised content",
+            DurationMinutes: 30,
+            CertificateValidityMonths: 12,
+            DueDays: 14,
+            EnrolmentMode: "SELF",
+            AudienceScope: "ALL",
+            SelectedCompanyIds: null,
+            AllDepartmentsCompanyIds: null,
+            SelectedDepartments: null,
+            ChangeNote: "Draft 2 updates",
+            Modules: [new ModuleContentInput(null, "Updated Safety Basics", 15, "Markdown", "Wear goggles too.")],
+            Quiz: null
+        ), authorPrincipal);
+
+        Assert.True(editV2Result.Succeeded, editV2Result.Message);
+    }
+
+    [Fact]
+    public async Task CompanyUser_CannotAccess_SharedCourseEditor()
+    {
+        await using var db = fixture.NewScopedContext();
+        var data = await SetupTestDataAsync(db);
+        var audit = new RecordingAuditWriter();
+
+        var nav = new TestNavigation(
+            ("courses-training", CreateAccess("courses-training")),
+            ("shared-course-library", null!)
+        );
+        var courseAccess = new CourseAccessService(db, nav, new TestCompanyContext(data.C1.Id), audit);
+        var sharedService = new SharedCourseLibraryService(db, nav, courseAccess, audit);
+
+        // Company HR user who is NOT a platform member and has no shared-course-library right
+        var companyUserPrincipal = CreatePrincipal(data.C1.Id, data.E1.Id, data.U1.Id, "HR_MANAGER");
+
+        var pageModel = new SharedCourseEditModel(sharedService, nav, db)
+        {
+            PageContext = CreatePageContext(companyUserPrincipal)
+        };
+
+        var getResult = await pageModel.OnGetAsync(null, null, CancellationToken.None);
+        Assert.IsType<ForbidResult>(getResult);
+
+        var postResult = await pageModel.OnPostAsync(CancellationToken.None);
+        Assert.IsType<ForbidResult>(postResult);
+
+        var createDraftResult = await pageModel.OnPostCreateDraftAsync(123, CancellationToken.None);
+        Assert.IsType<ForbidResult>(createDraftResult);
+
+        var saveResult = await sharedService.SaveCourseAsync(new SharedCourseInput(
+            CourseId: null,
+            VersionId: null,
+            Title: "Illegal Shared Course",
+            Category: null,
+            Description: null,
+            DurationMinutes: 30,
+            CertificateValidityMonths: null,
+            DueDays: null,
+            EnrolmentMode: "SELF",
+            AudienceScope: "ALL",
+            SelectedCompanyIds: null,
+            AllDepartmentsCompanyIds: null,
+            SelectedDepartments: null,
+            ChangeNote: null
+        ), companyUserPrincipal);
+
+        Assert.False(saveResult.Succeeded);
+        Assert.Contains("not authorized", saveResult.Message);
+    }
+
+    [Fact]
+    public async Task ManagementUser_WhoIsAlsoLearner_LoadsPinnedEnrolledVersion_NotLatestPublished()
+    {
+        await using var db = fixture.NewScopedContext();
+        var data = await SetupTestDataAsync(db);
+        var audit = new RecordingAuditWriter();
+
+        var nav = new TestNavigation(
+            ("courses-training", CreateAccess("courses-training", create: true, edit: true)),
+            ("shared-course-library", CreateAccess("shared-course-library"))
+        );
+        var courseAccess = new CourseAccessService(db, nav, new TestCompanyContext(data.C1.Id), audit);
+        var now = DateTimeOffset.UtcNow;
+
+        // 1. Create a course with Version 1 and Version 2
+        var course = new Course
+        {
+            CompanyId = data.C1.Id,
+            Title = "Leadership Principles",
+            Status = "Published",
+            CreatedAt = now
+        };
+        db.Courses.Add(course);
+        await db.SaveChangesAsync();
+
+        var v1 = new CourseVersion { CourseId = course.Id, VersionNo = 1, Status = "Retired", CreatedAt = now };
+        var v2 = new CourseVersion { CourseId = course.Id, VersionNo = 2, Status = "Published", CreatedAt = now };
+        db.CourseVersions.AddRange(v1, v2);
+        await db.SaveChangesAsync();
+
+        var m1 = new CourseModule { CourseId = course.Id, CourseVersionId = v1.Id, Title = "V1 Intro", SortOrder = 1, CreatedAt = now };
+        var m2 = new CourseModule { CourseId = course.Id, CourseVersionId = v2.Id, Title = "V2 Advanced Intro", SortOrder = 1, CreatedAt = now };
+        db.CourseModules.AddRange(m1, m2);
+        await db.SaveChangesAsync();
+
+        // 2. HR manager has employee record E1 AND management permissions on courses-training
+        var hrManagerPrincipal = CreatePrincipal(data.C1.Id, data.E1.Id, data.U1.Id, "HR_MANAGER");
+
+        // Enroll HR manager in Version 1
+        var enr = new CourseEnrollment
+        {
+            CompanyId = data.C1.Id,
+            CourseId = course.Id,
+            CourseVersionId = v1.Id,
+            EmployeeId = data.E1.Id,
+            UserId = data.U1.Id,
+            Status = "In Progress",
+            ProgressPercentage = 50,
+            CreatedAt = now
+        };
+        db.CourseEnrollments.Add(enr);
+        await db.SaveChangesAsync();
+
+        // 3. Manager accesses course: gets Version 1 (pinned enrolled version), NOT Version 2!
+        var accessResult = await courseAccess.ValidateCourseAccessAsync(course.Id, hrManagerPrincipal);
+        Assert.True(accessResult.IsAllowed);
+        Assert.False(accessResult.HasManagementAccess); // User accessed as enrolled learner
+        Assert.NotNull(accessResult.Enrollment);
+        Assert.Equal(enr.Id, accessResult.Enrollment.Id);
+        Assert.Single(accessResult.Course!.Modules);
+        Assert.Equal("V1 Intro", accessResult.Course.Modules[0].Title);
+
+        // 4. Another manager with NO enrolment accesses course: gets Version 2 (latest published) as manager!
+        var anotherManagerPrincipal = CreatePrincipal(data.C1.Id, data.E2.Id, data.U2.Id, "HR_MANAGER");
+        var managerPreviewResult = await courseAccess.ValidateCourseAccessAsync(course.Id, anotherManagerPrincipal);
+        Assert.True(managerPreviewResult.IsAllowed);
+        Assert.True(managerPreviewResult.HasManagementAccess); // Applied management branch
+        Assert.Null(managerPreviewResult.Enrollment);
+        Assert.Single(managerPreviewResult.Course!.Modules);
+        Assert.Equal("V2 Advanced Intro", managerPreviewResult.Course.Modules[0].Title);
+    }
+
+    [Fact]
+    public async Task SaveCourseAsync_AtomicityAndValidation_RollsBackOnFailure()
+    {
+        await using var db = fixture.NewScopedContext();
+        var data = await SetupTestDataAsync(db);
+        var audit = new RecordingAuditWriter();
+
+        var nav = new TestNavigation(("shared-course-library", CreateAccess("shared-course-library")));
+        var courseAccess = new CourseAccessService(db, nav, new TestCompanyContext(null), audit);
+        var sharedService = new SharedCourseLibraryService(db, nav, courseAccess, audit);
+
+        var authorPrincipal = CreatePrincipal(null, null, data.AdminUser.Id, "SUPER_ADMIN");
+
+        // 1. Invalid enrolment_mode fails
+        var resInvalidMode = await sharedService.SaveCourseAsync(new SharedCourseInput(
+            CourseId: null,
+            VersionId: null,
+            Title: "Invalid Mode Course",
+            Category: null,
+            Description: null,
+            DurationMinutes: 30,
+            CertificateValidityMonths: null,
+            DueDays: null,
+            EnrolmentMode: "INVALID_MODE",
+            AudienceScope: "ALL",
+            SelectedCompanyIds: null,
+            AllDepartmentsCompanyIds: null,
+            SelectedDepartments: null,
+            ChangeNote: null
+        ), authorPrincipal);
+        Assert.False(resInvalidMode.Succeeded);
+        Assert.Contains("Enrolment mode must be one of", resInvalidMode.Message);
+
+        // 2. Invalid audience_scope fails
+        var resInvalidScope = await sharedService.SaveCourseAsync(new SharedCourseInput(
+            CourseId: null,
+            VersionId: null,
+            Title: "Invalid Scope Course",
+            Category: null,
+            Description: null,
+            DurationMinutes: 30,
+            CertificateValidityMonths: null,
+            DueDays: null,
+            EnrolmentMode: "SELF",
+            AudienceScope: "INVALID_SCOPE",
+            SelectedCompanyIds: null,
+            AllDepartmentsCompanyIds: null,
+            SelectedDepartments: null,
+            ChangeNote: null
+        ), authorPrincipal);
+        Assert.False(resInvalidScope.Succeeded);
+        Assert.Contains("Audience scope must be one of", resInvalidScope.Message);
+
+        // 3. Scope SELECTED with empty company list fails
+        var resEmptyCompanies = await sharedService.SaveCourseAsync(new SharedCourseInput(
+            CourseId: null,
+            VersionId: null,
+            Title: "Selected No Companies",
+            Category: null,
+            Description: null,
+            DurationMinutes: 30,
+            CertificateValidityMonths: null,
+            DueDays: null,
+            EnrolmentMode: "SELF",
+            AudienceScope: "SELECTED",
+            SelectedCompanyIds: [],
+            AllDepartmentsCompanyIds: null,
+            SelectedDepartments: null,
+            ChangeNote: null
+        ), authorPrincipal);
+        Assert.False(resEmptyCompanies.Succeeded);
+        Assert.Contains("At least one company must be selected", resEmptyCompanies.Message);
+
+        // 4. Scope SELECTED with inactive company fails
+        var inactiveCompany = new Company { CompanyCode = "INACT", CompanyName = "Inactive Co", IsActive = false };
+        db.Companies.Add(inactiveCompany);
+        await db.SaveChangesAsync();
+
+        var resInactiveCo = await sharedService.SaveCourseAsync(new SharedCourseInput(
+            CourseId: null,
+            VersionId: null,
+            Title: "Selected Inactive Co",
+            Category: null,
+            Description: null,
+            DurationMinutes: 30,
+            CertificateValidityMonths: null,
+            DueDays: null,
+            EnrolmentMode: "SELF",
+            AudienceScope: "SELECTED",
+            SelectedCompanyIds: [inactiveCompany.Id],
+            AllDepartmentsCompanyIds: null,
+            SelectedDepartments: null,
+            ChangeNote: null
+        ), authorPrincipal);
+        Assert.False(resInactiveCo.Succeeded);
+        Assert.Contains("invalid or inactive", resInactiveCo.Message);
+
+        // 5. Forced failure atomicity: when content validation or an operation fails, transaction rolls back leaving NOTHING half-saved
+        var countBefore = await db.Courses.CountAsync();
+        var versionsBefore = await db.CourseVersions.CountAsync();
+
+        var forcedFailInput = new SharedCourseInput(
+            CourseId: null,
+            VersionId: null,
+            Title: "Course That Should Roll Back",
+            Category: "Test",
+            Description: "Atomic test",
+            DurationMinutes: 30,
+            CertificateValidityMonths: 12,
+            DueDays: 14,
+            EnrolmentMode: "SELF",
+            AudienceScope: "ALL",
+            SelectedCompanyIds: null,
+            AllDepartmentsCompanyIds: null,
+            SelectedDepartments: null,
+            ChangeNote: null,
+            Modules:
+            [
+                new ModuleContentInput(null, "Bad Video Module", 10, "Video", "http://insecure-http-url.com/video") // Validation fails! (must be https)
+            ]
+        );
+
+        var failResult = await sharedService.SaveCourseAsync(forcedFailInput, authorPrincipal);
+        Assert.False(failResult.Succeeded);
+        Assert.Contains("https", failResult.Message);
+
+        // Confirm nothing was committed
+        var countAfter = await db.Courses.CountAsync();
+        var versionsAfter = await db.CourseVersions.CountAsync();
+        Assert.Equal(countBefore, countAfter);
+        Assert.Equal(versionsBefore, versionsAfter);
     }
 
     private static async Task ExecuteSqlFile(HrmsDbContext db, string name)

@@ -12,27 +12,32 @@
 
 <div class="learning-container dashboard-enter">
     <!-- Breadcrumb -->
-    <nav class="breadcrumb" aria-label="Breadcrumb">
+    <nav class="lms-breadcrumb" aria-label="Breadcrumb">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
-        <span>›</span>
-        <strong>Team Training</strong>
+        <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
+        <strong class="lms-breadcrumb-current">Team Training</strong>
     </nav>
 
     <!-- Page Header -->
-    <header class="learning-header">
-        <div>
-            <span class="page-kicker">Supervisor &amp; Department Oversight</span>
+    <header class="lms-page-header">
+        <div class="lms-header-main">
+            <span class="lms-header-kicker">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                Supervisor &amp; Department Oversight
+            </span>
             <h1>Team Training &amp; Compliance</h1>
-            <p>Supervise training assignments, monitor compliance rates, track overdue certifications, and nudge direct reports.</p>
+            <p>Supervise training assignments, monitor compliance rates, track overdue certifications, and send reminder nudges to direct reports.</p>
         </div>
-        <div class="learning-header-actions">
+        <div class="lms-header-actions">
             <a class="dashboard-button secondary" asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
-                🎯 My Own Training
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+                My Own Training
             </a>
             @if (Model.CanManage)
             {
                 <a class="dashboard-button primary" asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
-                    ⚙️ Course Management
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
+                    Course Management
                 </a>
             }
         </div>
@@ -40,75 +45,90 @@
 
     @if (!string.IsNullOrWhiteSpace(Model.Message))
     {
-        <div class="company-alert success" role="alert">
-            <span>✓</span>
+        <div class="lms-alert success" role="alert">
+            <svg class="lms-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
             <div>@Model.Message</div>
         </div>
     }
     @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
     {
-        <div class="company-alert error" role="alert">
-            <span>!</span>
+        <div class="lms-alert error" role="alert">
+            <svg class="lms-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
             <div>@Model.ErrorMessage</div>
         </div>
     }
 
     <!-- LMS Secondary Navigation -->
-    <nav class="learning-tab-nav" aria-label="Learning Sections">
-        <a class="learning-tab-link"
-           asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
-            📚 Course Catalogue
+    <nav class="lms-tabs" aria-label="Learning Portal Sections">
+        <a class="lms-tab-link" asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            Course Catalogue
         </a>
-        <a class="learning-tab-link"
-           asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
-            🎯 My Training
+        <a class="lms-tab-link" asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+            My Training
         </a>
-        <a class="learning-tab-link active"
-           asp-page="/Learning/TeamTraining" asp-route-roleDashboard="@role">
-            👥 Team Training
+        <a class="lms-tab-link active" asp-page="/Learning/TeamTraining" asp-route-roleDashboard="@role" aria-current="page">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            Team Training
         </a>
         @if (Model.CanManage)
         {
-            <a class="learning-tab-link"
-               asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
-                ⚙️ Course Management
+            <a class="lms-tab-link" asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
+                Course Management
             </a>
-            <a class="learning-tab-link"
-               asp-page="/Learning/Records" asp-route-roleDashboard="@role">
-                📊 Training Records
+            <a class="lms-tab-link" asp-page="/Learning/Records" asp-route-roleDashboard="@role">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                Training Records
             </a>
-            <a class="learning-tab-link"
-               asp-page="/Learning/Audit" asp-route-roleDashboard="@role">
-                📜 Audit Trail
+            <a class="lms-tab-link" asp-page="/Learning/Audit" asp-route-roleDashboard="@role">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                Audit Trail
             </a>
         }
     </nav>
 
     <!-- KPI Metric Summary -->
-    <section class="learning-metrics-grid">
+    <section class="learning-metrics-grid" aria-label="Team Oversight Metrics">
         <article class="metric-card hoverable blue">
-            <span class="metric-icon">👥</span>
+            <div class="metric-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
             <div>
                 <strong>@Model.TotalTeamMembers</strong>
                 <span>Direct Reports / Team</span>
             </div>
         </article>
         <article class="metric-card hoverable @(Model.TeamComplianceRate >= 80 ? "green" : "amber")">
-            <span class="metric-icon">📈</span>
+            <div class="metric-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+            </div>
             <div>
                 <strong>@Model.TeamComplianceRate%</strong>
                 <span>Team Compliance Rate</span>
             </div>
         </article>
         <article class="metric-card hoverable cyan">
-            <span class="metric-icon">⏳</span>
+            <div class="metric-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
             <div>
                 <strong>@Model.TotalIncompleteCourses</strong>
                 <span>Courses In Progress</span>
             </div>
         </article>
         <article class="metric-card hoverable @(Model.TotalOverdueCourses > 0 ? "rose" : "green")">
-            <span class="metric-icon">@(Model.TotalOverdueCourses > 0 ? "⚠️" : "✓")</span>
+            <div class="metric-icon" aria-hidden="true">
+                @if (Model.TotalOverdueCourses > 0)
+                {
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                }
+                else
+                {
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                }
+            </div>
             <div>
                 <strong>@Model.TotalOverdueCourses</strong>
                 <span>Overdue Deadlines</span>
@@ -116,30 +136,43 @@
         </article>
     </section>
 
-    <!-- Team Members Oversight Card -->
-    <section class="content-card">
-        <header class="card-heading" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
-            <div>
-                <span>Team Overview</span>
-                <h2>Subordinate Progress &amp; Course Status</h2>
-            </div>
-            <form method="get" style="display:flex;gap:8px;">
+    <!-- Toolbar: Search Filter -->
+    <section class="lms-toolbar" aria-label="Team Filters">
+        <div class="lms-toolbar-row">
+            <form method="get" class="lms-search-box">
                 <input type="hidden" name="roleDashboard" value="@role" />
-                <input type="search" name="search" value="@Model.Search" placeholder="Filter team members..." style="padding:6px 12px;font-size:13px;border:1px solid var(--lms-border);border-radius:8px;width:220px;" />
-                <button type="submit" class="dashboard-button secondary sm">Filter</button>
-                @if (!string.IsNullOrWhiteSpace(Model.Search))
-                {
-                    <a asp-page="/Learning/TeamTraining" asp-route-roleDashboard="@role" class="dashboard-button ghost sm">Reset</a>
-                }
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="search" name="search" value="@Model.Search" class="lms-search-input" placeholder="Search team members by name, ID, or department..." aria-label="Filter team members" />
             </form>
+            @if (!string.IsNullOrWhiteSpace(Model.Search))
+            {
+                <a asp-page="/Learning/TeamTraining" asp-route-roleDashboard="@role" class="dashboard-button ghost sm">
+                    Clear Filter
+                </a>
+            }
+        </div>
+    </section>
+
+    <!-- Team Members List -->
+    <section class="lms-card" aria-label="Team Members Progress List">
+        <header class="lms-card-header">
+            <div>
+                <span class="lms-header-kicker">Subordinate Progress</span>
+                <h2>Team Member Course Status</h2>
+            </div>
+            <span class="lms-due-chip">
+                Showing @Model.TeamMembers.Count employee(s)
+            </span>
         </header>
 
         @if (Model.TeamMembers.Count == 0)
         {
-            <div class="learning-empty-state">
-                <div class="empty-icon">👥</div>
-                <h3>No team members found</h3>
-                <p>
+            <div class="lms-empty-state">
+                <div class="lms-empty-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                </div>
+                <h3 class="lms-empty-title">No Team Members Found</h3>
+                <p class="lms-empty-desc">
                     @if (!string.IsNullOrWhiteSpace(Model.Search))
                     {
                         <span>No direct reports matched "@Model.Search". Try clearing your search filter.</span>
@@ -153,34 +186,33 @@
         }
         else
         {
-            <div style="display:flex;flex-direction:column;gap:16px;margin-top:16px;">
+            <div class="lms-subrow-list">
                 @foreach (var member in Model.TeamMembers)
                 {
-                    <div style="background:#fff;border:1px solid var(--lms-border);border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,0.04);">
-                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px;border-bottom:1px solid var(--lms-border);padding-bottom:12px;">
-                            <div style="display:flex;align-items:center;gap:12px;">
-                                <div style="width:40px;height:40px;border-radius:50%;background:#e2e8f0;display:flex;align-items:center;justify-content:center;font-weight:700;color:#475569;font-size:14px;">
+                    <article class="lms-team-card">
+                        <div class="lms-team-card-header">
+                            <div class="lms-course-row-meta">
+                                <div class="lms-avatar" aria-hidden="true">
                                     @(member.FullName.Length > 0 ? member.FullName[..1].ToUpper() : "?")
                                 </div>
                                 <div>
-                                    <strong style="font-size:15px;display:block;">@member.FullName</strong>
-                                    <span style="font-size:12px;color:var(--lms-text-muted);">
-                                        #@member.EmployeeNo &bull; @member.DepartmentName
-                                    </span>
+                                    <h3 class="lms-course-row-title">@member.FullName</h3>
+                                    <div class="lms-course-row-meta">
+                                        <span class="lms-due-chip">#@member.EmployeeNo</span>
+                                        <span class="lms-badge badge-company">@member.DepartmentName</span>
+                                    </div>
                                 </div>
                             </div>
 
-                            <div style="display:flex;gap:12px;align-items:center;">
-                                <div style="text-align:right;">
-                                    <span style="font-size:12px;color:var(--lms-text-muted);display:block;">Compliance</span>
-                                    <strong style="font-size:14px;color:@(member.CompletionRate == 100 ? "#16a34a" : (member.OverdueCount > 0 ? "#dc2626" : "#2563eb"));">
-                                        @member.CompletedCount / @member.TotalCourses Completed (@member.CompletionRate%)
-                                    </strong>
-                                </div>
+                            <div class="lms-course-row-actions">
+                                <span class="lms-due-chip">
+                                    Compliance: <strong>@member.CompletedCount / @member.TotalCourses (@member.CompletionRate%)</strong>
+                                </span>
                                 @if (member.OverdueCount > 0)
                                 {
-                                    <span class="badge" style="background:#fee2e2;color:#991b1b;font-weight:700;">
-                                        ⚠️ @member.OverdueCount Overdue
+                                    <span class="lms-status-pill overdue">
+                                        <span class="lms-status-dot" aria-hidden="true"></span>
+                                        @member.OverdueCount Overdue
                                     </span>
                                 }
                             </div>
@@ -188,57 +220,63 @@
 
                         @if (member.Courses.Count == 0)
                         {
-                            <p style="font-size:13px;color:var(--lms-text-muted);margin:0;font-style:italic;">
-                                No courses assigned or enrolled for this employee yet.
-                            </p>
+                            <p class="lms-help-text">No courses assigned or enrolled for this employee yet.</p>
                         }
                         else
                         {
-                            <div style="display:flex;flex-direction:column;gap:10px;">
+                            <div class="lms-subrow-list">
                                 @foreach (var course in member.Courses)
                                 {
-                                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 14px;background:#f8fafc;border-radius:8px;border:1px solid #f1f5f9;">
-                                        <div style="flex:1;min-width:240px;">
-                                            <strong style="font-size:13.5px;display:block;">@course.Title</strong>
-                                            <div style="display:flex;gap:12px;align-items:center;font-size:12px;color:var(--lms-text-muted);margin-top:2px;">
-                                                <span>@(course.Category ?? "General")</span>
+                                    <div class="lms-subrow">
+                                        <div class="lms-subrow-main">
+                                            <strong class="lms-course-row-title">@course.Title</strong>
+                                            <div class="lms-course-row-meta">
+                                                <span class="lms-badge badge-company">@(course.Category ?? "General")</span>
                                                 @if (course.DueDate.HasValue)
                                                 {
-                                                    <span style="color:@(course.IsOverdue ? "#dc2626" : "#64748b");font-weight:@(course.IsOverdue ? "700" : "400");">
-                                                        📅 Due: @course.DueDate.Value.ToString("dd MMM yyyy") @(course.IsOverdue ? "(Overdue!)" : "")
+                                                    <span class="lms-due-chip @(course.IsOverdue ? "is-overdue" : "")">
+                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                                                        Due: @course.DueDate.Value.ToString("dd MMM yyyy") @(course.IsOverdue ? "(Overdue)" : "")
                                                     </span>
                                                 }
                                                 @if (course.QuizScore.HasValue)
                                                 {
-                                                    <span style="color:#16a34a;font-weight:600;">Score: @course.QuizScore%</span>
+                                                    <span class="lms-due-chip">Score: @course.QuizScore%</span>
                                                 }
                                                 @if (course.IsCertificateExpired)
                                                 {
-                                                    <span style="color:#dc2626;font-weight:600;">⚠️ Expired Refresher Needed</span>
+                                                    <span class="lms-status-pill overdue">
+                                                        <span class="lms-status-dot" aria-hidden="true"></span>
+                                                        Expired Refresher Needed
+                                                    </span>
                                                 }
                                             </div>
                                         </div>
 
-                                        <div style="display:flex;align-items:center;gap:16px;">
-                                            <div style="width:120px;">
-                                                <div class="records-progress-bar" style="margin-bottom:2px;">
-                                                    <div class="records-progress-fill" style="width:@(course.ProgressPercentage)%;"></div>
+                                        <div class="lms-subrow-actions">
+                                            <div class="lms-course-row-main">
+                                                <div class="lms-progress-bar sm" role="progressbar" aria-valuenow="@course.ProgressPercentage" aria-valuemin="0" aria-valuemax="100">
+                                                    <div class="lms-progress-fill" style="--lms-progress: @(course.ProgressPercentage)%;"></div>
                                                 </div>
-                                                <span style="font-size:11px;color:var(--lms-text-muted);display:block;text-align:right;">
-                                                    @course.ProgressPercentage% (@course.Status)
-                                                </span>
+                                                <div class="lms-progress-meta">
+                                                    <span>@(course.ProgressPercentage)% (@course.Status)</span>
+                                                </div>
                                             </div>
 
                                             <div>
                                                 @if (course.Status == "Completed" && !course.IsCertificateExpired)
                                                 {
-                                                    <span class="status-pill completed" style="font-size:11px;">Completed</span>
+                                                    <span class="lms-status-pill completed">
+                                                        <span class="lms-status-dot" aria-hidden="true"></span>
+                                                        Completed
+                                                    </span>
                                                 }
                                                 else
                                                 {
                                                     <form method="post" asp-page-handler="SendReminder" asp-route-employeeId="@member.EmployeeId" asp-route-courseId="@course.CourseId">
-                                                        <button type="submit" class="dashboard-button ghost sm" style="font-size:11px;padding:3px 8px;" title="Send an in-app reminder notification to this employee">
-                                                            🔔 Nudge / Remind
+                                                        <button type="submit" class="dashboard-button secondary sm" title="Send in-app reminder notification to this employee">
+                                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                                                            Remind
                                                         </button>
                                                     </form>
                                                 }
@@ -248,7 +286,7 @@
                                 }
                             </div>
                         }
-                    </div>
+                    </article>
                 }
             </div>
         }

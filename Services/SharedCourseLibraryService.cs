@@ -61,7 +61,9 @@ public sealed record SharedCourseInput(
     List<long>? SelectedCompanyIds,
     List<long>? AllDepartmentsCompanyIds,
     List<CompanyDepartmentSelection>? SelectedDepartments,
-    string? ChangeNote
+    string? ChangeNote,
+    List<ModuleContentInput>? Modules = null,
+    QuizContentInput? Quiz = null
 );
 
 public sealed record CompanyDepartmentSelection(
@@ -126,8 +128,10 @@ public sealed class SharedCourseLibraryService(
     INavigationPermissionService navigation,
     ICourseAccessService courseAccess,
     IHrmsAuditWriter audit,
-    ILogger<SharedCourseLibraryService>? logger = null) : ISharedCourseLibraryService
+    ILogger<SharedCourseLibraryService>? logger = null,
+    ICourseContentService? courseContent = null) : ISharedCourseLibraryService
 {
+    private readonly ICourseContentService _courseContent = courseContent ?? new CourseContentService(db);
     public async Task<bool> IsAuthorizedAsync(ClaimsPrincipal user, CancellationToken ct = default)
     {
         return await courseAccess.IsAuthorizedPlatformManagerAsync(user, ct);
@@ -205,191 +209,255 @@ public sealed class SharedCourseLibraryService(
 
     public async Task<SharedCourseOperationResult> SaveCourseAsync(SharedCourseInput input, ClaimsPrincipal user, CancellationToken ct = default)
     {
-        var access = await GetAccessAsync(user, ct);
-        if (access is null || (!access.CanCreate && !access.CanEdit))
+        return await ExecuteInTransactionAsync(async ct =>
         {
-            return SharedCourseOperationResult.Fail("You are not authorized to create or edit shared courses.");
-        }
-
-        if (string.IsNullOrWhiteSpace(input.Title))
-        {
-            return SharedCourseOperationResult.Fail("Course title is required.");
-        }
-
-        var userIdStr = user.FindFirstValue(ClaimTypes.NameIdentifier);
-        long.TryParse(userIdStr, out var userId);
-
-        var mode = input.EnrolmentMode ?? "SELF";
-        var isMandatory = string.Equals(mode, "REQUIRED", StringComparison.OrdinalIgnoreCase);
-        var scope = input.AudienceScope ?? "ALL";
-        var now = DateTimeOffset.UtcNow;
-
-        // Server-side validation of audience company and department IDs
-        if (string.Equals(scope, "SELECTED", StringComparison.OrdinalIgnoreCase))
-        {
-            var companyIds = input.SelectedCompanyIds ?? [];
-            if (companyIds.Count > 0)
+            var access = await GetAccessAsync(user, ct);
+            if (access is null || (!access.CanCreate && !access.CanEdit))
             {
-                var validCompanyCount = await db.Companies.CountAsync(c => companyIds.Contains(c.Id) && c.DeletedAt == null, ct);
-                if (validCompanyCount != companyIds.Distinct().Count())
-                {
-                    return SharedCourseOperationResult.Fail("One or more selected companies are invalid.");
-                }
+                return SharedCourseOperationResult.Fail("You are not authorized to create or edit shared courses.");
             }
 
-            var deptSelections = input.SelectedDepartments ?? [];
-            if (deptSelections.Count > 0)
+            if (string.IsNullOrWhiteSpace(input.Title))
             {
-                var deptIds = deptSelections.Select(d => d.DepartmentId).Distinct().ToList();
-                var validDepts = await db.Departments
-                    .Where(d => deptIds.Contains(d.Id) && d.DeletedAt == null && d.IsActive)
-                    .Select(d => new { d.Id, d.CompanyId })
-                    .ToListAsync(ct);
+                return SharedCourseOperationResult.Fail("Course title is required.");
+            }
 
-                if (validDepts.Count != deptIds.Count)
+            // 1. Validate enrolment_mode
+            var validModes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "SELF", "REQUIRED", "ASSIGNED_ONLY" };
+            if (string.IsNullOrWhiteSpace(input.EnrolmentMode) || !validModes.Contains(input.EnrolmentMode.Trim()))
+            {
+                return SharedCourseOperationResult.Fail("Enrolment mode must be one of: SELF, REQUIRED, ASSIGNED_ONLY.");
+            }
+            var mode = input.EnrolmentMode.Trim().ToUpperInvariant();
+            var isMandatory = string.Equals(mode, "REQUIRED", StringComparison.OrdinalIgnoreCase);
+
+            // 2. Validate audience_scope
+            var validScopes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ALL", "SELECTED" };
+            if (string.IsNullOrWhiteSpace(input.AudienceScope) || !validScopes.Contains(input.AudienceScope.Trim()))
+            {
+                return SharedCourseOperationResult.Fail("Audience scope must be one of: ALL, SELECTED.");
+            }
+            var scope = input.AudienceScope.Trim().ToUpperInvariant();
+
+            // 3. For mode REQUIRED, require due_days > 0
+            if (mode == "REQUIRED" && (!input.DueDays.HasValue || input.DueDays.Value <= 0))
+            {
+                return SharedCourseOperationResult.Fail("Courses with REQUIRED enrolment mode must specify due days greater than 0.");
+            }
+
+            // 4. Server-side validation of audience company and department IDs
+            if (scope == "SELECTED")
+            {
+                var companyIds = input.SelectedCompanyIds?.Distinct().ToList() ?? [];
+                if (companyIds.Count == 0)
                 {
-                    return SharedCourseOperationResult.Fail("One or more selected departments are invalid.");
+                    return SharedCourseOperationResult.Fail("At least one company must be selected when audience scope is SELECTED.");
                 }
 
-                // Verify department belongs to the specified company
-                foreach (var sel in deptSelections)
+                var activeCompanyCount = await db.Companies.CountAsync(c => companyIds.Contains(c.Id) && c.DeletedAt == null && c.IsActive, ct);
+                if (activeCompanyCount != companyIds.Count)
                 {
-                    var match = validDepts.FirstOrDefault(d => d.Id == sel.DepartmentId);
-                    if (match == null || match.CompanyId != sel.CompanyId)
+                    return SharedCourseOperationResult.Fail("One or more selected companies are invalid or inactive.");
+                }
+
+                var deptSelections = input.SelectedDepartments ?? [];
+                if (deptSelections.Count > 0)
+                {
+                    var deptIds = deptSelections.Select(d => d.DepartmentId).Distinct().ToList();
+                    var validDepts = await db.Departments
+                        .Where(d => deptIds.Contains(d.Id) && d.DeletedAt == null && d.IsActive)
+                        .Select(d => new { d.Id, d.CompanyId })
+                        .ToListAsync(ct);
+
+                    if (validDepts.Count != deptIds.Count)
                     {
-                        return SharedCourseOperationResult.Fail("Selected department does not belong to the chosen company.");
+                        return SharedCourseOperationResult.Fail("One or more selected departments are invalid.");
+                    }
+
+                    // Verify department belongs to the specified company
+                    foreach (var sel in deptSelections)
+                    {
+                        var match = validDepts.FirstOrDefault(d => d.Id == sel.DepartmentId);
+                        if (match == null || match.CompanyId != sel.CompanyId)
+                        {
+                            return SharedCourseOperationResult.Fail("Selected department does not belong to the chosen company.");
+                        }
                     }
                 }
             }
-        }
 
-        Course course;
-        CourseVersion version;
-
-        if (!input.CourseId.HasValue || input.CourseId.Value == 0)
-        {
-            if (!access.CanCreate)
+            // 5. Pre-validate content if provided
+            if (input.Modules != null || input.Quiz != null)
             {
-                return SharedCourseOperationResult.Fail("You do not have permission to create courses.");
-            }
-
-            // Create new shared course
-            course = new Course
-            {
-                CompanyId = null,
-                Title = input.Title.Trim(),
-                Category = input.Category?.Trim(),
-                Description = input.Description?.Trim(),
-                DurationMinutes = input.DurationMinutes,
-                CertificateValidityMonths = input.CertificateValidityMonths,
-                DueDays = input.DueDays,
-                EnrolmentMode = mode,
-                IsMandatory = isMandatory,
-                AudienceScope = scope,
-                Status = "Draft",
-                CreatedAt = now,
-                CreatedBy = userId > 0 ? userId : null
-            };
-            db.Courses.Add(course);
-            await db.SaveChangesAsync(ct);
-
-            version = new CourseVersion
-            {
-                CourseId = course.Id,
-                VersionNo = 1,
-                Status = "Draft",
-                ChangeNote = input.ChangeNote?.Trim() ?? "Initial draft version",
-                CreatedAt = now,
-                CreatedBy = userId > 0 ? userId : null
-            };
-            db.CourseVersions.Add(version);
-            await db.SaveChangesAsync(ct);
-
-            audit.Record(
-                db,
-                "SharedCourse",
-                AuditAction.Create,
-                course.Id,
-                $"Created shared course '{course.Title}' (Version 1)",
-                new { courseId = course.Id, title = course.Title, mode, scope, versionNo = 1 }
-            );
-        }
-        else
-        {
-            if (!access.CanEdit)
-            {
-                return SharedCourseOperationResult.Fail("You do not have permission to edit courses.");
-            }
-
-            course = await db.Courses
-                .Include(c => c.Versions)
-                .Include(c => c.AudienceCompanies)
-                .Include(c => c.AudienceDepartments)
-                .FirstOrDefaultAsync(c => c.Id == input.CourseId.Value && c.CompanyId == null && c.DeletedAt == null, ct);
-
-            if (course is null)
-            {
-                return SharedCourseOperationResult.Fail("Course not found.");
-            }
-
-            // Update course properties
-            course.Title = input.Title.Trim();
-            course.Category = input.Category?.Trim();
-            course.Description = input.Description?.Trim();
-            course.DurationMinutes = input.DurationMinutes;
-            course.CertificateValidityMonths = input.CertificateValidityMonths;
-            course.DueDays = input.DueDays;
-            course.EnrolmentMode = mode;
-            course.IsMandatory = isMandatory;
-            course.AudienceScope = scope;
-            course.UpdatedAt = now;
-            course.UpdatedBy = userId > 0 ? userId : null;
-
-            // Resolve version
-            var targetVersionId = input.VersionId;
-            var currentVersion = course.Versions
-                .FirstOrDefault(v => v.Id == targetVersionId && v.DeletedAt == null)
-                ?? course.Versions.Where(v => v.DeletedAt == null).OrderByDescending(v => v.VersionNo).FirstOrDefault();
-
-            if (currentVersion is null)
-            {
-                currentVersion = new CourseVersion
+                var contentErrors = _courseContent.ValidateContent(input.Modules ?? [], input.Quiz);
+                if (contentErrors.Count > 0)
                 {
-                    CourseId = course.Id,
-                    VersionNo = 1,
+                    return SharedCourseOperationResult.Fail(string.Join("; ", contentErrors.Select(e => e.Message)));
+                }
+            }
+
+            var userIdStr = user.FindFirstValue(ClaimTypes.NameIdentifier);
+            long.TryParse(userIdStr, out var userId);
+            var now = DateTimeOffset.UtcNow;
+
+            Course course;
+            CourseVersion version;
+
+            if (!input.CourseId.HasValue || input.CourseId.Value == 0)
+            {
+                if (!access.CanCreate)
+                {
+                    return SharedCourseOperationResult.Fail("You do not have permission to create courses.");
+                }
+
+                // Create new shared course
+                course = new Course
+                {
+                    CompanyId = null,
+                    Title = input.Title.Trim(),
+                    Category = input.Category?.Trim(),
+                    Description = input.Description?.Trim(),
+                    DurationMinutes = input.DurationMinutes,
+                    CertificateValidityMonths = input.CertificateValidityMonths,
+                    DueDays = input.DueDays,
+                    EnrolmentMode = mode,
+                    IsMandatory = isMandatory,
+                    AudienceScope = scope,
                     Status = "Draft",
                     CreatedAt = now,
                     CreatedBy = userId > 0 ? userId : null
                 };
-                db.CourseVersions.Add(currentVersion);
+                db.Courses.Add(course);
                 await db.SaveChangesAsync(ct);
+
+                version = new CourseVersion
+                {
+                    CourseId = course.Id,
+                    VersionNo = 1,
+                    Status = "Draft",
+                    ChangeNote = input.ChangeNote?.Trim() ?? "Initial draft version",
+                    CreatedAt = now,
+                    CreatedBy = userId > 0 ? userId : null
+                };
+                db.CourseVersions.Add(version);
+                await db.SaveChangesAsync(ct);
+
+                audit.Record(
+                    db,
+                    "SharedCourse",
+                    AuditAction.Create,
+                    course.Id,
+                    $"Created shared course '{course.Title}' (Version 1)",
+                    new { courseId = course.Id, title = course.Title, mode, scope, versionNo = 1 }
+                );
+            }
+            else
+            {
+                if (!access.CanEdit)
+                {
+                    return SharedCourseOperationResult.Fail("You do not have permission to edit courses.");
+                }
+
+                course = await db.Courses
+                    .Include(c => c.Versions)
+                    .Include(c => c.AudienceCompanies)
+                    .Include(c => c.AudienceDepartments)
+                    .FirstOrDefaultAsync(c => c.Id == input.CourseId.Value && c.CompanyId == null && c.DeletedAt == null, ct);
+
+                if (course is null)
+                {
+                    return SharedCourseOperationResult.Fail("Course not found.");
+                }
+
+                // Resolve version
+                var targetVersionId = input.VersionId;
+                var currentVersion = course.Versions
+                    .FirstOrDefault(v => v.Id == targetVersionId && v.DeletedAt == null)
+                    ?? course.Versions.Where(v => v.DeletedAt == null).OrderByDescending(v => v.VersionNo).FirstOrDefault();
+
+                if (currentVersion is null)
+                {
+                    currentVersion = new CourseVersion
+                    {
+                        CourseId = course.Id,
+                        VersionNo = 1,
+                        Status = "Draft",
+                        CreatedAt = now,
+                        CreatedBy = userId > 0 ? userId : null
+                    };
+                    db.CourseVersions.Add(currentVersion);
+                    await db.SaveChangesAsync(ct);
+                }
+
+                // "Only a Draft or PendingApproval version may be edited; a Published or Retired version is read-only and shows a 'Create new draft' button."
+                if (string.Equals(currentVersion.Status, "Published", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(currentVersion.Status, "Retired", StringComparison.OrdinalIgnoreCase))
+                {
+                    return SharedCourseOperationResult.Fail($"Version {currentVersion.VersionNo} is {currentVersion.Status} and cannot be edited. Please create a new draft.");
+                }
+
+                // Update course properties
+                course.Title = input.Title.Trim();
+                course.Category = input.Category?.Trim();
+                course.Description = input.Description?.Trim();
+                course.DurationMinutes = input.DurationMinutes;
+                course.CertificateValidityMonths = input.CertificateValidityMonths;
+                course.DueDays = input.DueDays;
+                course.EnrolmentMode = mode;
+                course.IsMandatory = isMandatory;
+                course.AudienceScope = scope;
+                course.UpdatedAt = now;
+                course.UpdatedBy = userId > 0 ? userId : null;
+
+                if (!string.IsNullOrWhiteSpace(input.ChangeNote))
+                {
+                    currentVersion.ChangeNote = input.ChangeNote.Trim();
+                }
+
+                version = currentVersion;
+
+                audit.Record(
+                    db,
+                    "SharedCourse",
+                    AuditAction.Update,
+                    course.Id,
+                    $"Updated shared course '{course.Title}' (Version {version.VersionNo})",
+                    new { courseId = course.Id, title = course.Title, mode, scope, versionNo = version.VersionNo }
+                );
             }
 
-            version = currentVersion;
+            // Save module and quiz content if provided
+            if (input.Modules != null || input.Quiz != null)
+            {
+                var contentResult = await _courseContent.SaveVersionContentAsync(
+                    course.Id,
+                    version.Id,
+                    input.Modules,
+                    input.Quiz,
+                    userId,
+                    ct
+                );
 
-            audit.Record(
-                db,
-                "SharedCourse",
-                AuditAction.Update,
-                course.Id,
-                $"Updated shared course '{course.Title}' (Version {version.VersionNo})",
-                new { courseId = course.Id, title = course.Title, mode, scope, versionNo = version.VersionNo }
-            );
-        }
+                if (!contentResult.Succeeded)
+                {
+                    return SharedCourseOperationResult.Fail(contentResult.Message);
+                }
+            }
 
-        // Update Audience Companies and Departments
-        await UpdateAudienceAsync(course.Id, scope, input.SelectedCompanyIds, input.AllDepartmentsCompanyIds, input.SelectedDepartments, ct);
+            // Update Audience Companies and Departments
+            await UpdateAudienceAsync(course.Id, scope, input.SelectedCompanyIds, input.AllDepartmentsCompanyIds, input.SelectedDepartments, ct);
 
-        await db.SaveChangesAsync(ct);
+            await db.SaveChangesAsync(ct);
 
-        // If course is Published and mode is REQUIRED, enrol any newly eligible employees
-        if (string.Equals(course.Status, "Published", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(mode, "REQUIRED", StringComparison.OrdinalIgnoreCase))
-        {
-            await courseAccess.AutoEnrollCourseAsync(course.Id, ct);
-        }
+            // If course is Published and mode is REQUIRED, enrol any newly eligible employees
+            if (string.Equals(course.Status, "Published", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(mode, "REQUIRED", StringComparison.OrdinalIgnoreCase))
+            {
+                await courseAccess.AutoEnrollCourseAsync(course.Id, db, ct);
+            }
 
-        return SharedCourseOperationResult.Ok("Course saved successfully.", course.Id, version.Id);
+            return SharedCourseOperationResult.Ok("Course saved successfully.", course.Id, version.Id);
+        }, ct);
     }
 
     private async Task UpdateAudienceAsync(
@@ -475,6 +543,50 @@ public sealed class SharedCourseLibraryService(
         }
     }
 
+    private async Task<SharedCourseOperationResult> ExecuteInTransactionAsync(
+        Func<CancellationToken, Task<SharedCourseOperationResult>> work, CancellationToken cancellationToken)
+    {
+        if (db.Database.CurrentTransaction != null) return await work(cancellationToken);
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async ct =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var result = await work(ct);
+            if (result.Succeeded) await tx.CommitAsync(ct);
+            else await tx.RollbackAsync(ct);
+            return result;
+        }, cancellationToken);
+    }
+
+    private SharedCourseOperationResult? ValidateVersionForRelease(CourseVersion version)
+    {
+        var activeModules = version.Modules.Where(m => m.DeletedAt == null).ToList();
+        if (activeModules.Count == 0)
+        {
+            return SharedCourseOperationResult.Fail("Version must contain at least one module before it can be submitted or published.");
+        }
+
+        if (version.Quiz != null && version.Quiz.DeletedAt == null)
+        {
+            var quizErrors = _courseContent.ValidateQuizEntity(version.Quiz);
+            if (quizErrors.Count > 0)
+            {
+                return SharedCourseOperationResult.Fail($"Quiz validation failed: {string.Join("; ", quizErrors)}");
+            }
+        }
+
+        var course = version.Course;
+        if (course != null && string.Equals(course.EnrolmentMode, "REQUIRED", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!course.DueDays.HasValue || course.DueDays.Value <= 0)
+            {
+                return SharedCourseOperationResult.Fail("Courses with REQUIRED enrolment mode must specify due days greater than 0.");
+            }
+        }
+
+        return null;
+    }
+
     public async Task<SharedCourseOperationResult> SubmitVersionAsync(long courseId, long versionId, ClaimsPrincipal user, CancellationToken ct = default)
     {
         var access = await GetAccessAsync(user, ct);
@@ -485,6 +597,11 @@ public sealed class SharedCourseLibraryService(
 
         var version = await db.CourseVersions
             .Include(v => v.Course)
+            .Include(v => v.Modules.Where(m => m.DeletedAt == null))
+                .ThenInclude(m => m.Blocks.Where(b => b.DeletedAt == null))
+            .Include(v => v.Quiz)
+                .ThenInclude(q => q!.Questions.Where(qn => qn.DeletedAt == null))
+                    .ThenInclude(qn => qn.Options.Where(o => o.DeletedAt == null))
             .FirstOrDefaultAsync(v => v.Id == versionId && v.CourseId == courseId && v.DeletedAt == null, ct);
 
         if (version is null)
@@ -495,6 +612,12 @@ public sealed class SharedCourseLibraryService(
         if (version.Status != "Draft")
         {
             return SharedCourseOperationResult.Fail($"Only Draft versions can be submitted. Current status: {version.Status}");
+        }
+
+        var validationError = ValidateVersionForRelease(version);
+        if (validationError != null)
+        {
+            return validationError;
         }
 
         var userIdStr = user.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -524,84 +647,98 @@ public sealed class SharedCourseLibraryService(
 
     public async Task<SharedCourseOperationResult> PublishVersionAsync(long courseId, long versionId, ClaimsPrincipal user, CancellationToken ct = default)
     {
-        var access = await GetAccessAsync(user, ct);
-        if (access is null || !access.CanApprove)
+        return await ExecuteInTransactionAsync(async ct =>
         {
-            return SharedCourseOperationResult.Fail("You do not have permission to publish or approve courses.");
-        }
-
-        var version = await db.CourseVersions
-            .Include(v => v.Course)
-            .FirstOrDefaultAsync(v => v.Id == versionId && v.CourseId == courseId && v.DeletedAt == null, ct);
-
-        if (version is null)
-        {
-            return SharedCourseOperationResult.Fail("Version not found.");
-        }
-
-        if (version.Status == "Published")
-        {
-            return SharedCourseOperationResult.Fail("Version is already published.");
-        }
-
-        var userIdStr = user.FindFirstValue(ClaimTypes.NameIdentifier);
-        long.TryParse(userIdStr, out var userId);
-
-        // Separate Approver rule:
-        // Approver must differ from the last editor (submitted_by or created_by)
-        var requireSeparateApprover = await GetRequireSeparateApproverSettingAsync(ct);
-        if (requireSeparateApprover)
-        {
-            var lastEditorId = version.SubmittedBy ?? version.CreatedBy;
-            if (lastEditorId.HasValue && userId > 0 && lastEditorId.Value == userId)
+            var access = await GetAccessAsync(user, ct);
+            if (access is null || !access.CanApprove)
             {
-                return SharedCourseOperationResult.Fail("An approver must differ from the last editor. Assign another platform administrator to publish.");
+                return SharedCourseOperationResult.Fail("You do not have permission to publish or approve courses.");
             }
-        }
 
-        var now = DateTimeOffset.UtcNow;
-        version.Status = "Published";
-        version.PublishedBy = userId > 0 ? userId : null;
-        version.PublishedAt = now;
+            var version = await db.CourseVersions
+                .Include(v => v.Course)
+                .Include(v => v.Modules.Where(m => m.DeletedAt == null))
+                    .ThenInclude(m => m.Blocks.Where(b => b.DeletedAt == null))
+                .Include(v => v.Quiz)
+                    .ThenInclude(q => q!.Questions.Where(qn => qn.DeletedAt == null))
+                        .ThenInclude(qn => qn.Options.Where(o => o.DeletedAt == null))
+                .FirstOrDefaultAsync(v => v.Id == versionId && v.CourseId == courseId && v.DeletedAt == null, ct);
 
-        var course = version.Course;
-        if (course != null)
-        {
-            course.Status = "Published";
-            course.UpdatedAt = now;
-            course.UpdatedBy = userId > 0 ? userId : null;
-
-            // Retire any older published versions for this course
-            var olderVersions = await db.CourseVersions
-                .Where(v => v.CourseId == courseId && v.Id != versionId && v.Status == "Published" && v.DeletedAt == null)
-                .ToListAsync(ct);
-
-            foreach (var old in olderVersions)
+            if (version is null)
             {
-                old.Status = "Retired";
-                old.RetiredAt = now;
-                old.RetiredBy = userId > 0 ? userId : null;
+                return SharedCourseOperationResult.Fail("Version not found.");
             }
-        }
 
-        audit.Record(
-            db,
-            "SharedCourse",
-            AuditAction.Update,
-            courseId,
-            $"Published shared course '{course?.Title}' (Version {version.VersionNo})",
-            new { courseId, versionId, versionNo = version.VersionNo, status = "Published", publishedBy = userId }
-        );
+            if (version.Status == "Published")
+            {
+                return SharedCourseOperationResult.Fail("Version is already published.");
+            }
 
-        await db.SaveChangesAsync(ct);
+            var validationError = ValidateVersionForRelease(version);
+            if (validationError != null)
+            {
+                return validationError;
+            }
 
-        // If mode is REQUIRED, auto-enrol all currently eligible employees
-        if (course != null && string.Equals(course.EnrolmentMode, "REQUIRED", StringComparison.OrdinalIgnoreCase))
-        {
-            await courseAccess.AutoEnrollCourseAsync(course.Id, ct);
-        }
+            var userIdStr = user.FindFirstValue(ClaimTypes.NameIdentifier);
+            long.TryParse(userIdStr, out var userId);
 
-        return SharedCourseOperationResult.Ok($"Version {version.VersionNo} published successfully.", courseId, versionId);
+            // Separate Approver rule:
+            // Approver must differ from the last editor (submitted_by or created_by)
+            var requireSeparateApprover = await GetRequireSeparateApproverSettingAsync(ct);
+            if (requireSeparateApprover)
+            {
+                var lastEditorId = version.SubmittedBy ?? version.CreatedBy;
+                if (lastEditorId.HasValue && userId > 0 && lastEditorId.Value == userId)
+                {
+                    return SharedCourseOperationResult.Fail("An approver must differ from the last editor. Assign another platform administrator to publish.");
+                }
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            version.Status = "Published";
+            version.PublishedBy = userId > 0 ? userId : null;
+            version.PublishedAt = now;
+
+            var course = version.Course;
+            if (course != null)
+            {
+                course.Status = "Published";
+                course.UpdatedAt = now;
+                course.UpdatedBy = userId > 0 ? userId : null;
+
+                // Retire any older published versions for this course
+                var olderVersions = await db.CourseVersions
+                    .Where(v => v.CourseId == courseId && v.Id != versionId && v.Status == "Published" && v.DeletedAt == null)
+                    .ToListAsync(ct);
+
+                foreach (var old in olderVersions)
+                {
+                    old.Status = "Retired";
+                    old.RetiredAt = now;
+                    old.RetiredBy = userId > 0 ? userId : null;
+                }
+            }
+
+            audit.Record(
+                db,
+                "SharedCourse",
+                AuditAction.Update,
+                courseId,
+                $"Published shared course '{course?.Title}' (Version {version.VersionNo})",
+                new { courseId, versionId, versionNo = version.VersionNo, status = "Published", publishedBy = userId }
+            );
+
+            await db.SaveChangesAsync(ct);
+
+            // If mode is REQUIRED, auto-enrol all currently eligible employees
+            if (course != null && string.Equals(course.EnrolmentMode, "REQUIRED", StringComparison.OrdinalIgnoreCase))
+            {
+                await courseAccess.AutoEnrollCourseAsync(course.Id, db, ct);
+            }
+
+            return SharedCourseOperationResult.Ok($"Version {version.VersionNo} published successfully.", courseId, versionId);
+        }, ct);
     }
 
     public async Task<SharedCourseOperationResult> RetireVersionAsync(long courseId, long versionId, ClaimsPrincipal user, CancellationToken ct = default)

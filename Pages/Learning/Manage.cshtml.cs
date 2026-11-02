@@ -410,7 +410,7 @@ public sealed class ManageModel(
         // B.4: Shared courses (CompanyId NULL) are read-only for company users.
         if (course.CompanyId != companyId.Value)
         {
-            ErrorMessage = "Shared courses are read-only. Duplicate the course to your company to make changes.";
+            ErrorMessage = "Shared courses are read-only and cannot be modified by company users.";
             return RedirectToPage();
         }
 
@@ -514,6 +514,19 @@ public sealed class ManageModel(
         if (source is null)
         {
             ErrorMessage = "Source course not found.";
+            return RedirectToPage();
+        }
+
+        // Global shared courses cannot be duplicated into company workspaces
+        if (source.CompanyId == null)
+        {
+            ErrorMessage = "Global courses cannot be duplicated into company workspaces.";
+            return RedirectToPage();
+        }
+
+        if (source.CompanyId != companyId.Value)
+        {
+            ErrorMessage = "You can only duplicate courses belonging to your own company.";
             return RedirectToPage();
         }
 

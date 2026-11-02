@@ -289,6 +289,7 @@ builder.Services.AddScoped<AddEmployeeAccessService>();
 builder.Services.AddScoped<FormSubmissionTokenService>();
 builder.Services.AddScoped<CourseCertificateService>();
 builder.Services.AddScoped<ICourseAccessService, CourseAccessService>();
+builder.Services.AddScoped<ICourseContentService, CourseContentService>();
 builder.Services.AddScoped<ISharedCourseLibraryService, SharedCourseLibraryService>();
 builder.Services.AddScoped<ICourseAutoEnrollReconcileService, CourseAutoEnrollReconcileService>();
 builder.Services.AddHostedService<CourseAutoEnrollReconciliationWorker>();

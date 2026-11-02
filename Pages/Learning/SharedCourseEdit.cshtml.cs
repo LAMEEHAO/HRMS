@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
@@ -13,10 +14,14 @@ namespace HrmsLogin.Pages.Learning;
 public sealed class SharedCourseEditModel(
     ISharedCourseLibraryService sharedLibrary,
     INavigationPermissionService navigation,
-    HrmsDbContext db) : PageModel
+    HrmsDbContext db,
+    ICourseContentService? courseContent = null) : PageModel
 {
+    private readonly ICourseContentService _courseContent = courseContent ?? new CourseContentService(db);
+
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public bool IsNew => Input.CourseId == null || Input.CourseId == 0;
+    public bool IsReadOnly { get; private set; }
 
     [BindProperty]
     public SharedCourseFormInput Input { get; set; } = new();
@@ -66,6 +71,38 @@ public sealed class SharedCourseEditModel(
 
         [StringLength(500)]
         public string? ChangeNote { get; set; }
+
+        // Modules
+        public List<ModuleInput> Modules { get; set; } = new();
+
+        // Quiz
+        public bool EnableQuiz { get; set; } = true;
+        public string QuizTitle { get; set; } = "Final Assessment";
+        public int QuizPassingScore { get; set; } = 80;
+        public int QuizDurationMinutes { get; set; } = 15;
+        public int? QuizMaxAttempts { get; set; }
+        public int? QuizRetakeCooldownMinutes { get; set; }
+        public List<QuestionInput> QuizQuestions { get; set; } = new();
+    }
+
+    public sealed class ModuleInput
+    {
+        public long? Id { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public int DurationMinutes { get; set; } = 10;
+        public string BlockType { get; set; } = "Markdown";
+        public string Content { get; set; } = string.Empty;
+    }
+
+    public sealed class QuestionInput
+    {
+        public long? Id { get; set; }
+        public string QuestionText { get; set; } = string.Empty;
+        public int CorrectOptionIndex { get; set; } = 0;
+        public string Option0 { get; set; } = string.Empty;
+        public string Option1 { get; set; } = string.Empty;
+        public string Option2 { get; set; } = string.Empty;
+        public string Option3 { get; set; } = string.Empty;
     }
 
     public sealed record CompanyAudienceOption(
@@ -106,6 +143,9 @@ public sealed class SharedCourseEditModel(
                 : null)
                 ?? course.Versions.Where(v => v.DeletedAt == null).OrderByDescending(v => v.VersionNo).FirstOrDefault();
 
+            IsReadOnly = string.Equals(version?.Status, "Published", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(version?.Status, "Retired", StringComparison.OrdinalIgnoreCase);
+
             Input = new SharedCourseFormInput
             {
                 CourseId = course.Id,
@@ -134,6 +174,67 @@ public sealed class SharedCourseEditModel(
                     .Select(ad => $"{ad.CompanyId}_{ad.DepartmentId}")
                     .ToList()
             };
+
+            if (version != null)
+            {
+                var (loadedModules, loadedQuiz) = await _courseContent.LoadVersionContentAsync(course.Id, version.Id, ct);
+                Input.Modules = loadedModules.Select(m => new ModuleInput
+                {
+                    Id = m.Id,
+                    Title = m.Title,
+                    DurationMinutes = m.DurationMinutes,
+                    BlockType = m.BlockType,
+                    Content = m.Content
+                }).ToList();
+
+                if (loadedQuiz != null && loadedQuiz.EnableQuiz)
+                {
+                    Input.EnableQuiz = true;
+                    Input.QuizTitle = loadedQuiz.QuizTitle;
+                    Input.QuizPassingScore = loadedQuiz.QuizPassingScore;
+                    Input.QuizDurationMinutes = loadedQuiz.QuizDurationMinutes;
+                    Input.QuizMaxAttempts = loadedQuiz.QuizMaxAttempts;
+                    Input.QuizRetakeCooldownMinutes = loadedQuiz.QuizRetakeCooldownMinutes;
+                    Input.QuizQuestions = loadedQuiz.Questions.Select(q => new QuestionInput
+                    {
+                        Id = q.Id,
+                        QuestionText = q.QuestionText,
+                        CorrectOptionIndex = q.CorrectOptionIndex,
+                        Option0 = q.Option0,
+                        Option1 = q.Option1,
+                        Option2 = q.Option2,
+                        Option3 = q.Option3
+                    }).ToList();
+                }
+                else
+                {
+                    Input.EnableQuiz = false;
+                }
+            }
+        }
+        else
+        {
+            if (Input.Modules.Count == 0)
+            {
+                Input.Modules.Add(new ModuleInput
+                {
+                    Title = "Module 1: Introduction",
+                    DurationMinutes = 10,
+                    BlockType = "Markdown",
+                    Content = "Welcome to this course. In this module you will learn..."
+                });
+            }
+
+            if (Input.QuizQuestions.Count == 0)
+            {
+                Input.QuizQuestions.Add(new QuestionInput
+                {
+                    QuestionText = "Question 1",
+                    CorrectOptionIndex = 0,
+                    Option0 = "Option A",
+                    Option1 = "Option B"
+                });
+            }
         }
 
         return Page();
@@ -148,6 +249,66 @@ public sealed class SharedCourseEditModel(
 
         Definition = (await navigation.GetDefinitionAsync(User, ct))!;
         if (Definition is null) return Forbid();
+
+        var access = await sharedLibrary.GetAccessAsync(User, ct);
+        if (access is null || (!access.CanEdit && !access.CanCreate))
+        {
+            return Forbid();
+        }
+
+        if (Input.CourseId.HasValue && Input.CourseId.Value > 0)
+        {
+            var course = await sharedLibrary.GetCourseAsync(Input.CourseId.Value, ct);
+            if (course is not null)
+            {
+                var targetVersion = (Input.VersionId.HasValue
+                    ? course.Versions.FirstOrDefault(v => v.Id == Input.VersionId.Value && v.DeletedAt == null)
+                    : null)
+                    ?? course.Versions.Where(v => v.DeletedAt == null).OrderByDescending(v => v.VersionNo).FirstOrDefault();
+
+                if (targetVersion != null && (string.Equals(targetVersion.Status, "Published", StringComparison.OrdinalIgnoreCase) ||
+                                              string.Equals(targetVersion.Status, "Retired", StringComparison.OrdinalIgnoreCase)))
+                {
+                    ErrorMessage = $"Version {targetVersion.VersionNo} is {targetVersion.Status} and cannot be edited. Please create a new draft.";
+                    return RedirectToPage(new { id = Input.CourseId, versionId = targetVersion.Id });
+                }
+            }
+        }
+
+        var moduleInputs = Input.Modules.Select(m => new ModuleContentInput
+        {
+            Id = m.Id,
+            Title = m.Title,
+            DurationMinutes = m.DurationMinutes,
+            BlockType = m.BlockType,
+            Content = m.Content
+        }).ToList();
+
+        var quizInput = !Input.EnableQuiz ? null : new QuizContentInput
+        {
+            EnableQuiz = true,
+            QuizTitle = string.IsNullOrWhiteSpace(Input.QuizTitle) ? "Final Assessment" : Input.QuizTitle.Trim(),
+            QuizPassingScore = Input.QuizPassingScore,
+            QuizDurationMinutes = Input.QuizDurationMinutes,
+            QuizMaxAttempts = Input.QuizMaxAttempts,
+            QuizRetakeCooldownMinutes = Input.QuizRetakeCooldownMinutes,
+            Questions = Input.QuizQuestions.Select(q => new QuestionContentInput
+            {
+                Id = q.Id,
+                QuestionText = q.QuestionText,
+                CorrectOptionIndex = q.CorrectOptionIndex,
+                Option0 = q.Option0,
+                Option1 = q.Option1,
+                Option2 = q.Option2,
+                Option3 = q.Option3
+            }).ToList()
+        };
+
+        var contentErrors = _courseContent.ValidateContent(moduleInputs, quizInput);
+        foreach (var err in contentErrors)
+        {
+            ModelState.AddModelError(err.Field, err.Message);
+        }
 
         if (!ModelState.IsValid)
         {
@@ -179,7 +340,9 @@ public sealed class SharedCourseEditModel(
             SelectedCompanyIds: Input.SelectedCompanyIds,
             AllDepartmentsCompanyIds: Input.AllDepartmentsCompanyIds,
             SelectedDepartments: deptSelections,
-            ChangeNote: Input.ChangeNote
+            ChangeNote: Input.ChangeNote,
+            Modules: moduleInputs,
+            Quiz: quizInput
         );
 
         var result = await sharedLibrary.SaveCourseAsync(saveInput, User, ct);
@@ -192,6 +355,24 @@ public sealed class SharedCourseEditModel(
 
         Message = result.Message;
         return RedirectToPage("/Learning/SharedLibrary");
+    }
+
+    public async Task<IActionResult> OnPostCreateDraftAsync(long courseId, CancellationToken ct)
+    {
+        if (!await sharedLibrary.IsAuthorizedAsync(User, ct))
+        {
+            return Forbid();
+        }
+
+        var result = await sharedLibrary.CreateDraftFromPublishedAsync(courseId, User, "New draft created from editor", ct);
+        if (!result.Succeeded)
+        {
+            ErrorMessage = result.Message;
+            return RedirectToPage(new { id = courseId });
+        }
+
+        Message = result.Message;
+        return RedirectToPage(new { id = courseId, versionId = result.VersionId });
     }
 
     private async Task LoadLookupsAsync(CancellationToken ct)

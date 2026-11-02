@@ -11,20 +11,22 @@
 
 <link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
 
-<div class="dashboard-enter">
-    <nav class="breadcrumb" aria-label="Breadcrumb">
+<div class="learning-container dashboard-enter">
+    <!-- Breadcrumb -->
+    <nav class="lms-breadcrumb" aria-label="Breadcrumb">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
-        <span>›</span>
+        <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
         <a asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">My Training</a>
-        <span>›</span>
-        <strong>@Model.CourseData.Title</strong>
+        <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
+        <strong class="lms-breadcrumb-current">@Model.CourseData.Title</strong>
     </nav>
 
-    <!-- Player Sub-Header with Progress -->
-    <div class="player-top-bar">
+    <!-- Player Sticky Header Bar -->
+    <div class="player-top-bar" aria-label="Course Learning Header">
         <div>
             <a asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role" class="dashboard-button secondary sm">
-                ← Back to My Training
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                Back to My Training
             </a>
         </div>
         @if (Model.Enrollment != null)
@@ -33,8 +35,8 @@
                 <span class="progress-badge-text">
                     Progress: <strong>@Model.Enrollment.ProgressPercentage%</strong>
                 </span>
-                <div class="progress-bar-bg player-progress-track">
-                    <div class="progress-bar-fill" style="width: @(Model.Enrollment.ProgressPercentage)%;"></div>
+                <div class="lms-progress-bar sm player-progress-track" role="progressbar" aria-valuenow="@Model.Enrollment.ProgressPercentage" aria-valuemin="0" aria-valuemax="100">
+                    <div class="lms-progress-fill" style="--lms-progress: @(Model.Enrollment.ProgressPercentage)%;"></div>
                 </div>
             </div>
         }
@@ -42,61 +44,85 @@
 
     @if (!string.IsNullOrWhiteSpace(Model.Message))
     {
-        <div class="company-alert success" role="status">
-            <p>@Model.Message</p>
+        <div class="lms-alert success" role="status">
+            <svg class="lms-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            <div>@Model.Message</div>
         </div>
     }
-
     @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
     {
-        <div class="company-alert error" role="alert">
-            <p>@Model.ErrorMessage</p>
+        <div class="lms-alert error" role="alert">
+            <svg class="lms-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <div>@Model.ErrorMessage</div>
         </div>
     }
 
+    <!-- Enrollment Prompt (when not enrolled) -->
     @if (Model.Enrollment == null)
     {
-        <div class="content-card" style="padding:28px;margin-bottom:24px;text-align:center;">
-            <div style="font-size:36px;margin-bottom:8px;">🎓</div>
-            <h2 style="font-size:20px;margin-bottom:8px;">Start Course: @Model.CourseData.Title</h2>
-            @if (Model.CanSelfEnroll)
-            {
-                <p style="color:var(--lms-text-muted);font-size:14px;max-width:560px;margin:0 auto 20px;">
-                    You are not enrolled in this course yet. Click below to begin learning and track your completion progress.
-                </p>
-                <form method="post" asp-page-handler="Start" asp-route-courseId="@Model.CourseData.Id" style="display:inline-block;">
-                    <button type="submit" class="dashboard-button primary" style="padding:10px 24px;">
-                        Start Course Now →
-                    </button>
-                </form>
-            }
-            else
-            {
-                <p style="color:var(--lms-text-muted);font-size:14px;max-width:560px;margin:0 auto 20px;">
-                    This course is targeted to specific departments or staff members and requires assignment before you can participate.
-                </p>
-                <a asp-page="/Learning/Catalog" asp-route-roleDashboard="@role" class="dashboard-button secondary">
-                    Browse Other Courses
-                </a>
-            }
-        </div>
+        <section class="lms-card" aria-label="Course Enrolment Status">
+            <div class="lms-empty-state">
+                <div class="lms-empty-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                </div>
+                <h2 class="lms-empty-title">Ready to Begin: @Model.CourseData.Title</h2>
+                @if (Model.CanSelfEnroll)
+                {
+                    <p class="lms-empty-desc">
+                        You are not currently enrolled in this course. Click below to begin learning and track your completion progress.
+                    </p>
+                    <form method="post" asp-page-handler="Start" asp-route-courseId="@Model.CourseData.Id">
+                        <button type="submit" class="dashboard-button primary">
+                            Start Course Now &rarr;
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <p class="lms-empty-desc">
+                        This course is targeted to specific departments or staff members and requires assignment by HR before you can participate.
+                    </p>
+                    <a asp-page="/Learning/Catalog" asp-route-roleDashboard="@role" class="dashboard-button secondary">
+                        Browse Other Courses
+                    </a>
+                }
+            </div>
+        </section>
     }
 
+    <!-- Mobile Outline Drawer Toggle Button -->
+    <button type="button" class="dashboard-button secondary lms-drawer-toggle" onclick="toggleOutlineSidebar()" aria-expanded="false" aria-controls="playerOutlineSidebar">
+        <span>Course Outline (@Model.CourseData.Modules.Count Modules)</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+
+    <!-- Two-Column Player Layout -->
     <div class="player-wrap">
         <!-- Sidebar Navigation -->
-        <aside class="player-sidebar">
-            <div class="player-nav-title">Course Modules</div>
-            <div class="player-nav-list">
+        <aside id="playerOutlineSidebar" class="player-sidebar" aria-label="Course Syllabus Outline">
+            <div class="player-nav-title">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                Course Modules
+            </div>
+            <div class="player-nav-list" role="list">
                 @for (var i = 0; i < Model.CourseData.Modules.Count; i++)
                 {
                     var m = Model.CourseData.Modules[i];
                     var isDone = Model.CompletedModuleIds.Contains(m.Id.ToString());
                     var isActive = Model.ActiveModule?.Id == m.Id;
-                    <a class="player-nav-item @(isActive ? "active" : "")"
+                    <a class="player-nav-item @(isActive ? "active" : "") @(isDone ? "completed" : "")"
                        asp-page="/Learning/Player" asp-route-roleDashboard="@role"
-                       asp-route-courseId="@Model.CourseData.Id" asp-route-moduleId="@m.Id">
-                        <span class="player-nav-check @(isDone ? "done" : "")">
-                            @(isDone ? "✓" : (i + 1).ToString())
+                       asp-route-courseId="@Model.CourseData.Id" asp-route-moduleId="@m.Id"
+                       aria-current="@(isActive ? "true" : "false")">
+                        <span class="player-nav-check @(isDone ? "done" : "")" aria-hidden="true">
+                            @if (isDone)
+                            {
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+                            }
+                            else
+                            {
+                                @(i + 1)
+                            }
                         </span>
                         <div class="player-nav-info">
                             <div class="module-item-title">@m.Title</div>
@@ -112,8 +138,15 @@
                     {
                         <a class="player-nav-item quiz-nav-link @(quizPassed ? "active" : "")"
                            asp-page="/Learning/Quiz" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id">
-                            <span class="player-nav-check @(quizPassed ? "done" : "")">
-                                @(quizPassed ? "🏆" : "📝")
+                            <span class="player-nav-check @(quizPassed ? "done" : "")" aria-hidden="true">
+                                @if (quizPassed)
+                                {
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+                                }
+                                else
+                                {
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                                }
                             </span>
                             <div class="player-nav-info">
                                 <div class="module-item-title">@Model.CourseData.Quiz.Title</div>
@@ -125,8 +158,10 @@
                     }
                     else
                     {
-                        <div class="player-nav-item quiz-nav-link disabled" style="opacity:0.6;cursor:not-allowed;" title="Complete all modules to unlock the quiz">
-                            <span class="player-nav-check">🔒</span>
+                        <div class="player-nav-item quiz-nav-link disabled" title="Complete all modules to unlock the quiz">
+                            <span class="player-nav-check" aria-hidden="true">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                            </span>
                             <div class="player-nav-info">
                                 <div class="module-item-title">@Model.CourseData.Quiz.Title</div>
                                 <small class="module-item-meta">Complete all modules first</small>
@@ -138,98 +173,128 @@
         </aside>
 
         <!-- Main Content Area -->
-        <main>
+        <main class="player-card">
             @if (Model.ActiveModule == null)
             {
-                <div class="learning-empty-state">
-                    <div class="empty-icon">📖</div>
-                    <h3>No modules available for this course</h3>
-                    <p>This course content is currently being prepared.</p>
+                <div class="lms-empty-state">
+                    <div class="lms-empty-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                    </div>
+                    <h3 class="lms-empty-title">No Modules Available</h3>
+                    <p class="lms-empty-desc">This course content is currently being prepared by the course instructor.</p>
                 </div>
             }
             else
             {
-                <div class="player-card">
-                    <header class="player-head">
-                        <div class="player-head-row">
-                            <div>
-                                <span class="page-kicker">@Model.CourseData.Title</span>
-                                <h1>@Model.ActiveModule.Title</h1>
-                            </div>
-                            @if (Model.IsActiveModuleCompleted)
-                            {
-                                <span class="badge" style="background:#dcfce7;color:#15803d;padding:6px 12px;border-radius:6px;">
-                                    ✓ Module Completed
-                                </span>
-                            }
+                <header class="player-head">
+                    <div class="player-head-row">
+                        <div>
+                            <span class="lms-header-kicker">@Model.CourseData.Title</span>
+                            <h1 class="lms-course-row-title">@Model.ActiveModule.Title</h1>
                         </div>
-                        <div class="player-meta">⏱️ @Model.ActiveModule.DurationMinutes minutes estimated read / watch time</div>
-                    </header>
-
-                    <div class="player-blocks">
-                        @if (Model.ActiveModule.Blocks.Count == 0)
+                        @if (Model.IsActiveModuleCompleted)
                         {
-                            <div class="learning-empty-box">
-                                <p>No content blocks added to this module yet.</p>
-                            </div>
+                            <span class="lms-status-pill completed">
+                                <span class="lms-status-dot" aria-hidden="true"></span>
+                                Module Completed
+                            </span>
                         }
+                    </div>
+                    <div class="player-meta">
+                        <span class="lms-due-chip">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                            @Model.ActiveModule.DurationMinutes minutes estimated read / watch time
+                        </span>
+                    </div>
+                </header>
 
-                        @foreach (var block in Model.ActiveModule.Blocks)
-                        {
-                            <div class="player-block">
-                                @if (string.Equals(block.BlockType, "Video", StringComparison.OrdinalIgnoreCase))
+                <div class="player-blocks">
+                    @if (Model.ActiveModule.Blocks.Count == 0)
+                    {
+                        <div class="lms-empty-state">
+                            <p class="lms-empty-desc">No content blocks have been added to this module yet.</p>
+                        </div>
+                    }
+
+                    @foreach (var block in Model.ActiveModule.Blocks)
+                    {
+                        <div class="player-block">
+                            @if (string.Equals(block.BlockType, "Video", StringComparison.OrdinalIgnoreCase))
+                            {
+                                var isValid = LearningUrlValidator.IsValidVideoUrl(block.Content, out var embedUrl);
+                                @if (isValid && !string.IsNullOrWhiteSpace(embedUrl))
                                 {
-                                    <div class="player-video">
-                                        @{
-                                            var isValid = LearningUrlValidator.IsValidVideoUrl(block.Content, out var embedUrl);
-                                        }
-                                        @if (isValid && !string.IsNullOrWhiteSpace(embedUrl))
-                                        {
-                                            <iframe src="@embedUrl"
-                                                    title="@Model.ActiveModule.Title Video"
-                                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                                                    allowfullscreen>
-                                            </iframe>
-                                        }
-                                        else
-                                        {
-                                            <div style="padding:40px;text-align:center;color:#fff;background:#334155;">
-                                                <p>Video resource unavailable or link scheme not permitted.</p>
-                                                <small>Videos must use https from YouTube, Vimeo, or a direct video URL.</small>
-                                            </div>
-                                        }
-                                    </div>
-                                }
-                                else if (string.Equals(block.BlockType, "Pdf", StringComparison.OrdinalIgnoreCase))
-                                {
-                                    var safeUrl = LearningUrlValidator.SanitizeRenderUrl(block.Content);
-                                    <div style="padding:24px;display:flex;align-items:center;gap:16px;">
-                                        <div style="font-size:36px;">📄</div>
-                                        <div>
-                                            <h4 style="margin:0 0 4px;font-size:15px;">PDF Reference Document</h4>
-                                            @if (!string.IsNullOrWhiteSpace(safeUrl))
-                                            {
-                                                <p style="margin:0 0 10px;font-size:13px;color:var(--lms-text-muted);">@safeUrl</p>
-                                                <a href="@safeUrl" target="_blank" rel="noopener noreferrer" class="dashboard-button secondary sm">Open Document ↗</a>
-                                            }
-                                            else
-                                            {
-                                                <p style="margin:0;font-size:13px;color:#dc2626;">Invalid document URL format (must use https or local upload path).</p>
-                                            }
-                                        </div>
+                                    <div class="lms-video-wrap">
+                                        <iframe src="@embedUrl"
+                                                title="@Model.ActiveModule.Title Video"
+                                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                                allowfullscreen>
+                                        </iframe>
                                     </div>
                                 }
                                 else
                                 {
-                                    <div class="player-markdown">@Html.Raw(LearningMarkdownRenderer.RenderToHtml(block.Content))</div>
+                                    <div class="lms-alert error">
+                                        <svg class="lms-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                                        <div>
+                                            <strong>Video resource unavailable or link scheme not permitted.</strong>
+                                            <p class="lms-help-text">Videos must use https from YouTube, Vimeo, or a direct video URL.</p>
+                                        </div>
+                                    </div>
                                 }
-                            </div>
+                            }
+                            else if (string.Equals(block.BlockType, "Pdf", StringComparison.OrdinalIgnoreCase))
+                            {
+                                var safeUrl = LearningUrlValidator.SanitizeRenderUrl(block.Content);
+                                <div class="lms-resource-card">
+                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                                    <div class="lms-course-row-main">
+                                        <h4 class="lms-course-row-title">PDF Reference Document</h4>
+                                        @if (!string.IsNullOrWhiteSpace(safeUrl))
+                                        {
+                                            <p class="lms-help-text">@safeUrl</p>
+                                            <a href="@safeUrl" target="_blank" rel="noopener noreferrer" class="dashboard-button secondary sm">Open Document &nearr;</a>
+                                        }
+                                        else
+                                        {
+                                            <p class="lms-field-error">Invalid document URL format (must use https or local upload path).</p>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="lms-reading-content">
+                                    @Html.Raw(LearningMarkdownRenderer.RenderToHtml(block.Content))
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <!-- Navigation Controls & Completion Action -->
+                <div class="player-actions">
+                    <div>
+                        @if (Model.PrevModule != null)
+                        {
+                            <a class="dashboard-button secondary" asp-page="/Learning/Player" asp-route-roleDashboard="@role"
+                               asp-route-courseId="@Model.CourseData.Id" asp-route-moduleId="@Model.PrevModule.Id">
+                                &larr; Previous Module
+                            </a>
                         }
                     </div>
 
-                    @if (Model.Enrollment != null)
-                    {
-                        <div class="player-actions">
+                    <div class="player-actions-right">
+                        @if (Model.NextModule != null)
+                        {
+                            <a class="dashboard-button ghost" asp-page="/Learning/Player" asp-route-roleDashboard="@role"
+                               asp-route-courseId="@Model.CourseData.Id" asp-route-moduleId="@Model.NextModule.Id">
+                                Next Module &rarr;
+                            </a>
+                        }
+
+                        @if (Model.Enrollment != null)
+                        {
                             <form method="post" asp-page-handler="Complete"
                                   asp-route-courseId="@Model.CourseData.Id"
                                   asp-route-moduleId="@Model.ActiveModule.Id">
@@ -237,10 +302,22 @@
                                     @(Model.IsActiveModuleCompleted ? "Next Module →" : "Mark as Completed & Continue →")
                                 </button>
                             </form>
-                        </div>
-                    }
+                        }
+                    </div>
                 </div>
             }
         </main>
     </div>
 </div>
+
+<script>
+    function toggleOutlineSidebar() {
+        var sidebar = document.getElementById('playerOutlineSidebar');
+        var btn = document.querySelector('.lms-drawer-toggle');
+        if (sidebar) {
+            var isHidden = sidebar.style.display === 'none' || getComputedStyle(sidebar).display === 'none';
+            sidebar.style.display = isHidden ? 'flex' : 'none';
+            if (btn) btn.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
+        }
+    }
+</script>
