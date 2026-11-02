@@ -235,23 +235,36 @@ public class LeaveSetupModel : PageModel
                     Name = e.FullName ?? "",
                     No = e.EmployeeNo,
                 };
-                Balances = await (
-                    from b in _context.LeaveBalances.AsNoTracking()
-                    join t in _context.LeaveTypes.AsNoTracking()
-                        on b.LeaveTypeID equals (int?)t.LeaveTypeID
-                    where b.EmployeeID == e.Id && b.Year == Year && t.CompanyId == company
-                    orderby t.Name
-                    select new BalanceRow
+                // Use the stored procedure for balance retrieval. Keep this page limited to
+                // leave types owned by the currently selected company, including inactive
+                // types so historical balances remain visible.
+                var companyLeaveTypes = await _context
+                    .LeaveTypes.AsNoTracking()
+                    .Where(t => t.CompanyId == company)
+                    .ToDictionaryAsync(t => t.LeaveTypeID);
+
+                var balanceRecords = await _balances.GetBalancesAsync(e.Id, Year);
+
+                Balances = balanceRecords
+                    .Where(b =>
+                        b.LeaveTypeId.HasValue && companyLeaveTypes.ContainsKey(b.LeaveTypeId.Value)
+                    )
+                    .Select(b =>
                     {
-                        BalanceID = b.BalanceID,
-                        LeaveName = t.Name,
-                        IsPaid = t.IsPaid,
-                        Total = b.TotalDays,
-                        Used = b.UsedDays ?? 0m,
-                        Adjusted = b.IsManuallyAdjusted,
-                        Remark = b.AdjustmentRemark,
-                    }
-                ).ToListAsync();
+                        var leaveType = companyLeaveTypes[b.LeaveTypeId!.Value];
+                        return new BalanceRow
+                        {
+                            BalanceID = b.BalanceId,
+                            LeaveName = leaveType.Name,
+                            IsPaid = leaveType.IsPaid,
+                            Total = b.TotalDays,
+                            Used = b.UsedDays,
+                            Adjusted = b.IsManuallyAdjusted,
+                            Remark = b.AdjustmentRemark,
+                        };
+                    })
+                    .OrderBy(b => b.LeaveName)
+                    .ToList();
             }
         }
     }
@@ -279,83 +292,159 @@ public class LeaveSetupModel : PageModel
     {
         if (!CanEditBalances)
             return Forbid();
+
         var company = GetCompanyId();
         if (!await CompanyEmployees(company).AnyAsync(x => x.Id == employeeId))
             return NotFound();
+
+        if (year < 2000 || year > 2100)
+        {
+            IsSuccess = false;
+            Message = "Enter a valid year.";
+            return BalancesBack(employeeId);
+        }
+
         Year = year;
 
-        var ids = (items ?? new()).Select(i => i.BalanceID).ToList();
-        var rows = await (
-            from b in _context.LeaveBalances
-            join t in _context.LeaveTypes on b.LeaveTypeID equals (int?)t.LeaveTypeID
-            where
-                ids.Contains(b.BalanceID)
-                && b.EmployeeID == employeeId
-                && b.Year == year
-                && t.CompanyId == company
-            select new
-            {
-                Balance = b,
-                t.Name,
-                t.IsPaid,
-            }
-        ).ToListAsync();
+        // Load balances through the stored procedure and independently verify that each
+        // submitted leave type belongs to this company and is still active.
+        var balanceRecords = await _balances.GetBalancesAsync(employeeId, year);
+        var companyLeaveTypes = await _context
+            .LeaveTypes.AsNoTracking()
+            .Where(t => t.CompanyId == company)
+            .ToDictionaryAsync(t => t.LeaveTypeID);
 
-        var by = User.FindFirstValue(ClaimTypes.Name);
-        var changed = 0;
-        foreach (var item in items ?? new())
+        var submittedItems = (items ?? new()).ToList();
+        if (submittedItems.GroupBy(x => x.BalanceID).Any(g => g.Count() > 1))
         {
-            var row = rows.FirstOrDefault(r => r.Balance.BalanceID == item.BalanceID);
-            if (row == null)
-                continue;
+            IsSuccess = false;
+            Message =
+                "The submitted form contains duplicate balance rows. Please refresh and try again.";
+            return BalancesBack(employeeId);
+        }
+
+        var changes =
+            new List<(int LeaveTypeId, string Name, decimal OldTotal, decimal NewTotal)>();
+
+        foreach (var item in submittedItems)
+        {
+            var balance = balanceRecords.FirstOrDefault(b => b.BalanceId == item.BalanceID);
+            if (
+                balance?.LeaveTypeId is not int leaveTypeId
+                || !companyLeaveTypes.TryGetValue(leaveTypeId, out var leaveType)
+            )
+            {
+                IsSuccess = false;
+                Message = "One or more selected balances do not belong to this company.";
+                return BalancesBack(employeeId);
+            }
+
+            if (!leaveType.IsActive || balance.LeaveTypeIsActive == false)
+            {
+                IsSuccess = false;
+                Message = $"{leaveType.Name}: inactive leave types cannot be adjusted.";
+                return BalancesBack(employeeId);
+            }
+
             var total = decimal.Round(item.TotalDays, 2);
-            var used = row.Balance.UsedDays ?? 0m;
+            var used = balance.UsedDays;
 
             if (total < 0 || total > 365)
             {
                 IsSuccess = false;
-                Message = $"{row.Name}: total days must be 0 to 365.";
+                Message = $"{leaveType.Name}: total days must be 0 to 365.";
                 return BalancesBack(employeeId);
             }
-            if (row.IsPaid && total < used)
+
+            if (leaveType.IsPaid && total < used)
             {
                 IsSuccess = false;
                 Message =
-                    $"{row.Name}: total cannot be less than the {used:0.##} days already used.";
+                    $"{leaveType.Name}: total cannot be less than the {used:0.##} days already used.";
                 return BalancesBack(employeeId);
             }
-            if (total == row.Balance.TotalDays)
-                continue;
 
-            var old = row.Balance.TotalDays;
-            row.Balance.TotalDays = total;
-            row.Balance.IsManuallyAdjusted = true;
-            row.Balance.AdjustedBy = by;
-            row.Balance.AdjustedAt = DateTime.UtcNow;
-            row.Balance.AdjustmentRemark = string.IsNullOrWhiteSpace(remark) ? null : remark.Trim();
-            changed++;
-
-            _audit.RecordChanges(
-                "LeaveBalance",
-                AuditAction.Update,
-                row.Balance.BalanceID,
-                $"Adjusted {year} {row.Name} balance for employee {employeeId}",
-                "Leave Balance",
-                new List<AuditChange>
-                {
-                    new()
-                    {
-                        Field = "Total days",
-                        OldValue = old,
-                        NewValue = total,
-                    },
-                }
-            );
+            if (total != balance.TotalDays)
+                changes.Add((leaveTypeId, leaveType.Name, balance.TotalDays, total));
         }
 
-        await _context.SaveChangesAsync();
+        if (changes.Count == 0)
+        {
+            IsSuccess = true;
+            Message = "No changes to save.";
+            return BalancesBack(employeeId);
+        }
+
+        if (string.IsNullOrWhiteSpace(remark))
+        {
+            IsSuccess = false;
+            Message = "Please enter an adjustment remark before saving changes.";
+            return BalancesBack(employeeId);
+        }
+
+        var adjustedBy =
+            User.FindFirstValue(ClaimTypes.Name)
+            ?? User.Identity?.Name
+            ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (string.IsNullOrWhiteSpace(adjustedBy))
+        {
+            IsSuccess = false;
+            Message = "Unable to identify the user making this adjustment.";
+            return BalancesBack(employeeId);
+        }
+
+        // Validate every submitted row before writing. Execute all procedure calls and
+        // audit entries in one transaction so a failed adjustment does not leave a partial save.
+        var strategy = _context.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+
+            foreach (var change in changes)
+            {
+                var adjustmentDays = change.NewTotal - change.OldTotal;
+                await _balances.AdjustBalanceAsync(
+                    employeeId,
+                    change.LeaveTypeId,
+                    year,
+                    adjustmentDays,
+                    adjustedBy,
+                    remark.Trim()
+                );
+
+                _audit.RecordChanges(
+                    "LeaveBalance",
+                    AuditAction.Update,
+                    balanceRecords.First(b => b.LeaveTypeId == change.LeaveTypeId).BalanceId,
+                    $"Adjusted {year} {change.Name} balance for employee {employeeId}",
+                    "Leave Balance",
+                    new List<AuditChange>
+                    {
+                        new()
+                        {
+                            Field = "Total days",
+                            OldValue = change.OldTotal,
+                            NewValue = change.NewTotal,
+                        },
+                        new()
+                        {
+                            Field = "Adjustment remark",
+                            OldValue = balanceRecords
+                                .First(b => b.LeaveTypeId == change.LeaveTypeId)
+                                .AdjustmentRemark,
+                            NewValue = remark.Trim(),
+                        },
+                    }
+                );
+            }
+
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+        });
+
         IsSuccess = true;
-        Message = changed == 0 ? "No changes to save." : $"{changed} balance(s) updated.";
+        Message = $"{changes.Count} balance(s) updated.";
         return BalancesBack(employeeId);
     }
 
