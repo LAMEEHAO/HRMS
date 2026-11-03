@@ -3558,7 +3558,7 @@ summary {
   font-weight: 670;
 }
 .company-identity {
-  min-width: 150px;
+  min-width: 0px;
   display: flex;
   align-items: center;
   gap: 10px;

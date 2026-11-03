@@ -529,7 +529,7 @@ public sealed class ApprovalFlowService
             _db.ChangeTracker.Clear(); // nothing from this decision is kept
             return new(false, error);
         }
-        
+
         if (advancedTo != null)
             await _notifier.ApproversAsync(request, advancedTo, handler.ProcessName, ct);
         else
@@ -642,9 +642,12 @@ public sealed class ApprovalFlowService
     public async Task<List<ApprovalInboxItem>> GetInboxAsync(
         long companyId,
         ApproverContext me,
-        CancellationToken ct = default
+        CancellationToken ct = default,
+        IReadOnlyCollection<string>? excludeProcessCodes = null
     )
     {
+        var excluded = excludeProcessCodes?.ToList() ?? new List<string>();
+
         var rows = await (
             from step in _db.ApprovalFlowRequestSteps.AsNoTracking()
             join request in _db.ApprovalFlowRequests.AsNoTracking()
@@ -653,6 +656,7 @@ public sealed class ApprovalFlowService
                 request.CompanyId == companyId
                 && request.Status == ApprovalStatuses.Pending
                 && step.Status == ApprovalStatuses.Pending
+                && !excluded.Contains(request.ProcessCode)
             orderby request.SubmittedAt
             select new { Request = request, Step = step }
         ).ToListAsync(ct);
@@ -700,14 +704,20 @@ public sealed class ApprovalFlowService
         long companyId,
         long userId,
         int take = 20,
-        CancellationToken ct = default
+        CancellationToken ct = default,
+        IReadOnlyCollection<string>? excludeProcessCodes = null
     )
     {
+        var excluded = excludeProcessCodes?.ToList() ?? new List<string>();
+
         var rows = await (
             from step in _db.ApprovalFlowRequestSteps.AsNoTracking()
             join request in _db.ApprovalFlowRequests.AsNoTracking()
                 on step.RequestId equals request.Id
-            where request.CompanyId == companyId && step.DecidedByUserId == userId
+            where
+                request.CompanyId == companyId
+                && step.DecidedByUserId == userId
+                && !excluded.Contains(request.ProcessCode)
             orderby step.DecidedAt descending
             select new { Request = request, Step = step }
         )
