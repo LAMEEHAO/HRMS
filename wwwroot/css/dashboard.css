@@ -3122,7 +3122,7 @@ summary {
   overflow-x: auto;
 }
 .company-workspace.editor-open .company-table {
-  min-width: 760px;
+  min-width: 0px;
 }
 .company-list-card {
   min-width: 0;
@@ -3289,11 +3289,13 @@ summary {
   background: var(--dash-blue);
   border: 0;
   border-radius: 9px;
+  width: 7rem;
 }
 .company-clear-filter {
   color: var(--dash-blue);
   font-size: 10px;
   font-weight: 720;
+  width: 7rem;
 }
 .company-filter-actions {
   display: flex;

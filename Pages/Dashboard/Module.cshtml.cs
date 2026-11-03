@@ -178,14 +178,26 @@ public sealed class ModuleModel(
 
         if (moduleSlug.Equals("access-right-setup", StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, permissionEditor = "access-right-setup" });
+            return RedirectToPage(
+                "/Dashboard/AccessRightSetup",
+                new { roleDashboard, permissionEditor = "access-right-setup" }
+            );
         }
         if (moduleSlug.Equals("platform-access-rights", StringComparison.OrdinalIgnoreCase))
-            return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, permissionEditor = "platform-access-rights" });
+            return RedirectToPage(
+                "/Dashboard/AccessRightSetup",
+                new { roleDashboard, permissionEditor = "platform-access-rights" }
+            );
         if (moduleSlug.Equals("system-parameter-global", StringComparison.OrdinalIgnoreCase))
-            return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, ParameterScope = "global" });
+            return RedirectToPage(
+                "/Dashboard/SystemParameterSetup",
+                new { roleDashboard, ParameterScope = "global" }
+            );
         if (moduleSlug.Equals("system-parameter-company", StringComparison.OrdinalIgnoreCase))
-            return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, ParameterScope = "company" });
+            return RedirectToPage(
+                "/Dashboard/SystemParameterSetup",
+                new { roleDashboard, ParameterScope = "company" }
+            );
 
         if (moduleSlug.Equals("user-access-group-setup", StringComparison.OrdinalIgnoreCase))
         {
@@ -275,6 +287,13 @@ public sealed class ModuleModel(
         if (moduleSlug.Equals("leave-records", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Leave/LeaveRecord", new { roleDashboard, scope = "full" });
+        }
+        if (moduleSlug.Equals("employee-leave-balances", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage(
+                "/Leave/EmployeeLeaveBalances",
+                new { roleDashboard, scope = "full" }
+            );
         }
 
         //Payroll
@@ -367,9 +386,22 @@ public sealed class ModuleModel(
 
         if (moduleSlug.Equals("employee-epf", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage("/Payroll/EmployeeEPF", new { roleDashboard, scope = "own" });
-        
+
         if (moduleSlug.Equals("employee-tabung-haji", StringComparison.OrdinalIgnoreCase))
-            return RedirectToPage("/Payroll/EmployeeTabungHaji", new { roleDashboard, scope = "own" });
+            return RedirectToPage(
+                "/Payroll/EmployeeTabungHaji",
+                new { roleDashboard, scope = "own" }
+            );
+        
+        // Accounting (purchase and sales documents). Each page checks its own module rights.
+        if (AccountingRoutes.TryResolve(moduleSlug, out var accountingTarget))
+        {
+            var accountingValues = new RouteValueDictionary { ["roleDashboard"] = roleDashboard };
+            foreach (var (key, value) in accountingTarget.Query)
+                accountingValues[key] = value;
+
+            return RedirectToPage(accountingTarget.Page, accountingValues);
+        }
 
         //If no page rendered
 

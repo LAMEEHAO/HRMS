@@ -1,0 +1,180 @@
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Services;
+
+/// <summary>
+/// Queues approval emails (approver notices and applicant outcome) through RecruitmentMessaging.
+/// It only calls db.Add via QueueAsync, so the rows are saved by the caller's SaveChangesAsync.
+/// NotificationUserId is deliberately not set: that path applies the "recruitment" preference
+/// and recruitment-module access checks, which do not apply to leave/claims approvals.
+/// </summary>
+public sealed class ApprovalNotifier(
+    HrmsDbContext db,
+    RecruitmentMessaging mail,
+    ILogger<ApprovalNotifier> log
+)
+{
+    // TODO: confirm the real route of your My Approvals page.
+    private const string Link = "{{RECRUITMENT_PUBLIC_URL}}/Approval/MyApprovals";
+
+    public async Task ApproversAsync(
+        ApprovalFlowRequest r,
+        ApprovalFlowRequestStep step,
+        string processName,
+        CancellationToken ct
+    )
+    {
+        var recipients = await ResolveApproversAsync(r, step, ct);
+        if (recipients.Count == 0)
+            return;
+        var applicant = await ApplicantNameAsync(r.ApplicantEmployeeId, ct);
+
+        foreach (var (id, email) in recipients)
+        {
+            var values = new Dictionary<string, string>
+            {
+                ["ProcessName"] = processName,
+                ["ApplicantName"] = applicant,
+                ["LevelOrder"] = step.LevelOrder.ToString(),
+                ["LevelName"] = step.LevelName,
+                ["Summary"] = r.Summary,
+                ["ActionLink"] = Link,
+            };
+            await SafeQueueAsync(
+                r.CompanyId,
+                "APPROVAL_REQUIRED",
+                $"approval:{r.ProcessCode}:{r.EntityId}:{r.SubmittedAt.Ticks}:L{step.LevelOrder}:U{id}",
+                new RecruitmentMail(
+                    email,
+                    "Approval required · " + processName,
+                    "A request needs your approval.",
+                    TemplateValues: values
+                ),
+                ct
+            );
+        }
+    }
+
+    public async Task ApplicantAsync(
+        ApprovalFlowRequest r,
+        bool approved,
+        string? comment,
+        string processName,
+        CancellationToken ct
+    )
+    {
+        var email = await db
+            .Users.AsNoTracking()
+            .Where(u => u.Id == r.ApplicantUserId && u.IsActive && u.DeletedAt == null)
+            .Select(u => u.Email)
+            .FirstOrDefaultAsync(ct);
+        if (email == null)
+            return;
+
+        var decision = approved ? "approved" : "rejected";
+        var values = new Dictionary<string, string>
+        {
+            ["ProcessName"] = processName,
+            ["ApplicantName"] = await ApplicantNameAsync(r.ApplicantEmployeeId, ct),
+            ["Decision"] = decision,
+            ["Summary"] = r.Summary,
+            ["Comment"] = string.IsNullOrWhiteSpace(comment) ? "—" : comment,
+            ["ActionLink"] = Link,
+        };
+        await SafeQueueAsync(
+            r.CompanyId,
+            "APPROVAL_DECIDED",
+            $"approval-result:{r.ProcessCode}:{r.EntityId}:{r.SubmittedAt.Ticks}",
+            new RecruitmentMail(
+                email,
+                processName + " request " + decision,
+                "Your request was " + decision + ".",
+                TemplateValues: values
+            ),
+            ct
+        );
+    }
+
+    // The people who would normally decide: the assigned user, or active holders of the step's
+    // role. SUPER_ADMIN is not emailed (they can act on anything) to avoid noise.
+    private async Task<List<(long Id, string Email)>> ResolveApproversAsync(
+        ApprovalFlowRequest r,
+        ApprovalFlowRequestStep step,
+        CancellationToken ct
+    )
+    {
+        var ids = new HashSet<long>();
+        if (step.AssignedUserId is long assigned)
+            ids.Add(assigned);
+
+        if (!string.IsNullOrEmpty(step.RoleCode))
+        {
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            ids.UnionWith(
+                await db
+                    .UserRoles.AsNoTracking()
+                    .Where(x =>
+                        x.Role.RoleCode == step.RoleCode
+                        && x.ValidFrom <= today
+                        && (x.ValidUntil == null || x.ValidUntil >= today)
+                        && x.Role.IsActive
+                        && x.Role.DeletedAt == null
+                    )
+                    .Select(x => x.UserId)
+                    .Distinct()
+                    .ToListAsync(ct)
+            );
+        }
+
+        // The applicant cannot decide their own request, and nobody decides two levels.
+        ids.Remove(r.ApplicantUserId);
+        ids.ExceptWith(
+            r.Steps.Where(s => s.DecidedByUserId.HasValue && s.LevelOrder < step.LevelOrder)
+                .Select(s => s.DecidedByUserId!.Value)
+        );
+        if (ids.Count == 0)
+            return [];
+
+        var rows = await (
+            from u in db.Users.AsNoTracking()
+            join e in db.Employees.AsNoTracking() on u.EmployeeId equals (long?)e.Id
+            where
+                ids.Contains(u.Id)
+                && u.IsActive
+                && u.DeletedAt == null
+                && e.CompanyId == r.CompanyId
+                && e.DeletedAt == null
+            select new { u.Id, u.Email }
+        ).ToListAsync(ct);
+        return rows.Select(x => (x.Id, x.Email)).ToList();
+    }
+
+    private async Task<string> ApplicantNameAsync(long employeeId, CancellationToken ct) =>
+        await db
+            .Employees.AsNoTracking()
+            .Where(e => e.Id == employeeId)
+            .Select(e => e.FullName)
+            .FirstOrDefaultAsync(ct)
+        ?? "Employee";
+
+    private async Task SafeQueueAsync(
+        long company,
+        string code,
+        string key,
+        RecruitmentMail m,
+        CancellationToken ct
+    )
+    {
+        try
+        {
+            await mail.QueueAsync(company, null, code, key, m, ct);
+        }
+        catch (EmailTemplateRuleException ex)
+        {
+            // Never block the approval itself because of a bad template.
+            log.LogWarning("Approval email {Code} skipped: {Message}", code, ex.Message);
+        }
+    }
+}

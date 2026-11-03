@@ -52,7 +52,6 @@ public class LeaveModel : PageModel
             .FirstOrDefaultAsync(x =>
                 x.Id == user.EmployeeId.Value && x.CompanyId == companyId && x.DeletedAt == null
             );
-        
     }
 
     // =====================================================
@@ -292,12 +291,12 @@ public class LeaveModel : PageModel
         // 6. CHECK LEAVE BALANCE
         // =====================================================
 
-        await LoadLeaveSummaryAsync(userId);
+        await LoadLeaveSummaryAsync(userId, FromDate.Year);
 
         var selectedLeaveType = await _context.LeaveTypes.FirstOrDefaultAsync(x =>
             x.IsActive
             && x.Name == LeaveType
-            && (employee == null || x.CompanyId == employee.CompanyId)
+            && (employee == null || x.CompanyId == null || x.CompanyId == employee.CompanyId)
         );
 
         var currentLeaveSummary = LeaveSummaries.FirstOrDefault(s =>
@@ -479,7 +478,6 @@ public class LeaveModel : PageModel
 
             CurrentUserName = employee?.FullName ?? user.Email;
             CurrentUserPosition = employee?.Position.PositionTitle;
-            
         }
 
         await LoadLeaveSummaryAsync(userId);
@@ -501,7 +499,9 @@ public class LeaveModel : PageModel
         // Only active leave types belonging to this employee's company.
         LeaveTypes = companyId.HasValue
             ? await _context
-                .LeaveTypes.Where(x => x.CompanyId == companyId.Value && x.IsActive)
+                .LeaveTypes.Where(x =>
+                    (x.CompanyId == null || x.CompanyId == companyId.Value) && x.IsActive
+                )
                 .OrderBy(x => x.Name)
                 .ToListAsync()
             : new List<LeaveType>();
@@ -510,7 +510,7 @@ public class LeaveModel : PageModel
     // =====================================================
     // LOAD ACTUAL LEAVE BALANCES
     // =====================================================
-    private async Task LoadLeaveSummaryAsync(long userId)
+    private async Task LoadLeaveSummaryAsync(long userId, int? year = null)
     {
         var user = await _context.Users.FirstOrDefaultAsync(x => x.Id == userId);
 
@@ -532,14 +532,15 @@ public class LeaveModel : PageModel
             return;
         }
 
-        int currentYear = DateTime.Today.Year;
+        int balanceYear = year ?? DateTime.Today.Year;
 
         // =========================================================
         // 1. GET ALL ACTIVE LEAVE TYPES
         // =========================================================
 
         var activeLeaveTypes = await _context
-            .LeaveTypes.Where(x => x.CompanyId == employee.CompanyId && x.IsActive)
+            .LeaveTypes.AsNoTracking()
+            .Where(x => (x.CompanyId == null || x.CompanyId == employee.CompanyId) && x.IsActive)
             .OrderBy(x => x.Name)
             .ToListAsync();
 
@@ -547,9 +548,7 @@ public class LeaveModel : PageModel
         // 2. GET EMPLOYEE BALANCES
         // =========================================================
 
-        var balances = await _context
-            .LeaveBalances.Where(x => x.EmployeeID == employee.Id && x.Year == currentYear)
-            .ToListAsync();
+        var balances = await _leaveBalances.GetBalancesAsync(employee.Id, balanceYear);
 
         // =========================================================
         // 3. CREATE SUMMARY FOR EACH LEAVE TYPE
@@ -558,16 +557,13 @@ public class LeaveModel : PageModel
         LeaveSummaries = activeLeaveTypes
             .Select(type =>
             {
-                var balance = balances.FirstOrDefault(b => b.LeaveTypeID == type.LeaveTypeID);
+                var balance = balances.FirstOrDefault(b => b.LeaveTypeId == type.LeaveTypeID);
 
                 decimal totalDays = balance?.TotalDays ?? 0m;
-                decimal usedDays = balance?.UsedDays ?? 0m;
-                decimal remaining = totalDays - usedDays;
+                decimal remaining = balance?.RemainingDays ?? totalDays;
 
-                if (remaining < 0)
-                {
-                    remaining = 0;
-                }
+                if (remaining < 0m)
+                    remaining = 0m;
 
                 return new LeaveSummary
                 {

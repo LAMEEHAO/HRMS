@@ -1,8 +1,10 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,22 +15,68 @@ public class LeaveSetupModel : PageModel
     private readonly HrmsDbContext _context;
     private readonly ICurrentCompanyContext _currentCompanyContext;
     private readonly IHrmsAuditWriter _audit;
+    private readonly INavigationPermissionService? _navigation;
 
     private const string UnpaidLeaveColor = "#DC2626";
     private const string OtherLeaveColor = "#2563EB";
+    private readonly ILeaveBalanceService _balances;
+
+    public const int BalancePageSize = 20;
 
     public LeaveSetupModel(
         HrmsDbContext context,
         ICurrentCompanyContext currentCompanyContext,
-        IHrmsAuditWriter audit
+        IHrmsAuditWriter audit,
+        ILeaveBalanceService balances,
+        INavigationPermissionService? navigation = null
     )
     {
         _context = context;
         _currentCompanyContext = currentCompanyContext;
         _audit = audit;
+        _balances = balances;
+        _navigation = navigation;
+    }
+
+    // ------------------------------------------------------------ sub pages
+    // "types" (leave types) or "balances" (employee leave balances). Kept in the URL.
+    [BindProperty(SupportsGet = true, Name = "tab")]
+    public string? Tab { get; set; }
+
+    public string ActiveTab =>
+        string.Equals(Tab, "balances", StringComparison.OrdinalIgnoreCase) ? "balances" : "types";
+
+    // ------------------------------------------------------------ access to employee balances
+    // The same rules the separate Employee Leave Balances page used: its own module right, or
+    // failing that the Leave Setup right.
+    public bool CanViewBalances { get; private set; }
+    public bool CanEditBalances { get; private set; }
+
+    public override async Task OnPageHandlerExecutionAsync(
+        PageHandlerExecutingContext handlerContext,
+        PageHandlerExecutionDelegate next
+    )
+    {
+        if (_navigation?.IsDatabaseDriven != true)
+        {
+            CanViewBalances = CanEditBalances =
+                User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+        }
+        else
+        {
+            var ct = HttpContext.RequestAborted;
+            var access =
+                await _navigation.GetModuleAccessAsync(User, "employee-leave-balances", ct)
+                ?? await _navigation.GetModuleAccessAsync(User, "leave-setup", ct);
+            CanViewBalances = access != null;
+            CanEditBalances = access != null && (access.IsSystemAccount || access.CanEdit);
+        }
+
+        await next();
     }
 
     public List<LeaveType> LeaveTypes { get; set; } = new();
+    public Dictionary<int, List<LeaveEntitlementTier>> Tiers { get; set; } = new();
     public string CurrentCompanyName { get; set; } = string.Empty;
 
     [TempData]
@@ -39,6 +87,53 @@ public class LeaveSetupModel : PageModel
 
     [BindProperty]
     public LeaveTypeInputModel Input { get; set; } = new();
+
+    // ------------------------------------------------------------ employee balances (filters in the URL)
+    [BindProperty(SupportsGet = true)]
+    public string? Search { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public long? DepartmentId { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public int Year { get; set; } = DateTime.Today.Year;
+
+    [BindProperty(SupportsGet = true)]
+    public int PageNumber { get; set; } = 1;
+
+    [BindProperty(SupportsGet = true, Name = "employee")]
+    public long? SelectedEmployeeId { get; set; }
+
+    public List<Department> Departments { get; private set; } = new();
+    public List<EmployeeRow> Rows { get; private set; } = new();
+    public int Total { get; private set; }
+    public int Pages => Math.Max(1, (int)Math.Ceiling(Total / (double)BalancePageSize));
+    public EmployeeRow? Selected { get; private set; }
+    public List<BalanceRow> Balances { get; private set; } = new();
+
+    public sealed class EmployeeRow
+    {
+        public long Id { get; init; }
+        public string Name { get; init; } = "";
+        public string? No { get; init; }
+    }
+
+    public sealed class BalanceRow
+    {
+        public int BalanceID { get; init; }
+        public string LeaveName { get; init; } = "";
+        public bool IsPaid { get; init; }
+        public decimal Total { get; init; }
+        public decimal Used { get; init; }
+        public bool Adjusted { get; init; }
+        public string? Remark { get; init; }
+    }
+
+    public sealed class BalanceEdit
+    {
+        public int BalanceID { get; set; }
+        public decimal TotalDays { get; set; }
+    }
 
     private long GetCompanyId()
     {
@@ -61,6 +156,311 @@ public class LeaveSetupModel : PageModel
             .OrderByDescending(x => x.IsActive)
             .ThenBy(x => x.Name)
             .ToListAsync();
+        var typeIds = LeaveTypes.Select(x => x.LeaveTypeID).ToList();
+        Tiers = (
+            await _context
+                .LeaveEntitlementTiers.AsNoTracking()
+                .Where(t => typeIds.Contains(t.LeaveTypeID))
+                .ToListAsync()
+        )
+            .GroupBy(t => t.LeaveTypeID)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        if (ActiveTab == "balances" && CanViewBalances)
+            await LoadBalancesAsync(companyId);
+    }
+
+    // =========================================================
+    // EMPLOYEE BALANCES (sub page)
+    // =========================================================
+
+    private IQueryable<Employee> CompanyEmployees(long company) =>
+        _context
+            .Employees.AsNoTracking()
+            .Where(x => x.CompanyId == company && x.DeletedAt == null && x.IsActive);
+
+    private async Task LoadBalancesAsync(long company)
+    {
+        Departments = await _context
+            .Departments.AsNoTracking()
+            .Where(d => d.CompanyId == company && d.IsActive)
+            .OrderBy(d => d.DepartmentName)
+            .ToListAsync();
+
+        var q = CompanyEmployees(company);
+        if (DepartmentId.HasValue)
+            q = q.Where(x => x.DepartmentId == DepartmentId.Value);
+        var term = Search?.Trim();
+        if (!string.IsNullOrEmpty(term))
+            q = q.Where(x => x.FullName!.Contains(term) || x.EmployeeNo!.Contains(term));
+
+        Total = await q.CountAsync();
+        PageNumber = Math.Clamp(PageNumber, 1, Pages);
+        Rows = (
+            await q.OrderBy(x => x.FullName)
+                .Skip((PageNumber - 1) * BalancePageSize)
+                .Take(BalancePageSize)
+                .Select(x => new
+                {
+                    x.Id,
+                    x.FullName,
+                    x.EmployeeNo,
+                })
+                .ToListAsync()
+        )
+            .Select(x => new EmployeeRow
+            {
+                Id = x.Id,
+                Name = x.FullName ?? "",
+                No = x.EmployeeNo,
+            })
+            .ToList();
+
+        if (SelectedEmployeeId.HasValue)
+        {
+            var e = await CompanyEmployees(company)
+                .Where(x => x.Id == SelectedEmployeeId.Value)
+                .Select(x => new
+                {
+                    x.Id,
+                    x.FullName,
+                    x.EmployeeNo,
+                })
+                .FirstOrDefaultAsync();
+            if (e != null)
+            {
+                Selected = new EmployeeRow
+                {
+                    Id = e.Id,
+                    Name = e.FullName ?? "",
+                    No = e.EmployeeNo,
+                };
+                // Use the stored procedure for balance retrieval. Keep this page limited to
+                // leave types owned by the currently selected company, including inactive
+                // types so historical balances remain visible.
+                var companyLeaveTypes = await _context
+                    .LeaveTypes.AsNoTracking()
+                    .Where(t => t.CompanyId == company)
+                    .ToDictionaryAsync(t => t.LeaveTypeID);
+
+                var balanceRecords = await _balances.GetBalancesAsync(e.Id, Year);
+
+                Balances = balanceRecords
+                    .Where(b =>
+                        b.LeaveTypeId.HasValue && companyLeaveTypes.ContainsKey(b.LeaveTypeId.Value)
+                    )
+                    .Select(b =>
+                    {
+                        var leaveType = companyLeaveTypes[b.LeaveTypeId!.Value];
+                        return new BalanceRow
+                        {
+                            BalanceID = b.BalanceId,
+                            LeaveName = leaveType.Name,
+                            IsPaid = leaveType.IsPaid,
+                            Total = b.TotalDays,
+                            Used = b.UsedDays,
+                            Adjusted = b.IsManuallyAdjusted,
+                            Remark = b.AdjustmentRemark,
+                        };
+                    })
+                    .OrderBy(b => b.LeaveName)
+                    .ToList();
+            }
+        }
+    }
+
+    // Back to the balances sub page, keeping the employee, year and filters.
+    private IActionResult BalancesBack(long? employeeId) =>
+        RedirectToPage(
+            new
+            {
+                tab = "balances",
+                employee = employeeId,
+                Year,
+                Search,
+                DepartmentId,
+                PageNumber,
+            }
+        );
+
+    public async Task<IActionResult> OnPostSaveBalancesAsync(
+        long employeeId,
+        int year,
+        List<BalanceEdit>? items,
+        string? remark
+    )
+    {
+        if (!CanEditBalances)
+            return Forbid();
+
+        var company = GetCompanyId();
+        if (!await CompanyEmployees(company).AnyAsync(x => x.Id == employeeId))
+            return NotFound();
+
+        if (year < 2000 || year > 2100)
+        {
+            IsSuccess = false;
+            Message = "Enter a valid year.";
+            return BalancesBack(employeeId);
+        }
+
+        Year = year;
+
+        // Load balances through the stored procedure and independently verify that each
+        // submitted leave type belongs to this company and is still active.
+        var balanceRecords = await _balances.GetBalancesAsync(employeeId, year);
+        var companyLeaveTypes = await _context
+            .LeaveTypes.AsNoTracking()
+            .Where(t => t.CompanyId == company)
+            .ToDictionaryAsync(t => t.LeaveTypeID);
+
+        var submittedItems = (items ?? new()).ToList();
+        if (submittedItems.GroupBy(x => x.BalanceID).Any(g => g.Count() > 1))
+        {
+            IsSuccess = false;
+            Message =
+                "The submitted form contains duplicate balance rows. Please refresh and try again.";
+            return BalancesBack(employeeId);
+        }
+
+        var changes =
+            new List<(int LeaveTypeId, string Name, decimal OldTotal, decimal NewTotal)>();
+
+        foreach (var item in submittedItems)
+        {
+            var balance = balanceRecords.FirstOrDefault(b => b.BalanceId == item.BalanceID);
+            if (
+                balance?.LeaveTypeId is not int leaveTypeId
+                || !companyLeaveTypes.TryGetValue(leaveTypeId, out var leaveType)
+            )
+            {
+                IsSuccess = false;
+                Message = "One or more selected balances do not belong to this company.";
+                return BalancesBack(employeeId);
+            }
+
+            if (!leaveType.IsActive || balance.LeaveTypeIsActive == false)
+            {
+                IsSuccess = false;
+                Message = $"{leaveType.Name}: inactive leave types cannot be adjusted.";
+                return BalancesBack(employeeId);
+            }
+
+            var total = decimal.Round(item.TotalDays, 2);
+            var used = balance.UsedDays;
+
+            if (total < 0 || total > 365)
+            {
+                IsSuccess = false;
+                Message = $"{leaveType.Name}: total days must be 0 to 365.";
+                return BalancesBack(employeeId);
+            }
+
+            if (leaveType.IsPaid && total < used)
+            {
+                IsSuccess = false;
+                Message =
+                    $"{leaveType.Name}: total cannot be less than the {used:0.##} days already used.";
+                return BalancesBack(employeeId);
+            }
+
+            if (total != balance.TotalDays)
+                changes.Add((leaveTypeId, leaveType.Name, balance.TotalDays, total));
+        }
+
+        if (changes.Count == 0)
+        {
+            IsSuccess = true;
+            Message = "No changes to save.";
+            return BalancesBack(employeeId);
+        }
+
+        if (string.IsNullOrWhiteSpace(remark))
+        {
+            IsSuccess = false;
+            Message = "Please enter an adjustment remark before saving changes.";
+            return BalancesBack(employeeId);
+        }
+
+        var adjustedBy =
+            User.FindFirstValue(ClaimTypes.Name)
+            ?? User.Identity?.Name
+            ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (string.IsNullOrWhiteSpace(adjustedBy))
+        {
+            IsSuccess = false;
+            Message = "Unable to identify the user making this adjustment.";
+            return BalancesBack(employeeId);
+        }
+
+        // Validate every submitted row before writing. Execute all procedure calls and
+        // audit entries in one transaction so a failed adjustment does not leave a partial save.
+        var strategy = _context.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+
+            foreach (var change in changes)
+            {
+                var adjustmentDays = change.NewTotal - change.OldTotal;
+                await _balances.AdjustBalanceAsync(
+                    employeeId,
+                    change.LeaveTypeId,
+                    year,
+                    adjustmentDays,
+                    adjustedBy,
+                    remark.Trim()
+                );
+
+                _audit.RecordChanges(
+                    "LeaveBalance",
+                    AuditAction.Update,
+                    balanceRecords.First(b => b.LeaveTypeId == change.LeaveTypeId).BalanceId,
+                    $"Adjusted {year} {change.Name} balance for employee {employeeId}",
+                    "Leave Balance",
+                    new List<AuditChange>
+                    {
+                        new()
+                        {
+                            Field = "Total days",
+                            OldValue = change.OldTotal,
+                            NewValue = change.NewTotal,
+                        },
+                        new()
+                        {
+                            Field = "Adjustment remark",
+                            OldValue = balanceRecords
+                                .First(b => b.LeaveTypeId == change.LeaveTypeId)
+                                .AdjustmentRemark,
+                            NewValue = remark.Trim(),
+                        },
+                    }
+                );
+            }
+
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+        });
+
+        IsSuccess = true;
+        Message = $"{changes.Count} balance(s) updated.";
+        return BalancesBack(employeeId);
+    }
+
+    // Creates any balance rows this employee is missing for the year (existing rows are untouched).
+    public async Task<IActionResult> OnPostCreateMissingAsync(long employeeId, int year)
+    {
+        if (!CanEditBalances)
+            return Forbid();
+        var company = GetCompanyId();
+        if (!await CompanyEmployees(company).AnyAsync(x => x.Id == employeeId))
+            return NotFound();
+        Year = year;
+        await _balances.EnsureBalancesAsync(employeeId, year);
+        IsSuccess = true;
+        Message = "Missing balances created.";
+        return BalancesBack(employeeId);
     }
 
     // CREATE OR UPDATE
@@ -145,7 +545,17 @@ public class LeaveSetupModel : PageModel
         {
             Input.ProrationFixedDays = null;
         }
-
+        var tierInputs = (Input.Tiers ?? new()).ToList();
+        if (tierInputs.Any(t => t.MinYearsOfService is < 0 or > 60 || t.Days is < 0 or > 365))
+            ModelState.AddModelError(
+                "Input.Tiers",
+                "Tier years must be 0 to 60 and days 0 to 365."
+            );
+        if (tierInputs.GroupBy(t => t.MinYearsOfService).Any(g => g.Count() > 1))
+            ModelState.AddModelError(
+                "Input.Tiers",
+                "Each years-of-service value can only appear once."
+            );
         if (!ModelState.IsValid)
         {
             IsSuccess = false;
@@ -180,6 +590,7 @@ public class LeaveSetupModel : PageModel
 
             // Save first so the generated LeaveTypeID can be recorded in the audit trail.
             await _context.SaveChangesAsync();
+            await ReplaceTiersAsync(newLeave.LeaveTypeID, tierInputs);
 
             _audit.RecordChanges(
                 "LeaveType",
@@ -221,6 +632,7 @@ public class LeaveSetupModel : PageModel
                 : null;
             existing.ProrationBasis = Input.ProrationBasis;
             existing.ProrationFixedDays = Input.ProrationFixedDays;
+            await ReplaceTiersAsync(existing.LeaveTypeID, tierInputs);
 
             _audit.RecordChanges(
                 "LeaveType",
@@ -348,6 +760,90 @@ public class LeaveSetupModel : PageModel
         return changes;
     }
 
+    private async Task ReplaceTiersAsync(
+        int leaveTypeId,
+        List<LeaveTypeInputModel.TierInput> inputs
+    )
+    {
+        var old = await _context
+            .LeaveEntitlementTiers.Where(t => t.LeaveTypeID == leaveTypeId)
+            .ToListAsync();
+        string Text(IEnumerable<(int y, decimal d)> x) =>
+            x.Any()
+                ? string.Join("; ", x.OrderBy(a => a.y).Select(a => $"{a.y}+ yrs = {a.d:0.##}"))
+                : "none";
+
+        var before = Text(old.Select(t => (t.MinYearsOfService, t.Days)));
+        var after = Text(inputs.Select(t => (t.MinYearsOfService, t.Days)));
+
+        _context.LeaveEntitlementTiers.RemoveRange(old);
+        foreach (var t in inputs)
+            _context.LeaveEntitlementTiers.Add(
+                new LeaveEntitlementTier
+                {
+                    LeaveTypeID = leaveTypeId,
+                    MinYearsOfService = t.MinYearsOfService,
+                    Days = t.Days,
+                }
+            );
+
+        if (before != after)
+            _audit.RecordChanges(
+                "LeaveType",
+                AuditAction.Update,
+                leaveTypeId,
+                "Changed leave entitlement tiers",
+                "Leave Type",
+                new List<AuditChange>
+                {
+                    new()
+                    {
+                        Field = "Entitlement by years of service",
+                        OldValue = before,
+                        NewValue = after,
+                    },
+                }
+            );
+    }
+
+    // HR's yearly "Generate balances" button
+    public async Task<IActionResult> OnPostGenerateAsync(int year)
+    {
+        if (year < 2000 || year > 2100)
+        {
+            IsSuccess = false;
+            Message = "Enter a valid year.";
+            return BalancesBack(null);
+        }
+
+        var created = await _balances.GenerateForCompanyAsync(GetCompanyId(), year);
+        _audit.RecordChanges(
+            "LeaveBalance",
+            AuditAction.Create,
+            0,
+            $"Generated {year} leave balances ({created} created)",
+            "Leave Balance",
+            new List<AuditChange>
+            {
+                new()
+                {
+                    Field = "Balances created",
+                    OldValue = 0,
+                    NewValue = created,
+                },
+            }
+        );
+        await _context.SaveChangesAsync();
+
+        Year = year;
+        IsSuccess = true;
+        Message =
+            created == 0
+                ? $"All {year} balances already exist. Nothing was created."
+                : $"{year} leave balances generated: {created} created. Existing balances were not changed.";
+        return BalancesBack(null);
+    }
+
     public class LeaveTypeInputModel
     {
         public int LeaveTypeID { get; set; }
@@ -378,5 +874,12 @@ public class LeaveSetupModel : PageModel
         public string ProrationBasis { get; set; } = LeaveProrationBasis.PayrollDefault;
 
         public int? ProrationFixedDays { get; set; }
+        public List<TierInput> Tiers { get; set; } = new();
+
+        public class TierInput
+        {
+            public int MinYearsOfService { get; set; }
+            public decimal Days { get; set; }
+        }
     }
 }
