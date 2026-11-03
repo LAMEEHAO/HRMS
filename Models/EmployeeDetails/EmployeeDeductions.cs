@@ -43,4 +43,8 @@ public class EmployeeDeduction
 
     [ForeignKey(nameof(EmployeeID))]
     public virtual Employee? Employee { get; set; }
+
+    // Set when this row comes from a general allowance / deduction (one definition shared by many employees).
+    // Edit it from Allowance & Deduction Setup > General items, not per employee.
+    public int? GeneralPayrollItemID { get; set; }
 }

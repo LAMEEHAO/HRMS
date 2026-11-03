@@ -75,7 +75,11 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (_navigation?.IsDatabaseDriven == true)
             {
-                var access = await _navigation.GetModuleAccessAsync(User, "payroll-run", HttpContext.RequestAborted);
+                var access = await _navigation.GetModuleAccessAsync(
+                    User,
+                    "payroll-run",
+                    HttpContext.RequestAborted
+                );
                 if (access == null)
                 {
                     handlerContext.Result = Forbid();
@@ -349,6 +353,8 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task<IActionResult> OnPostCalculateBatchAsync()
         {
+            var companyId = _companyContext.RequireCompanyId();
+
             if (!IsHrOrAdmin())
             {
                 TempData["Toast"] = "You don't have access to do this.";
@@ -371,7 +377,7 @@ namespace HrmsLogin.Pages.Payroll
 
             // Prevent more than one payroll run for the same pay period
             var existingPayroll = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
-                x.PayPeriod == period
+                x.CompanyId == companyId && x.PayPeriod == period
             );
 
             if (existingPayroll != null)
@@ -387,15 +393,15 @@ namespace HrmsLogin.Pages.Payroll
             // ============================================================
 
             var periodStartDate = DateOnly.FromDateTime(periodStart);
+
             var employees = await _context
                 .Employees.Where(e =>
-                    // Skip deleted employees and leavers whose last working day is before this period
-                    e.DeletedAt == null
+                    e.CompanyId == companyId
+                    && e.DeletedAt == null
                     && (
                         e.IsActive
                         || (e.LastWorkingDate != null && e.LastWorkingDate >= periodStartDate)
                     )
-                    // the salary history: the salary entered when the employee was created
                     && _context
                         .Set<EmployeeSalaryHistory>()
                         .Any(h =>
@@ -409,7 +415,6 @@ namespace HrmsLogin.Pages.Payroll
                         )
                 )
                 .ToListAsync();
-
             if (!employees.Any())
             {
                 TempData["Toast"] =
@@ -437,6 +442,7 @@ namespace HrmsLogin.Pages.Payroll
 
             var payrollRun = new PayrollRun
             {
+                CompanyId = companyId,
                 PayPeriod = period,
                 Status = "Calculated",
                 CreatedAt = DateTime.Now,
@@ -847,7 +853,8 @@ namespace HrmsLogin.Pages.Payroll
 
             if (CurrentBatch.Status is not ("Calculated" or "Validated"))
             {
-                TempData["Toast"] = "Only a Calculated or previously Validated payroll run can be approved.";
+                TempData["Toast"] =
+                    "Only a Calculated or previously Validated payroll run can be approved.";
                 return RedirectToPage();
             }
 
@@ -942,7 +949,18 @@ namespace HrmsLogin.Pages.Payroll
         // ============================================================
         public async Task<IActionResult> OnGetDownloadBankFileAsync(int batchId)
         {
-            if(!await PayrollPageAccess.HasAsync(_navigation,User,"payroll-run",a=>a.CanExport,HttpContext.RequestAborted,"HR_MANAGER","SUPER_ADMIN"))return Forbid();
+            if (
+                !await PayrollPageAccess.HasAsync(
+                    _navigation,
+                    User,
+                    "payroll-run",
+                    a => a.CanExport,
+                    HttpContext.RequestAborted,
+                    "HR_MANAGER",
+                    "SUPER_ADMIN"
+                )
+            )
+                return Forbid();
             var batch = await _context
                 .PayrollRuns.AsNoTracking()
                 .FirstOrDefaultAsync(x => x.PayrollRunID == batchId);
@@ -1265,12 +1283,13 @@ namespace HrmsLogin.Pages.Payroll
         // ============================================================
         // LOAD CURRENT ACTIVE PAYROLL
         // ============================================================
-
         private async Task LoadCurrentBatchAsync()
         {
+            var companyId = _companyContext.RequireCompanyId();
+
             CurrentBatch = await _context
                 .PayrollRuns.AsNoTracking()
-                .Where(x => x.Status != "Paid")
+                .Where(x => x.CompanyId == companyId && x.Status != "Paid")
                 .OrderByDescending(x => x.PayrollRunID)
                 .FirstOrDefaultAsync();
 
@@ -1434,7 +1453,18 @@ namespace HrmsLogin.Pages.Payroll
         //PDF GENERATION
         public async Task<IActionResult> OnGetDownloadBankPdfAsync(int batchId)
         {
-            if(!await PayrollPageAccess.HasAsync(_navigation,User,"payroll-run",a=>a.CanExport,HttpContext.RequestAborted,"HR_MANAGER","SUPER_ADMIN"))return Forbid();
+            if (
+                !await PayrollPageAccess.HasAsync(
+                    _navigation,
+                    User,
+                    "payroll-run",
+                    a => a.CanExport,
+                    HttpContext.RequestAborted,
+                    "HR_MANAGER",
+                    "SUPER_ADMIN"
+                )
+            )
+                return Forbid();
             var batch = await _context
                 .PayrollRuns.AsNoTracking()
                 .FirstOrDefaultAsync(x => x.PayrollRunID == batchId);

@@ -1,3 +1,5 @@
+using System.Data;
+using System.Data.Common;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +15,57 @@ public interface ILeaveBalanceService
         int year,
         CancellationToken ct = default
     );
+
+    Task<int> GenerateForCompanyAsync(long companyId, int year, CancellationToken ct = default);
+
+    Task<List<LeaveBalanceRecord>> GetBalancesAsync(
+        long employeeId,
+        int year,
+        CancellationToken ct = default
+    );
+
+    Task AdjustBalanceAsync(
+        long employeeId,
+        int leaveTypeId,
+        int year,
+        decimal adjustmentDays,
+        string adjustedBy,
+        string adjustmentRemark,
+        CancellationToken ct = default
+    );
+}
+
+/// <summary>
+/// Result returned by dbo.usp_GetLeaveBalances.
+/// Keep this separate from the EF LeaveBalance entity because the procedure
+/// returns calculated fields and leave-type metadata as well.
+/// </summary>
+public sealed class LeaveBalanceRecord
+{
+    public int BalanceId { get; set; }
+    public long? EmployeeId { get; set; }
+    public int? LeaveTypeId { get; set; }
+    public string? LeaveTypeName { get; set; }
+    public string? ColorCode { get; set; }
+    public bool? IsPaid { get; set; }
+    public bool? CarryForwardAllowed { get; set; }
+    public int Year { get; set; }
+    public decimal TotalDays { get; set; }
+    public decimal UsedDays { get; set; }
+    public decimal RemainingDays { get; set; }
+    public bool IsManuallyAdjusted { get; set; }
+    public string? AdjustedBy { get; set; }
+    public DateTime? AdjustedAt { get; set; }
+    public string? AdjustmentRemark { get; set; }
+    public bool? LeaveTypeIsActive { get; set; }
+    public string? Category { get; set; }
+    public string? AccrualMethod { get; set; }
+    public string? EntitlementBasis { get; set; }
+    public int? MaxCarryForwardDays { get; set; }
+    public int? DefaultDays { get; set; }
+    public string? AccrualSchedule { get; set; }
+    public string? ProrationBasis { get; set; }
+    public int? ProrationFixedDays { get; set; }
 }
 
 public sealed class LeaveBalanceService : ILeaveBalanceService
@@ -26,21 +79,40 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
 
     public async Task EnsureBalancesAsync(long employeeId, int year, CancellationToken ct = default)
     {
-        var employee = await _context.Employees.FirstOrDefaultAsync(
-            e => e.Id == employeeId && e.DeletedAt == null,
+        await _context.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            EXEC dbo.usp_EnsureLeaveBalances
+                @Year = {year},
+                @EmployeeId = {employeeId}
+            """,
             ct
         );
-
-        if (employee == null)
-            return;
-
-        // Use the employee's own company.
-        var companyId = employee.CompanyId;
-
-        await EnsureEmployeeBalancesAsync(employee.Id, companyId, year, ct);
     }
 
-    public async Task EnsureBalancesForActiveEmployeesAsync(
+    public static int CompletedYears(DateOnly start, DateOnly asAt)
+    {
+        var years = asAt.Year - start.Year;
+
+        if (asAt < start.AddYears(years))
+            years--;
+
+        return Math.Max(0, years);
+    }
+
+    public static decimal EntitlementFor(
+        IEnumerable<LeaveEntitlementTier> tiers,
+        int defaultDays,
+        int yearsOfService
+    ) =>
+        tiers
+            .Where(t => t.MinYearsOfService <= yearsOfService)
+            .OrderByDescending(t => t.MinYearsOfService)
+            .Select(t => t.Days)
+            .DefaultIfEmpty(defaultDays)
+            .First();
+
+    // HR's Generate Balances operation. Returns the number of newly created rows.
+    public async Task<int> GenerateForCompanyAsync(
         long companyId,
         int year,
         CancellationToken ct = default
@@ -49,133 +121,201 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
         var employeeIds = await _context
             .Employees.AsNoTracking()
             .Where(e => e.CompanyId == companyId && e.DeletedAt == null && e.IsActive)
-            .Select(e => e.Id)
+            .Select(e => (long?)e.Id)
             .ToListAsync(ct);
 
-        foreach (var employeeId in employeeIds)
-        {
-            await EnsureEmployeeBalancesAsync(employeeId, companyId, year, ct);
-        }
+        if (employeeIds.Count == 0)
+            return 0;
+
+        var before = await _context.LeaveBalances.CountAsync(
+            b => b.Year == year && employeeIds.Contains(b.EmployeeID),
+            ct
+        );
+
+        await EnsureBalancesForActiveEmployeesAsync(companyId, year, ct);
+
+        var after = await _context.LeaveBalances.CountAsync(
+            b => b.Year == year && employeeIds.Contains(b.EmployeeID),
+            ct
+        );
+
+        return Math.Max(0, after - before);
     }
 
-    private async Task EnsureEmployeeBalancesAsync(
-        long employeeId,
+    public async Task EnsureBalancesForActiveEmployeesAsync(
         long companyId,
         int year,
-        CancellationToken ct
+        CancellationToken ct = default
     )
     {
-        // Only the employee's own company's leave types get balances.
-        var leaveTypes = await _context
-            .LeaveTypes.Where(t => t.CompanyId == companyId && t.IsActive)
-            .ToListAsync(ct);
-
-        if (leaveTypes.Count == 0)
-            return;
-
-        var balances = await _context
-            .LeaveBalances.Where(b => b.EmployeeID == employeeId && b.Year == year)
-            .ToListAsync(ct);
-
-        var previousBalances = await _context
-            .LeaveBalances.Where(b => b.EmployeeID == employeeId && b.Year == year - 1)
-            .ToListAsync(ct);
-
-        foreach (var leaveType in leaveTypes)
-        {
-            var balance = balances.FirstOrDefault(b => b.LeaveTypeID == leaveType.LeaveTypeID);
-
-            // =====================================================
-            // BALANCE DOES NOT EXIST
-            // =====================================================
-            if (balance == null)
-            {
-                decimal carryForwardDays = 0m;
-
-                if (leaveType.CarryForwardAllowed)
-                {
-                    var previous = previousBalances.FirstOrDefault(b =>
-                        b.LeaveTypeID == leaveType.LeaveTypeID
-                    );
-
-                    if (previous != null)
-                    {
-                        var unusedDays = Math.Max(
-                            previous.TotalDays - (previous.UsedDays ?? 0m),
-                            0m
-                        );
-
-                        carryForwardDays = Math.Min(unusedDays, leaveType.MaxCarryForwardDays);
-                    }
-                }
-
-                balance = new LeaveBalance
-                {
-                    EmployeeID = employeeId,
-                    LeaveTypeID = leaveType.LeaveTypeID,
-                    Year = year,
-                    TotalDays = leaveType.DefaultDays + carryForwardDays,
-                    UsedDays = 0m,
-                };
-
-                _context.LeaveBalances.Add(balance);
-
-                // Add to local list so this method does not
-                // accidentally create another balance for the
-                // same leave type during this execution.
-                balances.Add(balance);
-
-                continue;
-            }
-
-            // =====================================================
-            // BALANCE ALREADY EXISTS
-            // =====================================================
-            //
-            // Existing balances should NOT recalculate last year's
-            // carry-forward every time this service runs.
-            //
-            // The carry-forward was already included when the
-            // current-year balance was initially created.
-            //
-            // Here we only make sure the entitlement is not lower
-            // than the employee's leave already used.
-            // =====================================================
-
-            var usedDays = balance.UsedDays ?? 0m;
-
-            // Unpaid leave may exceed its entitlement (it is never blocked by balance), so its
-            // entitlement must not be inflated to match the days taken.
-            if (leaveType.IsPaid && balance.TotalDays < usedDays)
-            {
-                balance.TotalDays = usedDays;
-            }
-        }
-
-        await SaveChangesSafelyAsync(ct);
+        await _context.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            EXEC dbo.usp_EnsureLeaveBalances
+                @Year = {year},
+                @CompanyId = {companyId}
+            """,
+            ct
+        );
     }
 
-    private async Task SaveChangesSafelyAsync(CancellationToken ct)
+    public async Task<List<LeaveBalanceRecord>> GetBalancesAsync(
+        long employeeId,
+        int year,
+        CancellationToken ct = default
+    )
     {
+        var results = new List<LeaveBalanceRecord>();
+        var connection = _context.Database.GetDbConnection();
+        var closeConnection = connection.State != ConnectionState.Open;
+
+        if (closeConnection)
+            await connection.OpenAsync(ct);
+
         try
         {
-            await _context.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException)
-        {
-            // Another request may have created the same balance
-            // concurrently. Detach newly-added balances so the
-            // current DbContext remains usable.
+            await using var command = connection.CreateCommand();
+            command.CommandText = "dbo.usp_GetLeaveBalances";
+            command.CommandType = CommandType.StoredProcedure;
 
-            foreach (
-                var entry in _context
-                    .ChangeTracker.Entries<LeaveBalance>()
-                    .Where(e => e.State == EntityState.Added)
-                    .ToList()
-            )
+            var employeeParameter = command.CreateParameter();
+            employeeParameter.ParameterName = "@EmployeeId";
+            employeeParameter.DbType = DbType.Int64;
+            employeeParameter.Value = employeeId;
+            command.Parameters.Add(employeeParameter);
+
+            var yearParameter = command.CreateParameter();
+            yearParameter.ParameterName = "@Year";
+            yearParameter.DbType = DbType.Int32;
+            yearParameter.Value = year;
+            command.Parameters.Add(yearParameter);
+
+            await using var reader = await command.ExecuteReaderAsync(ct);
+
+            var balanceId = reader.GetOrdinal("BalanceID");
+            var employeeIdColumn = reader.GetOrdinal("EmployeeID");
+            var leaveTypeId = reader.GetOrdinal("LeaveTypeID");
+            var leaveTypeName = reader.GetOrdinal("LeaveTypeName");
+            var colorCode = reader.GetOrdinal("ColorCode");
+            var isPaid = reader.GetOrdinal("IsPaid");
+            var carryForwardAllowed = reader.GetOrdinal("CarryForwardAllowed");
+            var balanceYear = reader.GetOrdinal("Year");
+            var totalDays = reader.GetOrdinal("TotalDays");
+            var usedDays = reader.GetOrdinal("UsedDays");
+            var remainingDays = reader.GetOrdinal("RemainingDays");
+            var isManuallyAdjusted = reader.GetOrdinal("IsManuallyAdjusted");
+            var adjustedBy = reader.GetOrdinal("AdjustedBy");
+            var adjustedAt = reader.GetOrdinal("AdjustedAt");
+            var adjustmentRemark = reader.GetOrdinal("AdjustmentRemark");
+            var leaveTypeIsActive = reader.GetOrdinal("LeaveTypeIsActive");
+            var category = reader.GetOrdinal("Category");
+            var accrualMethod = reader.GetOrdinal("AccrualMethod");
+            var entitlementBasis = reader.GetOrdinal("EntitlementBasis");
+            var maxCarryForwardDays = reader.GetOrdinal("MaxCarryForwardDays");
+            var defaultDays = reader.GetOrdinal("DefaultDays");
+            var accrualSchedule = reader.GetOrdinal("AccrualSchedule");
+            var prorationBasis = reader.GetOrdinal("ProrationBasis");
+            var prorationFixedDays = reader.GetOrdinal("ProrationFixedDays");
+
+            while (await reader.ReadAsync(ct))
             {
-                entry.State = EntityState.Detached;
+                results.Add(
+                    new LeaveBalanceRecord
+                    {
+                        BalanceId = reader.GetInt32(balanceId),
+                        EmployeeId = reader.IsDBNull(employeeIdColumn)
+                            ? null
+                            : reader.GetInt64(employeeIdColumn),
+                        LeaveTypeId = reader.IsDBNull(leaveTypeId)
+                            ? null
+                            : reader.GetInt32(leaveTypeId),
+                        LeaveTypeName = reader.IsDBNull(leaveTypeName)
+                            ? null
+                            : reader.GetString(leaveTypeName),
+                        ColorCode = reader.IsDBNull(colorCode) ? null : reader.GetString(colorCode),
+                        IsPaid = reader.IsDBNull(isPaid) ? null : reader.GetBoolean(isPaid),
+                        CarryForwardAllowed = reader.IsDBNull(carryForwardAllowed)
+                            ? null
+                            : reader.GetBoolean(carryForwardAllowed),
+                        Year = reader.GetInt32(balanceYear),
+                        TotalDays = reader.GetDecimal(totalDays),
+                        UsedDays = reader.GetDecimal(usedDays),
+                        RemainingDays = reader.GetDecimal(remainingDays),
+                        IsManuallyAdjusted = reader.GetBoolean(isManuallyAdjusted),
+                        AdjustedBy = reader.IsDBNull(adjustedBy)
+                            ? null
+                            : reader.GetString(adjustedBy),
+                        AdjustedAt = reader.IsDBNull(adjustedAt)
+                            ? null
+                            : reader.GetDateTime(adjustedAt),
+                        AdjustmentRemark = reader.IsDBNull(adjustmentRemark)
+                            ? null
+                            : reader.GetString(adjustmentRemark),
+                        LeaveTypeIsActive = reader.IsDBNull(leaveTypeIsActive)
+                            ? null
+                            : reader.GetBoolean(leaveTypeIsActive),
+                        Category = reader.IsDBNull(category) ? null : reader.GetString(category),
+
+                        AccrualMethod = reader.IsDBNull(accrualMethod)
+                            ? null
+                            : reader.GetString(accrualMethod),
+
+                        EntitlementBasis = reader.IsDBNull(entitlementBasis)
+                            ? null
+                            : reader.GetString(entitlementBasis),
+
+                        MaxCarryForwardDays = reader.IsDBNull(maxCarryForwardDays)
+                            ? null
+                            : reader.GetInt32(maxCarryForwardDays),
+
+                        DefaultDays = reader.IsDBNull(defaultDays)
+                            ? null
+                            : reader.GetInt32(defaultDays),
+
+                        AccrualSchedule = reader.IsDBNull(accrualSchedule)
+                            ? null
+                            : reader.GetString(accrualSchedule),
+
+                        ProrationBasis = reader.IsDBNull(prorationBasis)
+                            ? null
+                            : reader.GetString(prorationBasis),
+
+                        ProrationFixedDays = reader.IsDBNull(prorationFixedDays)
+                            ? null
+                            : reader.GetInt32(prorationFixedDays),
+                    }
+                );
             }
         }
+        finally
+        {
+            if (closeConnection)
+                await connection.CloseAsync();
+        }
+
+        return results;
+    }
+
+    public async Task AdjustBalanceAsync(
+        long employeeId,
+        int leaveTypeId,
+        int year,
+        decimal adjustmentDays,
+        string adjustedBy,
+        string adjustmentRemark,
+        CancellationToken ct = default
+    )
+    {
+        await _context.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            EXEC dbo.usp_AdjustLeaveBalance
+                @EmployeeId = {employeeId},
+                @LeaveTypeId = {leaveTypeId},
+                @Year = {year},
+                @AdjustmentDays = {adjustmentDays},
+                @AdjustedBy = {adjustedBy},
+                @AdjustmentRemark = {adjustmentRemark}
+            """,
+            ct
+        );
     }
 }

@@ -22,17 +22,23 @@
 
     @if (TempData["Success"] != null)
     {
-        <div class="company-alert success" role="status"><span>✓</span><p>@TempData["Success"]</p></div>
+        <div class="company-alert success" role="status"><span>✓</span>
+            <p>@TempData["Success"]</p>
+        </div>
     }
 
     @if (TempData["Info"] != null)
     {
-        <div class="company-support-note" role="status"><span aria-hidden="true">i</span><p>@TempData["Info"]</p></div>
+        <div class="company-support-note" role="status"><span aria-hidden="true">i</span>
+            <p>@TempData["Info"]</p>
+        </div>
     }
 
     @if (TempData["Error"] != null)
     {
-        <div class="company-alert error" role="alert"><span>!</span><p>@TempData["Error"]</p></div>
+        <div class="company-alert error" role="alert"><span>!</span>
+            <p>@TempData["Error"]</p>
+        </div>
     }
 
     <!-- Payslip Summary Card Grid -->
@@ -82,7 +88,10 @@
         <!-- Payslip History -->
         <section class="content-card company-list-card">
             <header class="company-card-header">
-                <div><span>History</span><h2>Payslip History</h2></div>
+                <div>
+                    <span>History</span>
+                    <h2>Payslip History</h2>
+                </div>
                 <small>Click View for the full statement</small>
             </header>
 
@@ -101,7 +110,14 @@
                     <tbody>
                         @if (!Model.PayslipHistories.Any())
                         {
-                            <tr><td colspan="6"><div class="company-empty"><span>▤</span><strong>No payslips yet</strong><small>Your payslips will appear here once payroll is processed.</small></div></td></tr>
+                            <tr>
+                                <td colspan="6">
+                                    <div class="company-empty">
+                                        <span>▤</span><strong>No payslips yet</strong><small>Your
+                                        payslips will appear here once payroll is processed.</small>
+                                    </div>
+                                </td>
+                            </tr>
                         }
                         @foreach (var payslip in Model.PayslipHistories)
                         {
@@ -122,10 +138,12 @@
                                 </td>
                                 <td class="num actions">
                                     <div class="module-actions end">
-                                        <button type="button" class="ms-mini-button sm primary payslip-view-btn" onclick="openPayslip(@payslip.Id)">
+                                        <button type="button" class="ms-mini-button sm primary payslip-view-btn"
+                                                onclick="openPayslip(@payslip.Id)">
                                             View
                                         </button>
-                                        <a asp-page-handler="DownloadPdf" asp-route-id="@payslip.Id" class="ms-mini-button sm payslip-pdf-btn">
+                                        <a asp-page-handler="DownloadPdf" asp-route-id="@payslip.Id"
+                                           class="ms-mini-button sm payslip-pdf-btn">
                                             PDF
                                         </a>
                                     </div>
@@ -141,17 +159,22 @@
         <aside id="payslipModal" class="content-card company-editor module-panel is-toggled" data-module-panel
                aria-label="Payslip" aria-hidden="true">
             <header>
-                <div><span>Payslip</span><h2 id="modalTitle">Payslip</h2></div>
-                <button type="button" onclick="closePayslip()" data-module-panel-close aria-label="Close payslip">×</button>
+                <div><span>Payslip</span>
+                    <h2 id="modalTitle">Payslip</h2>
+                </div>
+                <button type="button" onclick="closePayslip()" data-module-panel-close
+                        aria-label="Close payslip">×</button>
             </header>
 
             <div class="module-panel-body">
                 <!-- COMPANY -->
                 <div class="module-payslip-company">
                     <div class="company-identity">
-                        <span class="company-logo initials">HQ</span>
+                        <span id="modalLogoFallback" class="company-logo initials">HQ</span>
+                        <img id="modalLogo" alt=""
+                             style="display:none;max-height:44px;max-width:80px;object-fit:contain;" />
                         <div>
-                            <strong>Original Intelligence Sdn Bhd</strong>
+                            <strong id="modalCompany">Company</strong>
                             <small id="modalSubtitle">Payslip</small>
                         </div>
                     </div>
@@ -163,9 +186,18 @@
 
                 <!-- EMPLOYEE INFORMATION -->
                 <dl class="module-kv payslip-information">
-                    <div class="span-two"><dt>Employee</dt><dd id="modalEmployee"></dd></div>
-                    <div><dt>Position</dt><dd id="modalPosition"></dd></div>
-                    <div><dt>Bank</dt><dd id="modalBank"></dd></div>
+                    <div class="span-two">
+                        <dt>Employee</dt>
+                        <dd id="modalEmployee"></dd>
+                    </div>
+                    <div>
+                        <dt>Position</dt>
+                        <dd id="modalPosition"></dd>
+                    </div>
+                    <div>
+                        <dt>Bank</dt>
+                        <dd id="modalBank"></dd>
+                    </div>
                 </dl>
 
                 <!-- EARNINGS -->
@@ -261,8 +293,10 @@
 
             <!-- FOOTER -->
             <div class="module-panel-footer">
-                <button type="button" class="dashboard-button company-cancel-button" onclick="closePayslip()">Close</button>
-                <a id="modalDownloadButton" href="#" class="dashboard-button company-primary-button payslip-download-button">
+                <button type="button" class="dashboard-button company-cancel-button"
+                        onclick="closePayslip()">Close</button>
+                <a id="modalDownloadButton" href="#"
+                   class="dashboard-button company-primary-button payslip-download-button">
                     Download PDF
                 </a>
             </div>
@@ -301,7 +335,19 @@
 
             document.getElementById("modalEmployerEpfRate").textContent =
                 payslip.epfEmployerRate;
-                
+                    
+            document.getElementById("modalCompany").textContent = payslip.companyName || "";
+            const logo = document.getElementById("modalLogo");
+            const fallback = document.getElementById("modalLogoFallback");
+            if (payslip.logoUrl) {
+                logo.src = payslip.logoUrl;
+                logo.style.display = "";
+                fallback.style.display = "none";
+                logo.onerror = function () { logo.style.display = "none"; fallback.style.display = ""; };
+            } else {
+                logo.style.display = "none";
+                fallback.style.display = "";
+            }
             // STATUS
 
             const status =

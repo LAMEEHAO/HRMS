@@ -113,7 +113,7 @@
                                 <summary class="pay-box-head">
                                     <span class="pay-box-label">Allowance</span>
                                     <span class="pay-box-value"
-                                          style="@Mark("ALLOWANCE")">@Rm(Model.MyRecord.Allowance)</span>
+                                          style="@Mark("ALLOWANCE")">@Rm(b.AllowanceTotal)</span>
                                 </summary>
                                 <div class="pay-box-detail">
                                     @if (b == null || b.Allowances.Count == 0)
@@ -274,7 +274,7 @@
                                             <summary class="pay-box-head">
                                                 <span class="pay-box-label">Other deductions</span>
                                                 <span class="pay-box-value"
-                                                      style="@Mark("OTHER_DED")">@Rm(Model.MyRecord.OtherDeductions)</span>
+                                                      style="@Mark("OTHER_DED")">@Rm(b.DeductionTotal)</span>
                                             </summary>
                                             <div class="pay-box-detail">
                                                 @if (b == null || b.Deductions.Count == 0)

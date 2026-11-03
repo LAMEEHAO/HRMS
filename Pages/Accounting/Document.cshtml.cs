@@ -1,0 +1,763 @@
+using System.Data;
+using System.Text.RegularExpressions;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Pages.Accounting;
+
+/// <summary>
+/// One accounting document: create or edit it, move it through its statuses, turn it into the next
+/// document (RFQ to PO, PO to purchase invoice, quotation to customer PO, customer PO to invoice),
+/// and record payments against bills and invoices.
+/// </summary>
+[Authorize]
+public class DocumentModel : AccountingPageModel
+{
+    public static readonly string[] PaymentMethods =
+        ["Bank transfer", "Cheque", "Cash", "Card", "Online banking", "Other"];
+
+    public DocumentModel(
+        HrmsDbContext db,
+        ICurrentCompanyContext companyContext,
+        INavigationPermissionService? navigation = null
+    )
+        : base(db, companyContext, navigation) { }
+
+    [BindProperty(SupportsGet = true, Name = "id")]
+    public long? Id { get; set; }
+
+    [BindProperty(SupportsGet = true, Name = "type")]
+    public string? TypeCode { get; set; }
+
+    [BindProperty]
+    public DocumentInput Input { get; set; } = new();
+
+    [TempData]
+    public string Message { get; set; } = string.Empty;
+
+    [TempData]
+    public bool IsSuccess { get; set; }
+
+    public AccDocTypeInfo Info { get; private set; } = AccDocTypes.All[0];
+    public AccDocument? Doc { get; private set; }
+    public bool IsNew => Doc == null;
+    public bool Editable { get; private set; }
+    public List<AccContact> Contacts { get; private set; } = new();
+    public AccDocument? Source { get; private set; }
+    public List<AccDocument> Derived { get; private set; } = new();
+    public List<AccTransition> Transitions { get; private set; } = new();
+
+    /// <summary>The "create the next document" step, when this document is ready for it.</summary>
+    public AccConversion? Conversion { get; private set; }
+
+    public AccDocTypeInfo? ConversionTarget { get; private set; }
+    public bool ConversionAllowed { get; private set; }
+
+    public bool CanRecordPayment =>
+        Doc != null
+        && Info.IsPayable
+        && CanEdit
+        && Doc.Status is "Posted" or "Issued" or "PartiallyPaid";
+
+    // =========================================================
+    // LOAD
+    // =========================================================
+
+    private async Task<IActionResult?> PrepareAsync()
+    {
+        if (Id.HasValue)
+        {
+            Doc = await Db
+                .AccDocuments.Include(d => d.Contact)
+                .Include(d => d.Lines.OrderBy(l => l.LineNumber))
+                .Include(d => d.Payments.OrderBy(p => p.PaymentDate).ThenBy(p => p.Id))
+                .Include(d => d.History.OrderByDescending(h => h.ActionAt).ThenByDescending(h => h.Id))
+                .AsSplitQuery()
+                .FirstOrDefaultAsync(d => d.Id == Id.Value && d.CompanyId == CompanyId);
+
+            if (Doc == null)
+                return NotFound();
+
+            TypeCode = Doc.DocType;
+        }
+
+        var info = AccDocTypes.Find(TypeCode);
+        if (info == null)
+            return NotFound();
+
+        Info = info;
+
+        if (!await ResolveAccessAsync(info.Slug))
+            return Forbid();
+
+        if (Doc == null && !CanCreate)
+            return Forbid();
+
+        return null;
+    }
+
+    private async Task BuildViewAsync()
+    {
+        var company = CompanyId;
+        var supplierSide = Info.ContactIsSupplier;
+        var currentContactId = Doc?.ContactId ?? Input.ContactId;
+
+        Contacts = await Db
+            .AccContacts.AsNoTracking()
+            .Where(c =>
+                c.CompanyId == company
+                && (supplierSide ? c.IsSupplier : c.IsCustomer)
+                && (c.IsActive || c.Id == currentContactId)
+            )
+            .OrderBy(c => c.Name)
+            .ToListAsync();
+
+        Editable = Doc == null ? CanCreate : CanEdit && AccountingWorkflow.IsEditable(Doc);
+
+        if (Doc == null)
+            return;
+
+        Transitions = AccountingWorkflow.AvailableTransitions(Doc).ToList();
+
+        var conversion = AccountingWorkflow.FindConversion(Doc.DocType);
+        if (conversion != null && conversion.FromStatuses.Contains(Doc.Status))
+        {
+            Conversion = conversion;
+            ConversionTarget = AccDocTypes.Find(conversion.ToType);
+
+            if (ConversionTarget != null)
+            {
+                var rights = await GetRightsAsync(ConversionTarget.Slug);
+                ConversionAllowed = rights is { Create: true };
+            }
+        }
+
+        if (Doc.SourceDocumentId.HasValue)
+        {
+            Source = await Db
+                .AccDocuments.AsNoTracking()
+                .FirstOrDefaultAsync(d =>
+                    d.Id == Doc.SourceDocumentId.Value && d.CompanyId == company
+                );
+        }
+
+        Derived = await Db
+            .AccDocuments.AsNoTracking()
+            .Where(d => d.SourceDocumentId == Doc.Id && d.CompanyId == company)
+            .OrderBy(d => d.Id)
+            .ToListAsync();
+    }
+
+    private void FillInputFromDocument()
+    {
+        if (Doc == null)
+        {
+            Input = new DocumentInput
+            {
+                IssueDate = DateTime.Today,
+                Currency = "MYR",
+                Lines = new List<LineInput> { new() },
+            };
+            return;
+        }
+
+        Input = new DocumentInput
+        {
+            ContactId = Doc.ContactId,
+            IssueDate = Doc.IssueDate,
+            DueDate = Doc.DueDate,
+            ReferenceNo = Doc.ReferenceNo,
+            Currency = Doc.Currency,
+            Notes = Doc.Notes,
+            Terms = Doc.Terms,
+            RowVersion = Doc.RowVersion == null ? null : Convert.ToBase64String(Doc.RowVersion),
+            Lines = Doc
+                .Lines.OrderBy(l => l.LineNumber)
+                .Select(l => new LineInput
+                {
+                    Description = l.Description,
+                    Quantity = l.Quantity,
+                    Unit = l.Unit,
+                    UnitPrice = l.UnitPrice,
+                    DiscountPercent = l.DiscountPercent,
+                    TaxPercent = l.TaxPercent,
+                })
+                .ToList(),
+        };
+
+        if (Input.Lines.Count == 0)
+            Input.Lines.Add(new LineInput());
+    }
+
+    public async Task<IActionResult> OnGetAsync()
+    {
+        var result = await PrepareAsync();
+        if (result != null)
+            return result;
+
+        FillInputFromDocument();
+        await BuildViewAsync();
+        return Page();
+    }
+
+    // =========================================================
+    // SAVE (create or edit)
+    // =========================================================
+
+    public async Task<IActionResult> OnPostSaveAsync()
+    {
+        var result = await PrepareAsync();
+        if (result != null)
+            return result;
+
+        var creating = Doc == null;
+        if (!creating)
+        {
+            if (!CanEdit)
+                return Forbid();
+            if (!AccountingWorkflow.IsEditable(Doc!))
+                return Fail("This document can no longer be edited.", Doc!.Id);
+        }
+
+        var supplierSide = Info.ContactIsSupplier;
+        var contact = await Db.AccContacts.FirstOrDefaultAsync(c =>
+            c.Id == Input.ContactId
+            && c.CompanyId == CompanyId
+            && (supplierSide ? c.IsSupplier : c.IsCustomer)
+        );
+
+        if (contact == null)
+            ModelState.AddModelError(
+                "Input.ContactId",
+                $"Choose a {Info.ContactLabel.ToLower()} from the list."
+            );
+        else if (!contact.IsActive && (creating || Doc!.ContactId != contact.Id))
+            ModelState.AddModelError(
+                "Input.ContactId",
+                $"{contact.Name} is inactive. Reactivate it or choose another {Info.ContactLabel.ToLower()}."
+            );
+
+        if (Input.IssueDate.Year < 2000 || Input.IssueDate.Year > 2100)
+            ModelState.AddModelError("Input.IssueDate", $"Enter a valid {Info.DateLabel.ToLower()}.");
+
+        if (Input.DueDate.HasValue && Input.DueDate.Value.Date < Input.IssueDate.Date)
+            ModelState.AddModelError(
+                "Input.DueDate",
+                $"{Info.DueLabel} cannot be earlier than the {Info.DateLabel.ToLower()}."
+            );
+
+        var currency = (Input.Currency ?? "MYR").Trim().ToUpperInvariant();
+        if (!Regex.IsMatch(currency, "^[A-Z]{3}$"))
+            ModelState.AddModelError("Input.Currency", "Use a 3-letter currency code, for example MYR.");
+
+        var lines = BuildLines();
+
+        if (!ModelState.IsValid)
+        {
+            await BuildViewAsync();
+            return Page();
+        }
+
+        var now = DateTime.UtcNow;
+        AccDocument doc;
+        string historyAction;
+
+        if (creating)
+        {
+            doc = new AccDocument
+            {
+                CompanyId = CompanyId,
+                DocType = Info.Code,
+                Status = "Draft",
+                CreatedBy = CurrentUserName,
+                CreatedAt = now,
+            };
+            Db.AccDocuments.Add(doc);
+            historyAction = "Created";
+        }
+        else
+        {
+            doc = Doc!;
+            doc.UpdatedBy = CurrentUserName;
+            doc.UpdatedAt = now;
+            historyAction = "Edited";
+
+            if (!string.IsNullOrEmpty(Input.RowVersion))
+            {
+                try
+                {
+                    // Detects someone else saving the same document first.
+                    Db.Entry(doc).Property(d => d.RowVersion).OriginalValue = Convert.FromBase64String(
+                        Input.RowVersion
+                    );
+                }
+                catch (FormatException) { }
+            }
+
+            // The lines are replaced as a whole.
+            Db.AccDocumentLines.RemoveRange(doc.Lines.ToList());
+            doc.Lines.Clear();
+        }
+
+        doc.ContactId = contact!.Id;
+        doc.IssueDate = Input.IssueDate.Date;
+        doc.DueDate = Input.DueDate?.Date;
+        doc.ReferenceNo = Clean(Input.ReferenceNo, 100);
+        doc.Currency = currency;
+        doc.Notes = Clean(Input.Notes, 1000);
+        doc.Terms = Clean(Input.Terms, 1000);
+
+        // Bills and invoices fall due after the contact's payment terms unless a date is given.
+        if (Info.IsPayable && !doc.DueDate.HasValue)
+            doc.DueDate = doc.IssueDate.AddDays(contact.PaymentTermsDays);
+
+        foreach (var line in lines)
+            doc.Lines.Add(line);
+
+        AccountingWorkflow.CalculateTotals(doc);
+
+        if (creating)
+            doc.DocNo = await NextDocumentNumberAsync(Info.Code, doc.IssueDate);
+
+        AddHistory(doc, historyAction, null, doc.Status, null);
+
+        try
+        {
+            await Db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Fail(
+                "Someone else changed this document while you were editing. Reload it and try again.",
+                doc.Id
+            );
+        }
+
+        IsSuccess = true;
+        Message = creating ? $"{Info.Label} {doc.DocNo} created." : $"{doc.DocNo} saved.";
+        return RedirectToPage(new { id = doc.Id });
+    }
+
+    private List<AccDocumentLine> BuildLines()
+    {
+        var result = new List<AccDocumentLine>();
+        var number = 0;
+        var inputs = Input.Lines ?? new List<LineInput>();
+
+        for (var i = 0; i < inputs.Count; i++)
+        {
+            var input = inputs[i];
+            var description = input.Description?.Trim() ?? string.Empty;
+            var label = $"Line {i + 1}";
+
+            // A row left empty is simply ignored.
+            if (description.Length == 0 && input.UnitPrice == 0m)
+                continue;
+
+            if (description.Length == 0)
+            {
+                ModelState.AddModelError("Input.Lines", $"{label}: enter a description.");
+                continue;
+            }
+
+            if (description.Length > 500)
+                ModelState.AddModelError("Input.Lines", $"{label}: the description is too long (500 characters at most).");
+
+            if (input.Quantity <= 0m || input.Quantity > 1_000_000m)
+                ModelState.AddModelError("Input.Lines", $"{label}: quantity must be more than 0 and at most 1,000,000.");
+
+            if (input.UnitPrice < 0m || input.UnitPrice > 1_000_000_000m)
+                ModelState.AddModelError("Input.Lines", $"{label}: unit price must be between 0 and 1,000,000,000.");
+
+            if (input.DiscountPercent < 0m || input.DiscountPercent > 100m)
+                ModelState.AddModelError("Input.Lines", $"{label}: discount must be between 0 and 100%.");
+
+            if (input.TaxPercent < 0m || input.TaxPercent > 100m)
+                ModelState.AddModelError("Input.Lines", $"{label}: tax must be between 0 and 100%.");
+
+            result.Add(
+                new AccDocumentLine
+                {
+                    LineNumber = ++number,
+                    Description = description.Length > 500 ? description[..500] : description,
+                    Quantity = Math.Round(input.Quantity, 4, MidpointRounding.AwayFromZero),
+                    Unit = Clean(input.Unit, 20),
+                    UnitPrice = Math.Round(input.UnitPrice, 4, MidpointRounding.AwayFromZero),
+                    DiscountPercent = Math.Round(input.DiscountPercent, 2, MidpointRounding.AwayFromZero),
+                    TaxPercent = Math.Round(input.TaxPercent, 2, MidpointRounding.AwayFromZero),
+                }
+            );
+        }
+
+        if (result.Count == 0 && ModelState.IsValid)
+            ModelState.AddModelError("Input.Lines", "Add at least one line.");
+
+        return result;
+    }
+
+    // =========================================================
+    // STATUS CHANGES
+    // =========================================================
+
+    public async Task<IActionResult> OnPostTransitionAsync(string action, string? note)
+    {
+        var result = await PrepareAsync();
+        if (result != null)
+            return result;
+        if (Doc == null)
+            return NotFound();
+
+        var transition = AccountingWorkflow.FindTransition(Doc.DocType, action);
+        if (
+            transition == null
+            || !AccountingWorkflow.AvailableTransitions(Doc).Any(t => t.Action == transition.Action)
+        )
+            return Fail("That action is not available for the document's current status.", Doc.Id);
+
+        if (transition.NeedsApprove ? !CanApprove : !CanEdit)
+            return Forbid();
+
+        if (
+            transition.Action is "issue" or "post"
+            && (Doc.Lines.Count == 0 || (Info.IsPayable && Doc.Total <= 0m))
+        )
+            return Fail(
+                Info.IsPayable
+                    ? "Add at least one priced line before posting. The total must be more than zero."
+                    : "Add at least one line before issuing.",
+                Doc.Id
+            );
+
+        var from = Doc.Status;
+        Doc.Status = transition.To;
+        Doc.UpdatedBy = CurrentUserName;
+        Doc.UpdatedAt = DateTime.UtcNow;
+        AddHistory(Doc, transition.Label, from, transition.To, Clean(note, 500));
+
+        if (!await TrySaveAsync())
+            return Fail("Someone else changed this document. Reload it and try again.", Doc.Id);
+
+        IsSuccess = true;
+        Message = $"{Doc.DocNo}: {transition.Label.ToLower()} done. Status is now {AccountingWorkflow.StatusLabel(Doc.Status)}.";
+        return RedirectToPage(new { id = Doc.Id });
+    }
+
+    // =========================================================
+    // CREATE THE NEXT DOCUMENT IN THE CHAIN
+    // =========================================================
+
+    public async Task<IActionResult> OnPostConvertAsync(string? reference)
+    {
+        var result = await PrepareAsync();
+        if (result != null)
+            return result;
+        if (Doc == null)
+            return NotFound();
+
+        var conversion = AccountingWorkflow.FindConversion(Doc.DocType);
+        if (conversion == null || !conversion.FromStatuses.Contains(Doc.Status))
+            return Fail("This document is not ready to be converted.", Doc.Id);
+
+        var target = AccDocTypes.Find(conversion.ToType)!;
+        var targetRights = await GetRightsAsync(target.Slug);
+        if (targetRights is not { Create: true })
+            return Fail($"You do not have permission to create a {target.Label.ToLower()}.", Doc.Id);
+
+        var enteredReference = Clean(reference, 100);
+        if (conversion.ReferencePrompt != null && enteredReference == null)
+            return Fail($"Enter the {conversion.ReferencePrompt.ToLower()}.", Doc.Id);
+
+        // The next document can only be raised once.
+        var alreadyConverted = await Db.AccDocuments.AnyAsync(d =>
+            d.SourceDocumentId == Doc.Id && d.CompanyId == CompanyId && d.DocType == target.Code && d.Status != "Cancelled"
+        );
+        if (alreadyConverted)
+            return Fail("A document has already been created from this one.", Doc.Id);
+
+        var contact = Doc.Contact ?? await Db.AccContacts.FirstAsync(c => c.Id == Doc.ContactId);
+        var today = DateTime.Today;
+
+        var next = new AccDocument
+        {
+            CompanyId = CompanyId,
+            DocType = target.Code,
+            ContactId = Doc.ContactId,
+            Status = "Draft",
+            IssueDate = today,
+            DueDate = target.IsPayable ? today.AddDays(contact.PaymentTermsDays) : null,
+            ReferenceNo = enteredReference ?? Doc.ReferenceNo,
+            Currency = Doc.Currency,
+            SourceDocumentId = Doc.Id,
+            Notes = Doc.Notes,
+            Terms = Doc.Terms,
+            CreatedBy = CurrentUserName,
+            CreatedAt = DateTime.UtcNow,
+        };
+
+        foreach (var line in Doc.Lines.OrderBy(l => l.LineNumber))
+        {
+            next.Lines.Add(
+                new AccDocumentLine
+                {
+                    LineNumber = line.LineNumber,
+                    Description = line.Description,
+                    Quantity = line.Quantity,
+                    Unit = line.Unit,
+                    UnitPrice = line.UnitPrice,
+                    DiscountPercent = line.DiscountPercent,
+                    TaxPercent = line.TaxPercent,
+                }
+            );
+        }
+
+        AccountingWorkflow.CalculateTotals(next);
+        next.DocNo = await NextDocumentNumberAsync(target.Code, next.IssueDate);
+        Db.AccDocuments.Add(next);
+
+        var from = Doc.Status;
+        Doc.Status = conversion.SourceStatusAfter;
+        Doc.UpdatedBy = CurrentUserName;
+        Doc.UpdatedAt = DateTime.UtcNow;
+
+        AddHistory(Doc, $"{conversion.ButtonLabel}: {next.DocNo}", from, Doc.Status, null);
+        AddHistory(next, $"Created from {Info.Label.ToLower()} {Doc.DocNo}", null, "Draft", null);
+
+        if (!await TrySaveAsync())
+            return Fail("Someone else changed this document. Reload it and try again.", Doc.Id);
+
+        IsSuccess = true;
+        Message = $"{target.Label} {next.DocNo} created from {Doc.DocNo}. Review it, then issue it.";
+        return RedirectToPage(new { id = next.Id });
+    }
+
+    // =========================================================
+    // PAYMENTS (purchase invoices and sales invoices)
+    // =========================================================
+
+    public async Task<IActionResult> OnPostAddPaymentAsync(
+        decimal amount,
+        DateTime paymentDate,
+        string? method,
+        string? reference,
+        string? notes
+    )
+    {
+        var result = await PrepareAsync();
+        if (result != null)
+            return result;
+        if (Doc == null)
+            return NotFound();
+        if (!CanEdit)
+            return Forbid();
+
+        if (!Info.IsPayable || Doc.Status is not ("Posted" or "Issued" or "PartiallyPaid"))
+            return Fail("Payments can only be recorded against a posted bill or an issued invoice.", Doc.Id);
+
+        amount = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
+
+        if (amount <= 0m)
+            return Fail("Enter a payment amount above zero.", Doc.Id);
+
+        if (amount > Doc.Balance)
+            return Fail($"The payment is more than the balance of {Doc.Currency} {Doc.Balance:N2}.", Doc.Id);
+
+        if (paymentDate.Year < 2000 || paymentDate.Year > 2100)
+            return Fail("Enter a valid payment date.", Doc.Id);
+
+        var payMethod = Clean(method, 30) ?? "Bank transfer";
+
+        Doc.Payments.Add(
+            new AccPayment
+            {
+                CompanyId = CompanyId,
+                PaymentDate = paymentDate.Date,
+                Amount = amount,
+                Method = payMethod,
+                Reference = Clean(reference, 100),
+                Notes = Clean(notes, 300),
+                CreatedBy = CurrentUserName,
+                CreatedAt = DateTime.UtcNow,
+            }
+        );
+
+        var from = Doc.Status;
+        Doc.AmountPaid += amount;
+        Doc.Status = AccountingWorkflow.StatusForPayment(Info, Doc.Total, Doc.AmountPaid);
+        Doc.UpdatedBy = CurrentUserName;
+        Doc.UpdatedAt = DateTime.UtcNow;
+        AddHistory(Doc, $"Payment recorded: {Doc.Currency} {amount:N2} ({payMethod})", from, Doc.Status, Clean(reference, 100));
+
+        if (!await TrySaveAsync())
+            return Fail("Someone else changed this document. Reload it and try again.", Doc.Id);
+
+        IsSuccess = true;
+        Message =
+            Doc.Status == "Paid"
+                ? $"Payment recorded. {Doc.DocNo} is now fully paid."
+                : $"Payment of {Doc.Currency} {amount:N2} recorded. Balance {Doc.Currency} {Doc.Balance:N2}.";
+        return RedirectToPage(new { id = Doc.Id });
+    }
+
+    public async Task<IActionResult> OnPostDeletePaymentAsync(long paymentId)
+    {
+        var result = await PrepareAsync();
+        if (result != null)
+            return result;
+        if (Doc == null)
+            return NotFound();
+        if (!CanDelete)
+            return Forbid();
+
+        var payment = Doc.Payments.FirstOrDefault(p => p.Id == paymentId);
+        if (payment == null || Doc.Status == "Cancelled")
+            return Fail("That payment could not be removed.", Doc.Id);
+
+        var from = Doc.Status;
+        Doc.AmountPaid = Math.Max(0m, Doc.AmountPaid - payment.Amount);
+        Db.AccPayments.Remove(payment);
+        Doc.Payments.Remove(payment);
+        Doc.Status = AccountingWorkflow.StatusForPayment(Info, Doc.Total, Doc.AmountPaid);
+        Doc.UpdatedBy = CurrentUserName;
+        Doc.UpdatedAt = DateTime.UtcNow;
+        AddHistory(Doc, $"Payment removed: {Doc.Currency} {payment.Amount:N2}", from, Doc.Status, null);
+
+        if (!await TrySaveAsync())
+            return Fail("Someone else changed this document. Reload it and try again.", Doc.Id);
+
+        IsSuccess = true;
+        Message = "Payment removed.";
+        return RedirectToPage(new { id = Doc.Id });
+    }
+
+    // =========================================================
+    // DELETE (drafts only)
+    // =========================================================
+
+    public async Task<IActionResult> OnPostDeleteAsync()
+    {
+        var result = await PrepareAsync();
+        if (result != null)
+            return result;
+        if (Doc == null)
+            return NotFound();
+        if (!CanDelete)
+            return Forbid();
+
+        if (Doc.Status != "Draft")
+            return Fail("Only a draft can be deleted. Cancel the document instead.", Doc.Id);
+
+        var hasChildren = await Db.AccDocuments.AnyAsync(d => d.SourceDocumentId == Doc.Id);
+        if (hasChildren)
+            return Fail("Other documents were created from this one, so it cannot be deleted.", Doc.Id);
+
+        var number = Doc.DocNo;
+        Db.AccDocuments.Remove(Doc);
+        await Db.SaveChangesAsync();
+
+        IsSuccess = true;
+        Message = $"{number} deleted.";
+        return RedirectToPage("./Documents", new { type = Info.Code });
+    }
+
+    // =========================================================
+    // HELPERS
+    // =========================================================
+
+    private IActionResult Fail(string message, long? id)
+    {
+        IsSuccess = false;
+        Message = message;
+        return id.HasValue
+            ? RedirectToPage(new { id })
+            : RedirectToPage("./Documents", new { type = Info.Code });
+    }
+
+    private async Task<bool> TrySaveAsync()
+    {
+        try
+        {
+            await Db.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false;
+        }
+    }
+
+    private void AddHistory(AccDocument doc, string action, string? from, string? to, string? note) =>
+        doc.History.Add(
+            new AccDocumentHistory
+            {
+                ActionAt = DateTime.UtcNow,
+                ActionBy = CurrentUserName,
+                Action = action.Length > 60 ? action[..60] : action,
+                FromStatus = from,
+                ToStatus = to,
+                Note = note,
+            }
+        );
+
+    /// <summary>Next number such as PO-2026-00007, handed out by a locking stored procedure.</summary>
+    private async Task<string> NextDocumentNumberAsync(string docType, DateTime date)
+    {
+        var docNo = new SqlParameter("@DocNo", SqlDbType.NVarChar, 40)
+        {
+            Direction = ParameterDirection.Output,
+        };
+
+        await Db.Database.ExecuteSqlRawAsync(
+            "EXEC dbo.usp_Acc_NextDocumentNumber @CompanyId, @DocType, @DocDate, @DocNo OUTPUT",
+            new SqlParameter("@CompanyId", CompanyId),
+            new SqlParameter("@DocType", docType),
+            new SqlParameter("@DocDate", SqlDbType.Date) { Value = date.Date },
+            docNo
+        );
+
+        return (string)docNo.Value;
+    }
+
+    private static string? Clean(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+
+        var trimmed = value.Trim();
+        return trimmed.Length > maxLength ? trimmed[..maxLength] : trimmed;
+    }
+
+    // =========================================================
+    // POSTED FORM
+    // =========================================================
+
+    public class DocumentInput
+    {
+        public long ContactId { get; set; }
+        public DateTime IssueDate { get; set; } = DateTime.Today;
+        public DateTime? DueDate { get; set; }
+        public string? ReferenceNo { get; set; }
+        public string? Currency { get; set; } = "MYR";
+        public string? Notes { get; set; }
+        public string? Terms { get; set; }
+
+        /// <summary>The row version the form was loaded with, to catch two people editing at once.</summary>
+        public string? RowVersion { get; set; }
+
+        public List<LineInput> Lines { get; set; } = new();
+    }
+
+    public class LineInput
+    {
+        public string? Description { get; set; }
+        public decimal Quantity { get; set; } = 1m;
+        public string? Unit { get; set; }
+        public decimal UnitPrice { get; set; }
+        public decimal DiscountPercent { get; set; }
+        public decimal TaxPercent { get; set; }
+    }
+}

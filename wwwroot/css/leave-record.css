@@ -389,8 +389,8 @@
 }
 
 .approval-reason {
-  min-width: 180px;
-  max-width: 320px;
+  max-width: 25%;
+  overflow: wrap;
 }
 
 .approver {

@@ -1297,6 +1297,7 @@
    ========================================================================== */
 .module-page .module-tabs.page-tabs {
   padding: 0;
+  margin-bottom: 15px;
 }
 .module-page .module-calendar-day.working-day {
   background: #f6fbf8;
@@ -1337,6 +1338,7 @@
   background: #fdeceb;
   border-left: 3px solid #db514a;
   border-radius: 6px;
+  overflow-x: hidden;
 }
 .module-page .module-holiday-event > div {
   min-width: 0;

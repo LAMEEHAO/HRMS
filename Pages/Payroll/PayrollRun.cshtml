@@ -8,7 +8,7 @@
     var currentStatus = Model.CurrentBatch?.Status ?? "";
     var currentStepIdx = string.IsNullOrEmpty(currentStatus)
         ? -1
-        : PayrollRunModel.Stages.IndexOf(currentStatus=="Validated"?"Calculated":currentStatus);
+        : PayrollRunModel.Stages.IndexOf(currentStatus == "Validated" ? "Calculated" : currentStatus);
     var editing = Model.EditForm != null && currentStatus == "Calculated";
 }
 
@@ -97,70 +97,80 @@
 
         <section class="company-metric-grid cols-4" aria-label="Payroll run summary">
             <article><span class="company-metric-icon total">EM</span>
-                <div><strong>@Model.Records.Count()</strong><small>Employees in run</small></div>
-            </article>
-            <article><span class="company-metric-icon info">GR</span>
-                <div><strong>RM @Model.Records.Sum(r => r.GrossSalary).ToString("N2")</strong><small>Total gross</small>
+                <div>
+                    <strong>@Model.Records.Count()</strong>
+                    <small>Employees in run</small>
                 </div>
             </article>
-            <article><span class="company-metric-icon danger">–</span>
-                <div><strong>RM @Model.Records.Sum(r => r.TotalDeductions).ToString("N2")</strong><small>Total
-                    deductions</small></div>
-                </article>
-                <article><span class="company-metric-icon active">NET</span>
-                    <div><strong>RM @Model.Records.Sum(r => r.NetSalary).ToString("N2")</strong><small>Total net pay</small>
-                    </div>
-                </article>
-            </section>
+            <article>
+                <span class="company-metric-icon info">GR</span>
+                <div>
+                    <strong>RM @Model.Records.Sum(r => r.GrossSalary).ToString("N2")</strong><small>Total gross</small>
+                </div>
+            </article>
+            <article>
+                <span class="company-metric-icon danger">–</span>
+                <div>
+                    <strong>RM @Model.Records.Sum(r => r.TotalDeductions).ToString("N2")</strong>
+                    <small>Total deductions</small>
+                </div>
+            </article>
+            <article><span class="company-metric-icon active">NET</span>
+                <div>
+                    <strong>RM @Model.Records.Sum(r => r.NetSalary).ToString("N2")</strong><small>Total net pay</small>
+                </div>
+            </article>
+        </section>
 
-            <!-- =========================================================
+        <!-- =========================================================
              CURRENT ACTION
              ========================================================= -->
-            <div class="module-action-bar">
-                <div>
-                    <small>Current Action Needed:</small>
-                    <strong>
-                        @switch (currentStatus)
-                        {
-                            case "Calculated":
-                                <text>Review employee figures, then validate and approve.</text>
-                                break;
-                            case "Validated":
-                                <text>Verification complete. Submit for manager approval.</text>
-                                break;
-                            case "Approved":
-                                <text>Payroll locked. Generate bank disbursal file.</text>
-                                break;
-                            case "Bank File Generated":
-                                <text>Upload generated file to bank portal and confirm submission.</text>
-                                break;
-                            case "Bank File Sent":
-                                <text>Confirm payment clearance to publish payslips.</text>
-                                break;
-                            case "Paid":
-                                <text>
-                                    Completed on
-                                    @Model.CurrentBatch.PayDate?.ToString("dd MMM yyyy HH:mm")
-                                </text>
-                                break;
-                        }
-                    </strong>
-                </div>
-
-                <div class="module-actions">
-                    @if (currentStatus == "Calculated" && Model.CanManagePayroll)
+        <div class="module-action-bar">
+            <div>
+                <small>Current Action Needed:</small>
+                <strong>
+                    @switch (currentStatus)
                     {
-                        <form method="post" asp-page-handler="RefreshBatch">
-                            <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
-                            <button type="submit" class="dashboard-button company-cancel-button">Refresh calculations</button>
-                        </form>
+                        case "Calculated":
+                            <text>Review employee figures, then validate and approve.</text>
+                            break;
+                        case "Validated":
+                            <text>Verification complete. Submit for manager approval.</text>
+                            break;
+                        case "Approved":
+                            <text>Payroll locked. Generate bank disbursal file.</text>
+                            break;
+                        case "Bank File Generated":
+                            <text>Upload generated file to bank portal and confirm submission.</text>
+                            break;
+                        case "Bank File Sent":
+                            <text>Confirm payment clearance to publish payslips.</text>
+                            break;
+                        case "Paid":
+                            <text>
+                                Completed on
+                                @Model.CurrentBatch.PayDate?.ToString("dd MMM yyyy HH:mm")
+                            </text>
+                            break;
                     }
+                </strong>
+            </div>
 
-                    @if (currentStatus is "Calculated" or "Validated" && Model.CanManagePayroll)
-                    {
-                        <form method="post" asp-page-handler="ApproveBatch">
-                            <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
-                            <button type="submit" class="dashboard-button company-primary-button">Validate &amp; Approve Payroll →</button>
+            <div class="module-actions">
+                @if (currentStatus == "Calculated" && Model.CanManagePayroll)
+                {
+                    <form method="post" asp-page-handler="RefreshBatch">
+                        <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
+                        <button type="submit" class="dashboard-button company-cancel-button">Refresh calculations</button>
+                    </form>
+                }
+
+                @if (currentStatus is "Calculated" or "Validated" && Model.CanManagePayroll)
+                {
+                    <form method="post" asp-page-handler="ApproveBatch">
+                        <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
+                        <button type="submit" class="dashboard-button company-primary-button">Validate &amp; Approve Payroll
+                            →</button>
                         </form>
                     }
 
@@ -174,8 +184,10 @@
 
                     @if (Model.CanExportBankFile && currentStatus is "Bank File Generated" or "Bank File Sent" or "Paid")
                     {
-                        <a asp-page-handler="DownloadBankFile" asp-route-batchId="@Model.CurrentBatch.PayrollRunID" class="dashboard-button company-cancel-button">Download bank file</a>
-                        <a asp-page-handler="DownloadBankPdf" asp-route-batchId="@Model.CurrentBatch.PayrollRunID" class="dashboard-button company-cancel-button">Download bank PDF</a>
+                        <a asp-page-handler="DownloadBankFile" asp-route-batchId="@Model.CurrentBatch.PayrollRunID"
+                           class="dashboard-button company-cancel-button">Download bank file</a>
+                        <a asp-page-handler="DownloadBankPdf" asp-route-batchId="@Model.CurrentBatch.PayrollRunID"
+                           class="dashboard-button company-cancel-button">Download bank PDF</a>
                     }
                     @if (currentStatus == "Bank File Generated" && Model.CanManagePayroll)
                     {
@@ -264,7 +276,7 @@
                                 </select>
                             </label>
                             <input type="hidden" name="PageNumber" value="1" />
-                            <div class="company-filter-actions">
+                            <div class="company-filter-actions" style="flex-direction: row; justify-content: right;">
                                 <button type="submit" class="company-filter-button">Search</button>
                                 <a asp-page="./PayrollRun" class="company-clear-filter">Clear</a>
                             </div>

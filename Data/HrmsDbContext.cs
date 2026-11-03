@@ -9,7 +9,8 @@ public sealed partial class HrmsDbContext(
     DbContextOptions<HrmsDbContext> options,
     Microsoft.Extensions.Options.IOptions<HrmsLogin.Options.NotificationOptions>? notificationOptions =
         null,
-    Microsoft.Extensions.Options.IOptions<HrmsLogin.Options.CompanyAuthorizationOptions>? companyAuthorization = null,
+    Microsoft.Extensions.Options.IOptions<HrmsLogin.Options.CompanyAuthorizationOptions>? companyAuthorization =
+        null,
     Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null
 ) : DbContext(options)
 {
@@ -95,6 +96,15 @@ public sealed partial class HrmsDbContext(
     public DbSet<ApprovalFlowRequest> ApprovalFlowRequests => Set<ApprovalFlowRequest>();
     public DbSet<ApprovalFlowRequestStep> ApprovalFlowRequestSteps =>
         Set<ApprovalFlowRequestStep>();
+    public DbSet<GeneralPayrollItem> GeneralPayrollItems { get; set; } = null!;
+    public DbSet<LeaveEntitlementTier> LeaveEntitlementTiers => Set<LeaveEntitlementTier>();
+
+    //Accounting
+    public DbSet<AccContact> AccContacts { get; set; } = null!;
+    public DbSet<AccDocument> AccDocuments { get; set; } = null!;
+    public DbSet<AccDocumentLine> AccDocumentLines { get; set; } = null!;
+    public DbSet<AccPayment> AccPayments { get; set; } = null!;
+    public DbSet<AccDocumentHistory> AccDocumentHistory { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -253,6 +263,19 @@ public sealed partial class HrmsDbContext(
                 .IsUnique();
             entity.HasIndex(x => new { x.CompanyId, x.Status });
         });
+        builder
+            .Entity<LeaveEntitlementTier>()
+            .HasIndex(t => new { t.LeaveTypeID, t.MinYearsOfService })
+            .IsUnique();
+        builder
+            .Entity<LeaveBalance>()
+            .HasIndex(b => new
+            {
+                b.EmployeeID,
+                b.LeaveTypeID,
+                b.Year,
+            })
+            .IsUnique();
         builder.Entity<ApprovalFlowRequestStep>(entity =>
         {
             entity.HasIndex(x => new { x.RequestId, x.LevelOrder }).IsUnique();
