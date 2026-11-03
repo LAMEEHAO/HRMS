@@ -83,11 +83,5 @@ public class PayrollItem
     // is left out of validation, run totals, the bank file and payslips.
     public bool IsExcluded { get; set; }
 
-    [MaxLength(500)]
-    public string? ExclusionReason { get; set; }
-
-    [MaxLength(450)]
-    public string? ExcludedBy { get; set; }
-    public DateTime? ExcludedAt { get; set; }
     public bool IsManuallyAdjusted { get; set; }
 }
