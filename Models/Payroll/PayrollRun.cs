@@ -7,6 +7,7 @@ public class PayrollRun
 {
     [Key]
     public int PayrollRunID { get; set; }
+    public long CompanyId { get; set; }
 
     [MaxLength(50)]
     public string PayPeriod { get; set; } = string.Empty;

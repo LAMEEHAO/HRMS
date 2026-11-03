@@ -556,6 +556,37 @@ public class LeaveSetupModel : PageModel
                 "Input.Tiers",
                 "Each years-of-service value can only appear once."
             );
+        var validCategories = new[]
+        {
+            LeaveCategory.Earned,
+            LeaveCategory.Statutory,
+            LeaveCategory.Company,
+            LeaveCategory.Unpaid,
+        };
+
+        var validAccrualMethods = new[]
+        {
+            LeaveAccrualMethod.None,
+            LeaveAccrualMethod.Monthly,
+            LeaveAccrualMethod.Annually,
+            LeaveAccrualMethod.Upfront,
+        };
+
+        var validEntitlementBases = new[]
+        {
+            LeaveEntitlementBasis.Annual,
+            LeaveEntitlementBasis.PerOccurrence,
+            LeaveEntitlementBasis.OncePerEmployment,
+        };
+
+        if (!validCategories.Contains(Input.Category))
+            ModelState.AddModelError("Input.Category", "Select a valid leave category.");
+
+        if (!validAccrualMethods.Contains(Input.AccrualMethod))
+            ModelState.AddModelError("Input.AccrualMethod", "Select a valid accrual method.");
+
+        if (!validEntitlementBases.Contains(Input.EntitlementBasis))
+            ModelState.AddModelError("Input.EntitlementBasis", "Select a valid entitlement basis.");
         if (!ModelState.IsValid)
         {
             IsSuccess = false;
@@ -584,6 +615,9 @@ public class LeaveSetupModel : PageModel
                     : null,
                 ProrationBasis = Input.ProrationBasis,
                 ProrationFixedDays = Input.ProrationFixedDays,
+                Category = Input.Category,
+                AccrualMethod = Input.AccrualMethod,
+                EntitlementBasis = Input.EntitlementBasis,
             };
 
             _context.LeaveTypes.Add(newLeave);
@@ -632,6 +666,12 @@ public class LeaveSetupModel : PageModel
                 : null;
             existing.ProrationBasis = Input.ProrationBasis;
             existing.ProrationFixedDays = Input.ProrationFixedDays;
+
+            // Leave type classification
+            existing.Category = Input.Category;
+            existing.AccrualMethod = Input.AccrualMethod;
+            existing.EntitlementBasis = Input.EntitlementBasis;
+
             await ReplaceTiersAsync(existing.LeaveTypeID, tierInputs);
 
             _audit.RecordChanges(
@@ -720,6 +760,10 @@ public class LeaveSetupModel : PageModel
             ColorCode = x.ColorCode,
             ProrationBasis = x.ProrationBasis,
             ProrationFixedDays = x.ProrationFixedDays,
+            // Leave type classification
+            Category = x.Category,
+            AccrualMethod = x.AccrualMethod,
+            EntitlementBasis = x.EntitlementBasis,
         };
 
     // before == null lists every value (create); otherwise only fields that changed.
@@ -756,7 +800,10 @@ public class LeaveSetupModel : PageModel
             LeaveProrationBasis.Label(after.ProrationBasis)
         );
         Add("Salary proration fixed days", before?.ProrationFixedDays, after.ProrationFixedDays);
-
+        Add("Leave category", before?.Category, after.Category);
+        Add("Accrual method", before?.AccrualMethod, after.AccrualMethod);
+        Add("Entitlement basis", before?.EntitlementBasis, after.EntitlementBasis);
+        
         return changes;
     }
 
@@ -857,6 +904,14 @@ public class LeaveSetupModel : PageModel
         [Range(0, 365, ErrorMessage = "Days must be between 0 and 365")]
         public int DefaultDays { get; set; }
 
+        [Required, MaxLength(30)]
+        public string Category { get; set; } = LeaveCategory.Company;
+
+        [Required, MaxLength(30)]
+        public string AccrualMethod { get; set; } = LeaveAccrualMethod.None;
+
+        [Required, MaxLength(30)]
+        public string EntitlementBasis { get; set; } = LeaveEntitlementBasis.Annual;
         public bool IsPaid { get; set; } = true;
 
         public bool CarryForwardAllowed { get; set; }

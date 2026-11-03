@@ -58,6 +58,14 @@ public sealed class LeaveBalanceRecord
     public DateTime? AdjustedAt { get; set; }
     public string? AdjustmentRemark { get; set; }
     public bool? LeaveTypeIsActive { get; set; }
+    public string? Category { get; set; }
+    public string? AccrualMethod { get; set; }
+    public string? EntitlementBasis { get; set; }
+    public int? MaxCarryForwardDays { get; set; }
+    public int? DefaultDays { get; set; }
+    public string? AccrualSchedule { get; set; }
+    public string? ProrationBasis { get; set; }
+    public int? ProrationFixedDays { get; set; }
 }
 
 public sealed class LeaveBalanceService : ILeaveBalanceService
@@ -199,6 +207,14 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
             var adjustedAt = reader.GetOrdinal("AdjustedAt");
             var adjustmentRemark = reader.GetOrdinal("AdjustmentRemark");
             var leaveTypeIsActive = reader.GetOrdinal("LeaveTypeIsActive");
+            var category = reader.GetOrdinal("Category");
+            var accrualMethod = reader.GetOrdinal("AccrualMethod");
+            var entitlementBasis = reader.GetOrdinal("EntitlementBasis");
+            var maxCarryForwardDays = reader.GetOrdinal("MaxCarryForwardDays");
+            var defaultDays = reader.GetOrdinal("DefaultDays");
+            var accrualSchedule = reader.GetOrdinal("AccrualSchedule");
+            var prorationBasis = reader.GetOrdinal("ProrationBasis");
+            var prorationFixedDays = reader.GetOrdinal("ProrationFixedDays");
 
             while (await reader.ReadAsync(ct))
             {
@@ -237,6 +253,35 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
                         LeaveTypeIsActive = reader.IsDBNull(leaveTypeIsActive)
                             ? null
                             : reader.GetBoolean(leaveTypeIsActive),
+                        Category = reader.IsDBNull(category) ? null : reader.GetString(category),
+
+                        AccrualMethod = reader.IsDBNull(accrualMethod)
+                            ? null
+                            : reader.GetString(accrualMethod),
+
+                        EntitlementBasis = reader.IsDBNull(entitlementBasis)
+                            ? null
+                            : reader.GetString(entitlementBasis),
+
+                        MaxCarryForwardDays = reader.IsDBNull(maxCarryForwardDays)
+                            ? null
+                            : reader.GetInt32(maxCarryForwardDays),
+
+                        DefaultDays = reader.IsDBNull(defaultDays)
+                            ? null
+                            : reader.GetInt32(defaultDays),
+
+                        AccrualSchedule = reader.IsDBNull(accrualSchedule)
+                            ? null
+                            : reader.GetString(accrualSchedule),
+
+                        ProrationBasis = reader.IsDBNull(prorationBasis)
+                            ? null
+                            : reader.GetString(prorationBasis),
+
+                        ProrationFixedDays = reader.IsDBNull(prorationFixedDays)
+                            ? null
+                            : reader.GetInt32(prorationFixedDays),
                     }
                 );
             }

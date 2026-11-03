@@ -75,6 +75,9 @@
                             <tr>
                                 <th>Leave Name</th>
                                 <th>Default Entitlement</th>
+                                <th>Category</th>
+                                <th>Accrual Method</th>
+                                <th>Entitlement Basis</th>
                                 <th>Paid / Unpaid</th>
                                 <th>Salary Proration</th>
                                 <th>Carry Forward</th>
@@ -110,6 +113,17 @@
                                         $"{x.MinYearsOfService}+ yrs: {x.Days:0.##}"))
                                             </small>
                                         }
+                                    </td>
+                                    <td>@leave.Category</td>
+                                    <td>@leave.AccrualMethod</td>
+                                    <td>
+                                        @(leave.EntitlementBasis switch
+                                        {
+                                            "Annual" => "Annual",
+                                            "PerOccurrence" => "Per occurrence",
+                                            "OncePerEmployment" => "Once per employment",
+                                            _ => leave.EntitlementBasis
+                                        })
                                     </td>
                                     <td>
                                         @if (leave.IsPaid)
@@ -176,7 +190,9 @@
                                                         data-proration-days="@leave.ProrationFixedDays" data-tiers="@System.Text.Json.JsonSerializer.Serialize(
                                                         Model.Tiers.TryGetValue(leave.LeaveTypeID, out var tj)
                                                         ? tj.OrderBy(x => x.MinYearsOfService).Select(x => new { years = x.MinYearsOfService, days = x.Days })
-                                                        : Enumerable.Empty<object>())">
+                                                        : Enumerable.Empty<object>())" data-category="@leave.Category"
+                                                        data-accrual-method="@leave.AccrualMethod"
+                                                        data-entitlement-basis="@leave.EntitlementBasis">
                                                     Edit
                                                 </button>
 
@@ -243,8 +259,36 @@
                         </div>
 
                         <div class="module-field span-two">
-                            <label asp-for="Input.DefaultDays">Default Entitlement (Days/Year)</label>
+                            <label asp-for="Input.DefaultDays">Default Entitlement (Days)</label>
                             <input asp-for="Input.DefaultDays" id="Input_DefaultDays" type="number" min="0" required />
+                        </div>
+                        <div class="module-field">
+                            <label asp-for="Input.Category">Leave Category</label>
+                            <select asp-for="Input.Category" id="Input_Category">
+                                <option value="Earned">Earned</option>
+                                <option value="Statutory">Statutory</option>
+                                <option value="Company">Company</option>
+                                <option value="Unpaid">Unpaid</option>
+                            </select>
+                        </div>
+
+                        <div class="module-field">
+                            <label asp-for="Input.AccrualMethod">Accrual Method</label>
+                            <select asp-for="Input.AccrualMethod" id="Input_AccrualMethod">
+                                <option value="None">No automatic accrual</option>
+                                <option value="Monthly">Monthly</option>
+                                <option value="Annually">Annually</option>
+                                <option value="Upfront">Upfront</option>
+                            </select>
+                        </div>
+
+                        <div class="module-field">
+                            <label asp-for="Input.EntitlementBasis">Entitlement Basis</label>
+                            <select asp-for="Input.EntitlementBasis" id="Input_EntitlementBasis">
+                                <option value="Annual">Annual</option>
+                                <option value="PerOccurrence">Per occurrence</option>
+                                <option value="OncePerEmployment">Once per employment</option>
+                            </select>
                         </div>
                         <div class="module-field span-two">
                             <label>Entitlement by years of service
@@ -633,8 +677,8 @@
                     <text>
                             {id: @leave.LeaveTypeID, color: "@leave.ColorCode.ToUpperInvariant()" },
                     </text>
-                                                                                }
-                                                                            ]; return usedColors.some(x =>
+                                                                                                                        }
+                                                                                                                    ]; return usedColors.some(x =>
                     x.id !== currentLeaveId && x.color === normalizedColor);
         }
 
@@ -675,7 +719,10 @@
             colorCode = '#7C3AED',
             prorationBasis = 'PayrollDefault',
             prorationDays = '',
-            tiers = []
+            tiers = [],
+            category = 'Company',
+            accrualMethod = 'None',
+            entitlementBasis = 'Annual'
         ) {
             document.getElementById('popupTitle').innerText =
                 id === 0 ? 'Add Leave Type' : 'Edit Leave Type';
@@ -695,6 +742,9 @@
             document.getElementById('Input_ColorCode').value = colorCode || '#7C3AED';
             document.getElementById('Input_ProrationBasis').value = prorationBasis;
             document.getElementById('Input_ProrationFixedDays').value = prorationDays;
+            document.getElementById('Input_Category').value = category;
+            document.getElementById('Input_AccrualMethod').value = accrualMethod;
+            document.getElementById('Input_EntitlementBasis').value = entitlementBasis;
 
             toggleStandardLeave();
             toggleProration();
@@ -723,7 +773,10 @@
                         this.dataset.color || '#7C3AED',
                         this.dataset.prorationBasis || 'PayrollDefault',
                         this.dataset.prorationDays || '',
-                        JSON.parse(this.dataset.tiers || '[]')
+                        JSON.parse(this.dataset.tiers || '[]'),
+                        this.dataset.category || 'Company',
+                        this.dataset.accrualMethod || 'None',
+                        this.dataset.entitlementBasis || 'Annual',
                     );
                 });
             });
