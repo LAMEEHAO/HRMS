@@ -117,7 +117,11 @@ public class AllowanceDeductionAdminModel : PageModel
     {
         var today = DateTime.Today;
 
-        var employees = await _context.Employees.AsNoTracking().OrderBy(x => x.Id).ToListAsync();
+        var employees = await _context
+            .Employees.AsNoTracking()
+            .OrderBy(x => x.Id)
+            .Where(x => x.DeletedAt == null)
+            .ToListAsync();
 
         var employeeIds = employees.Select(x => x.Id).ToList();
 
