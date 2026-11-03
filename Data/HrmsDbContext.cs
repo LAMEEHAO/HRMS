@@ -99,6 +99,13 @@ public sealed partial class HrmsDbContext(
     public DbSet<GeneralPayrollItem> GeneralPayrollItems { get; set; } = null!;
     public DbSet<LeaveEntitlementTier> LeaveEntitlementTiers => Set<LeaveEntitlementTier>();
 
+    //Accounting
+    public DbSet<AccContact> AccContacts { get; set; } = null!;
+    public DbSet<AccDocument> AccDocuments { get; set; } = null!;
+    public DbSet<AccDocumentLine> AccDocumentLines { get; set; } = null!;
+    public DbSet<AccPayment> AccPayments { get; set; } = null!;
+    public DbSet<AccDocumentHistory> AccDocumentHistory { get; set; } = null!;
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.ConfigureEmployeeImports();
