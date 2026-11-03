@@ -58,6 +58,8 @@ public sealed partial class EmployeeDirectoryOrganizationTests
             const string path="/Dashboard/hr-manager/employee-directory/company";
             var response=await client.GetAsync(path);var html=await response.Content.ReadAsStringAsync();Assert.True(response.StatusCode==HttpStatusCode.OK,html);
             Assert.Contains("Current employees",html);Assert.Contains(s.Current.FullName!,html);Assert.Contains(s.Notice.FullName!,html);Assert.DoesNotContain(s.Resigned.FullName!,html);Assert.DoesNotContain(s.Foreign.FullName!,html);
+            var exportLink=System.Text.RegularExpressions.Regex.Match(html,@"<a\b[^>]*>Export PDF</a>").Value;
+            Assert.NotEmpty(exportLink);Assert.Contains("data-smooth-navigation=\"off\"",exportLink);Assert.Contains("download",exportLink);
             Assert.Contains("Not enabled",html);Assert.Contains("Disabled",html);Assert.Contains("handler=ExportPdf",html);Assert.DoesNotContain("Export CSV",html);
             Assert.Contains("aria-current=\"page\"",html);Assert.Contains("name=\"DirectoryView\"",html);Assert.Contains("value=\"current\"",html);Assert.Contains("employee-directory-more-filters",html);
             Assert.DoesNotContain("employee-directory-more-filters\" open",html);
@@ -66,8 +68,28 @@ public sealed partial class EmployeeDirectoryOrganizationTests
             var all=await client.GetStringAsync(path+"?DirectoryView=all");Assert.Contains(s.Current.FullName!,all);Assert.Contains(s.Resigned.FullName!,all);Assert.DoesNotContain(s.Foreign.FullName!,all);Assert.DoesNotContain(s.Deleted.FullName!,all);
             var advanced=await client.GetStringAsync(path+"?DirectoryView=current&ConfirmationDue=true");Assert.Contains("employee-directory-more-filters\" open",advanced);Assert.Contains(s.Probation.FullName!,advanced);Assert.DoesNotContain(s.Current.FullName!,advanced);
             var pdf=await client.GetAsync(path+"?handler=ExportPdf&DirectoryView=former&LoginAccess=with-account");Assert.Equal(HttpStatusCode.OK,pdf.StatusCode);Assert.Equal("application/pdf",pdf.Content.Headers.ContentType!.MediaType);
+            Assert.Equal("attachment",pdf.Content.Headers.ContentDisposition?.DispositionType);
+            Assert.StartsWith("%PDF-",System.Text.Encoding.ASCII.GetString(await pdf.Content.ReadAsByteArrayAsync()));
+            var teamPath="/Dashboard/hr-manager/employee-directory/team";
+            var team=await client.GetStringAsync(teamPath);
+            var teamExportLink=System.Text.RegularExpressions.Regex.Match(team,@"<a\b[^>]*>Export PDF</a>").Value;
+            Assert.Contains("data-smooth-navigation=\"off\"",teamExportLink);Assert.Contains("download",teamExportLink);
+            var teamPdf=await client.GetAsync(teamPath+"?handler=ExportPdf");
+            Assert.Equal(HttpStatusCode.OK,teamPdf.StatusCode);Assert.Equal("application/pdf",teamPdf.Content.Headers.ContentType?.MediaType);
+            Assert.Equal("attachment",teamPdf.Content.Headers.ContentDisposition?.DispositionType);
+            Assert.StartsWith("%PDF-",System.Text.Encoding.ASCII.GetString(await teamPdf.Content.ReadAsByteArrayAsync()));
             Assert.Equal(HttpStatusCode.NotFound,(await client.GetAsync(path+"?mode=details&id="+s.Foreign.Id)).StatusCode);
             using var denied=new HttpRequestMessage(HttpMethod.Get,path+"?handler=ExportPdf&DirectoryView=all");denied.Headers.Add("X-Directory-Deny","true");Assert.Equal(HttpStatusCode.Forbidden,(await client.SendAsync(denied)).StatusCode);
+            const string reportingPath="/Dashboard/hr-manager/employee-directory/company/reporting-structure";
+            var structure=await client.GetAsync(reportingPath);
+            var structureHtml=await structure.Content.ReadAsStringAsync();
+            Assert.True(structure.StatusCode==HttpStatusCode.OK,structureHtml);
+            Assert.Contains("Reporting hierarchy",structureHtml);Assert.Contains(s.Current.FullName!,structureHtml);
+            Assert.DoesNotContain(s.Foreign.FullName!,structureHtml);Assert.DoesNotContain(s.Deleted.FullName!,structureHtml);
+            var listHtml=await client.GetStringAsync(reportingPath+"?View=list");Assert.Contains("Reporting list",listHtml);Assert.Contains("Reports to",listHtml);
+            var emptyHtml=await client.GetStringAsync(reportingPath+"?Search=does-not-exist");Assert.Contains("No employees match this view.",emptyHtml);
+            using var reportingDenied=new HttpRequestMessage(HttpMethod.Get,reportingPath);reportingDenied.Headers.Add("X-Directory-Deny","true");
+            Assert.Equal(HttpStatusCode.Forbidden,(await client.SendAsync(reportingDenied)).StatusCode);
             if(hold>0){Console.WriteLine("Fictional employee-directory preview: "+host.Urls.Single()+path);await Task.Delay(TimeSpan.FromSeconds(hold));}
         }finally{await host.StopAsync();}
     }

@@ -58,6 +58,8 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
                 ? context.Request.RouteValues["moduleSlug"]?.ToString()
             : string.Equals(protectedPage, "/Dashboard/AuditTrail", StringComparison.OrdinalIgnoreCase)
                 ? context.Request.RouteValues["auditModule"]?.ToString()
+            : string.Equals(protectedPage, "/Dashboard/Appraisals", StringComparison.OrdinalIgnoreCase)
+                ? context.Request.RouteValues["section"]?.ToString()
             : null;
 
         if (context.RequestServices.GetService<HrmsLogin.Data.HrmsDbContext>()?.CompanyAuthorizationEnabled == true)

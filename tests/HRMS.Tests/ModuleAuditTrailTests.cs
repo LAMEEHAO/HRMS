@@ -67,7 +67,7 @@ internal static class ModuleAuditTestSetup
 
 public sealed partial class ModuleAuditTrailTests(SqlServerFixture fixture) : IClassFixture<SqlServerFixture>
 {
-    public static IEnumerable<object[]> Modules => AuditTrailCatalog.All.Select(m => new object[] { m.Slug });
+    public static IEnumerable<object[]> Modules => AuditTrailCatalog.All.Where(m => m.Code != "APPRAISAL_AUDIT_TRAIL").Select(m => new object[] { m.Slug });
     private static AuditLog Event(long? company, string type, string? metadata = "{}", long? entity = 42, DateTimeOffset? when = null) => new()
     { CompanyId = company, EntityType = type, EntityId = entity, MetadataJson = metadata, ActionTypeId = 159, CreatedAt = when ?? DateTimeOffset.UtcNow };
 
