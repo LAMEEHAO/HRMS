@@ -340,6 +340,10 @@
                                         Due: @item.DueDate.Value.ToString("dd MMM yyyy") @(isOverdue ? "(Overdue)" : "")
                                     </span>
                                 }
+                                @if (item.QuizScore.HasValue)
+                                {
+                                    <span class="lms-badge @(item.QuizPassed == true ? "success" : "danger")">@(item.QuizPassed == true ? "Passed" : "Failed") (@item.QuizScore%)</span>
+                                }
                             </div>
                             <h3 class="lms-course-row-title">@item.Title</h3>
                             <div class="lms-progress-bar sm" role="progressbar" aria-valuenow="@item.ProgressPercentage" aria-valuemin="0" aria-valuemax="100">
@@ -409,7 +413,7 @@
 
                                 @if (item.QuizScore.HasValue)
                                 {
-                                    <span class="lms-due-chip">Score: @item.QuizScore%</span>
+                                    <span class="lms-badge @(item.QuizPassed == true ? "success" : "danger")">@(item.QuizPassed == true ? "Passed" : "Failed") (@item.QuizScore%)</span>
                                 }
                                 @if (item.CertificateCode != null)
                                 {

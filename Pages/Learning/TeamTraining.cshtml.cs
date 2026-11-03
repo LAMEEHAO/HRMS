@@ -63,6 +63,7 @@ public sealed class TeamTrainingModel(
         public string Status { get; set; } = "In Progress";
         public int ProgressPercentage { get; set; }
         public int? QuizScore { get; set; }
+        public bool? QuizPassed { get; set; }
         public DateTimeOffset EnrolledAt { get; set; }
         public DateTimeOffset? DueDate { get; set; }
         public DateTimeOffset? CompletionDate { get; set; }
@@ -143,6 +144,7 @@ public sealed class TeamTrainingModel(
         var enrollments = await db.CourseEnrollments
             .AsNoTracking()
             .Include(e => e.Course)
+                .ThenInclude(c => c!.Quizzes)
             .Include(e => e.Certificates)
             .Where(e => teamMemberIds.Contains(e.EmployeeId) && e.CompanyId == companyId.Value && e.DeletedAt == null && e.Course != null && e.Course.DeletedAt == null)
             .OrderByDescending(e => e.EnrolledAt)
@@ -161,6 +163,8 @@ public sealed class TeamTrainingModel(
             {
                 var activeCert = enr.Certificates.FirstOrDefault(c => c.DeletedAt == null && c.SupersededAt == null);
                 var isExpired = activeCert?.ExpiryDate.HasValue == true && activeCert.ExpiryDate.Value < now;
+                var passingScore = enr.Course?.Quiz?.PassingScore ?? 80;
+                var quizPassed = enr.QuizScore.HasValue ? (enr.Status == "Completed" || enr.QuizScore.Value >= passingScore) : (bool?)null;
 
                 return new TeamMemberCourseView
                 {
@@ -170,6 +174,7 @@ public sealed class TeamTrainingModel(
                     Status = enr.Status,
                     ProgressPercentage = enr.ProgressPercentage,
                     QuizScore = enr.QuizScore,
+                    QuizPassed = quizPassed,
                     EnrolledAt = enr.EnrolledAt,
                     DueDate = enr.DueDate,
                     CompletionDate = enr.CompletionDate,

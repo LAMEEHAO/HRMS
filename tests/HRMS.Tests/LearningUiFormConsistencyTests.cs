@@ -277,4 +277,66 @@ public class LearningUiFormConsistencyTests
                 $"Page '{relativePath}' is missing expected key element or handler: '{element}'.");
         }
     }
+
+    [Fact]
+    public void LearningCss_DefinesGeneralLmsHiddenClass()
+    {
+        var repoRoot = FindRepoRoot();
+        var cssPath = Path.Combine(repoRoot, "wwwroot", "css", "learning.css");
+        Assert.True(File.Exists(cssPath), $"File {cssPath} should exist.");
+
+        var content = File.ReadAllText(cssPath);
+
+        // Assert .lms-hidden is defined generally with display: none !important;
+        var hiddenRegex = new Regex(@"\.lms-hidden\s*\{[^}]*display\s*:\s*none\s*!important\s*;?[^}]*\}", RegexOptions.IgnoreCase);
+        Assert.True(hiddenRegex.IsMatch(content), "learning.css must contain a general '.lms-hidden { display: none !important; }' rule.");
+    }
+
+    [Theory]
+    [InlineData("Pages/Learning/CourseEdit.cshtml")]
+    [InlineData("Pages/Learning/SharedCourseEdit.cshtml")]
+    public void CourseEditors_ContainPartAAndPartDElements(string relativePath)
+    {
+        var repoRoot = FindRepoRoot();
+        var fullPath = Path.Combine(repoRoot, relativePath);
+        Assert.True(File.Exists(fullPath), $"File {fullPath} should exist.");
+
+        var content = File.ReadAllText(fullPath);
+
+        // Part A: Alert banner, empty state, full-width add buttons
+        Assert.Contains("id=\"editorNotice\"", content);
+        Assert.Contains("role=\"alert\"", content);
+        Assert.Contains("id=\"questionsEmpty\"", content);
+        Assert.Contains("class=\"lms-empty-state", content);
+        Assert.Contains("lms-add-row", content);
+        Assert.Contains("lms-add-btn", content);
+
+        // Part D1: Collapsible module cards
+        Assert.Contains("module-collapse-btn", content);
+        Assert.Contains("toggleModuleCollapse", content);
+        Assert.Contains("toggleAllModules", content);
+
+        // Part D2: Drag handles and native drag-and-drop
+        Assert.Contains("lms-drag-handle", content);
+        Assert.Contains("setupDragAndDrop", content);
+
+        // Part D3: Unsaved changes warning
+        Assert.Contains("id=\"unsavedIndicator\"", content);
+        Assert.Contains("lms-warn-unsaved", content);
+        Assert.Contains("beforeunload", content);
+
+        // Part D4: Duplicate question and module
+        Assert.Contains("duplicateModule", content);
+        Assert.Contains("duplicateQuestion", content);
+
+        // Part D5: Client-side import questions
+        Assert.Contains("id=\"importQuestionsPanel\"", content);
+        Assert.Contains("parseImportQuestions", content);
+        Assert.Contains("confirmImportQuestions", content);
+
+        // Part D6: Duration summary & mismatch warning, URL hash step persistence
+        Assert.Contains("id=\"modulesTotalDuration\"", content);
+        Assert.Contains("id=\"modulesDurationWarning\"", content);
+        Assert.Contains("replaceState", content);
+    }
 }

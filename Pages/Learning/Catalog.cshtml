@@ -207,6 +207,17 @@
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                                 @course.ModulesCount mod
                             </span>
+                            @if (!string.IsNullOrWhiteSpace(course.Skills))
+                            {
+                                var firstSkill = course.Skills.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+                                if (!string.IsNullOrEmpty(firstSkill))
+                                {
+                                    <span class="lms-due-chip" title="Skills: @course.Skills">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>
+                                        @firstSkill
+                                    </span>
+                                }
+                            }
                         </div>
 
                         <h3 class="lms-course-card-title">@course.Title</h3>
@@ -313,6 +324,17 @@
                                         ? "Individually assigned to targeted team members by HR."
                                         : "Open to all personnel in the company.")))
                         </p>
+
+                        @if (!string.IsNullOrWhiteSpace(course.Skills))
+                        {
+                            <h4>Skills &amp; Competencies Awarded</h4>
+                            <div class="lms-prop-chips">
+                                @foreach (var sk in course.Skills.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                                {
+                                    <span class="lms-prop-chip">@sk</span>
+                                }
+                            </div>
+                        }
 
                         <h4>Certificate &amp; Verification</h4>
                         <p>Upon completing all modules and scoring a passing grade on the final assessment, an official certificate of completion with a unique verification code will be awarded.</p>

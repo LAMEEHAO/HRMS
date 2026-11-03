@@ -15,8 +15,10 @@ public sealed class PlayerModel(
     INavigationPermissionService navigation,
     CourseCertificateService certificateService,
     ICourseAccessService courseAccess,
-    IHrmsAuditWriter audit) : PageModel
+    IHrmsAuditWriter audit,
+    ISkillEarningService? skillEarningService = null) : PageModel
 {
+    private readonly ISkillEarningService skillEarningService = skillEarningService ?? new SkillEarningService(db, audit);
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public Course CourseData { get; private set; } = null!;
     public CourseModule? ActiveModule { get; private set; }
@@ -73,29 +75,6 @@ public sealed class PlayerModel(
                     .ToHashSet();
 
                 AllModulesCompleted = validModuleIds.Count > 0 && validModuleIds.All(id => CompletedModuleIds.Contains(id.ToString()));
-
-                var hasQuiz = course.Quiz != null && course.Quiz.DeletedAt == null;
-                // Auto-sync: If course content was edited and enrollment is in an inconsistent state (e.g. 100% or Completed but has incomplete modules or unpassed quiz)
-                if ((!AllModulesCompleted || (hasQuiz && Enrollment.QuizScore == null)) && (Enrollment.ProgressPercentage == 100 || Enrollment.Status == "Completed"))
-                {
-                    Enrollment.ProgressPercentage = 0;
-                    Enrollment.CompletedItemsCsv = string.Empty;
-                    Enrollment.QuizScore = null;
-                    if (Enrollment.Status == "Completed")
-                    {
-                        Enrollment.Status = "In Progress";
-                    }
-                    Enrollment.CompletionDate = null;
-                    Enrollment.RecertCycle = (Enrollment.RecertCycle <= 0 ? 1 : Enrollment.RecertCycle) + 1;
-                    Enrollment.RecertStartedAt = null;
-                    if (Enrollment.Progress.Count > 0 && !AllModulesCompleted)
-                    {
-                        db.CourseEnrollmentProgress.RemoveRange(Enrollment.Progress);
-                        CompletedModuleIds.Clear();
-                        AllModulesCompleted = false;
-                    }
-                    await db.SaveChangesAsync(ct);
-                }
             }
         }
 
@@ -245,6 +224,7 @@ public sealed class PlayerModel(
                 enrollment.RecertStartedAt = null;
             }
             await db.SaveChangesAsync(ct);
+            await skillEarningService.AwardSkillsForCourseCompletionAsync(enrollment.Id, ct);
 
             CourseCertificate? cert = null;
             if (isInitialIssue || isRecertificationRenewal)

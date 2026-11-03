@@ -47,7 +47,8 @@ public sealed class CatalogModel(
         int ProgressPercentage,
         string TargetAudienceType = "ALL",
         bool IsShared = false,
-        bool CanEnroll = false
+        bool CanEnroll = false,
+        string? Skills = null
     );
 
     public async Task<IActionResult> OnGetAsync(
@@ -221,7 +222,8 @@ public sealed class CatalogModel(
                 enrollment?.ProgressPercentage ?? 0,
                 c.TargetAudienceType ?? "ALL",
                 isShared,
-                canEnroll
+                canEnroll,
+                c.Skills
             );
         }).ToList();
 

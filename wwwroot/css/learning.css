@@ -125,6 +125,10 @@
   border: 0;
 }
 
+.lms-hidden {
+  display: none !important;
+}
+
 :focus-visible,
 .lms-focusable:focus-visible {
   outline: none;
@@ -829,6 +833,24 @@
   background: #f0fdfa;
   color: #0f766e;
   border: 1px solid #99f6e4;
+}
+
+.badge.success,
+.badge.pass,
+.lms-badge.success,
+.lms-badge.pass {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+.badge.danger,
+.badge.fail,
+.lms-badge.danger,
+.lms-badge.fail {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
 }
 
 /* --------------------------------------------------------------------------
@@ -2784,14 +2806,19 @@ dialog.lms-detail-dialog::backdrop {
   border: 1px solid var(--lms-border);
   border-radius: var(--lms-radius-sm);
   color: var(--lms-text-secondary);
-  width: 32px;
-  height: 32px;
+  min-width: var(--lms-touch-min);
+  min-height: var(--lms-touch-min);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   padding: 0;
   transition: all var(--lms-transition-fast);
+}
+
+.lms-icon-btn:focus-visible {
+  outline: 2px solid var(--lms-primary);
+  outline-offset: 2px;
 }
 
 .lms-icon-btn:hover {
@@ -2899,6 +2926,281 @@ dialog.lms-detail-dialog::backdrop {
   height: 18px;
   accent-color: var(--lms-primary);
   cursor: pointer;
+}
+
+/* Full-width Add Button Rows in Editor (Curriculum & Quiz) */
+.lms-add-row {
+  width: 100%;
+  margin-top: var(--lms-space-sm);
+  margin-bottom: var(--lms-space-md);
+}
+
+.lms-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--lms-space-xs);
+  width: 100%;
+  min-height: var(--lms-touch-min);
+  padding: var(--lms-space-sm) var(--lms-space-md);
+  background: var(--lms-primary-light);
+  border: 2px dashed var(--lms-primary-border);
+  border-radius: var(--lms-radius-md);
+  color: var(--lms-primary);
+  font-size: var(--lms-font-base);
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background var(--lms-transition-fast), border-color var(--lms-transition-fast), color var(--lms-transition-fast);
+}
+
+.lms-add-btn:hover {
+  background: #ccfbf1;
+  border-color: var(--lms-primary);
+  color: var(--lms-primary-hover);
+}
+
+.lms-add-btn:focus-visible {
+  outline: 2px solid var(--lms-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lms-add-btn {
+    transition: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   PART D: ADDITIONAL UI ENHANCEMENTS (D1 - D6)
+   -------------------------------------------------------------------------- */
+
+/* D1: Collapsible Module Cards */
+.lms-module-card.is-collapsed .lms-form-grid,
+.lms-module-card.is-collapsed .lms-module-preview {
+  display: none !important;
+}
+
+.lms-module-card.is-collapsed .lms-module-header {
+  margin-bottom: 0;
+  border-bottom: none;
+}
+
+.module-collapse-btn svg {
+  transition: transform var(--lms-transition-fast);
+}
+
+.lms-module-card.is-collapsed .module-collapse-btn svg {
+  transform: rotate(-90deg);
+}
+
+.lms-module-duration-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--lms-font-xs);
+  color: var(--lms-text-muted);
+  background: var(--lms-surface-muted);
+  padding: 2px 8px;
+  border-radius: var(--lms-radius-sm);
+  margin-left: var(--lms-space-xs);
+  font-weight: 500;
+}
+
+/* Modules Curriculum Header Meta & Compact Controls */
+.lms-modules-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--lms-space-xs) var(--lms-space-sm);
+  margin-top: var(--lms-space-xs);
+}
+
+.lms-modules-duration-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  background: var(--lms-surface-muted);
+  border: 1px solid var(--lms-border);
+  border-radius: var(--lms-radius-full);
+  font-size: var(--lms-font-xs);
+  font-weight: 600;
+  color: var(--lms-text-secondary);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.lms-collapse-expand-group {
+  display: inline-flex;
+  align-items: center;
+  background: var(--lms-surface-muted);
+  border: 1px solid var(--lms-border);
+  border-radius: var(--lms-radius-sm);
+  padding: 2px;
+  box-shadow: var(--lms-shadow-xs);
+}
+
+.lms-collapse-divider {
+  width: 1px;
+  height: 14px;
+  background: var(--lms-border-strong);
+  margin: 0 1px;
+}
+
+.lms-compact-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  height: 26px;
+  font-size: var(--lms-font-xs);
+  font-weight: 500;
+  color: var(--lms-text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: var(--lms-radius-xs);
+  cursor: pointer;
+  line-height: 1;
+  transition: background var(--lms-transition-fast), color var(--lms-transition-fast), box-shadow var(--lms-transition-fast);
+}
+
+.lms-compact-toggle-btn:hover {
+  background: var(--lms-surface);
+  color: var(--lms-text-primary);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.lms-compact-toggle-btn:focus-visible {
+  outline: 2px solid var(--lms-border-focus);
+  outline-offset: 1px;
+}
+
+.lms-compact-toggle-btn:active {
+  background: var(--lms-border-light);
+}
+
+.lms-compact-toggle-btn svg {
+  flex-shrink: 0;
+  color: var(--lms-text-muted);
+  transition: color var(--lms-transition-fast);
+}
+
+.lms-compact-toggle-btn:hover svg {
+  color: var(--lms-text-primary);
+}
+
+/* D2: Drag-to-Reorder */
+.lms-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--lms-touch-min);
+  height: var(--lms-touch-min);
+  min-width: var(--lms-touch-min);
+  min-height: var(--lms-touch-min);
+  cursor: grab;
+  color: var(--lms-text-muted);
+  background: none;
+  border: none;
+  border-radius: var(--lms-radius-sm);
+  padding: 0;
+  user-select: none;
+  touch-action: none;
+}
+
+.lms-drag-handle:hover {
+  color: var(--lms-primary);
+  background: var(--lms-surface-muted);
+}
+
+.lms-drag-handle:focus-visible {
+  outline: 2px solid var(--lms-primary);
+  outline-offset: 2px;
+}
+
+.lms-drag-handle:active {
+  cursor: grabbing;
+}
+
+.lms-module-card.is-dragging,
+.lms-question-card.is-dragging {
+  opacity: 0.4;
+  border: 2px dashed var(--lms-primary);
+  background: var(--lms-primary-light);
+}
+
+.lms-card-drop-target {
+  border-top: 3px solid var(--lms-primary) !important;
+}
+
+/* D3: Unsaved Changes Badge */
+.lms-unsaved-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+  border-radius: 9999px;
+  font-size: var(--lms-font-xs);
+  font-weight: 600;
+}
+
+.lms-unsaved-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #f59e0b;
+}
+
+/* D5: Import Questions Panel */
+.lms-import-panel {
+  background: var(--lms-surface-subtle);
+  border: 1px solid var(--lms-border);
+  border-radius: var(--lms-radius-md);
+  padding: var(--lms-space-md);
+  margin-bottom: var(--lms-space-lg);
+}
+
+.lms-import-preview {
+  margin-top: var(--lms-space-md);
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.lms-import-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--lms-font-sm);
+}
+
+.lms-import-table th,
+.lms-import-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--lms-border-light);
+  text-align: left;
+}
+
+.lms-import-status-valid {
+  color: #16a34a;
+  font-weight: 600;
+}
+
+.lms-import-status-error {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+/* D6: Duration Mismatch */
+.lms-duration-mismatch {
+  color: #b45309;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .module-collapse-btn svg {
+    transition: none;
+  }
 }
 
 /* Audience Grid & Panels */

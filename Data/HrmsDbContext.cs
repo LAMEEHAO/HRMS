@@ -113,6 +113,7 @@ public sealed partial class HrmsDbContext(
     public DbSet<CourseTargetEmployee> CourseTargetEmployees => Set<CourseTargetEmployee>();
     public DbSet<CourseEnrollmentProgress> CourseEnrollmentProgress => Set<CourseEnrollmentProgress>();
     public DbSet<QuizAttempt> QuizAttempts => Set<QuizAttempt>();
+    public DbSet<EmployeeSkill> EmployeeSkills => Set<EmployeeSkill>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -381,6 +382,17 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<CourseTargetEmployee>(builder, "course_target_employees");
         MapLifecycleEntity<CourseEnrollmentProgress>(builder, "course_enrollment_progress");
         MapLifecycleEntity<QuizAttempt>(builder, "quiz_attempts");
+        MapLifecycleEntity<EmployeeSkill>(builder, "employee_skills");
+
+        builder.Entity<EmployeeSkill>(entity =>
+        {
+            entity.HasOne(s => s.Company).WithMany().HasForeignKey(s => s.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(s => s.Employee).WithMany().HasForeignKey(s => s.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(s => s.Course).WithMany(c => c.AwardedSkills).HasForeignKey(s => s.CourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(s => s.Enrollment).WithMany(e => e.EarnedSkills).HasForeignKey(s => s.EnrollmentId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasIndex(s => new { s.EmployeeId, s.CourseId, s.SkillName });
+        });
+
 
         builder.Entity<Course>(entity =>
         {

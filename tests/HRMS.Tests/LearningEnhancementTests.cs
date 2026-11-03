@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Pages.Learning;
@@ -818,6 +819,206 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         Assert.Equal("In Progress", playerModel.Enrollment.Status);
         Assert.Empty(playerModel.CompletedModuleIds);
         Assert.False(playerModel.AllModulesCompleted);
+    }
+
+    [Fact]
+    public async Task CourseEdit_metadata_only_update_does_not_reset_learner_progress()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, courseId) = await SeedEnvironmentAsync(db);
+        var now = DateTimeOffset.UtcNow;
+
+        var course = await db.Courses.Include(c => c.Modules).Include(c => c.Quizzes).ThenInclude(q => q.Questions).FirstAsync(c => c.Id == courseId);
+        var originalMod1Id = course.Modules[0].Id;
+        var originalMod2Id = course.Modules[1].Id;
+        var originalQ1Id = course.Quiz!.Questions[0].Id;
+        var originalQ2Id = course.Quiz.Questions[1].Id;
+
+        // Employee 1 previously completed the course
+        var enrollment = new CourseEnrollment
+        {
+            Id = Interlocked.Add(ref seed, 1),
+            CompanyId = c1,
+            CourseId = courseId,
+            EmployeeId = e1,
+            UserId = u1,
+            Status = "Completed",
+            ProgressPercentage = 100,
+            CompletionDate = now.AddDays(-5),
+            QuizScore = 100,
+            CompletedItemsCsv = $"{originalMod1Id},{originalMod2Id}",
+            CreatedAt = now.AddDays(-10)
+        };
+        db.CourseEnrollments.Add(enrollment);
+
+        db.CourseEnrollmentProgress.AddRange(
+            new CourseEnrollmentProgress { EnrollmentId = enrollment.Id, ModuleId = originalMod1Id, CompletedAt = now.AddDays(-5), CreatedAt = now.AddDays(-5) },
+            new CourseEnrollmentProgress { EnrollmentId = enrollment.Id, ModuleId = originalMod2Id, CompletedAt = now.AddDays(-5), CreatedAt = now.AddDays(-5) }
+        );
+        await db.SaveChangesAsync();
+
+        var nav = new TestNavigation(
+            ("courses-training", new ModuleAccess(1, "COURSES_TRAINING", "Course Management", "courses-training", "Learning", true, true, true, false, false, false))
+        );
+        var admin = CreatePrincipal(c1, e1, u1, "HR_MANAGER");
+        var audit = new RecordingAuditWriter();
+
+        var editModel = new CourseEditModel(db, nav, new TestCompanyContext(c1), audit)
+        {
+            PageContext = CreatePageContext(admin),
+            CourseId = courseId,
+            Input = new CourseEditModel.CourseInputForm
+            {
+                Title = "Typo Fixed Course Title",
+                Description = "Updated Description",
+                Category = "Compliance",
+                DurationMinutes = 20,
+                TargetAudienceType = "ALL",
+                EnableQuiz = true,
+                QuizTitle = "Assessment",
+                QuizPassingScore = 80,
+                QuizDurationMinutes = 15,
+                ResetLearnerProgress = false,
+                Modules = new List<CourseEditModel.ModuleInput>
+                {
+                    new() { Id = originalMod1Id, Title = "Module 1", DurationMinutes = 10, BlockType = "Markdown", Content = "# Mod 1\r\nContent" },
+                    new() { Id = originalMod2Id, Title = "Module 2", DurationMinutes = 10, BlockType = "Markdown", Content = "# Mod 2\r\nContent" }
+                },
+                QuizQuestions = new List<CourseEditModel.QuestionInput>
+                {
+                    new()
+                    {
+                        Id = originalQ1Id,
+                        QuestionText = "Is PDPA mandatory?",
+                        CorrectOptionIndex = 0,
+                        Option0 = "Yes",
+                        Option1 = "No"
+                    },
+                    new()
+                    {
+                        Id = originalQ2Id,
+                        QuestionText = "Should passwords be shared?",
+                        CorrectOptionIndex = 1,
+                        Option0 = "Yes",
+                        Option1 = "No"
+                    }
+                }
+            }
+        };
+
+        var postRes = await editModel.OnPostAsync("hr_manager", CancellationToken.None);
+        Assert.IsType<RedirectToPageResult>(postRes);
+
+        // Verify enrollment was NOT reset
+        var reloadedEnrollment = await db.CourseEnrollments
+            .Include(e => e.Progress)
+            .FirstAsync(e => e.Id == enrollment.Id);
+
+        Assert.Equal(100, reloadedEnrollment.ProgressPercentage);
+        Assert.Equal("Completed", reloadedEnrollment.Status);
+        Assert.NotNull(reloadedEnrollment.CompletionDate);
+        Assert.Equal(100, reloadedEnrollment.QuizScore);
+        Assert.Equal(2, reloadedEnrollment.Progress.Count);
+    }
+
+    [Fact]
+    public async Task CourseEdit_explicit_reset_checkbox_resets_learner_progress_even_without_syllabus_changes()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, courseId) = await SeedEnvironmentAsync(db);
+        var now = DateTimeOffset.UtcNow;
+
+        var course = await db.Courses.Include(c => c.Modules).Include(c => c.Quizzes).ThenInclude(q => q.Questions).FirstAsync(c => c.Id == courseId);
+        var originalMod1Id = course.Modules[0].Id;
+        var originalMod2Id = course.Modules[1].Id;
+        var originalQ1Id = course.Quiz!.Questions[0].Id;
+        var originalQ2Id = course.Quiz.Questions[1].Id;
+
+        // Employee 1 previously completed the course
+        var enrollment = new CourseEnrollment
+        {
+            Id = Interlocked.Add(ref seed, 1),
+            CompanyId = c1,
+            CourseId = courseId,
+            EmployeeId = e1,
+            UserId = u1,
+            Status = "Completed",
+            ProgressPercentage = 100,
+            CompletionDate = now.AddDays(-5),
+            QuizScore = 100,
+            CompletedItemsCsv = $"{originalMod1Id},{originalMod2Id}",
+            CreatedAt = now.AddDays(-10)
+        };
+        db.CourseEnrollments.Add(enrollment);
+
+        db.CourseEnrollmentProgress.AddRange(
+            new CourseEnrollmentProgress { EnrollmentId = enrollment.Id, ModuleId = originalMod1Id, CompletedAt = now.AddDays(-5), CreatedAt = now.AddDays(-5) },
+            new CourseEnrollmentProgress { EnrollmentId = enrollment.Id, ModuleId = originalMod2Id, CompletedAt = now.AddDays(-5), CreatedAt = now.AddDays(-5) }
+        );
+        await db.SaveChangesAsync();
+
+        var nav = new TestNavigation(
+            ("courses-training", new ModuleAccess(1, "COURSES_TRAINING", "Course Management", "courses-training", "Learning", true, true, true, false, false, false))
+        );
+        var admin = CreatePrincipal(c1, e1, u1, "HR_MANAGER");
+        var audit = new RecordingAuditWriter();
+
+        var editModel = new CourseEditModel(db, nav, new TestCompanyContext(c1), audit)
+        {
+            PageContext = CreatePageContext(admin),
+            CourseId = courseId,
+            Input = new CourseEditModel.CourseInputForm
+            {
+                Title = "Typo Fixed Course Title",
+                Description = "Updated Description",
+                Category = "Compliance",
+                DurationMinutes = 20,
+                TargetAudienceType = "ALL",
+                EnableQuiz = true,
+                QuizTitle = "Assessment",
+                QuizPassingScore = 80,
+                QuizDurationMinutes = 15,
+                ResetLearnerProgress = true, // Admin explicitly opted in
+                Modules = new List<CourseEditModel.ModuleInput>
+                {
+                    new() { Id = originalMod1Id, Title = "Module 1", DurationMinutes = 10, BlockType = "Markdown", Content = "# Mod 1\r\nContent" },
+                    new() { Id = originalMod2Id, Title = "Module 2", DurationMinutes = 10, BlockType = "Markdown", Content = "# Mod 2\r\nContent" }
+                },
+                QuizQuestions = new List<CourseEditModel.QuestionInput>
+                {
+                    new()
+                    {
+                        Id = originalQ1Id,
+                        QuestionText = "Is PDPA mandatory?",
+                        CorrectOptionIndex = 0,
+                        Option0 = "Yes",
+                        Option1 = "No"
+                    },
+                    new()
+                    {
+                        Id = originalQ2Id,
+                        QuestionText = "Should passwords be shared?",
+                        CorrectOptionIndex = 1,
+                        Option0 = "Yes",
+                        Option1 = "No"
+                    }
+                }
+            }
+        };
+
+        var postRes = await editModel.OnPostAsync("hr_manager", CancellationToken.None);
+        Assert.IsType<RedirectToPageResult>(postRes);
+
+        // Verify enrollment WAS reset because ResetLearnerProgress is true
+        var reloadedEnrollment = await db.CourseEnrollments
+            .Include(e => e.Progress)
+            .FirstAsync(e => e.Id == enrollment.Id);
+
+        Assert.Equal(0, reloadedEnrollment.ProgressPercentage);
+        Assert.Equal("In Progress", reloadedEnrollment.Status);
+        Assert.Null(reloadedEnrollment.CompletionDate);
+        Assert.Null(reloadedEnrollment.QuizScore);
+        Assert.Empty(reloadedEnrollment.Progress);
     }
 
     [Fact]
@@ -1982,6 +2183,268 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         Assert.Equal("Exempted by HR: completed equivalent external course", allEnrollmentsForEmp1[0].RemovalReason);
     }
 
+    [Fact]
+    public async Task CourseEdit_OnGet_NewCourse_SeedsQuizDisabledAndZeroQuestions()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, _, e1, _, u1, _, _) = await SeedEnvironmentAsync(db);
+
+        var nav = new TestNavigation(("courses-training", new ModuleAccess(1, "COURSES_TRAINING", "Course Management", "courses-training", "Learning", true, true, true, false, false, false)));
+        var admin = CreatePrincipal(c1, e1, u1, "HR_MANAGER");
+        var audit = new RecordingAuditWriter();
+
+        var editModel = new CourseEditModel(db, nav, new TestCompanyContext(c1), audit)
+        {
+            PageContext = CreatePageContext(admin)
+        };
+
+        var result = await editModel.OnGetAsync(null, "hr_manager", CancellationToken.None);
+
+        Assert.IsType<Microsoft.AspNetCore.Mvc.RazorPages.PageResult>(result);
+        Assert.False(editModel.Input.EnableQuiz);
+        Assert.Empty(editModel.Input.QuizQuestions);
+        Assert.Equal("Final Assessment", editModel.Input.QuizTitle);
+        Assert.Equal(80, editModel.Input.QuizPassingScore);
+        Assert.Equal(10, editModel.Input.QuizDurationMinutes);
+    }
+
+    [Fact]
+    public async Task RecordsModel_OnGetAsync_populates_course_reports_and_learner_records_with_kpis()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, _, e1, e2, u1, _, courseId) = await SeedEnvironmentAsync(db);
+        var now = DateTimeOffset.UtcNow;
+
+        var enrollment = new CourseEnrollment
+        {
+            Id = Interlocked.Add(ref seed, 1),
+            CompanyId = c1,
+            CourseId = courseId,
+            EmployeeId = e1,
+            UserId = u1,
+            Status = "Completed",
+            ProgressPercentage = 100,
+            QuizScore = 95,
+            EnrolledAt = now.AddDays(-10),
+            CompletionDate = now.AddDays(-2),
+            CreatedAt = now.AddDays(-10)
+        };
+        db.CourseEnrollments.Add(enrollment);
+        await db.SaveChangesAsync();
+
+        var nav = new TestNavigation(
+            ("training-records", new ModuleAccess(1, "TRAINING_RECORDS", "Training Records", "training-records", "Learning", true, true, false, false, false, false))
+        );
+        var admin = CreatePrincipal(c1, e1, u1, "HR_MANAGER");
+
+        var recordsModel = new RecordsModel(db, nav, new TestCompanyContext(c1))
+        {
+            PageContext = CreatePageContext(admin)
+        };
+
+        var result = await recordsModel.OnGetAsync("hr_manager", CancellationToken.None);
+        Assert.IsType<PageResult>(result);
+
+        // Course reports & KPIs populated
+        Assert.NotEmpty(recordsModel.CourseReports);
+        Assert.True(recordsModel.ReportTotalEligible > 0);
+        Assert.True(recordsModel.ReportTotalEnrolled >= 1);
+        Assert.True(recordsModel.ReportCompleted >= 1);
+        Assert.True(recordsModel.ReportCompletionRate > 0);
+
+        // Learner records populated with pass status
+        Assert.NotEmpty(recordsModel.Records);
+        var rec = recordsModel.Records.FirstOrDefault(r => r.EnrollmentId == enrollment.Id);
+        Assert.NotNull(rec);
+        Assert.Equal("Completed", rec.Status);
+        Assert.Equal(95, rec.QuizScore);
+        Assert.True(rec.QuizPassed);
+    }
+
+    [Fact]
+    public async Task RecordsModel_OnGetExportCsvAsync_supports_both_overview_and_learner_views()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, _, e1, _, u1, _, courseId) = await SeedEnvironmentAsync(db);
+        var now = DateTimeOffset.UtcNow;
+
+        var enrollment = new CourseEnrollment
+        {
+            Id = Interlocked.Add(ref seed, 1),
+            CompanyId = c1,
+            CourseId = courseId,
+            EmployeeId = e1,
+            UserId = u1,
+            Status = "In Progress",
+            ProgressPercentage = 50,
+            QuizScore = 60,
+            EnrolledAt = now.AddDays(-5),
+            CreatedAt = now.AddDays(-5)
+        };
+        db.CourseEnrollments.Add(enrollment);
+        await db.SaveChangesAsync();
+
+        var nav = new TestNavigation(
+            ("training-records", new ModuleAccess(1, "TRAINING_RECORDS", "Training Records", "training-records", "Learning", true, true, false, false, false, false))
+        );
+        var admin = CreatePrincipal(c1, e1, u1, "HR_MANAGER");
+
+        // 1. Export Overview CSV
+        var overviewModel = new RecordsModel(db, nav, new TestCompanyContext(c1))
+        {
+            PageContext = CreatePageContext(admin),
+            View = "overview"
+        };
+
+        var csvOverviewResult = await overviewModel.OnGetExportCsvAsync(CancellationToken.None);
+        var fileOverview = Assert.IsType<FileContentResult>(csvOverviewResult);
+        var csvOverviewText = Encoding.UTF8.GetString(fileOverview.FileContents);
+        Assert.Contains("Course Title", csvOverviewText);
+        Assert.Contains("Eligible Staff", csvOverviewText);
+
+        // 2. Export Learner CSV
+        var learnerModel = new RecordsModel(db, nav, new TestCompanyContext(c1))
+        {
+            PageContext = CreatePageContext(admin),
+            View = "learners"
+        };
+
+        var csvLearnerResult = await learnerModel.OnGetExportCsvAsync(CancellationToken.None);
+        var fileLearner = Assert.IsType<FileContentResult>(csvLearnerResult);
+        var csvLearnerText = Encoding.UTF8.GetString(fileLearner.FileContents);
+        Assert.Contains("Employee No", csvLearnerText);
+        Assert.Contains("Quiz Score %", csvLearnerText);
+    }
+
+    [Fact]
+    public async Task Course_completion_awards_skills_and_populates_employee_profile()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, _, emp1, _, u1, _, _) = await SeedEnvironmentAsync(db);
+        var audit = new RecordingAuditWriter();
+        var skillService = new SkillEarningService(db, audit);
+
+        // 1. Create a course with skills defined
+        var course = new Course
+        {
+            CompanyId = c1,
+            Title = "Workplace Safety & First Aid",
+            Category = "Safety",
+            DurationMinutes = 45,
+            Status = "Published",
+            Skills = "First Aid, Hazard Identification, Emergency Response",
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Courses.Add(course);
+        await db.SaveChangesAsync();
+
+        var version = new CourseVersion
+        {
+            CourseId = course.Id,
+            VersionNo = 1,
+            Status = "Published",
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.CourseVersions.Add(version);
+
+        var module = new CourseModule
+        {
+            CourseId = course.Id,
+            CourseVersionId = version.Id,
+            Title = "Basic CPR & First Aid",
+            DurationMinutes = 45,
+            SortOrder = 1,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.CourseModules.Add(module);
+        await db.SaveChangesAsync();
+
+        // 2. Enroll learner
+        var enr = new CourseEnrollment
+        {
+            CompanyId = c1,
+            CourseId = course.Id,
+            CourseVersionId = version.Id,
+            EmployeeId = emp1,
+            UserId = u1,
+            Status = "In Progress",
+            ProgressPercentage = 0,
+            EnrolledAt = DateTimeOffset.UtcNow,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.CourseEnrollments.Add(enr);
+        await db.SaveChangesAsync();
+
+        // Initially no skills earned
+        var initialSkills = await skillService.GetEmployeeEarnedSkillsAsync(emp1);
+        Assert.Empty(initialSkills);
+
+        // 3. Complete module and trigger completion
+        var prog = new CourseEnrollmentProgress
+        {
+            EnrollmentId = enr.Id,
+            ModuleId = module.Id,
+            CompletedAt = DateTimeOffset.UtcNow,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.CourseEnrollmentProgress.Add(prog);
+        enr.Status = "Completed";
+        enr.ProgressPercentage = 100;
+        enr.CompletionDate = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+
+        // Award skills
+        var awarded = await skillService.AwardSkillsForCourseCompletionAsync(enr.Id);
+        Assert.Equal(3, awarded.Count);
+        Assert.Contains(awarded, s => s.SkillName == "First Aid");
+        Assert.Contains(awarded, s => s.SkillName == "Hazard Identification");
+        Assert.Contains(awarded, s => s.SkillName == "Emergency Response");
+
+        // 4. Verify GetEmployeeEarnedSkillsAsync returns all 3 skills
+        var earnedSkills = await skillService.GetEmployeeEarnedSkillsAsync(emp1);
+        Assert.Equal(3, earnedSkills.Count);
+        Assert.All(earnedSkills, s => Assert.Equal(course.Title, s.CourseTitle));
+
+        // 5. Subsequent calls do not duplicate skills
+        var reAwarded = await skillService.AwardSkillsForCourseCompletionAsync(enr.Id);
+        Assert.Empty(reAwarded);
+        var earnedAfterReaward = await skillService.GetEmployeeEarnedSkillsAsync(emp1);
+        Assert.Equal(3, earnedAfterReaward.Count);
+
+        // 6. Test seamless backfill: Another completed enrollment with skills defined
+        var course2 = new Course
+        {
+            CompanyId = c1,
+            Title = "Cybersecurity Awareness",
+            Category = "IT",
+            DurationMinutes = 30,
+            Status = "Published",
+            Skills = "Data Privacy, Phishing Defense",
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Courses.Add(course2);
+        await db.SaveChangesAsync();
+
+        var enr2 = new CourseEnrollment
+        {
+            CompanyId = c1,
+            CourseId = course2.Id,
+            EmployeeId = emp1,
+            UserId = u1,
+            Status = "Completed",
+            ProgressPercentage = 100,
+            CompletionDate = DateTimeOffset.UtcNow,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.CourseEnrollments.Add(enr2);
+        await db.SaveChangesAsync();
+
+        // GetEmployeeEarnedSkillsAsync automatically backfills missing EmployeeSkill records
+        var totalEarned = await skillService.GetEmployeeEarnedSkillsAsync(emp1);
+        Assert.Equal(5, totalEarned.Count);
+        Assert.Contains(totalEarned, s => s.SkillName == "Data Privacy");
+        Assert.Contains(totalEarned, s => s.SkillName == "Phishing Defense");
+    }
     private sealed class TestCompanyTimeService : ICompanyTimeService
     {
         public Task<TimeZoneInfo> GetTimeZoneAsync(CancellationToken cancellationToken = default) => Task.FromResult(TimeZoneInfo.Utc);

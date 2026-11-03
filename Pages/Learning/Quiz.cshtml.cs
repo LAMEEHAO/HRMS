@@ -16,8 +16,10 @@ public sealed class QuizModel(
     INavigationPermissionService navigation,
     CourseCertificateService certificateService,
     ICourseAccessService courseAccess,
-    IHrmsAuditWriter audit) : PageModel
+    IHrmsAuditWriter audit,
+    ISkillEarningService? skillEarningService = null) : PageModel
 {
+    private readonly ISkillEarningService skillEarningService = skillEarningService ?? new SkillEarningService(db, audit);
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public Course CourseData { get; private set; } = null!;
     public CourseQuiz QuizData { get; private set; } = null!;
@@ -92,29 +94,6 @@ public sealed class QuizModel(
                 .ToHashSet();
 
             var allModulesCompleted = validModuleIds.Count > 0 && validModuleIds.IsSubsetOf(completedModuleIds);
-
-            // Auto-sync: If course was edited and has incomplete modules or unpassed quiz, reset stale 100%/Completed state
-            if ((!allModulesCompleted || Enrollment.QuizScore == null) && (Enrollment.ProgressPercentage == 100 || Enrollment.Status == "Completed"))
-            {
-                Enrollment.ProgressPercentage = 0;
-                Enrollment.CompletedItemsCsv = string.Empty;
-                Enrollment.QuizScore = null;
-                if (Enrollment.Status == "Completed")
-                {
-                    Enrollment.Status = "In Progress";
-                }
-                Enrollment.CompletionDate = null;
-                Enrollment.RecertCycle = (Enrollment.RecertCycle <= 0 ? 1 : Enrollment.RecertCycle) + 1;
-                Enrollment.RecertStartedAt = null;
-                if (Enrollment.Progress.Count > 0 && !allModulesCompleted)
-                {
-                    db.CourseEnrollmentProgress.RemoveRange(Enrollment.Progress);
-                    completedModuleIds.Clear();
-                    allModulesCompleted = false;
-                }
-                await db.SaveChangesAsync(ct);
-                currentCycle = Enrollment.RecertCycle;
-            }
 
             // Early recertification: If user completed with a valid cert, but recertification was started, allow quiz
             var activeCert = Enrollment.Certificate;
@@ -372,6 +351,7 @@ public sealed class QuizModel(
             Enrollment.CompletionDate = now;
             Enrollment.RecertStartedAt = null; // Recertification cycle successfully complete
             await db.SaveChangesAsync(ct);
+            await skillEarningService.AwardSkillsForCourseCompletionAsync(Enrollment.Id, ct);
 
             // Issue or renew certificate
             var cert = await certificateService.IssueOrRenewCertificateAsync(Enrollment, CourseData, ct);

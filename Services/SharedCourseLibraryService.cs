@@ -63,7 +63,8 @@ public sealed record SharedCourseInput(
     List<CompanyDepartmentSelection>? SelectedDepartments,
     string? ChangeNote,
     List<ModuleContentInput>? Modules = null,
-    QuizContentInput? Quiz = null
+    QuizContentInput? Quiz = null,
+    string? Skills = null
 );
 
 public sealed record CompanyDepartmentSelection(
@@ -317,6 +318,7 @@ public sealed class SharedCourseLibraryService(
                     Title = input.Title.Trim(),
                     Category = input.Category?.Trim(),
                     Description = input.Description?.Trim(),
+                    Skills = input.Skills?.Trim(),
                     DurationMinutes = input.DurationMinutes,
                     CertificateValidityMonths = input.CertificateValidityMonths,
                     DueDays = input.DueDays,
@@ -400,6 +402,7 @@ public sealed class SharedCourseLibraryService(
                 course.Title = input.Title.Trim();
                 course.Category = input.Category?.Trim();
                 course.Description = input.Description?.Trim();
+                course.Skills = input.Skills?.Trim();
                 course.DurationMinutes = input.DurationMinutes;
                 course.CertificateValidityMonths = input.CertificateValidityMonths;
                 course.DueDays = input.DueDays;

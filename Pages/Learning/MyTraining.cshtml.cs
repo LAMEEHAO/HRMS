@@ -54,6 +54,8 @@ public sealed class MyTrainingModel(
         string? Category,
         string? ThumbnailUrl,
         int ProgressPercentage,
+        int? QuizScore,
+        bool? QuizPassed,
         DateTimeOffset EnrolledAt,
         DateTimeOffset? DueDate = null
     );
@@ -65,6 +67,7 @@ public sealed class MyTrainingModel(
         string? Category,
         string? ThumbnailUrl,
         int? QuizScore,
+        bool? QuizPassed,
         DateTimeOffset? CompletedDate,
         long? CertificateId,
         string? CertificateCode,
@@ -111,6 +114,7 @@ public sealed class MyTrainingModel(
             var myEnrollments = await db.CourseEnrollments
                 .AsNoTracking()
                 .Include(e => e.Course)
+                    .ThenInclude(c => c!.Quizzes)
                 .Include(e => e.Certificates)
                 .Include(e => e.Progress)
                 .Where(e => e.EmployeeId == employeeId.Value && e.CompanyId == companyId.Value && e.DeletedAt == null && e.Course != null && e.Course.DeletedAt == null)
@@ -119,16 +123,23 @@ public sealed class MyTrainingModel(
 
             InProgress = myEnrollments
                 .Where(e => e.Status == "In Progress")
-                .Select(e => new InProgressView(
-                    e.CourseId,
-                    e.Id,
-                    e.Course!.Title,
-                    e.Course.Category,
-                    e.Course.ThumbnailUrl,
-                    e.ProgressPercentage,
-                    e.EnrolledAt,
-                    e.DueDate
-                )).ToList();
+                .Select(e =>
+                {
+                    var passingScore = e.Course?.Quiz?.PassingScore ?? 80;
+                    var quizPassed = e.QuizScore.HasValue ? (e.QuizScore.Value >= passingScore) : (bool?)null;
+                    return new InProgressView(
+                        e.CourseId,
+                        e.Id,
+                        e.Course!.Title,
+                        e.Course.Category,
+                        e.Course.ThumbnailUrl,
+                        e.ProgressPercentage,
+                        e.QuizScore,
+                        quizPassed,
+                        e.EnrolledAt,
+                        e.DueDate
+                    );
+                }).ToList();
 
             var now = DateTimeOffset.UtcNow;
             Completed = myEnrollments
@@ -140,6 +151,8 @@ public sealed class MyTrainingModel(
                     var daysUntil = activeCert?.ExpiryDate.HasValue == true
                         ? (int)Math.Ceiling((activeCert.ExpiryDate.Value - now).TotalDays)
                         : (int?)null;
+                    var passingScore = e.Course?.Quiz?.PassingScore ?? 80;
+                    var quizPassed = e.QuizScore.HasValue ? (e.QuizScore.Value >= passingScore || activeCert != null) : (bool?)null;
 
                     return new CompletedView(
                         e.CourseId,
@@ -148,6 +161,7 @@ public sealed class MyTrainingModel(
                         e.Course.Category,
                         e.Course.ThumbnailUrl,
                         e.QuizScore,
+                        quizPassed,
                         e.CompletionDate,
                         activeCert?.Id,
                         activeCert?.CertificateCode,

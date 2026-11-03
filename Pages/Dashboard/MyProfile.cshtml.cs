@@ -25,8 +25,10 @@ public sealed class MyProfileModel(
     IWebHostEnvironment environment,
     ICurrentCompanyContext companyContext,
     ICompanyTimeService companyTime,
-    PersonalDataProtector personalDataProtector) : PageModel
+    PersonalDataProtector personalDataProtector,
+    ISkillEarningService? skillEarningService = null) : PageModel
 {
+    private readonly ISkillEarningService skillEarningService = skillEarningService ?? new SkillEarningService(db, audit);
     public bool CanViewSensitiveCurrent { get; private set; }
     public bool SensitiveRevealed { get; private set; }
     public bool HasProtectedSection => Section is "personal" or "bank" or "statutory" or "dependants";
@@ -61,7 +63,8 @@ public sealed class MyProfileModel(
         ("bank", "Bank Information", "my-bank-information"),
         ("statutory", "Statutory Information", "my-statutory-information"),
         ("dependants", "Dependants", "my-dependants"),
-        ("documents", "Documents", "my-documents")
+        ("documents", "Documents", "my-documents"),
+        ("skills", "Skills & Competencies", "my-skills")
     ];
 
     public RoleDashboardDefinition Definition { get; private set; } = null!;
@@ -74,6 +77,7 @@ public sealed class MyProfileModel(
     public IReadOnlyList<EmployeeEmergencyContact> EmergencyContacts { get; private set; } = [];
     public IReadOnlyList<EmployeeDependent> Dependants { get; private set; } = [];
     public IReadOnlyList<EmployeeDocument> Documents { get; private set; } = [];
+    public IReadOnlyList<EarnedSkillView> EarnedSkills { get; private set; } = [];
     public IReadOnlyList<MyProfileTab> Tabs { get; private set; } = [];
     public IReadOnlyList<ReferenceValue> GenderOptions { get; private set; } = [];
     public IReadOnlyList<ReferenceValue> RaceOptions { get; private set; } = [];
@@ -769,6 +773,7 @@ public sealed class MyProfileModel(
             .Where(value => value.EmployeeId == employeeId && value.DeletedAt == null)
             .OrderByDescending(value => value.CreatedAt)
             .ToListAsync(cancellationToken);
+        EarnedSkills = await skillEarningService.GetEmployeeEarnedSkillsAsync(employeeId, cancellationToken);
 
         var typeCodes = new[] { "GENDER", "RACE", "RELIGION", "NATIONALITY", "MARITAL_STATUS", "RELATIONSHIP", "BANK", "DOCUMENT_TYPE", "TAX_RESIDENCY" };
         var references = await db.ReferenceValues.AsNoTracking()

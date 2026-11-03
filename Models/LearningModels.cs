@@ -26,6 +26,10 @@ public sealed class Course
     [Column("description")]
     public string? Description { get; set; }
 
+    [StringLength(1000)]
+    [Column("skills")]
+    public string? Skills { get; set; }
+
     [Column("duration_minutes")]
     public int? DurationMinutes { get; set; }
 
@@ -104,6 +108,7 @@ public sealed class Course
     public List<CourseEnrollment> Enrollments { get; set; } = new();
     public List<CourseTargetDepartment> TargetDepartments { get; set; } = new();
     public List<CourseTargetEmployee> TargetEmployees { get; set; } = new();
+    public List<EmployeeSkill> AwardedSkills { get; set; } = new();
 
     [NotMapped]
     public CourseVersion? LatestPublishedVersion =>
@@ -500,6 +505,7 @@ public sealed class CourseEnrollment
 
     public List<CourseEnrollmentProgress> Progress { get; set; } = new();
     public List<QuizAttempt> QuizAttempts { get; set; } = new();
+    public List<EmployeeSkill> EarnedSkills { get; set; } = new();
 }
 
 [Table("course_certificates")]
@@ -640,6 +646,45 @@ public sealed class CourseTargetEmployee
     [Column("employee_id")]
     public long EmployeeId { get; set; }
     public Employee? Employee { get; set; }
+
+    [Column("created_at")]
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    [Column("deleted_at")]
+    public DateTimeOffset? DeletedAt { get; set; }
+}
+
+
+[Table("employee_skills")]
+public sealed class EmployeeSkill
+{
+    [Key]
+    [Column("id")]
+    public long Id { get; set; }
+
+    [Column("company_id")]
+    public long CompanyId { get; set; }
+    public Company? Company { get; set; }
+
+    [Column("employee_id")]
+    public long EmployeeId { get; set; }
+    public Employee? Employee { get; set; }
+
+    [Required]
+    [StringLength(100)]
+    [Column("skill_name")]
+    public string SkillName { get; set; } = string.Empty;
+
+    [Column("course_id")]
+    public long CourseId { get; set; }
+    public Course? Course { get; set; }
+
+    [Column("enrollment_id")]
+    public long? EnrollmentId { get; set; }
+    public CourseEnrollment? Enrollment { get; set; }
+
+    [Column("earned_at")]
+    public DateTimeOffset EarnedAt { get; set; } = DateTimeOffset.UtcNow;
 
     [Column("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;

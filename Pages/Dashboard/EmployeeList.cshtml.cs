@@ -23,9 +23,11 @@ public sealed class EmployeeListModel(
     PersonalDataProtector personalDataProtector,
     ExistingEmployeeLoginService? existingLogins = null,
     ShiftAssignmentService? shiftAssignments = null,
-    ICourseAccessService? courseAccess = null) : PageModel
+    ICourseAccessService? courseAccess = null,
+    ISkillEarningService? skillEarningService = null) : PageModel
 {
     private readonly ShiftAssignmentService shiftAssignments = shiftAssignments ?? new ShiftAssignmentService(db, audit);
+    private readonly ISkillEarningService skillEarningService = skillEarningService ?? new SkillEarningService(db, audit);
     public bool SensitiveRevealed { get; private set; }
     public string ProtectedValue(byte[]? ciphertext) => ciphertext is not { Length: > 0 }
         ? "Not provided"
@@ -98,6 +100,7 @@ public sealed class EmployeeListModel(
     public bool CanResendSetupLink => !IsTeamScope && (CanManageLoginAccounts || CanEdit);
     public IReadOnlyList<EmployeeEducation> Education { get; private set; } = [];
     public IReadOnlyList<EmployeeEmploymentHistory> PreviousEmployment { get; private set; } = [];
+    public IReadOnlyList<EarnedSkillView> EarnedSkills { get; private set; } = [];
 
     // ---- Full profile shown in details mode (replaces the retired Employee Profile pages) ----
     // Everything is read for the selected employee in the session company only. Sensitive
@@ -279,6 +282,7 @@ public sealed class EmployeeListModel(
             {
                 Education=await db.Set<EmployeeEducation>().AsNoTracking().Where(e=>e.EmployeeId==id&&e.DeletedAt==null).OrderByDescending(e=>e.EndYear).ToListAsync(cancellationToken);
                 PreviousEmployment=await db.Set<EmployeeEmploymentHistory>().AsNoTracking().Where(e=>e.EmployeeId==id&&e.DeletedAt==null).OrderByDescending(e=>e.EndDate).ToListAsync(cancellationToken);
+                EarnedSkills=id.HasValue ? await this.skillEarningService.GetEmployeeEarnedSkillsAsync(id.Value, cancellationToken) : [];
                 if (SelectedMode == "details")
                 {
                     // Row existence only; no sensitive value is read for this list.

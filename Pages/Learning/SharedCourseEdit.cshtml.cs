@@ -49,6 +49,8 @@ public sealed class SharedCourseEditModel(
         public string? Category { get; set; }
 
         public string? Description { get; set; }
+        [StringLength(1000)]
+        public string? Skills { get; set; }
 
         [Range(1, 1000)]
         public int DurationMinutes { get; set; } = 30;
@@ -76,7 +78,7 @@ public sealed class SharedCourseEditModel(
         public List<ModuleInput> Modules { get; set; } = new();
 
         // Quiz
-        public bool EnableQuiz { get; set; } = true;
+        public bool EnableQuiz { get; set; } = false;
         public string QuizTitle { get; set; } = "Final Assessment";
         public int QuizPassingScore { get; set; } = 80;
         public int QuizDurationMinutes { get; set; } = 15;
@@ -155,6 +157,7 @@ public sealed class SharedCourseEditModel(
                 Title = course.Title,
                 Category = course.Category,
                 Description = course.Description,
+                Skills = course.Skills,
                 DurationMinutes = course.DurationMinutes ?? 30,
                 CertificateValidityMonths = course.CertificateValidityMonths,
                 DueDays = course.DueDays,
@@ -221,18 +224,7 @@ public sealed class SharedCourseEditModel(
                     Title = "Module 1: Introduction",
                     DurationMinutes = 10,
                     BlockType = "Markdown",
-                    Content = "Welcome to this course. In this module you will learn..."
-                });
-            }
-
-            if (Input.QuizQuestions.Count == 0)
-            {
-                Input.QuizQuestions.Add(new QuestionInput
-                {
-                    QuestionText = "Question 1",
-                    CorrectOptionIndex = 0,
-                    Option0 = "Option A",
-                    Option1 = "Option B"
+                    Content = string.Empty
                 });
             }
         }
@@ -332,6 +324,7 @@ public sealed class SharedCourseEditModel(
             Title: Input.Title,
             Category: Input.Category,
             Description: Input.Description,
+            Skills: Input.Skills,
             DurationMinutes: Input.DurationMinutes,
             CertificateValidityMonths: Input.CertificateValidityMonths,
             DueDays: Input.DueDays,

@@ -452,6 +452,7 @@ public sealed class ModuleModel(
             "my-statutory-information" => "statutory",
             "my-dependants" => "dependants",
             "my-documents" => "documents",
+            "my-skills" => "skills",
             _ => null,
         };
 

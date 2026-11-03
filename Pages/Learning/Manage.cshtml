@@ -92,10 +92,10 @@
             Course Inventory
         </a>
         <a class="lms-tab-link @(Model.CurrentTab == "report" ? "active" : "")"
-           asp-page="/Learning/Manage" asp-route-roleDashboard="@role" asp-route-tab="report"
+           asp-page="/Learning/Records" asp-route-roleDashboard="@role"
            aria-current="@(Model.CurrentTab == "report" ? "page" : "false")">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
-            Enrolment &amp; Completion Report
+            Enrolment &amp; Completion Report &rarr;
         </a>
     </div>
 
@@ -246,14 +246,14 @@
                                         }
                                     </td>
                                     <td data-label="Enrolled">
-                                        <a asp-page="/Learning/Manage" asp-route-tab="report" asp-route-courseId="@c.Id" asp-route-roleDashboard="@role" class="cell-title">
+                                        <a asp-page="/Learning/Records" asp-route-courseId="@c.Id" asp-route-roleDashboard="@role" class="cell-title">
                                             @c.EnrollmentsCount
                                         </a>
                                     </td>
                                     <td data-label="Created">@c.CreatedAt.ToString("dd MMM yyyy")</td>
                                     <td data-label="Actions">
                                         <div class="lms-action-icon-group">
-                                            <a class="lms-action-icon-btn is-report" asp-page="/Learning/Manage" asp-route-tab="report" asp-route-courseId="@c.Id" asp-route-roleDashboard="@role" title="Report" aria-label="Report">
+                                            <a class="lms-action-icon-btn is-report" asp-page="/Learning/Records" asp-route-courseId="@c.Id" asp-route-roleDashboard="@role" title="View Training Records & Reports" aria-label="View Training Records & Reports">
                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
                                                 <span class="lms-action-tooltip">Report</span>
                                             </a>
@@ -322,6 +322,19 @@
     }
     else if (Model.CurrentTab == "report")
     {
+        <section class="lms-card" aria-label="Consolidated Report Notice">
+            <header class="lms-card-header">
+                <div>
+                    <span class="lms-header-kicker">Unified Hub</span>
+                    <h2>Training Records &amp; Reports</h2>
+                    <p>Enrolment tracking and course analytics are now available in the dedicated Training Records &amp; Reports hub with CSV export and certificate management.</p>
+                </div>
+                <a class="dashboard-button primary" asp-page="/Learning/Records" asp-route-roleDashboard="@role">
+                    Open Training Records &rarr;
+                </a>
+            </header>
+        </section>
+
         <!-- KPI Metric Cards for Analytics -->
         <section class="learning-metrics-grid" aria-label="Course Analytics Summary">
             <article class="metric-card hoverable blue">

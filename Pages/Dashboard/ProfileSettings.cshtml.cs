@@ -17,7 +17,7 @@ public sealed class ProfileSettingsModel(HrmsDbContext db, INavigationPermission
 {
     private static readonly (string Key, string Slug)[] Sections = [
         ("employment", "my-employment-information"), ("personal", "my-personal-information"), ("contact", "my-contact-information"),
-        ("emergency", "my-emergency-contacts"), ("bank", "my-bank-information"), ("statutory", "my-statutory-information"), ("dependants", "my-dependants"), ("documents", "my-documents")];
+        ("emergency", "my-emergency-contacts"), ("bank", "my-bank-information"), ("statutory", "my-statutory-information"), ("dependants", "my-dependants"), ("documents", "my-documents"), ("skills", "my-skills")];
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public UserAccount Account { get; private set; } = null!;
     public Employee Employee { get; private set; } = null!;
