@@ -143,6 +143,51 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
         Assert.Equal("no-account",page.DirectoryRoutes(pageNumber:1)["LoginAccess"]);
     }
 
+    [Fact]
+    public async Task My_team_excludes_indirect_unrelated_cross_company_and_deleted_reports_everywhere()
+    {
+        await using var db=fixture.NewContext();var s=await Seed(db);
+        s.Probation.SuperiorId=s.Current.Id;
+        s.Notice.SuperiorId=s.Probation.Id; // Indirect report must not appear in My Team.
+        s.Foreign.SuperiorId=s.Current.Id;
+        s.Deleted.SuperiorId=s.Current.Id;
+        await db.SaveChangesAsync();
+        var team=Page(db,s);team.DirectoryView="all";
+        Assert.IsType<PageResult>(await team.OnGetAsync("hr-manager","team",null,null,default));
+        Assert.Equal(s.Probation.Id,Assert.Single(team.Employees).Id);Assert.Equal(1,team.TotalEmployees);
+        Assert.False(team.CanEdit);Assert.False(team.CanManageLoginAccounts);Assert.False(team.CanViewSensitive);
+        foreach(var id in new[]{s.Notice.Id,s.MissingStatus.Id,s.Foreign.Id,s.Deleted.Id,s.Current.Id})
+            Assert.IsType<NotFoundResult>(await Page(db,s).OnGetAsync("hr-manager","team","details",id,default));
+        var export=Page(db,s);export.Search=s.Notice.FullName;export.DirectoryView="all";
+        Assert.IsType<FileContentResult>(await export.OnGetExportPdfAsync("hr-manager","team",default));
+        // Removing a reporting link immediately removes directory access on the next request.
+        s.Probation.SuperiorId=null;await db.SaveChangesAsync();
+        var removed=Page(db,s);await removed.OnGetAsync("hr-manager","team",null,null,default);
+        Assert.Empty(removed.Employees);Assert.Equal(0,removed.TotalEmployees);
+    }
+
+    [Fact]
+    public async Task Reporting_page_preserves_company_scope_and_resolves_manager_from_live_account()
+    {
+        await using var db=fixture.NewContext();var s=await Seed(db);
+        s.Notice.SuperiorId=s.Probation.Id;await db.SaveChangesAsync();
+        ReportingStructureModel Reporting(bool allowed=true)=>new(db,new Navigation(allowed,false)){PageContext=Page(db,s).PageContext};
+        var company=Reporting();Assert.IsType<PageResult>(await company.OnGetAsync("hr-manager","company",default));
+        Assert.Contains(company.Rows,r=>r.Person.Id==s.Current.Id);Assert.DoesNotContain(company.Rows,r=>r.Person.Id==s.Foreign.Id||r.Person.Id==s.Deleted.Id);
+        Assert.Contains(company.Rows,r=>r.Person.Id==s.MissingStatus.Id); // No login is needed to appear.
+        Assert.IsType<ForbidResult>(await Reporting(false).OnGetAsync("hr-manager","company",default));
+        var team=Reporting();
+        var login=await db.Users.SingleAsync(u=>u.EmployeeId==s.Probation.Id&&u.IsActive&&u.DeletedAt==null);
+        var claims=(ClaimsIdentity)team.User.Identity!;
+        claims.RemoveClaim(claims.FindFirst(ClaimTypes.NameIdentifier)!);claims.AddClaim(new(ClaimTypes.NameIdentifier,login.Id.ToString()));
+        // The employee_id claim still points to Current; the live login must take precedence.
+        Assert.IsType<PageResult>(await team.OnGetAsync("hr-manager","team",default));
+        Assert.Equal(new[]{s.Probation.Id,s.Notice.Id}.OrderBy(x=>x),team.Rows.Select(r=>r.Person.Id).OrderBy(x=>x));
+        Assert.DoesNotContain(team.Rows,r=>r.Person.Id==s.Current.Id);
+        var search=Reporting();search.Search=s.Foreign.FullName;
+        await search.OnGetAsync("hr-manager","company",default);Assert.Empty(search.Rows);
+    }
+
     private static EmployeeListModel Page(HrmsDbContext db,Scenario s,bool export=true,bool view=true)
     {
         var http=new HttpContextAccessor{HttpContext=new DefaultHttpContext{User=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim(ClaimTypes.NameIdentifier,"987654"),new Claim(ClaimTypes.Role,"HR_MANAGER"),new Claim(CompanyClaims.CompanyId,s.Company.Id.ToString()),new Claim("employee_id",s.Current.Id.ToString())},"Test"))}};

@@ -4,6 +4,7 @@
     Layout = "_DashboardLayout";
     ViewData["Title"] = Model.Module.Item.Title;
     ViewData["DashboardDefinition"] = Model.Definition;
+    var deferredAppraisal = new[]{"360-appraisal","assigned-peer-reviews","assigned-360-reviews"}.Contains(Model.Module.Item.Slug);
 }
 
 <div class="dashboard-enter">
@@ -16,7 +17,7 @@
         <div>
             <span class="page-kicker">@Model.Module.Group.Title</span>
             <h1>@Model.Module.Item.Title</h1>
-            <p>This page is ready for the next HRMS implementation phase.</p>
+            <p>@(deferredAppraisal?"360° and peer reviews are not available in the current appraisal release.":"This page is ready for the next HRMS implementation phase.")</p>
         </div>
         @if (!string.IsNullOrWhiteSpace(Model.Module.Item.AccessNote))
         {
@@ -28,9 +29,9 @@
         <div class="placeholder-illustration" aria-hidden="true">
             <span></span><span></span><span></span>
         </div>
-        <span class="placeholder-kicker">Module page prepared</span>
+        <span class="placeholder-kicker">@(deferredAppraisal?"Not available yet":"Module page prepared")</span>
         <h2>@Model.Module.Item.Title</h2>
-        <p>The navigation, authentication and role access boundary are active. Business forms, tables and workflows can be added here later without changing the dashboard structure.</p>
+        <p>@(deferredAppraisal?"Use the available goals, self-assessment and assigned manager review pages. Peer and 360° reviews require a separate review design and are deferred.":"The navigation, authentication and role access boundary are active. Business forms, tables and workflows can be added here later without changing the dashboard structure.")</p>
         <a class="dashboard-button primary" asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">Back to dashboard</a>
     </section>
 

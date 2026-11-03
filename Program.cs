@@ -282,6 +282,8 @@ if (builder.Configuration.GetValue("Recruitment:BackgroundProcessingEnabled", tr
     builder.Services.AddHostedService<RecruitmentOutboxWorker>();
     builder.Services.AddHostedService<RecruitmentReminderWorker>();
 }
+builder.Services.AddScoped<AppraisalAuthorization>();
+builder.Services.AddScoped<AppraisalService>();
 builder.Services.AddScoped<AssetService>();
 builder.Services.AddScoped<AssetExitClearanceService>();
 builder.Services.AddScoped<EmployeeCreationService>();

@@ -16,7 +16,7 @@ public static class EmailTemplateCatalog
     public static IReadOnlyList<EmailTemplateDefinition> All {get;}=Build();
     public static string RecruitmentKey(string code,bool internalRecipient=false)=>code switch
     {"OFFER"=>"OFFER_INVITATION","APPLICATION_RECEIVED" when internalRecipient=>"APPLICATION_RECEIVED_HR",_=>code};
-    public static string NotificationKey(string category,bool reminder)=>"NOTIFICATION_"+(new[]{"recruitment","leave","payroll","assets"}.Contains(category)?category.ToUpperInvariant():"GENERAL")+(reminder?"_REMINDER":"_UPDATE");
+    public static string NotificationKey(string category,bool reminder)=>"NOTIFICATION_"+(new[]{"recruitment","leave","payroll","assets","appraisal"}.Contains(category)?category.ToUpperInvariant():"GENERAL")+(reminder?"_REMINDER":"_UPDATE");
 
     private static IReadOnlyList<EmailTemplateDefinition> Build()
     {
@@ -69,7 +69,7 @@ public static class EmailTemplateCatalog
             "Interview round {{RoundNo}}.\nCompany timezone: {{TimeZone}}\nStart: {{StartTime}}\nEnd: {{EndTime}}\nLocation: {{Location}}\nMeeting: {{MeetingLink}}\n\nThe attached calendar (.ics) displays the time in your local timezone.","RoundNo","TimeZone","StartTime","EndTime","Location","MeetingLink");
         Add("WELCOME_ABOARD","Onboarding","Welcome aboard / first day","Welcome Aboard to {{CompanyName}}, {{EmployeeName}}! 🎉",
             "**Welcome to the Team!**\nHi {{EmployeeName}},\n\nWe are thrilled to welcome you to {{CompanyName}}!\n\n**Employment & Reporting Details**\n- Position: {{PositionTitle}}\n- Department: {{DepartmentName}}\n- Start Date: {{StartDate}}\n- Reporting Location: {{BranchName}} {{BranchAddress}}\n- Reporting Manager: {{ManagerName}}\n- Arrival Time: 9:00 AM\n\n**Day 1 Checklist — What to Bring**\n- Original NRIC / Passport for identity verification\n- Original or certified copy of educational qualifications\n- Copy of bank statement header (matching submitted bank account)\n- Smart casual business attire\n\nOur IT and HR teams are preparing your workstation, credentials and welcome pack. Please contact HR with any questions.\n\nWarm regards,\nThe {{CompanyName}} People Team","StartDate","BranchName");
-        foreach(var category in new[]{"recruitment","leave","payroll","assets","general"})foreach(var reminder in new[]{false,true})
+        foreach(var category in new[]{"recruitment","leave","payroll","assets","appraisal","general"})foreach(var reminder in new[]{false,true})
             Add(NotificationKey(category,reminder),"Notifications",category+ (reminder?" · reminder":" · update"),"HRMS notification",
                 "You have an HRMS update"+(reminder?" requiring attention":"")+". Sign in to review your notifications:\n{{ActionLink}}","ActionLink");
         return list;

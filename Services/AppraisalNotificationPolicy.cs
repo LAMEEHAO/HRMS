@@ -1,0 +1,37 @@
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Services;
+
+public static class AppraisalNotificationPolicy
+{
+    public static async Task<bool> VisibleAsync(HrmsDbContext db, NotificationRecipient r, ModuleAccess? permission, long? employee, CancellationToken ct)
+    {
+        if (!db.CompanyAuthorizationEnabled || permission == null || permission.IsSystemAccount || !AppraisalAuthorization.IsReview(r.ModuleSlug)) return false;
+        var a = await db.Set<Appraisal>().AsNoTracking().SingleOrDefaultAsync(a => a.Id == r.EntityId && a.DeletedAt == null && db.Set<AppraisalCycle>().Any(c => c.Id == a.AppraisalCycleId && c.CompanyId == r.CompanyId && c.DeletedAt == null), ct);
+        if (a == null) return false;
+        if (AppraisalAuthorization.IsOwn(r.ModuleSlug)) return employee == a.EmployeeId;
+        if (!permission.CanViewSensitive) return false;
+        if (AppraisalAuthorization.IsTeam(r.ModuleSlug)) return employee == a.SupervisorId;
+        return r.ModuleSlug == "staff-scorecard" && permission.DataScope == "COMPANY";
+    }
+    public static async Task<bool> OpenAsync(HrmsDbContext db, NotificationRecipient r, ModuleAccess? p, long? employee, CancellationToken ct)
+    {
+        if (!await VisibleAsync(db, r, p, employee, ct)) return false;
+        var a = await db.Set<Appraisal>().AsNoTracking().SingleAsync(a => a.Id == r.EntityId, ct);
+        if (r.State != $"{a.ReviewRevision}:{a.WorkflowState}") return false;
+        if (!await db.Set<AppraisalCycle>().AnyAsync(c => c.Id == a.AppraisalCycleId && (c.WorkflowState == "OPEN" || (c.WorkflowState == "CLOSED" && a.WorkflowState == "FINALIZED")), ct)) return false;
+        bool Action(string code) => p!.AllowedActions.Contains("appraisal." + code);
+        return a.WorkflowState switch
+        {
+            "GOAL_DRAFT" => employee == a.EmployeeId && p!.CanEdit && Action("goals.submit"),
+            "GOALS_PENDING" => employee == a.SupervisorId && employee != a.EmployeeId && p!.CanApprove && Action("goals.agree"),
+            "SELF_ASSESSMENT" => employee == a.EmployeeId && p!.CanEdit && Action("self.submit"),
+            "MANAGER_REVIEW" => employee == a.SupervisorId && employee != a.EmployeeId && p!.CanEdit && p.CanApprove && Action("manager.submit"),
+            "HR_REVIEW" => (!a.AssignedHrEmployeeId.HasValue||employee==a.AssignedHrEmployeeId) && r.ModuleSlug == "staff-scorecard" && employee.HasValue && employee != a.EmployeeId && employee != a.SupervisorId && r.UserId != a.ManagerSubmittedBy && p!.CanApprove && Action("finalize"),
+            "FINALIZED" => employee == a.EmployeeId && p!.CanEdit && Action("acknowledge"),
+            _ => false
+        };
+    }
+}

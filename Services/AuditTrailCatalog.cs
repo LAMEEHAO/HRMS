@@ -101,6 +101,11 @@ public static class AuditTrailCatalog
             "Some setup and availability operations are not captured. Related generic and specific events retain their original identities; record histories are not copied here."
         ),
         new(
+            "appraisal-audit-trail", "APPRAISAL_AUDIT_TRAIL", "APPRAISAL", "KPI & Appraisal",
+            ["Appraisal", "AppraisalCycle", "AppraisalTemplate", "AppraisalGoal", "AppraisalAccessDenied"],
+            "Records new KPI workflow operations. Existing appraisal status history is preserved; missing historical events are not reconstructed."
+        ),
+        new(
             "asset-audit-trail",
             "ASSET_AUDIT_TRAIL",
             "ASSET_MANAGEMENT",

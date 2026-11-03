@@ -54,7 +54,6 @@ public sealed class EmployeeListModel(
     private long _companyId;
     private DateOnly _today = DateOnly.FromDateTime(DateTime.UtcNow);
     private long? _managerEmployeeId;
-    private List<long> _downlineIds = [];
     public IReadOnlyList<EmployeeIntegrityIssue> IntegrityIssues { get; private set; } = [];
     public bool CanReviewIntegrityIssues { get; private set; }
     public int IntegrityAffectedEmployees => IntegrityIssues.Select(issue => issue.EmployeeId).Distinct().Count();
@@ -578,7 +577,7 @@ public sealed class EmployeeListModel(
         var rows = await ProjectRows(query.OrderBy(value => value.FullName).ThenBy(value => value.EmployeeNo))
             .ToListAsync(cancellationToken);
         var generatedAt = DateTimeOffset.Now;
-        var scopeLabel = IsTeamScope ? "My full reporting team" : "Company employee directory";
+        var scopeLabel = IsTeamScope ? "My direct reports" : "Company employee directory";
         var filterLabel = BuildExportFilterLabel();
 
         var pdfRows = rows.Select(employee => new EmployeeDirectoryPdfRow(
@@ -677,7 +676,6 @@ public sealed class EmployeeListModel(
         {
             _managerEmployeeId = CurrentEmployeeId();
             if (!_managerEmployeeId.HasValue) return Forbid();
-            _downlineIds = await lifecycle.DownlineAsync(_managerEmployeeId.Value, cancellationToken);
         }
         CanAddEmployee = !IsTeamScope && (await addEmployeeAccess.ResolveAsync(User, cancellationToken)).Allowed;
         CanManageLoginAccounts = !IsTeamScope && await accountAdministration.CanManageAsync(User, cancellationToken);
@@ -688,7 +686,7 @@ public sealed class EmployeeListModel(
         CanAssignShift = !IsTeamScope
             && ((await navigation.GetModuleAccessAsync(User, "department-shifts", cancellationToken))?.CanEdit == true
                 || (!navigation.IsDatabaseDriven && roleCode is "SUPER_ADMIN" or "HR_MANAGER"));
-        AccessLabel = IsTeamScope ? "Full reporting team / View" : CanCreate || CanEdit ? "View / Manage" : "Technical support / View";
+        AccessLabel = IsTeamScope ? "Direct reports / View" : CanCreate || CanEdit ? "View / Manage" : "Technical support / View";
         return null;
     }
 
@@ -696,7 +694,8 @@ public sealed class EmployeeListModel(
     {
         var query = tracked ? db.Employees.AsQueryable() : db.Employees.AsNoTracking();
         query = query.Where(value => value.CompanyId == _companyId && value.DeletedAt == null);
-        if (IsTeamScope) query = query.Where(value => _downlineIds.Contains(value.Id));
+        // This directory is direct reports only; recursive downline access belongs to other workflows.
+        if (IsTeamScope) query = query.Where(value => value.SuperiorId == _managerEmployeeId && value.Id != _managerEmployeeId);
         return query;
     }
 

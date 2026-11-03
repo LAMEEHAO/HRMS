@@ -1,0 +1,25 @@
+/* Read-only verification. Does not create or rewrite appraisals/grants. */
+SET NOCOUNT ON;
+IF DB_NAME()<>N'HRMS' AND DB_NAME() NOT LIKE N'HRMS[_]Tests[_]%' THROW 56301,'Unexpected KPI verification target.',1;
+IF OBJECT_ID('dbo.kpi_workflow_migrations','U') IS NULL THROW 56320,'KPI migration not installed.',1;
+IF NOT EXISTS(SELECT 1 FROM dbo.kpi_workflow_migrations WHERE version=143) THROW 56320,'KPI migration incomplete.',1;
+IF OBJECT_ID('dbo.appraisal_form_sections','U') IS NULL THROW 56321,'Missing appraisal_form_sections.',1;
+IF OBJECT_ID('dbo.appraisal_goals','U') IS NULL THROW 56321,'Missing appraisal_goals.',1;
+IF OBJECT_ID('dbo.appraisal_goal_agreements','U') IS NULL THROW 56321,'Missing appraisal_goal_agreements.',1;
+IF OBJECT_ID('dbo.appraisal_goal_versions','U') IS NULL THROW 56321,'Missing appraisal_goal_versions.',1;
+IF OBJECT_ID('dbo.appraisal_review_inputs','U') IS NULL THROW 56321,'Missing appraisal_review_inputs.',1;
+IF OBJECT_ID('dbo.appraisal_review_versions','U') IS NULL THROW 56321,'Missing appraisal_review_versions.',1;
+IF OBJECT_ID('dbo.TR_kpi_goal_owner','TR') IS NULL OR EXISTS(SELECT 1 FROM sys.triggers WHERE object_id=OBJECT_ID('dbo.TR_kpi_goal_owner') AND is_disabled=1) THROW 56322,'Missing or disabled appraisal history protection.',1;
+IF OBJECT_ID('dbo.TR_kpi_goal_version_scope','TR') IS NULL OR EXISTS(SELECT 1 FROM sys.triggers WHERE object_id=OBJECT_ID('dbo.TR_kpi_goal_version_scope') AND is_disabled=1) THROW 56322,'Missing or disabled appraisal history protection.',1;
+IF OBJECT_ID('dbo.TR_kpi_input_scope','TR') IS NULL OR EXISTS(SELECT 1 FROM sys.triggers WHERE object_id=OBJECT_ID('dbo.TR_kpi_input_scope') AND is_disabled=1) THROW 56322,'Missing or disabled appraisal history protection.',1;
+IF OBJECT_ID('dbo.TR_kpi_agreements_immutable','TR') IS NULL OR EXISTS(SELECT 1 FROM sys.triggers WHERE object_id=OBJECT_ID('dbo.TR_kpi_agreements_immutable') AND is_disabled=1) THROW 56322,'Missing or disabled appraisal history protection.',1;
+IF OBJECT_ID('dbo.TR_kpi_review_versions_immutable','TR') IS NULL OR EXISTS(SELECT 1 FROM sys.triggers WHERE object_id=OBJECT_ID('dbo.TR_kpi_review_versions_immutable') AND is_disabled=1) THROW 56322,'Missing or disabled appraisal history protection.',1;
+IF OBJECT_ID('dbo.TR_kpi_status_history_immutable','TR') IS NULL OR EXISTS(SELECT 1 FROM sys.triggers WHERE object_id=OBJECT_ID('dbo.TR_kpi_status_history_immutable') AND is_disabled=1) THROW 56322,'Missing or disabled appraisal history protection.',1;
+IF OBJECT_ID('dbo.TR_kpi_template_version_immutable','TR') IS NULL OR EXISTS(SELECT 1 FROM sys.triggers WHERE object_id=OBJECT_ID('dbo.TR_kpi_template_version_immutable') AND is_disabled=1) THROW 56322,'Missing or disabled appraisal history protection.',1;
+IF OBJECT_ID('dbo.TR_kpi_criteria_immutable','TR') IS NULL OR EXISTS(SELECT 1 FROM sys.triggers WHERE object_id=OBJECT_ID('dbo.TR_kpi_criteria_immutable') AND is_disabled=1) THROW 56322,'Missing or disabled appraisal history protection.',1;
+IF OBJECT_ID('dbo.TR_kpi_sections_immutable','TR') IS NULL OR EXISTS(SELECT 1 FROM sys.triggers WHERE object_id=OBJECT_ID('dbo.TR_kpi_sections_immutable') AND is_disabled=1) THROW 56322,'Missing or disabled appraisal history protection.',1;
+IF OBJECT_ID('dbo.TR_kpi_goal_versions_immutable','TR') IS NULL OR EXISTS(SELECT 1 FROM sys.triggers WHERE object_id=OBJECT_ID('dbo.TR_kpi_goal_versions_immutable') AND is_disabled=1) THROW 56322,'Missing or disabled appraisal history protection.',1;
+IF EXISTS(SELECT 1 FROM dbo.appraisals a JOIN dbo.appraisal_cycles c ON c.id=a.appraisal_cycle_id JOIN dbo.employees e ON e.id=a.employee_id JOIN dbo.appraisal_form_versions v ON v.id=a.form_version_id JOIN dbo.appraisal_forms f ON f.id=v.appraisal_form_id WHERE e.company_id<>c.company_id OR f.company_id<>c.company_id) THROW 56323,'Cross-company appraisal references found.',1;
+IF EXISTS(SELECT 1 FROM dbo.appraisal_goals g JOIN dbo.appraisal_cycles c ON c.id=g.cycle_id JOIN dbo.employees e ON e.id=g.owner_employee_id WHERE g.company_id<>c.company_id OR g.company_id<>e.company_id) THROW 56324,'Cross-company goals found.',1;
+IF EXISTS(SELECT 1 FROM dbo.appraisal_review_inputs i WHERE (i.criterion_id IS NULL AND i.goal_version_id IS NULL) OR (i.criterion_id IS NOT NULL AND i.goal_version_id IS NOT NULL)) THROW 56325,'Invalid appraisal draft input.',1;
+SELECT 'KPI migration verified' AS result, (SELECT COUNT(*) FROM dbo.appraisals WHERE workflow_version=1) AS preserved_legacy_appraisals, (SELECT COUNT(*) FROM dbo.appraisals WHERE workflow_version=2) AS new_workflow_appraisals;

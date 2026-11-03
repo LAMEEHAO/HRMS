@@ -19,7 +19,7 @@ public sealed class ModuleAuditNavigationMigrationTests(SqlServerFixture fixture
     public async Task Navigation_migration_is_explicitly_gated_idempotent_preserves_grants_and_rolls_back_collisions()
     {
         await using var db = fixture.NewContext();
-        foreach (var item in AuditTrailCatalog.All)
+        foreach (var item in AuditTrailCatalog.All.Where(m => m.Code != "APPRAISAL_AUDIT_TRAIL"))
         {
             var parent = new Module { ModuleCode = item.ParentCode, ModuleName = item.Title, ModuleType = "GROUP", IsActive = true };
             db.Add(parent); await db.SaveChangesAsync();
@@ -42,7 +42,7 @@ public sealed class ModuleAuditNavigationMigrationTests(SqlServerFixture fixture
         await db.Database.ExecuteSqlRawAsync(sql);
         Assert.Equal(14, await db.Modules.CountAsync());
         Assert.Equal(grantBefore, System.Text.Json.JsonSerializer.Serialize(await db.RoleModulePermissions.AsNoTracking().OrderBy(p => p.Id).ToListAsync()));
-        foreach (var item in AuditTrailCatalog.All)
+        foreach (var item in AuditTrailCatalog.All.Where(m => m.Code != "APPRAISAL_AUDIT_TRAIL"))
         {
             var m = await db.Modules.AsNoTracking().SingleAsync(m => m.ModuleCode == item.Code);
             Assert.Equal("Audit Trail", m.ModuleName); Assert.Equal(item.Slug, m.RouteSlug); Assert.True(m.IsSensitive);

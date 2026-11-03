@@ -30,10 +30,11 @@
         </div>
         <div class="company-heading-actions">
             <span class="access-badge">@Model.AccessLabel</span>
+            <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/ReportingStructure" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope">Reporting Structure</a>
             @if (Model.CanExport)
             {
                 <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-page-handler="ExportPdf"
-                   asp-all-route-data="@Model.DirectoryRoutes()">Export PDF</a>
+                   asp-all-route-data="@Model.DirectoryRoutes()" data-smooth-navigation="off" download>Export PDF</a>
             }
             @if (Model.CanAddEmployee)
             {
@@ -130,7 +131,7 @@
     }
     @if (Model.IsTeamScope)
     {
-        <div class="company-support-note"><span>i</span><p><strong>Subordinates-only view</strong>Your reporting relationship is checked on the server. Changing the URL cannot reveal employees outside your team.</p></div>
+        <div class="company-support-note"><span>i</span><p><strong>Subordinates-only view</strong>Only employees whose Reports to field points directly to you are shown. Indirect reports are excluded.</p></div>
     }
 
     <section class="company-metric-grid employee-metric-grid" aria-label="Employee summary">

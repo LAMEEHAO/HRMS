@@ -9,7 +9,7 @@ namespace HrmsLogin.Services;
 
 // Routing uses committed assignments, not role-wide HR broadcasts. Existing candidate
 // and recruiter emails are kept in RecruitmentMessaging; no second email is queued here.
-public sealed class NotificationRouter(
+public sealed partial class NotificationRouter(
     HrmsDbContext db,
     NotificationAccess access,
     IOptions<NotificationOptions>? options = null,EmailTemplateRenderer? templates=null
@@ -19,6 +19,7 @@ public sealed class NotificationRouter(
     {
         switch (e.EntityType)
         {
+            case nameof(Appraisal): await AppraisalAsync(e, ct); break;
             case nameof(JobRequisition): await RequestAsync(e, e.EntityId, ct); break;
             case nameof(RequisitionHrRoute):
                 var route = await db.Set<RequisitionHrRoute>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == e.EntityId, ct);

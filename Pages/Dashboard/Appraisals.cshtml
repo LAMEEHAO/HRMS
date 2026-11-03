@@ -1,0 +1,60 @@
+@page "/Dashboard/{roleDashboard}/appraisal/{section}"
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@using HrmsLogin.Services
+@using HrmsLogin.Pages.Dashboard
+@{
+    Layout="_DashboardLayout";
+    ViewData["Title"]=Model.Title;
+    ViewData["DashboardDefinition"]=Model.Definition;
+    ViewData["CurrentModule"]=Model.Section;
+}
+<link rel="stylesheet" href="~/css/appraisals.css" asp-append-version="true" />
+<div class="company-page setup-page kpi-appraisal-page">
+    <nav class="breadcrumb" aria-label="Breadcrumb"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">Dashboard</a><span>›</span><span>KPI &amp; Appraisal</span><span>›</span><strong>@Model.Title</strong></nav>
+    <header class="page-heading company-page-heading"><div><span class="page-kicker">Performance &amp; development</span><h1>@Model.Title</h1><p>@(Model.IsSetup?"Prepare review cycles, publish templates and assign eligible employees.":Model.IsObjective?"Define measurable objectives and track progress within your company.":Model.IsOwn?"Agree your goals, reflect on your progress and review your released results.":"Review goals and assessments within your assigned access.")</p></div><span class="access-badge">@(Model.Actor.Access.CanEdit?"Manage":"View only")</span></header>
+    @if(Model.Message!=null){<div class="company-alert" role="status"><p>@Model.Message</p></div>}
+    <div asp-validation-summary="All" class="appraisal-error" role="alert"></div>
+    @if(!Model.Ready){<section class="content-card appraisal-panel"><h2>Appraisal setup required</h2><p>The approved KPI schema has not been installed. Existing appraisal records have not been changed.</p></section>}
+    else
+    {
+        @if(!Model.Enabled){<div class="company-alert"><p>The new workflow is disabled. Records are available for review; changes cannot be saved.</p></div>}
+        @if(Model.IsSetup)
+        {
+            <details class="company-support-note setup-guidance">
+                <summary><span class="setup-guidance-trigger">Read Guidance</span><span class="setup-guidance-icon" aria-hidden="true">i</span><span class="setup-guidance-heading"><strong>How to use Appraisal Cycles</strong><small>Create a template, prepare a cycle and assign employees</small></span><span class="setup-guidance-action"><span>Close</span><span aria-hidden="true">X</span></span></summary>
+                <div class="setup-guidance-body">
+                    <p><strong>1. Create template:</strong> Add sections and weights, save, then publish. Weights must total 100%.</p>
+                    <p><strong>2. Add cycle:</strong> Select a published template, set dates and deadlines, then save.</p>
+                    <p><strong>3. Assign employee:</strong> Choose an employee and an independent reviewer. Both need active login accounts. View their stages under <strong>Participant progress</strong>.</p>
+                    <p><strong>4. Open cycle:</strong> After assigning employees, enter a reason and open the cycle to begin reviews.</p>
+                    <p><strong>5. Close cycle:</strong> Complete or cancel unfinished reviews, then enter a reason and close.</p>
+                    <p><strong>See details</strong> shows saved cycle settings. Available actions depend on your permissions and the cycle's stage.</p>
+                </div>
+            </details>
+        }
+        else
+        {
+        <details class="company-support-note setup-guidance">
+            <summary><span class="setup-guidance-trigger">Read Guidance</span><span class="setup-guidance-icon" aria-hidden="true">i</span><span class="setup-guidance-heading"><strong>One review, clear responsibilities</strong><small>How goals and assessments move through review</small></span><span class="setup-guidance-action"><span>Close</span><span aria-hidden="true">X</span></span></summary>
+            <div class="setup-guidance-body"><p>Agree goals → self-assessment → manager review → independent HR finalization → acknowledgement. Published templates and submitted versions retain their history. Administrative access alone does not grant confidential review content.</p></div>
+        </details>
+        }
+        @if(Model.IsSetup){@await Html.PartialAsync("_AppraisalSetup",Model)}
+        else if(Model.IsObjective){@await Html.PartialAsync("_AppraisalObjectives",Model)}
+        else if(Model.Detail!=null){@await Html.PartialAsync("_AppraisalReview",Model)}
+        else
+        {
+            @if(!Model.IsOwn&&!Model.Actor.Access.CanViewSensitive){<div class="company-alert"><p>Viewing another employee's review requires a company-sensitive-content grant. Ask your company permissions administrator to configure the required access.</p></div>}
+            <div class="appraisal-toolbar"><span>@Model.Total matching reviews</span>@if(Model.Can("export")){<a class="dashboard-button company-cancel-button" asp-page-handler="Export" asp-route-section="@Model.Section" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-CycleFilter="@Model.CycleFilter" asp-route-Search="@Model.Search" asp-route-State="@Model.State">Export register</a>}</div>
+            <section class="content-card appraisal-register">
+                <form method="get" class="appraisal-filters"><label for="review-search"><span>Search reviews</span><input id="review-search" name="Search" value="@Model.Search" placeholder="Employee name, number or cycle" maxlength="150" /></label><label for="review-cycle"><span>Cycle</span><select id="review-cycle" name="CycleFilter"><option value="">All cycles</option>@foreach(var c in Model.Cycles){<option value="@c.Cycle.Id" selected="@(Model.CycleFilter==c.Cycle.Id)">@c.Cycle.CycleName</option>}</select></label><label for="review-state"><span>Stage</span><select id="review-state" name="State"><option value="">All stages</option>@foreach(var state in new[]{"GOAL_DRAFT","GOALS_PENDING","SELF_ASSESSMENT","MANAGER_REVIEW","HR_REVIEW","FINALIZED","ACKNOWLEDGED","CANCELLED"}){<option value="@state" selected="@(state==Model.State)">@AppraisalsModel.Label(state)</option>}</select></label><div class="appraisal-actions"><button class="dashboard-button company-primary-button">Search</button><a class="dashboard-button company-cancel-button" href="@Url.Page("/Dashboard/Appraisals",new{roleDashboard=Model.Definition.Slug,section=Model.Section})">Clear</a></div></form>
+                <div class="company-table-wrap"><table class="company-table"><thead><tr><th>Employee</th><th>Cycle / reviewer</th><th>Stage</th><th>Deadline</th><th>Result</th><th>Action</th></tr></thead><tbody>
+                @foreach(var row in Model.Rows){<tr><td><strong>@row.Employee</strong><small>@row.EmployeeNo</small></td><td>@row.Cycle<small>@row.Reviewer</small></td><td><span class="appraisal-badge">@AppraisalsModel.Label(row.State)</span>@if(!row.Legacy){<small>Revision @row.Revision</small>}</td><td>@(row.Due?.ToString("dd MMM yyyy")??"—")@if(row.Due<Model.Today){<small class="appraisal-overdue">Overdue</small>}</td><td>@(row.ReleasedScore?.ToString("0.00")??"Not released")</td><td><a class="dashboard-button company-cancel-button" href="@Model.Link("view",row.Id)">Open review</a></td></tr>}
+                @if(Model.Rows.Count==0){<tr><td colspan="6" class="appraisal-empty"><strong>No matching reviews</strong><p>@(Model.IsOwn?"Your assigned appraisals will appear here after HR prepares a cycle.":"Check the filters, your assigned reviews and company permissions.")</p></td></tr>}
+                </tbody></table></div>
+                <nav class="appraisal-pagination" aria-label="Review pages"><span>Page @Model.PageNumber of @Model.Pages</span><div>@if(Model.PageNumber>1){<a href="@Model.Link(page:Model.PageNumber-1)">Previous</a>}@if(Model.PageNumber<Model.Pages){<a href="@Model.Link(page:Model.PageNumber+1)">Next</a>}</div></nav>
+            </section>
+        }
+    }
+</div>
+@section Scripts {<script src="~/js/appraisals.js" asp-append-version="true" defer></script>}

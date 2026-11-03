@@ -1,0 +1,454 @@
+/* KPI-only styles; reuse the active dashboard theme without affecting other modules. */
+.kpi-appraisal-page {
+  --ap-line:var(--dash-border,#e4e8f1);
+  --ap-muted:var(--dash-muted,#6b7280);
+  --ap-accent:var(--dash-blue,#4b55ed);
+  --ap-surface:var(--dash-surface,#fff);
+  display:grid;
+  gap:1.4rem;
+  width:100%;
+  max-width:none;
+  margin:0;
+  padding:0;
+  min-width:0;
+  grid-template-columns:minmax(0,1fr)
+}
+.kpi-appraisal-page .page-heading {
+  margin-bottom:0
+}
+.kpi-appraisal-page .content-card {
+  border-radius:1.4rem;
+  border:1px solid var(--ap-line);
+  background:var(--ap-surface);
+  overflow:hidden
+}
+.kpi-appraisal-page .appraisal-panel {
+  padding:1.5rem
+}
+.kpi-appraisal-page .appraisal-panel h2 {
+  font-size:1.2rem;
+  margin:0 0 .6rem
+}
+.kpi-appraisal-page .appraisal-panel p {
+  line-height:1.65
+}
+.kpi-appraisal-page .appraisal-toolbar,
+.kpi-appraisal-page .appraisal-actions,
+.kpi-appraisal-page .appraisal-action-form,
+.kpi-appraisal-page .appraisal-inline-form {
+  display:flex;
+  align-items:center;
+  gap:.75rem;
+  flex-wrap:wrap
+}
+.kpi-appraisal-page .appraisal-toolbar {
+  justify-content:space-between
+}
+.kpi-appraisal-page .appraisal-toolbar p {
+  margin:0;
+  max-width:60ch
+}
+.kpi-appraisal-page .appraisal-form {
+  display:grid;
+  gap:1.2rem
+}
+.kpi-appraisal-page .appraisal-form fieldset {
+  border:0;
+  padding:0;
+  margin:0;
+  display:grid;
+  gap:1.2rem;
+  min-width:0
+}
+.kpi-appraisal-page .appraisal-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:1.15rem
+}
+.kpi-appraisal-page .appraisal-span {
+  grid-column:1/-1
+}
+.kpi-appraisal-page label {
+  display:flex;
+  flex-direction:column;
+  gap:.55rem;
+  font-weight:600;
+  min-width:0
+}
+.kpi-appraisal-page label>span {
+  font-size:.9rem
+}
+.kpi-appraisal-page input:not([type=checkbox]):not([type=hidden]),
+.kpi-appraisal-page select,
+.kpi-appraisal-page textarea {
+  width:100%;
+  box-sizing:border-box;
+  border:1px solid var(--ap-line);
+  border-radius:.8rem;
+  padding:.75rem .9rem;
+  font:inherit;
+  font-weight:400;
+  background:var(--ap-surface);
+  color:inherit;
+  min-height:2.8rem
+}
+.kpi-appraisal-page textarea {
+  resize:vertical
+}
+.kpi-appraisal-page input[type=checkbox] {
+  width:1.1rem;
+  height:1.1rem;
+  accent-color:var(--ap-accent)
+}
+.kpi-appraisal-page label.appraisal-check {
+  flex-direction:row;
+  align-items:center;
+  align-self:center
+}
+.kpi-appraisal-page :is(input,select,textarea,button,a,summary):focus-visible {
+  outline:3px solid var(--ap-accent);
+  outline-offset:3px
+}
+.kpi-appraisal-page fieldset:disabled {
+  opacity:.8
+}
+.kpi-appraisal-page .dashboard-button {
+  border-radius:.8rem;
+  white-space:normal;
+  text-align:center;
+  min-height:2.75rem
+}
+.kpi-appraisal-page .appraisal-filters {
+  padding:1.5rem;
+  display:flex;
+  align-items:end;
+  gap:1rem;
+  flex-wrap:wrap;
+  border-bottom:1px solid var(--ap-line)
+}
+.kpi-appraisal-page .appraisal-filters label {
+  flex:1 1 12rem
+}
+.kpi-appraisal-page .company-table th,
+.kpi-appraisal-page .company-table td {
+  vertical-align:top;
+  padding:1rem 1.2rem
+}
+.kpi-appraisal-page .company-table small {
+  display:block;
+  color:var(--ap-muted);
+  margin-top:.35rem;
+  line-height:1.5
+}
+.kpi-appraisal-page .appraisal-badge {
+  display:inline-block;
+  padding:.35rem .7rem;
+  border-radius:2rem;
+  font-size:.8rem;
+  font-weight:700;
+  background:color-mix(in srgb,var(--ap-accent) 10%,var(--ap-surface));
+  color:var(--ap-accent)
+}
+.kpi-appraisal-page .appraisal-empty {
+  text-align:center;
+  padding:2.5rem!important
+}
+.kpi-appraisal-page .appraisal-muted {
+  color:var(--ap-muted);
+  font-size:.9rem
+}
+.kpi-appraisal-page .appraisal-overdue {
+  color:#b54708!important;
+  font-weight:650
+}
+.kpi-appraisal-page .appraisal-error:empty,
+.kpi-appraisal-page .appraisal-error.validation-summary-valid {
+  display:none
+}
+.kpi-appraisal-page .appraisal-error {
+  padding:1.1rem;
+  border:1px solid #f2b6b3;
+  background:#fff2f1;
+  color:#9c2924;
+  border-radius:1rem
+}
+.kpi-appraisal-page .appraisal-error ul {
+  margin:.25rem 0
+}
+.kpi-appraisal-page .appraisal-stats {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:1rem
+}
+.kpi-appraisal-page .appraisal-stats>div {
+  padding:1.25rem
+}
+.kpi-appraisal-page .appraisal-stats span,
+.kpi-appraisal-page .appraisal-result span {
+  display:block;
+  color:var(--ap-muted);
+  font-size:.9rem
+}
+.kpi-appraisal-page .appraisal-stats strong,
+.kpi-appraisal-page .appraisal-result strong {
+  font-size:1.9rem;
+  display:block;
+  margin-top:.5rem
+}
+.kpi-appraisal-page .appraisal-result {
+  text-align:right
+}
+.kpi-appraisal-page .appraisal-section-editor,
+.kpi-appraisal-page .appraisal-assessment-item,
+.kpi-appraisal-page .appraisal-criterion-editor {
+  padding:1.2rem;
+  border:1px solid var(--ap-line);
+  border-radius:1rem;
+  display:grid;
+  gap:1rem;
+  margin-bottom:1rem
+}
+.kpi-appraisal-page .appraisal-criterion-editor {
+  background:color-mix(in srgb,var(--ap-accent) 3%,var(--ap-surface))
+}
+.kpi-appraisal-page .appraisal-transition-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));
+  gap:1rem
+}
+.kpi-appraisal-page .appraisal-transition {
+  border:1px solid var(--ap-line);
+  border-radius:1rem;
+  padding:1rem;
+  display:grid;
+  gap:.9rem;
+  align-content:start
+}
+.kpi-appraisal-page .appraisal-transition h3,
+.kpi-appraisal-page .appraisal-assessment-item h3 {
+  font-size:1rem;
+  margin:0
+}
+.kpi-appraisal-page .appraisal-action-form {
+  padding-top:1rem;
+  margin-top:1rem;
+  border-top:1px solid var(--ap-line);
+  align-items:end
+}
+.kpi-appraisal-page .appraisal-action-form label {
+  flex:1 1 14rem
+}
+.kpi-appraisal-page .appraisal-inline-form {
+  margin-top:.65rem;
+  align-items:end
+}
+.kpi-appraisal-page .appraisal-inline-form label {
+  min-width:8rem;
+  flex:1
+}
+.kpi-appraisal-page .appraisal-steps {
+  display:flex;
+  flex-wrap:wrap;
+  gap:.5rem;
+  list-style:none;
+  padding:0;
+  margin:1.25rem 0
+}
+.kpi-appraisal-page .appraisal-steps li {
+  font-size:.8rem;
+  border:1px solid var(--ap-line);
+  border-radius:2rem;
+  padding:.45rem .7rem;
+  color:var(--ap-muted)
+}
+.kpi-appraisal-page .appraisal-steps .is-current {
+  background:var(--ap-accent);
+  color:white;
+  border-color:var(--ap-accent)
+}
+.kpi-appraisal-page .appraisal-pagination {
+  display:flex;
+  justify-content:space-between;
+  gap:1rem;
+  padding:1rem 1.5rem
+}
+.kpi-appraisal-page .appraisal-pagination a {
+  display:inline-block;
+  margin-left:1rem;
+  color:var(--ap-accent)
+}
+.kpi-appraisal-page .appraisal-history {
+  list-style:none;
+  margin:0;
+  padding:0
+}
+.kpi-appraisal-page .appraisal-history li {
+  padding:1rem 0;
+  border-bottom:1px solid var(--ap-line)
+}
+.kpi-appraisal-page .appraisal-history time {
+  display:block;
+  color:var(--ap-muted);
+  font-size:.85rem;
+  margin-top:.35rem
+}
+.kpi-appraisal-page .appraisal-preserve,
+.kpi-appraisal-page td {
+  overflow-wrap:anywhere;
+  white-space:normal
+}
+.kpi-appraisal-page details:not(.setup-guidance):not(.appraisal-eligibility)>summary {
+  padding:.75rem 0;
+  cursor:pointer;
+  font-weight:600
+}
+.kpi-appraisal-page .company-table-wrap {
+  overflow:auto
+}
+@media(max-width:760px){
+.kpi-appraisal-page .appraisal-grid,
+.kpi-appraisal-page .appraisal-stats {
+  grid-template-columns:1fr
+}
+.kpi-appraisal-page .appraisal-span {
+  grid-column:auto
+}
+.kpi-appraisal-page .appraisal-panel,
+.kpi-appraisal-page .appraisal-filters {
+  padding:1rem
+}
+.kpi-appraisal-page .appraisal-toolbar {
+  align-items:flex-start
+}
+.kpi-appraisal-page .appraisal-result {
+  text-align:left
+}
+.kpi-appraisal-page .appraisal-actions {
+  width:100%
+}
+.kpi-appraisal-page .appraisal-actions>.dashboard-button {
+  flex:1
+}
+.kpi-appraisal-page .company-table {
+  min-width:680px
+}
+.kpi-appraisal-page .page-heading h1 {
+  font-size:2rem
+}
+.kpi-appraisal-page .appraisal-inline-form {
+  min-width:220px
+}
+}
+.kpi-appraisal-page .visually-hidden {
+  position:absolute!important;
+  width:1px!important;
+  height:1px!important;
+  padding:0!important;
+  margin:-1px!important;
+  overflow:hidden!important;
+  clip:rect(0,0,0,0)!important;
+  white-space:nowrap!important;
+  border:0!important
+}
+
+/* Keep short status labels and dates readable even alongside multi-action cells. */
+.kpi-appraisal-page .appraisal-badge { white-space: nowrap; }
+.kpi-appraisal-page .company-table th,
+.kpi-appraisal-page .company-table td { min-width: 100px; }
+
+.kpi-appraisal-page [hidden] { display: none !important; }
+
+/* Keep saved-cycle actions in one shared footer, with the return link separated. */
+.kpi-appraisal-page .appraisal-cycle-actions {
+  gap: .85rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid var(--ap-line);
+  align-items: center;
+}
+.kpi-appraisal-page .appraisal-cycle-actions > .dashboard-button {
+  margin: 0;
+  min-height: 2.9rem;
+  white-space: nowrap;
+}
+.kpi-appraisal-page .appraisal-cycle-actions > .appraisal-cycle-back { margin-left: auto; }
+@media (max-width: 700px) {
+  .kpi-appraisal-page .appraisal-cycle-actions > .appraisal-cycle-back { margin-left: 0; }
+}
+
+/* Cycle register: stable columns and compact, consistently grouped actions. */
+.kpi-appraisal-page .appraisal-cycle-table { width:100%; min-width:68rem; table-layout:fixed; }
+.kpi-appraisal-page .appraisal-cycle-table .cycle-name-column { width:22%; }
+.kpi-appraisal-page .appraisal-cycle-table .cycle-period-column { width:15%; }
+.kpi-appraisal-page .appraisal-cycle-table .cycle-stage-column { width:12%; }
+.kpi-appraisal-page .appraisal-cycle-table .cycle-progress-column { width:20%; }
+.kpi-appraisal-page .appraisal-cycle-table .cycle-actions-column { width:31%; }
+.kpi-appraisal-page .appraisal-cycle-table th,
+.kpi-appraisal-page .appraisal-cycle-table td { padding:1.1rem 1rem; vertical-align:top; }
+.kpi-appraisal-page .appraisal-cycle-table td small { display:block; margin-top:.45rem; line-height:1.5; }
+.kpi-appraisal-page .appraisal-cycle-period time,
+.kpi-appraisal-page .appraisal-cycle-period small { white-space:nowrap; }
+.kpi-appraisal-page .appraisal-cycle-row-actions { display:grid; gap:.8rem; }
+.kpi-appraisal-page .appraisal-cycle-links,
+.kpi-appraisal-page .appraisal-cycle-state-form {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:.65rem; align-items:stretch;
+}
+.kpi-appraisal-page .appraisal-cycle-row-actions .dashboard-button {
+  min-height:44px; width:100%; margin:0; padding:0 12px; font-size:13px; font-weight:650;
+  line-height:1.3; border-radius:11px; white-space:normal; text-align:center;
+  box-sizing:border-box; justify-content:center; box-shadow:none;
+}
+.kpi-appraisal-page .appraisal-cycle-row-actions .company-cancel-button {
+  background:var(--ap-surface); border:1px solid var(--ap-line);
+}
+.kpi-appraisal-page .appraisal-cycle-row-actions .company-cancel-button:hover {
+  border-color:var(--ap-accent); color:var(--ap-accent);
+  background:color-mix(in srgb,var(--ap-accent) 5%,var(--ap-surface));
+}
+.kpi-appraisal-page .appraisal-cycle-state-form {
+  margin:0; padding-top:.8rem; border-top:1px solid var(--ap-line);
+}
+.kpi-appraisal-page .appraisal-cycle-state-form label { min-width:0; margin:0; }
+.kpi-appraisal-page .appraisal-cycle-state-form input:not([type=hidden]) {
+  height:44px; min-height:44px; padding:0 12px; font-size:13px; border-radius:11px;
+}
+
+/* Eligibility uses the same rounded, theme-aware surfaces as employee cards. */
+.kpi-appraisal-page .appraisal-eligibility { margin-top:1.5rem; border:1px solid var(--ap-line); border-radius:1rem; overflow:hidden; background:var(--ap-surface); }
+.kpi-appraisal-page .appraisal-eligibility summary { display:flex; align-items:center; gap:.85rem; padding:1.1rem 1.2rem; cursor:pointer; list-style:none; background:color-mix(in srgb,var(--ap-accent) 5%,var(--ap-surface)); }
+.kpi-appraisal-page .appraisal-eligibility summary::-webkit-details-marker { display:none; }
+.kpi-appraisal-page .appraisal-eligibility summary:focus-visible { outline:2px solid var(--ap-accent); outline-offset:-3px; }
+.kpi-appraisal-page .eligibility-info { display:grid; place-items:center; flex:0 0 2.25rem; height:2.25rem; border-radius:.7rem; color:var(--ap-accent); background:color-mix(in srgb,var(--ap-accent) 12%,var(--ap-surface)); font-weight:800; }
+.kpi-appraisal-page .eligibility-heading { flex:1; min-width:0; }
+.kpi-appraisal-page .eligibility-heading strong { display:block; font-size:1rem; }
+.kpi-appraisal-page .eligibility-heading small { display:block; color:var(--ap-muted); margin-top:.3rem; line-height:1.5; }
+.kpi-appraisal-page .eligibility-count { padding:.4rem .7rem; border-radius:999px; font-size:.8rem; font-weight:700; color:var(--ap-accent); background:var(--ap-surface); white-space:nowrap; }
+.kpi-appraisal-page .eligibility-chevron { width:.45rem; height:.45rem; border-right:2px solid var(--ap-muted); border-bottom:2px solid var(--ap-muted); transform:rotate(45deg); margin:0 .2rem .2rem; flex-shrink:0; }
+.kpi-appraisal-page .appraisal-eligibility[open] .eligibility-chevron { transform:rotate(225deg); margin-top:.35rem; }
+.kpi-appraisal-page .eligibility-body { padding:1.2rem; border-top:1px solid var(--ap-line); }
+.kpi-appraisal-page .eligibility-totals { display:flex; flex-wrap:wrap; gap:.65rem; margin-bottom:1rem; }
+.kpi-appraisal-page .eligibility-totals>button { padding:.5rem .75rem; border:1px solid var(--ap-line); border-radius:.65rem; color:var(--ap-muted); font-size:.85rem; font-family:inherit; background:var(--ap-surface); cursor:pointer; line-height:1.5; }
+.kpi-appraisal-page .eligibility-totals>button:hover, .kpi-appraisal-page .eligibility-totals>button[aria-pressed="true"] { border-color:var(--ap-accent); color:var(--ap-accent); background:color-mix(in srgb,var(--ap-accent) 8%,var(--ap-surface)); }
+.kpi-appraisal-page .eligibility-results { margin:0 0 1rem; color:var(--ap-muted); font-size:.85rem; }
+.kpi-appraisal-page .eligibility-totals strong { color:var(--dash-text,#18232f); margin-right:.25rem; }
+.kpi-appraisal-page .eligibility-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.85rem; padding:0; margin:0; list-style:none; }
+.kpi-appraisal-page .eligibility-person { display:flex; align-items:flex-start; flex-wrap:wrap; gap:.75rem; padding:1rem; border:1px solid var(--ap-line); border-radius:.85rem; }
+.kpi-appraisal-page .eligibility-avatar { display:grid; place-items:center; flex:0 0 2.5rem; height:2.5rem; border-radius:.8rem; color:var(--ap-accent); background:color-mix(in srgb,var(--ap-accent) 9%,var(--ap-surface)); font-weight:750; font-size:.85rem; }
+.kpi-appraisal-page .eligibility-person-copy { flex:1 1 9rem; min-width:0; overflow-wrap:anywhere; }
+.kpi-appraisal-page .eligibility-person-copy strong { display:block; font-size:.95rem; }
+.kpi-appraisal-page .eligibility-person-copy small { display:block; margin-top:.2rem; color:var(--ap-muted); font-size:.8rem; }
+.kpi-appraisal-page .eligibility-person-copy p { margin:.5rem 0 0; color:var(--ap-muted); font-size:.85rem; line-height:1.5; }
+.kpi-appraisal-page .eligibility-status { padding:.3rem .55rem; border-radius:999px; font-size:.7rem; font-weight:700; white-space:nowrap; }
+.kpi-appraisal-page .eligibility-status-inactive { color:#944657; background:#faedf1; }
+.kpi-appraisal-page .eligibility-status-login { color:#865a19; background:#fff5df; }
+.kpi-appraisal-page .eligibility-note,.kpi-appraisal-page .eligibility-empty { margin:1rem 0 0; color:var(--ap-muted); font-size:.85rem; line-height:1.65; }
+@media(max-width:850px) { .kpi-appraisal-page .eligibility-list { grid-template-columns:minmax(0,1fr); } }
+@media(max-width:550px) {
+ .kpi-appraisal-page .appraisal-eligibility summary { flex-wrap:wrap; padding:1rem; }
+ .kpi-appraisal-page .eligibility-heading { flex-basis:calc(100% - 4rem); }
+ .kpi-appraisal-page .eligibility-count { margin-left:3.1rem; }
+ .kpi-appraisal-page .eligibility-body { padding:1rem; }
+}
+.kpi-appraisal-page .appraisal-remove { justify-self:end;min-height:34px;font-size:12px;margin-bottom:.85rem; }
+.kpi-appraisal-page .appraisal-bulk-assignment { margin-top:1.5rem;padding:1.2rem;border:1px solid var(--ap-line);border-radius:1rem; }
+.kpi-appraisal-page .appraisal-bulk-people { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;padding:1rem;border:1px solid var(--ap-line);border-radius:.8rem;max-height:18rem;overflow:auto; }
+@media(max-width:650px){.kpi-appraisal-page .appraisal-bulk-people {grid-template-columns:1fr;}}

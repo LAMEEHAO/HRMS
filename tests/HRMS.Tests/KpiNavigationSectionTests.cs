@@ -1,0 +1,25 @@
+using HrmsLogin.Services;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+namespace HRMS.Tests;
+public sealed partial class CompanyScopedAuthorizationTests
+{
+    [Fact]
+    public async Task Kpi_navigation_sections_preserve_routes_and_grants_and_render_only_permitted_pages()
+    {
+        var s=await KpiSeed();var http=Http(s.HrUser,s.Company);await using var db=fixture.NewScopedContext(s.Company,http);
+        ((System.Security.Claims.ClaimsIdentity)http.HttpContext!.User.Identity!).AddClaim(new("employee_id",s.Hr.ToString()));
+        var grants=await db.RoleModulePermissions.CountAsync();var root=ModuleAuditNavigationMigrationTests.Root();
+        var migration=await File.ReadAllTextAsync(Path.Combine(root,"Database/145_KpiNavigationSections.sql"));
+        await db.Database.ExecuteSqlRawAsync(migration);await db.Database.ExecuteSqlRawAsync(migration);
+        await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(root,"Database/146_VerifyKpiNavigationSections.sql")));
+        Assert.Equal(grants,await db.RoleModulePermissions.CountAsync());
+        var definition=await Navigation(db,http).GetDefinitionAsync(http.HttpContext!.User);Assert.NotNull(definition);
+        var items=definition!.Groups.Single(g=>g.Title=="KPI & Appraisal").Items;
+        Assert.Contains(items,i=>i.IsSection&&i.Title=="Planning & Setup");
+        Assert.Contains(items,i=>i.IsSection&&i.Title=="My Performance");
+        Assert.Contains(items,i=>i.IsSection&&i.Title=="Team Reviews");
+        Assert.DoesNotContain(items,i=>i.Slug=="appraisal-audit-trail"); // no audit grant was manufactured
+        foreach(var slug in AppraisalAuthorization.Slugs)Assert.Contains(items,i=>!i.IsSection&&i.Slug==slug);
+    }
+}
