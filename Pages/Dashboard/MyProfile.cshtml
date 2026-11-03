@@ -62,6 +62,13 @@
                     <div><span>@employee.EmployeeNo</span><h2>@(Model.Account!.DisplayName ?? employee.FullName)</h2></div>
                     <div class="my-profile-actions">
                         <span class="company-status @(employee.IsActive ? "active" : "inactive")"><i></i>@(employee.EmploymentStatus?.ValueName ?? (employee.IsActive ? "Active" : "Inactive"))</span>
+                        @if (Model.EnameCard is not null)
+                        {
+                            <button type="button" class="dashboard-button company-cancel-button ename-card-trigger-btn" onclick="openEnameCardModal()" title="View your digital e-name card">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line><circle cx="6" cy="15" r="1"></circle><line x1="10" y1="15" x2="18" y2="15"></line></svg>
+                                <span>E-Name Card</span>
+                            </button>
+                        }
                         @if (Model.CanEditPhoto && employee.IsActive)
                         {
                             <a class="dashboard-button company-cancel-button profile-settings-pencil" asp-page="/Dashboard/ProfileSettings" asp-route-roleDashboard="@roleDashboard" asp-route-section="@Model.Section" title="Edit profile appearance and password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></svg><span>Edit profile</span></a>
@@ -520,6 +527,200 @@
     }
 </div>
 
+@if (Model.EnameCard is not null)
+{
+    var card = Model.EnameCard;
+    <!-- Digital E-Name Card Modal -->
+    <div id="enameCardModal" class="ename-modal lms-hidden" role="dialog" aria-modal="true" aria-labelledby="enameModalTitle">
+        <div class="ename-modal-overlay" onclick="closeEnameCardModal()"></div>
+        <div class="ename-modal-dialog">
+            <div class="ename-modal-header">
+                <div class="ename-modal-title-group">
+                    <span class="ename-modal-badge" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                            <line x1="2" y1="10" x2="22" y2="10"></line>
+                        </svg>
+                    </span>
+                    <h3 id="enameModalTitle">Digital Business Card</h3>
+                </div>
+                <button type="button" class="ename-modal-close" onclick="closeEnameCardModal()" aria-label="Close modal">&times;</button>
+            </div>
+
+            <div class="ename-modal-body">
+                <div class="ename-card-scene">
+                    <div id="enameCardFlipper" class="ename-card-flipper @card.ThemeClass is-flipped" data-vcard="@card.VCardText" onclick="toggleCardFlip()" title="Click to flip card">
+                        <!-- FRONT FACE: Brand / Corporate Side -->
+                        <div class="ename-card-face ename-card-face-front">
+                            <svg class="ename-card-bg-svg" viewBox="0 0 480 270" preserveAspectRatio="none" aria-hidden="true">
+                                <defs>
+                                    <linearGradient id="frontNavyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                        <stop offset="0%" stop-color="var(--ename-dark)" />
+                                        <stop offset="100%" stop-color="var(--ename-dark-shade)" />
+                                    </linearGradient>
+                                    <linearGradient id="frontFoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                        <stop offset="0%" stop-color="var(--ename-accent)" />
+                                        <stop offset="100%" stop-color="var(--ename-accent-dark)" />
+                                    </linearGradient>
+                                    <filter id="origamiShadowFront" x="-10%" y="-10%" width="130%" height="130%">
+                                        <feDropShadow dx="-3" dy="4" stdDeviation="4" flood-color="#000000" flood-opacity="0.25" />
+                                    </filter>
+                                </defs>
+                                <polygon points="245,0 215,270 245,270 380,55 315,0" fill="rgba(0,0,0,0.06)" />
+                                <polygon points="220,270 380,55 480,55 480,270" fill="url(#frontNavyGrad)" />
+                                <polygon points="315,0 380,55 480,0" fill="var(--ename-dark)" />
+                                <polygon points="250,0 380,55 345,0" fill="url(#frontFoldGrad)" filter="url(#origamiShadowFront)" />
+                                <polygon points="345,0 380,55 390,0" fill="var(--ename-accent-dark)" />
+                            </svg>
+
+                            <div class="ename-front-brand">
+                                <div class="ename-brand-logo-wrap">
+                                    @if (!string.IsNullOrWhiteSpace(card.CompanyLogoUrl))
+                                    {
+                                        <img src="@card.CompanyLogoUrl" alt="@card.CompanyName" class="ename-brand-logo-img" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';" />
+                                        <svg class="ename-brand-logo-svg ename-fallback-logo" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <rect x="5" y="5" width="34" height="34" rx="9" transform="rotate(45 22 22)" fill="currentColor" fill-opacity="0.12"></rect>
+                                            <path d="M16 25L22 17L28 25" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"></path>
+                                        </svg>
+                                    }
+                                    else
+                                    {
+                                        <svg class="ename-brand-logo-svg" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <rect x="5" y="5" width="34" height="34" rx="9" transform="rotate(45 22 22)" fill="currentColor" fill-opacity="0.12"></rect>
+                                            <path d="M16 25L22 17L28 25" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"></path>
+                                        </svg>
+                                    }
+                                </div>
+                                <h4 class="ename-front-comp-name">@card.CompanyName</h4>
+                                <span class="ename-front-comp-tagline">Corporate Profile</span>
+                            </div>
+
+                            <div class="ename-front-slogan">
+                                <span>Innovation &middot; Integrity</span>
+                            </div>
+                        </div>
+
+                        <!-- BACK FACE: Contact Side (Default Face) -->
+                        <div class="ename-card-face ename-card-face-back">
+                            <!-- Geometric Origami Layer (Shifted left for generous right clearance) -->
+                            <svg class="ename-card-bg-svg" viewBox="0 0 480 270" preserveAspectRatio="none" aria-hidden="true">
+                                <defs>
+                                    <linearGradient id="backNavyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                        <stop offset="0%" stop-color="var(--ename-dark)" />
+                                        <stop offset="100%" stop-color="var(--ename-dark-shade)" />
+                                    </linearGradient>
+                                    <linearGradient id="backFoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                        <stop offset="0%" stop-color="var(--ename-accent)" />
+                                        <stop offset="100%" stop-color="var(--ename-accent-dark)" />
+                                    </linearGradient>
+                                    <filter id="origamiShadowBack" x="-15%" y="-15%" width="140%" height="140%">
+                                        <feDropShadow dx="-4" dy="3" stdDeviation="5" flood-color="#000000" flood-opacity="0.32" />
+                                    </filter>
+                                </defs>
+                                <polygon points="230,0 480,0 480,270 280,270" fill="url(#backNavyGrad)" />
+                                <polygon points="230,0 185,135 250,185 280,270" fill="rgba(0,0,0,0.22)" />
+                                <polygon points="235,0 185,135 245,135" fill="url(#backFoldGrad)" filter="url(#origamiShadowBack)" />
+                                <polygon points="185,135 250,185 245,135" fill="var(--ename-accent-dark)" />
+                            </svg>
+
+                            <!-- Left Side: Prominent Company Branding (Positioned further left) -->
+                            <div class="ename-back-left">
+                                <div class="ename-back-logo-wrap">
+                                    @if (!string.IsNullOrWhiteSpace(card.CompanyLogoUrl))
+                                    {
+                                        <img src="@card.CompanyLogoUrl" alt="@card.CompanyName" class="ename-back-logo-img" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';" />
+                                        <svg class="ename-back-logo-svg ename-fallback-logo" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <rect x="5" y="5" width="30" height="30" rx="7" transform="rotate(45 20 20)" fill="currentColor" fill-opacity="0.14"></rect>
+                                            <path d="M14 22L20 15L26 22" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"></path>
+                                        </svg>
+                                    }
+                                    else
+                                    {
+                                        <svg class="ename-back-logo-svg" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <rect x="5" y="5" width="30" height="30" rx="7" transform="rotate(45 20 20)" fill="currentColor" fill-opacity="0.14"></rect>
+                                            <path d="M14 22L20 15L26 22" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"></path>
+                                        </svg>
+                                    }
+                                </div>
+                                <h5 class="ename-back-comp-name">@card.CompanyName</h5>
+                            </div>
+
+                            <!-- Right Side: Employee Details & Contact Info (Clear of all origami folds) -->
+                            <div class="ename-back-right">
+                                <h4 id="enameEmpName" class="ename-contact-name">@card.FullName</h4>
+                                <span class="ename-contact-title">@card.JobTitle &middot; @card.Department</span>
+
+                                <div class="ename-contact-list">
+                                    @if (!string.IsNullOrWhiteSpace(card.OfficeAddress))
+                                    {
+                                        <div class="ename-contact-row" title="@card.OfficeAddress">
+                                            <span class="ename-contact-icon" aria-hidden="true">
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+                                            </span>
+                                            <span class="ename-contact-text">@card.OfficeAddress</span>
+                                        </div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(card.MobilePhone))
+                                    {
+                                        <a href="tel:@card.MobilePhone" class="ename-contact-row" title="Call @card.MobilePhone">
+                                            <span class="ename-contact-icon" aria-hidden="true">
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
+                                            </span>
+                                            <span class="ename-contact-text">@card.MobilePhone</span>
+                                        </a>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(card.WorkEmail))
+                                    {
+                                        <a href="mailto:@card.WorkEmail" class="ename-contact-row" title="Email @card.WorkEmail">
+                                            <span class="ename-contact-icon" aria-hidden="true">
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                                            </span>
+                                            <span class="ename-contact-text">@card.WorkEmail</span>
+                                        </a>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(card.CompanyWebsite))
+                                    {
+                                        <a href="@card.CompanyWebsite" target="_blank" rel="noopener noreferrer" class="ename-contact-row" title="Visit @card.CompanyWebsite">
+                                            <span class="ename-contact-icon" aria-hidden="true">
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+                                            </span>
+                                            <span class="ename-contact-text">@card.CompanyWebsite</span>
+                                        </a>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <p class="ename-flip-hint">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+                    <span>Click card to 3D flip between Contact &amp; Brand faces</span>
+                </p>
+            </div>
+
+            <div class="ename-modal-footer">
+                <button type="button" class="ename-card-btn ename-card-btn-outline" onclick="toggleCardFlip()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path></svg>
+                    <span id="flipBtnText">Flip to Brand Side</span>
+                </button>
+
+                <div class="ename-btn-group">
+                    <button type="button" class="ename-card-btn ename-card-btn-outline" onclick="printEnameCard()" title="Print physical card">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                        <span>Print</span>
+                    </button>
+                    <button type="button" class="ename-card-btn ename-card-btn-primary" onclick="downloadVCardFile()" title="Download phone contact file">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        <span>Save Contact (.vcf)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @section Scripts {
     <script src="~/js/sensitive-details.js" asp-append-version="true"></script>
+    <script src="~/js/ename-card.js" asp-append-version="true"></script>
 }
