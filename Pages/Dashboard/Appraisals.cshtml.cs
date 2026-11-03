@@ -1,0 +1,177 @@
+using System.Text;
+using System.Text.Json;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Pages.Dashboard;
+
+[Authorize, ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true), RequestFormLimits(ValueCountLimit = 4096)]
+public sealed class AppraisalsModel(AppraisalService service, INavigationPermissionService navigation, HrmsDbContext db, ICompanyTimeService time) : PageModel
+{
+    public string Section => RouteData.Values["section"]?.ToString() ?? "";
+    public RoleDashboardDefinition Definition { get; private set; } = null!;
+    public AppraisalActor Actor { get; private set; } = null!;
+    public string Title => Actor.Access.ModuleName;
+    public bool Ready { get; private set; }
+    public bool Enabled => service.Enabled;
+    public bool IsOwn => AppraisalAuthorization.IsOwn(Section);
+    public bool IsTeam => AppraisalAuthorization.IsTeam(Section);
+    public bool IsReview => AppraisalAuthorization.IsReview(Section);
+    public bool IsSetup => Section == "appraisal-cycles";
+    public bool IsObjective => Section is "corporate-kpi" or "site-operational-kpi";
+    public bool Can(string right, string? action = null) => Enabled && (right switch { "create" => Actor.Access.CanCreate, "edit" => Actor.Access.CanEdit, "approve" => Actor.Access.CanApprove, "export" => Actor.Access.CanExport, _ => true }) && (action == null || Actor.Access.AllowedActions.Contains("appraisal." + action));
+    [BindProperty(SupportsGet = true)] public string? Mode { get; set; }
+    [BindProperty(SupportsGet = true)] public long? Id { get; set; }
+    [BindProperty(SupportsGet = true)] public long? CycleFilter { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Search { get; set; }
+    [BindProperty(SupportsGet = true)] public string? State { get; set; }
+    [BindProperty(SupportsGet = true)] public int PageNumber { get; set; } = 1;
+    [BindProperty] public AppraisalEdit Input { get; set; } = new();
+    [TempData] public string? Message { get; set; }
+    public DateOnly Today { get; private set; }
+    public TimeZoneInfo CompanyZone { get; private set; } = TimeZoneInfo.Utc;
+    public string Local(DateTimeOffset value) => TimeZoneInfo.ConvertTime(value, CompanyZone).ToString("dd MMM yyyy HH:mm zzz");
+    public IReadOnlyList<AppraisalCycleRow> Cycles { get; private set; } = [];
+    public IReadOnlyList<AppraisalCycleRow> CycleRegister { get; private set; } = [];
+    public IReadOnlyList<AppraisalTemplateRow> Templates { get; private set; } = [];
+    public IReadOnlySet<long> HrFinalizerIds { get; private set; } = new HashSet<long>();
+    public IReadOnlySet<long> ReviewerIds { get; private set; } = new HashSet<long>();
+    public IReadOnlyList<AppraisalPerson> People { get; private set; } = [];
+    public IReadOnlyList<AppraisalObjectiveRow> Objectives { get; private set; } = [];
+    public IReadOnlyList<AppraisalGoalVersion> ObjectiveHistory { get; private set; } = [];
+    public IReadOnlyList<AppraisalObjectiveRow> ParentObjectives { get; private set; } = [];
+    public IReadOnlyList<BranchSite> Branches { get; private set; } = [];
+    public IReadOnlyList<AppraisalListRow> Participants { get; private set; } = [];
+    public IReadOnlyList<AppraisalListRow> Rows { get; private set; } = [];
+    public int Total { get; private set; }
+    public int Pages => Math.Max(1, (Total + 24) / 25);
+    public AppraisalDetail? Detail { get; private set; }
+    public AppraisalFormVersion? Template { get; private set; }
+    public IReadOnlyList<AppraisalFormSection> TemplateSections { get; private set; } = [];
+    public IReadOnlyList<AppraisalCriterion> TemplateCriteria { get; private set; } = [];
+    public string Link(string? mode = null, long? id = null, int? page = null) => Url.Page("/Dashboard/Appraisals", new { roleDashboard = Definition.Slug, section = Section, Mode = mode, Id = id, CycleFilter, Search, State, PageNumber = page ?? PageNumber })!;
+    public static string Label(string value) => System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace('_', ' ').ToLowerInvariant());
+    private async Task Initialize(CancellationToken ct)
+    {
+        Actor = await service.AccessAsync(Section, ct); Definition = await navigation.GetDefinitionAsync(User, ct) ?? throw new UnauthorizedAccessException();
+        CompanyZone = await time.GetTimeZoneAsync(ct); Today = await time.GetTodayAsync(ct); Ready = await service.ReadyAsync(ct);
+    }
+    private async Task Load(bool editor, CancellationToken ct)
+    {
+        if (!Ready) return;
+        Cycles = await service.CycleRowsAsync(Section, ct, IsSetup && Mode is ("cycle" or "assign")?Id:null);
+        if (IsSetup)
+        {
+            if (Mode == null) { var register = await service.CycleRegisterAsync(Section, Search, State, PageNumber, ct); CycleRegister = register.Rows; Total = register.Total; PageNumber = register.Page; }
+            if (Mode == "templates") { var register = await service.TemplateRegisterAsync(Section, Search, PageNumber, ct); Templates = register.Rows; Total = register.Total; PageNumber = register.Page; }
+            else Templates = await service.TemplatesAsync(Section, ct); People = await service.PeopleAsync(Section, ct);
+            if(Mode=="assign"){ReviewerIds=await service.ReviewerIdsAsync(Section,ct);HrFinalizerIds=await service.FinalizerIdsAsync(Section,ct);}
+            if (Id.HasValue && Mode == "assign") Participants = await service.ParticipantsAsync(Section, Id.Value, ct);
+            if (Mode == "template" && Id.HasValue)
+            {
+                var t = await service.TemplateDetailAsync(Section, Id.Value, ct); Template = t.Version; TemplateSections = t.Sections; TemplateCriteria = t.Criteria;
+                if (editor) Input = new() { Id = t.Version.Id, Code = t.Code, Version = Convert.ToBase64String(t.Version.RowVersion), Name = t.Version.VersionName, PeriodStart = t.Version.EffectiveFrom, Sections = t.Sections.Select(s => new AppraisalSectionDraft { Name = s.Name, Kind = s.Kind, Weight = s.Weight, Criteria = t.Criteria.Where(c => c.SectionId == s.Id && c.CriterionKind == "RATING").Select(c => new AppraisalCriterionDraft { Name = c.CriterionName, Description = c.Description, Guidance = c.RatingGuidance, Weight = c.WeightPercentage, Minimum = c.MinScore, Maximum = c.MaxScore, IsRequired = c.IsRequired }).ToList() }).ToList() };
+            }
+            else if (Mode == "cycle" && Id.HasValue && editor)
+            {
+                var c = Cycles.SingleOrDefault(x => x.Cycle.Id == Id)?.Cycle ?? throw new KeyNotFoundException();
+                Input = new() { Id = c.Id, Version = Convert.ToBase64String(c.RowVersion), Code = c.CycleCode, Name = c.CycleName, PeriodStart = c.PeriodStart, PeriodEnd = c.PeriodEnd, TemplateVersionId = c.TemplateVersionId ?? 0, GoalsDue = c.GoalsDue ?? Today, SelfDue = c.SelfDue ?? Today, ManagerDue = c.ManagerDue ?? Today, FinalizationDue = c.FinalizationDue ?? Today };
+            }
+            else if (editor && Mode == "cycle") Input = new() { PeriodStart = Today, PeriodEnd = Today, GoalsDue = Today, SelfDue = Today, ManagerDue = Today, FinalizationDue = Today };
+            if(Mode=="cycle"&&Input.TemplateVersionId>0&&!Templates.Any(t=>t.Version.Id==Input.TemplateVersionId)){
+                var pinned=await service.TemplateDetailAsync(Section,Input.TemplateVersionId,ct);
+                Templates=Templates.Append(new AppraisalTemplateRow(pinned.Version,pinned.Code,pinned.Version.VersionName)).ToList();
+            }
+
+        }
+        else if (IsObjective)
+        {
+            People = await service.PeopleAsync(Section, ct); Branches = await db.BranchSites.AsNoTracking().Where(b => b.CompanyId == Actor.CompanyId && b.IsActive && b.DeletedAt == null).OrderBy(b => b.SiteName).ToListAsync(ct);
+            if (Mode != "objective") { var register = await service.ObjectiveRegisterAsync(Section, CycleFilter, Search, PageNumber, ct); Objectives = register.Rows; Total = register.Total; PageNumber = register.Page; } else Objectives = await service.ObjectivesAsync(Section, CycleFilter, ct); ParentObjectives = await service.ObjectivesAsync(Section, CycleFilter, ct, true);
+            if (Mode == "objective" && Id.HasValue && editor)
+            {
+                var x = Objectives.SingleOrDefault(o => o.Goal.Id == Id) ?? throw new KeyNotFoundException();
+                ObjectiveHistory = await db.Set<AppraisalGoalVersion>().AsNoTracking().Where(v => v.GoalId == x.Goal.Id).OrderByDescending(v => v.VersionNo).Take(100).ToListAsync(ct);
+                Input = new() { Id = x.Goal.Id, Version = Convert.ToBase64String(x.Goal.RowVersion), Name = x.Version.Title, Description = x.Version.Description, Direction = x.Version.Direction, Unit = x.Version.Unit, Target = x.Version.Target, Weight = x.Version.Weight, DueDate = x.Version.DueDate, CycleId = x.Goal.CycleId, EmployeeId = x.Goal.OwnerEmployeeId, BranchId = x.Goal.BranchId, ParentVersionId = x.Version.ParentVersionId, Actual = x.Goal.ProgressActual };
+            }
+            else if (editor && Mode == "objective") Input = new() { CycleId = CycleFilter ?? 0, DueDate = Today };
+        }
+        else if (IsReview)
+        {
+            if (Id.HasValue)
+            {
+                Detail = await service.DetailAsync(Section, Id.Value, ct); Objectives = await service.ObjectivesAsync(Section, null, ct);
+                if (Section == "staff-scorecard") People = await service.PeopleAsync(Section, ct);
+                if (editor)
+                {
+                    Input = new() { Id = Detail.Id, Version = Detail.Version, Comments = IsOwn ? Detail.SelfComments : Detail.ManagerComments, DueDate = Today };
+                    var existing = IsOwn ? Detail.SelfInputs : Detail.ManagerInputs;
+                    Input.Inputs = Detail.Criteria.Where(c => c.CriterionKind == "RATING").Select(c => { var x = existing.SingleOrDefault(e => e.CriterionId == c.Id); return new AppraisalInputDraft { CriterionId = c.Id, Value = x?.Value, NotApplicable = x?.NotApplicable ?? false, NotApplicableReason = x?.NotApplicableReason, Comments = x?.Comments }; }).Concat(Detail.Goals.Select(g => { var x = existing.SingleOrDefault(e => e.GoalVersionId == g.Id); return new AppraisalInputDraft { GoalVersionId = g.Id, Value = x?.Value, NotApplicable = x?.NotApplicable ?? false, NotApplicableReason = x?.NotApplicableReason, Comments = x?.Comments }; })).ToList();
+                    if (Mode == "goal" && Request.Query.TryGetValue("goal", out var goal) && long.TryParse(goal, out var goalId))
+                    {
+                        var g = Detail.Goals.SingleOrDefault(x => x.GoalId == goalId) ?? throw new KeyNotFoundException(); Input.GoalId = goalId; Input.Name = g.Title; Input.Description = g.Description; Input.Direction = g.Direction; Input.Unit = g.Unit; Input.Target = g.Target; Input.Weight = g.Weight; Input.SectionId = g.SectionId; Input.DueDate = g.DueDate; Input.IsRequired = g.IsRequired; Input.ParentVersionId = g.ParentVersionId;
+                    }
+                }
+            }
+            else
+            {
+                var list = await service.ListAsync(Section, Search, CycleFilter, State, PageNumber, ct); Rows = list.Rows; Total = list.Total; PageNumber = Math.Clamp(PageNumber, 1, Pages);
+            }
+        }
+    }
+    public async Task<IActionResult> OnGetAsync(string roleDashboard, CancellationToken ct)
+    {
+        try { await Initialize(ct); if (!ModelState.IsValid || Search?.Length > 150) return BadRequest("Check the filter values and keep search text under 150 characters."); if (roleDashboard != Definition.Slug) return RedirectToPage(new { roleDashboard = Definition.Slug, section = Section, Mode, Id, CycleFilter, Search, State, PageNumber }); await Load(true, ct); return Page(); }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (KeyNotFoundException) { return NotFound(); }
+    }
+    public async Task<IActionResult> OnPostAsync(string operation, CancellationToken ct)
+    {
+        try
+        {
+            await Initialize(ct);
+            if (!ModelState.IsValid) { await Load(false, ct); return Page(); }
+            var result = await service.ExecuteAsync(Section, operation, Input, ct); Message = operation switch { "save-template" => "Template draft saved. Publish it when ready to use in a cycle.", "publish-template" => "Template published. You can now select it when adding a cycle.", "save-cycle" => "Review cycle saved.", "assign" => "Employee assigned to the review cycle.", _ => "Appraisal changes saved." };
+            if (IsSetup)
+            {
+                if (operation.Contains("template")) return Redirect(Link("template", result));
+                if (operation == "save-cycle") return Redirect(Link("cycle", result));
+                if (operation is "assign" or "assign-many") return Redirect(Link("assign", Input.CycleId));
+                if (operation is "open-cycle" or "close-cycle" or "reopen-cycle") return Redirect(Link("cycle", Input.Id));
+                return Redirect(Link(Mode, Id));
+            }
+            return Redirect(Link(IsObjective ? null : "view", IsObjective ? null : result));
+        }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (KeyNotFoundException) { return NotFound(); }
+        catch (Exception e) when (e is AppraisalRuleException or System.ComponentModel.DataAnnotations.ValidationException)
+        { ModelState.AddModelError("", e.Message); await Load(false, ct); return Page(); }
+    }
+    public async Task<IActionResult> OnGetExportAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Initialize(ct); AppraisalAuthorization.Operation(Actor, "export");
+            if (!IsReview || !Ready) return BadRequest();
+            var csv = new StringBuilder("Employee number,Employee,Cycle,Status,Released score\r\n");
+            static string Cell(string? value) => "\"" + ((value ?? "").StartsWith('=') || (value ?? "").StartsWith('+') || (value ?? "").StartsWith('-') || (value ?? "").StartsWith('@') || (value ?? "").StartsWith('\t') ? "'" : "") + (value ?? "").Replace("\"", "\"\"") + "\"";
+            var pages = 1; var count = 0;
+            for (var p = 1; p <= pages; p++)
+            {
+                var result = await service.ListAsync(Section, Search, CycleFilter, State, p, ct); if (result.Total > 10000) throw new AppraisalRuleException("Narrow your filters to export at most 10,000 reviews."); pages = Math.Max(1, (result.Total + 24) / 25);
+                foreach (var row in result.Rows) { csv.AppendJoin(',', Cell(row.EmployeeNo), Cell(row.Employee), Cell(row.Cycle), Cell(Label(row.State)), row.ReleasedScore?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "").Append("\r\n"); count++; }
+            }
+            var writer = HttpContext.RequestServices.GetRequiredService<IHrmsAuditWriter>(); writer.Record("Appraisal", AuditAction.Update, 0, "Appraisal: Export", new { rowCount = count, companyId = Actor.CompanyId }); await db.SaveChangesAsync(ct);
+            return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray(), "text/csv", "appraisal-register.csv");
+        }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (AppraisalRuleException e) { return BadRequest(e.Message); }
+    }
+    public static JsonElement? Payload(AppraisalReviewVersion? version)
+    { if (version == null) return null; using var doc = JsonDocument.Parse(version.PayloadJson); return doc.RootElement.GetProperty("payload").Clone(); }
+}

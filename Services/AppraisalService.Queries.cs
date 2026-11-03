@@ -1,0 +1,157 @@
+using HrmsLogin.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsLogin.Services;
+
+public sealed record AppraisalRegister<T>(IReadOnlyList<T> Rows, int Total, int Page);
+public sealed record AppraisalListRow(long Id, string Employee, string EmployeeNo, string Reviewer, string Cycle, string State, int Revision, bool Legacy, decimal? ReleasedScore, DateOnly? Due, string Version, long? AssignedHrId=null, string? HrFinalizer=null, string? FinalizedByName=null, DateTimeOffset? FinalizedAt=null)
+{public long? OwnerEmployeeId {get;init;} public long? ReviewerEmployeeId {get;init;}}
+public sealed record AppraisalPerson(long Id, string Name, string Number, bool Eligible, string Eligibility);
+public sealed record AppraisalCycleRow(AppraisalCycle Cycle, int Participants, int Finalized, int AwaitingAcknowledgement);
+public sealed record AppraisalTemplateRow(AppraisalFormVersion Version, string Code, string FormName);
+public sealed record AppraisalObjectiveRow(AppraisalGoal Goal, AppraisalGoalVersion Version, string Owner, string? Branch);
+public sealed record AppraisalHistoryRow(string State, DateTimeOffset At, string? Reason);
+public sealed record AppraisalDetail(long Id, long EmployeeId, long ReviewerId, string Employee, string EmployeeNo, string Reviewer, string Cycle, string State, int Revision, bool Legacy, string Version,
+    DateOnly? SelfDue, DateOnly? ManagerDue, DateOnly? FinalizationDue, string? SelfComments, string? ManagerComments, string? FinalFeedback, string? PrivateNote,
+    decimal? ReleasedScore, DateTimeOffset? ReleasedAt, DateTimeOffset? AcknowledgedAt, IReadOnlyList<AppraisalCriterion> Criteria, IReadOnlyList<AppraisalFormSection> Sections,
+    IReadOnlyList<AppraisalGoalVersion> Goals, IReadOnlyList<AppraisalReviewInput> SelfInputs, IReadOnlyList<AppraisalReviewInput> ManagerInputs,
+    IReadOnlyList<AppraisalHistoryRow> History, IReadOnlyList<AppraisalScore> LegacyScores, IReadOnlyList<AppraisalReviewVersion> ReleasedVersions, long? AssignedHrId=null);
+public sealed partial class AppraisalService
+{
+    private IQueryable<Appraisal> VisibleReviews(AppraisalActor actor)
+    {
+        var q = Reviews(actor.CompanyId); var slug = actor.Access.RouteSlug;
+        if (AppraisalAuthorization.IsOwn(slug)) return q.Where(a => a.EmployeeId == actor.EmployeeId);
+        if (!actor.Access.CanViewSensitive) return q.Where(a => false);
+        if (AppraisalAuthorization.IsTeam(slug)) return q.Where(a => a.SupervisorId == actor.EmployeeId);
+        if (slug == "staff-scorecard" && actor.Access.DataScope == "COMPANY") return q;
+        return q.Where(a => false);
+    }
+    public async Task<(IReadOnlyList<AppraisalListRow> Rows, int Total)> ListAsync(string slug, string? search, long? cycle, string? state, int page, CancellationToken ct = default)
+    {
+        var actor = await AccessAsync(slug, ct); var q = VisibleReviews(actor);
+        if (cycle.HasValue) q = q.Where(a => a.AppraisalCycleId == cycle);
+        if (!string.IsNullOrWhiteSpace(state)) q = q.Where(a => a.WorkflowState == state);
+        var joined = from a in q
+                     join e in db.Employees on a.EmployeeId equals e.Id
+                     join r in db.Employees on a.SupervisorId equals r.Id
+                     join c in db.Set<AppraisalCycle>() on a.AppraisalCycleId equals c.Id
+                     select new { a, e, r, c };
+        if (!string.IsNullOrWhiteSpace(search)) joined = joined.Where(x => x.e.FullName!.Contains(search) || x.e.EmployeeNo!.Contains(search) || x.c.CycleName.Contains(search));
+        var total = await joined.CountAsync(ct); page = Math.Clamp(page, 1, Math.Max(1, (total + 24) / 25));
+        var data = await joined.OrderByDescending(x => x.c.PeriodStart).ThenBy(x => x.e.FullName).ThenBy(x => x.a.Id).Skip((page - 1) * 25).Take(25)
+            .Select(x => new { x.a.Id, x.e.FullName, x.e.EmployeeNo, Reviewer = x.r.FullName, x.c.CycleName, x.a.WorkflowState, x.a.ReviewRevision, x.a.WorkflowVersion, x.a.TotalScore, x.a.ReleasedAt, x.a.StatusId, x.c.GoalsDue, x.c.SelfDue, x.c.ManagerDue, x.c.FinalizationDue, x.a.RowVersion }).ToListAsync(ct);
+        var completed = await Status("COMPLETED", ct);
+        return (data.Select(x => new AppraisalListRow(x.Id, x.FullName ?? "Employee", x.EmployeeNo ?? "", x.Reviewer ?? "Unassigned", x.CycleName, x.WorkflowVersion == 1 ? "HISTORICAL" : x.WorkflowState, x.ReviewRevision, x.WorkflowVersion == 1,
+            !AppraisalAuthorization.IsOwn(slug) || x.ReleasedAt.HasValue || (x.WorkflowVersion == 1 && x.StatusId == completed) ? x.TotalScore : null,
+            x.WorkflowState switch { "GOAL_DRAFT" or "GOALS_PENDING" => x.GoalsDue, "SELF_ASSESSMENT" => x.SelfDue, "MANAGER_REVIEW" => x.ManagerDue, "HR_REVIEW" => x.FinalizationDue, _ => null }, Convert.ToBase64String(x.RowVersion))).ToList(), total);
+    }
+    public async Task<IReadOnlyList<AppraisalCycleRow>> CycleRowsAsync(string slug, CancellationToken ct = default, long? includeId = null)
+    {
+        var actor = await AccessAsync(slug, ct); var cycles = await Cycles(actor.CompanyId).AsNoTracking().OrderByDescending(c => c.PeriodStart).Take(100).ToListAsync(ct);
+        if(includeId.HasValue&&!cycles.Any(c=>c.Id==includeId.Value))cycles.Add(await Cycle(includeId.Value,actor,ct));
+        // Setup metadata only; this does not expose assessment narratives or scores.
+        var counts = await Reviews(actor.CompanyId).GroupBy(a => a.AppraisalCycleId).Select(g => new { Id = g.Key, Total = g.Count(), Finalized = g.Count(a => a.WorkflowState == "FINALIZED" || a.WorkflowState == "ACKNOWLEDGED"), Awaiting = g.Count(a => a.WorkflowState == "FINALIZED") }).ToListAsync(ct);
+        return cycles.Select(c => { var n = counts.SingleOrDefault(x => x.Id == c.Id); return new AppraisalCycleRow(c, n?.Total ?? 0, n?.Finalized ?? 0, n?.Awaiting ?? 0); }).ToList();
+    }
+    public async Task<IReadOnlyList<AppraisalListRow>> ParticipantsAsync(string slug, long cycleId, CancellationToken ct = default)
+    {
+        var actor = await AccessAsync(slug, ct);
+        if (slug != "appraisal-cycles") throw new UnauthorizedAccessException();
+        _ = await Cycle(cycleId, actor, ct);
+        var data = await (from a in Reviews(actor.CompanyId)
+                          join e in db.Employees on a.EmployeeId equals e.Id
+                          join r in db.Employees on a.SupervisorId equals r.Id
+                          where a.AppraisalCycleId == cycleId
+                          orderby e.FullName, a.Id
+                          select new { a.Id, Name = e.FullName, e.EmployeeNo, Reviewer = r.FullName, a.WorkflowState, a.ReviewRevision, a.WorkflowVersion, a.RowVersion, a.EmployeeId, a.SupervisorId, a.AssignedHrEmployeeId, a.ReleasedAt, HrName=db.Employees.Where(h=>h.Id==a.AssignedHrEmployeeId&&h.CompanyId==actor.CompanyId).Select(h=>h.FullName).FirstOrDefault(), ActualHr=(from u in db.Users join h in db.Employees on u.EmployeeId equals h.Id where u.Id==a.FinalizedBy&&h.CompanyId==actor.CompanyId select h.FullName).FirstOrDefault() }).Take(2000).ToListAsync(ct);
+        return data.Select(x => new AppraisalListRow(x.Id, x.Name ?? "Employee", x.EmployeeNo ?? "", x.Reviewer ?? "Reviewer", "", x.WorkflowVersion == 1 ? "HISTORICAL" : x.WorkflowState, x.ReviewRevision, x.WorkflowVersion == 1, null, null, Convert.ToBase64String(x.RowVersion),x.AssignedHrEmployeeId,x.HrName,x.ActualHr,x.ReleasedAt){OwnerEmployeeId=x.EmployeeId,ReviewerEmployeeId=x.SupervisorId}).ToList();
+    }
+    public async Task<IReadOnlyList<AppraisalTemplateRow>> TemplatesAsync(string slug, CancellationToken ct = default)
+    {
+        var actor = await AccessAsync(slug, ct);
+        return await (from v in db.Set<AppraisalFormVersion>().AsNoTracking()
+                      join f in db.Set<AppraisalForm>().AsNoTracking() on v.AppraisalFormId equals f.Id
+                      where f.CompanyId == actor.CompanyId && f.DeletedAt == null && v.DeletedAt == null
+                      orderby f.FormName, v.VersionNo descending
+                      select new AppraisalTemplateRow(v, f.FormCode, f.FormName)).Take(200).ToListAsync(ct);
+    }
+    public async Task<(AppraisalFormVersion Version, IReadOnlyList<AppraisalFormSection> Sections, IReadOnlyList<AppraisalCriterion> Criteria, string Code)> TemplateDetailAsync(string slug, long id, CancellationToken ct = default)
+    {
+        var actor = await AccessAsync(slug, ct); if (slug != "appraisal-cycles") throw new UnauthorizedAccessException(); var v = await Template(id, actor, ct);
+        return (v, await db.Set<AppraisalFormSection>().AsNoTracking().Where(s => s.FormVersionId == v.Id).OrderBy(s => s.DisplayOrder).ToListAsync(ct),
+            await db.Set<AppraisalCriterion>().AsNoTracking().Where(c => c.FormVersionId == v.Id).OrderBy(c => c.DisplayOrder).ToListAsync(ct),
+            await db.Set<AppraisalForm>().Where(f => f.Id == v.AppraisalFormId && f.CompanyId == actor.CompanyId).Select(f => f.FormCode).SingleAsync(ct));
+    }
+    public async Task<IReadOnlyList<AppraisalPerson>> PeopleAsync(string slug, CancellationToken ct = default)
+    {
+        var actor = await AccessAsync(slug, ct);
+        if (slug is not ("appraisal-cycles" or "staff-scorecard" or "corporate-kpi" or "site-operational-kpi")) throw new UnauthorizedAccessException();
+        return await db.Employees.AsNoTracking().Where(e => e.CompanyId == actor.CompanyId && e.DeletedAt == null).OrderBy(e => e.FullName).Select(e => new AppraisalPerson(e.Id, e.FullName ?? "Employee", e.EmployeeNo ?? "", e.IsActive && db.Users.Any(u => u.EmployeeId == e.Id && u.IsActive && u.DeletedAt == null && u.LockedAt == null),
+            !e.IsActive ? "Inactive employee" : !db.Users.Any(u => u.EmployeeId == e.Id && u.IsActive && u.DeletedAt == null && u.LockedAt == null) ? "No active unlocked linked login" : "Linked account; reviewer permissions are checked on assignment")).Take(2000).ToListAsync(ct);
+    }
+    public async Task<IReadOnlyList<AppraisalObjectiveRow>> ObjectivesAsync(string slug, long? cycle, CancellationToken ct = default, bool allPublished = false)
+    {
+        var actor = await AccessAsync(slug, ct); var kind = slug == "corporate-kpi" ? "CORPORATE" : slug == "site-operational-kpi" ? "SITE" : null;
+        return await (from g in db.Set<AppraisalGoal>().AsNoTracking()
+                      join v in db.Set<AppraisalGoalVersion>().AsNoTracking() on (kind == null || allPublished ? g.PublishedVersionId : g.CurrentVersionId) equals v.Id
+                      join e in db.Employees on g.OwnerEmployeeId equals e.Id
+                      join branch in db.BranchSites on g.BranchId equals branch.Id into branches
+                      from b in branches.DefaultIfEmpty()
+                      where g.CompanyId == actor.CompanyId && g.DeletedAt == null && (cycle == null || g.CycleId == cycle) && (kind == null || allPublished ? g.Kind != "EMPLOYEE" && v.IsPublished : g.Kind == kind)
+                      orderby g.CreatedAt descending
+                      select new AppraisalObjectiveRow(g, v, e.FullName ?? "Employee", b == null ? null : b.SiteName)).Take(200).ToListAsync(ct);
+    }
+    public async Task<AppraisalRegister<AppraisalCycleRow>> CycleRegisterAsync(string slug, string? search, string? state, int page, CancellationToken ct = default)
+    {
+        var actor = await AccessAsync(slug, ct); if (slug != "appraisal-cycles") throw new UnauthorizedAccessException();
+        var query = Cycles(actor.CompanyId).AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search)) query = query.Where(c => c.CycleName.Contains(search) || c.CycleCode.Contains(search));
+        if (!string.IsNullOrWhiteSpace(state)) query = query.Where(c => c.WorkflowState == state);
+        var total = await query.CountAsync(ct); page = Math.Clamp(page, 1, Math.Max(1, (total + 24) / 25));
+        var data = await query.OrderByDescending(c => c.PeriodStart).ThenByDescending(c => c.Id).Skip((page - 1) * 25).Take(25).ToListAsync(ct);
+        var ids = data.Select(c => c.Id).ToList();
+        var counts = await Reviews(actor.CompanyId).Where(a => ids.Contains(a.AppraisalCycleId)).GroupBy(a => a.AppraisalCycleId).Select(g => new { Id = g.Key, Total = g.Count(), Finalized = g.Count(a => a.WorkflowState == "FINALIZED" || a.WorkflowState == "ACKNOWLEDGED"), Awaiting = g.Count(a => a.WorkflowState == "FINALIZED") }).ToListAsync(ct);
+        return new(data.Select(c => { var n = counts.SingleOrDefault(n => n.Id == c.Id); return new AppraisalCycleRow(c, n?.Total ?? 0, n?.Finalized ?? 0, n?.Awaiting ?? 0); }).ToList(), total, page);
+    }
+    public async Task<AppraisalRegister<AppraisalTemplateRow>> TemplateRegisterAsync(string slug, string? search, int page, CancellationToken ct = default)
+    {
+        var actor = await AccessAsync(slug, ct); if (slug != "appraisal-cycles") throw new UnauthorizedAccessException();
+        var q = from v in db.Set<AppraisalFormVersion>().AsNoTracking()
+                join f in db.Set<AppraisalForm>().AsNoTracking() on v.AppraisalFormId equals f.Id
+                where f.CompanyId == actor.CompanyId && f.DeletedAt == null && v.DeletedAt == null && (search == null || search == "" || v.VersionName.Contains(search) || f.FormName.Contains(search) || f.FormCode.Contains(search))
+                orderby f.FormName, v.VersionNo descending, v.Id descending
+                select new AppraisalTemplateRow(v, f.FormCode, f.FormName);
+        var total = await q.CountAsync(ct); page = Math.Clamp(page, 1, Math.Max(1, (total + 24) / 25)); return new(await q.Skip((page - 1) * 25).Take(25).ToListAsync(ct), total, page);
+    }
+    public async Task<AppraisalRegister<AppraisalObjectiveRow>> ObjectiveRegisterAsync(string slug, long? cycle, string? search, int page, CancellationToken ct = default)
+    {
+        var actor = await AccessAsync(slug, ct); var kind = slug == "corporate-kpi" ? "CORPORATE" : slug == "site-operational-kpi" ? "SITE" : throw new UnauthorizedAccessException();
+        var q = from g in db.Set<AppraisalGoal>().AsNoTracking()
+                join v in db.Set<AppraisalGoalVersion>().AsNoTracking() on g.CurrentVersionId equals v.Id
+                join e in db.Employees on g.OwnerEmployeeId equals e.Id
+                join branch in db.BranchSites on g.BranchId equals branch.Id into branches
+                from b in branches.DefaultIfEmpty()
+                where g.CompanyId == actor.CompanyId && g.Kind == kind && g.DeletedAt == null && (cycle == null || g.CycleId == cycle) && (search == null || search == "" || v.Title.Contains(search) || e.FullName!.Contains(search))
+                orderby g.CreatedAt descending, g.Id descending
+                select new AppraisalObjectiveRow(g, v, e.FullName ?? "Employee", b == null ? null : b.SiteName);
+        var total = await q.CountAsync(ct); page = Math.Clamp(page, 1, Math.Max(1, (total + 24) / 25)); return new(await q.Skip((page - 1) * 25).Take(25).ToListAsync(ct), total, page);
+    }
+    public async Task<AppraisalDetail> DetailAsync(string slug, long id, CancellationToken ct = default)
+    {
+        var actor = await AccessAsync(slug, ct); var a = await Review(id, actor, ct); var own = AppraisalAuthorization.IsOwn(slug); var cycle = await Cycle(a.AppraisalCycleId, actor, ct);
+        var employee = await db.Employees.AsNoTracking().SingleAsync(e => e.Id == a.EmployeeId, ct); var reviewer = await db.Employees.AsNoTracking().SingleAsync(e => e.Id == a.SupervisorId, ct);
+        var legacy = a.WorkflowVersion == 1; var legacyReleased = legacy && a.StatusId == await Status("COMPLETED", ct);
+        var released = !own || a.ReleasedAt.HasValue || legacyReleased;
+        var inputs = await db.Set<AppraisalReviewInput>().AsNoTracking().Where(x => x.AppraisalId == a.Id && x.Revision == a.ReviewRevision && x.DeletedAt == null && (x.Phase == "SELF" || !own)).ToListAsync(ct);
+        var history = await (from h in db.Set<AppraisalStatusHistory>().AsNoTracking() join v in db.ReferenceValues on h.NewStatusId equals v.Id where h.AppraisalId == id orderby h.ChangedAt descending, h.Id descending select new AppraisalHistoryRow(v.ValueName, h.ChangedAt, h.Remarks)).Take(100).ToListAsync(ct);
+        var snapshots = await db.Set<AppraisalReviewVersion>().AsNoTracking().Where(v => v.AppraisalId == id && (own ? (v.Kind == "FINAL" || v.Kind == "ACKNOWLEDGEMENT") : true)).OrderByDescending(v => v.Revision).ThenByDescending(v => v.CreatedAt).Take(100).ToListAsync(ct);
+        return new(a.Id, a.EmployeeId, a.SupervisorId, employee.FullName ?? "Employee", employee.EmployeeNo ?? "", reviewer.FullName ?? "Reviewer", cycle.CycleName, legacy ? "HISTORICAL" : a.WorkflowState, a.ReviewRevision, legacy, Convert.ToBase64String(a.RowVersion), cycle.SelfDue, cycle.ManagerDue, cycle.FinalizationDue,
+            a.EmployeeComments, !own ? a.SupervisorComments : null, released ? a.FinalFeedback : null, slug == "staff-scorecard" && actor.EmployeeId != a.EmployeeId && actor.Access.AllowedActions.Contains("appraisal.private_notes") ? a.HrComments : null,
+            released ? a.TotalScore : null, a.ReleasedAt, a.AcknowledgedAt,
+            await db.Set<AppraisalCriterion>().AsNoTracking().Where(c => c.FormVersionId == a.FormVersionId && c.DeletedAt == null).OrderBy(c => c.DisplayOrder).ToListAsync(ct),
+            await db.Set<AppraisalFormSection>().AsNoTracking().Where(s => s.FormVersionId == a.FormVersionId && s.DeletedAt == null).OrderBy(s => s.DisplayOrder).ToListAsync(ct),
+            await AgreedGoals(a, ct), inputs.Where(x => x.Phase == "SELF").ToList(), inputs.Where(x => x.Phase == "MANAGER").ToList(), history,
+            legacy && released ? await db.Set<AppraisalScore>().AsNoTracking().Where(s => s.AppraisalId == id).ToListAsync(ct) : [], snapshots, a.AssignedHrEmployeeId);
+    }
+}

@@ -36,6 +36,7 @@ public sealed class RecordingEmailSender : IHrmsEmailSender
 /// </summary>
 public sealed class SqlServerFixture : IAsyncLifetime
 {
+    private static readonly SemaphoreSlim ManifestLock = new(1,1);
     private readonly string _server = (Environment.GetEnvironmentVariable("HRMS_TEST_SQL_SERVER")
         ?? "Server=(localdb)\\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=True").TrimEnd(';');
 
@@ -63,6 +64,13 @@ public sealed class SqlServerFixture : IAsyncLifetime
             await create.ExecuteNonQueryAsync();
         }
 
+        // Optional ownership manifest allows a test runner to clean its own database after a host crash.
+        if (Environment.GetEnvironmentVariable("HRMS_TEST_DATABASE_MANIFEST") is { Length: >0 } manifest)
+        {
+            await ManifestLock.WaitAsync();
+            try { await File.AppendAllTextAsync(manifest, $"HRMS_Tests_{Id}\n"); }
+            finally { ManifestLock.Release(); }
+        }
         await using var db = NewContext();
         // Many columns default to NEXT VALUE FOR a sequence that the real database creates from
         // its SQL scripts but the EF model does not declare. Create those first so the model's

@@ -48,14 +48,16 @@ test('audit menu redirects do not send business-page scopes and audit filters re
   assert.match(view, /asp-for="Filter.Scope"/);
 });
 
-test('navigation migration grants nothing, requires separate approval and leaves KPI/LMS deferred', () => {
+test('legacy navigation migration grants nothing; KPI audit is a later catalog extension', () => {
   const sql = read('Database/119_ModuleAuditTrailNavigation.sql');
   assert.match(sql, /ApproveModuleAuditTrailNavigation/);
   assert.doesNotMatch(sql, /(?:INSERT|UPDATE|DELETE)\s+(?:INTO\s+)?dbo\.(?:role_module_permissions|audit_logs|employees|users)\b/i);
   assert.match(sql, /BEGIN TRANSACTION/);
   assert.match(sql, /ROLLBACK TRANSACTION/);
   const catalog = read('Services/AuditTrailCatalog.cs');
-  assert.equal((catalog.match(/new\(\s*"/g) || []).length, 7);
-  assert.doesNotMatch(catalog, /appraisal-audit-trail|learning-audit-trail/);
+  assert.equal((catalog.match(/new\(\s*"/g) || []).length, 8);
+  assert.doesNotMatch(sql, /appraisal-audit-trail|learning-audit-trail/);
+  assert.match(catalog, /appraisal-audit-trail/);
+  assert.doesNotMatch(catalog, /learning-audit-trail/);
   assert.doesNotMatch(read('Program.cs'), /119_ModuleAuditTrailNavigation/);
 });

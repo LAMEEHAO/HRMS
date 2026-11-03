@@ -41,6 +41,24 @@ public sealed class AuditTrailReadService(HrmsDbContext db, INavigationPermissio
         var access = await navigation.GetModuleAccessAsync(user, slug, ct);
         if (access is null || access.ModuleCode != module.Code || !string.Equals(access.DataScope, "COMPANY", StringComparison.OrdinalIgnoreCase))
             throw new UnauthorizedAccessException();
+        if (module.Code == "APPRAISAL_AUDIT_TRAIL")
+        {
+            if (!db.CompanyAuthorizationEnabled || !access.CanViewSensitive) throw new UnauthorizedAccessException();
+            // Recheck live company grants: a cached sidebar or legacy system role never grants appraisal audit access.
+            var today = await time.GetTodayAsync(ct);
+            var permitted = await (from p in db.RoleModulePermissions
+                join membership in db.UserRoles on p.RoleId equals membership.RoleId
+                join role in db.Roles on membership.RoleId equals role.Id
+                join menu in db.Modules on p.ModuleId equals menu.Id
+                where p.CompanyId==company && membership.CompanyId==company && membership.UserId==userId
+                    && membership.ValidFrom<=today && (membership.ValidUntil==null||membership.ValidUntil>=today)
+                    && role.IsActive && role.DeletedAt==null && p.CanView && p.CanViewSensitive
+                    && menu.ModuleCode==module.Code && menu.RouteSlug==slug && menu.WorkspaceScope=="COMPANY" && menu.DataScope=="COMPANY"
+                    && menu.IsSensitive && menu.IsActive && menu.DeletedAt==null
+                    && (menu.ParentModuleId==null || db.Modules.Any(parent=>parent.Id==menu.ParentModuleId&&parent.IsActive&&parent.DeletedAt==null))
+                select p.Id).AnyAsync(ct);
+            if (!permitted) throw new UnauthorizedAccessException();
+        }
         var globalAllowed = module.Code == "SYSTEM_AUDIT_TRAIL" && await navigation.IsSystemAccountAsync(user, ct);
         if (filter.Scope is not ("company" or "global") || (filter.Scope == "global" && !globalAllowed)) throw new UnauthorizedAccessException();
         Validate(module, filter);
