@@ -19,6 +19,16 @@ namespace HRMS.Tests;
 public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
     : IClassFixture<SqlServerFixture>
 {
+    private static ApprovalNotifier TestApprovalNotifier(HrmsLogin.Data.HrmsDbContext db)
+    {
+        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+        var mail = new RecruitmentMessaging(db,
+            new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(),
+            new RecruitmentSettings(db, config), templates: EmailTemplateTestSetup.Renderer(db));
+        return new ApprovalNotifier(db, mail,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ApprovalNotifier>.Instance);
+    }
+
     private sealed class CompanyScope(long id) : ICurrentCompanyContext
     {
         public long? CompanyId => id;
@@ -367,7 +377,7 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
         Assert.Single(await db.PayrollCarryOverItems.Where(x => x.EmployeeId == foreign.Id).ToListAsync());
         await carry.OnPostCancelAsync(localCarry.Id);
         Assert.Equal("Cancelled", localCarry.Status);
-        var mine = new MyClaimsModel(db, scope, new ApprovalFlowService(db, [], new HrmsAuditWriter(db,new HttpContextAccessor{HttpContext=http}))) { PageContext = new PageContext { HttpContext = http }, TempData = new TempDataDictionary(http, new EmptyTempData()) };
+        var mine = new MyClaimsModel(db, scope, new ApprovalFlowService(db, [], new HrmsAuditWriter(db,new HttpContextAccessor{HttpContext=http}), TestApprovalNotifier(db))) { PageContext = new PageContext { HttpContext = http }, TempData = new TempDataDictionary(http, new EmptyTempData()) };
         await mine.OnGetAsync();
         Assert.Empty(mine.Claims);
         await mine.OnPostCancelAsync(foreignClaim.Id);
