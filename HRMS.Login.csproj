@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>HrmsLogin</RootNamespace>
     <UserSecretsId>hqhrms-local-development</UserSecretsId>
+    <!-- Ignore a repository cloned inside this project directory. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);HQHRMS/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
