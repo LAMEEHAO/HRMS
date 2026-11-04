@@ -71,8 +71,10 @@
             percentage = Math.Min(100m, Math.Max(0m, percentage));
 
             <article class="module-balance-card">
-                <span class="company-metric-icon" style="color: @(leave.ColorCode ?? "#7C3AED"); background-color: @(leave.ColorCode ?? "#7C3AED")20;">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <span class="company-metric-icon"
+                      style="color: @(leave.ColorCode ?? "#7C3AED"); background-color: @(leave.ColorCode ?? "#7C3AED")20;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                         aria-hidden="true">
                         <rect x="3" y="4" width="18" height="18" rx="2"></rect>
                         <line x1="16" y1="2" x2="16" y2="6"></line>
                         <line x1="8" y1="2" x2="8" y2="6"></line>
@@ -80,11 +82,16 @@
                     </svg>
                 </span>
                 <div class="module-balance-body">
-                    <strong class="module-balance-value">@leave.Remaining <span>/ @leave.Entitlement d</span></strong>
+                    <strong class="module-balance-value">
+                        @(Math.Floor(leave.Remaining) + (leave.Remaining - Math.Floor(leave.Remaining) >= 0.5m ? 0.5m : 0m))
+                        <span>/ @(Math.Floor(leave.Entitlement) + (leave.Entitlement - Math.Floor(leave.Entitlement) >= 0.5m ? 0.5m : 0m)) d</span>
+                    </strong>
                     <small>@leave.LeaveType remaining</small>
                     <div class="module-progress">
                         <div class="module-progress-bar">
-                            <div class="module-progress-fill" style="width: @percentage.ToString("0.#")%; background-color: @(leave.ColorCode ?? "#7C3AED");"></div>
+                            <div class="module-progress-fill"
+                                 style="width: @percentage.ToString("0.#")%; background-color: @(leave.ColorCode ?? "#7C3AED");">
+                            </div>
                         </div>
                         <span>@percentage.ToString("0.#")%</span>
                     </div>
@@ -112,7 +119,8 @@
 
                 <article class="module-balance-card">
                     <span class="company-metric-icon" style="color: @groupColor; background-color: @(groupColor)20;">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                             aria-hidden="true">
                             <rect x="3" y="4" width="18" height="18" rx="2"></rect>
                             <line x1="16" y1="2" x2="16" y2="6"></line>
                             <line x1="8" y1="2" x2="8" y2="6"></line>
@@ -120,11 +128,16 @@
                         </svg>
                     </span>
                     <div class="module-balance-body">
-                        <strong class="module-balance-value">@totalRemaining <span>/ @totalEntitlement d</span></strong>
+                        <strong class="module-balance-value">
+                            @(Math.Floor(totalRemaining) +
+                                (totalRemaining - Math.Floor(totalRemaining) >= 0.5m ? 0.5m : 0m))
+                            <span>/ @(Math.Floor(totalEntitlement) + (totalEntitlement - Math.Floor(totalEntitlement) >= 0.5m ? 0.5m : 0m)) d</span>
+                        </strong>
                         <small>@group.Title</small>
                         <div class="module-progress">
                             <div class="module-progress-bar">
-                                <div class="module-progress-fill" style="width: @percentage.ToString("0.#")%; background-color: @groupColor;"></div>
+                                <div class="module-progress-fill"
+                                     style="width: @percentage.ToString("0.#")%; background-color: @groupColor;"></div>
                             </div>
                             <span>@percentage.ToString("0.#")%</span>
                         </div>
@@ -147,7 +160,8 @@
             && !otherPaidLeaves.Any())
         {
             <div class="company-empty module-balance-empty">
-                <span>▤</span><strong>No leave balances</strong><small>No leave balances available for the current year.</small>
+                <span>▤</span><strong>No leave balances</strong><small>No leave balances available for the current
+                year.</small>
             </div>
         }
     </section>
@@ -156,7 +170,9 @@
         <!-- LEAVE HISTORY -->
         <section class="content-card company-list-card">
             <header class="company-card-header">
-                <div><span>History</span><h2>Leave History</h2></div>
+                <div><span>History</span>
+                    <h2>Leave History</h2>
+                </div>
                 <small>Leaves applied in @DateTime.Today.Year</small>
             </header>
 
@@ -252,323 +268,329 @@
                         {
                             <tr>
                                 <td colspan="6">
-                                    <div class="company-empty"><span>⌕</span><strong>No leave applications</strong><small>No leave applications found for @DateTime.Today.Year.</small></div>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        </section>
-
-        <!-- LEAVE APPLICATION PANEL -->
-        <aside id="leavePopup" class="content-card company-editor module-panel is-toggled" data-module-panel
-               aria-label="Apply for leave">
-            <header>
-                <div><span>Leave application</span><h2>Apply for Leave</h2></div>
-                <button type="button" onclick="closeLeavePopup()" data-module-panel-close aria-label="Close leave application">×</button>
-            </header>
-
-            <form method="post" enctype="multipart/form-data" id="leaveForm" class="company-form">
-                <!-- ERROR ALERT CONTAINER -->
-                @if (!ViewData.ModelState.IsValid)
-                {
-                    <div class="company-alert error" role="alert">
-                        <span>!</span>
-                        <div>
-                            <strong>Application Error</strong>
-                            <div asp-validation-summary="All" class="validation-list"></div>
-                        </div>
-                    </div>
-                }
-                else if (TempData["ErrorMessage"] != null)
-                {
-                    <div class="company-alert error" role="alert">
-                        <span>!</span>
-                        <p><strong>Error:</strong> @TempData["ErrorMessage"]</p>
-                    </div>
-                }
-
-                <div class="company-form-grid">
-                    <!-- Leave Type / Duration -->
-                    <div class="module-field">
-                        <label asp-for="LeaveType">Leave Type</label>
-                        <select asp-for="LeaveType">
-                            @foreach (var leave in Model.LeaveTypes)
-                            {
-                                <option value="@leave.Name" data-paid="@(leave.IsPaid ? "true" : "false")"
-                                        data-basis="@LeaveProrationBasis.Label(leave.ProrationBasis)"
-                                        data-fixed="@leave.ProrationFixedDays"
-                                        data-basis-key="@LeaveProrationBasis.Normalize(leave.ProrationBasis)">
-                                    @leave.Name Leave
-                                </option>
+                                    <div class="company-empty"><span>⌕</span><strong>No leave applications</strong><small>No
+                                        leave applications found for @DateTime.Today.Year.</small></div>
+                                    </td>
+                                </tr>
                             }
-                        </select>
-                        <div class="form-hint" id="leaveTypeNote"></div>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- LEAVE APPLICATION PANEL -->
+            <aside id="leavePopup" class="content-card company-editor module-panel is-toggled" data-module-panel
+                   aria-label="Apply for leave">
+                <header>
+                    <div><span>Leave application</span>
+                        <h2>Apply for Leave</h2>
                     </div>
+                    <button type="button" onclick="closeLeavePopup()" data-module-panel-close
+                            aria-label="Close leave application">×</button>
+                </header>
 
-                    <div class="module-field">
-                        <label asp-for="Duration">Duration</label>
-                        <select asp-for="Duration">
-                            <option value="Full day(s)">Full day(s)</option>
-                            <option value="Half day">Half day</option>
-                        </select>
-                    </div>
-
-                    <!-- From / To -->
-                    <div class="module-field">
-                        <label asp-for="FromDate">From</label>
-                        <input asp-for="FromDate" type="date" id="FromDate"
-                               min="@DateTime.Today.ToString("yyyy-MM-dd")" />
-                    </div>
-
-                    <div class="module-field">
-                        <label asp-for="ToDate">To</label>
-                        <input asp-for="ToDate" type="date" id="ToDate"
-                               min="@DateTime.Today.ToString("yyyy-MM-dd")" />
-                    </div>
-
-                    <!-- Days counted from the employee's shift -->
-                    <div class="module-field span-two">
-                        <div class="form-hint" id="leaveDaysPreview"></div>
-                    </div>
-
-                    <!-- Reason -->
-                    <div class="module-field span-two">
-                        <label asp-for="Reason">Reason</label>
-                        <textarea asp-for="Reason" placeholder="Enter reason..."></textarea>
-                    </div>
-
-                    <!-- Attachment -->
-                    <div class="module-field span-two">
-                        <span class="module-label">Attachment (required for MC)</span>
-                        <div class="module-upload" id="uploadBox">
-                            <input asp-for="Attachment" type="file" id="Attachment" accept=".pdf,.jpg,.jpeg,.png" />
-
-                            <div class="module-upload-content" id="uploadContent">
-                                <span class="module-upload-icon" aria-hidden="true">↑</span>
-                                <strong>Upload supporting document</strong>
-                                <small>PDF, JPG or PNG</small>
+                <form method="post" enctype="multipart/form-data" id="leaveForm" class="company-form">
+                    <!-- ERROR ALERT CONTAINER -->
+                    @if (!ViewData.ModelState.IsValid)
+                    {
+                        <div class="company-alert error" role="alert">
+                            <span>!</span>
+                            <div>
+                                <strong>Application Error</strong>
+                                <div asp-validation-summary="All" class="validation-list"></div>
                             </div>
+                        </div>
+                    }
+                    else if (TempData["ErrorMessage"] != null)
+                    {
+                        <div class="company-alert error" role="alert">
+                            <span>!</span>
+                            <p><strong>Error:</strong> @TempData["ErrorMessage"]</p>
+                        </div>
+                    }
 
-                            <div class="module-selected-file" id="selectedFile" style="display:none;">
-                                <span class="module-upload-icon" id="fileIcon" aria-hidden="true">▤</span>
-                                <div class="file-info">
-                                    <div class="file-name" id="fileName"></div>
-                                    <div class="file-size" id="fileSize"></div>
+                    <div class="company-form-grid">
+                        <!-- Leave Type / Duration -->
+                        <div class="module-field">
+                            <label asp-for="LeaveType">Leave Type</label>
+                            <select asp-for="LeaveType">
+                                @foreach (var leave in Model.LeaveTypes)
+                                {
+                                    <option value="@leave.Name" data-paid="@(leave.IsPaid ? "true" : "false")"
+                                            data-basis="@LeaveProrationBasis.Label(leave.ProrationBasis)"
+                                            data-fixed="@leave.ProrationFixedDays"
+                                            data-basis-key="@LeaveProrationBasis.Normalize(leave.ProrationBasis)">
+                                        @leave.Name Leave
+                                    </option>
+                                }
+                            </select>
+                            <div class="form-hint" id="leaveTypeNote"></div>
+                        </div>
+
+                        <div class="module-field">
+                            <label asp-for="Duration">Duration</label>
+                            <select asp-for="Duration">
+                                <option value="Full day(s)">Full day(s)</option>
+                                <option value="Half day">Half day</option>
+                            </select>
+                        </div>
+
+                        <!-- From / To -->
+                        <div class="module-field">
+                            <label asp-for="FromDate">From</label>
+                            <input asp-for="FromDate" type="date" id="FromDate"
+                                   min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                        </div>
+
+                        <div class="module-field">
+                            <label asp-for="ToDate">To</label>
+                            <input asp-for="ToDate" type="date" id="ToDate" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                        </div>
+
+                        <!-- Days counted from the employee's shift -->
+                        <div class="module-field span-two">
+                            <div class="form-hint" id="leaveDaysPreview"></div>
+                        </div>
+
+                        <!-- Reason -->
+                        <div class="module-field span-two">
+                            <label asp-for="Reason">Reason</label>
+                            <textarea asp-for="Reason" placeholder="Enter reason..."></textarea>
+                        </div>
+
+                        <!-- Attachment -->
+                        <div class="module-field span-two">
+                            <span class="module-label">Attachment (required for MC)</span>
+                            <div class="module-upload" id="uploadBox">
+                                <input asp-for="Attachment" type="file" id="Attachment" accept=".pdf,.jpg,.jpeg,.png" />
+
+                                <div class="module-upload-content" id="uploadContent">
+                                    <span class="module-upload-icon" aria-hidden="true">↑</span>
+                                    <strong>Upload supporting document</strong>
+                                    <small>PDF, JPG or PNG</small>
                                 </div>
-                                <button type="button" class="remove-file" id="removeFile" aria-label="Remove file">×</button>
+
+                                <div class="module-selected-file" id="selectedFile" style="display:none;">
+                                    <span class="module-upload-icon" id="fileIcon" aria-hidden="true">▤</span>
+                                    <div class="file-info">
+                                        <div class="file-name" id="fileName"></div>
+                                        <div class="file-size" id="fileSize"></div>
+                                    </div>
+                                    <button type="button" class="remove-file" id="removeFile"
+                                            aria-label="Remove file">×</button>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- Balance Message -->
-                <div class="company-support-note balance-message">
-                    <span aria-hidden="true">▣</span>
-                    <p><strong>Balance check</strong>Please ensure you have sufficient remaining leave balance before submitting.</p>
-                </div>
+                    <!-- Balance Message -->
+                    <div class="company-support-note balance-message">
+                        <span aria-hidden="true">▣</span>
+                        <p><strong>Balance check</strong>Please ensure you have sufficient remaining leave balance before
+                            submitting.</p>
+                        </div>
 
-                <footer>
-                    <button type="button" class="dashboard-button company-cancel-button" onclick="closeLeavePopup()">Cancel</button>
-                    <button type="submit" class="dashboard-button company-primary-button">
-                        <span aria-hidden="true">➤</span> Submit Application
-                    </button>
-                </footer>
-            </form>
-        </aside>
-    </div>
-</div>
+                        <footer>
+                            <button type="button" class="dashboard-button company-cancel-button"
+                                    onclick="closeLeavePopup()">Cancel</button>
+                            <button type="submit" class="dashboard-button company-primary-button">
+                                <span aria-hidden="true">➤</span> Submit Application
+                            </button>
+                        </footer>
+                    </form>
+                </aside>
+            </div>
+        </div>
 
-@section Scripts {
-        <script>
-            const attachmentInput = document.getElementById("Attachment");
-            const uploadContent = document.getElementById("uploadContent");
-            const selectedFile = document.getElementById("selectedFile");
-            const fileName = document.getElementById("fileName");
-            const fileSize = document.getElementById("fileSize");
-            const fileIcon = document.getElementById("fileIcon");
-            const removeFile = document.getElementById("removeFile");
+        @section Scripts {
+            <script>
+                const attachmentInput = document.getElementById("Attachment");
+                const uploadContent = document.getElementById("uploadContent");
+                const selectedFile = document.getElementById("selectedFile");
+                const fileName = document.getElementById("fileName");
+                const fileSize = document.getElementById("fileSize");
+                const fileIcon = document.getElementById("fileIcon");
+                const removeFile = document.getElementById("removeFile");
 
-            if (attachmentInput) {
-                attachmentInput.addEventListener("change", function () {
-                    if (this.files.length === 0) return;
+                if (attachmentInput) {
+                    attachmentInput.addEventListener("change", function () {
+                        if (this.files.length === 0) return;
 
-                    const file = this.files[0];
-                    fileName.textContent = file.name;
+                        const file = this.files[0];
+                        fileName.textContent = file.name;
 
-                    const sizeKB = file.size / 1024;
-                    if (sizeKB < 1024) {
-                        fileSize.textContent = sizeKB.toFixed(1) + " KB";
+                        const sizeKB = file.size / 1024;
+                        if (sizeKB < 1024) {
+                            fileSize.textContent = sizeKB.toFixed(1) + " KB";
+                        } else {
+                            fileSize.textContent = (sizeKB / 1024).toFixed(1) + " MB";
+                        }
+
+                        const extension = file.name.split(".").pop().toLowerCase();
+                        if (extension === "pdf") {
+                            fileIcon.textContent = "📕";
+                        } else if (extension === "jpg" || extension === "jpeg" || extension === "png") {
+                            fileIcon.textContent = "🖼️";
+                        } else {
+                            fileIcon.textContent = "📄";
+                        }
+
+                        uploadContent.style.display = "none";
+                        selectedFile.style.display = "flex";
+                    });
+                }
+
+                if (removeFile) {
+                    removeFile.addEventListener("click", function () {
+                        attachmentInput.value = "";
+                        selectedFile.style.display = "none";
+                        uploadContent.style.display = "block";
+                    });
+                }
+
+                const fromDate = document.getElementById("FromDate");
+                const toDate = document.getElementById("ToDate");
+
+                if (fromDate) {
+                    fromDate.addEventListener("change", function () {
+                        toDate.min = this.value;
+                        if (toDate.value && toDate.value < this.value) {
+                            toDate.value = this.value;
+                        }
+                    });
+                }
+
+                // =====================================================
+                // Leave days follow the employee's shift (same rules as the server)
+                // =====================================================
+                const shift = @Html.Raw(Model.ShiftJson);
+                const leaveTypeSelect = document.getElementById("LeaveType");
+                const durationSelect = document.getElementById("Duration");
+                const typeNote = document.getElementById("leaveTypeNote");
+                const daysPreview = document.getElementById("leaveDaysPreview");
+
+                function parseDate(value) {
+                    const parts = (value || "").split("-").map(Number);
+                    return parts.length === 3 && !parts.some(isNaN)
+                        ? new Date(parts[0], parts[1] - 1, parts[2])
+                        : null;
+                }
+
+                function iso(date) {
+                    const mm = String(date.getMonth() + 1).padStart(2, "0");
+                    const dd = String(date.getDate()).padStart(2, "0");
+                    return date.getFullYear() + "-" + mm + "-" + dd;
+                }
+
+                // Working leave days in the range, plus the salary days an UNPAID leave deducts:
+                // rest days / holidays between two working leave days count at the shift's factor.
+                function analyse(from, to) {
+                    const holidays = new Set(shift.holidays);
+                    const days = [];
+                    for (let d = new Date(from), i = 0; d <= to && i < 400; d.setDate(d.getDate() + 1), i++) {
+                        const working = shift.working.includes(d.getDay());
+                        days.push(!working ? "R" : holidays.has(iso(d)) ? "H" : "W");
+                    }
+                    const first = days.indexOf("W");
+                    const last = days.lastIndexOf("W");
+                    let working = 0, deduct = 0;
+                    days.forEach(function (kind, index) {
+                        if (kind === "W") { working++; deduct += 1; }
+                        else if (first >= 0 && index > first && index < last) {
+                            deduct += kind === "R" ? shift.restFactor : shift.holidayFactor;
+                        }
+                    });
+                    return { working: working, deduct: deduct };
+                }
+
+                function updateLeavePreview() {
+                    if (!typeNote || !daysPreview || !shift) return;
+
+                    const option = leaveTypeSelect.options[leaveTypeSelect.selectedIndex];
+                    const unpaid = option && option.dataset.paid === "false";
+                    if (!option) { typeNote.textContent = ""; }
+                    else if (unpaid) {
+                        const fixed = option.dataset.basisKey === "FixedDays" && option.dataset.fixed
+                            ? " (" + option.dataset.fixed + " days)" : "";
+                        const method = option.dataset.basisKey === "PayrollDefault"
+                            ? "the company payroll default"
+                            : option.dataset.basis.toLowerCase() + fixed;
+                        typeNote.textContent = "Unpaid leave: salary is deducted using " + method +
+                            ", with the days taken from your shift.";
                     } else {
-                        fileSize.textContent = (sizeKB / 1024).toFixed(1) + " MB";
+                        typeNote.textContent = "Paid leave: working days on your shift are taken from your balance.";
                     }
 
-                    const extension = file.name.split(".").pop().toLowerCase();
-                    if (extension === "pdf") {
-                        fileIcon.textContent = "📕";
-                    } else if (extension === "jpg" || extension === "jpeg" || extension === "png") {
-                        fileIcon.textContent = "🖼️";
-                    } else {
-                        fileIcon.textContent = "📄";
+                    const from = parseDate(fromDate.value), to = parseDate(toDate.value);
+                    daysPreview.classList.remove("warn");
+                    if (!from || !to || to < from) { daysPreview.textContent = ""; return; }
+
+                    const result = analyse(from, to);
+                    const half = durationSelect.value === "Half day";
+                    if (result.working === 0) {
+                        daysPreview.classList.add("warn");
+                        daysPreview.textContent = "No working days on your shift in this range (rest days and public holidays are not leave days).";
+                        return;
                     }
-
-                    uploadContent.style.display = "none";
-                    selectedFile.style.display = "flex";
-                });
-            }
-
-            if (removeFile) {
-                removeFile.addEventListener("click", function () {
-                    attachmentInput.value = "";
-                    selectedFile.style.display = "none";
-                    uploadContent.style.display = "block";
-                });
-            }
-
-            const fromDate = document.getElementById("FromDate");
-            const toDate = document.getElementById("ToDate");
-
-            if (fromDate) {
-                fromDate.addEventListener("change", function () {
-                    toDate.min = this.value;
-                    if (toDate.value && toDate.value < this.value) {
-                        toDate.value = this.value;
+                    if (half && result.working !== 1) {
+                        daysPreview.classList.add("warn");
+                        daysPreview.textContent = "A half day must fall on a single working day of your shift.";
+                        return;
                     }
-                });
-            }
-
-            // =====================================================
-            // Leave days follow the employee's shift (same rules as the server)
-            // =====================================================
-            const shift = @Html.Raw(Model.ShiftJson);
-            const leaveTypeSelect = document.getElementById("LeaveType");
-            const durationSelect = document.getElementById("Duration");
-            const typeNote = document.getElementById("leaveTypeNote");
-            const daysPreview = document.getElementById("leaveDaysPreview");
-
-            function parseDate(value) {
-                const parts = (value || "").split("-").map(Number);
-                return parts.length === 3 && !parts.some(isNaN)
-                    ? new Date(parts[0], parts[1] - 1, parts[2])
-                    : null;
-            }
-
-            function iso(date) {
-                const mm = String(date.getMonth() + 1).padStart(2, "0");
-                const dd = String(date.getDate()).padStart(2, "0");
-                return date.getFullYear() + "-" + mm + "-" + dd;
-            }
-
-            // Working leave days in the range, plus the salary days an UNPAID leave deducts:
-            // rest days / holidays between two working leave days count at the shift's factor.
-            function analyse(from, to) {
-                const holidays = new Set(shift.holidays);
-                const days = [];
-                for (let d = new Date(from), i = 0; d <= to && i < 400; d.setDate(d.getDate() + 1), i++) {
-                    const working = shift.working.includes(d.getDay());
-                    days.push(!working ? "R" : holidays.has(iso(d)) ? "H" : "W");
-                }
-                const first = days.indexOf("W");
-                const last = days.lastIndexOf("W");
-                let working = 0, deduct = 0;
-                days.forEach(function (kind, index) {
-                    if (kind === "W") { working++; deduct += 1; }
-                    else if (first >= 0 && index > first && index < last) {
-                        deduct += kind === "R" ? shift.restFactor : shift.holidayFactor;
+                    const counted = half ? 0.5 : result.working;
+                    let text = "Counts as " + counted + " leave day(s) on your shift.";
+                    if (unpaid && !half && result.deduct !== result.working) {
+                        text += " Salary deduction: " + Number(result.deduct.toFixed(2)) + " day(s) including rest days/holidays inside the leave.";
                     }
+                    daysPreview.textContent = text;
+                }
+
+                [leaveTypeSelect, durationSelect, fromDate, toDate].forEach(function (el) {
+                    if (el) el.addEventListener("change", updateLeavePreview);
                 });
-                return { working: working, deduct: deduct };
-            }
+                updateLeavePreview();
 
-            function updateLeavePreview() {
-                if (!typeNote || !daysPreview || !shift) return;
-
-                const option = leaveTypeSelect.options[leaveTypeSelect.selectedIndex];
-                const unpaid = option && option.dataset.paid === "false";
-                if (!option) { typeNote.textContent = ""; }
-                else if (unpaid) {
-                    const fixed = option.dataset.basisKey === "FixedDays" && option.dataset.fixed
-                        ? " (" + option.dataset.fixed + " days)" : "";
-                    const method = option.dataset.basisKey === "PayrollDefault"
-                        ? "the company payroll default"
-                        : option.dataset.basis.toLowerCase() + fixed;
-                    typeNote.textContent = "Unpaid leave: salary is deducted using " + method +
-                        ", with the days taken from your shift.";
-                } else {
-                    typeNote.textContent = "Paid leave: working days on your shift are taken from your balance.";
-                }
-
-                const from = parseDate(fromDate.value), to = parseDate(toDate.value);
-                daysPreview.classList.remove("warn");
-                if (!from || !to || to < from) { daysPreview.textContent = ""; return; }
-
-                const result = analyse(from, to);
-                const half = durationSelect.value === "Half day";
-                if (result.working === 0) {
-                    daysPreview.classList.add("warn");
-                    daysPreview.textContent = "No working days on your shift in this range (rest days and public holidays are not leave days).";
-                    return;
-                }
-                if (half && result.working !== 1) {
-                    daysPreview.classList.add("warn");
-                    daysPreview.textContent = "A half day must fall on a single working day of your shift.";
-                    return;
-                }
-                const counted = half ? 0.5 : result.working;
-                let text = "Counts as " + counted + " leave day(s) on your shift.";
-                if (unpaid && !half && result.deduct !== result.working) {
-                    text += " Salary deduction: " + Number(result.deduct.toFixed(2)) + " day(s) including rest days/holidays inside the leave.";
-                }
-                daysPreview.textContent = text;
-            }
-
-            [leaveTypeSelect, durationSelect, fromDate, toDate].forEach(function (el) {
-                if (el) el.addEventListener("change", updateLeavePreview);
-            });
-            updateLeavePreview();
-
-            function openLeavePopup() {
-                const popup = document.getElementById("leavePopup");
-                if (popup) {
-                    popup.classList.add("show");
-                    document.body.style.overflow = "hidden";
-                }
-            }
-
-            function closeLeavePopup() {
-                const popup = document.getElementById("leavePopup");
-                if (popup) {
-                    popup.classList.remove("show");
-                    document.body.style.overflow = "";
-                }
-            }
-
-            document.addEventListener("DOMContentLoaded", function () {
-                const popup = document.getElementById("leavePopup");
-                if (!popup) return;
-
-                /* Click outside popup to close */
-                popup.addEventListener("click", function (event) {
-                    if (event.target === popup) {
-                        closeLeavePopup();
+                function openLeavePopup() {
+                    const popup = document.getElementById("leavePopup");
+                    if (popup) {
+                        popup.classList.add("show");
+                        document.body.style.overflow = "hidden";
                     }
-                });
-
-                /* ESC key to close */
-                document.addEventListener("keydown", function (event) {
-                    if (event.key === "Escape") {
-                        closeLeavePopup();
-                    }
-                });
-
-                /* Automatically open popup on page reload if form submission failed */
-                @if (!ViewData.ModelState.IsValid || TempData["ErrorMessage"] != null)
-                    {
-                        <text>
-                                openLeavePopup();
-                        </text>
                 }
-                                                            });
-        </script>
-    }
+
+                function closeLeavePopup() {
+                    const popup = document.getElementById("leavePopup");
+                    if (popup) {
+                        popup.classList.remove("show");
+                        document.body.style.overflow = "";
+                    }
+                }
+
+                document.addEventListener("DOMContentLoaded", function () {
+                    const popup = document.getElementById("leavePopup");
+                    if (!popup) return;
+
+                    /* Click outside popup to close */
+                    popup.addEventListener("click", function (event) {
+                        if (event.target === popup) {
+                            closeLeavePopup();
+                        }
+                    });
+
+                    /* ESC key to close */
+                    document.addEventListener("keydown", function (event) {
+                        if (event.key === "Escape") {
+                            closeLeavePopup();
+                        }
+                    });
+
+                    /* Automatically open popup on page reload if form submission failed */
+                    @if (!ViewData.ModelState.IsValid || TempData["ErrorMessage"] != null)
+                        {
+                            <text>
+                                    openLeavePopup();
+                            </text>
+                    }
+                                                                                                                        });
+            </script>
+        }
