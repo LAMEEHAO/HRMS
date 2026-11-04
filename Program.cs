@@ -284,6 +284,7 @@ if (builder.Configuration.GetValue("Recruitment:BackgroundProcessingEnabled", tr
 }
 builder.Services.AddScoped<AppraisalAuthorization>();
 builder.Services.AddScoped<AppraisalService>();
+builder.Services.AddScoped<CompensationReviewService>();
 builder.Services.AddScoped<AssetService>();
 builder.Services.AddScoped<AssetExitClearanceService>();
 builder.Services.AddScoped<EmployeeCreationService>();

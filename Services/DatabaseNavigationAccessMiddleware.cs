@@ -15,6 +15,7 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         string
     >(StringComparer.OrdinalIgnoreCase)
     {
+        ["/Dashboard/CompensationReviews"] = "compensation-reviews",
         ["/Dashboard/Company"] = "company",
         ["/Dashboard/CompanyDirectory"] = CompanyBrowseAccess.DirectorySlug,
         ["/Dashboard/MyCompanies"] = CompanyBrowseAccess.MineSlug,

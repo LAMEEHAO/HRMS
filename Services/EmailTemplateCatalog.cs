@@ -44,7 +44,7 @@ public static class EmailTemplateCatalog
     public static string NotificationKey(string category, bool reminder) =>
         "NOTIFICATION_"
         + (
-            new[] { "recruitment", "leave", "payroll", "assets" }.Contains(category)
+            new[] { "recruitment", "leave", "payroll", "assets", "appraisal" }.Contains(category)
                 ? category.ToUpperInvariant()
                 : "GENERAL"
         )
@@ -313,7 +313,7 @@ public static class EmailTemplateCatalog
             "BranchName"
         );
 
-        foreach (var category in new[] { "recruitment", "leave", "payroll", "assets", "general" })
+        foreach (var category in new[] { "recruitment", "leave", "payroll", "assets", "appraisal", "general" })
         foreach (var reminder in new[] { false, true })
             Add(
                 NotificationKey(category, reminder),

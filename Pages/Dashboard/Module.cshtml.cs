@@ -114,6 +114,8 @@ public sealed class ModuleModel(
         if (moduleSlug == EmailTemplateAdminService.CompanySlug)
             return RedirectToPage("/Dashboard/CompanyEmailTemplates", new { roleDashboard });
 
+        if (moduleSlug == "compensation-reviews") return RedirectToPage("/Dashboard/CompensationReviews", new { roleDashboard });
+
         if (AppraisalAuthorization.Slugs.Contains(moduleSlug))
             return RedirectToPage("/Dashboard/Appraisals", new { roleDashboard, section = moduleSlug });
         if (moduleSlug.Equals("learning-audit-trail", StringComparison.OrdinalIgnoreCase) ||

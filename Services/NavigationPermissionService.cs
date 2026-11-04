@@ -432,7 +432,7 @@ public sealed class NavigationPermissionService(
                 x.WorkspaceScope, x.DataScope,
                 x.SupportsCreate, x.SupportsEdit, x.SupportsDelete, x.SupportsApprove, x.SupportsExport, x.IsSensitive))
             .ToListAsync(cancellationToken);
-        if (!db.CompanyAuthorizationEnabled) modules.RemoveAll(m=>m.ModuleCode=="EMAIL_TEMPLATES_COMPANY");
+        if (!db.CompanyAuthorizationEnabled) modules.RemoveAll(m=>m.ModuleCode is "EMAIL_TEMPLATES_COMPANY" or "COMPENSATION_REVIEWS");
         if (!hasEmployeeProfile)
         {
             // A technical or administrative account can operate without a fake

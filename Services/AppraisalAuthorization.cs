@@ -15,7 +15,7 @@ public sealed class AppraisalAuthorization(HrmsDbContext db, IHttpContextAccesso
     public async Task<AppraisalActor> DemandAsync(string slug, CancellationToken ct = default)
     {
         var user = http.HttpContext?.User ?? new ClaimsPrincipal();
-        if (!db.CompanyAuthorizationEnabled || user.Identity?.IsAuthenticated != true || !Slugs.Contains(slug)
+        if (!db.CompanyAuthorizationEnabled || user.Identity?.IsAuthenticated != true || (!Slugs.Contains(slug) && slug != "compensation-reviews")
             || !long.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id) || user.GetCompanyId() is not long company)
             throw new UnauthorizedAccessException();
         var account = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id && u.IsActive && u.DeletedAt == null && u.LockedAt == null, ct)

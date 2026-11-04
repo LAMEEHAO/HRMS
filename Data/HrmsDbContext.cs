@@ -128,6 +128,8 @@ public sealed partial class HrmsDbContext(
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.ConfigureAppraisals();
+        builder.Entity<CompensationReview>().HasIndex(x => new { x.CompanyId, x.EmployeeId, x.AppraisalId }).IsUnique().HasFilter("[ActiveEvidence]=1 AND [AppraisalId] IS NOT NULL");
+        builder.Entity<CompensationReview>().HasIndex(x => new { x.CompanyId, x.EmployeeId, x.CertificateId }).IsUnique().HasFilter("[ActiveEvidence]=1 AND [CertificateId] IS NOT NULL");
         builder.ConfigureEmployeeImports();
         builder.ConfigureAssets();
         builder.ConfigureEmailTemplates();

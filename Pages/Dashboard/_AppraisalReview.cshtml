@@ -2,6 +2,7 @@
 @using HrmsLogin.Services
 @using HrmsLogin.Pages.Dashboard
 @using System.Text.Json
+@inject INavigationPermissionService CompensationNavigation
 @{
     var d=Model.Detail!;
     var own=Model.IsOwn;
@@ -14,6 +15,10 @@
 <section class="content-card appraisal-panel"><div class="appraisal-toolbar"><div><span class="page-kicker">@d.EmployeeNo · review #@d.Id</span><h2>@d.Employee</h2><p>@d.Cycle · Reviewer: @d.Reviewer</p></div><div class="appraisal-result"><span>@(d.Legacy?"Stored historical score":"Latest released score")</span><strong>@(d.ReleasedScore?.ToString("0.00")??"Not released")</strong></div></div>
 @if(d.Legacy){<div class="company-alert"><p>This is a historical appraisal. Stored scores and history are preserved; missing self-assessments, approvals and acknowledgements have not been invented.</p></div>}
 else{<ol class="appraisal-steps" aria-label="Review workflow">@foreach(var stage in new[]{"GOAL_DRAFT","GOALS_PENDING","SELF_ASSESSMENT","MANAGER_REVIEW","HR_REVIEW","FINALIZED","ACKNOWLEDGED"}){<li aria-current="@(d.State==stage?"step":null)" class="@(d.State==stage?"is-current":"")">@AppraisalsModel.Label(stage)</li>}</ol><p class="appraisal-muted">Revision @d.Revision · Self due @d.SelfDue?.ToString("dd MMM yyyy") · Manager due @d.ManagerDue?.ToString("dd MMM yyyy") · HR due @d.FinalizationDue?.ToString("dd MMM yyyy")</p>}
+@if(!d.Legacy&&(d.State=="FINALIZED"||d.State=="ACKNOWLEDGED")){
+ var compensationAccess=await CompensationNavigation.GetModuleAccessAsync(User,"compensation-reviews");
+ if(compensationAccess is {CanCreate:true,CanViewSensitive:true}){<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/CompensationReviews" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-EmployeeId="@d.EmployeeId" asp-route-AppraisalId="@d.Id">Recommend reward</a>}
+}
 </section>
 @if(Model.Mode=="goal"&&canGoals)
 {
