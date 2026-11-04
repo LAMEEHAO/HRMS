@@ -15107,3 +15107,599 @@ body.modal-open {
   width: auto;
   min-width: 0;
 }
+
+/* ==========================================================================
+   DIGITAL E-NAME CARD (EXECUTIVE BUSINESS CARD)
+   ========================================================================== */
+
+/* Uniform Executive Theme (Deep Slate / Navy & Tangerine for all companies) */
+.ename-theme-default,
+.ename-theme-1,
+.ename-theme-2,
+.ename-theme-3,
+.ename-theme-4,
+.ename-theme-5,
+.ename-card-flipper {
+  --ename-dark: #0f172a;
+  --ename-dark-shade: #090e1a;
+  --ename-accent: #ea580c;
+  --ename-accent-dark: #c2410c;
+}
+
+/* Modal Open Body Lock */
+body.ename-modal-open {
+  overflow: hidden;
+}
+
+/* Modal Shell */
+.ename-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.ename-modal.lms-hidden {
+  display: none !important;
+}
+
+.ename-modal-overlay {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.68);
+  backdrop-filter: blur(4px);
+}
+
+.ename-modal-dialog {
+  position: relative;
+  z-index: 1201;
+  width: 100%;
+  max-width: 540px;
+  background: #ffffff;
+  border-radius: 16px;
+  box-shadow:
+    0 25px 50px -12px rgba(15, 23, 42, 0.35),
+    0 0 0 1px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.ename-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.ename-modal-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ename-modal-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #fff7ed;
+  color: #ea580c;
+}
+
+.ename-modal-header h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.ename-modal-close {
+  background: transparent;
+  border: none;
+  font-size: 18px;
+  color: #64748b;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.ename-modal-close:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.ename-modal-body {
+  padding: 24px 20px 20px;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+/* 3D Flippable Card Stage (Standard 16:9 Business Card Ratio) */
+.ename-card-scene {
+  perspective: 1200px;
+  width: 480px;
+  max-width: 100%;
+  height: 270px;
+  position: relative;
+  user-select: none;
+}
+
+.ename-card-flipper {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.65s cubic-bezier(0.4, 0, 0.2, 1);
+  cursor: pointer;
+  border-radius: 14px;
+  box-shadow:
+    0 16px 36px -8px rgba(15, 23, 42, 0.25),
+    0 4px 12px -2px rgba(15, 23, 42, 0.12);
+}
+
+.ename-card-flipper.is-flipped {
+  transform: rotateY(180deg);
+}
+
+/* Card Faces */
+.ename-card-face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid rgba(226, 232, 240, 0.8);
+}
+
+.ename-card-face-front {
+  transform: rotateY(0deg);
+  z-index: 1;
+}
+
+.ename-card-face-back {
+  transform: rotateY(180deg);
+  z-index: 2;
+}
+
+/* Origami SVG Background Layer */
+.ename-card-bg-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Front Face Layout (Brand Side) */
+.ename-front-brand {
+  position: absolute;
+  top: 50%;
+  left: 36px;
+  transform: translateY(-50%);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 200px;
+}
+
+.ename-brand-logo-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 175px;
+  height: 68px;
+  margin-bottom: 12px;
+}
+
+.ename-brand-logo-img {
+  max-width: 175px;
+  max-height: 68px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.ename-brand-logo-svg {
+  width: 52px;
+  height: 52px;
+  color: var(--ename-accent);
+}
+
+.ename-front-comp-name {
+  font-size: 21px;
+  font-weight: 900;
+  letter-spacing: 1.2px;
+  color: #0f172a;
+  text-transform: uppercase;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.ename-front-comp-tagline {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 2.2px;
+  color: #64748b;
+  text-transform: uppercase;
+  margin-top: 6px;
+}
+
+.ename-front-slogan {
+  position: absolute;
+  bottom: 24px;
+  right: 28px;
+  z-index: 2;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: #ffffff;
+  text-align: right;
+  max-width: 180px;
+  line-height: 1.3;
+}
+
+/* Back Face Layout (Contact Side - Default Face) */
+.ename-back-left {
+  position: absolute;
+  top: 50%;
+  left: 16px;
+  width: 155px;
+  transform: translateY(-50%);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.ename-back-logo-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 60px;
+  margin-bottom: 12px;
+}
+
+.ename-back-logo-img {
+  max-width: 145px;
+  max-height: 60px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.ename-fallback-logo {
+  display: none;
+}
+
+.ename-back-logo-svg {
+  width: 48px;
+  height: 48px;
+  color: var(--ename-accent);
+}
+
+.ename-back-comp-name {
+  font-size: 14.5px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  color: #0f172a;
+  text-transform: uppercase;
+  line-height: 1.25;
+  margin: 0;
+  text-align: center;
+  max-width: 155px;
+  word-break: break-word;
+}
+
+.ename-back-comp-tagline {
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 1.5px;
+  color: #64748b;
+  text-transform: uppercase;
+  margin-top: 4px;
+  text-align: center;
+}
+
+/* Contact Side Right Zone (Navy Origami Area - Matching Green Box) */
+.ename-back-right {
+  position: absolute;
+  top: 24px;
+  bottom: 24px;
+  right: 18px;
+  left: 268px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  color: #ffffff;
+}
+
+.ename-contact-name {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  color: #ffffff;
+  text-transform: uppercase;
+  line-height: 1.2;
+  margin: 0 0 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ename-contact-title {
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.4px;
+  color: rgba(255, 255, 255, 0.8);
+  margin: 0 0 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ename-contact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ename-contact-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.95);
+  line-height: 1.25;
+  text-decoration: none;
+}
+
+.ename-contact-row:hover {
+  color: #ffffff;
+}
+
+.ename-contact-icon {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ename-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ename-accent);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.ename-contact-icon svg {
+  width: 10px;
+  height: 10px;
+  stroke: currentColor;
+}
+
+.ename-contact-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Modal Helper Prompt */
+.ename-flip-hint {
+  font-size: 12px;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.ename-flip-hint svg {
+  color: var(--ename-accent, #ea580c);
+}
+
+/* Modal Footer Action Buttons */
+.ename-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+}
+
+.ename-btn-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ename-card-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+  border: 1px solid transparent;
+}
+
+.ename-card-btn-outline {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+.ename-card-btn-outline:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.ename-card-btn-primary {
+  background: var(--ename-accent, #ea580c);
+  color: #ffffff;
+}
+
+.ename-card-btn-primary:hover {
+  background: var(--ename-accent-dark, #c2410c);
+}
+
+/* Trigger Button on Profile Header */
+.ename-card-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.ename-card-trigger-btn svg {
+  color: var(--primary, #0f172a);
+}
+
+/* Responsive adjustments for mobile screens */
+@media (max-width: 520px) {
+  .ename-card-scene {
+    width: 320px;
+    height: 180px;
+  }
+  .ename-front-comp-name {
+    font-size: 14px;
+  }
+  .ename-front-comp-tagline {
+    font-size: 7px;
+  }
+  .ename-front-slogan {
+    font-size: 9px;
+    bottom: 12px;
+    right: 14px;
+  }
+  .ename-back-left {
+    width: 105px;
+    top: 50%;
+    left: 10px;
+    transform: translateY(-50%);
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+  .ename-back-logo-wrap {
+    width: 100%;
+    height: 38px;
+    margin-bottom: 6px;
+    justify-content: center;
+  }
+  .ename-back-logo-img {
+    max-width: 100px;
+    max-height: 38px;
+  }
+  .ename-back-comp-name {
+    font-size: 10.5px;
+    font-weight: 850;
+    max-width: 105px;
+    text-align: center;
+  }
+  .ename-back-right {
+    left: 185px;
+    right: 10px;
+    top: 10px;
+    bottom: 10px;
+  }
+  .ename-contact-name {
+    font-size: 12px;
+  }
+  .ename-contact-title {
+    font-size: 8px;
+    margin-bottom: 6px;
+  }
+  .ename-contact-list {
+    gap: 4px;
+  }
+  .ename-contact-row {
+    font-size: 8px;
+    gap: 5px;
+  }
+  .ename-contact-icon {
+    width: 14px;
+    height: 14px;
+    min-width: 14px;
+  }
+  .ename-contact-icon svg {
+    width: 7px;
+    height: 7px;
+  }
+  .ename-modal-footer {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .ename-btn-group {
+    width: 100%;
+    justify-content: stretch;
+  }
+  .ename-card-btn {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
+/* Print Rules */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .ename-modal,
+  .ename-modal-dialog,
+  .ename-card-scene,
+  .ename-card-scene * {
+    visibility: visible;
+  }
+  .ename-modal {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    background: transparent;
+  }
+  .ename-modal-overlay,
+  .ename-modal-header,
+  .ename-modal-footer,
+  .ename-flip-hint {
+    display: none !important;
+  }
+  .ename-modal-dialog {
+    box-shadow: none;
+    border: none;
+    background: transparent;
+    max-width: 100%;
+  }
+  .ename-modal-body {
+    background: transparent;
+    padding: 0;
+  }
+  .ename-card-flipper {
+    box-shadow: none;
+    border: 1px solid #cbd5e1;
+  }
+}

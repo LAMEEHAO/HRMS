@@ -164,7 +164,7 @@
                     <a href="#employee-emergency">Emergency contacts</a>
                     @if (Model.ShowSensitiveCards) { <a href="#employee-bank">Bank</a><a href="#employee-statutory">Statutory</a> }
                     <a href="#employee-dependants">Dependants</a>
-                    <a href="#employee-documents">Documents</a>
+                    <a href="#employee-documents">Documents</a><a href="#employee-skills">Skills (@Model.EarnedSkills.Count)</a>
                     @if (Model.ShowSensitiveCards) { <a href="#employee-education">Education</a><a href="#employee-previous">Previous employment</a> }
                 }
             </nav>
@@ -423,6 +423,17 @@
                                 @foreach (var e in Model.Education)
                                 {
                                     <article class="my-profile-record"><div><span class="my-profile-record-icon">ED</span><p><strong>@e.Institution</strong><small>@(e.FieldOfStudy ?? "Field not provided")@(string.IsNullOrWhiteSpace(e.GradeOrCgpa) ? "" : " · " + e.GradeOrCgpa) · @(e.StartYear?.ToString() ?? "?") – @(e.EndYear?.ToString() ?? "?")</small></p></div></article>
+                                }
+                            </div>
+                        </article>
+
+                        <article class="content-card employee-profile-card" id="employee-skills">
+                            <header class="company-card-header"><div><span>Learning &amp; Growth</span><h2>Earned Skills &amp; Competencies</h2></div><small>@Model.EarnedSkills.Count</small></header>
+                            <div class="my-profile-record-list">
+                                @if (Model.EarnedSkills.Count == 0) { <div class="my-profile-empty"><strong>No training skills recorded</strong></div> }
+                                @foreach (var s in Model.EarnedSkills)
+                                {
+                                    <article class="my-profile-record"><div><span class="my-profile-record-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg></span><p><strong>@s.SkillName</strong><small>Verified by @s.CourseTitle · Earned @Model.RuntimeParameters.FormatDate(s.EarnedAt.DateTime)</small></p></div></article>
                                 }
                             </div>
                         </article>

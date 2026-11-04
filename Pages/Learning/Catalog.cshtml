@@ -1,0 +1,404 @@
+@page "/Learning/Catalog"
+@model HrmsLogin.Pages.Learning.CatalogModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Course Catalogue";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "course-catalogue";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
+
+<div class="learning-container dashboard-enter">
+    <!-- Breadcrumb -->
+    <nav class="lms-breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+        <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
+        <strong class="lms-breadcrumb-current">Course Catalogue</strong>
+    </nav>
+
+    <!-- Page Header -->
+    <header class="lms-page-header">
+        <div class="lms-header-main">
+            <span class="lms-header-kicker">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                Learning &amp; Development
+            </span>
+            <h1>Course Catalogue</h1>
+            <p>Explore online e-learning modules, compliance workshops, and skill-building assessments.</p>
+        </div>
+        <div class="lms-header-actions">
+            <a class="dashboard-button secondary" asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+                My Learning Dashboard
+            </a>
+            @if (Model.CanManage)
+            {
+                <a class="dashboard-button primary" asp-page="/Learning/CourseEdit" asp-route-roleDashboard="@role">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Create Course
+                </a>
+            }
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Message))
+    {
+        <div class="lms-alert success" role="alert">
+            <svg class="lms-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            <div>@Model.Message</div>
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="lms-alert error" role="alert">
+            <svg class="lms-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <div>@Model.ErrorMessage</div>
+        </div>
+    }
+
+    <!-- LMS Secondary Navigation -->
+    <nav class="lms-tabs" aria-label="Learning Portal Sections">
+        <a class="lms-tab-link active" asp-page="/Learning/Catalog" asp-route-roleDashboard="@role" aria-current="page">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            Course Catalogue
+        </a>
+        <a class="lms-tab-link" asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+            My Training
+        </a>
+        @if (Model.CanManage)
+        {
+            <a class="lms-tab-link" asp-page="/Learning/TeamTraining" asp-route-roleDashboard="@role">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                Team Training
+            </a>
+            <a class="lms-tab-link" asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
+                Course Management
+            </a>
+            <a class="lms-tab-link" asp-page="/Learning/Records" asp-route-roleDashboard="@role">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                Training Records
+            </a>
+            <a class="lms-tab-link" asp-page="/Learning/Audit" asp-route-roleDashboard="@role">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                Audit Trail
+            </a>
+        }
+    </nav>
+
+    <!-- Toolbar: Search & Facet Filters -->
+    <section class="lms-toolbar" aria-label="Course Filters &amp; Search">
+        <div class="lms-toolbar-row">
+            <form method="get" class="lms-search-box">
+                <input type="hidden" name="roleDashboard" value="@role" />
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="search" name="q" value="@Model.SearchQuery" class="lms-search-input" placeholder="Search courses by title or keywords..." aria-label="Search courses" />
+                @if (!string.IsNullOrWhiteSpace(Model.SelectedCategory))
+                {
+                    <input type="hidden" name="category" value="@Model.SelectedCategory" />
+                }
+            </form>
+
+            <div class="lms-filter-pills" role="navigation" aria-label="Scope and Audience Filters">
+                <button type="button" class="lms-filter-pill active" data-filter="all" onclick="filterCatalog('all', this)">
+                    All Courses
+                </button>
+                <button type="button" class="lms-filter-pill" data-filter="mandatory" onclick="filterCatalog('mandatory', this)">
+                    Required / Compliance
+                </button>
+                <button type="button" class="lms-filter-pill" data-filter="shared" onclick="filterCatalog('shared', this)">
+                    Group Shared
+                </button>
+                <button type="button" class="lms-filter-pill" data-filter="company" onclick="filterCatalog('company', this)">
+                    Company Internal
+                </button>
+            </div>
+        </div>
+
+        @if (Model.Categories.Count > 0)
+        {
+            <div class="lms-filter-pills" role="navigation" aria-label="Category Filters">
+                <a class="lms-filter-pill @(string.IsNullOrWhiteSpace(Model.SelectedCategory) ? "active" : "")"
+                   asp-page="/Learning/Catalog" asp-route-roleDashboard="@role" asp-route-q="@Model.SearchQuery">
+                    All Categories
+                </a>
+                @foreach (var cat in Model.Categories)
+                {
+                    <a class="lms-filter-pill @(Model.SelectedCategory == cat ? "active" : "")"
+                       asp-page="/Learning/Catalog" asp-route-roleDashboard="@role" asp-route-category="@cat" asp-route-q="@Model.SearchQuery">
+                        @cat
+                    </a>
+                }
+            </div>
+        }
+    </section>
+
+    <!-- Course Grid -->
+    @if (Model.CatalogCourses.Count == 0)
+    {
+        <div class="lms-empty-state">
+            <div class="lms-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </div>
+            <h3 class="lms-empty-title">No Courses Found</h3>
+            <p class="lms-empty-desc">We couldn't find any courses matching your current search query or category filters.</p>
+            <a class="dashboard-button secondary" asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
+                Reset All Filters
+            </a>
+        </div>
+    }
+    else
+    {
+        <div class="lms-course-grid" id="courseCatalogGrid">
+            @foreach (var course in Model.CatalogCourses)
+            {
+                var cardScope = course.IsShared ? "shared" : "company";
+                var cardType = course.IsMandatory ? "mandatory" : "optional";
+
+                <article class="lms-course-card @(course.IsMandatory ? "is-mandatory" : "")"
+                         data-scope="@cardScope"
+                         data-type="@cardType"
+                         data-category="@(course.Category ?? "")">
+                    <div class="lms-course-card-media">
+                        @if (!string.IsNullOrWhiteSpace(course.ThumbnailUrl))
+                        {
+                            <img src="@course.ThumbnailUrl" alt="@course.Title thumbnail" class="lms-course-thumb" loading="lazy" />
+                        }
+                        else
+                        {
+                            <div class="lms-course-thumb-placeholder" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                            </div>
+                        }
+                        <div class="lms-course-card-badges">
+                            @if (course.IsShared)
+                            {
+                                <span class="lms-badge badge-group">Group</span>
+                            }
+                            else
+                            {
+                                <span class="lms-badge badge-company">Company</span>
+                            }
+                            @if (course.IsMandatory)
+                            {
+                                <span class="lms-badge badge-required">Required</span>
+                            }
+                            else
+                            {
+                                <span class="lms-badge badge-optional">Optional</span>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="lms-course-card-body">
+                        <div class="lms-course-row-meta">
+                            @if (!string.IsNullOrWhiteSpace(course.Category))
+                            {
+                                <span class="lms-due-chip">@course.Category</span>
+                            }
+                            <span class="lms-due-chip">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                                @(course.DurationMinutes ?? 30) min
+                            </span>
+                            <span class="lms-due-chip">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                                @course.ModulesCount mod
+                            </span>
+                            @if (!string.IsNullOrWhiteSpace(course.Skills))
+                            {
+                                var firstSkill = course.Skills.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+                                if (!string.IsNullOrEmpty(firstSkill))
+                                {
+                                    <span class="lms-due-chip" title="Skills: @course.Skills">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>
+                                        @firstSkill
+                                    </span>
+                                }
+                            }
+                        </div>
+
+                        <h3 class="lms-course-card-title">@course.Title</h3>
+                        <p class="lms-course-card-desc">@(course.Description ?? "Complete this comprehensive learning module to build core competencies and satisfy organizational compliance standards.")</p>
+
+                        @if (course.IsEnrolled)
+                        {
+                            <div class="lms-progress-bar sm" role="progressbar" aria-valuenow="@course.ProgressPercentage" aria-valuemin="0" aria-valuemax="100">
+                                <div class="lms-progress-fill" style="--lms-progress: @(course.ProgressPercentage)%;"></div>
+                            </div>
+                            <div class="lms-progress-meta">
+                                <span>Progress: @(course.EnrollmentStatus ?? "In Progress")</span>
+                                <span>@(course.ProgressPercentage)%</span>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="lms-course-card-footer">
+                        <button type="button" class="dashboard-button secondary sm" onclick="openCourseDetails(@course.Id)">
+                            Details
+                        </button>
+
+                        @if (course.IsEnrolled)
+                        {
+                            <a class="dashboard-button primary sm" asp-page="/Learning/Player" asp-route-courseId="@course.Id">
+                                @(course.EnrollmentStatus == "Completed" ? "Review" : "Continue") &rarr;
+                            </a>
+                        }
+                        else if (course.CanEnroll)
+                        {
+                            <form method="post" asp-page-handler="Enroll" asp-route-courseId="@course.Id">
+                                <button type="submit" class="dashboard-button primary sm">
+                                    Start Course &rarr;
+                                </button>
+                            </form>
+                        }
+                        else
+                        {
+                            <button type="button" class="dashboard-button secondary sm" disabled title="Assigned by company HR">
+                                Assigned Only
+                            </button>
+                        }
+                    </div>
+                </article>
+
+                <!-- Course Detail Dialog / Drawer -->
+                <dialog class="lms-detail-dialog" id="courseModal-@course.Id" aria-labelledby="dialogTitle-@course.Id">
+                    <div class="lms-dialog-header">
+                        <div>
+                            <div class="lms-course-row-meta">
+                                @if (course.IsShared)
+                                {
+                                    <span class="lms-badge badge-group">Group Shared</span>
+                                }
+                                else
+                                {
+                                    <span class="lms-badge badge-company">Company Internal</span>
+                                }
+                                @if (course.IsMandatory)
+                                {
+                                    <span class="lms-badge badge-required">Mandatory</span>
+                                }
+                                <span class="lms-due-chip">@(course.Category ?? "General")</span>
+                            </div>
+                            <h2 id="dialogTitle-@course.Id" class="lms-course-row-title">@course.Title</h2>
+                        </div>
+                        <button type="button" class="lms-dialog-close" onclick="closeCourseDetails(@course.Id)" aria-label="Close dialog">
+                            &times;
+                        </button>
+                    </div>
+
+                    <div class="lms-dialog-body">
+                        <h4>About This Course</h4>
+                        <p>@(course.Description ?? "Complete this comprehensive learning module to build core competencies and satisfy organizational compliance standards.")</p>
+
+                        <div class="learning-metrics-grid">
+                            <article class="metric-card hoverable blue">
+                                <div>
+                                    <strong>@(course.DurationMinutes ?? 30) min</strong>
+                                    <span>Estimated Duration</span>
+                                </div>
+                            </article>
+                            <article class="metric-card hoverable green">
+                                <div>
+                                    <strong>@course.ModulesCount</strong>
+                                    <span>Modules in Syllabus</span>
+                                </div>
+                            </article>
+                            <article class="metric-card hoverable amber">
+                                <div>
+                                    <strong>@(course.HasQuiz ? "Yes" : "No")</strong>
+                                    <span>Graded Assessment</span>
+                                </div>
+                            </article>
+                        </div>
+
+                        <h4>Target Audience &amp; Eligibility</h4>
+                        <p>
+                            @(course.IsShared
+                                ? "This shared course is syndicated group-wide across affiliated operating companies."
+                                : (course.TargetAudienceType == "DEPARTMENT"
+                                    ? "Restricted to specified departments within your operating company."
+                                    : (course.TargetAudienceType == "INDIVIDUAL"
+                                        ? "Individually assigned to targeted team members by HR."
+                                        : "Open to all personnel in the company.")))
+                        </p>
+
+                        @if (!string.IsNullOrWhiteSpace(course.Skills))
+                        {
+                            <h4>Skills &amp; Competencies Awarded</h4>
+                            <div class="lms-prop-chips">
+                                @foreach (var sk in course.Skills.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                                {
+                                    <span class="lms-prop-chip">@sk</span>
+                                }
+                            </div>
+                        }
+
+                        <h4>Certificate &amp; Verification</h4>
+                        <p>Upon completing all modules and scoring a passing grade on the final assessment, an official certificate of completion with a unique verification code will be awarded.</p>
+                    </div>
+
+                    <div class="lms-dialog-footer">
+                        <button type="button" class="dashboard-button secondary" onclick="closeCourseDetails(@course.Id)">
+                            Close
+                        </button>
+                        @if (course.IsEnrolled)
+                        {
+                            <a class="dashboard-button primary" asp-page="/Learning/Player" asp-route-courseId="@course.Id">
+                                @(course.EnrollmentStatus == "Completed" ? "Review Course" : "Continue Learning") &rarr;
+                            </a>
+                        }
+                        else if (course.CanEnroll)
+                        {
+                            <form method="post" asp-page-handler="Enroll" asp-route-courseId="@course.Id">
+                                <button type="submit" class="dashboard-button primary">
+                                    Start Course &rarr;
+                                </button>
+                            </form>
+                        }
+                    </div>
+                </dialog>
+            }
+        </div>
+    }
+</div>
+
+<script>
+    function openCourseDetails(id) {
+        var dlg = document.getElementById('courseModal-' + id);
+        if (dlg && typeof dlg.showModal === 'function') {
+            dlg.showModal();
+        }
+    }
+
+    function closeCourseDetails(id) {
+        var dlg = document.getElementById('courseModal-' + id);
+        if (dlg && typeof dlg.close === 'function') {
+            dlg.close();
+        }
+    }
+
+    function filterCatalog(filterType, btn) {
+        var buttons = document.querySelectorAll('.lms-filter-pills [data-filter]');
+        buttons.forEach(function (b) { b.classList.remove('active'); });
+        if (btn) btn.classList.add('active');
+
+        var cards = document.querySelectorAll('#courseCatalogGrid article.lms-course-card');
+        cards.forEach(function (card) {
+            var scope = card.getAttribute('data-scope');
+            var type = card.getAttribute('data-type');
+
+            if (filterType === 'all') {
+                card.style.display = '';
+            } else if (filterType === 'mandatory') {
+                card.style.display = type === 'mandatory' ? '' : 'none';
+            } else if (filterType === 'shared') {
+                card.style.display = scope === 'shared' ? '' : 'none';
+            } else if (filterType === 'company') {
+                card.style.display = scope === 'company' ? '' : 'none';
+            }
+        });
+    }
+</script>

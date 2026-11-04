@@ -1,0 +1,72 @@
+@page "/Learning/Certificate"
+@model HrmsLogin.Pages.Learning.CertificateModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Certificate of Completion";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "courses-training";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
+
+<div class="learning-container dashboard-enter">
+    <!-- Breadcrumb -->
+    <nav class="lms-breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+        <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
+        <a asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">My Training</a>
+        <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
+        <strong class="lms-breadcrumb-current">Official Certificate</strong>
+    </nav>
+
+    <!-- Certificate Presentation View -->
+    <section class="lms-certificate-frame" aria-label="Certificate of Completion Document">
+        <div class="lms-cert-badge" aria-hidden="true">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>
+        </div>
+
+        <h1 class="lms-cert-title">Certificate of Completion</h1>
+        <div class="lms-cert-subtitle">@Model.CompanyName &bull; Learning Management System</div>
+
+        <p class="lms-cert-recipient-pre">This is to officially certify that</p>
+        <h2 class="lms-cert-recipient-name">@Model.LearnerName</h2>
+        <p class="lms-cert-course-pre">has successfully completed all required modules and passed the graded assessment for</p>
+        <h3 class="lms-cert-course-name">@Model.CertificateData.Course?.Title</h3>
+
+        <div class="lms-cert-meta-grid">
+            <div>
+                <div class="lms-cert-meta-label">Issue Date</div>
+                <div class="lms-cert-meta-val">@Model.CertificateData.IssueDate.ToString("dd MMMM yyyy")</div>
+            </div>
+
+            <div>
+                <div class="lms-cert-sig-line" aria-hidden="true"></div>
+                <div class="lms-cert-meta-label">Authorized Signature</div>
+                <div class="lms-cert-meta-val">HR &amp; Training Division</div>
+            </div>
+
+            <div>
+                <div class="lms-cert-meta-label">Certificate Code</div>
+                <div class="lms-cert-code">@Model.CertificateData.CertificateCode</div>
+                @if (Model.CertificateData.ExpiryDate.HasValue)
+                {
+                    <div class="lms-due-chip is-due-soon lms-cert-valid-chip">
+                        Valid Until: @Model.CertificateData.ExpiryDate.Value.ToString("dd MMM yyyy")
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+
+    <!-- Printable & Nav Actions -->
+    <div class="lms-certificate-actions">
+        <button type="button" class="dashboard-button primary" onclick="window.print()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            Print / Save as PDF
+        </button>
+        <a asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role" class="dashboard-button secondary">
+            Back to My Training
+        </a>
+    </div>
+</div>

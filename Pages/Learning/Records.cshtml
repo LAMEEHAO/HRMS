@@ -1,0 +1,424 @@
+@page "/Learning/Records"
+@model HrmsLogin.Pages.Learning.RecordsModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Training Records & Reports";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "training-records";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
+
+<div class="learning-container dashboard-enter">
+    <!-- Breadcrumb -->
+    <nav class="lms-breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+        <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
+        <strong class="lms-breadcrumb-current">Training Records &amp; Reports</strong>
+    </nav>
+
+    <!-- Page Header -->
+    <header class="lms-page-header">
+        <div class="lms-header-main">
+            <span class="lms-header-kicker">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                Compliance &amp; Analytics Hub
+            </span>
+            <h1>Training Records &amp; Reports</h1>
+            <p>Monitor company-wide course adoption, track compliance module completions, review assessment results, and verify issued certificates.</p>
+        </div>
+        <div class="lms-header-actions">
+            @if (Model.CanManage)
+            {
+                <a class="dashboard-button secondary" asp-page="/Learning/Manage" asp-route-roleDashboard="@role" title="Course Authoring & Management">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
+                    Course Management
+                </a>
+            }
+            <a class="dashboard-button primary" asp-page-handler="ExportCsv" asp-route-view="@Model.View" asp-route-CourseId="@Model.CourseId" asp-route-Status="@Model.Status" asp-route-Search="@Model.Search">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Export CSV
+            </a>
+        </div>
+    </header>
+
+    <!-- LMS Secondary Navigation -->
+    <nav class="lms-tabs" aria-label="Learning Portal Sections">
+        <a class="lms-tab-link" asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            Course Catalogue
+        </a>
+        <a class="lms-tab-link" asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+            My Training
+        </a>
+        <a class="lms-tab-link" asp-page="/Learning/TeamTraining" asp-route-roleDashboard="@role">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            Team Training
+        </a>
+        @if (Model.CanManage)
+        {
+            <a class="lms-tab-link" asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
+                Course Management
+            </a>
+            <a class="lms-tab-link active" asp-page="/Learning/Records" asp-route-roleDashboard="@role" aria-current="page">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                Training Records
+            </a>
+            <a class="lms-tab-link" asp-page="/Learning/Audit" asp-route-roleDashboard="@role">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                Audit Trail
+            </a>
+        }
+    </nav>
+
+    <!-- Executive KPI Metric Summary -->
+    <section class="learning-metrics-grid" aria-label="Company Learning Analytics KPI Cards">
+        <article class="metric-card hoverable blue">
+            <div class="metric-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
+            <div>
+                <strong>@Model.ReportTotalEligible</strong>
+                <span>Eligible Staff</span>
+            </div>
+        </article>
+        <article class="metric-card hoverable cyan">
+            <div class="metric-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            </div>
+            <div>
+                <strong>@Model.ReportTotalEnrolled</strong>
+                <span>Total Enrolled</span>
+            </div>
+        </article>
+        <article class="metric-card hoverable amber">
+            <div class="metric-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
+            <div>
+                <strong>@Model.ReportInProgress</strong>
+                <span>In Progress</span>
+            </div>
+        </article>
+        <article class="metric-card hoverable green">
+            <div class="metric-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+            </div>
+            <div>
+                <strong>@Model.ReportCompleted</strong>
+                <span>Completed</span>
+            </div>
+        </article>
+        <article class="metric-card hoverable @(Model.ReportOverdue > 0 ? "rose" : "blue")">
+            <div class="metric-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            </div>
+            <div>
+                <strong>@Model.ReportOverdue</strong>
+                <span>Overdue</span>
+            </div>
+        </article>
+        <article class="metric-card hoverable green">
+            <div class="metric-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+            </div>
+            <div>
+                <strong>@Model.ReportCompletionRate%</strong>
+                <span>Completion Rate</span>
+            </div>
+        </article>
+    </section>
+
+    <!-- View Switcher Tabs -->
+    <div class="lms-tabs" role="tablist" aria-label="Records View Modes">
+        <a class="lms-tab-link @(Model.View != "learners" ? "active" : "")"
+           asp-page="/Learning/Records"
+           asp-route-roleDashboard="@role"
+           asp-route-view="overview"
+           asp-route-courseId="@Model.CourseId"
+           asp-route-status="@Model.Status"
+           asp-route-search="@Model.Search"
+           aria-current="@(Model.View != "learners" ? "page" : "false")">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+            Course Overview
+            <span class="lms-tab-count">@Model.CourseReports.Count</span>
+        </a>
+        <a class="lms-tab-link @(Model.View == "learners" ? "active" : "")"
+           asp-page="/Learning/Records"
+           asp-route-roleDashboard="@role"
+           asp-route-view="learners"
+           asp-route-courseId="@Model.CourseId"
+           asp-route-status="@Model.Status"
+           asp-route-search="@Model.Search"
+           aria-current="@(Model.View == "learners" ? "page" : "false")">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            Learner Records (Audit Log)
+            <span class="lms-tab-count">@Model.Records.Count</span>
+        </a>
+    </div>
+
+    <!-- Toolbar Filters -->
+    <section class="lms-toolbar" aria-label="Records Filter Toolbar">
+        <form method="get">
+            <input type="hidden" name="roleDashboard" value="@role" />
+            <input type="hidden" name="view" value="@Model.View" />
+
+            <div class="lms-toolbar-row">
+                <div class="lms-search-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="search" id="search" name="search" value="@Model.Search" class="lms-search-input" placeholder="Search employee name, ID, or course title..." aria-label="Search records" />
+                </div>
+
+                <div class="lms-filter-pills">
+                    <select id="courseId" name="courseId" class="lms-select" aria-label="Filter by course">
+                        <option value="">All Courses</option>
+                        @foreach (var c in Model.CourseOptions)
+                        {
+                            <option value="@c.Id" selected="@(Model.CourseId == c.Id ? "selected" : null)">
+                                @c.Title
+                            </option>
+                        }
+                    </select>
+
+                    <select id="status" name="status" class="lms-select" aria-label="Filter by status">
+                        <option value="">All Statuses</option>
+                        <option value="Completed" selected="@(string.Equals(Model.Status, "Completed", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">Completed</option>
+                        <option value="In Progress" selected="@(string.Equals(Model.Status, "In Progress", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">In Progress</option>
+                        <option value="Overdue" selected="@(string.Equals(Model.Status, "Overdue", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">Overdue</option>
+                    </select>
+
+                    <button type="submit" class="dashboard-button primary sm">Apply Filters</button>
+                    @if (!string.IsNullOrWhiteSpace(Model.Search) || Model.CourseId.HasValue || !string.IsNullOrWhiteSpace(Model.Status))
+                    {
+                        <a class="dashboard-button ghost sm" asp-page="/Learning/Records" asp-route-roleDashboard="@role" asp-route-view="@Model.View">Reset</a>
+                    }
+                </div>
+            </div>
+        </form>
+    </section>
+
+    @if (Model.View != "learners")
+    {
+        <!-- VIEW 1: Course Overview Summary -->
+        <section class="lms-card" aria-label="Course Enrolment &amp; Completion Overview">
+            <header class="lms-card-header">
+                <div>
+                    <span class="lms-header-kicker">Course Level Rollout</span>
+                    <h2>Course Enrolment &amp; Completion Overview</h2>
+                    <p>High-level view of company training programs, audience reach, and completion rates.</p>
+                </div>
+                <span class="lms-due-chip">
+                    Showing @Model.CourseReports.Count course(s)
+                </span>
+            </header>
+
+            @if (Model.CourseReports.Count == 0)
+            {
+                <div class="lms-empty-state">
+                    <div class="lms-empty-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                    </div>
+                    <h3 class="lms-empty-title">No Course Report Data Available</h3>
+                    <p class="lms-empty-desc">There are no courses matching the selected filters. Clear your filters to view all courses.</p>
+                </div>
+            }
+            else
+            {
+                <div class="lms-table-wrap">
+                    <table class="lms-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Course Title</th>
+                                <th scope="col">Audience</th>
+                                <th scope="col">Eligible Staff</th>
+                                <th scope="col">Enrolled</th>
+                                <th scope="col">In Progress</th>
+                                <th scope="col">Completed</th>
+                                <th scope="col">Overdue</th>
+                                <th scope="col">% Done</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in Model.CourseReports)
+                            {
+                                <tr>
+                                    <td data-label="Course Title">
+                                        <div class="cell-title">@r.CourseTitle</div>
+                                    </td>
+                                    <td data-label="Audience">
+                                        <span class="lms-badge badge-company">@r.AudienceSummary</span>
+                                    </td>
+                                    <td data-label="Eligible Staff">@r.EligibleStaff</td>
+                                    <td data-label="Enrolled">@r.EnrolledCount</td>
+                                    <td data-label="In Progress">@r.InProgressCount</td>
+                                    <td data-label="Completed">
+                                        <span class="cell-title">@r.CompletedCount</span>
+                                    </td>
+                                    <td data-label="Overdue">
+                                        @if (r.OverdueCount > 0)
+                                        {
+                                            <span class="lms-status-pill overdue">@r.OverdueCount</span>
+                                        }
+                                        else
+                                        {
+                                            <span>0</span>
+                                        }
+                                    </td>
+                                    <td data-label="% Done">
+                                        <div class="lms-course-row-main">
+                                            <div class="lms-progress-bar sm" role="progressbar" aria-valuenow="@r.CompletionRate" aria-valuemin="0" aria-valuemax="100">
+                                                <div class="lms-progress-fill" style="--lms-progress: @(r.CompletionRate)%;"></div>
+                                            </div>
+                                            <div class="lms-progress-meta">
+                                                <span>@(r.CompletionRate)%</span>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td data-label="Actions">
+                                        <a class="dashboard-button secondary sm" asp-page="/Learning/Records" asp-route-view="learners" asp-route-courseId="@r.CourseId" asp-route-roleDashboard="@role" title="View individual learners enrolled in @r.CourseTitle">
+                                            View Learners &rarr;
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    }
+    else
+    {
+        <!-- VIEW 2: Detailed Learner Records -->
+        <section class="lms-card" aria-label="Employee Training Records Table">
+            <header class="lms-card-header">
+                <div>
+                    <span class="lms-header-kicker">Enrollment Log</span>
+                    <h2>Detailed Employee Records</h2>
+                    <p>Track which learners are enrolled, module completion progress, assessment scores, and issued certificates.</p>
+                </div>
+                <span class="lms-due-chip">
+                    Showing @Model.Records.Count record(s)
+                </span>
+            </header>
+
+            @if (Model.Records.Count == 0)
+            {
+                <div class="lms-empty-state">
+                    <div class="lms-empty-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                    </div>
+                    <h3 class="lms-empty-title">No Training Records Found</h3>
+                    <p class="lms-empty-desc">No enrollment records match the selected filters. Clear your filters to view all employee training activity.</p>
+                    <a class="dashboard-button secondary" asp-page="/Learning/Records" asp-route-roleDashboard="@role" asp-route-view="learners">
+                        Clear Filters
+                    </a>
+                </div>
+            }
+            else
+            {
+                <div class="lms-table-wrap">
+                    <table class="lms-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Employee</th>
+                                <th scope="col">Department</th>
+                                <th scope="col">Course Title</th>
+                                <th scope="col">Enrolled Date</th>
+                                <th scope="col">Due Date</th>
+                                <th scope="col">Progress</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Quiz Score</th>
+                                <th scope="col">Completed Date</th>
+                                <th scope="col">Certificate</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in Model.Records)
+                            {
+                                <tr>
+                                    <td data-label="Employee">
+                                        <div class="cell-title">@r.FullName</div>
+                                        <div class="cell-subtitle">@r.EmployeeNo</div>
+                                    </td>
+                                    <td data-label="Department">
+                                        @(r.DepartmentName ?? "General")
+                                    </td>
+                                    <td data-label="Course Title">
+                                        <div class="cell-title">@r.CourseTitle</div>
+                                        @if (!string.IsNullOrWhiteSpace(r.Category))
+                                        {
+                                            <span class="lms-badge badge-company">@r.Category</span>
+                                        }
+                                    </td>
+                                    <td data-label="Enrolled Date">
+                                        @r.EnrolledAt.ToString("dd MMM yyyy")
+                                    </td>
+                                    <td data-label="Due Date">
+                                        @if (r.DueDate.HasValue)
+                                        {
+                                            <span class="lms-due-chip @(r.IsOverdue ? "is-overdue" : "")">
+                                                @r.DueDate.Value.ToString("dd MMM yyyy")
+                                                @(r.IsOverdue ? " (Overdue)" : "")
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="cell-subtitle">No due date</span>
+                                        }
+                                    </td>
+                                    <td data-label="Progress">
+                                        <div class="lms-course-row-main">
+                                            <div class="lms-progress-bar sm" role="progressbar" aria-valuenow="@r.ProgressPercentage" aria-valuemin="0" aria-valuemax="100">
+                                                <div class="lms-progress-fill" style="--lms-progress: @(r.ProgressPercentage)%;"></div>
+                                            </div>
+                                            <div class="lms-progress-meta">
+                                                <span>@(r.ProgressPercentage)%</span>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td data-label="Status">
+                                        <span class="lms-status-pill @(r.Status == "Completed" ? "completed" : (r.IsOverdue ? "overdue" : "in-progress"))">
+                                            <span class="lms-status-dot" aria-hidden="true"></span>
+                                            @(r.IsOverdue ? "Overdue" : r.Status)
+                                        </span>
+                                    </td>
+                                    <td data-label="Quiz Score">
+                                        @if (r.QuizScore.HasValue)
+                                        {
+                                            <span class="lms-badge @(r.QuizPassed == true ? "success" : "danger")">@(r.QuizPassed == true ? "Passed" : "Failed") (@r.QuizScore%)</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="cell-subtitle">-</span>
+                                        }
+                                    </td>
+                                    <td data-label="Completed Date">
+                                        @(r.CompletionDate?.ToString("dd MMM yyyy") ?? "-")
+                                    </td>
+                                    <td data-label="Certificate">
+                                        @if (r.CertificateId.HasValue)
+                                        {
+                                            <a class="dashboard-button secondary sm" asp-page="/Learning/Certificate" asp-route-certificateId="@r.CertificateId" target="_blank" title="View certificate @r.CertificateCode">
+                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                                                @r.CertificateCode
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <span class="cell-subtitle">-</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    }
+</div>
