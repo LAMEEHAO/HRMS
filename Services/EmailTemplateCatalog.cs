@@ -325,6 +325,15 @@ public static class EmailTemplateCatalog
                     + ". Sign in to review your notifications:\n{{ActionLink}}",
                 "ActionLink"
             );
+        Add(
+            "TRAINING_REMINDER",
+            "Learning",
+            "Training course reminder",
+            "Training Reminder · {{CourseTitle}}",
+            "Dear {{EmployeeName}},\n\nThis is a reminder from {{SupervisorName}} regarding your assigned training course on the HRMS Learning Portal:\n\n**Course Details**\n- Title: {{CourseTitle}}\n- Category: {{Category}}\n- Progress: {{Progress}}%\n- Due Date: {{DueDate}}\n\nPlease sign in to the learning portal to complete your training:\n{{ActionLink}}\n\nBest regards,\n{{SupervisorName}}\nHRMS Learning & Development",
+            "ActionLink",
+            "CourseTitle"
+        );
         return list;
     }
 
@@ -347,6 +356,10 @@ public static class EmailTemplateCatalog
                     "Salary" => "RM 4,500.00 (sample)",
                     "StartDate" or "ExpiryDate" or "LinkExpiryDate" or "DueDate" =>
                         "01 Jan 2030 (sample)",
+                    "SupervisorName" => "Jane Doe (sample)",
+                    "CourseTitle" => "Cybersecurity & PDPA Compliance (sample)",
+                    "Category" => "Compliance (sample)",
+                    "Progress" => "65",
                     "UpdateDetails" =>
                         "A fictional workflow update is ready for review. No real employee or candidate information is used.",
                     "TimeZone" => "Asia/Kuala_Lumpur (UTC+08:00)",

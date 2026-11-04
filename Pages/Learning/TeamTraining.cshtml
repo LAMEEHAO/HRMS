@@ -23,7 +23,7 @@
         <div class="lms-header-main">
             <span class="lms-header-kicker">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                Supervisor &amp; Department Oversight
+                Supervisor Oversight
             </span>
             <h1>Team Training &amp; Compliance</h1>
             <p>Supervise training assignments, monitor compliance rates, track overdue certifications, and send reminder nudges to direct reports.</p>
@@ -89,6 +89,8 @@
         }
     </nav>
 
+    <div class="company-support-note"><span>i</span><p><strong>Subordinates-only view</strong>Only employees whose Reports to field points directly to you are shown. Indirect reports are excluded.</p></div>
+
     <!-- KPI Metric Summary -->
     <section class="learning-metrics-grid" aria-label="Team Oversight Metrics">
         <article class="metric-card hoverable blue">
@@ -97,7 +99,7 @@
             </div>
             <div>
                 <strong>@Model.TotalTeamMembers</strong>
-                <span>Direct Reports / Team</span>
+                <span>Direct Reports</span>
             </div>
         </article>
         <article class="metric-card hoverable @(Model.TeamComplianceRate >= 80 ? "green" : "amber")">
@@ -142,7 +144,7 @@
             <form method="get" class="lms-search-box">
                 <input type="hidden" name="roleDashboard" value="@role" />
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <input type="search" name="search" value="@Model.Search" class="lms-search-input" placeholder="Search team members by name, ID, or department..." aria-label="Filter team members" />
+                <input type="search" name="search" value="@Model.Search" class="lms-search-input" placeholder="Search direct reports by name, ID, or department..." aria-label="Filter direct reports" />
             </form>
             @if (!string.IsNullOrWhiteSpace(Model.Search))
             {
@@ -157,11 +159,11 @@
     <section class="lms-card" aria-label="Team Members Progress List">
         <header class="lms-card-header">
             <div>
-                <span class="lms-header-kicker">Subordinate Progress</span>
-                <h2>Team Member Course Status</h2>
+                <span class="lms-header-kicker">Direct Reports Progress</span>
+                <h2>Direct Reports Course Status</h2>
             </div>
             <span class="lms-due-chip">
-                Showing @Model.TeamMembers.Count employee(s)
+                Showing @Model.TeamMembers.Count direct report(s)
             </span>
         </header>
 
@@ -171,7 +173,7 @@
                 <div class="lms-empty-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                 </div>
-                <h3 class="lms-empty-title">No Team Members Found</h3>
+                <h3 class="lms-empty-title">No Direct Reports Found</h3>
                 <p class="lms-empty-desc">
                     @if (!string.IsNullOrWhiteSpace(Model.Search))
                     {

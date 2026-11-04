@@ -627,8 +627,23 @@ public sealed class CourseAccessService(
 
                     if (userAccount is not null)
                     {
+                        var notifEvent = new NotificationEvent
+                        {
+                            OperationId = Guid.NewGuid(),
+                            EntityType = "Course",
+                            EntityId = course.Id,
+                            State = "ASSIGNMENT",
+                            CreatedAt = now,
+                            Status = "PROCESSED",
+                            Attempts = 1,
+                            NextAttemptAt = now
+                        };
+                        context.NotificationEvents.Add(notifEvent);
+                        await context.SaveChangesAsync(ct);
+
                         var notif = new NotificationRecipient
                         {
+                            EventId = notifEvent.Id,
                             UserId = userAccount.Id,
                             CompanyId = companyId,
                             DeduplicationKey = $"learning-auto-enroll-{course.Id}-{userAccount.Id}",
@@ -639,6 +654,7 @@ public sealed class CourseAccessService(
                             ModuleSlug = "my-training",
                             EntityType = "Course",
                             EntityId = course.Id,
+                            State = "ASSIGNMENT",
                             RequiresAction = true,
                             InAppVisible = true,
                             CreatedAt = now
@@ -839,8 +855,23 @@ public sealed class CourseAccessService(
 
                     if (userId > 0)
                     {
+                        var notifEvent = new NotificationEvent
+                        {
+                            OperationId = Guid.NewGuid(),
+                            EntityType = "Course",
+                            EntityId = course.Id,
+                            State = "ASSIGNMENT",
+                            CreatedAt = now,
+                            Status = "PROCESSED",
+                            Attempts = 1,
+                            NextAttemptAt = now
+                        };
+                        context.NotificationEvents.Add(notifEvent);
+                        await context.SaveChangesAsync(ct);
+
                         var notif = new NotificationRecipient
                         {
+                            EventId = notifEvent.Id,
                             UserId = userId,
                             CompanyId = emp.CompanyId,
                             DeduplicationKey = $"learning-auto-enroll-{course.Id}-{userId}",
@@ -851,6 +882,7 @@ public sealed class CourseAccessService(
                             ModuleSlug = "my-training",
                             EntityType = "Course",
                             EntityId = course.Id,
+                            State = "ASSIGNMENT",
                             RequiresAction = true,
                             InAppVisible = true,
                             CreatedAt = now
@@ -1037,8 +1069,23 @@ public sealed class CourseAccessService(
 
                 if (userId > 0)
                 {
+                    var notifEvent = new NotificationEvent
+                    {
+                        OperationId = Guid.NewGuid(),
+                        EntityType = "Course",
+                        EntityId = course.Id,
+                        State = "ASSIGNMENT",
+                        CreatedAt = now,
+                        Status = "PROCESSED",
+                        Attempts = 1,
+                        NextAttemptAt = now
+                    };
+                    db.NotificationEvents.Add(notifEvent);
+                    await db.SaveChangesAsync(ct);
+
                     var notif = new NotificationRecipient
                     {
+                        EventId = notifEvent.Id,
                         UserId = userId,
                         CompanyId = activeCompanyId.Value,
                         DeduplicationKey = $"learning-assigned-{course.Id}-{userId}",
@@ -1049,6 +1096,7 @@ public sealed class CourseAccessService(
                         ModuleSlug = "my-training",
                         EntityType = "Course",
                         EntityId = course.Id,
+                        State = "ASSIGNMENT",
                         RequiresAction = true,
                         InAppVisible = true,
                         CreatedAt = now

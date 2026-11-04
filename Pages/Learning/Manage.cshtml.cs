@@ -785,6 +785,24 @@ public sealed class ManageModel(
             .ToDictionaryAsync(u => u.EmployeeId!.Value, u => u.Id, ct);
 
         var now = DateTimeOffset.UtcNow;
+        NotificationEvent? notifEvent = null;
+        if (usersByEmp.Count > 0)
+        {
+            notifEvent = new NotificationEvent
+            {
+                OperationId = Guid.NewGuid(),
+                EntityType = "Course",
+                EntityId = course.Id,
+                State = "ASSIGNMENT",
+                CreatedAt = now,
+                Status = "PROCESSED",
+                Attempts = 1,
+                NextAttemptAt = now
+            };
+            db.NotificationEvents.Add(notifEvent);
+            await db.SaveChangesAsync(ct);
+        }
+
         foreach (var empId in newTargetIds)
         {
             usersByEmp.TryGetValue(empId, out var uid);
@@ -802,10 +820,11 @@ public sealed class ManageModel(
                 CreatedAt = now
             });
 
-            if (uid > 0)
+            if (uid > 0 && notifEvent is not null)
             {
                 db.NotificationRecipients.Add(new NotificationRecipient
                 {
+                    EventId = notifEvent.Id,
                     UserId = uid,
                     CompanyId = companyId,
                     Category = "LEARNING",
@@ -813,6 +832,9 @@ public sealed class ManageModel(
                     Title = "New Training Course Assigned",
                     Summary = $"You have been assigned to complete the training course '{course.Title}'.",
                     ModuleSlug = "my-training",
+                    EntityType = "Course",
+                    EntityId = course.Id,
+                    State = "ASSIGNMENT",
                     RequiresAction = true,
                     InAppVisible = true,
                     CreatedAt = now

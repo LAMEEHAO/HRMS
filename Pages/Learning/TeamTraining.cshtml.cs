@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace HrmsLogin.Pages.Learning;
 
@@ -14,7 +15,10 @@ public sealed class TeamTrainingModel(
     HrmsDbContext db,
     INavigationPermissionService navigation,
     ICurrentCompanyContext companyContext,
-    IHrmsAuditWriter audit) : PageModel
+    IHrmsAuditWriter audit,
+    IHrmsEmailSender? emailSender = null,
+    EmailTemplateRenderer? templates = null,
+    ILogger<TeamTrainingModel>? logger = null) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public bool CanManage { get; private set; }
@@ -90,40 +94,30 @@ public sealed class TeamTrainingModel(
 
         var employeeId = GetCurrentEmployeeId();
 
-        var isHrOrAdmin = coursesAccess is not null
-            || await navigation.IsSystemAccountAsync(User, ct);
-
-        List<long> headDeptIds = new();
-        if (employeeId.HasValue)
+        if (!employeeId.HasValue)
         {
-            headDeptIds = await db.Departments
-                .Where(d => d.DepartmentHeadId == employeeId.Value && d.CompanyId == companyId.Value && d.DeletedAt == null)
-                .Select(d => d.Id)
-                .ToListAsync(ct);
+            IsManager = false;
+            TeamMembers = new();
+            return Page();
         }
 
-        IsManager = isHrOrAdmin ||
-            (employeeId.HasValue && await db.Employees.AnyAsync(e => e.SuperiorId == employeeId.Value && e.CompanyId == companyId.Value && e.DeletedAt == null, ct)) ||
-            headDeptIds.Count > 0;
+        IsManager = await db.Employees.AnyAsync(e =>
+            e.SuperiorId == employeeId.Value &&
+            e.Id != employeeId.Value &&
+            e.CompanyId == companyId.Value &&
+            e.DeletedAt == null &&
+            e.IsActive, ct);
 
+        // Subordinates-only view: Only employees whose Reports to (SuperiorId) points directly to the current user are shown.
         var teamQuery = db.Employees
             .AsNoTracking()
             .Include(e => e.Department)
-            .Where(e => e.CompanyId == companyId.Value && e.DeletedAt == null && e.IsActive);
-
-        if (!isHrOrAdmin)
-        {
-            if (!employeeId.HasValue || !IsManager)
-            {
-                TeamMembers = new();
-                return Page();
-            }
-
-            teamQuery = teamQuery.Where(e =>
-                e.SuperiorId == employeeId.Value ||
-                headDeptIds.Contains(e.DepartmentId)
-            );
-        }
+            .Where(e =>
+                e.CompanyId == companyId.Value &&
+                e.DeletedAt == null &&
+                e.IsActive &&
+                e.SuperiorId == employeeId.Value &&
+                e.Id != employeeId.Value);
 
         if (!string.IsNullOrWhiteSpace(Search))
         {
@@ -229,17 +223,11 @@ public sealed class TeamTrainingModel(
         {
             if (!callerEmployeeId.HasValue) return Forbid();
 
-            var headDeptIds = await db.Departments
-                .Where(d => d.DepartmentHeadId == callerEmployeeId.Value && d.CompanyId == companyId.Value && d.DeletedAt == null)
-                .Select(d => d.Id)
-                .ToListAsync(ct);
+            var isDirectReport = targetEmp.SuperiorId == callerEmployeeId.Value && targetEmp.Id != callerEmployeeId.Value;
 
-            var isDirectReport = targetEmp.SuperiorId == callerEmployeeId.Value;
-            var isDeptMember = headDeptIds.Contains(targetEmp.DepartmentId);
-
-            if (!isDirectReport && !isDeptMember)
+            if (!isDirectReport)
             {
-                ErrorMessage = "Target employee is outside your supervisory scope.";
+                ErrorMessage = "Target employee is outside your direct reporting scope.";
                 return RedirectToPage(new { Search });
             }
         }
@@ -283,21 +271,38 @@ public sealed class TeamTrainingModel(
             return RedirectToPage(new { Search });
         }
 
+        var now = DateTimeOffset.UtcNow;
+        var notifEvent = new NotificationEvent
+        {
+            OperationId = Guid.NewGuid(),
+            EntityType = "Course",
+            EntityId = course.Id,
+            State = "REMINDER",
+            CreatedAt = now,
+            Status = "PROCESSED",
+            Attempts = 1,
+            NextAttemptAt = now
+        };
+        db.NotificationEvents.Add(notifEvent);
+        await db.SaveChangesAsync(ct);
+
         db.NotificationRecipients.Add(new NotificationRecipient
         {
+            EventId = notifEvent.Id,
             UserId = targetUser.Id,
             CompanyId = companyId.Value,
             Category = "LEARNING",
             Kind = "REMINDER",
             EntityType = "Course",
             EntityId = course.Id,
-            DeduplicationKey = $"learning-reminder-{course.Id}-{targetUser.Id}-{DateTimeOffset.UtcNow:yyyyMMdd}",
+            State = "REMINDER",
+            DeduplicationKey = $"learning-reminder-{course.Id}-{targetUser.Id}-{now:yyyyMMdd}",
             Title = "Training Reminder",
             Summary = $"Supervisor Reminder: Please complete your assigned training course '{course.Title}'.",
             ModuleSlug = "my-training",
             RequiresAction = true,
             InAppVisible = true,
-            CreatedAt = DateTimeOffset.UtcNow
+            CreatedAt = now
         });
 
         audit.Record(
@@ -317,7 +322,94 @@ public sealed class TeamTrainingModel(
         );
         await db.SaveChangesAsync(ct);
 
-        Message = $"Reminder notification delivered to {targetEmp.FullName} for '{course.Title}'.";
+        var emailSent = false;
+        string? emailError = null;
+
+        if (emailSender is not null && !string.IsNullOrWhiteSpace(targetUser.Email))
+        {
+            try
+            {
+                var myTrainingUrl = (Request != null && !string.IsNullOrWhiteSpace(Request.Scheme) && !string.IsNullOrWhiteSpace(Request.Host.Value))
+                    ? $"{Request.Scheme}://{Request.Host}/Learning/MyTraining"
+                    : "https://hrms.local/Learning/MyTraining";
+
+                var supervisorName = User.Identity?.Name ?? "Your Supervisor";
+                if (callerEmployeeId.HasValue)
+                {
+                    var callerFullName = await db.Employees
+                        .Where(e => e.Id == callerEmployeeId.Value)
+                        .Select(e => e.FullName)
+                        .FirstOrDefaultAsync(ct);
+                    if (!string.IsNullOrWhiteSpace(callerFullName))
+                    {
+                        supervisorName = callerFullName;
+                    }
+                }
+
+                var dueDateStr = enrollment.DueDate.HasValue
+                    ? enrollment.DueDate.Value.ToString("dd MMM yyyy")
+                    : "No specific deadline";
+
+                var templateValues = new Dictionary<string, string>
+                {
+                    ["EmployeeName"] = targetEmp.FullName ?? "Employee",
+                    ["SupervisorName"] = supervisorName,
+                    ["CourseTitle"] = course.Title,
+                    ["Category"] = course.Category ?? "General",
+                    ["Progress"] = enrollment.ProgressPercentage.ToString(),
+                    ["DueDate"] = dueDateStr,
+                    ["ActionLink"] = myTrainingUrl
+                };
+
+                string subject;
+                string textBody;
+                string? htmlBody;
+
+                if (templates != null)
+                {
+                    var rendered = await templates.RenderAsync("TRAINING_REMINDER", templateValues, ct, companyId.Value);
+                    subject = rendered.Subject;
+                    textBody = rendered.Text;
+                    htmlBody = rendered.Html;
+                }
+                else
+                {
+                    var definition = EmailTemplateCatalog.Find("TRAINING_REMINDER");
+                    var rendered = EmailTemplateRenderer.Render(definition, definition.Subject, definition.Body, templateValues);
+                    subject = rendered.Subject;
+                    textBody = rendered.Text;
+                    htmlBody = rendered.Html;
+                }
+
+                var emailMessage = new EmailMessage(
+                    targetUser.Email,
+                    subject,
+                    textBody,
+                    htmlBody
+                );
+                await emailSender.SendAsync(emailMessage, ct);
+                emailSent = true;
+            }
+            catch (Exception ex)
+            {
+                emailError = ex.Message;
+                logger?.LogWarning(ex, "Failed to send training reminder email to {Email} for course {CourseId}", targetUser.Email, course.Id);
+            }
+        }
+
+        if (emailSent)
+        {
+            Message = $"Reminder notification and email delivered to {targetEmp.FullName} ({targetUser.Email}) for '{course.Title}'.";
+        }
+        else if (emailError != null)
+        {
+            Message = $"In-system reminder notification delivered to {targetEmp.FullName}. (Email note: {emailError})";
+        }
+        else
+        {
+            Message = $"Reminder notification delivered to {targetEmp.FullName} for '{course.Title}'.";
+        }
+
         return RedirectToPage(new { Search });
     }
 

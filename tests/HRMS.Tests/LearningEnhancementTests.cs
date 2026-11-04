@@ -562,6 +562,273 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
     }
 
     [Fact]
+    public async Task TeamTraining_send_reminder_dispatches_email_and_in_app_notification()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, courseId) = await SeedEnvironmentAsync(db);
+        var now = DateTimeOffset.UtcNow;
+
+        var subordinate = await db.Employees.FirstAsync(e => e.Id == e2);
+        subordinate.CompanyId = c1;
+        subordinate.SuperiorId = e1;
+
+        var subordinateUser = await db.Users.FirstAsync(u => u.Id == u2);
+        subordinateUser.Email = "subordinate@example.com";
+
+        var course = await db.Courses.FirstAsync(c => c.Id == courseId);
+        course.Title = "Workplace Security 101";
+
+        var enrollment = new CourseEnrollment
+        {
+            Id = Interlocked.Add(ref seed, 1),
+            CompanyId = c1,
+            CourseId = courseId,
+            EmployeeId = e2,
+            UserId = u2,
+            Status = "In Progress",
+            ProgressPercentage = 35,
+            DueDate = now.AddDays(7),
+            CreatedAt = now
+        };
+        db.CourseEnrollments.Add(enrollment);
+        await db.SaveChangesAsync();
+
+        var nav = new TestNavigation(("team-training", new ModuleAccess(1, "TEAM_TRAINING", "Team Training", "team-training", "Learning", true, false, false, false, false, false)));
+        var supervisor = CreatePrincipal(c1, e1, u1, "MANAGER");
+        var audit = new RecordingAuditWriter();
+        var emailSender = new RecordingEmailSender();
+
+        var model = new TeamTrainingModel(db, nav, new TestCompanyContext(c1), audit, emailSender)
+        {
+            PageContext = CreatePageContext(supervisor)
+        };
+
+        var result = await model.OnPostSendReminderAsync(e2, courseId, CancellationToken.None);
+        Assert.IsType<RedirectToPageResult>(result);
+        Assert.Contains("delivered", model.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("subordinate@example.com", model.Message);
+
+        // Verify in-app notification recipient created with valid EventId
+        var notif = await db.NotificationRecipients.FirstOrDefaultAsync(n => n.UserId == u2 && n.Category == "LEARNING" && n.Kind == "REMINDER");
+        Assert.NotNull(notif);
+        Assert.True(notif.EventId > 0);
+        var notifEvent = await db.NotificationEvents.FirstOrDefaultAsync(ev => ev.Id == notif.EventId);
+        Assert.NotNull(notifEvent);
+        Assert.Equal("Course", notifEvent.EntityType);
+        Assert.Equal(courseId, notifEvent.EntityId);
+
+        // Verify email dispatched
+        Assert.Single(emailSender.Messages);
+        var msg = emailSender.Messages[0];
+        Assert.Equal("subordinate@example.com", msg.To);
+        Assert.Contains("Workplace Security 101", msg.Subject);
+        Assert.Contains("35%", msg.Text);
+        Assert.NotNull(msg.Html);
+        Assert.Contains("/Learning/MyTraining", msg.Html);
+    }
+
+    [Fact]
+    public async Task TeamTraining_send_reminder_uses_company_customized_email_template()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, courseId) = await SeedEnvironmentAsync(db);
+        var now = DateTimeOffset.UtcNow;
+
+        var subordinate = await db.Employees.FirstAsync(e => e.Id == e2);
+        subordinate.CompanyId = c1;
+        subordinate.SuperiorId = e1;
+
+        var subordinateUser = await db.Users.FirstAsync(u => u.Id == u2);
+        subordinateUser.Email = "subordinate@example.com";
+
+        var course = await db.Courses.FirstAsync(c => c.Id == courseId);
+        course.Title = "Workplace Security 101";
+
+        var enrollment = new CourseEnrollment
+        {
+            Id = Interlocked.Add(ref seed, 1),
+            CompanyId = c1,
+            CourseId = courseId,
+            EmployeeId = e2,
+            UserId = u2,
+            Status = "In Progress",
+            ProgressPercentage = 50,
+            DueDate = now.AddDays(7),
+            CreatedAt = now
+        };
+        db.CourseEnrollments.Add(enrollment);
+
+        // Customize the template for company c1
+        var templateHead = new SystemEmailTemplate
+        {
+            Code = "TRAINING_REMINDER",
+            CompanyId = c1,
+            UpdatedAt = now,
+            UpdatedBy = u1
+        };
+        db.Set<SystemEmailTemplate>().Add(templateHead);
+        await db.SaveChangesAsync();
+
+        var templateVersion = new SystemEmailTemplateVersion
+        {
+            TemplateId = templateHead.Id,
+            VersionNo = 1,
+            Subject = "[Action Required] Custom Reminder for {{CourseTitle}}",
+            Body = "Hello {{EmployeeName}},\n\nPlease finish {{CourseTitle}} soon.\n{{ActionLink}}\n\nThanks,\n{{SupervisorName}}",
+            CreatedBy = u1,
+            CreatedAt = now
+        };
+        db.Set<SystemEmailTemplateVersion>().Add(templateVersion);
+        await db.SaveChangesAsync();
+
+        templateHead.PublishedVersionId = templateVersion.Id;
+        await db.SaveChangesAsync();
+
+        var nav = new TestNavigation(("team-training", new ModuleAccess(1, "TEAM_TRAINING", "Team Training", "team-training", "Learning", true, false, false, false, false, false)));
+        var supervisor = CreatePrincipal(c1, e1, u1, "MANAGER");
+        var audit = new RecordingAuditWriter();
+        var emailSender = new RecordingEmailSender();
+        var renderer = EmailTemplateTestSetup.Renderer(db);
+
+        var model = new TeamTrainingModel(db, nav, new TestCompanyContext(c1), audit, emailSender, renderer)
+        {
+            PageContext = CreatePageContext(supervisor)
+        };
+
+        var result = await model.OnPostSendReminderAsync(e2, courseId, CancellationToken.None);
+        Assert.IsType<RedirectToPageResult>(result);
+
+        Assert.Single(emailSender.Messages);
+        var msg = emailSender.Messages[0];
+        Assert.Equal("[Action Required] Custom Reminder for Workplace Security 101", msg.Subject);
+        Assert.Contains("Please finish Workplace Security 101 soon", msg.Text);
+    }
+
+    [Fact]
+    public async Task TeamTraining_OnGetAsync_OnlyShowsDirectReports_ExcludesIndirectReportsAndOtherDeptMembers()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, courseId) = await SeedEnvironmentAsync(db);
+        var now = DateTimeOffset.UtcNow;
+
+        // e1 is supervisor and also department head of d1
+        var supervisor = await db.Employees.FirstAsync(e => e.Id == e1);
+        var dept1 = await db.Departments.FirstAsync(d => d.Id == supervisor.DepartmentId);
+        dept1.DepartmentHeadId = e1;
+
+        // e2 is direct report of e1 in c1
+        var directReport = await db.Employees.FirstAsync(e => e.Id == e2);
+        directReport.CompanyId = c1;
+        directReport.DepartmentId = dept1.Id;
+        directReport.SuperiorId = e1;
+
+        // e3 is indirect report: reports to e2, not e1
+        var e3Id = Interlocked.Add(ref seed, 100);
+        var indirectReport = new Employee
+        {
+            Id = e3Id,
+            CompanyId = c1,
+            DepartmentId = dept1.Id,
+            FullName = "Indirect Report Employee",
+            EmployeeNo = "E3_" + e3Id,
+            SuperiorId = e2,
+            IsActive = true,
+            CreatedAt = now
+        };
+        db.Employees.Add(indirectReport);
+
+        // e4 is another employee in dept1 who reports to no one (or another manager)
+        var e4Id = Interlocked.Add(ref seed, 100);
+        var deptPeer = new Employee
+        {
+            Id = e4Id,
+            CompanyId = c1,
+            DepartmentId = dept1.Id,
+            FullName = "Department Peer Employee",
+            EmployeeNo = "E4_" + e4Id,
+            SuperiorId = null,
+            IsActive = true,
+            CreatedAt = now
+        };
+        db.Employees.Add(deptPeer);
+
+        // Enroll e2 and e3 in the course
+        db.CourseEnrollments.AddRange(
+            new CourseEnrollment
+            {
+                Id = Interlocked.Add(ref seed, 100),
+                CompanyId = c1,
+                CourseId = courseId,
+                EmployeeId = e2,
+                UserId = u2,
+                Status = "In Progress",
+                ProgressPercentage = 50,
+                CreatedAt = now
+            },
+            new CourseEnrollment
+            {
+                Id = Interlocked.Add(ref seed, 100),
+                CompanyId = c1,
+                CourseId = courseId,
+                EmployeeId = e3Id,
+                UserId = null,
+                Status = "In Progress",
+                ProgressPercentage = 25,
+                CreatedAt = now
+            }
+        );
+        await db.SaveChangesAsync();
+
+        var nav = new TestNavigation(("team-training", new ModuleAccess(1, "TEAM_TRAINING", "Team Training", "team-training", "Learning", true, false, false, false, false, false)));
+        var supervisorPrincipal = CreatePrincipal(c1, e1, u1, "MANAGER");
+        var audit = new RecordingAuditWriter();
+
+        var model = new TeamTrainingModel(db, nav, new TestCompanyContext(c1), audit)
+        {
+            PageContext = CreatePageContext(supervisorPrincipal)
+        };
+
+        var result = await model.OnGetAsync(null, CancellationToken.None);
+        Assert.IsType<PageResult>(result);
+
+        // Only direct report (e2) must be present; indirect report (e3) and dept peer (e4) must NOT be present
+        Assert.Single(model.TeamMembers);
+        Assert.Equal(e2, model.TeamMembers[0].EmployeeId);
+        Assert.Equal(directReport.FullName, model.TeamMembers[0].FullName);
+        Assert.Single(model.TeamMembers[0].Courses);
+    }
+
+    [Fact]
+    public async Task TeamTraining_OnGetAsync_HrOrAdmin_StillOnlyShowsTheirDirectReports()
+    {
+        await using var db = fixture.NewContext();
+        var (c1, c2, e1, e2, u1, u2, courseId) = await SeedEnvironmentAsync(db);
+
+        // e2 does not report to e1 (SuperiorId is null)
+        var emp2 = await db.Employees.FirstAsync(e => e.Id == e2);
+        emp2.CompanyId = c1;
+        emp2.SuperiorId = null;
+        await db.SaveChangesAsync();
+
+        // Caller e1 is HR / Admin with courses-training full access
+        var navHr = new TestNavigation(("courses-training", new ModuleAccess(1, "COURSES_TRAINING", "Course Management", "courses-training", "Learning", CanCreate: true, CanEdit: true, CanDelete: true, CanApprove: true, CanExport: true, CanViewSensitive: true)));
+        var hrPrincipal = CreatePrincipal(c1, e1, u1, "HR_ADMIN");
+        var audit = new RecordingAuditWriter();
+
+        var model = new TeamTrainingModel(db, navHr, new TestCompanyContext(c1), audit)
+        {
+            PageContext = CreatePageContext(hrPrincipal)
+        };
+
+        var result = await model.OnGetAsync(null, CancellationToken.None);
+        Assert.IsType<PageResult>(result);
+
+        // e1 has 0 direct reports, so TeamMembers must be empty even though e1 is HR/Admin
+        Assert.Empty(model.TeamMembers);
+        Assert.Equal(0, model.TotalTeamMembers);
+    }
+
+    [Fact]
     public async Task Quiz_attempts_server_side_enforcements_max_attempts_cooldown_duration()
     {
         await using var db = fixture.NewContext();

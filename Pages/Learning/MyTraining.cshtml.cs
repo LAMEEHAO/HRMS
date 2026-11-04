@@ -99,8 +99,7 @@ public sealed class MyTrainingModel(
         if (employeeId.HasValue)
         {
             IsManager = CanManage ||
-                await db.Employees.AnyAsync(e => e.SuperiorId == employeeId.Value && e.CompanyId == companyId.Value && e.DeletedAt == null, ct) ||
-                await db.Departments.AnyAsync(d => d.DepartmentHeadId == employeeId.Value && d.CompanyId == companyId.Value && d.DeletedAt == null, ct);
+                await db.Employees.AnyAsync(e => e.SuperiorId == employeeId.Value && e.Id != employeeId.Value && e.CompanyId == companyId.Value && e.DeletedAt == null && e.IsActive, ct);
 
             var emp = await db.Employees
                 .AsNoTracking()

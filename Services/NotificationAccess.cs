@@ -71,11 +71,19 @@ public sealed class NotificationAccess(
         var permissionKey = (r.UserId, r.CompanyId, module);
         if (!permissions.TryGetValue(permissionKey, out var permission))
             permissions[permissionKey] = permission = await navigation.GetRecruitmentAccessAsync(principal, module, ct);
-        if (permission == null && r.EntityType != nameof(ApplicationInterview)) return false;
+        if (permission == null && r.EntityType != nameof(ApplicationInterview) && r.EntityType != "Course") return false;
         var employeeId = await db.Users.Where(x => x.Id == r.UserId).Select(x => x.EmployeeId).SingleAsync(ct);
         long? department = null;
         switch (r.EntityType)
         {
+            case "Course":
+                return await db.CourseEnrollments.AnyAsync(
+                    x => x.CourseId == r.EntityId
+                        && (x.UserId == r.UserId || (employeeId != 0 && x.EmployeeId == employeeId))
+                        && x.CompanyId == r.CompanyId
+                        && x.DeletedAt == null,
+                    ct
+                );
             case nameof(Appraisal):
                 return await AppraisalNotificationPolicy.VisibleAsync(db,r,permission,employeeId,ct);
             case nameof(JobRequisition):
@@ -340,6 +348,16 @@ public sealed class NotificationAccess(
                     && !db.Set<InterviewFeedback>().Any(f => f.InterviewId == x.Id && f.InterviewerEmployeeId == employee && f.DeletedAt == null && f.SubmittedAt != null), ct);
             case nameof(LeaveApplication): return await db.LeaveApplications.AnyAsync(x => x.Id == r.EntityId && x.Status == "Pending" && x.ApproverUserId == r.UserId.ToString(), ct);
             case nameof(AssetAssignment): return await db.Set<AssetAssignment>().AnyAsync(x => x.Id == r.EntityId && x.ReturnDate == null && db.Users.Any(u => u.Id == r.UserId && u.EmployeeId == x.EmployeeId), ct);
+            case "Course":
+                var emp = await db.Users.Where(x => x.Id == r.UserId).Select(x => x.EmployeeId).SingleOrDefaultAsync(ct);
+                return await db.CourseEnrollments.AnyAsync(
+                    x => x.CourseId == r.EntityId
+                        && (x.UserId == r.UserId || (emp.HasValue && x.EmployeeId == emp.Value))
+                        && x.CompanyId == r.CompanyId
+                        && x.DeletedAt == null
+                        && x.Status != "Completed",
+                    ct
+                );
             default: return false;
         }
     }
@@ -395,6 +413,7 @@ public sealed class NotificationAccess(
                 ? "/Payroll/MyPayroll"
                 : "/Payroll/PayrollRun",
             nameof(PayrollItem) => "/Payroll/MyPayroll",
+            "Course" => "/Learning/MyTraining",
             _ => root,
         };
     }
