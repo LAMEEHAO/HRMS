@@ -58,7 +58,6 @@ public sealed class RecruitmentCandidatesModel(
 
     public bool CanViewSensitiveContact => Access.IsSystemAccount || Access.CanDo("candidates.view_sensitive_contact") || Access.CanViewSensitive;
     public bool CanRecordDecision => Access.CanDo("candidates.record_decision");
-    public bool CanArchiveCandidate => Access.CanDo("candidates.archive");
 
     private async Task<bool> AuthorizeAsync(CancellationToken ct)
     {

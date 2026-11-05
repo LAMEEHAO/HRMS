@@ -54,8 +54,6 @@ public sealed class RecruitmentOffersModel(
     public List<OfferRow> Offers { get; private set; } = [];
 
     public bool CanPrepareOffer => Access.CanDo("offers.prepare");
-    public bool CanSendOffer => Access.CanDo("offers.send");
-    public bool CanApproveOffer => Access.CanDo("offers.approve");
 
     private async Task<bool> AuthorizeAsync(CancellationToken ct)
     {
