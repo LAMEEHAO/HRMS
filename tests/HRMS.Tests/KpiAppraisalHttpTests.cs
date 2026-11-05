@@ -43,6 +43,33 @@ public sealed partial class CompanyScopedAuthorizationTests
     public async Task Kpi_Razor_pages_render_all_initial_routes_and_enforce_CSRF_role_scope_and_post_validation()
     {
         var s=await KpiSeed();var ids=await KpiAssign(s);var root=ModuleAuditNavigationMigrationTests.Root();
+        await using (var db = fixture.NewScopedContext(s.Company))
+        {
+            var service = KpiService(db, s.HrUser, s.Company, out _);
+            var corporateId = await service.ExecuteAsync("corporate-kpi", "save-objective", new()
+            {
+                CycleId = ids.Cycle, EmployeeId = s.Hr, Name = "Fictional corporate turnaround",
+                Direction = "LOWER", Target = 10, Weight = 100, DueDate = Today.AddDays(20)
+            });
+            var corporate = await db.Set<HrmsLogin.Models.AppraisalGoal>().AsNoTracking().SingleAsync(goal => goal.Id == corporateId);
+            await service.ExecuteAsync("corporate-kpi", "publish-objective", new()
+            {
+                Id = corporateId, CycleId = ids.Cycle, EmployeeId = s.Hr,
+                Version = Convert.ToBase64String(corporate.RowVersion), Reason = "Fictional KPI approved"
+            });
+            var branch = new HrmsLogin.Models.BranchSite
+            {
+                CompanyId = s.Company, SiteCode = "TEST", SiteName = "Fictional site", IsActive = true
+            };
+            db.Add(branch);
+            await db.SaveChangesAsync();
+            await service.ExecuteAsync("site-operational-kpi", "save-objective", new()
+            {
+                CycleId = ids.Cycle, EmployeeId = s.Hr, Name = "Fictional linked site turnaround",
+                BranchId = branch.Id, ParentVersionId = corporate.CurrentVersionId, Direction = "LOWER",
+                Target = 8, Weight = 100, DueDate = Today.AddDays(19)
+            });
+        }
         var hold=int.TryParse(Environment.GetEnvironmentVariable("HRMS_KPI_BROWSER_HOLD_SECONDS"),out var seconds)?Math.Clamp(seconds,0,1200):0;
         Environment.SetEnvironmentVariable("DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE","false");
         var b=WebApplication.CreateBuilder(new WebApplicationOptions{ApplicationName=typeof(AppraisalsModel).Assembly.GetName().Name,ContentRootPath=root,WebRootPath=Path.Combine(root,"wwwroot"),EnvironmentName="Development"});
@@ -65,7 +92,36 @@ public sealed partial class CompanyScopedAuthorizationTests
             {
                 var response=await client.GetAsync(rootPath+slug);var html=await response.Content.ReadAsStringAsync();Assert.True(response.StatusCode==HttpStatusCode.OK,$"{slug}: {response.StatusCode}\n{html}");Assert.Contains("appraisals.css",html);Assert.True(response.Headers.CacheControl!.NoStore);
             }
+            var strategyPath = rootPath + "corporate-kpi";
+            var strategy = await client.GetStringAsync(strategyPath);
+            Assert.Contains("Fictional corporate turnaround", strategy);
+            Assert.Contains("Fictional linked site turnaround", strategy);
+            Assert.Contains("Missing actual", strategy);
+            Assert.Contains("Fictional corporate turnaround", await client.GetStringAsync(strategyPath + "?Mode=table"));
+            await using (var grants = fixture.NewScopedContext(s.Company))
+            {
+                var siteModule = await grants.Modules.SingleAsync(module => module.RouteSlug == "site-operational-kpi");
+                var permission = grants.RoleModulePermissions.Where(item => item.ModuleId == siteModule.Id && item.RoleId == s.Role && item.CompanyId == s.Company);
+                await permission.ExecuteUpdateAsync(update => update.SetProperty(item => item.CanView, false));
+                try
+                {
+                    var restricted = await client.GetStringAsync(strategyPath);
+                    Assert.Contains("Fictional corporate turnaround", restricted);
+                    Assert.DoesNotContain("Fictional linked site turnaround", restricted);
+                }
+                finally { await permission.ExecuteUpdateAsync(update => update.SetProperty(item => item.CanView, true)); }
+            }
             foreach(var mode in new[]{"template","templates","cycle"}){var r=await client.GetAsync(rootPath+"appraisal-cycles?Mode="+mode);Assert.Equal(HttpStatusCode.OK,r.StatusCode);}
+            using (var list = new HttpRequestMessage(HttpMethod.Get, rootPath + "my-appraisal"))
+            {
+                list.Headers.Add("X-Kpi-Actor", "employee");
+                var response = await client.SendAsync(list);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                var html = await response.Content.ReadAsStringAsync();
+                Assert.Contains("aria-current=\"step\"", html);
+                Assert.Contains("Prepare and submit goals", html);
+                Assert.Contains("#appraisal-goals", html);
+            }
             var detailUrl=rootPath+"my-appraisal?Id="+ids.Appraisal+"&Mode=view";
             using(var own=new HttpRequestMessage(HttpMethod.Get,detailUrl)){own.Headers.Add("X-Kpi-Actor","employee");var r=await client.SendAsync(own);var html=await r.Content.ReadAsStringAsync();Assert.True(r.StatusCode==HttpStatusCode.OK,html);Assert.Contains("Goals &amp; agreement",html);Assert.Contains("Submit goal set",html);Assert.DoesNotContain("Private HR notes",html);}
             // Exercise a real POST with optional empty fields, not only service calls.
@@ -103,6 +159,13 @@ public sealed partial class CompanyScopedAuthorizationTests
             var cycleCode="HTTP-CYCLE-"+Guid.NewGuid().ToString("N");
             var cycleSaved=await SetupPost(setupPath,new(){{"operation","save-cycle"},{"Input.Code",cycleCode},{"Input.Name","Synthetic saved cycle"},{"Input.TemplateVersionId",templateId.ToString()},{"Input.PeriodStart",Today.ToString("yyyy-MM-dd")},{"Input.PeriodEnd",Today.AddDays(30).ToString("yyyy-MM-dd")},{"Input.GoalsDue",Today.AddDays(2).ToString("yyyy-MM-dd")},{"Input.SelfDue",Today.AddDays(30).ToString("yyyy-MM-dd")},{"Input.ManagerDue",Today.AddDays(35).ToString("yyyy-MM-dd")},{"Input.FinalizationDue",Today.AddDays(40).ToString("yyyy-MM-dd")}});
             var cycle=await setupDb.Set<HrmsLogin.Models.AppraisalCycle>().AsNoTracking().SingleAsync(c=>c.CycleCode==cycleCode);
+            var roadmapPath = rootPath + "appraisal-cycles?Search=" + cycleCode;
+            var roadmap = await client.GetStringAsync(roadmapPath);
+            Assert.Contains("Synthetic saved cycle", roadmap);
+            Assert.Contains($"data-cycle-drawer=\"cycle-roadmap-{cycle.Id}\"", roadmap);
+            Assert.Contains("appraisal-roadmap-phase phase-3", roadmap);
+            Assert.Contains("value=\"open-cycle\"", roadmap);
+            Assert.Contains("No cycles match your filters", await client.GetStringAsync(roadmapPath + "&State=CLOSED"));
             var cycleDetails=await client.GetStringAsync(cycleSaved.Headers.Location);
             Assert.DoesNotContain("<h2>Participant progress</h2>",cycleDetails);Assert.Contains("Assign employee",cycleDetails);
             var assignPath=rootPath+"appraisal-cycles?Mode=assign&Id="+cycle.Id;

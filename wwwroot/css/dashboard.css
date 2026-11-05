@@ -1454,8 +1454,31 @@ summary {
 }
 .dashboard-search:focus-within {
   background: #fff;
-  border-color: rgba(var(--dash-accent-rgb), 0.4);
-  box-shadow: 0 0 0 4px rgba(var(--dash-accent-rgb), 0.09);
+  border-color: var(--dash-field-focus-border);
+  box-shadow: var(--dash-field-focus-ring);
+}
+
+:root {
+  --dash-field-focus-border: rgba(var(--dash-accent-rgb), 0.4);
+  --dash-field-focus-ring: 0 0 0 4px rgba(var(--dash-accent-rgb), 0.09);
+}
+
+/* Keep the shared field treatment above module-specific focus rules. */
+:is(select, textarea, input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="password"], [type="tel"], [type="url"], [type="number"], [type="date"], [type="datetime-local"], [type="month"], [type="week"], [type="time"])):not(.dashboard-search input):focus {
+  outline: none !important;
+  box-shadow: var(--dash-field-focus-ring) !important;
+}
+
+:is(select, textarea, input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="password"], [type="tel"], [type="url"], [type="number"], [type="date"], [type="datetime-local"], [type="month"], [type="week"], [type="time"])):not(.dashboard-search input, .input-validation-error, [aria-invalid="true"]):focus {
+  border-color: var(--dash-field-focus-border) !important;
+}
+
+@media (forced-colors: active) {
+  .dashboard-search:focus-within,
+  :is(select, textarea, input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="password"], [type="tel"], [type="url"], [type="number"], [type="date"], [type="datetime-local"], [type="month"], [type="week"], [type="time"])):not(.dashboard-search input):focus {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
+  }
 }
 .dashboard-search svg {
   width: 20px;

@@ -1,0 +1,128 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@using System.Globalization
+@using HrmsLogin.Pages.Dashboard
+@{
+    var rows = Model.CycleRegister;
+    var filtered = !string.IsNullOrWhiteSpace(Model.Search) || !string.IsNullOrWhiteSpace(Model.State);
+    var firstDate = rows.Count == 0 ? Model.Today : rows.Min(x => x.Cycle.PeriodStart);
+    var lastDate = rows.Count == 0 ? Model.Today : rows.Max(x =>
+        x.Cycle.WorkflowVersion == 2 && x.Cycle.FinalizationDue > x.Cycle.PeriodEnd
+            ? x.Cycle.FinalizationDue.Value : x.Cycle.PeriodEnd);
+    var firstMonth = new DateOnly(firstDate.Year, firstDate.Month, 1);
+    var lastDay = new DateOnly(lastDate.Year, lastDate.Month, DateTime.DaysInMonth(lastDate.Year, lastDate.Month));
+    var days = lastDay.DayNumber - firstMonth.DayNumber + 1;
+    var months = (lastDay.Year - firstMonth.Year) * 12 + lastDay.Month - firstMonth.Month + 1;
+    var tickStep = (months + 7) / 8;
+    var ticks = Enumerable.Range(0, months).Where(month => month % tickStep == 0)
+        .Select(firstMonth.AddMonths).ToArray();
+    string Percent(int count) => (100d * count / days).ToString("0.####", CultureInfo.InvariantCulture) + "%";
+    string Position(DateOnly date) => Percent(date.DayNumber - firstMonth.DayNumber);
+    var showToday = Model.Today >= firstMonth && Model.Today <= lastDay;
+    string[] phaseNames = ["Goal agreement", "Self-assessment", "Manager review", "HR finalization"];
+}
+<section class="content-card appraisal-roadmap" aria-labelledby="cycle-roadmap-title">
+    <header class="appraisal-roadmap-heading">
+        <div>
+            <span class="page-kicker">Review planning</span>
+            <h2 id="cycle-roadmap-title">Cycle roadmap</h2>
+            <p>Select a cycle to see deadlines, progress and available actions.</p>
+        </div>
+        <span class="appraisal-badge">@Model.Total @(Model.Total == 1 ? "cycle" : "cycles")</span>
+    </header>
+    <form method="get" class="appraisal-filters">
+        <label><span>Search cycles</span><input name="Search" value="@Model.Search" maxlength="150" placeholder="Cycle name or code" /></label>
+        <label><span>Stage</span><select name="State">
+            <option value="">All stages</option>
+            @foreach (var state in new[] { "DRAFT", "OPEN", "CLOSED", "LEGACY" })
+            {
+                <option value="@state" selected="@(Model.State == state)">@(state == "LEGACY" ? "Historical" : AppraisalsModel.Label(state))</option>
+            }
+        </select></label>
+        <div class="appraisal-actions">
+            <button class="dashboard-button company-primary-button">Search</button>
+            @if (filtered)
+            {
+                <a class="dashboard-button company-cancel-button" href="@Url.Page("/Dashboard/Appraisals", new { roleDashboard = Model.Definition.Slug, section = Model.Section })">Clear</a>
+            }
+        </div>
+    </form>
+
+    @if (rows.Count == 0)
+    {
+        <div class="appraisal-roadmap-empty">
+            <strong>@(filtered ? "No cycles match your filters" : "No appraisal cycles yet")</strong>
+            <p>@(filtered ? "Try another search or stage." : "Cycles will appear here after they are created.")</p>
+        </div>
+    }
+    else
+    {
+        <div class="appraisal-roadmap-scroll" tabindex="0" role="region" aria-label="Scrollable cycle timeline">
+            <div class="appraisal-roadmap-grid">
+                <div class="appraisal-roadmap-label">Review cycle</div>
+                <div class="appraisal-roadmap-axis">
+                    @foreach (var date in ticks)
+                    {
+                        <span style="--roadmap-start:@Position(date)">@date.ToString("MMM yyyy")</span>
+                    }
+                </div>
+                @foreach (var row in rows)
+                {
+                    var cycle = row.Cycle;
+                    var legacy = cycle.WorkflowVersion == 1;
+                    var stage = legacy ? "LEGACY" : cycle.WorkflowState;
+                    var detailsLink = Model.Link("cycle", cycle.Id);
+                    var drawerId = $"cycle-roadmap-{cycle.Id}";
+                    DateOnly?[] deadlines = [cycle.GoalsDue, cycle.SelfDue, cycle.ManagerDue, cycle.FinalizationDue];
+                    var showPhases = !legacy && deadlines.All(date => date.HasValue);
+                    var end = showPhases && cycle.FinalizationDue > cycle.PeriodEnd
+                        ? cycle.FinalizationDue.Value : cycle.PeriodEnd;
+                    <div class="appraisal-roadmap-cycle">
+                        <a href="@detailsLink" data-cycle-drawer="@drawerId">@cycle.CycleName</a>
+                        <small>@cycle.CycleCode</small>
+                        <span class="appraisal-badge" data-cycle-stage="@stage">@(legacy ? "Historical" : AppraisalsModel.Label(stage))</span>
+                    </div>
+                    <div class="appraisal-roadmap-lane">
+                        @foreach (var date in ticks.Skip(1))
+                        {
+                            <span aria-hidden="true" class="appraisal-roadmap-gridline" style="--roadmap-start:@Position(date)"></span>
+                        }
+                        @if (showToday)
+                        {
+                            <span aria-hidden="true" class="appraisal-roadmap-today" style="--roadmap-start:@Position(Model.Today)"></span>
+                        }
+                        <a class="appraisal-roadmap-bar" href="@detailsLink" data-cycle-drawer="@drawerId"
+                           aria-label="View cycle summary for @cycle.CycleName"
+                           style="--roadmap-start:@Position(cycle.PeriodStart);--roadmap-width:@Percent(end.DayNumber - cycle.PeriodStart.DayNumber + 1)">
+                            @if (showPhases)
+                            {
+                                var cursor = cycle.PeriodStart.DayNumber;
+                                @for (var i = 0; i < deadlines.Length; i++)
+                                {
+                                    var next = Math.Clamp(deadlines[i]!.Value.DayNumber + 1, cursor, end.DayNumber + 1);
+                                    <span class="appraisal-roadmap-phase phase-@i" style="flex-grow:@(next - cursor)" aria-hidden="true"></span>
+                                    cursor = next;
+                                }
+                            }
+                            else
+                            {
+                                <span class="appraisal-roadmap-phase phase-period" aria-hidden="true"></span>
+                            }
+                        </a>
+                    </div>
+                    @await Html.PartialAsync("_AppraisalCycleDrawer", (Model, row, drawerId))
+                }
+            </div>
+        </div>
+        <ul class="appraisal-roadmap-legend" aria-label="Timeline legend">
+            @for (var i = 0; i < phaseNames.Length; i++)
+            {
+                <li><span class="appraisal-roadmap-phase phase-@i" aria-hidden="true"></span>@phaseNames[i]</li>
+            }
+            <li><span class="appraisal-roadmap-phase phase-period" aria-hidden="true"></span>Review period only</li>
+            @if (showToday)
+            {
+                <li><span class="appraisal-roadmap-today-key" aria-hidden="true"></span>Today · @Model.Today.ToString("dd MMM")</li>
+            }
+        </ul>
+    }
+</section>

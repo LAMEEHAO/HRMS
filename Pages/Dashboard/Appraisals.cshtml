@@ -18,21 +18,7 @@
     else
     {
         @if(!Model.Enabled){<div class="company-alert"><p>The new workflow is disabled. Records are available for review; changes cannot be saved.</p></div>}
-        @if(Model.IsSetup)
-        {
-            <details class="company-support-note setup-guidance">
-                <summary><span class="setup-guidance-trigger">Read Guidance</span><span class="setup-guidance-icon" aria-hidden="true">i</span><span class="setup-guidance-heading"><strong>How to use Appraisal Cycles</strong><small>Create a template, prepare a cycle and assign employees</small></span><span class="setup-guidance-action"><span>Close</span><span aria-hidden="true">X</span></span></summary>
-                <div class="setup-guidance-body">
-                    <p><strong>1. Create template:</strong> Add sections and weights, save, then publish. Weights must total 100%.</p>
-                    <p><strong>2. Add cycle:</strong> Select a published template, set dates and deadlines, then save.</p>
-                    <p><strong>3. Assign employee:</strong> Choose an employee and an independent reviewer. Both need active login accounts. View their stages under <strong>Participant progress</strong>.</p>
-                    <p><strong>4. Open cycle:</strong> After assigning employees, enter a reason and open the cycle to begin reviews.</p>
-                    <p><strong>5. Close cycle:</strong> Complete or cancel unfinished reviews, then enter a reason and close.</p>
-                    <p><strong>See details</strong> shows saved cycle settings. Available actions depend on your permissions and the cycle's stage.</p>
-                </div>
-            </details>
-        }
-        else
+        @if (!Model.IsSetup)
         {
         <details class="company-support-note setup-guidance">
             <summary><span class="setup-guidance-trigger">Read Guidance</span><span class="setup-guidance-icon" aria-hidden="true">i</span><span class="setup-guidance-heading"><strong>One review, clear responsibilities</strong><small>How goals and assessments move through review</small></span><span class="setup-guidance-action"><span>Close</span><span aria-hidden="true">X</span></span></summary>

@@ -43,6 +43,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     public IReadOnlySet<long> ReviewerIds { get; private set; } = new HashSet<long>();
     public IReadOnlyList<AppraisalPerson> People { get; private set; } = [];
     public IReadOnlyList<AppraisalObjectiveRow> Objectives { get; private set; } = [];
+    public IReadOnlyList<LinkedSiteKpi>? LinkedSiteKpis { get; private set; }
     public IReadOnlyList<AppraisalGoalVersion> ObjectiveHistory { get; private set; } = [];
     public IReadOnlyList<AppraisalObjectiveRow> ParentObjectives { get; private set; } = [];
     public IReadOnlyList<BranchSite> Branches { get; private set; } = [];
@@ -93,6 +94,8 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
         {
             People = await service.PeopleAsync(Section, ct); Branches = await db.BranchSites.AsNoTracking().Where(b => b.CompanyId == Actor.CompanyId && b.IsActive && b.DeletedAt == null).OrderBy(b => b.SiteName).ToListAsync(ct);
             if (Mode != "objective") { var register = await service.ObjectiveRegisterAsync(Section, CycleFilter, Search, PageNumber, ct); Objectives = register.Rows; Total = register.Total; PageNumber = register.Page; } else Objectives = await service.ObjectivesAsync(Section, CycleFilter, ct); ParentObjectives = await service.ObjectivesAsync(Section, CycleFilter, ct, true);
+            if (Section == "corporate-kpi" && Mode != "objective")
+                LinkedSiteKpis = await service.LinkedSiteKpisAsync(Actor.CompanyId, Objectives.Select(row => row.Goal.Id).ToArray(), ct);
             if (Mode == "objective" && Id.HasValue && editor)
             {
                 var x = Objectives.SingleOrDefault(o => o.Goal.Id == Id) ?? throw new KeyNotFoundException();
@@ -145,7 +148,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
                 if (operation is "open-cycle" or "close-cycle" or "reopen-cycle") return Redirect(Link("cycle", Input.Id));
                 return Redirect(Link(Mode, Id));
             }
-            return Redirect(Link(IsObjective ? null : "view", IsObjective ? null : result));
+            return Redirect(Link(IsObjective ? (Mode == "table" ? "table" : null) : "view", IsObjective ? null : result));
         }
         catch (UnauthorizedAccessException) { return Forbid(); }
         catch (KeyNotFoundException) { return NotFound(); }

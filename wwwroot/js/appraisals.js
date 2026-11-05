@@ -3,6 +3,60 @@
     const page=document.querySelector('.kpi-appraisal-page');
     if(!page||page.dataset.appraisalReady==='true')return;
     page.dataset.appraisalReady='true';
+    page.addEventListener('click', event => {
+        const close = event.target.closest('[data-close-cycle-drawer]');
+        if (close) {
+            close.closest('dialog').close();
+            return;
+        }
+        const link = event.target.closest('[data-cycle-drawer],[data-kpi-drawer]');
+        if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const drawer = document.getElementById(link.dataset.cycleDrawer ?? link.dataset.kpiDrawer);
+        if (typeof drawer?.showModal !== 'function') return;
+        event.preventDefault();
+        drawer.showModal();
+        drawer.querySelector('h2')?.focus();
+        drawer.addEventListener('close', () => link.focus(), { once: true });
+    });
+
+    page.querySelectorAll('[data-cycle-shift]').forEach(panel => {
+        const slider = panel.querySelector('input');
+        const output = panel.querySelector('output');
+        const link = panel.querySelector('a');
+        const editorUrl = link.href;
+        const refresh = () => {
+            const days = Number(slider.value);
+            const label = days === 0 ? 'No change' : `${Math.abs(days)} day${Math.abs(days) === 1 ? '' : 's'} ${days < 0 ? 'earlier' : 'later'}`;
+            slider.setAttribute('aria-valuetext', label);
+            output.textContent = label;
+            link.href = days === 0 ? editorUrl : `${editorUrl}#shift-cycle-${panel.dataset.cycleShift}-${days}`;
+        };
+        slider.addEventListener('input', refresh);
+        refresh();
+        panel.hidden = false;
+    });
+
+    const cycleEditor = page.querySelector('[data-cycle-editor]');
+    if (cycleEditor?.dataset.cycleEditor) {
+        const shift = /^#shift-cycle-(\d+)-(-?\d{1,2})$/.exec(window.location.hash);
+        if (shift && shift[1] === cycleEditor.dataset.cycleEditor && Math.abs(Number(shift[2])) <= 30) {
+            const offset = Number(shift[2]);
+            const dates = ['PeriodStart', 'PeriodEnd', 'GoalsDue', 'SelfDue', 'ManagerDue', 'FinalizationDue']
+                .map(name => cycleEditor.elements.namedItem('Input.' + name));
+            const shifted = dates.map(input => {
+                if (!input?.value) return '';
+                const date = new Date(input.value + 'T00:00:00Z');
+                date.setUTCDate(date.getUTCDate() + offset);
+                return date.getUTCFullYear() >= 1 && date.getUTCFullYear() <= 9999 ? date.toISOString().slice(0, 10) : '';
+            });
+            if (shifted.every(Boolean)) {
+                dates.forEach((input, index) => { input.value = shifted[index]; });
+                const notice = cycleEditor.querySelector('[data-cycle-date-preview]');
+                notice.textContent = 'Proposed dates are shown below. Review them and save the cycle to apply the change.';
+                notice.hidden = false;
+            }
+        }
+    }
     const sectionRoot=page.querySelector('[data-sections]');
     function field(label,name,type='text',extra='') {
         const wrapper=document.createElement('label');
