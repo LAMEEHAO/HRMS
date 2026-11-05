@@ -42,6 +42,7 @@
         @if(Model.IsSetup){@await Html.PartialAsync("_AppraisalSetup",Model)}
         else if(Model.IsObjective){@await Html.PartialAsync("_AppraisalObjectives",Model)}
         else if(Model.Detail!=null){@await Html.PartialAsync("_AppraisalReview",Model)}
+        else if(Model.IsOwn||Model.IsTeam){@await Html.PartialAsync("_AppraisalWorkspace",Model)}
         else
         {
             @if(!Model.IsOwn&&!Model.Actor.Access.CanViewSensitive){<div class="company-alert"><p>Viewing another employee's review requires a company-sensitive-content grant. Ask your company permissions administrator to configure the required access.</p></div>}

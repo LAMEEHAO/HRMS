@@ -1,0 +1,49 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@using HrmsLogin.Pages.Dashboard
+@{
+    var scorecard = Model.Section is "my-scorecard" or "team-scorecards";
+    var self = Model.Section == "self-assessment";
+    var tasks = self || Model.Section == "review-subordinates";
+    var description = Model.Section switch {
+        "my-scorecard" => "Your KPI goals and agreed targets. Open a scorecard to update goals and record actual results.",
+        "team-scorecards" => "Track goal preparation across your assigned employees. Open a scorecard to review targets and agree goals.",
+        "my-appraisal" => "Track your review from goal agreement to released results and acknowledgement.",
+        "team-appraisals" => "Monitor your assigned employees’ review stages, deadlines and released results.",
+        "self-assessment" => "Complete your ratings, achievements and evidence. Save a draft before submitting; later stages remain here for reference.",
+        _ => "Your action queue: agree submitted goals or complete manager ratings and feedback." };
+    var pending = Model.Rows.Count(r => self ? r.State == "SELF_ASSESSMENT" : r.State is "GOALS_PENDING" or "MANAGER_REVIEW");
+}
+<section class="content-card appraisal-panel performance-intro">
+    <span class="page-kicker">@(scorecard?"Goals & targets":tasks?"Your assessment tasks":"Review overview")</span>
+    <h2>@Model.Title</h2><p>@description</p>
+    <div class="performance-metrics">
+        <div><span>Matching reviews</span><strong>@Model.Total</strong></div>
+        <div><span>@(scorecard?"Goals on this page":tasks?"Awaiting your action on this page":"Released on this page")</span><strong>@(scorecard?Model.Rows.Sum(r=>r.GoalCount):tasks?pending:Model.Rows.Count(r=>r.ReleasedScore.HasValue))</strong></div>
+        <div><span>Overdue on this page</span><strong>@Model.Rows.Count(r=>r.Due<Model.Today)</strong></div>
+    </div>
+</section>
+@if(!Model.IsOwn&&!Model.Actor.Access.CanViewSensitive){<div class="company-alert"><p>A company sensitive-content permission is required to view employee reviews.</p></div>}
+<section class="content-card appraisal-panel">
+    <form method="get" class="appraisal-filters">
+        <label for="workspace-search"><span>Search</span><input id="workspace-search" name="Search" value="@Model.Search" maxlength="150" placeholder="Employee or cycle" /></label>
+        <label for="workspace-cycle"><span>Cycle</span><select id="workspace-cycle" name="CycleFilter"><option value="">All cycles</option>@foreach(var c in Model.Cycles){<option value="@c.Cycle.Id" selected="@(Model.CycleFilter==c.Cycle.Id)">@c.Cycle.CycleName</option>}</select></label>
+        <label for="workspace-state"><span>Stage</span><select id="workspace-state" name="State"><option value="">All stages</option>@foreach(var stage in new[]{"GOAL_DRAFT","GOALS_PENDING","SELF_ASSESSMENT","MANAGER_REVIEW","HR_REVIEW","FINALIZED","ACKNOWLEDGED","CANCELLED"}){<option value="@stage" selected="@(Model.State==stage)">@AppraisalsModel.Label(stage)</option>}</select></label>
+        <div class="appraisal-actions"><button class="dashboard-button company-primary-button">Search</button><a class="dashboard-button company-cancel-button" href="@Url.Page("/Dashboard/Appraisals",new{roleDashboard=Model.Definition.Slug,section=Model.Section})">Clear</a></div>
+    </form>
+    @if(Model.Can("export")){<div class="appraisal-toolbar"><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Appraisals" asp-page-handler="Export" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="@Model.Section" asp-route-CycleFilter="@Model.CycleFilter" asp-route-Search="@Model.Search" asp-route-State="@Model.State">Export register</a></div>}
+    <div class="performance-records">
+    @foreach(var row in Model.Rows){
+        <article class="performance-record">
+            <div class="performance-record-heading"><div><span class="page-kicker">@row.EmployeeNo</span><h3>@(Model.IsOwn?row.Cycle:row.Employee)</h3><p>@(Model.IsOwn?$"Reviewer: {row.Reviewer}":$"{row.Cycle} · Reviewer: {row.Reviewer}")</p></div><span class="appraisal-badge">@AppraisalsModel.Label(row.State)</span></div>
+            <dl class="performance-facts">
+                @if(scorecard){<div><dt>KPI goals</dt><dd>@row.GoalCount</dd></div><div><dt>Total goal weight</dt><dd>@row.GoalWeight.ToString("0.##")%</dd></div>}
+                else{<div><dt>@(tasks?"Next step":"Result")</dt><dd>@(tasks?(row.State=="SELF_ASSESSMENT"?"Complete self assessment":row.State=="GOALS_PENDING"?"Agree goals":row.State=="MANAGER_REVIEW"&&!self?"Complete manager review":"Submitted · track progress"):row.ReleasedScore?.ToString("0.00")??"Not released")</dd></div>}
+                <div><dt>Current stage deadline</dt><dd class="@(row.Due<Model.Today?"appraisal-overdue":"")">@(row.Due?.ToString("dd MMM yyyy")??"No pending deadline")</dd></div>
+            </dl>
+            <footer class="appraisal-actions"><a class="dashboard-button company-cancel-button" href="@Model.Link("view",row.Id)">@(scorecard?"Open scorecard":self&&row.State=="SELF_ASSESSMENT"?"Complete assessment":tasks&&!self?"Review employee":"View appraisal") <span aria-hidden="true">→</span></a></footer>
+        </article>
+    }
+    @if(Model.Rows.Count==0){<div class="appraisal-empty"><h3>@(tasks?"No assessment tasks":"No matching appraisals")</h3><p>@(tasks?"There is nothing to complete in this view. Check another cycle or return when your review reaches the required stage.":"Your assigned reviews will appear after HR assigns employees to a cycle. Try clearing your filters.")</p></div>}
+    </div>
+    <nav class="appraisal-pagination" aria-label="Review pages"><span>Page @Model.PageNumber of @Model.Pages</span><div>@if(Model.PageNumber>1){<a href="@Model.Link(page:Model.PageNumber-1)">Previous</a>}@if(Model.PageNumber<Model.Pages){<a href="@Model.Link(page:Model.PageNumber+1)">Next</a>}</div></nav>
+</section>

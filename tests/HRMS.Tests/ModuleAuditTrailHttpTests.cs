@@ -70,17 +70,19 @@ public sealed partial class ModuleAuditTrailTests
         builder.Services.AddScoped<ISystemParameterService, SystemParameterService>(); builder.Services.AddScoped<AuditTrailReadService>();
         builder.Services.AddScoped<INavigationPermissionService>(sp => ModuleAuditTestSetup.Services(sp.GetRequiredService<HrmsLogin.Data.HrmsDbContext>(), allowed.UserId, allowed.RoleId,
             allowed.User.FindFirstValue(ClaimTypes.Role)!, co.Id, sp.GetRequiredService<IHttpContextAccessor>()).Navigation);
-        await using var host = builder.Build(); host.UseStaticFiles(); host.UseRouting(); host.UseAuthentication(); host.UseAuthorization(); host.UseMiddleware<DatabaseNavigationAccessMiddleware>(); host.MapRazorPages();
+        await using var host = builder.Build(); host.UseDeveloperExceptionPage(); host.UseStaticFiles(); host.UseRouting(); host.UseAuthentication(); host.UseAuthorization(); host.UseMiddleware<DatabaseNavigationAccessMiddleware>(); host.MapRazorPages();
         host.MapGet("/fixture-csrf", (Microsoft.AspNetCore.Antiforgery.IAntiforgery csrf, HttpContext context) => csrf.GetAndStoreTokens(context).RequestToken!).RequireAuthorization();
         await host.StartAsync().WaitAsync(TimeSpan.FromSeconds(30));
         try
         {
             using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = new Uri(host.Urls.Single()) };
             var dashboard = (await allowed.Navigation.GetDefinitionAsync(allowed.User))!.Slug;
-            foreach (var module in AuditTrailCatalog.All.OrderByDescending(m => m.Reused))
+            // Appraisal audit requires company authorization and sensitive grants;
+            // this legacy fixture must reject it (asserted separately below).
+            foreach (var module in AuditTrailCatalog.All.Where(m => m.Code != "APPRAISAL_AUDIT_TRAIL").OrderByDescending(m => m.Reused))
             {
                 var path = module.Slug == "payroll-audit" ? "/Payroll/PayrollAudit" : module.Slug == "leave-setup-audit" ? "/Leave/LeaveSetupAudit" : "/Dashboard/audit-fixture/audit-trail/" + module.Slug;
-                var response = await client.GetAsync(path); var html = await response.Content.ReadAsStringAsync(); Assert.True(response.StatusCode == HttpStatusCode.OK, html);
+                var response = await client.GetAsync(path); var html = await response.Content.ReadAsStringAsync(); Assert.True(response.StatusCode == HttpStatusCode.OK, $"{path}: {response.StatusCode}\n{html}");
                 Assert.True(response.Headers.CacheControl!.NoStore);
                 Assert.Contains("Audit Trail", html); Assert.Contains("Coverage notice", html); Assert.Contains("Summaries only", html); Assert.Contains("Asia/Kuala_Lumpur", html);
                 Assert.Contains("View event", html); Assert.DoesNotContain("NEVER_SHOW", html); Assert.DoesNotContain("12345", html); Assert.DoesNotContain("Global System Setup only", html);

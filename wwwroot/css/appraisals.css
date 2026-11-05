@@ -1,4 +1,19 @@
 /* KPI-only styles; reuse the active dashboard theme without affecting other modules. */
+.kpi-appraisal-page .performance-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin-top:1.5rem}
+.kpi-appraisal-page .performance-metrics>div{display:grid;gap:.65rem;padding:1.25rem;border:1px solid var(--ap-line);border-radius:1rem;background:var(--dash-bg,#f7f8fc)}
+.kpi-appraisal-page .performance-metrics span,.kpi-appraisal-page .performance-facts dt{color:var(--ap-muted);font-size:.875rem}
+.kpi-appraisal-page .performance-metrics strong{font-size:1.75rem;color:var(--ap-accent)}
+.kpi-appraisal-page .performance-records{display:grid;gap:1.25rem;margin-top:1.5rem}
+.kpi-appraisal-page .performance-record{padding:1.5rem;border:1px solid var(--ap-line);border-radius:1rem;display:grid;gap:1.25rem;min-width:0}
+.kpi-appraisal-page .performance-record-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap}
+.kpi-appraisal-page .performance-record h3{margin:.5rem 0;font-size:1.1rem}
+.kpi-appraisal-page .performance-record p,.kpi-appraisal-page .performance-intro p{margin:.5rem 0;line-height:1.6;color:var(--ap-muted)}
+.kpi-appraisal-page .performance-facts{display:flex;flex-wrap:wrap;gap:1.5rem 3rem;margin:0;padding:1.25rem 0;border-block:1px solid var(--ap-line)}
+.kpi-appraisal-page .performance-facts>div{display:grid;gap:.5rem;min-width:140px}
+.kpi-appraisal-page .performance-facts dd{margin:0;font-weight:600}
+.kpi-appraisal-page .performance-record .appraisal-actions{margin:0;justify-content:flex-end;gap:.75rem}
+.kpi-appraisal-page .performance-intro .page-kicker{display:block;margin-bottom:.75rem}
+@media(max-width:640px){.kpi-appraisal-page .performance-metrics{grid-template-columns:1fr}.kpi-appraisal-page .performance-record{padding:1rem}.kpi-appraisal-page .performance-record .appraisal-actions{justify-content:flex-start}}
 .kpi-appraisal-page {
   --ap-line:var(--dash-border,#e4e8f1);
   --ap-muted:var(--dash-muted,#6b7280);
