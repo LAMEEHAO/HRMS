@@ -318,4 +318,56 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
             ct
         );
     }
+
+    // Most specific wins: a rule naming the grade, then one naming the contract, then the band that starts latest.
+    public static LeaveEntitlementRule? MatchRule(
+        IEnumerable<LeaveEntitlementRule> rules,
+        decimal years,
+        string? grade,
+        string? employmentType
+    ) =>
+        rules
+            .Where(r =>
+                r.IsActive
+                && years >= r.MinYearsService
+                && (r.MaxYearsService == null || years < r.MaxYearsService)
+                && (
+                    string.IsNullOrWhiteSpace(r.Grade)
+                    || string.Equals(
+                        r.Grade.Trim(),
+                        grade?.Trim(),
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                && (
+                    string.IsNullOrWhiteSpace(r.EmploymentType)
+                    || string.Equals(
+                        r.EmploymentType.Trim(),
+                        employmentType?.Trim(),
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+            )
+            .OrderByDescending(r => !string.IsNullOrWhiteSpace(r.Grade))
+            .ThenByDescending(r => !string.IsNullOrWhiteSpace(r.EmploymentType))
+            .ThenByDescending(r => r.MinYearsService)
+            .FirstOrDefault();
+
+    public static decimal ProRateFirstYear(decimal days, DateOnly joined, int year, string rounding)
+    {
+        if (joined.Year != year || joined <= new DateOnly(year, 1, 1))
+            return days;
+
+        var remaining = new DateOnly(year, 12, 31).DayNumber - joined.DayNumber + 1;
+        var raw = days * remaining / (DateTime.IsLeapYear(year) ? 366m : 365m);
+
+        return rounding switch
+        {
+            "Up" => Math.Ceiling(raw),
+            "Down" => Math.Floor(raw),
+            "Nearest" => Math.Round(raw, 0, MidpointRounding.AwayFromZero),
+            _ => Math.Round(raw * 2m, 0, MidpointRounding.AwayFromZero) / 2m,
+        };
+    }
+    
 }

@@ -137,6 +137,7 @@
                                     </td>
 
                                     <td>
+                                      
                                         @if (leave.IsPaid)
                                         {
                                             <span class="module-muted">—</span>
@@ -177,7 +178,11 @@
                                     <td class="num actions">
                                         @if (Model.CanEditBalances)
                                         {
-                                            <div class="module-actions end">
+                                            <a class="ms-mini-button sm" asp-page="./LeaveSetup" asp-route-tab="types"
+                                               asp-route-rules="@leave.LeaveTypeID">
+                                                Rules (@(Model.RuleCounts.GetValueOrDefault(leave.LeaveTypeID)))
+                                            </a>
+                                            <div class="module-actions end" style="display:flex; flex-direction:column;">
                                                 <button type="button" class="ms-mini-button sm btn-edit"
                                                         data-id="@leave.LeaveTypeID" data-name="@leave.Name"
                                                         data-description="@leave.Description" data-days="@leave.DefaultDays"
@@ -192,7 +197,11 @@
                                                         ? tj.OrderBy(x => x.MinYearsOfService).Select(x => new { years = x.MinYearsOfService, days = x.Days })
                                                         : Enumerable.Empty<object>())" data-category="@leave.Category"
                                                         data-accrual-method="@leave.AccrualMethod"
-                                                        data-entitlement-basis="@leave.EntitlementBasis">
+                                                        data-entitlement-basis="@leave.EntitlementBasis"
+                                                        data-notice="@leave.MinNoticeDays"
+                                                        data-prorate="@leave.ProRateFirstYear.ToString().ToLower()"
+                                                        data-prorate-rounding="@leave.ProRateRounding"
+                                                        data-attachment="@leave.RequiresAttachment.ToString().ToLower()" .>
                                                     Edit
                                                 </button>
 
@@ -217,6 +226,7 @@
                                                     </form>
                                                 }
                                             </div>
+                                            
                                         }
                                         else
                                         {
@@ -251,7 +261,19 @@
                             <input asp-for="Input.Name" id="Input_Name" placeholder="e.g. Annual Leave" required />
                             <span asp-validation-for="Input.Name" class="text-danger"></span>
                         </div>
-
+                        <div class="module-field">
+                            <label asp-for="Input.MinNoticeDays">Minimum notice (days)</label>
+                            <input asp-for="Input.MinNoticeDays" id="Input_MinNoticeDays" type="number" min="0" max="365" />
+                        </div>
+                        <div class="module-field">
+                            <label asp-for="Input.ProRateRounding">First-year rounding</label>
+                            <select asp-for="Input.ProRateRounding" id="Input_ProRateRounding">
+                                <option value="NearestHalf">Nearest half day</option>
+                                <option value="Nearest">Nearest whole day</option>
+                                <option value="Up">Round up</option>
+                                <option value="Down">Round down</option>
+                            </select>
+                        </div>
                         <div class="module-field span-two">
                             <label asp-for="Input.Description">Description (Optional)</label>
                             <input asp-for="Input.Description" id="Input_Description"
@@ -388,6 +410,93 @@
                     </footer>
                 </form>
             </aside>
+
+            <!-- ENTITLEMENT RULES PANEL -->
+            @if (Model.RulesFor != null)
+            {
+                <aside class="content-card company-editor module-panel" style="display:flex">
+                    <header>
+                        <div><span>Entitlement rules</span>
+                            <h2>@Model.RulesFor.Name</h2>
+                        </div>
+                        <a class="ms-mini-button sm" asp-page="./LeaveSetup" asp-route-tab="types">Close</a>
+                    </header>
+
+                    <p class="module-note">
+                        The first matching rule decides, most specific first: a rule naming the grade, then the
+                        contract, then the band that starts latest. With no match, the default of
+                        @Model.RulesFor.DefaultDays days applies. A band includes its lower figure and excludes its upper one.
+                    </p>
+
+                    <table class="company-table">
+                        <thead>
+                            <tr>
+                                <th>Service (yrs)</th>
+                                <th>Grade</th>
+                                <th>Contract</th>
+                                <th class="num">Days</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in Model.Rules)
+                            {
+                                <tr class="@(r.IsActive ? "" : "row-muted")">
+                                    <td>@r.MinYearsService.ToString("0.##") – @(r.MaxYearsService?.ToString("0.##") ?? "no limit")
+                                    </td>
+                                    <td>@(r.Grade ?? "any")</td>
+                                    <td>@(r.EmploymentType ?? "any")</td>
+                                    <td class="num">@r.Days.ToString("0.##")</td>
+                                    <td>
+                                        <form method="post" asp-page-handler="DeleteRule"
+                                              onsubmit="return confirm('Remove this rule?');">
+                                            <input type="hidden" name="leaveTypeId" value="@Model.RulesFor.LeaveTypeID" />
+                                            <input type="hidden" name="ruleId" value="@r.Id" />
+                                            <button type="submit" class="ms-mini-button sm danger">Remove</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                            @if (!Model.Rules.Any())
+                            {
+                                <tr>
+                                    <td colspan="5" class="module-muted">No rules. Everyone gets the default.</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+
+                    <form method="post" asp-page-handler="SaveRule" class="company-form">
+                        <input type="hidden" name="leaveTypeId" value="@Model.RulesFor.LeaveTypeID" />
+                        <input type="hidden" name="ruleId" value="0" />
+                        <input type="hidden" name="isActive" value="true" />
+                        <div class="company-form-grid">
+                            <div class="module-field"><label>From (years of service)</label>
+                                <input type="number" name="minYears" step="0.5" min="0" value="0" required />
+                            </div>
+                            <div class="module-field"><label>Up to (blank for no limit)</label>
+                                <input type="number" name="maxYears" step="0.5" min="0" />
+                            </div>
+                            <div class="module-field"><label>Grade (blank for any)</label>
+                                <input name="grade" maxlength="50" />
+                            </div>
+                            <div class="module-field"><label>Contract (blank for any)</label>
+                                <input name="employmentType" maxlength="50" />
+                            </div>
+                            <div class="module-field"><label>Entitlement (days)</label>
+                                <input type="number" name="days" step="0.5" min="0" max="365"
+                                       value="@Model.RulesFor.DefaultDays" required />
+                            </div>
+                            <div class="module-field"><label>Note</label>
+                                <input name="notes" maxlength="200" />
+                            </div>
+                        </div>
+                        <footer>
+                            <button type="submit" class="dashboard-button company-primary-button">Add rule</button>
+                        </footer>
+                    </form>
+                </aside>
+            }
         </div>
     }
     else if (!Model.CanViewBalances)
@@ -608,6 +717,21 @@
 
                             @if (Model.CanEditBalances)
                             {
+                                <label class="company-status-toggle">
+                                    <input asp-for="Input.ProRateFirstYear" type="checkbox" id="Input_ProRateFirstYear" />
+                                    <span><i></i></span>
+                                    <p><strong>Pro-rate first year</strong><small>A new joiner gets a share of the entitlement for the
+                                        months left in their joining year.</small>
+                                    </p>
+                                </label>
+                                <label class="company-status-toggle">
+                                    <input asp-for="Input.RequiresAttachment" type="checkbox" id="Input_RequiresAttachment" />
+                                    <span><i></i></span>
+                                    <p>
+                                        <strong>Needs a supporting document</strong><small>Applications for this leave must include an
+                                        attachment.</small>
+                                    </p>
+                                </label>
                                 <div class="company-form-grid">
                                     <div class="module-field span-two">
                                         <label>Reason for change <span class="optional">Optional</span></label>
@@ -677,8 +801,8 @@
                     <text>
                             {id: @leave.LeaveTypeID, color: "@leave.ColorCode.ToUpperInvariant()" },
                     </text>
-                                                                                                                        }
-                                                                                                                    ]; return usedColors.some(x =>
+                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                            ]; return usedColors.some(x =>
                     x.id !== currentLeaveId && x.color === normalizedColor);
         }
 
@@ -722,7 +846,11 @@
             tiers = [],
             category = 'Company',
             accrualMethod = 'None',
-            entitlementBasis = 'Annual'
+            entitlementBasis = 'Annual',
+            notice = 0,
+            proRate = false,
+            proRateRounding = 'NearestHalf',
+            attachment = false
         ) {
             document.getElementById('popupTitle').innerText =
                 id === 0 ? 'Add Leave Type' : 'Edit Leave Type';
@@ -745,6 +873,9 @@
             document.getElementById('Input_Category').value = category;
             document.getElementById('Input_AccrualMethod').value = accrualMethod;
             document.getElementById('Input_EntitlementBasis').value = entitlementBasis;
+            
+            document.getElementById('Input_MinNoticeDays').value = notice;
+            document.getElementById('Input_ProRateRounding').value = proRateRounding;
 
             toggleStandardLeave();
             toggleProration();
@@ -777,22 +908,34 @@
                         this.dataset.category || 'Company',
                         this.dataset.accrualMethod || 'None',
                         this.dataset.entitlementBasis || 'Annual',
+                        parseInt(this.dataset.notice, 10) || 0,
+                        this.dataset.prorate === 'true',
+                        this.dataset.prorateRounding || 'NearestHalf',
+                        this.dataset.attachment === 'true'
                     );
                 });
             });
 
-            document.getElementById('Input_IsPaid')
-                .addEventListener('change', toggleProration);
+            const isPaidInput = document.getElementById('Input_IsPaid');
+            const prorationBasisInput = document.getElementById('Input_ProrationBasis');
+            const standardLeaveInput = document.getElementById('Input_IsStandardLeave');
+            const carryForwardInput = document.getElementById('Input_CarryForwardAllowed');
 
-            document.getElementById('Input_ProrationBasis')
-                .addEventListener('change', toggleProration);
+            if (isPaidInput) {
+                isPaidInput.addEventListener('change', toggleProration);
+            }
 
-            document.getElementById('Input_IsStandardLeave')
-                .addEventListener('change', toggleStandardLeave);
+            if (prorationBasisInput) {
+                prorationBasisInput.addEventListener('change', toggleProration);
+            }
 
-            document.getElementById('Input_CarryForwardAllowed')
-                .addEventListener('change', toggleCarryForward);
+            if (standardLeaveInput) {
+                standardLeaveInput.addEventListener('change', toggleStandardLeave);
+            }
 
+            if (carryForwardInput) {
+                carryForwardInput.addEventListener('change', toggleCarryForward);
+            }
             document.getElementById('Input_ColorCode')
                 .addEventListener('input', function () {
                     document.getElementById('colorCodeText').innerText =

@@ -259,21 +259,45 @@ public class LeaveModel : PageModel
             ModelState.AddModelError("", "Please enter a reason for your leave.");
         }
 
+        var selectedLeaveType = await _context
+            .LeaveTypes.AsNoTracking()
+            .FirstOrDefaultAsync(x =>
+                x.IsActive
+                && x.Name == LeaveType
+                && (employee == null || x.CompanyId == null || x.CompanyId == employee.CompanyId)
+            );
+
+        if (selectedLeaveType == null)
+            ModelState.AddModelError("", "Select a valid leave type.");
         // =====================================================
-        // 4. MEDICAL LEAVE ATTACHMENT CHECK
+        // 4. NOTICE AND SUPPORTING DOCUMENT (set on the leave type)
         // =====================================================
 
-        if (
-            (
-                LeaveType.Equals("Medical Leave", StringComparison.OrdinalIgnoreCase)
-                || LeaveType.Equals("Medical", StringComparison.OrdinalIgnoreCase)
-            ) && (Attachment == null || Attachment.Length == 0)
-        )
+        if (selectedLeaveType != null)
         {
-            ModelState.AddModelError(
-                "",
-                "Supporting attachment (MC document) is required for Medical Leave."
-            );
+            if (selectedLeaveType.MinNoticeDays > 0)
+            {
+                var earliest = DateTime.Today.AddDays(selectedLeaveType.MinNoticeDays);
+                if (FromDate.Date < earliest)
+                {
+                    ModelState.AddModelError(
+                        "",
+                        $"{selectedLeaveType.Name} needs at least {selectedLeaveType.MinNoticeDays} day(s) notice. "
+                            + $"The earliest start date is {earliest:dd MMM yyyy}."
+                    );
+                }
+            }
+
+            if (
+                selectedLeaveType.RequiresAttachment
+                && (Attachment == null || Attachment.Length == 0)
+            )
+            {
+                ModelState.AddModelError(
+                    "",
+                    $"A supporting document is required for {selectedLeaveType.Name}."
+                );
+            }
         }
 
         // =====================================================
@@ -292,12 +316,6 @@ public class LeaveModel : PageModel
         // =====================================================
 
         await LoadLeaveSummaryAsync(userId, FromDate.Year);
-
-        var selectedLeaveType = await _context.LeaveTypes.FirstOrDefaultAsync(x =>
-            x.IsActive
-            && x.Name == LeaveType
-            && (employee == null || x.CompanyId == null || x.CompanyId == employee.CompanyId)
-        );
 
         var currentLeaveSummary = LeaveSummaries.FirstOrDefault(s =>
             s.LeaveType.Trim().Equals(LeaveType.Trim(), StringComparison.OrdinalIgnoreCase)
