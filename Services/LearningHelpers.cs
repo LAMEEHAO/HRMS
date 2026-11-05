@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 using Markdig;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
 
 namespace HrmsLogin.Services;
 
@@ -97,6 +99,21 @@ public static class LearningMarkdownRenderer
     public static string RenderToHtml(string? markdown)
     {
         if (string.IsNullOrWhiteSpace(markdown)) return string.Empty;
-        return Markdown.ToHtml(markdown, SafePipeline);
+        var document = Markdown.Parse(markdown, SafePipeline);
+        foreach (var link in document.Descendants<LinkInline>())
+        {
+            var url = (link.GetDynamicUrl?.Invoke() ?? link.Url)?.Trim();
+            if (string.IsNullOrEmpty(url)) continue;
+            var separator = url.IndexOfAny([':', '/', '?', '#']);
+            var hasScheme = separator >= 0 && url[separator] == ':';
+            if (url.Any(char.IsControl) || (hasScheme
+                && !(Uri.TryCreate(url, UriKind.Absolute, out var target)
+                    && (target.Scheme is "http" or "https" || !link.IsImage && target.Scheme == "mailto"))))
+            {
+                link.GetDynamicUrl = null;
+                link.Url = "#";
+            }
+        }
+        return Markdown.ToHtml(document, SafePipeline);
     }
 }

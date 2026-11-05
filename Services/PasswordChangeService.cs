@@ -63,6 +63,7 @@ public sealed class PasswordChangeService(
         user.MustChangePassword = false;
         user.PasswordChangedAt = now;
         user.FailedLoginAttempts = 0;
+        user.LoginFailureLockedUntil = null;
         user.UpdatedAt = now;
         user.UpdatedBy = user.Id;
         audit.Record("UserAccount", AuditAction.Update, user.Id, "Password changed by the account holder.", new { userId = user.Id });

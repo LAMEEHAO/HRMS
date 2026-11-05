@@ -11,9 +11,9 @@
 else{
 <section class="content-card">
     <header class="company-card-header"><div><h2>@(Model.Id.HasValue ? "Edit approval route" : "Add approval route")</h2><p>Configure 2-step user group approvals for requisitions. Whoever is in the selected user group can approve.</p></div></header>
-    <form method="post" class="company-form" data-approval-form data-approval-users="@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.GroupUsers))">
+    <form method="post" class="company-form" data-approval-form data-approval-users="@System.Text.Json.JsonSerializer.Serialize(Model.GroupUsers)">
         <textarea id="all-users-json-data" style="display:none;" aria-hidden="true">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.GroupUsers))</textarea>
-        <div id="all-users-data" data-users="@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.GroupUsers))" style="display:none;" aria-hidden="true"></div>
+        <div id="all-users-data" data-users="@System.Text.Json.JsonSerializer.Serialize(Model.GroupUsers)" style="display:none;" aria-hidden="true"></div>
         <input asp-for="Id" type="hidden" /><input asp-for="RowVersion" type="hidden" />
         <div class="company-form-grid">
             <label class="span-two">

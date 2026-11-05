@@ -128,6 +128,9 @@ public sealed partial class HrmsDbContext(
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.ConfigureAppraisals();
+        builder.Entity<PayrollSetup>().HasIndex(x => x.SettingsCompanyId).IsUnique().HasFilter(null);
+        builder.Entity<PayrollSetup>().HasOne<Company>().WithMany()
+            .HasForeignKey(x => x.SettingsCompanyId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<CompensationReview>().HasIndex(x => new { x.CompanyId, x.EmployeeId, x.AppraisalId }).IsUnique().HasFilter("[ActiveEvidence]=1 AND [AppraisalId] IS NOT NULL");
         builder.Entity<CompensationReview>().HasIndex(x => new { x.CompanyId, x.EmployeeId, x.CertificateId }).IsUnique().HasFilter("[ActiveEvidence]=1 AND [CertificateId] IS NOT NULL");
         builder.ConfigureEmployeeImports();
@@ -577,6 +580,7 @@ public sealed partial class HrmsDbContext(
             entity.Property(x => x.StatusId).HasColumnName("status_id");
             entity.Property(x => x.FailedLoginAttempts).HasColumnName("failed_login_attempts");
             entity.Property(x => x.LockedAt).HasColumnName("locked_at");
+            entity.Property(x => x.LoginFailureLockedUntil).HasColumnName("login_failure_locked_until");
             entity.Property(x => x.LockReasonId).HasColumnName("lock_reason_id");
             entity.Property(x => x.LastLoginAt).HasColumnName("last_login_at");
             entity.Property(x => x.LastLoginIp).HasColumnName("last_login_ip").HasMaxLength(45);

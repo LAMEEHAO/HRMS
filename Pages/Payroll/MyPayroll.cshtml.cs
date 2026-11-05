@@ -91,7 +91,7 @@ public class MyPayrollModel(HrmsDbContext context, PayrollCalculationService cal
             )
                 return;
 
-            var setup = await context.PayrollSetup.AsNoTracking().FirstOrDefaultAsync();
+            var setup = await PayrollSettings.LoadAsync(context, CurrentBatch.CompanyId);
             if (setup == null)
                 return;
 

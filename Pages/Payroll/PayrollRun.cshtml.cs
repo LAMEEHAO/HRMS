@@ -91,6 +91,11 @@ namespace HrmsLogin.Pages.Payroll
             else
             {
                 _canManage = User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+                if (!_canManage)
+                {
+                    handlerContext.Result = Forbid();
+                    return;
+                }
                 CanExportBankFile = _canManage;
             }
             await next();
@@ -427,7 +432,7 @@ namespace HrmsLogin.Pages.Payroll
             // LOAD PAYROLL SETUP
             // ============================================================
 
-            var setup = await _context.PayrollSetup.FirstOrDefaultAsync();
+            var setup = await PayrollSettings.LoadAsync(_context, companyId);
 
             if (setup == null)
             {
@@ -592,7 +597,7 @@ namespace HrmsLogin.Pages.Payroll
         )
         {
             var errors = new List<string>();
-            var setup = await _context.PayrollSetup.FirstOrDefaultAsync();
+            var setup = await PayrollSettings.LoadAsync(_context, batch.CompanyId);
             if (setup == null)
             {
                 errors.Add("Payroll Setup has not been configured.");

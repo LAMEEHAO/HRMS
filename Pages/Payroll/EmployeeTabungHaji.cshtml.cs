@@ -126,7 +126,7 @@ public class EmployeeTabungHajiModel(
     {
         var company = companyContext.RequireCompanyId();
 
-        Setup = await context.PayrollSetup.AsNoTracking().FirstOrDefaultAsync();
+        Setup = await PayrollSettings.LoadAsync(context, company);
         TabungHajiEnabled = Setup?.TabungHajiEnabled == true;
 
         var query = CompanyEmployees(company);

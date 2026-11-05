@@ -410,7 +410,7 @@ public class OvertimeClaimModel : PageModel
         // Load Payroll Setup
         // -----------------------------------------------------
 
-        var settings = await _context.PayrollSetup.FirstOrDefaultAsync();
+        var settings = await PayrollSettings.LoadAsync(_context, User.GetCompanyId());
 
         if (settings == null)
         {
@@ -794,7 +794,7 @@ public class OvertimeClaimModel : PageModel
         // Payroll Setup
         // -----------------------------------------------------
 
-        var settings = await _context.PayrollSetup.FirstOrDefaultAsync();
+        var settings = await PayrollSettings.LoadAsync(_context, User.GetCompanyId());
 
         if (settings != null)
         {

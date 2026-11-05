@@ -85,6 +85,7 @@ public sealed class AccountAdministrationService(
             account.LockedAt = null;
             account.LockReasonId = null;
             account.FailedLoginAttempts = 0;
+            account.LoginFailureLockedUntil = null;
         }
         account.UpdatedAt = DateTimeOffset.UtcNow;
         account.UpdatedBy = actorId;
@@ -105,12 +106,13 @@ public sealed class AccountAdministrationService(
             select user).SingleOrDefaultAsync(cancellationToken)
             ?? throw new EmployeeRuleException("This employee does not have a login account.");
         if (!account.IsActive) throw new EmployeeRuleException("Enable this account before unlocking it.");
-        if (account.LockedAt is null && account.FailedLoginAttempts == 0) return;
+        if (account.LockedAt is null && account.LoginFailureLockedUntil is null && account.FailedLoginAttempts == 0) return;
 
         var before = new { account.LockedAt, account.LockReasonId, account.FailedLoginAttempts };
         account.LockedAt = null;
         account.LockReasonId = null;
         account.FailedLoginAttempts = 0;
+        account.LoginFailureLockedUntil = null;
         account.UpdatedAt = DateTimeOffset.UtcNow;
         account.UpdatedBy = long.TryParse(actor.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) ? actorId : null;
         audit.Record("UserAccount", AuditAction.Update, account.Id, "Login account unlocked by an administrator.",

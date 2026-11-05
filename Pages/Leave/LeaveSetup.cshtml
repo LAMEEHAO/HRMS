@@ -21,7 +21,7 @@
             <a class="dashboard-button company-cancel-button" asp-page="/Leave/LeaveSetupAudit">
                 View Audit Trail
             </a>
-            @if (!onBalances)
+            @if (!onBalances && Model.CanEditTypes)
             {
                 <button type="button" class="dashboard-button company-primary-button" onclick="openPopup()">
                     <span aria-hidden="true">＋</span> Add Leave Type
@@ -31,7 +31,10 @@
     </header>
 
     <nav class="module-tabs page-tabs" aria-label="Leave setup sections">
-        <a class="@(!onBalances ? "active" : "")" asp-page="./LeaveSetup" asp-route-tab="types">Leave types</a>
+        @if (Model.CanViewTypes)
+        {
+            <a class="@(!onBalances ? "active" : "")" asp-page="./LeaveSetup" asp-route-tab="types">Leave types</a>
+        }
         @if (Model.CanViewBalances)
         {
             <a class="@(onBalances ? "active" : "")" asp-page="./LeaveSetup" asp-route-tab="balances">Employee balances</a>
@@ -175,7 +178,7 @@
                                     </td>
 
                                     <td class="num actions">
-                                        @if (Model.CanEditBalances)
+                                        @if (Model.CanEditTypes)
                                         {
                                             <div class="module-actions end">
                                                 <button type="button" class="ms-mini-button sm btn-edit"

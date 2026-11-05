@@ -39,6 +39,8 @@ if (seedSystemDeveloper || seedRoleDemoAccounts)
     var seedConfiguration = new ConfigurationManager();
     var seedEnvironment =
         Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production";
+    if (!string.Equals(seedEnvironment, "Development", StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException("Demo account seeding requires Development.");
     seedConfiguration.SetBasePath(Directory.GetCurrentDirectory());
     seedConfiguration.AddJsonFile("appsettings.json", optional: false);
     seedConfiguration.AddJsonFile($"appsettings.{seedEnvironment}.json", optional: true);
@@ -115,7 +117,8 @@ builder
         options.Cookie.Name = "HRMS.Auth";
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Lax;
-        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = false;
         // A password reset or change ends the account's other sessions (see SessionStamp).
@@ -141,7 +144,9 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     }
 });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+    options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser().Build());
 builder.Services.AddSignalR();
 builder.Services.Configure<NotificationOptions>(options =>
 {
@@ -166,9 +171,13 @@ builder.Services.AddRateLimiter(options =>
             )
         )
             return RateLimitPartition.GetNoLimiter("other");
-        var token = context.Request.Query["token"].ToString();
+        // Apply is public regardless of any extra query parameters supplied by the client.
+        var token = context.Request.Path.Equals("/Recruitment/Apply", StringComparison.OrdinalIgnoreCase)
+            ? string.Empty : context.Request.Query["token"].ToString();
         return RateLimitPartition.GetFixedWindowLimiter(
-            Convert.ToHexString(RecruitmentMessaging.Hash(token)),
+            string.IsNullOrWhiteSpace(token)
+                ? "recruitment-ip:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown")
+                : "recruitment-token:" + Convert.ToHexString(RecruitmentMessaging.Hash(token)),
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 60,
@@ -178,6 +187,11 @@ builder.Services.AddRateLimiter(options =>
         );
     });
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("login", context => HttpMethods.IsPost(context.Request.Method)
+        ? RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+            { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })
+        : RateLimitPartition.GetNoLimiter("login-read"));
     options.AddPolicy("recruitment-public", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
         { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -220,6 +234,7 @@ builder.Services.AddRazorPages(options =>
         "/Dashboard/{roleDashboard}/my-interviews"
     );
     options.Conventions.AllowAnonymousToPage("/Login");
+    options.Conventions.AllowAnonymousToPage("/Error");
     options.Conventions.AllowAnonymousToPage("/ForgotPassword");
     options.Conventions.AllowAnonymousToPage("/ResetPassword");
     options.Conventions.AllowAnonymousToPage("/Recruitment/Apply");
@@ -365,7 +380,10 @@ if (!app.Environment.IsDevelopment())
 app.Use(
     async (context, next) =>
     {
-        if (
+        context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        context.Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
+        context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+        if (context.Request.Path.StartsWithSegments("/Recruitment", StringComparison.OrdinalIgnoreCase) ||
             context.Request.Path.StartsWithSegments(
                 "/ForgotPassword",
                 StringComparison.OrdinalIgnoreCase
@@ -394,16 +412,29 @@ app.UseMiddleware<CompanyContextGuardMiddleware>();
 app.UseMiddleware<DatabaseNavigationAccessMiddleware>();
 app.UseAuthorization();
 app.MapRazorPages();
-app.MapGet("/", () => Results.Redirect("/Login"));
+app.MapGet("/", () => Results.Redirect("/Login")).AllowAnonymous();
+
+var configuredPublicUrl = builder.Configuration["Recruitment:PublicBaseUrl"];
+var publicSiteRoot = Uri.TryCreate(configuredPublicUrl, UriKind.Absolute, out var publicUri)
+    && publicUri.UserInfo.Length == 0 && publicUri.Query.Length == 0 && publicUri.Fragment.Length == 0
+    && (publicUri.Scheme == "https" || app.Environment.IsDevelopment() && publicUri.IsLoopback && publicUri.Scheme == "http")
+    ? publicUri.AbsoluteUri.TrimEnd('/') : null;
+
+string? PublicSiteRoot(HttpContext context) => publicSiteRoot
+    ?? (app.Environment.IsDevelopment() ? $"{context.Request.Scheme}://{context.Request.Host}" : null);
+
 app.MapGet("/robots.txt", (HttpContext context) =>
 {
-    var host = context.Request.Scheme + "://" + context.Request.Host;
-    var content = $"User-agent: *\nAllow: /careers\nDisallow: /Recruitment/\nDisallow: /Dashboard/\nDisallow: /Login\nSitemap: {host}/sitemap.xml\n";
+    var content = "User-agent: *\nAllow: /careers\nDisallow: /Recruitment/\nDisallow: /Dashboard/\nDisallow: /Login\n";
+    if (PublicSiteRoot(context) is { } root)
+        content += $"Sitemap: {root}/sitemap.xml\n";
     return Results.Text(content, "text/plain");
-});
+}).AllowAnonymous();
 app.MapGet("/sitemap.xml", async (HttpContext context, CareerPortalService portal, CancellationToken ct) =>
 {
-    var host = context.Request.Scheme + "://" + context.Request.Host;
+    if (PublicSiteRoot(context) is not { } root)
+        return Results.NotFound();
+    var host = System.Security.SecurityElement.Escape(root);
     var jobs = await portal.GetAllPublicJobUrlsAsync(ct);
     var sb = new System.Text.StringBuilder();
     sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
@@ -415,7 +446,7 @@ app.MapGet("/sitemap.xml", async (HttpContext context, CareerPortalService porta
     }
     sb.AppendLine("</urlset>");
     return Results.Text(sb.ToString(), "application/xml");
-});
+}).AllowAnonymous();
 app.MapHub<NotificationHub>("/notifications/hub", options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();

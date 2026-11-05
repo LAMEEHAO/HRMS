@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -873,7 +874,7 @@ public class PayslipModel : PageModel
         // EPF PERCENTAGE
         //---------------------------------------------------------
 
-        var payrollSetup = await _context.PayrollSetup.AsNoTracking().FirstOrDefaultAsync();
+        var payrollSetup = await PayrollSettings.LoadAsync(_context, employee.CompanyId);
 
         var company = await _context
             .Companies.AsNoTracking()

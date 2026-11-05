@@ -112,7 +112,7 @@ public sealed class CompensationReviewService(HrmsDbContext db, AppraisalAuthori
       if(r.BonusAmount>0)
       {
        if(await db.PayrollRuns.AnyAsync(x=>x.CompanyId==r.CompanyId&&x.PayPeriod==r.PayPeriod,ct))throw new AppraisalRuleException("Payroll already exists for this bonus period. Create a new recommendation for a future period.");
-       var setup=await db.PayrollSetup.SingleOrDefaultAsync(ct);
+       var setup=await PayrollSettings.LoadAsync(db, r.CompanyId, ct);
        if(setup?.BonusEnabled!=true)throw new AppraisalRuleException("Bonus processing must be enabled in Payroll Setup.");
        var bonus=new EmployeeBonus{CompanyId=r.CompanyId,EmployeeId=r.EmployeeId,PayPeriod=r.PayPeriod,Amount=r.BonusAmount,BonusType="Performance / skills reward",Reason=$"Compensation review #{r.Id}",Status=setup!.BonusRequireApproval?"PendingApproval":"Approved",CreatedBy=a.UserId.ToString(),CreatedAt=DateTime.UtcNow,ApprovedBy=r.ApprovedBy.ToString(),ApprovedAt=r.ApprovedAt?.UtcDateTime};db.Add(bonus);await db.SaveChangesAsync(ct);r.AppliedBonusId=bonus.Id;
        if(setup.BonusRequireApproval){bonus.ApprovedBy=null;bonus.ApprovedAt=null;var recipient=await db.Users.Where(x=>x.EmployeeId==r.EmployeeId&&x.IsActive&&x.DeletedAt==null).Select(x=>x.Id).FirstOrDefaultAsync(ct);await approvals.StartAsync(new ApprovalStartInput(r.CompanyId,ApprovalProcess.Bonus,bonus.Id,recipient,r.EmployeeId,bonus.BonusType,bonus.Amount,$"Compensation review #{r.Id}"));}
