@@ -57,6 +57,9 @@
             }
         }
     }
+    const templateStatus = page.querySelector('[data-template-filters] select[name="TemplateStatus"]');
+    templateStatus?.addEventListener('change', () => templateStatus.form.requestSubmit());
+
     const sectionRoot=page.querySelector('[data-sections]');
     function field(label,name,type='text',extra='') {
         const wrapper=document.createElement('label');
@@ -102,7 +105,7 @@
         const label=document.createElement('label');const caption=document.createElement('span');caption.textContent='Kind';const select=document.createElement('select');select.name=`Input.Sections[${n}].Kind`;
         for(const [value,text] of [['KPI','KPI goals'],['RATING','Rating criteria']]){const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option);}
         label.append(caption,select);grid.append(label,field('Section weight (%)',`Input.Sections[${n}].Weight`,'number'));
-        const info=document.createElement('p');info.textContent='KPI sections use agreed goals. Add criteria for rating sections; their weights must total 100%.';
+        const info=document.createElement('p');info.textContent='KPI sections use agreed goals. In a rating section, criterion weights must total 100%.';
         const criteria=document.createElement('div');criteria.dataset.criteria='';
         const add=document.createElement('button');add.type='button';add.className='dashboard-button company-cancel-button';add.dataset.addCriterion='';add.textContent='Add rating criterion';
         section.append(removeControl('section'),grid,info,criteria,add);sectionRoot.append(section);sectionKind(section);grid.querySelector('input')?.focus();

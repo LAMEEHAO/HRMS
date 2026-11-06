@@ -21,7 +21,7 @@ public static class DashboardHelpContent
         foreach (var slug in new[] { module, "my-leave", "my-payslip", "employee-list", RecruitmentModuleSlugs.Requisitions, "interview-schedules", RecruitmentModuleSlugs.Interviews, "email-templates", "asset-exit-clearance" }.Where(x => x != null).Distinct())
         {
             if (!items.TryGetValue(slug!, out var item) || menu == null) continue;
-            guides.Add(new(item.Title, Steps(item.Slug)[0], $"/Dashboard/{Uri.EscapeDataString(menu.Slug)}/module/{Uri.EscapeDataString(item.Slug)}"));
+            guides.Add(new(item.Title, Steps(item.Slug)[0].Replace("\n", " "), $"/Dashboard/{Uri.EscapeDataString(menu.Slug)}/module/{Uri.EscapeDataString(item.Slug)}"));
             if (guides.Count == 4) break;
         }
         var contacts = new List<DashboardSupportContact>();
@@ -54,12 +54,12 @@ public static class DashboardHelpContent
         "asset-exit-clearance" => ["Open an employee exit and review the assigned assets and clearance items.", "Record returns or exceptions using the available actions and evidence.", "Only finalize clearance when the required items and approvals are complete."],
         "appraisal-cycles" =>
         [
-            "Use Cycle roadmap to search by name or code and filter by stage. The timeline shows deadlines and marks today when it falls in view. Select a cycle to see its dates, progress and available actions.",
-            "Use Templates to find drafts, published versions and historical templates. Create template lets you add KPI or rating sections. Section weights must total 100%, and rating criteria must total 100% within their section.",
-            "Save template to keep a draft, then publish it with a reason to use it in a cycle. Create a new version to revise published content. Retire a version to remove it from new cycle selection.",
-            "Use Add cycle to select a published template and set the review period and deadlines. Open See details to review or edit a saved cycle. Shift schedule previews changes to all dates. Review and save them in the editor, and give a reason when changing an open cycle.",
-            "Use Assign employee to assign one or several eligible employees to an independent reviewer and optionally select an independent HR finalizer. Check employee eligibility and use Participant progress to track assignments, change the reviewer or finalizer, or cancel a review when permitted.",
-            "Open the cycle after assigning employees. Finish or cancel incomplete reviews before closing. Enter a reason when opening, closing or reopening. Historical cycles are read-only, and available controls depend on your permissions."
+            "Find a cycle\nSearch by name or code, or filter by stage.\nSelect a cycle to see its deadlines, progress and actions.",
+            "Create and publish a template\nAdd KPI or rating sections, then save the draft.\nMake the section weights total 100%. Within each rating section, make the criterion weights total 100%.\nPublish the template so you can use it in a cycle.",
+            "Manage template versions\nUse Templates to find drafts and earlier versions.\nCreate a new version to revise a published template.\nRetire a version to remove it from new cycle selection.",
+            "Set or change dates\nUse Add cycle to pick a published template and set deadlines.\nUse See details to edit dates, or Shift schedule to preview moving them together.\nSave to apply changes. Give a reason if the cycle is open.",
+            "Assign and track employees\nUse Assign employee to select one or more eligible employees.\nChoose an independent reviewer and, optionally, an independent HR finalizer.\nUse Participant progress to check stages, update assignments or cancel a review.",
+            "Open, close or reopen a cycle\nAssign employees before opening the cycle.\nFinish or cancel incomplete reviews before closing.\nGive a reason for each stage change. Historical cycles are read-only."
         ],
         "my-scorecard" or "my-appraisal" or "self-assessment" => ["Propose measurable goals and submit the goal set for your reviewer's agreement.", "Complete your self-assessment after agreement. Save a draft or submit when ready; submitted inputs are locked.", "Manager results appear after HR finalization. Acknowledgement means you have read the result, not that you agree."],
         "team-scorecards" or "team-appraisals" or "review-subordinates" => ["Open a review explicitly assigned to you in the active company.", "Agree or return the employee's goals, then complete an independent manager assessment after self-submission.", "Submit your review to independent HR. Self-ratings and manager ratings are kept separate."],

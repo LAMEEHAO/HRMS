@@ -3,7 +3,28 @@
     <span class="help-kicker">On this page</span>
     <h3>@Model.PageTitle</h3>
     <p>@Model.Introduction</p>
-    <ol>@foreach (var step in Model.Steps) { <li>@step</li> }</ol>
+    <ol>
+        @foreach (var step in Model.Steps)
+        {
+            var parts = step.Split('\n');
+            if (parts.Length > 1)
+            {
+                <li class="help-guide-step">
+                    <strong>@parts[0]</strong>
+                    <ul>
+                        @foreach (var instruction in parts.Skip(1))
+                        {
+                            <li>@instruction</li>
+                        }
+                    </ul>
+                </li>
+            }
+            else
+            {
+                <li>@step</li>
+            }
+        }
+    </ol>
 </section>
 @if (Model.Guides.Count > 0)
 {

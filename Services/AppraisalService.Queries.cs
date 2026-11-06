@@ -70,6 +70,9 @@ public sealed partial class AppraisalService
         var counts = await Reviews(actor.CompanyId).GroupBy(a => a.AppraisalCycleId).Select(g => new { Id = g.Key, Total = g.Count(), Finalized = g.Count(a => a.WorkflowState == "FINALIZED" || a.WorkflowState == "ACKNOWLEDGED"), Awaiting = g.Count(a => a.WorkflowState == "FINALIZED") }).ToListAsync(ct);
         return cycles.Select(c => { var n = counts.SingleOrDefault(x => x.Id == c.Id); return new AppraisalCycleRow(c, n?.Total ?? 0, n?.Finalized ?? 0, n?.Awaiting ?? 0); }).ToList();
     }
+    internal async Task<AppraisalCycleRow> SetupCycleAsync(AppraisalActor actor, long cycleId, CancellationToken ct)
+        => new(await Cycle(cycleId, actor, ct), 0, 0, 0);
+
     public async Task<IReadOnlyList<AppraisalListRow>> ParticipantsAsync(string slug, long cycleId, CancellationToken ct = default)
     {
         var actor = await AccessAsync(slug, ct);
@@ -130,12 +133,14 @@ public sealed partial class AppraisalService
         var counts = await Reviews(actor.CompanyId).Where(a => ids.Contains(a.AppraisalCycleId)).GroupBy(a => a.AppraisalCycleId).Select(g => new { Id = g.Key, Total = g.Count(), Finalized = g.Count(a => a.WorkflowState == "FINALIZED" || a.WorkflowState == "ACKNOWLEDGED"), Awaiting = g.Count(a => a.WorkflowState == "FINALIZED") }).ToListAsync(ct);
         return new(data.Select(c => { var n = counts.SingleOrDefault(n => n.Id == c.Id); return new AppraisalCycleRow(c, n?.Total ?? 0, n?.Finalized ?? 0, n?.Awaiting ?? 0); }).ToList(), total, page);
     }
-    public async Task<AppraisalRegister<AppraisalTemplateRow>> TemplateRegisterAsync(string slug, string? search, int page, CancellationToken ct = default)
+    public async Task<AppraisalRegister<AppraisalTemplateRow>> TemplateRegisterAsync(string slug, string? search, int page, CancellationToken ct = default, string? status = null)
     {
         var actor = await AccessAsync(slug, ct); if (slug != "appraisal-cycles") throw new UnauthorizedAccessException();
         var q = from v in db.Set<AppraisalFormVersion>().AsNoTracking()
                 join f in db.Set<AppraisalForm>().AsNoTracking() on v.AppraisalFormId equals f.Id
                 where f.CompanyId == actor.CompanyId && f.DeletedAt == null && v.DeletedAt == null && (search == null || search == "" || v.VersionName.Contains(search) || f.FormName.Contains(search) || f.FormCode.Contains(search))
+                where status != "published" || (v.ScoringVersion != 1 && v.IsImmutable && !v.IsRetired)
+                where status != "historical" || v.ScoringVersion == 1
                 orderby f.FormName, v.VersionNo descending, v.Id descending
                 select new AppraisalTemplateRow(v, f.FormCode, f.FormName);
         var total = await q.CountAsync(ct); page = Math.Clamp(page, 1, Math.Max(1, (total + 24) / 25)); return new(await q.Skip((page - 1) * 25).Take(25).ToListAsync(ct), total, page);

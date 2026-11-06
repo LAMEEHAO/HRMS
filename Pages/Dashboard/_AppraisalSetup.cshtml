@@ -31,22 +31,39 @@
 @if(Model.Mode=="template")
 {
     var editable=Model.Template==null?Model.Can("create","template.manage"):!Model.Template.IsImmutable&&Model.Template.ScoringVersion==2&&Model.Can("edit","template.manage");
-    <section class="content-card appraisal-panel"><header><h2>@(Model.Template==null?"New template":(Model.Template.ScoringVersion==1?"Historical template · ":"Template preview · ")+Model.Template.VersionName)</h2><p>@(Model.Template?.ScoringVersion==1?"This historical template is read-only. Its original criteria and scoring rules are preserved for existing appraisals. To use different criteria for future reviews, create a new template.":"Save template stores your work as a draft. After saving, publish the template to make it available when adding a cycle. Published versions are locked; future changes use a new version.")</p></header>
+    var instruction = Model.Template switch
+    {
+        { ScoringVersion: 1 } => "View the scoring rules used for past reviews.",
+        { IsImmutable: true } => "Create a new version to update these scoring rules.",
+        _ when editable => "Save a draft, then publish it to use it in a cycle.",
+        _ => "Review the sections and scoring rules in this draft."
+    };
+    <section class="content-card appraisal-panel appraisal-setup-editor">
+        <header class="appraisal-setup-heading">
+            <div>
+                <span class="page-kicker">Template builder</span>
+                <h2>@(Model.Template == null ? "New template" : (Model.Template.ScoringVersion == 1 ? "Historical template · " : "Template preview · ") + Model.Template.VersionName)</h2>
+                <p>@instruction</p>
+            </div>
+        </header>
     @if(Model.Template?.ScoringVersion==1){<div class="company-alert"><p>Historical scoring configuration. Existing criteria and scores retain their original meaning.</p></div><table class="company-table"><thead><tr><th>Criterion</th><th>Weight</th><th>Scale</th></tr></thead><tbody>@foreach(var c in Model.TemplateCriteria){<tr><td>@c.CriterionName</td><td>@c.WeightPercentage.ToString("0.##")%</td><td>@c.MinScore.ToString("0.##") – @c.MaxScore.ToString("0.##")</td></tr>}</tbody></table><footer class="appraisal-actions"><a class="dashboard-button company-cancel-button" href="@Model.Link("templates")">Back to templates</a>@if(Model.Can("create","template.manage")){<a class="dashboard-button company-primary-button" href="@Model.Link("template")">Create new template</a>}</footer>}
     else
     {
         <form method="post" class="appraisal-form" data-template-form>
             <input type="hidden" asp-for="Input.Id"/><input type="hidden" asp-for="Input.Version"/><input type="hidden" asp-for="Input.OperationId"/>
-            <fieldset disabled="@(!editable)"><div class="appraisal-grid"><label><span>Template code</span><input asp-for="Input.Code" maxlength="100" required="@(Model.Template==null)" readonly="@(Model.Template!=null)" placeholder="e.g. ANNUAL-REVIEW" /></label><label><span>Version name</span><input asp-for="Input.Name" maxlength="200" required /></label></div>
-            <div data-sections>
+            <fieldset disabled="@(!editable)"><section class="appraisal-setup-fields"><h3>Template details</h3><div class="appraisal-grid"><label><span>Template code</span><input asp-for="Input.Code" maxlength="100" required="@(Model.Template==null)" readonly="@(Model.Template!=null)" placeholder="e.g. ANNUAL-REVIEW" /></label><label><span>Version name</span><input asp-for="Input.Name" maxlength="200" required /></label></div></section>
+            <section class="appraisal-setup-fields">
+                <h3>Scoring sections</h3>
+                <p>Give each section a weight. The weights must total 100%.</p>
+                <div data-sections>
             @for(var n=0;n<Model.Input.Sections.Count;n++)
             {
-                <section class="appraisal-section-editor" data-section-index="@n"><button type="button" class="dashboard-button company-cancel-button appraisal-remove" data-remove-section>Remove section</button><div class="appraisal-grid"><label><span>Section name</span><input asp-for="Input.Sections[n].Name" required maxlength="200"/></label><label><span>Kind</span><select asp-for="Input.Sections[n].Kind"><option value="KPI">KPI goals</option><option value="RATING">Rating criteria</option></select></label><label><span>Section weight (%)</span><input asp-for="Input.Sections[n].Weight" asp-format="{0:0.##}" type="number" min="0.01" max="100" step="0.01" required /></label></div><p>KPI sections calculate from agreed employee goals. Rating sections need criteria totaling 100%.</p><div data-criteria>
+                <section class="appraisal-section-editor" data-section-index="@n"><button type="button" class="dashboard-button company-cancel-button appraisal-remove" data-remove-section>Remove section</button><div class="appraisal-grid"><label><span>Section name</span><input asp-for="Input.Sections[n].Name" required maxlength="200"/></label><label><span>Kind</span><select asp-for="Input.Sections[n].Kind"><option value="KPI">KPI goals</option><option value="RATING">Rating criteria</option></select></label><label><span>Section weight (%)</span><input asp-for="Input.Sections[n].Weight" asp-format="{0:0.##}" type="number" min="0.01" max="100" step="0.01" required /></label></div><p>KPI sections use agreed goals. In a rating section, criterion weights must total 100%.</p><div data-criteria>
                 @for(var k=0;k<Model.Input.Sections[n].Criteria.Count;k++)
                 {<div class="appraisal-criterion-editor" data-criterion><button type="button" class="dashboard-button company-cancel-button appraisal-remove" data-remove-criterion>Remove criterion</button><div class="appraisal-grid"><label><span>Criterion name</span><input asp-for="Input.Sections[n].Criteria[k].Name" maxlength="200"/></label><label><span>Weight (%)</span><input asp-for="Input.Sections[n].Criteria[k].Weight" asp-format="{0:0.##}" type="number" step="0.01" min="0.01" max="100"/></label><label><span>Minimum rating</span><input asp-for="Input.Sections[n].Criteria[k].Minimum" asp-format="{0:0.##}" type="number" step="0.01" min="0" max="100"/></label><label><span>Maximum rating</span><input asp-for="Input.Sections[n].Criteria[k].Maximum" asp-format="{0:0.##}" type="number" step="0.01" min="0.01" max="100"/></label></div><label><span>Rating guidance</span><textarea asp-for="Input.Sections[n].Criteria[k].Guidance" maxlength="2000" rows="2"></textarea></label><label><span>Description</span><textarea asp-for="Input.Sections[n].Criteria[k].Description" maxlength="1000" rows="2"></textarea></label><label class="appraisal-check"><input asp-for="Input.Sections[n].Criteria[k].IsRequired"/>Required</label></div>}
                 </div><button type="button" class="dashboard-button company-cancel-button" data-add-criterion>Add rating criterion</button></section>
             }
-            </div><button type="button" class="dashboard-button company-cancel-button" data-add-section>Add section</button></fieldset>
+            </div><button type="button" class="dashboard-button company-cancel-button" data-add-section>Add section</button></section></fieldset>
             @if(editable){<footer class="appraisal-actions"><button name="operation" value="save-template" class="dashboard-button company-primary-button">Save template</button><a href="@Model.Link("templates")" class="dashboard-button company-cancel-button">Back to templates</a></footer>}
         </form>
         @if(Model.Template!=null)
@@ -68,7 +85,14 @@ else if(Model.Mode=="cycle")
     }
     else
     {
-    <section class="content-card appraisal-panel"><h2>@(Model.Input.Id==0?"Prepare a review cycle":"Cycle details")</h2><form method="post" class="appraisal-form" data-cycle-editor="@(editable && currentCycle != null && ViewData.ModelState.IsValid ? currentCycle.Id : null)"><p class="appraisal-date-preview" data-cycle-date-preview role="status" hidden></p><input asp-for="Input.Id" type="hidden"/><input asp-for="Input.Version" type="hidden"/><fieldset disabled="@(!editable)"><div class="appraisal-grid"><label><span>Cycle code</span><input asp-for="Input.Code" required maxlength="100"/></label><label><span>Cycle name</span><input asp-for="Input.Name" required maxlength="200"/></label><label><span>Review period starts</span><input asp-for="Input.PeriodStart" type="date" required/></label><label><span>Review period ends</span><input asp-for="Input.PeriodEnd" type="date" required/></label><label><span>Published template</span><select asp-for="Input.TemplateVersionId" required><option value="">Select a published template</option>@foreach(var t in Model.Templates.Where(t=>t.Version.Id==Model.Input.TemplateVersionId||(t.Version.IsImmutable&&!t.Version.IsRetired&&t.Version.ScoringVersion==2))){<option value="@t.Version.Id">@t.FormName · version @t.Version.VersionNo</option>}</select></label><label><span>Goal agreement deadline</span><input asp-for="Input.GoalsDue" type="date" required/></label><label><span>Self-assessment deadline</span><input asp-for="Input.SelfDue" type="date" required/></label><label><span>Manager review deadline</span><input asp-for="Input.ManagerDue" type="date" required/></label><label><span>HR finalization deadline</span><input asp-for="Input.FinalizationDue" type="date" required/></label><label><span>Reason (required for open-cycle changes)</span><input asp-for="Input.Reason" maxlength="1000"/></label></div></fieldset><footer class="appraisal-actions appraisal-cycle-actions">
+    <section class="content-card appraisal-panel appraisal-setup-editor">
+        <header class="appraisal-setup-heading">
+            <div><span class="page-kicker">Review schedule</span>
+                <h2>@(Model.Input.Id==0?"Prepare a review cycle":"Cycle details")</h2>
+                <p>Choose a published template and set the review deadlines.</p>
+            </div>
+        </header>
+        <form method="post" class="appraisal-form" data-cycle-editor="@(editable && currentCycle != null && ViewData.ModelState.IsValid ? currentCycle.Id : null)"><p class="appraisal-date-preview" data-cycle-date-preview role="status" hidden></p><input asp-for="Input.Id" type="hidden"/><input asp-for="Input.Version" type="hidden"/><fieldset disabled="@(!editable)"><section class="appraisal-setup-fields"><h3>Cycle details and review period</h3><div class="appraisal-grid"><label><span>Cycle code</span><input asp-for="Input.Code" required maxlength="100"/></label><label><span>Cycle name</span><input asp-for="Input.Name" required maxlength="200"/></label><label><span>Review period starts</span><input asp-for="Input.PeriodStart" type="date" required/></label><label><span>Review period ends</span><input asp-for="Input.PeriodEnd" type="date" required/></label><label><span>Published template</span><select asp-for="Input.TemplateVersionId" required><option value="">Select a published template</option>@foreach(var t in Model.Templates.Where(t=>t.Version.Id==Model.Input.TemplateVersionId||(t.Version.IsImmutable&&!t.Version.IsRetired&&t.Version.ScoringVersion==2))){<option value="@t.Version.Id">@t.FormName · version @t.Version.VersionNo</option>}</select></label></div></section><section class="appraisal-setup-fields"><h3>Stage deadlines</h3><div class="appraisal-grid"><label><span>Goal agreement deadline</span><input asp-for="Input.GoalsDue" type="date" required/></label><label><span>Self-assessment deadline</span><input asp-for="Input.SelfDue" type="date" required/></label><label><span>Manager review deadline</span><input asp-for="Input.ManagerDue" type="date" required/></label><label><span>HR finalization deadline</span><input asp-for="Input.FinalizationDue" type="date" required/></label><label><span>Reason (required for open-cycle changes)</span><input asp-for="Input.Reason" maxlength="1000"/></label></div></section></fieldset><footer class="appraisal-actions appraisal-cycle-actions">
         @if(editable){<button name="operation" value="save-cycle" class="dashboard-button company-primary-button">Save cycle</button>}
         @if(currentCycle!=null&&currentCycle.WorkflowState is "DRAFT" or "OPEN"&&Model.Can("edit","assign")){<a class="dashboard-button company-cancel-button" href="@Model.Link("assign",currentCycle.Id)">Assign employee</a>}
         <a class="dashboard-button company-cancel-button appraisal-cycle-back" href="@Model.Link()">Back to cycles</a>
@@ -79,7 +103,64 @@ else if(Model.Mode=="cycle")
 }
 else if(Model.Mode=="templates")
 {
-    <section class="content-card appraisal-register"><form method="get" class="appraisal-filters"><input name="Mode" value="templates" type="hidden"/><label><span>Search templates</span><input name="Search" value="@Model.Search" maxlength="150" placeholder="Template code or name"/></label><button class="dashboard-button company-primary-button">Search</button></form><header class="appraisal-panel"><h2>Versioned templates</h2><p>Preview a version to inspect its sections, criteria and scoring guidance.</p></header><div class="company-table-wrap"><table class="company-table"><thead><tr><th>Template</th><th>Version</th><th>Status</th><th>Action</th></tr></thead><tbody>@foreach(var t in Model.Templates){<tr><td><strong>@t.FormName</strong><small>@t.Code</small></td><td>@t.Version.VersionNo · @t.Version.VersionName</td><td><span class="appraisal-badge">@(t.Version.ScoringVersion==1?"Historical":t.Version.IsRetired?"Retired":t.Version.IsImmutable?"Published":"Draft")</span></td><td><a class="dashboard-button company-cancel-button" href="@Model.Link("template",t.Version.Id)">@(t.Version.ScoringVersion==1?"View historical template":t.Version.IsImmutable?"View published version":Model.Can("edit","template.manage")?"Edit draft":"View draft")</a></td></tr>}@if(Model.Templates.Count==0){<tr><td colspan="4" class="appraisal-empty">No templates yet. Create a template to configure your scoring sections.</td></tr>}</tbody></table></div></section>
+    <section class="content-card appraisal-register appraisal-template-library">
+        <header class="appraisal-setup-heading">
+            <h2>Versioned templates</h2>
+        </header>
+        <form method="get" class="appraisal-filters" data-template-filters>
+            <input name="Mode" value="templates" type="hidden"/>
+            <div class="appraisal-template-search">
+                <input name="Search" value="@Model.Search" maxlength="150" type="search" aria-label="Search templates" placeholder="Template code or name"/>
+                <button type="submit" aria-label="Apply template filters">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/>
+                    </svg>
+                </button>
+            </div>
+            <select name="TemplateStatus" aria-label="Template status">
+                <option value="">All statuses</option>
+                <option value="published" selected="@(Model.TemplateStatus == "published")">Published</option>
+                <option value="historical" selected="@(Model.TemplateStatus == "historical")">Historical</option>
+            </select>
+        </form>
+        <div class="appraisal-template-grid">
+            @foreach (var template in Model.Templates)
+            {
+                var version = template.Version;
+                var status = version.ScoringVersion == 1 ? "Historical" : version.IsRetired ? "Retired" : version.IsImmutable ? "Published" : "Draft";
+                <a class="appraisal-template-card" data-smooth-navigation="off" data-template-status="@status" href="@Model.Link("template", version.Id)">
+                    <header>
+                        <span class="appraisal-template-code">@template.Code</span>
+                        <span class="appraisal-badge">@status</span>
+                    </header>
+                    <h3>@template.FormName</h3>
+                    <footer>
+                        <span>
+                            <small class="appraisal-template-version">v@(version.VersionNo)</small>
+                            @if (version.EffectiveFrom != default)
+                            {
+                                <span>Effective <time datetime="@version.EffectiveFrom.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)">@version.EffectiveFrom.ToString("dd MMM yyyy")</time></span>
+                            }
+                            else
+                            {
+                                <span>Effective date unavailable</span>
+                            }
+                        </span>
+                        <span class="appraisal-template-arrow" aria-hidden="true">→</span>
+                    </footer>
+                </a>
+            }
+            @if (Model.Templates.Count == 0)
+            {
+                var filtered = !string.IsNullOrWhiteSpace(Model.Search) || Model.TemplateStatus is "published" or "historical";
+                <div class="appraisal-empty">
+                    <strong>@(filtered ? "No matching templates" : "No templates yet")</strong>
+                    <p>@(filtered ? "Try a different search or status." : "Template versions will appear here once created.")</p>
+                </div>
+            }
+        </div>
+        @await Html.PartialAsync("_AppraisalPagination", Model)
+    </section>
 }
 else
 {
@@ -108,5 +189,3 @@ else
 @if(Model.Participants.Count==0){<tr><td colspan="5" class="appraisal-empty">No employees assigned yet. Use the form above to assign an employee and reviewer.</td></tr>}
 </tbody></table></div></section>
 }
-
-@if(Model.Mode==null||Model.Mode=="templates"){@await Html.PartialAsync("_AppraisalPagination",Model)}

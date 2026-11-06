@@ -30,6 +30,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     [BindProperty(SupportsGet = true)] public long? CycleFilter { get; set; }
     [BindProperty(SupportsGet = true)] public string? Search { get; set; }
     [BindProperty(SupportsGet = true)] public string? State { get; set; }
+    [BindProperty(SupportsGet = true)] public string? TemplateStatus { get; set; }
     [BindProperty(SupportsGet = true)] public int PageNumber { get; set; } = 1;
     [BindProperty] public AppraisalEdit Input { get; set; } = new();
     [TempData] public string? Message { get; set; }
@@ -55,7 +56,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     public AppraisalFormVersion? Template { get; private set; }
     public IReadOnlyList<AppraisalFormSection> TemplateSections { get; private set; } = [];
     public IReadOnlyList<AppraisalCriterion> TemplateCriteria { get; private set; } = [];
-    public string Link(string? mode = null, long? id = null, int? page = null) => Url.Page("/Dashboard/Appraisals", new { roleDashboard = Definition.Slug, section = Section, Mode = mode, Id = id, CycleFilter, Search, State, PageNumber = page ?? PageNumber })!;
+    public string Link(string? mode = null, long? id = null, int? page = null) => Url.Page("/Dashboard/Appraisals", new { roleDashboard = Definition.Slug, section = Section, Mode = mode, Id = id, CycleFilter, Search, State, TemplateStatus = mode is "template" or "templates" ? TemplateStatus : null, PageNumber = page ?? PageNumber })!;
     public static string Label(string value) => System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace('_', ' ').ToLowerInvariant());
     private async Task Initialize(CancellationToken ct)
     {
@@ -65,13 +66,21 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     private async Task Load(bool editor, CancellationToken ct)
     {
         if (!Ready) return;
-        Cycles = await service.CycleRowsAsync(Section, ct, IsSetup && Mode is ("cycle" or "assign")?Id:null);
+        if (!IsSetup)
+            Cycles = await service.CycleRowsAsync(Section, ct);
         if (IsSetup)
         {
+            if (Mode is "cycle" or "assign" && Id is long cycleId)
+                Cycles = [await service.SetupCycleAsync(Actor, cycleId, ct)];
             if (Mode == null) { var register = await service.CycleRegisterAsync(Section, Search, State, PageNumber, ct); CycleRegister = register.Rows; Total = register.Total; PageNumber = register.Page; }
-            if (Mode == "templates") { var register = await service.TemplateRegisterAsync(Section, Search, PageNumber, ct); Templates = register.Rows; Total = register.Total; PageNumber = register.Page; }
-            else Templates = await service.TemplatesAsync(Section, ct); People = await service.PeopleAsync(Section, ct);
-            if(Mode=="assign"){ReviewerIds=await service.ReviewerIdsAsync(Section,ct);HrFinalizerIds=await service.FinalizerIdsAsync(Section,ct);}
+            if (Mode == "templates") { var register = await service.TemplateRegisterAsync(Section, Search, PageNumber, ct, TemplateStatus); Templates = register.Rows; Total = register.Total; PageNumber = register.Page; }
+            else if (Mode == "cycle") Templates = await service.TemplatesAsync(Section, ct);
+            if (Mode == "assign")
+            {
+                People = await service.PeopleAsync(Section, ct);
+                ReviewerIds = await service.ReviewerIdsAsync(Section, ct);
+                HrFinalizerIds = await service.FinalizerIdsAsync(Section, ct);
+            }
             if (Id.HasValue && Mode == "assign") Participants = await service.ParticipantsAsync(Section, Id.Value, ct);
             if (Mode == "template" && Id.HasValue)
             {
@@ -129,7 +138,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     }
     public async Task<IActionResult> OnGetAsync(string roleDashboard, CancellationToken ct)
     {
-        try { await Initialize(ct); if (!ModelState.IsValid || Search?.Length > 150) return BadRequest("Check the filter values and keep search text under 150 characters."); if (roleDashboard != Definition.Slug) return RedirectToPage(new { roleDashboard = Definition.Slug, section = Section, Mode, Id, CycleFilter, Search, State, PageNumber }); await Load(true, ct); return Page(); }
+        try { await Initialize(ct); if (!ModelState.IsValid || Search?.Length > 150) return BadRequest("Check the filter values and keep search text under 150 characters."); if (roleDashboard != Definition.Slug) return RedirectToPage(new { roleDashboard = Definition.Slug, section = Section, Mode, Id, CycleFilter, Search, State, TemplateStatus, PageNumber }); await Load(true, ct); return Page(); }
         catch (UnauthorizedAccessException) { return Forbid(); }
         catch (KeyNotFoundException) { return NotFound(); }
     }
