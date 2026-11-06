@@ -1,0 +1,46 @@
+@model (HrmsLogin.Pages.Dashboard.AppraisalsModel Page, HrmsLogin.Services.AppraisalObjectiveRow Row)
+@{
+    var source = (Model.Row.PublishedDefinition ?? Model.Row.Version).RollupMode;
+    var children = Model.Page.LinkedSiteKpis?.Where(kpi => kpi.CorporateGoalId == Model.Row.Goal.Id).ToList();
+}
+<section>
+    <h3>Actual source</h3>
+    <p>@(source == "SUM" ? "Sum of published site results" : source == "RATE" ? "Rate from combined site counts" : "Manual entry")</p>
+    @if (children == null)
+    {
+        <p>Site KPI access is required to view individual contributions.</p>
+    }
+    else if (children.Count == 0)
+    {
+        <p>No linked site KPIs yet.</p>
+    }
+    else
+    {
+        <details class="corporate-kpi-cascade">
+            <summary>@children.Count linked site KPIs</summary>
+            <ul>
+                @foreach (var child in children)
+                {
+                    var site = child.Objective;
+                    <li>
+                        <a asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Page.Definition.Slug"
+                           asp-route-section="site-operational-kpi" asp-route-Mode="objective" asp-route-Id="@site.Goal.Id"
+                           asp-route-CycleFilter="@site.Goal.CycleId">@site.Version.Title</a>
+                        <small>@site.Branch · Corporate v@(child.ParentVersion)</small>
+                        <small>@(!site.Version.IsPublished ? "Draft" : source == "MANUAL" && site.Goal.ProgressActual is decimal manual
+                            ? $"{manual:0.######} {site.Version.Unit}" : child.Measurement?.Actual is decimal actual
+                            ? $"{actual:0.######} {site.Version.Unit}" : "Result missing")</small>
+                        @if (source == "RATE" && child.Measurement?.Denominator is decimal denominator)
+                        {
+                            <small>@child.Measurement.Numerator successful out of @denominator measured</small>
+                        }
+                    </li>
+                }
+            </ul>
+        </details>
+    }
+    @if (source != "MANUAL" && Model.Row.PublishedDefinition != null && Model.Row.Goal.ProgressActual == null)
+    {
+        <p>Rollup pending. Each linked, published site must supply a compatible result, with one KPI per site.</p>
+    }
+</section>

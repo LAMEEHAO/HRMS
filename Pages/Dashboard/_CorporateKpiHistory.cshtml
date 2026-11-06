@@ -1,0 +1,47 @@
+@model (HrmsLogin.Pages.Dashboard.AppraisalsModel Page, HrmsLogin.Services.AppraisalObjectiveRow Row)
+@{
+    var readings = Model.Page.KpiReadings?[Model.Row.Goal.Id].OrderByDescending(reading => reading.RecordedAt).ToList() ?? [];
+    var points = readings.Where(reading => reading.VersionId == Model.Row.Goal.PublishedVersionId && reading.Actual.HasValue)
+        .OrderBy(reading => reading.RecordedAt).ToList();
+    var maximum = points.Select(reading => Math.Max(reading.Actual!.Value, reading.Target)).DefaultIfEmpty(1).Max();
+    var first = points.FirstOrDefault()?.RecordedAt;
+    var duration = points.Count > 1 ? (points[^1].RecordedAt - points[0].RecordedAt).TotalSeconds : 0;
+    string Number(double value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+    double X(DateTimeOffset at) => duration > 0 ? 15 + (at - first!.Value).TotalSeconds / duration * 310 : 170;
+    double Y(decimal value) => maximum > 0 ? 110 - (double)(value / maximum) * 95 : 110;
+}
+<section class="corporate-kpi-history">
+    <h3>Progress history</h3>
+    @if (points.Count > 0)
+    {
+        <svg class="corporate-kpi-chart" viewBox="0 0 340 125" role="group" aria-label="Actual results over time for the published version">
+            <line x1="15" x2="325" y1="@Number(Y(points[0].Target))" y2="@Number(Y(points[0].Target))" class="corporate-kpi-chart-target" />
+            <polyline points="@string.Join(" ", points.Select(point => $"{Number(X(point.RecordedAt))},{Number(Y(point.Actual!.Value))}"))" />
+            @foreach (var point in points)
+            {
+                var date = TimeZoneInfo.ConvertTime(point.RecordedAt, Model.Page.CompanyZone).ToString("dd MMM yyyy HH:mm");
+                <circle cx="@Number(X(point.RecordedAt))" cy="@Number(Y(point.Actual!.Value))" r="5" tabindex="0" data-kpi-reading="@date · Actual @point.Actual · Target @point.Target"
+                        aria-label="@date, actual @point.Actual, target @point.Target">
+                    <title>@date · Actual @point.Actual · Target @point.Target</title>
+                </circle>
+            }
+        </svg>
+        <p data-kpi-reading-output aria-live="polite">Dashed line shows the published target. Focus or hover on a point for details.</p>
+    }
+    else
+    {
+        <p>No dated actuals for this version yet.</p>
+    }
+    @if (readings.Count > 0)
+    {
+        <details>
+            <summary>Recent readings across versions</summary>
+            <ul>
+                @foreach (var reading in readings)
+                {
+                    <li>@TimeZoneInfo.ConvertTime(reading.RecordedAt, Model.Page.CompanyZone).ToString("dd MMM yyyy HH:mm") · v@(reading.Version) · @(reading.Actual?.ToString("0.######") ?? "Actual cleared")</li>
+                }
+            </ul>
+        </details>
+    }
+</section>

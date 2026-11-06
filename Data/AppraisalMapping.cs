@@ -22,6 +22,8 @@ public static class AppraisalMapping
         Map<AppraisalFormSection>(b, "appraisal_form_sections", false);
         Map<AppraisalGoal>(b, "appraisal_goals", false);
         Map<AppraisalGoalAgreement>(b, "appraisal_goal_agreements", false);
+        Map<AppraisalKpiMeasurement>(b, "appraisal_kpi_measurements", false);
+        b.Entity<AppraisalKpiMeasurement>().HasOne<AppraisalGoalVersion>().WithMany().HasForeignKey(x => x.GoalVersionId).OnDelete(DeleteBehavior.Restrict);
         Map<AppraisalGoalVersion>(b, "appraisal_goal_versions", false);
         Map<AppraisalReviewInput>(b, "appraisal_review_inputs", false);
         Map<AppraisalReviewVersion>(b, "appraisal_review_versions", false);

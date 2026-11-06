@@ -3,9 +3,8 @@
 @using HrmsLogin.Pages.Dashboard
 @{
     var table = Model.Mode == "table";
-    var filtered = Model.CycleFilter.HasValue || !string.IsNullOrWhiteSpace(Model.Search);
+    var filtered = Model.CycleFilter.HasValue || Model.Archived || !string.IsNullOrWhiteSpace(Model.Search);
     var linked = (Model.LinkedSiteKpis ?? []).ToLookup(item => item.CorporateGoalId);
-    var missingActual = Model.Objectives.Where(row => row.PublishedDefinition != null && !row.Goal.ProgressActual.HasValue).ToList();
     bool? MeetsTarget(AppraisalObjectiveRow row)
     {
         if (row.PublishedDefinition is not { Target: > 0 } definition || row.Goal.ProgressActual is not { } actual)
@@ -19,19 +18,19 @@
         };
     }
     bool Overdue(AppraisalObjectiveRow row) => row.PublishedDefinition?.DueDate < Model.Today && MeetsTarget(row) != true;
-    var attention = Model.Objectives.Where(row => Overdue(row) || missingActual.Contains(row)).ToList();
+
 }
 <section class="content-card corporate-kpi-strip" aria-label="Strategy Map controls">
     <div>
         <span class="page-kicker">Company strategy</span>
         <h2>Strategy Map</h2>
-        <p>@Model.Total matching KPIs · @Model.Objectives.Count(row => MeetsTarget(row) == true) meeting target on this page</p>
+        <p>@Model.Total matching @(Model.Archived ? "archived" : "active") KPIs</p>
     </div>
     <nav class="corporate-kpi-views" aria-label="KPI view">
         <a href="@Model.Link()" aria-current="@(!table ? "page" : null)">Map</a>
         <a href="@Model.Link("table")" aria-current="@(table ? "page" : null)">Table</a>
     </nav>
-    @if (Model.Can("create"))
+    @if (!Model.Archived && Model.Can("create"))
     {
         <a class="dashboard-button company-primary-button" href="@Model.Link("objective")">Add KPI</a>
     }
@@ -44,6 +43,10 @@
                 <option value="@cycle.Cycle.Id" selected="@(cycle.Cycle.Id == Model.CycleFilter)">@cycle.Cycle.CycleName</option>
             }
         </select></label>
+        <label><span>Records</span><select name="Archived">
+            <option value="false" selected="@(!Model.Archived)">Active</option>
+            <option value="true" selected="@Model.Archived">Archived</option>
+        </select></label>
         <label><span>Find a KPI</span><input name="Search" value="@Model.Search" maxlength="150" placeholder="Title or owner" /></label>
         <div class="appraisal-actions">
             <button class="dashboard-button company-cancel-button">Apply filters</button>
@@ -54,6 +57,11 @@
         </div>
     </form>
 </section>
+
+@if (!Model.Archived)
+{
+    @await Html.PartialAsync("_CorporateKpiSummary", Model)
+}
 
 @if (!table)
 {
@@ -75,7 +83,7 @@
             var children = linked[row.Goal.Id].ToList();
             var drawerId = $"corporate-kpi-{row.Goal.Id}";
             var meets = MeetsTarget(row);
-            var status = row.PublishedDefinition == null ? "Draft" : meets == true ? "Target met" : Overdue(row) ? "Overdue" : meets == false ? "Target not met" : "No actual yet";
+            var status = row.Goal.ArchivedAt.HasValue ? "Archived" : row.PublishedDefinition == null ? "Draft" : meets == true ? "Target met" : Overdue(row) ? "Overdue" : meets == false ? "Target not met" : "No actual yet";
             <article class="corporate-kpi-branch">
                 <a class="corporate-kpi-node" id="kpi-node-@row.Goal.Id" href="@Model.Link("objective", row.Goal.Id)" data-kpi-drawer="@drawerId">
                     <div>
@@ -85,6 +93,7 @@
                     </div>
                     <div class="corporate-kpi-numbers">
                         <span>Target <strong>@measured.Target.ToString("0.######") @measured.Unit</strong></span>
+                        <span>Weight <strong>@measured.Weight.ToString("0.######")%</strong></span>
                         <span>Actual <strong>@(row.Goal.ProgressActual?.ToString("0.######") ?? "Not recorded")</strong></span>
                     </div>
                     <span class="appraisal-badge" data-kpi-status="@(meets == true ? "met" : Overdue(row) ? "overdue" : "neutral")">@status</span>
@@ -144,46 +153,13 @@
                     </dl>
                     @if (!string.IsNullOrWhiteSpace(measured.Description)) { <p class="appraisal-preserve">@measured.Description</p> }
                 </section>
-                @if (children.Count > 0)
-                {
-                    <section>
-                        <h3>Linked site KPIs</h3>
-                        <ul class="corporate-kpi-drawer-links">
-                            @foreach (var child in children)
-                            {
-                                <li><a asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug"
-                                    asp-route-section="site-operational-kpi" asp-route-Mode="objective" asp-route-Id="@child.Objective.Goal.Id"
-                                    asp-route-CycleFilter="@child.Objective.Goal.CycleId">@child.Objective.Version.Title</a></li>
-                            }
-                        </ul>
-                    </section>
-                }
+                @await Html.PartialAsync("_CorporateKpiHistory", (Model, row))
+                @await Html.PartialAsync("_CorporateKpiContributions", (Model, row))
                 <div class="appraisal-actions">
-                    <a class="dashboard-button company-cancel-button" href="@Model.Link("objective", row.Goal.Id)">@(Model.Can("edit") && Model.Cycles.Any(c => c.Cycle.Id == row.Goal.CycleId && c.Cycle.WorkflowVersion == 2 && c.Cycle.WorkflowState != "CLOSED") ? "Edit KPI" : "View definition")</a>
+                    <a class="dashboard-button company-cancel-button" href="@Model.Link("objective", row.Goal.Id)">@(row.Goal.ArchivedAt == null && Model.Can("edit") && Model.Cycles.Any(c => c.Cycle.Id == row.Goal.CycleId && c.Cycle.WorkflowVersion == 2 && c.Cycle.WorkflowState != "CLOSED") ? "Edit KPI" : "View definition")</a>
                 </div>
                 @await Html.PartialAsync("_AppraisalObjectiveActions", (Model, row))
             </dialog>
         }
     </section>
-    @if (Model.Objectives.Count > 0)
-    {
-        <section class="content-card corporate-kpi-attention" aria-labelledby="corporate-kpi-attention-title">
-            <h2 id="corporate-kpi-attention-title">Needs Attention</h2>
-            <p>Published KPIs on this page with missing actuals or a missed target deadline.</p>
-            @if (attention.Count == 0)
-            {
-                <p>No KPIs on this page need attention.</p>
-            }
-            else
-            {
-                <ul>
-                    @foreach (var row in attention)
-                    {
-                        <li><a href="@Model.Link("objective", row.Goal.Id)" data-kpi-drawer="corporate-kpi-@row.Goal.Id">@row.Version.Title</a>
-                            <span>@(Overdue(row) ? "Overdue" : "Missing actual")</span></li>
-                    }
-                </ul>
-            }
-        </section>
-    }
 }

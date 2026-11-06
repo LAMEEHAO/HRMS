@@ -1,8 +1,47 @@
 @model (HrmsLogin.Pages.Dashboard.AppraisalsModel PageModel, HrmsLogin.Services.AppraisalObjectiveRow Objective)
 @{
     var row = Model.Objective;
-    var canManageCycle = Model.PageModel.Section != "corporate-kpi" ||
-        Model.PageModel.Cycles.Any(c => c.Cycle.Id == row.Goal.CycleId && c.Cycle.WorkflowVersion == 2 && c.Cycle.WorkflowState != "CLOSED");
+    var resetsActual = Model.PageModel.Section == "corporate-kpi" && row.Goal.ProgressActual.HasValue &&
+        row.PublishedDefinition is { } published && (published.Direction != row.Version.Direction || published.RollupMode != row.Version.RollupMode ||
+            !string.Equals(published.Unit?.Trim(), row.Version.Unit?.Trim(), StringComparison.OrdinalIgnoreCase));
+    var publishConfirmation = resetsActual
+        ? "Publish this definition and clear the recorded actual? Enter a new actual using the updated measurement."
+        : "Publish this objective definition? Employee goals will still need explicit assignment.";
+    var canManageCycle = row.Goal.ArchivedAt == null && (Model.PageModel.Section != "corporate-kpi" ||
+        Model.PageModel.Cycles.Any(c => c.Cycle.Id == row.Goal.CycleId && c.Cycle.WorkflowVersion == 2 && c.Cycle.WorkflowState != "CLOSED"));
 }
-@if(canManageCycle && !row.Version.IsPublished&&Model.PageModel.Can("approve","objective.publish")){<form method="post" class="appraisal-inline-form" data-confirm="Publish this objective definition? Employee goals will still need explicit assignment."><input name="Input.Id" value="@row.Goal.Id" type="hidden"/><input name="Input.Version" value="@Convert.ToBase64String(row.Goal.RowVersion)" type="hidden"/><input name="Input.CycleId" value="@row.Goal.CycleId" type="hidden"/><input name="Input.EmployeeId" value="@row.Goal.OwnerEmployeeId" type="hidden"/><input name="Input.BranchId" value="@row.Goal.BranchId" type="hidden"/><label><span class="visually-hidden">Publication reason</span><input name="Input.Reason" required maxlength="1000" placeholder="Publication reason"/></label><button class="dashboard-button company-primary-button" name="operation" value="publish-objective">Publish</button></form>}
-@if(canManageCycle && row.Goal.PublishedVersionId.HasValue&&Model.PageModel.Can("edit")){<form method="post" class="appraisal-inline-form"><input name="Input.Id" value="@row.Goal.Id" type="hidden"/><input name="Input.Version" value="@Convert.ToBase64String(row.Goal.RowVersion)" type="hidden"/><input name="Input.CycleId" value="@row.Goal.CycleId" type="hidden"/><input name="Input.EmployeeId" value="@row.Goal.OwnerEmployeeId" type="hidden"/><input name="Input.BranchId" value="@row.Goal.BranchId" type="hidden"/><label><span class="visually-hidden">Actual progress</span><input name="Input.Actual" type="number" min="0" max="1000000000" step="0.000001" value="@row.Goal.ProgressActual?.ToString(System.Globalization.CultureInfo.InvariantCulture)" placeholder="Actual result"/></label><button name="operation" value="objective-progress" class="dashboard-button company-cancel-button">Update progress</button></form>}
+@if(canManageCycle && !row.Version.IsPublished&&Model.PageModel.Can("approve","objective.publish")){<form method="post" class="appraisal-inline-form" data-confirm="@publishConfirmation"><input name="Input.Id" value="@row.Goal.Id" type="hidden"/><input name="Input.Version" value="@Convert.ToBase64String(row.Goal.RowVersion)" type="hidden"/><input name="Input.CycleId" value="@row.Goal.CycleId" type="hidden"/><input name="Input.EmployeeId" value="@row.Goal.OwnerEmployeeId" type="hidden"/><input name="Input.BranchId" value="@row.Goal.BranchId" type="hidden"/><label><span class="visually-hidden">Publication reason</span><input name="Input.Reason" required maxlength="1000" placeholder="Publication reason"/></label><button class="dashboard-button company-primary-button" name="operation" value="publish-objective">Publish</button></form>}
+@if (canManageCycle && row.Goal.PublishedVersionId.HasValue && Model.PageModel.Can("edit") &&
+     (Model.PageModel.Section != "corporate-kpi" || row.PublishedDefinition?.RollupMode == "MANUAL"))
+{
+    <form method="post" class="appraisal-inline-form corporate-kpi-action">
+        <input name="Input.Id" value="@row.Goal.Id" type="hidden"/>
+        <input name="Input.Version" value="@Convert.ToBase64String(row.Goal.RowVersion)" type="hidden"/>
+        <input name="Input.CycleId" value="@row.Goal.CycleId" type="hidden"/>
+        <input name="Input.EmployeeId" value="@row.Goal.OwnerEmployeeId" type="hidden"/>
+        <input name="Input.BranchId" value="@row.Goal.BranchId" type="hidden"/>
+        @if (row.IsRateContribution)
+        {
+            <label><span>Successful outcomes</span><input name="Input.Numerator" type="number" min="0" max="1000000000" step="0.000001" required /></label>
+            <label><span>Total measured</span><input name="Input.Denominator" type="number" min="0.000001" max="1000000000" step="0.000001" required /></label>
+        }
+        else
+        {
+            <label><span class="visually-hidden">Actual progress</span><input name="Input.Actual" type="number" min="0" max="1000000000" step="0.000001" value="@row.Goal.ProgressActual?.ToString(System.Globalization.CultureInfo.InvariantCulture)" placeholder="Actual result"/></label>
+        }
+        <button name="operation" value="objective-progress" class="dashboard-button company-cancel-button">Update progress</button>
+    </form>
+}
+@if (canManageCycle && Model.PageModel.Section == "corporate-kpi" && Model.PageModel.Can("approve", "objective.publish"))
+{
+    <details class="corporate-kpi-archive">
+        <summary>Archive KPI</summary>
+        <form method="post" class="appraisal-inline-form corporate-kpi-action" data-confirm="Archive this KPI and exclude it from the company score?">
+            <input name="Input.Id" value="@row.Goal.Id" type="hidden"/>
+            <input name="Input.Version" value="@Convert.ToBase64String(row.Goal.RowVersion)" type="hidden"/>
+            <input name="Input.CycleId" value="@row.Goal.CycleId" type="hidden"/>
+            <label><span>Archive reason</span><input name="Input.Reason" maxlength="1000" required /></label>
+            <button name="operation" value="archive-objective" class="dashboard-button company-cancel-button">Archive KPI</button>
+        </form>
+    </details>
+}

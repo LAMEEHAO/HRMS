@@ -12,8 +12,9 @@ public sealed record AppraisalTemplateRow(AppraisalFormVersion Version, string C
 public sealed record AppraisalObjectiveRow(AppraisalGoal Goal, AppraisalGoalVersion Version, string Owner, string? Branch)
 {
     public AppraisalGoalVersion? PublishedDefinition { get; init; }
+    public bool IsRateContribution { get; init; }
 }
-public sealed record LinkedSiteKpi(long CorporateGoalId, AppraisalObjectiveRow Objective, int ParentVersion);
+public sealed record LinkedSiteKpi(long CorporateGoalId, AppraisalObjectiveRow Objective, int ParentVersion, AppraisalKpiMeasurement? Measurement);
 public sealed record AppraisalHistoryRow(string State, DateTimeOffset At, string? Reason);
 public sealed record AppraisalDetail(long Id, long EmployeeId, long ReviewerId, string Employee, string EmployeeNo, string Reviewer, string Cycle, string State, int Revision, bool Legacy, string Version,
     DateOnly? SelfDue, DateOnly? ManagerDue, DateOnly? FinalizationDue, string? SelfComments, string? ManagerComments, string? FinalFeedback, string? PrivateNote,
@@ -109,17 +110,22 @@ public sealed partial class AppraisalService
         return await db.Employees.AsNoTracking().Where(e => e.CompanyId == actor.CompanyId && e.DeletedAt == null).OrderBy(e => e.FullName).Select(e => new AppraisalPerson(e.Id, e.FullName ?? "Employee", e.EmployeeNo ?? "", e.IsActive && db.Users.Any(u => u.EmployeeId == e.Id && u.IsActive && u.DeletedAt == null && u.LockedAt == null),
             !e.IsActive ? "Inactive employee" : !db.Users.Any(u => u.EmployeeId == e.Id && u.IsActive && u.DeletedAt == null && u.LockedAt == null) ? "No active unlocked linked login" : "Linked account; reviewer permissions are checked on assignment")).Take(2000).ToListAsync(ct);
     }
-    public async Task<IReadOnlyList<AppraisalObjectiveRow>> ObjectivesAsync(string slug, long? cycle, CancellationToken ct = default, bool allPublished = false)
+    public async Task<IReadOnlyList<AppraisalObjectiveRow>> ObjectivesAsync(string slug, long? cycle, CancellationToken ct = default, bool allPublished = false, long? pinnedParentId = null)
     {
         var actor = await AccessAsync(slug, ct); var kind = slug == "corporate-kpi" ? "CORPORATE" : slug == "site-operational-kpi" ? "SITE" : null;
         return await (from g in db.Set<AppraisalGoal>().AsNoTracking()
-                      join v in db.Set<AppraisalGoalVersion>().AsNoTracking() on (kind == null || allPublished ? g.PublishedVersionId : g.CurrentVersionId) equals v.Id
+                      from v in db.Set<AppraisalGoalVersion>().AsNoTracking()
+                      where v.GoalId == g.Id && (v.Id == (kind == null || allPublished ? g.PublishedVersionId : g.CurrentVersionId)
+                          || (allPublished && v.Id == pinnedParentId))
                       join e in db.Employees on g.OwnerEmployeeId equals e.Id
                       join branch in db.BranchSites on g.BranchId equals branch.Id into branches
                       from b in branches.DefaultIfEmpty()
-                      where g.CompanyId == actor.CompanyId && g.DeletedAt == null && (cycle == null || g.CycleId == cycle) && (kind == null || allPublished ? g.Kind != "EMPLOYEE" && v.IsPublished : g.Kind == kind)
-                      orderby g.CreatedAt descending
-                      select new AppraisalObjectiveRow(g, v, e.FullName ?? "Employee", b == null ? null : b.SiteName)).Take(200).ToListAsync(ct);
+                      where g.CompanyId == actor.CompanyId && g.DeletedAt == null && (cycle == null || g.CycleId == cycle) && (kind == null || allPublished ? g.Kind != "EMPLOYEE" && v.IsPublished && (g.ArchivedAt == null || v.Id == pinnedParentId) : g.Kind == kind)
+                      orderby v.Id == pinnedParentId descending, g.CreatedAt descending
+                      select new AppraisalObjectiveRow(g, v, e.FullName ?? "Employee", b == null ? null : b.SiteName)
+                      { IsRateContribution = db.Set<AppraisalGoalVersion>().Any(parent => parent.Id ==
+                          db.Set<AppraisalGoalVersion>().Where(p => p.Id == g.PublishedVersionId).Select(p => p.ParentVersionId).FirstOrDefault()
+                          && parent.RollupMode == "RATE") }).Take(200).ToListAsync(ct);
     }
     public async Task<AppraisalRegister<AppraisalCycleRow>> CycleRegisterAsync(string slug, string? search, string? state, int page, CancellationToken ct = default)
     {
@@ -145,10 +151,27 @@ public sealed partial class AppraisalService
                 select new AppraisalTemplateRow(v, f.FormCode, f.FormName);
         var total = await q.CountAsync(ct); page = Math.Clamp(page, 1, Math.Max(1, (total + 24) / 25)); return new(await q.Skip((page - 1) * 25).Take(25).ToListAsync(ct), total, page);
     }
-    public async Task<AppraisalRegister<AppraisalObjectiveRow>> ObjectiveRegisterAsync(string slug, long? cycle, string? search, int page, CancellationToken ct = default)
+    public async Task<AppraisalRegister<AppraisalObjectiveRow>> ObjectiveRegisterAsync(string slug, long? cycle, string? search, int page, CancellationToken ct = default, bool archived = false)
     {
-        var actor = await AccessAsync(slug, ct); var kind = slug == "corporate-kpi" ? "CORPORATE" : slug == "site-operational-kpi" ? "SITE" : throw new UnauthorizedAccessException();
-        var q = from g in db.Set<AppraisalGoal>().AsNoTracking()
+        var actor = await AccessAsync(slug, ct);
+        var q = ObjectiveQuery(actor, cycle, search, null, archived);
+        var total = await q.CountAsync(ct); page = Math.Clamp(page, 1, Math.Max(1, (total + 24) / 25)); return new(await q.Skip((page - 1) * 25).Take(25).ToListAsync(ct), total, page);
+    }
+    public async Task<AppraisalObjectiveRow> ObjectiveDetailAsync(string slug, long id, CancellationToken ct)
+    {
+        var actor = await AccessAsync(slug, ct);
+        return await ObjectiveQuery(actor, null, null, id).SingleOrDefaultAsync(ct) ?? throw new KeyNotFoundException();
+    }
+
+    private IQueryable<AppraisalObjectiveRow> ObjectiveQuery(AppraisalActor actor, long? cycle, string? search, long? id, bool archived = false)
+    {
+        var kind = actor.Access.RouteSlug switch
+        {
+            "corporate-kpi" => "CORPORATE",
+            "site-operational-kpi" => "SITE",
+            _ => throw new UnauthorizedAccessException()
+        };
+        return from g in db.Set<AppraisalGoal>().AsNoTracking()
                 join v in db.Set<AppraisalGoalVersion>().AsNoTracking() on g.CurrentVersionId equals v.Id
                 join published in db.Set<AppraisalGoalVersion>().AsNoTracking() on g.PublishedVersionId equals published.Id into publishedVersions
                 from published in publishedVersions.DefaultIfEmpty()
@@ -156,10 +179,13 @@ public sealed partial class AppraisalService
                 join branch in db.BranchSites on g.BranchId equals branch.Id into branches
                 from b in branches.DefaultIfEmpty()
                 where g.CompanyId == actor.CompanyId && g.Kind == kind && g.DeletedAt == null && (cycle == null || g.CycleId == cycle) && (search == null || search == "" || v.Title.Contains(search) || e.FullName!.Contains(search))
+                where id != null ? g.Id == id : (g.ArchivedAt != null) == archived
                 orderby g.CreatedAt descending, g.Id descending
-                select new AppraisalObjectiveRow(g, v, e.FullName ?? "Employee", b == null ? null : b.SiteName) { PublishedDefinition = published };
-        var total = await q.CountAsync(ct); page = Math.Clamp(page, 1, Math.Max(1, (total + 24) / 25)); return new(await q.Skip((page - 1) * 25).Take(25).ToListAsync(ct), total, page);
+                select new AppraisalObjectiveRow(g, v, e.FullName ?? "Employee", b == null ? null : b.SiteName) { PublishedDefinition = published,
+                    IsRateContribution = published != null && db.Set<AppraisalGoalVersion>()
+                        .Any(parent => parent.Id == published.ParentVersionId && parent.RollupMode == "RATE") };
     }
+
     public async Task<IReadOnlyList<LinkedSiteKpi>?> LinkedSiteKpisAsync(long companyId, long[] corporateIds, CancellationToken ct)
     {
         AppraisalActor siteActor;
@@ -184,7 +210,9 @@ public sealed partial class AppraisalService
                       orderby version.Title, site.Id
                       select new LinkedSiteKpi(parent.Id,
                           new AppraisalObjectiveRow(site, version, owner.FullName ?? "Employee", branch == null ? null : branch.SiteName),
-                          parentVersion.VersionNo)).ToListAsync(ct);
+                          parentVersion.VersionNo,
+                          db.Set<AppraisalKpiMeasurement>().AsNoTracking().Where(m => m.GoalVersionId == version.Id)
+                              .OrderByDescending(m => m.Id).FirstOrDefault())).ToListAsync(ct);
     }
     public async Task<AppraisalDetail> DetailAsync(string slug, long id, CancellationToken ct = default)
     {

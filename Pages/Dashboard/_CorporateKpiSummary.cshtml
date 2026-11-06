@@ -1,0 +1,75 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@if (Model.KpiSummary is { } summary)
+{
+    var measuredWeight = summary.Rows.Where(row => row.Attainment.HasValue).Sum(row => row.Weight);
+    var score = summary.Score;
+    var attention = summary.Rows.Where(row => (Model.Attention != "overdue" && row.Attainment == null) ||
+        (Model.Attention != "missing" && row.Overdue)).ToList();
+    <section class="content-card corporate-kpi-summary" aria-labelledby="corporate-score-title">
+        <div class="corporate-kpi-metrics">
+            <div><h2 id="corporate-score-title">Company score</h2><strong>@(score is decimal value ? $"{value:0.##}%" : "Incomplete")</strong></div>
+            <div><h3>Published weight</h3><strong>@summary.Weight.ToString("0.######")%</strong><small>100% required</small></div>
+            <div><h3>Results recorded</h3><strong>@summary.Rows.Count(row => row.Attainment.HasValue) / @summary.Rows.Count</strong></div>
+        </div>
+        @if (summary.Rows.Count == 0)
+        {
+            <p>Publish a Corporate KPI to start scoring this cycle.</p>
+        }
+        else
+        {
+            <details class="corporate-kpi-breakdown">
+                <summary>View score breakdown</summary>
+                <p>Attainment is capped at 100%. Optional KPIs with no actual are excluded and measured weights are rescaled.</p>
+                <div class="company-table-wrap">
+                    <table class="company-table">
+                        <thead><tr><th scope="col">KPI</th><th scope="col">Weight</th><th scope="col">Attainment</th><th scope="col">Score contribution</th></tr></thead>
+                        <tbody>
+                            @foreach (var row in summary.Rows)
+                            {
+                                <tr><td><a href="@Model.Link("objective", row.Id)">@row.Title</a></td>
+                                    <td>@row.Weight.ToString("0.######")%</td>
+                                    <td>@(row.Attainment is decimal attainment ? $"{attainment:0.##}%" : row.Required ? "Required actual missing" : "Optional actual missing")</td>
+                                    <td>@(score.HasValue && row.Contribution is decimal part ? $"{part * 100 / measuredWeight:0.##} points" : "—")</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        }
+    </section>
+    <section class="content-card corporate-kpi-attention" aria-labelledby="corporate-kpi-attention-title">
+        <h2 id="corporate-kpi-attention-title">Needs Attention</h2>
+        <form method="get" class="appraisal-filters">
+            <input type="hidden" name="CycleFilter" value="@Model.CycleFilter" />
+            <input type="hidden" name="Mode" value="@Model.Mode" />
+            <input type="hidden" name="Search" value="@Model.Search" />
+            <label><span>Issue</span><select name="Attention">
+                <option value="">All issues</option>
+                <option value="missing" selected="@(Model.Attention == "missing")">Missing actual</option>
+                <option value="overdue" selected="@(Model.Attention == "overdue")">Missed deadline</option>
+            </select></label>
+            <button class="dashboard-button company-cancel-button">Filter issues</button>
+        </form>
+        @if (attention.Count == 0)
+        {
+            <p>No matching issues in this cycle.</p>
+        }
+        else
+        {
+            <ul>
+                @foreach (var row in attention)
+                {
+                    <li><a href="@Model.Link("objective", row.Id)">@row.Title</a>
+                        <span class="appraisal-badge">@(row.Overdue && row.Attainment == null ? "Overdue · Missing actual" : row.Overdue ? "Overdue" : "Missing actual")</span></li>
+                }
+            </ul>
+        }
+    </section>
+}
+else
+{
+    <section class="content-card corporate-kpi-summary">
+        <h2>Company score</h2>
+        <p>Select a review cycle to see its weighted score and KPIs that need attention.</p>
+    </section>
+}

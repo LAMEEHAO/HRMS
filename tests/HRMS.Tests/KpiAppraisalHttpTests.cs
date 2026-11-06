@@ -43,10 +43,11 @@ public sealed partial class CompanyScopedAuthorizationTests
     public async Task Kpi_Razor_pages_render_all_initial_routes_and_enforce_CSRF_role_scope_and_post_validation()
     {
         var s=await KpiSeed();var ids=await KpiAssign(s);var root=ModuleAuditNavigationMigrationTests.Root();
+        long corporateId;
         await using (var db = fixture.NewScopedContext(s.Company))
         {
             var service = KpiService(db, s.HrUser, s.Company, out _);
-            var corporateId = await service.ExecuteAsync("corporate-kpi", "save-objective", new()
+            corporateId = await service.ExecuteAsync("corporate-kpi", "save-objective", new()
             {
                 CycleId = ids.Cycle, EmployeeId = s.Hr, Name = "Fictional corporate turnaround",
                 Direction = "LOWER", Target = 10, Weight = 100, DueDate = Today.AddDays(20)
@@ -96,8 +97,14 @@ public sealed partial class CompanyScopedAuthorizationTests
             var strategy = await client.GetStringAsync(strategyPath);
             Assert.Contains("Fictional corporate turnaround", strategy);
             Assert.Contains("Fictional linked site turnaround", strategy);
-            Assert.Contains("Missing actual", strategy);
+            var cycleStrategy = await client.GetStringAsync(strategyPath + $"?CycleFilter={ids.Cycle}&Search=no-matching-kpi");
+            Assert.Contains("Missing actual", cycleStrategy);
+            Assert.Contains("Company score", cycleStrategy);
+            Assert.Contains("No KPIs match your filters", cycleStrategy);
             Assert.Contains("Fictional corporate turnaround", await client.GetStringAsync(strategyPath + "?Mode=table"));
+            var objective = await client.GetStringAsync(strategyPath + $"?Mode=objective&Id={corporateId}&CycleFilter=0");
+            Assert.Contains("Fictional corporate turnaround", objective);
+            Assert.Contains("Recorded progress", objective);
             await using (var grants = fixture.NewScopedContext(s.Company))
             {
                 var siteModule = await grants.Modules.SingleAsync(module => module.RouteSlug == "site-operational-kpi");

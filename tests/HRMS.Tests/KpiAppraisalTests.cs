@@ -28,6 +28,10 @@ public sealed partial class CompanyScopedAuthorizationTests
         await db.Database.ExecuteSqlRawAsync("EXEC sys.sp_set_session_context @key=N'ApproveAppraisalFinalizer',@value=1;");
         await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(ModuleAuditNavigationMigrationTests.Root(),"Database/147_AppraisalAssignedHr.sql")));
         await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(ModuleAuditNavigationMigrationTests.Root(),"Database/148_VerifyAppraisalAssignedHr.sql")));
+        await db.Database.ExecuteSqlRawAsync("EXEC sys.sp_set_session_context @key=N'ApproveCorporateKpiStrategy',@value=1;");
+        var migration = Path.Combine(ModuleAuditNavigationMigrationTests.Root(), "Database");
+        await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(migration, "175_CorporateKpiStrategy.sql")));
+        await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(migration, "176_VerifyCorporateKpiStrategy.sql")));
     }
     private sealed record KpiScenario(long Company,long OtherCompany,long Role,long Employee,long Manager,long Hr,long EmployeeUser,long ManagerUser,long HrUser);
     private async Task<KpiScenario> KpiSeed()

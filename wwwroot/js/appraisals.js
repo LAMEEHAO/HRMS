@@ -57,6 +57,13 @@
             }
         }
     }
+    page.querySelectorAll('[data-kpi-reading]').forEach(point => {
+        const output = point.closest('.corporate-kpi-history').querySelector('[data-kpi-reading-output]');
+        const showReading = () => { output.textContent = point.dataset.kpiReading; };
+        point.addEventListener('focus', showReading);
+        point.addEventListener('pointerenter', showReading);
+    });
+
     const templateStatus = page.querySelector('[data-template-filters] select[name="TemplateStatus"]');
     templateStatus?.addEventListener('change', () => templateStatus.form.requestSubmit());
 
