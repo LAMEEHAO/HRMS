@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using static HrmsLogin.Models.AccDocumentHistory;
 
 namespace HrmsLogin.Models;
 
@@ -140,6 +141,9 @@ public class AccDocument
     [ForeignKey(nameof(AccDocumentHistory.DocumentId))]
     public List<AccDocumentHistory> History { get; set; } = new();
 
+    [ForeignKey(nameof(AccDocumentFile.DocumentId))]
+    public List<AccDocumentFile> Files { get; set; } = new();
+
     [NotMapped]
     public decimal Balance => Total - AmountPaid;
 }
@@ -160,6 +164,7 @@ public class AccDocumentLine
 
     [Column(TypeName = "decimal(18,4)")]
     public decimal Quantity { get; set; } = 1;
+    public long? SourceLineId { get; set; }
 
     [MaxLength(20)]
     public string? Unit { get; set; }
@@ -244,4 +249,27 @@ public class AccDocumentHistory
 
     [MaxLength(500)]
     public string? Note { get; set; }
+
+    [Table("AccDocumentFiles")]
+    public class AccDocumentFile
+    {
+        [Key]
+        public long Id { get; set; }
+        public long CompanyId { get; set; }
+        public long DocumentId { get; set; }
+
+        [Required, MaxLength(260)]
+        public string FileName { get; set; } = "";
+
+        [Required, MaxLength(100)]
+        public string StoredName { get; set; } = "";
+
+        [MaxLength(100)]
+        public string ContentType { get; set; } = "application/pdf";
+        public long SizeBytes { get; set; }
+        public DateTime UploadedAt { get; set; } = DateTime.UtcNow;
+
+        [MaxLength(100)]
+        public string? UploadedBy { get; set; }
+    }
 }

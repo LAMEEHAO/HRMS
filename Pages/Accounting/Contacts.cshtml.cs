@@ -13,13 +13,20 @@ namespace HrmsLogin.Pages.Accounting;
 public class ContactsModel : AccountingPageModel
 {
     public const int PageSize = 15;
+    private readonly AccContactImportService _import;
 
     public ContactsModel(
         HrmsDbContext db,
         ICurrentCompanyContext companyContext,
+        AccContactImportService import,
         INavigationPermissionService? navigation = null
     )
-        : base(db, companyContext, navigation) { }
+        : base(db, companyContext, navigation)
+    {
+        _import = import;
+    }
+
+    public ContactImportResult? ImportResult { get; private set; }
 
     [BindProperty(SupportsGet = true, Name = "kind")]
     public string? KindQuery { get; set; }
@@ -71,10 +78,9 @@ public class ContactsModel : AccountingPageModel
     public Dictionary<long, decimal> OpenBalances { get; private set; } = new();
 
     private IQueryable<AccContact> Scope() =>
-        Db.AccContacts.AsNoTracking()
-            .Where(c =>
-                c.CompanyId == CompanyId && (IsSupplierList ? c.IsSupplier : c.IsCustomer)
-            );
+        Db
+            .AccContacts.AsNoTracking()
+            .Where(c => c.CompanyId == CompanyId && (IsSupplierList ? c.IsSupplier : c.IsCustomer));
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -85,7 +91,8 @@ public class ContactsModel : AccountingPageModel
 
         if (EditId.HasValue)
         {
-            var existing = await Db.AccContacts.AsNoTracking()
+            var existing = await Db
+                .AccContacts.AsNoTracking()
                 .FirstOrDefaultAsync(c => c.Id == EditId.Value && c.CompanyId == CompanyId);
 
             if (existing != null && CanEdit)
@@ -134,7 +141,8 @@ public class ContactsModel : AccountingPageModel
         // Money still owed to a supplier / by a customer.
         var billType = IsSupplierList ? AccDocTypes.VendorBill : AccDocTypes.SalesInvoice;
         var ids = Contacts.Select(c => c.Id).ToList();
-        var open = await Db.AccDocuments.AsNoTracking()
+        var open = await Db
+            .AccDocuments.AsNoTracking()
             .Where(d =>
                 d.CompanyId == CompanyId
                 && d.DocType == billType
@@ -147,13 +155,16 @@ public class ContactsModel : AccountingPageModel
 
         OpenBalances = open.ToDictionary(x => x.Key, x => x.Balance);
 
-        TotalOpen = await Db.AccDocuments.AsNoTracking()
-            .Where(d =>
-                d.CompanyId == CompanyId
-                && d.DocType == billType
-                && (d.Status == "Posted" || d.Status == "Issued" || d.Status == "PartiallyPaid")
-            )
-            .SumAsync(d => (decimal?)(d.Total - d.AmountPaid)) ?? 0m;
+        TotalOpen =
+            await Db
+                .AccDocuments.AsNoTracking()
+                .Where(d =>
+                    d.CompanyId == CompanyId
+                    && d.DocType == billType
+                    && (d.Status == "Posted" || d.Status == "Issued" || d.Status == "PartiallyPaid")
+                )
+                .SumAsync(d => (decimal?)(d.Total - d.AmountPaid))
+            ?? 0m;
     }
 
     public async Task<IActionResult> OnPostSaveAsync()
@@ -229,11 +240,17 @@ public class ContactsModel : AccountingPageModel
         await Db.SaveChangesAsync();
 
         IsSuccess = true;
-        Message = creating
-            ? $"{KindLabel} '{name}' added."
-            : $"{KindLabel} '{name}' updated.";
+        Message = creating ? $"{KindLabel} '{name}' added." : $"{KindLabel} '{name}' updated.";
 
-        return RedirectToPage(new { kind = KindQueryValue, Search, ShowInactive, PageNumber });
+        return RedirectToPage(
+            new
+            {
+                kind = KindQueryValue,
+                Search,
+                ShowInactive,
+                PageNumber,
+            }
+        );
     }
 
     public async Task<IActionResult> OnPostToggleAsync(long id)
@@ -259,7 +276,89 @@ public class ContactsModel : AccountingPageModel
             ? $"'{contact.Name}' reactivated."
             : $"'{contact.Name}' deactivated. Existing documents are kept.";
 
-        return RedirectToPage(new { kind = KindQueryValue, Search, ShowInactive, PageNumber });
+        return RedirectToPage(
+            new
+            {
+                kind = KindQueryValue,
+                Search,
+                ShowInactive,
+                PageNumber,
+            }
+        );
+    }
+
+    public async Task<IActionResult> OnGetTemplateAsync()
+    {
+        if (!await ResolveAccessAsync(ModuleSlug))
+            return Forbid();
+        if (!CanCreate)
+            return Forbid();
+
+        return File(
+            AccContactImportService.BuildTemplate(IsSupplierList),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            $"{KindQueryValue}-import-template.xlsx"
+        );
+    }
+
+    public async Task<IActionResult> OnPostImportAsync(
+        Microsoft.AspNetCore.Http.IFormFile? file,
+        bool checkOnly
+    )
+    {
+        if (!await ResolveAccessAsync(ModuleSlug))
+            return Forbid();
+        if (!CanCreate || !CanEdit)
+            return Forbid(); // an import can also update existing rows
+
+        string? error = null;
+        if (file == null || file.Length == 0)
+            error = "Choose an Excel (.xlsx) file.";
+        else if (file.Length > 5 * 1024 * 1024)
+            error = "The file is larger than 5 MB.";
+        else if (
+            !string.Equals(
+                Path.GetExtension(file.FileName),
+                ".xlsx",
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
+            error = "Only .xlsx files are accepted. Save older .xls files as .xlsx first.";
+
+        if (error != null)
+        {
+            IsSuccess = false;
+            Message = error;
+            return RedirectToPage(new { kind = KindQueryValue });
+        }
+
+        try
+        {
+            using var ms = new MemoryStream();
+            await file!.CopyToAsync(ms);
+            var b = ms.ToArray();
+            if (b.Length < 4 || b[0] != 0x50 || b[1] != 0x4B)
+                throw new InvalidDataException();
+
+            ms.Position = 0;
+            ImportResult = await _import.ImportAsync(
+                ms,
+                CompanyId,
+                IsSupplierList,
+                CurrentUserName,
+                checkOnly
+            );
+        }
+        catch (Exception)
+        {
+            IsSuccess = false;
+            Message =
+                "That file could not be read. Make sure it is a normal .xlsx workbook and try again.";
+            return RedirectToPage(new { kind = KindQueryValue });
+        }
+
+        await LoadAsync();
+        return Page();
     }
 
     private static string? Clean(string? value) =>
