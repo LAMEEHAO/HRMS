@@ -103,7 +103,7 @@
                                 {
                                     <tr>
                                         <td>
-                                            <div class="company-identity" style="width: 10%;">
+                                            <div class="company-identity">
                                                 <span class="company-logo initials">@application.EmployeeInitials</span>
                                                 <div>
                                                     <strong>@application.EmployeeName</strong>
@@ -133,7 +133,7 @@
 
                                         <td class="num">@application.Days</td>
 
-                                        <td class="approval-reason">@application.Reason</td>
+                                        <td class="approval-reason" style="width: 5%;">@application.Reason</td>
 
                                         <td class="num">
                                             @{
@@ -142,7 +142,7 @@
                                             @if (balanceAfter.HasValue)
                                             {
                                                 <span class="@(balanceAfter < 0 ? "module-negative" : "")">
-                                                    @balanceAfter.Value.ToString("0.#") d
+                                                    @(Math.Floor(balanceAfter.Value) + (balanceAfter.Value - Math.Floor(balanceAfter.Value) >= 0.5m ? 0.5m : 0m)) d
                                                 </span>
                                             }
                                             else

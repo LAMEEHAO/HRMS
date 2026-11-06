@@ -28,14 +28,21 @@ public class MyApprovalsModel(ICurrentCompanyContext companyContext, ApprovalFlo
     private long? CurrentUserId() =>
         long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 
+    // Leave requests are approved on the Leave Approvals page, so they are not listed here.
+    private static readonly string[] HiddenProcesses = [ApprovalProcess.Leave];
+
     public async Task<IActionResult> OnGetAsync()
     {
         if (CurrentUserId() is not { } userId)
             return Forbid();
         var companyId = companyContext.RequireCompanyId();
         var me = await approvals.GetContextAsync(userId);
-        Inbox = await approvals.GetInboxAsync(companyId, me);
-        History = await approvals.GetRecentDecisionsAsync(companyId, userId);
+        Inbox = await approvals.GetInboxAsync(companyId, me, excludeProcessCodes: HiddenProcesses);
+        History = await approvals.GetRecentDecisionsAsync(
+            companyId,
+            userId,
+            excludeProcessCodes: HiddenProcesses
+        );
         return Page();
     }
 
