@@ -361,7 +361,23 @@
                                 <span asp-validation-for="Input.ProrationFixedDays" class="text-danger"></span>
                             </div>
                         </div>
-
+                        <label class="company-status-toggle">
+                            <input asp-for="Input.ProRateFirstYear" type="checkbox" id="Input_ProRateFirstYear" />
+                            <span><i></i></span>
+                            <p><strong>Pro-rate first year</strong><small>A new joiner gets a share of the entitlement for
+                                the
+                                months left in their joining year.</small>
+                            </p>
+                        </label>
+                        <label class="company-status-toggle">
+                            <input asp-for="Input.RequiresAttachment" type="checkbox" id="Input_RequiresAttachment" />
+                            <span><i></i></span>
+                            <p>
+                                <strong>Needs a supporting document</strong><small>Applications for this leave must include
+                                an
+                                attachment.</small>
+                            </p>
+                        </label>
                         <!--set as standard leave toggle-->
                         <label class="company-status-toggle">
                             <input asp-for="Input.IsStandardLeave" type="checkbox" id="Input_IsStandardLeave"
@@ -717,21 +733,6 @@
 
                             @if (Model.CanEditBalances)
                             {
-                                <label class="company-status-toggle">
-                                    <input asp-for="Input.ProRateFirstYear" type="checkbox" id="Input_ProRateFirstYear" />
-                                    <span><i></i></span>
-                                    <p><strong>Pro-rate first year</strong><small>A new joiner gets a share of the entitlement for the
-                                        months left in their joining year.</small>
-                                    </p>
-                                </label>
-                                <label class="company-status-toggle">
-                                    <input asp-for="Input.RequiresAttachment" type="checkbox" id="Input_RequiresAttachment" />
-                                    <span><i></i></span>
-                                    <p>
-                                        <strong>Needs a supporting document</strong><small>Applications for this leave must include an
-                                        attachment.</small>
-                                    </p>
-                                </label>
                                 <div class="company-form-grid">
                                     <div class="module-field span-two">
                                         <label>Reason for change <span class="optional">Optional</span></label>
@@ -801,8 +802,8 @@
                     <text>
                             {id: @leave.LeaveTypeID, color: "@leave.ColorCode.ToUpperInvariant()" },
                     </text>
-                                                                                                                                                                                                                                                                                                                                }
-                                                                                                                                                                                                                                                                                                                            ]; return usedColors.some(x =>
+                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                ]; return usedColors.some(x =>
                     x.id !== currentLeaveId && x.color === normalizedColor);
         }
 
