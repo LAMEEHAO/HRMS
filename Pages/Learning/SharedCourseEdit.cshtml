@@ -5,6 +5,7 @@
     ViewData["Title"] = Model.IsNew ? "Create Shared Course" : $"Edit Shared Course v{Model.Input.VersionNo}";
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "shared-course-library";
+    ViewData["HelpModule"] = "shared-course-editor";
     var role = Model.Definition.Slug;
 }
 

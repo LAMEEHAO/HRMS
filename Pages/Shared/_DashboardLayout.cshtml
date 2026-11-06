@@ -432,7 +432,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
 
                         <div class="dashboard-page-content">
                             <template data-dashboard-help-content>
-                                @await Html.PartialAsync("_DashboardHelpContent", DashboardHelpContent.Build(definition, currentModule ??(ViewContext.RouteData.Values["page"]?.ToString() == "/Dashboard/Notifications" ? "notifications" : null), ViewData["Title"]?.ToString(), Configuration))
+                                @await Html.PartialAsync("_DashboardHelpContent", DashboardHelpContent.Build(definition, ViewData["HelpModule"]?.ToString() ?? currentModule ?? (ViewContext.RouteData.Values["page"]?.ToString() == "/Dashboard/Notifications" ? "notifications" : null), ViewData["Title"]?.ToString(), Configuration))
                                 </template>
                                 @RenderBody()
                             </div>
