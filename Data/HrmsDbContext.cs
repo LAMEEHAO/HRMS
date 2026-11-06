@@ -2,6 +2,7 @@ using HrmsLogin.Models;
 using HrmsLogin.Models.EmployeeDetails;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using static HrmsLogin.Models.AccDocumentHistory;
 
 namespace HrmsLogin.Data;
 
@@ -106,6 +107,7 @@ public sealed partial class HrmsDbContext(
     public DbSet<AccDocumentLine> AccDocumentLines { get; set; } = null!;
     public DbSet<AccPayment> AccPayments { get; set; } = null!;
     public DbSet<AccDocumentHistory> AccDocumentHistory { get; set; } = null!;
+    public DbSet<AccDocumentFile> AccDocumentFiles => Set<AccDocumentFile>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

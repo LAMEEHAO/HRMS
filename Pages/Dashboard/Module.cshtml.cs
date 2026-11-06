@@ -115,7 +115,10 @@ public sealed class ModuleModel(
             return RedirectToPage("/Dashboard/CompanyEmailTemplates", new { roleDashboard });
 
         if (AppraisalAuthorization.Slugs.Contains(moduleSlug))
-            return RedirectToPage("/Dashboard/Appraisals", new { roleDashboard, section = moduleSlug });
+            return RedirectToPage(
+                "/Dashboard/Appraisals",
+                new { roleDashboard, section = moduleSlug }
+            );
 
         if (AuditTrailCatalog.Find(moduleSlug) is { Reused: false })
             return RedirectToPage(
@@ -392,7 +395,7 @@ public sealed class ModuleModel(
                 "/Payroll/EmployeeTabungHaji",
                 new { roleDashboard, scope = "own" }
             );
-        
+
         // Accounting (purchase and sales documents). Each page checks its own module rights.
         if (AccountingRoutes.TryResolve(moduleSlug, out var accountingTarget))
         {
@@ -402,7 +405,11 @@ public sealed class ModuleModel(
 
             return RedirectToPage(accountingTarget.Page, accountingValues);
         }
-
+        if (moduleSlug.Equals("acc-send-po", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage(
+                "/Accounting/SendPurchaseOrder",
+                new { roleDashboard, scope = "own" }
+            );
         //If no page rendered
 
         if (moduleSlug.Equals("team-employee-list", StringComparison.OrdinalIgnoreCase))

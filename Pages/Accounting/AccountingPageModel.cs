@@ -1,7 +1,12 @@
+using System.Data;
 using System.Security.Claims;
 using HrmsLogin.Data;
+using HrmsLogin.Models;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using static HrmsLogin.Models.AccDocumentHistory;
 
 namespace HrmsLogin.Pages.Accounting;
 
@@ -80,5 +85,48 @@ public abstract class AccountingPageModel : PageModel
         CanDelete = rights.Delete;
         CanApprove = rights.Approve;
         return true;
+    }
+
+    protected static string? Clean(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+        var t = value.Trim();
+        return t.Length > maxLength ? t[..maxLength] : t;
+    }
+
+    protected void AddHistory(
+        AccDocument doc,
+        string action,
+        string? from,
+        string? to,
+        string? note
+    ) =>
+        doc.History.Add(
+            new AccDocumentHistory
+            {
+                ActionAt = DateTime.UtcNow,
+                ActionBy = CurrentUserName,
+                Action = action.Length > 60 ? action[..60] : action,
+                FromStatus = from,
+                ToStatus = to,
+                Note = note,
+            }
+        );
+
+    protected async Task<string> NextDocumentNumberAsync(string docType, DateTime date)
+    {
+        var docNo = new SqlParameter("@DocNo", SqlDbType.NVarChar, 40)
+        {
+            Direction = ParameterDirection.Output,
+        };
+        await Db.Database.ExecuteSqlRawAsync(
+            "EXEC dbo.usp_Acc_NextDocumentNumber @CompanyId, @DocType, @DocDate, @DocNo OUTPUT",
+            new SqlParameter("@CompanyId", CompanyId),
+            new SqlParameter("@DocType", docType),
+            new SqlParameter("@DocDate", SqlDbType.Date) { Value = date.Date },
+            docNo
+        );
+        return (string)docNo.Value;
     }
 }
