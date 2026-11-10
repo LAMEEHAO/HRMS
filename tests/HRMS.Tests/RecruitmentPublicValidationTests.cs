@@ -15,6 +15,16 @@ public sealed class RecruitmentPublicValidationTests
         PreInterview = new() { Motivation="Motivation",RelevantExperience="Experience",Achievement="Achievement",ProblemSolving="Problem",Teamwork="Teamwork",SkillsAndTools="Skills" }
     };
 
+    private static RecruitmentInput ValidFillUpInput() => new()
+    {
+        FullName = "Test Applicant", PersonalEmail = "applicant@example.test", MobileNo = "+60123456789",
+        Address = "Current address", IdentityNumber = "900101-14-1234", DateOfBirth = new DateOnly(1990, 1, 1),
+        BankId = 1, BankAccountNumber = "1234567890",
+        DataConsent = true, InformationDeclaration = true,
+        EmergencyContacts = [new() { ContactName = "Test Contact", RelationshipId = 1, ContactNo = "+60123456780" }],
+        TechnicalRatings = new() { Programming = 8, DatabaseProgramming = 7, MobileAppProgramming = 6, CrystalReportDesign = 5, OvertimeTolerance = 8 }
+    };
+
     [Fact]
     public void Unused_optional_rows_do_not_block_submission_with_hidden_binding_errors()
     {
@@ -51,33 +61,54 @@ public sealed class RecruitmentPublicValidationTests
     }
 
     [Fact]
-    public void Fill_up_questionnaire_requires_its_own_answers_and_declaration()
+    public void Fill_up_form_requires_ratings_personal_and_bank_details_and_declaration()
     {
-        var input = ValidInput(); input.Address = null; input.PermanentAddress = null; input.AvailabilityDate = null;
-        input.InformationDeclaration = false; input.EmergencyContacts.Clear(); input.PreInterview = new();
-        var state = new ModelStateDictionary(); RecruitmentPublicValidation.ValidateSubmission(input, true, state);
-        foreach (var key in new[] { "Input.PreInterview.Motivation", "Input.PreInterview.RelevantExperience", "Input.InformationDeclaration" })
+        var input = new RecruitmentInput();
+        var state = new ModelStateDictionary();
+        RecruitmentPublicValidation.ValidateSubmission(input, true, state);
+        foreach (var key in new[]
+        {
+            "Input.TechnicalRatings.Programming",
+            "Input.TechnicalRatings.DatabaseProgramming",
+            "Input.TechnicalRatings.MobileAppProgramming",
+            "Input.TechnicalRatings.CrystalReportDesign",
+            "Input.TechnicalRatings.OvertimeTolerance",
+            "Input.FullName",
+            "Input.PersonalEmail",
+            "Input.MobileNo",
+            "Input.Address",
+            "Input.IdentityNumber",
+            "Input.DateOfBirth",
+            "Input.BankId",
+            "Input.BankAccountNumber",
+            "Input.EmergencyContacts",
+            "Input.InformationDeclaration",
+            "Input.DataConsent"
+        })
             Assert.NotEmpty(state[key]!.Errors);
-        Assert.False(state.ContainsKey("Input.Address")); Assert.False(state.ContainsKey("Input.EmergencyContacts"));
     }
 
     [Fact]
-    public void Questionnaire_does_not_revalidate_legacy_contact_fields()
+    public void Fill_up_ignores_unused_optional_rows()
     {
-        var input = ValidInput(); input.EmergencyContacts.Add(new() { ContactName = "Other contact", ContactNo = "bad", Email = "not-an-email" });
-        var state = new ModelStateDictionary(); RecruitmentPublicValidation.ValidateSubmission(input, true, state);
-        Assert.True(state.IsValid);
-    }
-
-    [Fact]
-    public void Old_emergency_drafts_are_preserved_without_blocking_the_new_questionnaire()
-    {
-        var input = ValidInput(); input.EmergencyContacts.Add(new() { ContactNo = "+60123456780" });
+        var input = ValidFillUpInput();
+        input.FamilyMembers.Add(new());
+        input.ProfessionalMemberships.Add(new());
         var state = new ModelStateDictionary();
         RecruitmentPublicValidation.IgnoreUnusedRows(input, state);
         RecruitmentPublicValidation.ValidateSubmission(input, true, state);
         Assert.True(state.IsValid);
-        Assert.Equal("+60123456780", input.EmergencyContacts[1].ContactNo);
+    }
+
+    [Fact]
+    public void Unused_emergency_drafts_are_ignored_without_blocking_fill_up()
+    {
+        var input = ValidFillUpInput();
+        input.EmergencyContacts.Add(new());
+        var state = new ModelStateDictionary();
+        RecruitmentPublicValidation.IgnoreUnusedRows(input, state);
+        RecruitmentPublicValidation.ValidateSubmission(input, true, state);
+        Assert.True(state.IsValid);
     }
 
     [Fact]
@@ -116,7 +147,9 @@ public sealed class RecruitmentPublicValidationTests
     [InlineData(true)]
     public void Complete_valid_forms_have_no_errors(bool fillUp)
     {
-        var state = new ModelStateDictionary(); RecruitmentPublicValidation.ValidateSubmission(ValidInput(), fillUp, state);
+        var input = fillUp ? ValidFillUpInput() : ValidInput();
+        var state = new ModelStateDictionary();
+        RecruitmentPublicValidation.ValidateSubmission(input, fillUp, state);
         Assert.True(state.IsValid);
     }
 

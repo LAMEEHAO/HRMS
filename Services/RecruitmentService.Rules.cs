@@ -229,7 +229,7 @@ public sealed partial class RecruitmentService
             audit.Record("Job offer",AuditAction.Update,o.Id,$"Offer {decision.ToLowerInvariant()}",new{companyId=Company,applicationId=a.Id,offerNo=o.OfferNo,reason=o.RejectionReason});
         }
         o.StatusId=await RefAsync("OFFER_STATUS",decision,ct);Stamp(o,false);Stamp(a,false);
-        if(decision=="ACCEPTED"&&messaging!=null)preHireToken=await messaging.PreHireAsync(Company,a,o,ct);
+        // After offer acceptance, no pre-employment details form is required. Candidate conversion uses the complete employee fill-up form.
         if(messaging!=null)await messaging.RecruiterNoticeAsync(Company,a,"OFFER_RESPONSE_RECEIVED",$"offer-response:{o.Id}:{decision}","The candidate's offer response is "+decision+". Review the application in HRMS.",ct,new Dictionary<string,string>{{"Decision",decision}});
         return preHireToken;
     }

@@ -22,7 +22,7 @@ public static class RecruitmentPublicValidation
             "InformationDeclaration" => "Information declaration", "EmergencyContacts" => "Emergency contacts",
             "EducationLevelId" => "Education level", "RelationshipId" => "Relationship", "ContactNo" => "Phone number",
             "SourceId" => "Application source", "ConsentObtained" => "Referee consent",
-            "BankId" => "Bank", "BankAccountNumber" => "Bank account number", "BankAccountHolderName" => "Account holder name",
+            "BankId" => "Bank", "BankName" => "Bank", "BankAccountNumber" => "Bank account number", "BankAccountHolderName" => "Account holder name",
             "IdentityNumber" => "NRIC / passport number", "DateOfBirth" => "Date of birth",
             _ => Regex.Replace(field.EndsWith("Id") ? field[..^2] : field, @"(?<=[a-z])([A-Z])", " $1")
         };
@@ -44,6 +44,10 @@ public static class RecruitmentPublicValidation
         for (var n = 0; n < input.References.Count; n++) if (string.IsNullOrWhiteSpace(input.References[n].RefereeName)) Ignore("References", n);
         for (var n = 0; n < input.EmergencyContacts.Count; n++) if (!HasEmergencyDetails(input.EmergencyContacts[n])) Ignore("EmergencyContacts", n);
         for (var n = 0; n < input.Dependants.Count; n++) if (string.IsNullOrWhiteSpace(input.Dependants[n].FullName)) Ignore("Dependants", n);
+        for (var n = 0; n < input.FamilyMembers.Count; n++) if (string.IsNullOrWhiteSpace(input.FamilyMembers[n].Name)) Ignore("FamilyMembers", n);
+        for (var n = 0; n < input.ProfessionalMemberships.Count; n++) if (string.IsNullOrWhiteSpace(input.ProfessionalMemberships[n].Institution)) Ignore("ProfessionalMemberships", n);
+        for (var n = 0; n < input.OtherInfo.Relatives.Count; n++) if (string.IsNullOrWhiteSpace(input.OtherInfo.Relatives[n].Name)) Ignore("OtherInfo.Relatives", n);
+        for (var n = 0; n < input.OtherInfo.Directorships.Count; n++) if (string.IsNullOrWhiteSpace(input.OtherInfo.Directorships[n].CompanyName)) Ignore("OtherInfo.Directorships", n);
     }
 
     public static void NormalizeBindingErrors(ModelStateDictionary state)
@@ -116,7 +120,7 @@ public static class RecruitmentPublicValidation
     {
         if (fillUp)
         {
-            foreach (var (key, message) in PreInterviewQuestionnaire.Errors(input, true)) Require(state, key, false, message);
+            ValidateFillUpSubmission(input, state);
             return;
         }
         ValidateContact(input, state);
@@ -139,6 +143,52 @@ public static class RecruitmentPublicValidation
         for (var n = 0; n < input.References.Count; n++)
             if (!string.IsNullOrWhiteSpace(input.References[n].RefereeName))
                 Require(state, $"Input.References[{n}].ConsentObtained", input.References[n].ConsentObtained, "Confirm this referee's consent before sharing their details.");
+    }
+
+    public static void ValidateFillUpSubmission(RecruitmentInput input, ModelStateDictionary state)
+    {
+        // 1. Technical & Overtime Evaluation Ratings (1 to 10)
+        Require(state, "Input.TechnicalRatings.Programming", input.TechnicalRatings.Programming is >= 1 and <= 10, "Select a rating from 1 to 10 for interest towards programming.");
+        Require(state, "Input.TechnicalRatings.DatabaseProgramming", input.TechnicalRatings.DatabaseProgramming is >= 1 and <= 10, "Select a rating from 1 to 10 for interest towards database programming.");
+        Require(state, "Input.TechnicalRatings.MobileAppProgramming", input.TechnicalRatings.MobileAppProgramming is >= 1 and <= 10, "Select a rating from 1 to 10 for interest towards mobile application programming.");
+        Require(state, "Input.TechnicalRatings.CrystalReportDesign", input.TechnicalRatings.CrystalReportDesign is >= 1 and <= 10, "Select a rating from 1 to 10 for interest towards Crystal Report Design.");
+        Require(state, "Input.TechnicalRatings.OvertimeTolerance", input.TechnicalRatings.OvertimeTolerance is >= 1 and <= 10, "Select a rating from 1 to 10 for tolerance level towards overtime.");
+
+        // 2. Personal Data
+        Require(state, "Input.FullName", !string.IsNullOrWhiteSpace(input.FullName), "Full name as per NRIC is required.");
+        Require(state, "Input.PersonalEmail", !string.IsNullOrWhiteSpace(input.PersonalEmail) && new EmailAddressAttribute().IsValid(input.PersonalEmail), "A valid personal email address is required.");
+        Require(state, "Input.MobileNo", ValidPhone(input.MobileNo), "A valid mobile phone number is required.");
+        Require(state, "Input.Address", !string.IsNullOrWhiteSpace(input.Address), "Residential address is required.");
+        Require(state, "Input.IdentityNumber", !string.IsNullOrWhiteSpace(input.IdentityNumber) && Regex.IsMatch(input.IdentityNumber.Trim(), "^[A-Za-z0-9-]{5,30}$"), "Identity card (New) / passport number (5–30 characters) is required.");
+        Require(state, "Input.DateOfBirth", input.DateOfBirth.HasValue && input.DateOfBirth.Value < DateOnly.FromDateTime(DateTime.UtcNow) && input.DateOfBirth.Value >= new DateOnly(1900, 1, 1), "A valid date of birth is required.");
+
+        // 3. Bank Account Details (required for onboarding & conversion)
+        var hasBank = !string.IsNullOrWhiteSpace(input.BankName) || (input.BankId.HasValue && input.BankId.Value > 0);
+        Require(state, "Input.BankId", hasBank, "Enter your bank for salary disbursement.");
+        var rawBank = input.BankAccountNumber?.Trim() ?? "";
+        var bankDigits = string.Concat(rawBank.Where(char.IsDigit));
+        Require(state, "Input.BankAccountNumber", !string.IsNullOrWhiteSpace(rawBank) && bankDigits.Length is >= 4 and <= 40, "Enter a valid bank account number (4–40 digits).");
+
+        // 4. Emergency Contacts (at least one contact)
+        var validEmergency = input.EmergencyContacts.Any(x => !string.IsNullOrWhiteSpace(x.ContactName) && ValidPhone(x.ContactNo));
+        Require(state, "Input.EmergencyContacts", validEmergency, "Add at least one emergency contact with a name and phone number.");
+
+        // 5. Declaration & Consent
+        Require(state, "Input.InformationDeclaration", input.InformationDeclaration, "Confirm that all particulars given in this application form are true and correct.");
+        Require(state, "Input.DataConsent", input.DataConsent, "Confirm your consent to the Company processing your personal data for employment purposes.");
+
+        // 6. Background items if provided
+        for (var n = 0; n < input.Education.Count; n++)
+        {
+            var row = input.Education[n]; if (string.IsNullOrWhiteSpace(row.Institution)) continue;
+            Require(state, $"Input.Education[{n}].StartYear", row.StartYear is null or >= 1900, "Start year must be 1900 or later.");
+            Require(state, $"Input.Education[{n}].EndYear", !(row.EndYear < row.StartYear) && !(row.EndYear > DateTime.UtcNow.Year + 10), "End year must not precede start year.");
+        }
+        for (var n = 0; n < input.Employment.Count; n++)
+        {
+            var row = input.Employment[n]; if (string.IsNullOrWhiteSpace(row.CompanyName)) continue;
+            Require(state, $"Input.Employment[{n}].EndDate", !(row.EndDate < row.StartDate), "End date cannot precede start date.");
+        }
     }
 
     public static void ValidatePreHireSubmission(RecruitmentInput input, FormConfigSchema? formConfig, ModelStateDictionary state)
@@ -199,7 +249,8 @@ public static class RecruitmentPublicValidation
         }
 
         // Bank details are mandatory on PREHIRE so employee conversion always succeeds
-        Require(state, "Input.BankId", input.BankId.HasValue && input.BankId.Value > 0, "Select your bank for salary disbursement.");
+        var hasPrehireBank = !string.IsNullOrWhiteSpace(input.BankName) || (input.BankId.HasValue && input.BankId.Value > 0);
+        Require(state, "Input.BankId", hasPrehireBank, "Enter your bank for salary disbursement.");
         var acct = input.BankAccountNumber?.Trim() ?? "";
         var digits = string.Concat(acct.Where(char.IsDigit));
         Require(state, "Input.BankAccountNumber", !string.IsNullOrWhiteSpace(acct) && Regex.IsMatch(acct, "^[0-9 -]+$") && digits.Length is >= 4 and <= 40,
@@ -252,7 +303,7 @@ public static class RecruitmentPublicValidation
             "The application email cannot be changed through this link. Contact HR." => "Input.PersonalEmail",
             "Confirm the recruitment privacy notice to continue." or "Confirm you have reviewed the offer and choose your response." => "Input.DataConsent",
             "Enter a reason for declining the offer." => "Input.Reason",
-            "Select your bank for salary disbursement." => "Input.BankId",
+            "Select your bank for salary disbursement." or "Enter your bank for salary disbursement." => "Input.BankId",
             "Enter a bank account number." or "Enter a valid bank account number (4–40 digits, spaces or hyphens)." => "Input.BankAccountNumber",
             "Enter the bank account holder name." => "Input.BankAccountHolderName",
             "Add at least one emergency contact with a name, relationship, and valid phone number." => "Input.EmergencyContacts",

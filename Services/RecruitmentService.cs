@@ -29,6 +29,40 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
         if (!await db.ReferenceValues.AnyAsync(r => r.Id == id && r.ReferenceType.TypeCode == type && r.IsActive && r.DeletedAt == null
             && (r.CompanyId == null || r.CompanyId == Company), ct)) throw new EmployeeRuleException($"Select a valid {type.Replace('_', ' ').ToLowerInvariant()}.");
     }
+    private async Task<long> ResolveBankIdAsync(string? bankName, long? bankId, long? companyId, CancellationToken ct)
+    {
+        if (bankId.HasValue && bankId.Value > 0) return bankId.Value;
+        if (string.IsNullOrWhiteSpace(bankName)) return 0;
+        var trimmed = bankName.Trim();
+        var bankType = await db.ReferenceTypes.FirstOrDefaultAsync(t => t.TypeCode == "BANK", ct);
+        if (bankType == null)
+        {
+            bankType = new ReferenceType { TypeCode = "BANK", Name = "Bank", IsActive = true };
+            db.Add(bankType);
+            await db.SaveChangesAsync(ct);
+        }
+        var existing = await db.ReferenceValues.FirstOrDefaultAsync(r =>
+            r.ReferenceTypeId == bankType.Id && r.DeletedAt == null
+            && (r.ValueName.ToLower() == trimmed.ToLower() || r.ValueCode.ToLower() == trimmed.ToLower()), ct);
+        if (existing != null) return existing.Id;
+
+        var code = System.Text.RegularExpressions.Regex.Replace(trimmed.ToUpperInvariant(), "[^A-Z0-9]", "_");
+        if (code.Length > 40) code = code[..40];
+        if (string.IsNullOrWhiteSpace(code)) code = "BANK_" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+
+        var newBank = new ReferenceValue
+        {
+            ReferenceTypeId = bankType.Id,
+            CompanyId = companyId ?? Company,
+            ValueCode = code,
+            ValueName = trimmed,
+            IsActive = true,
+            SortOrder = 999
+        };
+        db.Add(newBank);
+        await db.SaveChangesAsync(ct);
+        return newBank.Id;
+    }
 private DateTimeOffset Now => DateTimeOffset.UtcNow;
     private void Stamp<T>(T entity, bool create) where T : class
     {
@@ -544,7 +578,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         var personal = await db.Set<ApplicantPersonalDetail>().SingleOrDefaultAsync(value => value.ApplicationId == application.Id && value.DeletedAt == null, ct)
             ?? throw new EmployeeRuleException("Complete the applicant's personal information first.");
         if (personal.EncryptedNricOrPassport is null || personal.NricOrPassportBlindIndex is null || !personal.DateOfBirth.HasValue || string.IsNullOrWhiteSpace(personal.MobileNo))
-            throw new EmployeeRuleException("Complete identity number, date of birth and mobile number in the pre-employment information form before conversion.");
+            throw new EmployeeRuleException("Complete identity number, date of birth and mobile number in the employee fill-up form before conversion.");
         if (!await db.Set<ApplicantDeclaration>().AnyAsync(value => value.ApplicationId == application.Id && value.DataConsent && value.DeletedAt == null, ct))
             throw new EmployeeRuleException("Record the applicant's PDPA consent first.");
 

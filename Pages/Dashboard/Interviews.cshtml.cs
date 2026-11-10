@@ -77,6 +77,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     public string? ContactPhone { get; private set; }
     public string? QuestionnaireIssue { get; private set; }
     public PreInterviewInput? Questionnaire { get; private set; }
+    public RecruitmentInput? FillUpData { get; private set; }
     public List<InterviewCriterion> Criteria { get; private set; } = [];
     public List<InterviewFeedback> Reviews { get; private set; } = [];
     public List<InterviewFeedback> OriginalSubmissions { get; private set; } = [];
@@ -528,7 +529,11 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         var submission = await db.Set<ApplicantFillUpSubmission>().AsNoTracking().Where(s => s.ApplicationId == Application.Id && s.DeletedAt == null).OrderByDescending(s => s.VersionNo).FirstOrDefaultAsync(ct);
         if (submission != null)
         {
-            try { Questionnaire = JsonSerializer.Deserialize<RecruitmentInput>(protection.CreateProtector("Recruitment.FillUpSubmission.v1").Unprotect(submission.ProtectedPayload))?.PreInterview; }
+            try { 
+                var fillUp = JsonSerializer.Deserialize<RecruitmentInput>(protection.CreateProtector("Recruitment.FillUpSubmission.v1").Unprotect(submission.ProtectedPayload));
+                FillUpData = fillUp;
+                Questionnaire = fillUp?.PreInterview;
+            }
             catch (Exception ex) when (ex is CryptographicException or JsonException) { QuestionnaireIssue = "The protected questionnaire could not be opened. Ask your administrator to review the encryption keys."; }
         }
         }
