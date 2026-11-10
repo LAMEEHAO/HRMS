@@ -90,7 +90,19 @@ public sealed class PersonalDataProtector
         if (_legacyEnvironment is null) throw new InvalidOperationException("The shared identity key provider is unavailable.");
         var path = Path.Combine(_legacyEnvironment.ContentRootPath, ".data-protection", "identity-index.key");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        if (!File.Exists(path)) File.WriteAllBytes(path, _protector.Protect(RandomNumberGenerator.GetBytes(32)));
-        return _protector.Unprotect(File.ReadAllBytes(path));
+        if (File.Exists(path))
+        {
+            try
+            {
+                return _protector.Unprotect(File.ReadAllBytes(path));
+            }
+            catch (CryptographicException)
+            {
+                // Key was protected under a different key ring or ephemeral test provider. Regenerate.
+            }
+        }
+        var newKey = RandomNumberGenerator.GetBytes(32);
+        File.WriteAllBytes(path, _protector.Protect(newKey));
+        return newKey;
     }
 }

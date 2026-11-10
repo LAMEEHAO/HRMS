@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using HrmsLogin.Data;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -16,10 +17,12 @@ public sealed class CandidateModel(
     RecruitmentService service,
     IDataProtectionProvider protection,
     IRecruitmentFileStorage storage,
-    IRecruitmentFormConfigService? formConfigService = null
+    IRecruitmentFormConfigService? formConfigService = null,
+    HrmsDbContext? db = null
 ) : PageModel
 {
-    [BindProperty(SupportsGet = true)] public string Token { get; set; } = "";
+    [BindProperty(SupportsGet = true), Microsoft.AspNetCore.Mvc.ModelBinding.Validation.ValidateNever]
+    public string? Token { get; set; } = "";
     [BindProperty] public RecruitmentInput Input { get; set; } = new();
     [BindProperty] public IFormFile? Cv { get; set; }
     // Only upload forms supply a document category. Questionnaires and offer
@@ -38,7 +41,7 @@ public sealed class CandidateModel(
     {
         Response.Headers["Referrer-Policy"] = "no-referrer";
         Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
-        Response.Headers["X-Frame-Options"] = "DENY";
+        Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
     }
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
@@ -46,21 +49,97 @@ public sealed class CandidateModel(
         Headers();
         try
         {
-            Invitation = await service.CandidateViewAsync(Token, protection, ct);
-            Input = Invitation.Input;
-            References = await service.CandidateReferencesAsync(Token, protection, ct);
-            var formCode = Invitation.Purpose == "OFFER" ? "offer" : Invitation.Purpose == "PREHIRE" ? "prehire" : "fillup";
-            FormConfig = formConfigService != null
-                ? await formConfigService.GetFormConfigAsync(Invitation.CompanyId, formCode, ct)
-                : RecruitmentFormConfigService.GetDefaultSchema(formCode);
-            if (Invitation.Purpose == "PREHIRE")
+            var isPreviewMode = string.IsNullOrWhiteSpace(Token)
+                || string.Equals(Token, "preview", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(Request.Query["mode"], "preview", StringComparison.OrdinalIgnoreCase)
+                || Request.Query.ContainsKey("preview")
+                || string.Equals(Request.Query["purpose"], "FILLUP", StringComparison.OrdinalIgnoreCase);
+
+            if (isPreviewMode && (string.IsNullOrWhiteSpace(Token) || Token.Length < 32))
+            {
+                ModelState.Clear();
+                var requestedPurpose = Request.Query["purpose"].ToString().ToUpperInvariant();
+                var purpose = string.IsNullOrWhiteSpace(requestedPurpose) ? "FILLUP" : requestedPurpose;
+
+                Invitation = new CandidateInvitationView(
+                    purpose,
+                    "Candidate Preview",
+                    "Senior Software Engineer",
+                    "HQ Holdings Sdn Bhd",
+                    new RecruitmentInput { PrivacyNoticeVersion = purpose == "FILLUP" ? "RECRUITMENT_FILLUP_V1" : "RECRUITMENT_V1", Status = "NEW" },
+                    null,
+                    null,
+                    null,
+                    "Permanent Full-time",
+                    0,
+                    purpose == "FILLUP" ? "FILLUP_INVITED" : "NEW",
+                    null,
+                    DateTimeOffset.UtcNow.AddDays(7),
+                    1,
+                    new(),
+                    CompanyId: 1,
+                    IsPreview: false);
+                Input = Invitation.Input;
+                References = db != null
+                    ? await db.ReferenceValues.AsNoTracking().Include(r => r.ReferenceType)
+                        .Where(r => r.DeletedAt == null && r.IsActive && new[] { "EDUCATION_LEVEL", "GENDER", "RACE", "RELIGION", "NATIONALITY", "MARITAL_STATUS", "TAX_RESIDENCY", "RELATIONSHIP", "BANK" }.Contains(r.ReferenceType.TypeCode))
+                        .OrderBy(r => r.SortOrder).ToListAsync(ct)
+                    : [];
+                var formCode = purpose == "OFFER" ? "offer" : purpose == "PREHIRE" ? "prehire" : "fillup";
+                FormConfig = formConfigService != null
+                    ? await formConfigService.GetFormConfigAsync(1, formCode, ct)
+                    : RecruitmentFormConfigService.GetDefaultSchema(formCode);
+            }
+            else
+            {
+                Invitation = await service.CandidateViewAsync(Token, protection, ct);
+                Input = Invitation.Input;
+                References = await service.CandidateReferencesAsync(Token, protection, ct);
+                var formCode = Invitation.Purpose == "OFFER" ? "offer" : Invitation.Purpose == "PREHIRE" ? "prehire" : "fillup";
+                FormConfig = formConfigService != null
+                    ? await formConfigService.GetFormConfigAsync(Invitation.CompanyId, formCode, ct)
+                    : RecruitmentFormConfigService.GetDefaultSchema(formCode);
+            }
+
+            if (Invitation.Purpose is "PREHIRE" or "FILLUP")
             {
                 if (Input.EmergencyContacts.Count == 0)
                     Input.EmergencyContacts.Add(new EmergencyContactInput { IsPrimary = true });
                 if (Input.Dependants.Count == 0)
                     Input.Dependants.Add(new DependantInput());
-                if (string.IsNullOrWhiteSpace(Input.BankAccountHolderName))
-                    Input.BankAccountHolderName = Invitation.Name;
+                if (string.IsNullOrWhiteSpace(Input.BankAccountHolderName) && !string.IsNullOrWhiteSpace(Input.FullName))
+                    Input.BankAccountHolderName = Input.FullName;
+                if (string.IsNullOrWhiteSpace(Input.BankName) && Input.BankId.HasValue)
+                    Input.BankName = References.FirstOrDefault(r => r.Id == Input.BankId.Value)?.ValueName;
+                if (Input.References.Count == 0)
+                {
+                    Input.References.Add(new RefereeInput());
+                    Input.References.Add(new RefereeInput());
+                }
+                if (Input.FamilyMembers.Count == 0)
+                {
+                    Input.FamilyMembers.Add(new FamilyMemberInput { MemberType = "Father" });
+                    Input.FamilyMembers.Add(new FamilyMemberInput { MemberType = "Mother" });
+                    Input.FamilyMembers.Add(new FamilyMemberInput { MemberType = "Spouse" });
+                }
+                if (Input.LanguagesProficiency.Count == 0)
+                {
+                    Input.LanguagesProficiency.Add(new() { Language = "Bahasa Malaysia", WrittenRating = 2, SpokenRating = 2 });
+                    Input.LanguagesProficiency.Add(new() { Language = "English Language", WrittenRating = 2, SpokenRating = 2 });
+                    Input.LanguagesProficiency.Add(new() { Language = "Other", WrittenRating = 3, SpokenRating = 3 });
+                }
+                if (Input.Education.Count == 0)
+                {
+                    Input.Education.Add(new EducationInput());
+                }
+                if (Input.Employment.Count == 0)
+                {
+                    Input.Employment.Add(new EmploymentInput());
+                }
+                if (Input.ProfessionalMemberships.Count == 0)
+                {
+                    Input.ProfessionalMemberships.Add(new ProfessionalMembershipInput());
+                }
             }
         }
         catch (EmployeeRuleException e) { ModelState.AddModelError("", e.Message); }
@@ -72,6 +151,32 @@ public sealed class CandidateModel(
         Headers();
         try
         {
+            var isPreviewMode = string.IsNullOrWhiteSpace(Token)
+                || string.Equals(Token, "preview", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(Request.Query["mode"], "preview", StringComparison.OrdinalIgnoreCase)
+                || Request.Query.ContainsKey("preview")
+                || string.Equals(Request.Query["purpose"], "FILLUP", StringComparison.OrdinalIgnoreCase);
+
+            if (isPreviewMode && (string.IsNullOrWhiteSpace(Token) || Token.Length < 32))
+            {
+                ModelState.Remove("Token");
+                ModelState.Remove("Input.RowVersion");
+                ModelState.Remove("Input.Status");
+
+                var postedInput = Input;
+                await OnGetAsync(ct);
+                Input = postedInput;
+                if (Invitation != null)
+                {
+                    Invitation = Invitation with { Input = postedInput };
+                }
+
+                Response.StatusCode = StatusCodes.Status403Forbidden;
+                Message = "Submissions and drafts are disabled in preview mode.";
+                ModelState.AddModelError(string.Empty, "Submissions and drafts are disabled in preview mode.");
+                return Page();
+            }
+
             Invitation = await service.CandidateViewAsync(Token, protection, ct);
             var formCode = Invitation.Purpose == "OFFER" ? "offer" : Invitation.Purpose == "PREHIRE" ? "prehire" : "fillup";
             FormConfig = formConfigService != null
@@ -79,17 +184,21 @@ public sealed class CandidateModel(
                 : RecruitmentFormConfigService.GetDefaultSchema(formCode);
             if (Invitation.IsPreview)
             {
-                Response.StatusCode=StatusCodes.Status403Forbidden;
-                Input=Invitation.Input;ModelState.Clear();
+                Response.StatusCode = StatusCodes.Status403Forbidden;
+                Input = Invitation.Input;
+                ModelState.Clear();
                 throw new EmployeeRuleException("Submissions and drafts are disabled in preview mode.");
             }
             References = await service.CandidateReferencesAsync(Token, protection, ct);
             // Status belongs to HR's shared model, not to any public form.
             ModelState.Remove("Input.Status");
+            if (Invitation.Purpose != "FILLUP")
+            {
+                foreach (var key in ModelState.Keys.Where(k => k.StartsWith("Input.TechnicalRatings", StringComparison.Ordinal)).ToArray())
+                    ModelState.Remove(key);
+            }
             if (Invitation.Purpose is "APPLICATION" or "FILLUP" or "PREHIRE") RecruitmentPublicValidation.IgnoreUnusedRows(Input, ModelState);
-            if (Invitation.Purpose == "FILLUP" && (operation is not ("draft" or "submit") || Cv != null))
-                throw new EmployeeRuleException("Your application details and documents are already on file. Use Save draft or Submit to HR for the pre-interview questionnaire.");
-            if (operation is "education" or "employment" or "referee" or "emergency" or "dependant")
+            if (operation is "education" or "employment" or "referee" or "emergency" or "dependant" or "sibling" or "child" or "membership" or "relative" or "directorship")
             {
                 if (Invitation.Purpose is not ("APPLICATION" or "FILLUP" or "PREHIRE"))
                     throw new EmployeeRuleException("This action is unavailable.");
@@ -100,6 +209,11 @@ public sealed class CandidateModel(
                     "referee" => Input.References.Count >= 20,
                     "emergency" => Input.EmergencyContacts.Count >= 10,
                     "dependant" => Input.Dependants.Count >= 20,
+                    "sibling" => Input.FamilyMembers.Count >= 30,
+                    "child" => Input.FamilyMembers.Count >= 30,
+                    "membership" => Input.ProfessionalMemberships.Count >= 20,
+                    "relative" => Input.OtherInfo.Relatives.Count >= 20,
+                    "directorship" => Input.OtherInfo.Directorships.Count >= 20,
                     _ => true,
                 };
                 if (atLimit)
@@ -112,6 +226,16 @@ public sealed class CandidateModel(
                     Input.EmergencyContacts.Add(new());
                 else if (operation == "dependant")
                     Input.Dependants.Add(new());
+                else if (operation == "sibling")
+                    Input.FamilyMembers.Add(new FamilyMemberInput { MemberType = "Sibling" });
+                else if (operation == "child")
+                    Input.FamilyMembers.Add(new FamilyMemberInput { MemberType = "Child" });
+                else if (operation == "membership")
+                    Input.ProfessionalMemberships.Add(new());
+                else if (operation == "relative")
+                    Input.OtherInfo.Relatives.Add(new());
+                else if (operation == "directorship")
+                    Input.OtherInfo.Directorships.Add(new());
                 else
                     Input.References.Add(new());
 
@@ -179,8 +303,12 @@ public sealed class CandidateModel(
                 }
                 Finished = operation != "draft";
                 Message = Finished
-                    ? (Invitation.Purpose == "PREHIRE"
-                        ? "Thank you! Your pre-employment details have been submitted to HR. HR will now create your company email and HRMS account and send your company email login instructions to your personal email."
+                    ? (Invitation.Purpose == "FILLUP"
+                        ? "Thank you! Your employment application form has been successfully submitted to HR. Your response has been recorded, and HR will review your submission before arranging an interview."
+                        : Invitation.Purpose == "OFFER"
+                        ? "Thank you for accepting the employment offer! Your response has been recorded. HR will proceed with your employee onboarding."
+                        : Invitation.Purpose == "PREHIRE"
+                        ? "Thank you! Your pre-employment details have been submitted to HR."
                         : "Thank you. Your response has been recorded. You may close this page.")
                     : "Draft saved. You can return using this private link before it expires.";
                 if(!Finished){var current=await service.CandidateViewAsync(Token,protection,ct);Input.RowVersion=current.Input.RowVersion;ModelState.Remove("Input.RowVersion");}

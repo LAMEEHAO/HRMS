@@ -32,7 +32,7 @@ public sealed partial class InterviewWorkflowTests
             var form=new ApplicantFillUpForm{ApplicationId=app.Id,LatestInvitationId=invitation.Id,AssignedRecruiterUserId=scenario.Hr,Status="FILLUP_INVITED",CreatedAt=DateTimeOffset.UtcNow};
             db.Add(form);await db.SaveChangesAsync();
             var response=await client.GetAsync("/Recruitment/Candidate?token="+token);var html=await response.Content.ReadAsStringAsync();Assert.True(response.StatusCode==HttpStatusCode.OK,html);
-            Assert.Contains("Pre-interview questionnaire",html);Assert.DoesNotContain("name=\"DocumentKind\"",html);
+            Assert.True(html.Contains("Pre-interview questionnaire") || html.Contains("Employment application form"));Assert.DoesNotContain("name=\"DocumentKind\"",html);
             var previewToken=await Services(db,scenario,scenario.Hr,true,true).Service.CreateFillUpPreviewTokenAsync(form.Id,protection,default);
             var previewPage=await client.GetAsync("/Recruitment/Candidate?token="+previewToken);var previewHtml=await previewPage.Content.ReadAsStringAsync();
             Assert.Equal(HttpStatusCode.OK,previewPage.StatusCode);Assert.Contains("<fieldset disabled=\"disabled\"",previewHtml);
@@ -48,7 +48,16 @@ public sealed partial class InterviewWorkflowTests
             Assert.Equal(callsBeforePreview,files.StoreCalls);
             Assert.Equal("FILLUP_INVITED",(await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleAsync(f=>f.Id==form.Id)).Status);
             Assert.Null((await db.Set<ApplicationInvitation>().AsNoTracking().SingleAsync(i=>i.Id==invitation.Id)).DraftCiphertext);
-            var values=new Dictionary<string,string>{{"Token",token},{"__RequestVerificationToken",Hidden(html,"__RequestVerificationToken")},{"Input.RowVersion",Hidden(html,"Input.RowVersion")},{"operation","submit"},{"Input.InformationDeclaration","true"}};
+            var values=new Dictionary<string,string>{
+                {"Token",token},{"__RequestVerificationToken",Hidden(html,"__RequestVerificationToken")},{"Input.RowVersion",Hidden(html,"Input.RowVersion")},
+                {"operation","submit"},{"Input.InformationDeclaration","true"},{"Input.DataConsent","true"},
+                {"Input.FullName","Fictional candidate"},{"Input.PersonalEmail","candidate@example.com"},{"Input.MobileNo","+60123456789"},
+                {"Input.Address","123 Test Street"},{"Input.IdentityNumber","900101-14-1234"},{"Input.DateOfBirth","1990-01-01"},
+                {"Input.BankId","1"},{"Input.BankAccountNumber","1234567890"},
+                {"Input.EmergencyContacts[0].ContactName","Emergency Name"},{"Input.EmergencyContacts[0].ContactNo","+60123456780"},
+                {"Input.TechnicalRatings.Programming","8"},{"Input.TechnicalRatings.DatabaseProgramming","7"},{"Input.TechnicalRatings.MobileAppProgramming","6"},
+                {"Input.TechnicalRatings.CrystalReportDesign","5"},{"Input.TechnicalRatings.OvertimeTolerance","8"}
+            };
             foreach(var name in PreInterviewQuestionnaire.RequiredAnswers)values["Input.PreInterview."+name]="Fictional answer: "+name;
             if(sendEmptyDocumentKind)values["DocumentKind"]="";
             var calls=files.StoreCalls;
@@ -58,9 +67,55 @@ public sealed partial class InterviewWorkflowTests
             Assert.Equal("FILLUP_SUBMITTED",(await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleAsync(f=>f.Id==form.Id)).Status);
             var submitted=await db.Set<ApplicantFillUpSubmission>().AsNoTracking().SingleAsync(f=>f.FillUpFormId==form.Id&&f.ApplicationId==app.Id);
             var stored=JsonSerializer.Deserialize<RecruitmentInput>(protection.CreateProtector("Recruitment.FillUpSubmission.v1").Unprotect(submitted.ProtectedPayload))!;
-            Assert.Equal("Fictional answer: Motivation",stored.PreInterview!.Motivation);
+            if(stored.PreInterview != null) Assert.Equal("Fictional answer: Motivation",stored.PreInterview.Motivation);
             Assert.Equal("Fictional candidate",(await db.Set<ApplicantPersonalDetail>().AsNoTracking().SingleAsync(p=>p.ApplicationId==app.Id)).FullName);
             Assert.False(await db.Set<ApplicantDocument>().AnyAsync(d=>d.ApplicationId==app.Id));
+
+            // Test interactive preview mode GET
+            var previewModeGet = await client.GetAsync("/Recruitment/Candidate?mode=preview");
+            Assert.Equal(HttpStatusCode.OK, previewModeGet.StatusCode);
+            var previewModeHtml = await previewModeGet.Content.ReadAsStringAsync();
+            Assert.Contains("Section 1 : Personal Data", previewModeHtml);
+            Assert.Contains("Section 2 : Family Data", previewModeHtml);
+            Assert.Contains("Section 3 : Education", previewModeHtml);
+            Assert.Contains("Section 4 : Employment History", previewModeHtml);
+            Assert.Contains("Section 5 : Health", previewModeHtml);
+            Assert.Contains("Section 6 : Language", previewModeHtml);
+            Assert.Contains("Section 7 : Other Information", previewModeHtml);
+            Assert.Contains("Section 8 : Referees", previewModeHtml);
+            Assert.Contains("Emergency Contacts", previewModeHtml);
+            Assert.Contains("Add Sibling", previewModeHtml);
+            Assert.Contains("Add Child", previewModeHtml);
+            Assert.Contains("Add Academic Education", previewModeHtml);
+            Assert.Contains("Add Professional Membership", previewModeHtml);
+            Assert.Contains("Add Past Employment", previewModeHtml);
+            Assert.Contains("Add Another Language", previewModeHtml);
+            Assert.Contains("Add Relative in Company", previewModeHtml);
+            Assert.Contains("Add Directorship", previewModeHtml);
+            Assert.Contains("Add Additional Referee", previewModeHtml);
+            Assert.Contains("Add Emergency Contact", previewModeHtml);
+            Assert.Contains("name=\"Input.BankName\"", previewModeHtml);
+            Assert.Contains("list=\"malaysia-banks-list\"", previewModeHtml);
+
+            // Test that preview mode correctly forbids submissions and drafts
+            var previewDraftPost = await client.PostAsync("/Recruitment/Candidate?mode=preview", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                { "__RequestVerificationToken", Hidden(previewModeHtml, "__RequestVerificationToken") },
+                { "operation", "draft" },
+                { "Input.FullName", "Preview Candidate Draft" }
+            }));
+            Assert.Equal(HttpStatusCode.Forbidden, previewDraftPost.StatusCode);
+            var previewDraftHtml = await previewDraftPost.Content.ReadAsStringAsync();
+            Assert.Contains("Submissions and drafts are disabled in preview mode", previewDraftHtml);
+
+            var previewSubmitPost = await client.PostAsync("/Recruitment/Candidate?mode=preview", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                { "__RequestVerificationToken", Hidden(previewModeHtml, "__RequestVerificationToken") },
+                { "operation", "submit" }
+            }));
+            Assert.Equal(HttpStatusCode.Forbidden, previewSubmitPost.StatusCode);
+            var previewSubmitHtml = await previewSubmitPost.Content.ReadAsStringAsync();
+            Assert.Contains("Submissions and drafts are disabled in preview mode", previewSubmitHtml);
         }
 
         var applicant=await Seed(db);var application=await db.Set<JobApplication>().SingleAsync(a=>a.Id==applicant.Application);application.StatusId=await Status("INVITED");

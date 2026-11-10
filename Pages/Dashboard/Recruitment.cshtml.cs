@@ -1528,7 +1528,29 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 try
                 {
                     var snapshot=JsonSerializer.Deserialize<RecruitmentInput>(protection.CreateProtector("Recruitment.FillUpSubmission.v1").Unprotect(latest.ProtectedPayload));
-                    if(snapshot!=null){Input.PreInterview=snapshot.PreInterview;Input.Skills=snapshot.Skills;Input.Certifications=snapshot.Certifications;Input.Qualifications=snapshot.Qualifications;Input.Languages=snapshot.Languages;Input.AvailabilityDate=snapshot.AvailabilityDate;Input.InformationDeclaration=snapshot.InformationDeclaration;Input.DataConsent=snapshot.DataConsent;}
+                    if(snapshot!=null)
+                    {
+                        Input.PreInterview=snapshot.PreInterview;
+                        Input.TechnicalRatings=snapshot.TechnicalRatings;
+                        Input.FamilyMembers=snapshot.FamilyMembers;
+                        Input.ProfessionalMemberships=snapshot.ProfessionalMemberships;
+                        Input.CurrentlyPursuingCourse=snapshot.CurrentlyPursuingCourse;
+                        Input.PursuingCourseDetails=snapshot.PursuingCourseDetails;
+                        Input.AcademicHonors=snapshot.AcademicHonors;
+                        Input.CurrentEmployment=snapshot.CurrentEmployment;
+                        Input.Health=snapshot.Health;
+                        Input.LanguagesProficiency=snapshot.LanguagesProficiency;
+                        Input.OtherInfo=snapshot.OtherInfo;
+                        Input.VacancySource=snapshot.VacancySource;
+                        Input.VacancySourceOther=snapshot.VacancySourceOther;
+                        Input.Skills=snapshot.Skills;
+                        Input.Certifications=snapshot.Certifications;
+                        Input.Qualifications=snapshot.Qualifications;
+                        Input.Languages=snapshot.Languages;
+                        Input.AvailabilityDate=snapshot.AvailabilityDate;
+                        Input.InformationDeclaration=snapshot.InformationDeclaration;
+                        Input.DataConsent=snapshot.DataConsent;
+                    }
                 }
                 catch(Exception ex) when(ex is System.Security.Cryptography.CryptographicException or JsonException)
                 { ModelState.AddModelError("","The latest protected submission could not be opened. Check the shared Data Protection keys."); }
