@@ -3,7 +3,99 @@
     const page=document.querySelector('.kpi-appraisal-page');
     if(!page||page.dataset.appraisalReady==='true')return;
     page.dataset.appraisalReady='true';
+    const breakdownButton = page.querySelector('[data-score-breakdown]');
+    const closeBreakdown = () => {
+        if (!breakdownButton) return;
+        breakdownButton.setAttribute('aria-expanded', 'false');
+        document.getElementById(breakdownButton.getAttribute('aria-controls')).hidden = true;
+    };
+    closeBreakdown();
+    window.addEventListener('pageshow', closeBreakdown);
+    breakdownButton?.addEventListener('click', () => {
+        const expanded = breakdownButton.getAttribute('aria-expanded') !== 'true';
+        breakdownButton.setAttribute('aria-expanded', String(expanded));
+        document.getElementById(breakdownButton.getAttribute('aria-controls')).hidden = !expanded;
+    });
+    const attentionPanel = page.querySelector('[data-score-attention]');
+    if (attentionPanel) {
+        const filter = attentionPanel.querySelector('[data-score-issue-filter]');
+        const issues = [...attentionPanel.querySelectorAll('[data-score-issue]')];
+        const more = attentionPanel.querySelector('[data-score-show-all]');
+        const count = attentionPanel.querySelector('.corporate-kpi-issue-count');
+        let showAll = false;
+        const update = () => {
+            const matches = issues.filter(issue => !filter.value || issue.dataset[filter.value] === 'true');
+            issues.forEach(issue => { issue.hidden = true; });
+            matches.slice(0, showAll ? matches.length : 3).forEach(issue => { issue.hidden = false; });
+            count.textContent = String(matches.length);
+            more.hidden = showAll || matches.length <= 3;
+            attentionPanel.querySelector('[data-score-no-issues]').hidden = matches.length > 0;
+            attentionPanel.querySelector('[data-score-issue-result]').textContent =
+                `${Math.min(matches.length, showAll ? matches.length : 3)} of ${matches.length} issues shown`;
+        };
+        filter.addEventListener('change', () => { showAll = false; update(); });
+        more.addEventListener('click', () => { showAll = true; update(); });
+        update();
+    }
+    const actualSource = page.querySelector('[data-kpi-actual-source]');
+    if (actualSource) {
+        const examples = page.querySelectorAll('[data-kpi-source-example]');
+        const showExample = () => {
+            examples.forEach(example => { example.hidden = example.dataset.kpiSourceExample !== actualSource.value; });
+        };
+        actualSource.addEventListener('change', showExample);
+        showExample();
+    }
+    const statusChips = page.querySelector('[data-kpi-chips]');
+    if (statusChips) {
+        const records = [...page.querySelectorAll('[data-kpi-record]')];
+        const buttons = [...statusChips.querySelectorAll('[data-kpi-filter]')];
+        const empty = page.querySelector('[data-kpi-no-status]');
+        const announcement = page.querySelector('[data-kpi-filter-result]');
+        statusChips.hidden = false;
+        statusChips.addEventListener('click', event => {
+            const button = event.target.closest('[data-kpi-filter]');
+            if (!button) return;
+            const status = button.dataset.kpiFilter;
+            buttons.forEach(chip => chip.setAttribute('aria-pressed', String(chip === button)));
+            records.forEach(record => { record.hidden = status !== 'all' && record.dataset.kpiRecord !== status; });
+            const count = records.filter(record => !record.hidden).length;
+            empty.hidden = status === 'all' || count > 0;
+            announcement.textContent = `${count} KPIs shown on this page`;
+        });
+    }
+
+    const statusGuide = page.querySelector('#corporate-kpi-status-guide');
+    const statusGuideButton = page.querySelector('[popovertarget="corporate-kpi-status-guide"]');
+    if (statusGuide && statusGuideButton) {
+        statusGuide.addEventListener('toggle', event => {
+            if (event.newState === 'closed') statusGuideButton.focus({ preventScroll: true });
+        });
+    }
+
+    const kpiSearch = page.querySelector('#corporate-kpi-search');
+    const clearKpiSearch = page.querySelector('[data-kpi-clear-search]');
+    if (kpiSearch && clearKpiSearch) {
+        const sync = () => { clearKpiSearch.hidden = !kpiSearch.value; };
+        kpiSearch.addEventListener('input', sync);
+        clearKpiSearch.addEventListener('click', () => {
+            kpiSearch.value = '';
+            sync();
+            kpiSearch.focus();
+        });
+        sync();
+    }
+
     page.addEventListener('click', event => {
+        const backdrop = event.target.closest('dialog.corporate-kpi-drawer[open]');
+        if (backdrop && event.target === backdrop) {
+            const bounds = backdrop.getBoundingClientRect();
+            if (event.clientX < bounds.left || event.clientX > bounds.right ||
+                event.clientY < bounds.top || event.clientY > bounds.bottom) {
+                backdrop.close();
+                return;
+            }
+        }
         const close = event.target.closest('[data-close-cycle-drawer]');
         if (close) {
             close.closest('dialog').close();
@@ -14,9 +106,11 @@
         const drawer = document.getElementById(link.dataset.cycleDrawer ?? link.dataset.kpiDrawer);
         if (typeof drawer?.showModal !== 'function') return;
         event.preventDefault();
+        const restoreLinkFocus = !link.hasAttribute('data-kpi-drawer') || event.detail === 0;
+        if (!restoreLinkFocus && document.activeElement === link) link.blur();
         drawer.showModal();
         drawer.querySelector('h2')?.focus();
-        drawer.addEventListener('close', () => link.focus(), { once: true });
+        if (restoreLinkFocus) drawer.addEventListener('close', () => link.focus({ preventScroll: true }), { once: true });
     });
 
     page.querySelectorAll('[data-cycle-shift]').forEach(panel => {

@@ -1,0 +1,10 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+<nav class="appraisal-workspace-tabs" aria-label="@Model.Title sections">
+    @foreach (var tab in Model.WorkspaceTabs)
+    {
+        <a asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug"
+           asp-route-section="@tab.Slug" asp-route-Mode="@(Model.Id.HasValue ? "view" : null)"
+           asp-route-Id="@Model.Id" asp-route-CycleFilter="@Model.CycleFilter"
+           aria-current="@(tab.Slug == Model.Section ? "page" : null)">@tab.Label</a>
+    }
+</nav>

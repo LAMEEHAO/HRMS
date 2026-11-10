@@ -1,0 +1,19 @@
+@model (HrmsLogin.Pages.Dashboard.AppraisalsModel PageModel, HrmsLogin.Services.AppraisalObjectiveRow Objective)
+@{
+    var row = Model.Objective;
+    var canArchive = row.Goal.ArchivedAt == null && Model.PageModel.Can("approve", "objective.publish") &&
+        Model.PageModel.Cycles.Any(c => c.Cycle.Id == row.Goal.CycleId && c.Cycle.WorkflowVersion == 2 && c.Cycle.WorkflowState != "CLOSED");
+}
+@if (canArchive)
+{
+    <details class="corporate-kpi-archive">
+        <summary>Archive KPI</summary>
+        <form method="post" class="appraisal-inline-form corporate-kpi-action" data-confirm="Archive this KPI and exclude it from the company score?">
+            <input name="Input.Id" value="@row.Goal.Id" type="hidden"/>
+            <input name="Input.Version" value="@Convert.ToBase64String(row.Goal.RowVersion)" type="hidden"/>
+            <input name="Input.CycleId" value="@row.Goal.CycleId" type="hidden"/>
+            <label><span>Archive reason</span><input name="Input.Reason" maxlength="1000" required /></label>
+            <button name="operation" value="archive-objective" class="dashboard-button company-cancel-button">Archive KPI</button>
+        </form>
+    </details>
+}

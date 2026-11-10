@@ -1160,7 +1160,8 @@ summary {
 .nav-menu-details-header-icon svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .nav-menu-details h2{font-size:16px;font-weight:750;color:var(--dash-ink);margin:0;line-height:1.45;overflow-wrap:anywhere}
 .nav-menu-details-kicker{display:block;color:var(--dash-blue-dark);font-size:9px;font-weight:750;letter-spacing:.1em;line-height:1.4;margin-bottom:5px}
-.nav-menu-details-close{background:var(--dash-surface);border:1px solid var(--dash-accent-border);border-radius:50%;cursor:pointer;font-size:21px;color:var(--dash-blue-dark);width:30px;height:30px;display:grid;place-items:center;flex:0 0 30px;align-self:flex-start;line-height:1;transition:background .15s ease,box-shadow .15s ease}
+.nav-menu-details-close{background:var(--dash-surface);border:1px solid var(--dash-accent-border);border-radius:50%;cursor:pointer;font-size:21px;color:var(--dash-blue-dark);width:30px;height:30px;box-sizing:border-box;padding:0;display:grid;place-items:center;flex:0 0 30px;align-self:flex-start;line-height:1;transition:background .15s ease,box-shadow .15s ease}
+.nav-menu-details-close svg{display:block;width:16px;height:16px}
 .nav-menu-details-close:hover{background:var(--dash-blue-soft)}
 .nav-menu-details-close:focus-visible{outline:2px solid var(--dash-blue);outline-offset:3px}
 .nav-menu-details-body{padding:0 20px 18px}
@@ -15780,3 +15781,7 @@ body.ename-modal-open {
     border: 1px solid #cbd5e1;
   }
 }
+
+/* Pending feedback tasks use live, individually scoped assignments. */
+.feedback-nav-count { padding: 2px 7px; border-radius: 999px; background: rgb(255 255 255 / .18); font-size: 11px; margin-left: auto; font-variant-numeric: tabular-nums; }
+.feedback-nav-soon { font-size: 11px; margin-left: auto; opacity: .75; }

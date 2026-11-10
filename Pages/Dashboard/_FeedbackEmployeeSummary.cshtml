@@ -1,0 +1,8 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@using HrmsLogin.Services
+<div class="feedback-page feedback-employee">
+@foreach (var summary in Model.FeedbackSummaries)
+{
+    <section class="feedback-card"><div class="feedback-section-head"><div><span class="feedback-type">@(summary.Kind == "PEER" ? "Peer feedback" : "360° feedback")</span><h2>@summary.RoundName</h2></div><span class="feedback-pill" data-state="released">Released summary</span></div><p class="feedback-muted">Supporting information. Does not change your official score.</p><div class="feedback-perspectives">@foreach (var rating in FeedbackService.Read<List<FeedbackRating>>(summary.RatingsJson)) { <div><strong>@HrmsLogin.Pages.Dashboard.FeedbackModel.Label(rating.Perspective)</strong><span class="feedback-rating-score">@rating.Rating.ToString("0.00") <small>/ 5</small></span></div> }</div><div class="feedback-fields"><div><h3>Strengths</h3><p class="feedback-narrative">@summary.Strengths</p></div><div><h3>Development areas</h3><p class="feedback-narrative">@summary.Development</p></div></div></section>
+}
+</div>

@@ -27,6 +27,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
             var role=Request.Headers["X-Kpi-Actor"].FirstOrDefault()??Request.Query["testActor"].FirstOrDefault()??Request.Cookies["KpiFixtureActor"]??"hr";
+            if(role=="anonymous") return Task.FromResult(AuthenticateResult.NoResult());
             if(Request.Query.ContainsKey("testActor"))Response.Cookies.Append("KpiFixtureActor",role,new(){HttpOnly=true,SameSite=SameSiteMode.Strict});
             var s=identity.Scenario;var user=role=="employee"?s.EmployeeUser:role=="manager"?s.ManagerUser:s.HrUser;var employee=role=="employee"?s.Employee:role=="manager"?s.Manager:s.Hr;
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity([
@@ -44,6 +45,7 @@ public sealed partial class CompanyScopedAuthorizationTests
     {
         var s=await KpiSeed();var ids=await KpiAssign(s);var root=ModuleAuditNavigationMigrationTests.Root();
         long corporateId;
+        long siteId;
         await using (var db = fixture.NewScopedContext(s.Company))
         {
             var service = KpiService(db, s.HrUser, s.Company, out _);
@@ -64,12 +66,25 @@ public sealed partial class CompanyScopedAuthorizationTests
             };
             db.Add(branch);
             await db.SaveChangesAsync();
-            await service.ExecuteAsync("site-operational-kpi", "save-objective", new()
+            siteId = await service.ExecuteAsync("site-operational-kpi", "save-objective", new()
             {
                 CycleId = ids.Cycle, EmployeeId = s.Hr, Name = "Fictional linked site turnaround",
                 BranchId = branch.Id, ParentVersionId = corporate.CurrentVersionId, Direction = "LOWER",
                 Target = 8, Weight = 100, DueDate = Today.AddDays(19)
             });
+            var site = await service.ObjectiveDetailAsync("site-operational-kpi", siteId, default);
+            await service.ExecuteAsync("site-operational-kpi", "publish-objective", new() { Id = siteId, CycleId = ids.Cycle, EmployeeId = s.Hr, BranchId = branch.Id, Version = Convert.ToBase64String(site.Goal.RowVersion), Reason = "Publish site baseline" });
+            site = await service.ObjectiveDetailAsync("site-operational-kpi", siteId, default);
+            await service.ExecuteAsync("site-operational-kpi", "objective-progress", new() { Id = siteId, CycleId = ids.Cycle, EmployeeId = s.Hr, BranchId = branch.Id, Version = Convert.ToBase64String(site.Goal.RowVersion), Actual = 9 });
+            site = await service.ObjectiveDetailAsync("site-operational-kpi", siteId, default);
+            await service.ExecuteAsync("site-operational-kpi", "save-objective", new() { Id = siteId, CycleId = ids.Cycle, EmployeeId = s.Hr, BranchId = branch.Id, Version = Convert.ToBase64String(site.Goal.RowVersion), Name = "Fictional site revised draft", Direction = "LOWER", Target = 10, Weight = 100, DueDate = Today.AddDays(19) });
+            // Put the original site beyond the old 200-row editor lookup.
+            var newerGoals = Enumerable.Range(0, 201).Select(n => new HrmsLogin.Models.AppraisalGoal { CompanyId = s.Company, CycleId = ids.Cycle, Kind = "SITE", OwnerEmployeeId = s.Hr, BranchId = branch.Id, CreatedAt = DateTimeOffset.UtcNow.AddMinutes(1) }).ToList();
+            db.AddRange(newerGoals); await db.SaveChangesAsync();
+            var newerVersions = newerGoals.Select((goal,n) => new HrmsLogin.Models.AppraisalGoalVersion { GoalId = goal.Id, VersionNo = 1, Title = $"Fictional site backlog {n}", Target = 10, Weight = 100, DueDate = Today.AddDays(19) }).ToList();
+            db.AddRange(newerVersions); await db.SaveChangesAsync();
+            for (var n = 0; n < newerGoals.Count; n++) newerGoals[n].CurrentVersionId = newerVersions[n].Id;
+            await db.SaveChangesAsync();
         }
         var hold=int.TryParse(Environment.GetEnvironmentVariable("HRMS_KPI_BROWSER_HOLD_SECONDS"),out var seconds)?Math.Clamp(seconds,0,1200):0;
         Environment.SetEnvironmentVariable("DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE","false");
@@ -80,7 +95,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         b.Services.AddScoped(sp=>fixture.NewScopedContext(s.Company,sp.GetRequiredService<IHttpContextAccessor>()));
         b.Services.AddSingleton<IRoleDashboardCatalog,RoleDashboardCatalog>();b.Services.AddSingleton<IRoleDashboardResolver,RoleDashboardResolver>();b.Services.AddSingleton<ISystemThemeService,KpiTheme>();
         b.Services.AddScoped<ICurrentCompanyContext,CurrentCompanyContext>();b.Services.AddScoped<ICompanyTimeService,CompanyTimeService>();b.Services.AddScoped<ICompanyContextService,CompanyContextService>();b.Services.AddScoped<ISystemParameterService,SystemParameterService>();
-        b.Services.AddScoped<INavigationPermissionService>(sp=>Navigation(sp.GetRequiredService<HrmsDbContext>(),sp.GetRequiredService<IHttpContextAccessor>()));b.Services.AddScoped<IHrmsAuditWriter,HrmsAuditWriter>();b.Services.AddScoped<AppraisalAuthorization>();b.Services.AddScoped<AppraisalService>();
+        b.Services.AddScoped<INavigationPermissionService>(sp=>Navigation(sp.GetRequiredService<HrmsDbContext>(),sp.GetRequiredService<IHttpContextAccessor>()));b.Services.AddScoped<IHrmsAuditWriter,HrmsAuditWriter>();b.Services.AddScoped<AppraisalAuthorization>();b.Services.AddScoped<AppraisalService>();b.Services.AddScoped<FeedbackService>();
         b.Services.AddScoped<AuditTrailReadService>();
         await using var host=b.Build();host.UseStaticFiles();host.UseRouting();host.UseAuthentication();host.UseAuthorization();host.MapRazorPages();host.MapHub<NotificationHub>("/notifications/hub");
         await host.StartAsync().WaitAsync(TimeSpan.FromSeconds(30));
@@ -97,6 +112,22 @@ public sealed partial class CompanyScopedAuthorizationTests
             var strategy = await client.GetStringAsync(strategyPath);
             Assert.Contains("Fictional corporate turnaround", strategy);
             Assert.Contains("Fictional linked site turnaround", strategy);
+            Assert.Contains("Published KPI counts for the selected cycle", strategy);
+            var oldSite = await client.GetStringAsync(rootPath + $"site-operational-kpi?Mode=objective&Id={siteId}&CycleFilter={ids.Cycle}");
+            Assert.Contains("Fictional site revised draft", oldSite);
+            Assert.Contains("Recorded progress still uses published", oldSite);
+            Assert.Contains("target 8", oldSite);
+            var combined = await client.GetStringAsync(rootPath + "my-appraisal");
+            Assert.Contains("My reviews", combined); Assert.Contains("Self assessment", combined);
+            var combinedTeam = await client.GetStringAsync(rootPath + "team-appraisals");
+            Assert.Contains("All appraisals", combinedTeam); Assert.Contains("Review tasks", combinedTeam);
+            var allCycles = await client.GetStringAsync(strategyPath + "?CycleFilter=0");
+            Assert.Contains("id=\"corporate-kpi-cycle\"", allCycles);
+            Assert.DoesNotContain("Choose review cycle", allCycles);
+            Assert.DoesNotContain("id=\"corporate-score-title\"", allCycles);
+            Assert.Equal("1 day", CorporateKpiDisplay.Value(1, "days"));
+            Assert.Equal("90%", CorporateKpiDisplay.Value(90, "%"));
+            Assert.Equal("86.123456", CorporateKpiDisplay.Input(86.123456m));
             var cycleStrategy = await client.GetStringAsync(strategyPath + $"?CycleFilter={ids.Cycle}&Search=no-matching-kpi");
             Assert.Contains("Missing actual", cycleStrategy);
             Assert.Contains("Company score", cycleStrategy);
@@ -117,6 +148,26 @@ public sealed partial class CompanyScopedAuthorizationTests
                     Assert.DoesNotContain("Fictional linked site turnaround", restricted);
                 }
                 finally { await permission.ExecuteUpdateAsync(update => update.SetProperty(item => item.CanView, true)); }
+            }
+            await using (var grants = fixture.NewScopedContext(s.Company))
+            {
+                var module = await grants.Modules.SingleAsync(item => item.RouteSlug == "corporate-kpi");
+                var permissions = grants.RoleModulePermissions.Where(item => item.ModuleId == module.Id && item.RoleId == s.Role && item.CompanyId == s.Company);
+                await permissions.ExecuteUpdateAsync(update => update.SetProperty(item => item.CanEdit, false)
+                    .SetProperty(item => item.CanCreate, false).SetProperty(item => item.CanApprove, false));
+                try
+                {
+                    var readOnly = await client.GetStringAsync(strategyPath);
+                    Assert.Contains("Fictional corporate turnaround", readOnly);
+                    Assert.DoesNotContain(">Add KPI<", readOnly);
+                    Assert.DoesNotContain("value=\"archive-objective\"", readOnly);
+                    Assert.DoesNotContain("value=\"objective-progress\"", readOnly);
+                }
+                finally
+                {
+                    await permissions.ExecuteUpdateAsync(update => update.SetProperty(item => item.CanEdit, true)
+                        .SetProperty(item => item.CanCreate, true).SetProperty(item => item.CanApprove, true));
+                }
             }
             foreach(var mode in new[]{"template","templates","cycle"}){var r=await client.GetAsync(rootPath+"appraisal-cycles?Mode="+mode);Assert.Equal(HttpStatusCode.OK,r.StatusCode);}
             using (var list = new HttpRequestMessage(HttpMethod.Get, rootPath + "my-appraisal"))

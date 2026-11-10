@@ -1,75 +1,145 @@
 @model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@using HrmsLogin.Pages.Dashboard
 @if (Model.KpiSummary is { } summary)
 {
     var measuredWeight = summary.Rows.Where(row => row.Attainment.HasValue).Sum(row => row.Weight);
     var score = summary.Score;
-    var attention = summary.Rows.Where(row => (Model.Attention != "overdue" && row.Attainment == null) ||
-        (Model.Attention != "missing" && row.Overdue)).ToList();
-    <section class="content-card corporate-kpi-summary" aria-labelledby="corporate-score-title">
-        <div class="corporate-kpi-metrics">
-            <div><h2 id="corporate-score-title">Company score</h2><strong>@(score is decimal value ? $"{value:0.##}%" : "Incomplete")</strong></div>
-            <div><h3>Published weight</h3><strong>@summary.Weight.ToString("0.######")%</strong><small>100% required</small></div>
-            <div><h3>Results recorded</h3><strong>@summary.Rows.Count(row => row.Attainment.HasValue) / @summary.Rows.Count</strong></div>
+    var below = summary.Rows.Where(row => row.Attainment is < 100).ToList();
+    var issues = summary.Rows.Where(row => row.Overdue || row.Attainment is null or < 100).ToList();
+    var maxPoints = summary.Rows.Select(row => row.Contribution ?? 0).DefaultIfEmpty().Max();
+    var circumference = (decimal)(2 * Math.PI * 69);
+    var arcLength = (score ?? 0) / 100 * circumference;
+    var scoreLabel = score.HasValue ? CorporateKpiDisplay.Number(score.Value) + "%" : "Incomplete";
+    var scoreStatus = score is >= 100 ? "met" : score.HasValue ? "behind" : "missing";
+    <div class="corporate-kpi-metrics" aria-label="Published KPI counts for the selected cycle">
+        <div><span class="corporate-kpi-stat-icon" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", "all")</span><strong>@summary.Rows.Count</strong><span>Published</span>
+            @if (summary.TotalCount > summary.Rows.Count) { <small>of @summary.TotalCount total</small> }
         </div>
-        @if (summary.Rows.Count == 0)
+        <div><span class="corporate-kpi-stat-icon" data-kpi-status="met" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", "met")</span><strong>@summary.Rows.Count(row => row.Attainment == 100)</strong><span>Target met</span></div>
+        <div><span class="corporate-kpi-stat-icon" data-kpi-status="behind" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", "behind")</span><strong>@below.Count</strong><span>Below target</span></div>
+        <div><span class="corporate-kpi-stat-icon" data-kpi-status="missing" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", "missing")</span><strong>@summary.Rows.Count(row => !row.Attainment.HasValue)</strong><span>No actual yet</span></div>
+    </div>
+    <section class="content-card corporate-kpi-summary" aria-labelledby="corporate-score-title">
+        <div class="corporate-kpi-score-hero">
+            <div class="corporate-kpi-score-main">
+                <h2 id="corporate-score-title">Company score</h2>
+                <p class="corporate-kpi-score-cycle">@Model.Cycles.FirstOrDefault(row => row.Cycle.Id == Model.CycleFilter)?.Cycle.CycleName</p>
+                <div class="corporate-kpi-score-reading">
+                <div class="corporate-kpi-gauge" data-kpi-status="@scoreStatus" role="img" aria-label="Company score: @scoreLabel">
+                    <svg viewBox="0 0 150 150" aria-hidden="true">
+                        <circle class="corporate-kpi-gauge-track" cx="75" cy="75" r="69" />
+                        <circle class="corporate-kpi-gauge-fill" cx="75" cy="75" r="69"
+                                transform="rotate(-90 75 75)" stroke-linecap="round"
+                                stroke-opacity="@(score is > 0 ? "1" : "0")"
+                                stroke-dasharray="@CorporateKpiDisplay.Input(arcLength) @CorporateKpiDisplay.Input(circumference - arcLength)" />
+                    </svg>
+                    <strong class="corporate-kpi-gauge-value @(score.HasValue ? null : "corporate-kpi-gauge-incomplete")" aria-hidden="true">
+                        @if (score.HasValue)
+                        {
+                            <span>@CorporateKpiDisplay.Number(score.Value)</span><small>%</small>
+                        }
+                        else
+                        {
+                            <span>Incomplete</span>
+                        }
+                    </strong>
+                </div>
+                <div class="corporate-kpi-score-notes">
+                    <span class="corporate-kpi-score-state" data-kpi-status="@scoreStatus">
+                        @await Html.PartialAsync("_CorporateKpiIcon", scoreStatus)
+                        @(score is >= 100 ? "Target achieved" : score.HasValue ? "Below target" : "Awaiting results")
+                    </span>
+                    <dl class="corporate-kpi-score-facts">
+                        <div><dt>Published weight</dt><dd>@CorporateKpiDisplay.Number(summary.Weight)%</dd></div>
+                        <div><dt>Results recorded</dt><dd>@summary.Rows.Count(row => row.Attainment.HasValue)<span> / @summary.Rows.Count</span></dd></div>
+                    </dl>
+                    @if (score is >= 90 && below.Count > 0)
+                    {
+                        <p class="corporate-kpi-score-context"><strong>@below.Count @(below.Count == 1 ? "KPI" : "KPIs") below target</strong><span>@CorporateKpiDisplay.Number(decimal.Round(below.Min(row => row.Attainment!.Value)))–@CorporateKpiDisplay.Number(decimal.Round(below.Max(row => row.Attainment!.Value)))% attained</span></p>
+                    }
+                    @if (summary.Rows.Count == 0)
+                    {
+                        <p class="corporate-kpi-score-caption">Publish a KPI to start scoring this cycle.</p>
+                    }
+                    else
+                    {
+                        <button type="button" class="corporate-kpi-breakdown-toggle" aria-expanded="false" aria-controls="corporate-kpi-breakdown" data-score-breakdown>View breakdown @await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</button>
+                    }
+                </div>
+                </div>
+            </div>
+            <section class="corporate-kpi-score-attention" aria-labelledby="corporate-kpi-attention-title" data-score-attention>
+                <header>
+                    <h3 id="corporate-kpi-attention-title">Needs attention <span class="corporate-kpi-issue-count">@issues.Count</span></h3>
+                    <label class="visually-hidden" for="corporate-kpi-issue-filter">Issue type</label>
+                    <select id="corporate-kpi-issue-filter" data-score-issue-filter>
+                        <option value="">All issues</option>
+                        <option value="below">Below target</option>
+                        <option value="missing" selected="@(Model.Attention == "missing")">Missing actual</option>
+                        <option value="overdue" selected="@(Model.Attention == "overdue")">Missed deadline</option>
+                    </select>
+                </header>
+                <ul class="corporate-kpi-issue-list">
+                    @foreach (var row in issues)
+                    {
+                        var code = row.Overdue ? "overdue" : row.Attainment.HasValue ? "behind" : "missing";
+                        var label = code == "overdue" ? "Overdue" : code == "behind" ? "Target not met" : "No actual yet";
+                        <li data-score-issue data-below="@(row.Attainment is < 100 ? "true" : "false")" data-missing="@(!row.Attainment.HasValue ? "true" : "false")" data-overdue="@(row.Overdue ? "true" : "false")" data-kpi-status="@code">
+                            <div class="corporate-kpi-issue-content">
+                                <div class="corporate-kpi-issue-heading"><strong>@row.Title</strong>@await Html.PartialAsync("_CorporateKpiStatus", (code, label, code))</div>
+                                <div class="corporate-kpi-issue-progress"><progress max="100" value="@CorporateKpiDisplay.Input(row.Attainment ?? 0)" aria-label="Target attainment for @row.Title"></progress>
+                                    <span>@(row.Attainment.HasValue ? CorporateKpiDisplay.Number(row.Attainment.Value) + "%" : "No actual")</span>
+                                </div>
+                            </div>
+                            <a href="@Model.Link("objective", row.Id)" aria-label="Open KPI @row.Title">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-up-right")</a>
+                        </li>
+                    }
+                </ul>
+                <div class="corporate-kpi-all-clear" data-score-no-issues hidden="@(issues.Count > 0)">
+                    <span data-kpi-status="met" class="corporate-kpi-stat-icon">@await Html.PartialAsync("_CorporateKpiIcon", "met")</span>
+                    <strong>@(summary.Rows.Count == 0 ? "No published KPIs" : issues.Count == 0 ? "All clear" : "No matching issues")</strong>
+                    <p>@(summary.Rows.Count == 0 ? "Publish a KPI to start tracking results." : issues.Count == 0 ? "All published KPIs meet their targets." : "Choose another issue type to see more.")</p>
+                </div>
+                <button type="button" class="corporate-kpi-issues-more" data-score-show-all hidden>View all issues @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</button>
+                <span class="visually-hidden" aria-live="polite" data-score-issue-result></span>
+            </section>
+        </div>
+        @if (summary.Rows.Count > 0)
         {
-            <p>Publish a Corporate KPI to start scoring this cycle.</p>
-        }
-        else
-        {
-            <details class="corporate-kpi-breakdown">
-                <summary>View score breakdown</summary>
-                <p>Attainment is capped at 100%. Optional KPIs with no actual are excluded and measured weights are rescaled.</p>
+            <div id="corporate-kpi-breakdown" class="corporate-kpi-score-breakdown" hidden>
+                <div class="corporate-kpi-breakdown-heading"><h3>Score breakdown</h3>
+                    <button type="button" class="corporate-kpi-guide-trigger" aria-label="How the score is calculated" popovertarget="corporate-kpi-score-help">@await Html.PartialAsync("_CorporateKpiIcon", "info")</button>
+                    <div id="corporate-kpi-score-help" class="corporate-kpi-popover corporate-kpi-score-guide" popover role="dialog" aria-labelledby="corporate-kpi-score-guide-title">
+                        <h3 id="corporate-kpi-score-guide-title">How the score works</h3>
+                        <dl>
+                            <div><dt>Maximum attainment</dt><dd>Each KPI earns up to <strong>100%</strong>.</dd></div>
+                            <div><dt>Optional result missing</dt><dd>That KPI is left out. The remaining weights are adjusted to total 100%.</dd></div>
+                            <div><dt>Score incomplete</dt><dd>A required result is missing, or published weights do not total 100%.</dd></div>
+                        </dl>
+                    </div>
+                </div>
                 <div class="company-table-wrap">
                     <table class="company-table">
-                        <thead><tr><th scope="col">KPI</th><th scope="col">Weight</th><th scope="col">Attainment</th><th scope="col">Score contribution</th></tr></thead>
+                        <thead><tr><th scope="col">KPI</th><th scope="col">Weight</th><th scope="col">Attainment</th><th scope="col">Contribution</th></tr></thead>
                         <tbody>
                             @foreach (var row in summary.Rows)
                             {
                                 <tr><td><a href="@Model.Link("objective", row.Id)">@row.Title</a></td>
-                                    <td>@row.Weight.ToString("0.######")%</td>
-                                    <td>@(row.Attainment is decimal attainment ? $"{attainment:0.##}%" : row.Required ? "Required actual missing" : "Optional actual missing")</td>
-                                    <td>@(score.HasValue && row.Contribution is decimal part ? $"{part * 100 / measuredWeight:0.##} points" : "—")</td></tr>
+                                    <td>@CorporateKpiDisplay.Number(row.Weight)%</td>
+                                    <td>@(row.Attainment.HasValue ? CorporateKpiDisplay.Number(row.Attainment.Value) + "%" : row.Required ? "Required actual missing" : "Optional actual missing")</td>
+                                    <td>@if (score.HasValue && row.Contribution is decimal part)
+                                        {
+                                            <span>@CorporateKpiDisplay.Number(part * 100 / measuredWeight) points</span>
+                                            <progress max="@CorporateKpiDisplay.Input(Math.Max(1, maxPoints))" value="@CorporateKpiDisplay.Input(part)" aria-label="Relative contribution for @row.Title"></progress>
+                                        }
+                                        else { <span>Unavailable</span> }
+                                    </td></tr>
                             }
                         </tbody>
+                        <tfoot><tr><th scope="row">Total</th><td>@CorporateKpiDisplay.Number(summary.Weight)%</td><td></td><td>@(score.HasValue ? CorporateKpiDisplay.Number(score.Value) + " points" : "Incomplete")</td></tr></tfoot>
                     </table>
                 </div>
-            </details>
+            </div>
         }
-    </section>
-    <section class="content-card corporate-kpi-attention" aria-labelledby="corporate-kpi-attention-title">
-        <h2 id="corporate-kpi-attention-title">Needs Attention</h2>
-        <form method="get" class="appraisal-filters">
-            <input type="hidden" name="CycleFilter" value="@Model.CycleFilter" />
-            <input type="hidden" name="Mode" value="@Model.Mode" />
-            <input type="hidden" name="Search" value="@Model.Search" />
-            <label><span>Issue</span><select name="Attention">
-                <option value="">All issues</option>
-                <option value="missing" selected="@(Model.Attention == "missing")">Missing actual</option>
-                <option value="overdue" selected="@(Model.Attention == "overdue")">Missed deadline</option>
-            </select></label>
-            <button class="dashboard-button company-cancel-button">Filter issues</button>
-        </form>
-        @if (attention.Count == 0)
-        {
-            <p>No matching issues in this cycle.</p>
-        }
-        else
-        {
-            <ul>
-                @foreach (var row in attention)
-                {
-                    <li><a href="@Model.Link("objective", row.Id)">@row.Title</a>
-                        <span class="appraisal-badge">@(row.Overdue && row.Attainment == null ? "Overdue · Missing actual" : row.Overdue ? "Overdue" : "Missing actual")</span></li>
-                }
-            </ul>
-        }
-    </section>
-}
-else
-{
-    <section class="content-card corporate-kpi-summary">
-        <h2>Company score</h2>
-        <p>Select a review cycle to see its weighted score and KPIs that need attention.</p>
     </section>
 }

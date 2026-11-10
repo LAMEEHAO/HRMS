@@ -16,7 +16,13 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     public string Section => RouteData.Values["section"]?.ToString() ?? "";
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public AppraisalActor Actor { get; private set; } = null!;
-    public string Title => Actor.Access.ModuleName;
+    public string Title => Section switch
+    {
+        "self-assessment" => "My Appraisal",
+        "review-subordinates" => "Team Appraisals",
+        _ => Actor.Access.ModuleName
+    };
+    public IReadOnlyList<(string Slug, string Label)> WorkspaceTabs { get; private set; } = [];
     public bool Ready { get; private set; }
     public bool Enabled => service.Enabled;
     public bool IsOwn => AppraisalAuthorization.IsOwn(Section);
@@ -56,15 +62,33 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     public IReadOnlyList<AppraisalListRow> Rows { get; private set; } = [];
     public int Total { get; private set; }
     public int Pages => Math.Max(1, (Total + 24) / 25);
+    public IReadOnlyList<EmployeeFeedback> FeedbackSummaries { get; private set; } = [];
     public AppraisalDetail? Detail { get; private set; }
     public AppraisalFormVersion? Template { get; private set; }
     public IReadOnlyList<AppraisalFormSection> TemplateSections { get; private set; } = [];
     public IReadOnlyList<AppraisalCriterion> TemplateCriteria { get; private set; } = [];
-    public string Link(string? mode = null, long? id = null, int? page = null) => Url.Page("/Dashboard/Appraisals", new { roleDashboard = Definition.Slug, section = Section, Mode = mode, Id = id, CycleFilter, Search, State, Archived = Archived ? true : (bool?)null, Attention, TemplateStatus = mode is "template" or "templates" ? TemplateStatus : null, PageNumber = page ?? PageNumber })!;
+    public string Link(string? mode = null, long? id = null, int? page = null) => Url.Page("/Dashboard/Appraisals", new { roleDashboard = Definition.Slug, section = Section, Mode = mode, Id = id, CycleFilter = CycleFilter ?? (Section == "corporate-kpi" ? 0L : (long?)null), Search, State, Archived = Archived ? true : (bool?)null, Attention, TemplateStatus = mode is "template" or "templates" ? TemplateStatus : null, PageNumber = page ?? PageNumber })!;
     public static string Label(string value) => System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace('_', ' ').ToLowerInvariant());
     private async Task Initialize(CancellationToken ct)
     {
         Actor = await service.AccessAsync(Section, ct); Definition = await navigation.GetDefinitionAsync(User, ct) ?? throw new UnauthorizedAccessException();
+        var workspace = Section switch
+        {
+            "my-appraisal" or "self-assessment" => new[] { ("my-appraisal", "My reviews"), ("self-assessment", "Self assessment") },
+            "team-appraisals" or "review-subordinates" => new[] { ("team-appraisals", "All appraisals"), ("review-subordinates", "Review tasks") },
+            _ => Array.Empty<(string, string)>()
+        };
+        var tabs = new List<(string Slug, string Label)>();
+        foreach (var (slug, label) in workspace)
+        {
+            try
+            {
+                if (slug != Section) await service.AccessAsync(slug, ct);
+                tabs.Add((slug, label));
+            }
+            catch (UnauthorizedAccessException) { /* A workspace only advertises granted tabs. */ }
+        }
+        WorkspaceTabs = tabs;
         CompanyZone = await time.GetTimeZoneAsync(ct); Today = await time.GetTodayAsync(ct); Ready = await service.ReadyAsync(ct);
     }
     private async Task Load(bool editor, CancellationToken ct)
@@ -105,15 +129,27 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
         }
         else if (IsObjective)
         {
+            if (Section == "corporate-kpi" && Mode != "objective")
+            {
+                // A blank or zero filter is an explicit All cycles selection.
+                if (!Request.Query.ContainsKey(nameof(CycleFilter)) && !Archived)
+                    CycleFilter = Cycles.Where(row => row.Cycle.WorkflowVersion == 2 && row.Cycle.WorkflowState is "OPEN" or "DRAFT")
+                        .OrderByDescending(row => row.Cycle.WorkflowState == "OPEN" && row.Cycle.PeriodStart <= Today && row.Cycle.PeriodEnd >= Today)
+                        .ThenByDescending(row => row.Cycle.WorkflowState == "OPEN")
+                        .ThenByDescending(row => row.Cycle.PeriodStart).ThenByDescending(row => row.Cycle.Id)
+                        .FirstOrDefault()?.Cycle.Id;
+                else if (CycleFilter == 0)
+                    CycleFilter = null;
+            }
+
             People = await service.PeopleAsync(Section, ct); Branches = await db.BranchSites.AsNoTracking().Where(b => b.CompanyId == Actor.CompanyId && b.IsActive && b.DeletedAt == null).OrderBy(b => b.SiteName).ToListAsync(ct);
             if (Mode != "objective") { var register = await service.ObjectiveRegisterAsync(Section, CycleFilter, Search, PageNumber, ct, Section == "corporate-kpi" && Archived); Objectives = register.Rows; Total = register.Total; PageNumber = register.Page; }
-            else if (Section == "corporate-kpi" && Id is long objectiveId)
+            else if (Id is long objectiveId)
                 Objectives = [await service.ObjectiveDetailAsync(Section, objectiveId, ct)];
-            else if (Section == "site-operational-kpi")
+            if (Section == "site-operational-kpi" && Mode == "objective")
             {
-                Objectives = await service.ObjectivesAsync(Section, CycleFilter, ct);
-                var pinned = Objectives.SingleOrDefault(row => row.Goal.Id == Id)?.Version.ParentVersionId;
-                ParentObjectives = await service.ObjectivesAsync(Section, CycleFilter, ct, true, pinned);
+                var pinned = Objectives.SingleOrDefault()?.Version.ParentVersionId;
+                ParentObjectives = await service.ObjectivesAsync(Section, Objectives.SingleOrDefault()?.Goal.CycleId ?? CycleFilter, ct, true, pinned);
             }
             if (Section == "corporate-kpi")
             {
@@ -138,7 +174,13 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
         {
             if (Id.HasValue)
             {
-                Detail = await service.DetailAsync(Section, Id.Value, ct); Objectives = await service.ObjectivesAsync(Section, null, ct);
+                Detail = await service.DetailAsync(Section, Id.Value, ct);
+                if (Section == "my-appraisal" && Actor.EmployeeId.HasValue && HttpContext.RequestServices.GetService<FeedbackService>() is { } feedback && await feedback.Ready(ct))
+                {
+                    var cycle = await db.Set<Appraisal>().Where(a => a.Id == Id.Value).Select(a => a.AppraisalCycleId).SingleAsync(ct);
+                    FeedbackSummaries = await feedback.Released(cycle, Actor.EmployeeId.Value, ct);
+                }
+                Objectives = await service.ObjectivesAsync(Section, null, ct);
                 if (Section == "staff-scorecard") People = await service.PeopleAsync(Section, ct);
                 if (editor)
                 {
@@ -159,7 +201,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     }
     public async Task<IActionResult> OnGetAsync(string roleDashboard, CancellationToken ct)
     {
-        try { await Initialize(ct); if (!ModelState.IsValid || Search?.Length > 150) return BadRequest("Check the filter values and keep search text under 150 characters."); if (roleDashboard != Definition.Slug) return RedirectToPage(new { roleDashboard = Definition.Slug, section = Section, Mode, Id, CycleFilter, Search, State, Archived, Attention, TemplateStatus, PageNumber }); await Load(true, ct); return Page(); }
+        try { await Initialize(ct); if (!ModelState.IsValid || Search?.Length > 150) return BadRequest("Check the filter values and keep search text under 150 characters."); if (roleDashboard != Definition.Slug) return RedirectToPage(new { roleDashboard = Definition.Slug, section = Section, Mode, Id, CycleFilter = CycleFilter ?? (Request.Query.ContainsKey(nameof(CycleFilter)) ? 0L : (long?)null), Search, State, Archived, Attention, TemplateStatus, PageNumber }); await Load(true, ct); return Page(); }
         catch (UnauthorizedAccessException) { return Forbid(); }
         catch (KeyNotFoundException) { return NotFound(); }
     }
@@ -169,7 +211,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
         {
             await Initialize(ct);
             if (!ModelState.IsValid) { await Load(false, ct); return Page(); }
-            var result = await service.ExecuteAsync(Section, operation, Input, ct); Message = operation switch { "save-template" => "Template draft saved. Publish it when ready to use in a cycle.", "publish-template" => "Template published. You can now select it when adding a cycle.", "save-cycle" => "Review cycle saved.", "assign" => "Employee assigned to the review cycle.", _ => "Appraisal changes saved." };
+            var result = await service.ExecuteAsync(Section, operation, Input, ct); Message = operation switch { "save-objective" when Section == "corporate-kpi" => "KPI draft saved. Review it below and publish when ready.", "publish-objective" when Section == "corporate-kpi" => "KPI published. Record its actual progress or update its linked site results.", "objective-progress" when Section == "corporate-kpi" => "Progress updated. Compare the actual result with the target.", "archive-objective" when Section == "corporate-kpi" => "KPI archived. Choose Archived in Records to view its history.", "save-template" => "Template draft saved. Publish it when ready to use in a cycle.", "publish-template" => "Template published. You can now select it when adding a cycle.", "save-cycle" => "Review cycle saved.", "assign" => "Employee assigned to the review cycle.", _ => "Appraisal changes saved." };
             if (IsSetup)
             {
                 if (operation.Contains("template")) return Redirect(Link("template", result));

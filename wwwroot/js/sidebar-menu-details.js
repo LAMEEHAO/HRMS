@@ -16,7 +16,12 @@
     close(); trigger = button; request = new AbortController(); const current = request;
     button.setAttribute('aria-expanded', 'true');
     const title = element('h2', 'Menu details'); title.id = 'nav-menu-details-title';
-    const dismiss = element('button', '×', 'nav-menu-details-close'); dismiss.type = 'button'; dismiss.setAttribute('aria-label', 'Close menu details'); dismiss.addEventListener('click', () => close(true));
+    const dismiss = element('button', '', 'nav-menu-details-close'); dismiss.type = 'button'; dismiss.setAttribute('aria-label', 'Close menu details'); dismiss.addEventListener('click', () => close(true));
+    const closeIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    for (const [name, value] of Object.entries({ width: '16', height: '16', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'aria-hidden': 'true', focusable: 'false' })) closeIcon.setAttribute(name, value);
+    const closePath = document.createElementNS(closeIcon.namespaceURI, 'path');
+    closePath.setAttribute('d', 'M6 6l12 12M18 6 6 18');
+    closeIcon.append(closePath); dismiss.append(closeIcon);
     const heading = element('div', '', 'nav-menu-details-heading'); heading.append(element('span', 'PAGE INFORMATION', 'nav-menu-details-kicker'), title);
     const icon = element('span', '', 'nav-menu-details-header-icon'); icon.setAttribute('aria-hidden', 'true');
     const moduleIcon = button.closest('.nav-group')?.querySelector('[data-nav-group-icon]')?.content.querySelector('svg');

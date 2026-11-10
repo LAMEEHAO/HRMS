@@ -1,4 +1,5 @@
 @model (HrmsLogin.Pages.Dashboard.AppraisalsModel Page, HrmsLogin.Services.AppraisalObjectiveRow Row)
+@using HrmsLogin.Pages.Dashboard
 @{
     var source = (Model.Row.PublishedDefinition ?? Model.Row.Version).RollupMode;
     var children = Model.Page.LinkedSiteKpis?.Where(kpi => kpi.CorporateGoalId == Model.Row.Goal.Id).ToList();
@@ -28,11 +29,11 @@
                            asp-route-CycleFilter="@site.Goal.CycleId">@site.Version.Title</a>
                         <small>@site.Branch · Corporate v@(child.ParentVersion)</small>
                         <small>@(!site.Version.IsPublished ? "Draft" : source == "MANUAL" && site.Goal.ProgressActual is decimal manual
-                            ? $"{manual:0.######} {site.Version.Unit}" : child.Measurement?.Actual is decimal actual
-                            ? $"{actual:0.######} {site.Version.Unit}" : "Result missing")</small>
+                            ? CorporateKpiDisplay.Value(manual, site.Version.Unit) : child.Measurement?.Actual is decimal actual
+                            ? CorporateKpiDisplay.Value(actual, site.Version.Unit) : "Result missing")</small>
                         @if (source == "RATE" && child.Measurement?.Denominator is decimal denominator)
                         {
-                            <small>@child.Measurement.Numerator successful out of @denominator measured</small>
+                            <small>@CorporateKpiDisplay.Number(child.Measurement.Numerator!.Value) successful out of @CorporateKpiDisplay.Number(denominator) measured</small>
                         }
                     </li>
                 }

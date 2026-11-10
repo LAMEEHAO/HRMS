@@ -14,6 +14,25 @@ public sealed partial class CompanyScopedAuthorizationTests
         var manager=KpiService(db,s.ManagerUser,s.Company,out _);await manager.ExecuteAsync("team-appraisals","agree-goals",await KpiEdit(db,ids.Appraisal));return ids;
     }
     [Fact]
+    public async Task Kpi_due_today_status_matches_cycle_summary_for_missing_and_below_target_results()
+    {
+        var scenario = await KpiSeed(); var ids = await KpiAssign(scenario);
+        await using var db = fixture.NewScopedContext(scenario.Company);
+        var service = KpiService(db, scenario.HrUser, scenario.Company, out _);
+        var id = await service.ExecuteAsync("corporate-kpi", "save-objective", new() { CycleId = ids.Cycle, EmployeeId = scenario.Hr, Name = "Due today", Target = 100, Weight = 100, DueDate = Today });
+        var row = await service.ObjectiveDetailAsync("corporate-kpi", id, default);
+        await service.ExecuteAsync("corporate-kpi", "publish-objective", new() { Id = id, CycleId = ids.Cycle, Version = Convert.ToBase64String(row.Goal.RowVersion), Reason = "Publish due-today KPI" });
+        foreach (decimal? actual in new decimal?[] { null, 80, 100 })
+        {
+            row = await service.ObjectiveDetailAsync("corporate-kpi", id, default);
+            await service.ExecuteAsync("corporate-kpi", "objective-progress", new() { Id = id, CycleId = ids.Cycle, Version = Convert.ToBase64String(row.Goal.RowVersion), Actual = actual });
+            row = await service.ObjectiveDetailAsync("corporate-kpi", id, default);
+            var summary = Assert.Single((await service.CorporateSummaryAsync(ids.Cycle, Today, default)).Rows);
+            Assert.Equal(actual is not 100, summary.Overdue);
+            Assert.Equal(summary.Overdue, HrmsLogin.Pages.Dashboard.CorporateKpiDisplay.Status(row, Today).Code == "overdue");
+        }
+    }
+    [Fact]
     public async Task Kpi_goal_returns_reassignment_and_revision_keep_old_agreements_and_lock_submissions()
     {
         var s=await KpiSeed();var ids=await KpiAgreed(s);await using var db=fixture.NewScopedContext(s.Company);var hr=KpiService(db,s.HrUser,s.Company,out _);var employee=KpiService(db,s.EmployeeUser,s.Company,out _);

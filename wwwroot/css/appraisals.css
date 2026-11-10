@@ -722,9 +722,6 @@
   background: color-mix(in srgb, var(--ap-accent) 5%, var(--ap-surface));
   text-decoration: none;
 }
-.kpi-appraisal-page .corporate-kpi-branch:is(:hover, :focus-within) .corporate-kpi-node {
-  border-color: var(--ap-accent);
-}
 .kpi-appraisal-page .corporate-kpi-node h3 { margin: .25rem 0; font-size: 1.1rem; }
 .kpi-appraisal-page .corporate-kpi-numbers { display: grid; gap: .25rem; font-size: .86rem; }
 .kpi-appraisal-page .corporate-kpi-numbers span { color: var(--ap-muted); }
@@ -1068,4 +1065,788 @@
     transform: translateY(-3px);
     box-shadow: 0 14px 28px rgba(28, 38, 80, .09);
   }
+}
+
+/* Corporate KPI dashboard */
+.corporate-kpi-page .company-page-heading h1 { font-size: clamp(1.75rem, 3vw, 2rem); }
+.corporate-kpi-page :is(.corporate-kpi-strip, .corporate-kpi-map, .corporate-kpi-attention) h2 { font-size: 1.25rem; }
+.corporate-kpi-page :is(.corporate-kpi-strip, .corporate-kpi-drawer, .corporate-kpi-table) .dashboard-button { white-space: nowrap; }
+
+.corporate-kpi-page .corporate-kpi-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.corporate-kpi-page .corporate-kpi-metrics > div {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: .7rem;
+}
+.corporate-kpi-page .corporate-kpi-metrics > div > span:last-child { grid-column: 2; color: var(--ap-muted); }
+.corporate-kpi-page .corporate-kpi-stat-icon {
+  display: grid;
+  place-items: center;
+  grid-row: span 2;
+  width: 2.25rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--dash-blue-soft);
+  color: var(--dash-blue-dark);
+}
+.corporate-kpi-page .corporate-kpi-score-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem 1.5rem;
+  margin-top: 1.1rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--ap-line);
+}
+.corporate-kpi-page .corporate-kpi-score-value { display: block; margin-block: .35rem; font-size: clamp(1.55rem, 4vw, 2.55rem); }
+.corporate-kpi-page .corporate-kpi-score-preview ul { padding: 0; list-style: none; margin: .5rem 0; }
+.corporate-kpi-page .corporate-kpi-score-preview li { display: flex; flex-wrap: wrap; gap: .4rem .8rem; padding: .4rem 0; border-bottom: 1px dashed var(--ap-line); }
+
+.corporate-kpi-page .corporate-kpi-node[data-kpi-status] {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) auto auto;
+  border-inline-start-color: var(--kpi-tone, var(--ap-muted));
+  background: var(--ap-surface);
+  color: var(--dash-ink);
+}
+.corporate-kpi-page [data-kpi-status="met"] { --kpi-tone: #12803f; --kpi-tint: #e7f7ee; }
+.corporate-kpi-page [data-kpi-status="behind"] { --kpi-tone: #a15c07; --kpi-tint: #fff4db; }
+.corporate-kpi-page [data-kpi-status="overdue"] { --kpi-tone: #b42318; --kpi-tint: #feecec; }
+.corporate-kpi-page [data-kpi-status="missing"] { --kpi-tone: #5b6275; --kpi-tint: #f1f2f6; }
+.corporate-kpi-page [data-kpi-status="draft"] { --kpi-tone: var(--dash-blue-dark); --kpi-tint: var(--dash-blue-soft); }
+.corporate-kpi-page [data-kpi-status="archived"] { --kpi-tone: #6b7280; --kpi-tint: #ecedf2; }
+.corporate-kpi-page :is(.corporate-kpi-status, .corporate-kpi-stat-icon)[data-kpi-status] { color: var(--kpi-tone); background: var(--kpi-tint); }
+.corporate-kpi-page .corporate-kpi-node-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.corporate-kpi-page :is(.corporate-kpi-status, .corporate-kpi-weight) { white-space: nowrap; }
+.corporate-kpi-page .corporate-kpi-owner { display: flex; align-items: center; gap: .5rem; margin: .4rem 0; color: var(--ap-muted); }
+.corporate-kpi-page .corporate-kpi-owner > span {
+  display: grid; place-items: center; flex: 0 0 1.65rem; aspect-ratio: 1; border-radius: 50%;
+  font-size: .68rem; font-weight: 750; color: var(--dash-blue-dark); background: var(--dash-blue-soft);
+}
+.corporate-kpi-page .corporate-kpi-due-soon { color: #874b11; }
+.corporate-kpi-page .corporate-kpi-due-overdue { color: #942d32; }
+.corporate-kpi-page .corporate-kpi-progress { display: grid; gap: .4rem; min-width: 0; font-variant-numeric: tabular-nums; }
+.corporate-kpi-page .corporate-kpi-progress > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem .65rem; }
+.corporate-kpi-page .corporate-kpi-progress :is(span, small) { color: var(--ap-muted); }
+.corporate-kpi-page .corporate-kpi-progress progress { width: 100%; height: .6rem; accent-color: var(--kpi-tone, var(--ap-accent)); }
+.corporate-kpi-page .corporate-kpi-progress-empty { border: 1px dashed var(--ap-line); min-height: .6rem; border-radius: 1rem; }
+
+.corporate-kpi-page .corporate-kpi-table .company-table-wrap { overflow: auto; max-height: 38rem; }
+.corporate-kpi-page .corporate-kpi-table th { position: sticky; top: 0; z-index: 1; background: var(--ap-surface); }
+.corporate-kpi-page .corporate-kpi-table td { border-bottom: 1px dashed var(--ap-line); font-variant-numeric: tabular-nums; }
+.corporate-kpi-page .corporate-kpi-table tbody tr:hover { background: var(--dash-blue-soft); }
+.corporate-kpi-page .corporate-kpi-drawer { width: min(100vw, 30rem); }
+.corporate-kpi-page .corporate-kpi-drawer > section { padding-bottom: .9rem; border-bottom: 1px dashed var(--ap-line); }
+.corporate-kpi-page .corporate-kpi-drawer > .corporate-kpi-comparison { color: var(--dash-ink); background: var(--dash-blue-soft); padding: .9rem; border-radius: .8rem; }
+.corporate-kpi-page .corporate-kpi-close {
+  display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 36px;
+  border: 1px solid var(--ap-line); border-radius: 50%; padding: 0; cursor: pointer;
+  background: var(--ap-surface); color: var(--dash-blue-dark); font-size: 1.4rem; line-height: 1;
+}
+.corporate-kpi-page .corporate-kpi-close:hover { background: var(--dash-blue-soft); }
+.corporate-kpi-page :is(.corporate-kpi-close, .corporate-kpi-node, .corporate-kpi-archive summary):focus-visible { outline: 2px solid var(--ap-accent); outline-offset: 2px; }
+.corporate-kpi-page .corporate-kpi-drawer-actions {
+  display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: .65rem;
+  position: sticky; bottom: 0; background: var(--ap-surface); padding: .75rem 0;
+  border-top: 1px solid var(--ap-line);
+}
+.corporate-kpi-page .corporate-kpi-drawer-actions > a { justify-self: start; }
+.corporate-kpi-page .corporate-kpi-drawer-actions:has(.corporate-kpi-archive[open]) { position: static; }
+.corporate-kpi-page .corporate-kpi-archive summary { width: fit-content; padding: .45rem .65rem; border: 1px solid var(--ap-line); border-radius: .55rem; color: #942d32; }
+.corporate-kpi-page .corporate-kpi-latest { display: grid; gap: .35rem; padding: .7rem; border-radius: .6rem; background: var(--dash-blue-soft); }
+@media (max-width: 1279px) {
+  .corporate-kpi-page .corporate-kpi-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+}
+@media (max-width: 1100px) {
+  .corporate-kpi-page .corporate-kpi-node[data-kpi-status] { grid-template-columns: minmax(0, 1fr) auto; }
+  .corporate-kpi-page .corporate-kpi-node :is(.corporate-kpi-progress, .corporate-kpi-node-meta) { grid-column: 1 / -1; }
+  .corporate-kpi-page .corporate-kpi-node > .corporate-kpi-arrow { grid-column: 2; grid-row: 1; }
+}
+@media (max-width: 767px) {
+  .corporate-kpi-page .corporate-kpi-score-hero { grid-template-columns: minmax(0, 1fr); }
+  .corporate-kpi-page .corporate-kpi-drawer { width: 100vw; max-width: none; border-radius: 0; }
+}
+@media (max-width: 480px) {
+  .corporate-kpi-page .corporate-kpi-metrics > div { grid-template-columns: minmax(0, 1fr); }
+  .corporate-kpi-page .corporate-kpi-metrics > div > span:last-child { grid-column: auto; }
+}
+
+.corporate-kpi-page .corporate-kpi-readings summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--dash-blue-dark);
+  font-weight: 700;
+}
+.corporate-kpi-page .corporate-kpi-arrow {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--dash-blue-soft);
+  color: var(--dash-blue-dark);
+}
+.corporate-kpi-page .corporate-kpi-branch > details.corporate-kpi-cascade > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  padding: .45rem .75rem;
+  border-radius: .65rem;
+  background: var(--dash-blue-soft);
+  color: var(--dash-blue-dark);
+}
+.corporate-kpi-page .corporate-kpi-disclosure-icon {
+  width: .45rem;
+  height: .45rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.corporate-kpi-page .corporate-kpi-cascade[open] .corporate-kpi-disclosure-icon { transform: rotate(45deg); }
+.corporate-kpi-page .corporate-kpi-drawer[open] { gap: .85rem; }
+.corporate-kpi-page .corporate-kpi-drawer > section { border-top: 0; margin-block: 0; padding-top: .35rem; }
+.corporate-kpi-page .corporate-kpi-drawer > .corporate-kpi-comparison {
+  background: color-mix(in srgb, var(--kpi-tint) 65%, var(--ap-surface));
+  border: 1px solid var(--ap-line);
+  padding: 1rem;
+}
+.corporate-kpi-page .corporate-kpi-readings ul { list-style: none; padding: 0; margin: .65rem 0 0; }
+.corporate-kpi-page .corporate-kpi-readings li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .4rem .75rem;
+  padding: .6rem .75rem;
+  border-inline-start: 3px solid var(--ap-accent);
+  border-bottom: 1px dashed var(--ap-line);
+}
+.corporate-kpi-page .corporate-kpi-readings li small { display: block; color: var(--ap-muted); }
+.corporate-kpi-page .corporate-kpi-archive summary { padding: .55rem .85rem; }
+
+.corporate-kpi-page .appraisal-heading-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.corporate-kpi-page .corporate-kpi-strip {
+  background: var(--ap-surface);
+  border-radius: 16px;
+  padding: clamp(1rem, 3vw, 24px);
+  box-shadow: 0 1px 2px rgb(16 24 40 / 4%), 0 8px 24px rgb(63 79 224 / 6%);
+}
+.corporate-kpi-page .corporate-kpi-strip h2 { margin: 0; font-size: 20px; font-weight: 700; }
+.corporate-kpi-page .corporate-kpi-strip .corporate-kpi-strip-title p { margin: 4px 0 0; font-size: 14px; }
+.corporate-kpi-page .corporate-kpi-views { height: 40px; padding: 2px; align-items: stretch; box-sizing: border-box; }
+.corporate-kpi-page .corporate-kpi-views a { display: flex; align-items: center; padding-block: 0; }
+.corporate-kpi-page .corporate-kpi-strip > .company-primary-button {
+  display: inline-flex;
+  gap: .4rem;
+  height: 40px;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding-block: 0;
+  background: var(--dash-blue);
+  box-shadow: none;
+}
+.corporate-kpi-page .corporate-kpi-strip > .company-primary-button:hover { background: var(--dash-blue-dark); box-shadow: none; }
+.corporate-kpi-page .corporate-kpi-strip .corporate-kpi-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  align-items: end;
+  gap: 8px 16px;
+  border-top-style: dashed;
+  padding-top: 16px;
+}
+.corporate-kpi-page .corporate-kpi-field { display: grid; gap: 6px; min-width: 0; }
+.corporate-kpi-page .corporate-kpi-field label { margin: 0; font-size: 13px; line-height: 20px; font-weight: 600; }
+.corporate-kpi-page .corporate-kpi-reset { grid-column: 1 / -1; justify-self: end; color: var(--dash-blue-dark); font-size: 13px; }
+.corporate-kpi-page .corporate-kpi-filters :is(select, input[name="Search"], .dashboard-button) {
+  height: 44px;
+  min-height: 44px;
+  max-height: 44px;
+  padding-block: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--ap-line);
+  border-radius: 12px;
+  margin: 0;
+}
+.corporate-kpi-page .corporate-kpi-filters .corporate-kpi-apply {
+  padding-block: 0;
+  border-color: var(--dash-blue);
+  background: var(--ap-surface);
+  color: var(--dash-blue-dark);
+  box-shadow: none;
+}
+.corporate-kpi-page .corporate-kpi-filters .corporate-kpi-apply:hover { background: var(--dash-blue-soft); box-shadow: none; }
+.corporate-kpi-page .corporate-kpi-filters select {
+  appearance: none;
+  padding-inline-end: 2rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right .7rem center;
+  background-repeat: no-repeat;
+}
+.corporate-kpi-page .corporate-kpi-search { position: relative; display: grid; min-width: 0; height: 44px; }
+.corporate-kpi-page .corporate-kpi-search > svg,
+.corporate-kpi-page .corporate-kpi-search button { position: absolute; top: 50%; transform: translateY(-50%); }
+.corporate-kpi-page .corporate-kpi-search > svg { inset-inline-start: .75rem; width: 16px; height: 16px; pointer-events: none; color: var(--ap-muted); }
+.corporate-kpi-page .corporate-kpi-filters .corporate-kpi-search input { width: 100%; padding-inline: 36px; }
+.corporate-kpi-page .corporate-kpi-search button { inset-inline-end: .5rem; }
+.corporate-kpi-page .corporate-kpi-status-bar {
+  flex-basis: 100%;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--ap-line);
+}
+.corporate-kpi-page .corporate-kpi-status-bar > small { flex-basis: 100%; color: var(--ap-muted); }
+.corporate-kpi-page .corporate-kpi-status-chips:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.corporate-kpi-page .corporate-kpi-status-chips button,
+.corporate-kpi-page .corporate-kpi-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.corporate-kpi-page .corporate-kpi-status-chips button {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--ap-line);
+  border-radius: 999px;
+  background: var(--ap-surface);
+  color: var(--ap-muted);
+  cursor: pointer;
+  font-size: 13px;
+}
+.corporate-kpi-page .corporate-kpi-status-chips button:hover { background: var(--dash-blue-soft); }
+.corporate-kpi-page .corporate-kpi-status-chips button[aria-pressed="true"] {
+  background: var(--kpi-tint, var(--dash-blue-soft));
+  color: var(--kpi-tone, var(--dash-blue-dark));
+  border-color: currentColor;
+}
+.corporate-kpi-page .corporate-kpi-status-chips button[data-empty="true"][aria-pressed="false"] { opacity: .6; color: #111827; }
+.corporate-kpi-page .corporate-kpi-status-chips button span {
+  min-width: 20px;
+  height: 20px;
+  line-height: 20px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 70%);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.corporate-kpi-page .corporate-kpi-status { min-height: 24px; padding: 0 10px; border-radius: 8px; }
+.corporate-kpi-page [data-kpi-status="draft"] { --kpi-tone: #5b6275; --kpi-tint: #fff; }
+.corporate-kpi-page .corporate-kpi-status[data-kpi-status="draft"] { border: 1px dashed #c9ccd9; }
+.corporate-kpi-page :is(.corporate-kpi-guide-trigger, .corporate-kpi-search button) {
+  border: 0;
+  background: transparent;
+  color: var(--dash-blue-dark);
+  cursor: pointer;
+  padding: .25rem;
+}
+.corporate-kpi-page .corporate-kpi-guide-trigger { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; }
+.corporate-kpi-page .corporate-kpi-guide-trigger svg { width: 20px; height: 20px; }
+.corporate-kpi-page .corporate-kpi-popover {
+  width: min(28rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 1rem;
+  border: 1px solid var(--ap-line);
+  border-radius: 12px;
+  background: var(--ap-surface);
+  color: var(--dash-ink);
+  box-shadow: 0 8px 24px rgb(16 24 40 / 16%);
+}
+.corporate-kpi-page .corporate-kpi-popover h3 { margin: 0 0 .6rem; }
+.corporate-kpi-page .corporate-kpi-guide-grid {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: .65rem;
+  align-items: center;
+  justify-items: start;
+}
+.corporate-kpi-page .corporate-kpi-popover footer { margin-top: .75rem; padding-top: .6rem; border-top: 1px dashed var(--ap-line); }
+.corporate-kpi-page :is(.corporate-kpi-strip, .appraisal-heading-actions) :is(button, a, input, select):focus-visible { outline: 2px solid var(--dash-blue); outline-offset: 2px; }
+.corporate-kpi-page [data-kpi-record][hidden] { display: none; }
+@media (max-width: 767px) {
+  .corporate-kpi-page .corporate-kpi-strip .corporate-kpi-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .corporate-kpi-page .corporate-kpi-apply { justify-self: start; }
+}
+@media (max-width: 639px) {
+  .corporate-kpi-page .corporate-kpi-strip .corporate-kpi-filters { grid-template-columns: minmax(0, 1fr); }
+  .corporate-kpi-page .corporate-kpi-status-chips:not([hidden]) { flex-wrap: nowrap; overflow-x: auto; flex: 1; padding: 4px; }
+  .corporate-kpi-page .corporate-kpi-status-chips button { flex: 0 0 auto; }
+}
+.corporate-kpi-page .corporate-kpi-popover:popover-open { position-anchor: auto; }
+@supports (position-area: block-end) {
+  .corporate-kpi-page .corporate-kpi-popover:popover-open {
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-inline, flip-block;
+    margin: .4rem 0;
+  }
+}
+.corporate-kpi-page [data-kpi-no-status][hidden] { display: none; }
+
+.corporate-kpi-page .corporate-kpi-node[data-kpi-status] {
+  position: relative;
+  overflow: hidden;
+  min-height: 88px;
+  padding: 16px 20px;
+  border: 1px solid #e6e8f0;
+  border-radius: 16px;
+  background: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.corporate-kpi-page .corporate-kpi-node::before {
+  content: "";
+  position: absolute;
+  inset-block: 12px;
+  inset-inline-start: 6px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--kpi-tone, #6b7280);
+}
+.corporate-kpi-page .corporate-kpi-branch:has(> .corporate-kpi-drawer[open]) > .corporate-kpi-node { background: var(--dash-blue-soft); }
+.corporate-kpi-page .corporate-kpi-node:focus:not(:focus-visible) { outline: none; }
+.corporate-kpi-page .corporate-kpi-node h3 { margin: 0; }
+.corporate-kpi-page .corporate-kpi-owner { margin: .3rem 0 0; }
+.corporate-kpi-page .corporate-kpi-owner > span { flex-basis: 20px; }
+.corporate-kpi-page .corporate-kpi-owner small { font-size: inherit; }
+.corporate-kpi-page .corporate-kpi-due-overdue { color: #b42318; }
+.corporate-kpi-page .corporate-kpi-weight {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  background: #f1f2f6;
+  color: #4b5163;
+}
+.corporate-kpi-page .corporate-kpi-progress-labels { justify-content: space-between; }
+.corporate-kpi-page .corporate-kpi-progress-labels > :last-child { margin-inline-start: auto; }
+.corporate-kpi-page .corporate-kpi-progress > small { font-size: 12px; }
+.corporate-kpi-page .corporate-kpi-track {
+  position: relative;
+  box-sizing: border-box;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--kpi-track, #ecedf2);
+}
+.corporate-kpi-page [data-kpi-status="behind"] { --kpi-track: #fff4db; --kpi-fill: #d97706; }
+.corporate-kpi-page [data-kpi-status="met"] { --kpi-track: #e7f7ee; --kpi-fill: #16a34a; }
+.corporate-kpi-page [data-kpi-status="overdue"] { --kpi-track: #feecec; --kpi-fill: #dc2626; }
+.corporate-kpi-page .corporate-kpi-track.corporate-kpi-progress-empty { min-height: 0; background: transparent; border: 1px dashed var(--kpi-tone, #6b7280); }
+.corporate-kpi-page .corporate-kpi-track progress {
+  appearance: none;
+  display: block;
+  height: 100%;
+  border: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  background: transparent;
+}
+.corporate-kpi-page .corporate-kpi-track progress::-webkit-progress-bar { background: transparent; }
+.corporate-kpi-page .corporate-kpi-track progress::-webkit-progress-value { background: var(--kpi-fill, #6b7280); }
+.corporate-kpi-page .corporate-kpi-track progress::-moz-progress-bar { background: var(--kpi-fill, #6b7280); }
+.corporate-kpi-page .corporate-kpi-target-tick {
+  position: absolute;
+  inset-block: -2px;
+  inset-inline-end: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--kpi-tone, #5b6275);
+}
+.corporate-kpi-page .corporate-kpi-branch > .corporate-kpi-cascade {
+  margin-inline-start: 12px;
+  padding-inline: 0 4px;
+  container: corporate-kpi-cascade / inline-size;
+}
+.corporate-kpi-page .corporate-kpi-branch > details.corporate-kpi-cascade > summary {
+  box-sizing: border-box;
+  height: 32px;
+  margin-inline-start: 16px;
+  padding: 0 12px;
+  gap: 8px;
+  border: 1px solid var(--ap-line);
+  border-radius: 999px;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+.corporate-kpi-page .corporate-kpi-branch .corporate-kpi-cascade ul { grid-template-columns: minmax(0, 1fr); margin-inline-start: 11px; }
+.corporate-kpi-page .corporate-kpi-branch .corporate-kpi-site-row {
+  position: relative;
+  overflow: visible;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, max-content) 32px;
+  align-items: center;
+  gap: .65rem 1rem;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: #f6f7fb;
+  font-variant-numeric: tabular-nums;
+}
+.corporate-kpi-page .corporate-kpi-site-row::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -11px;
+  top: 50%;
+  width: 11px;
+  border-top: 1px solid var(--ap-line);
+}
+.corporate-kpi-page .corporate-kpi-site-row strong { font-weight: 600; }
+.corporate-kpi-page .corporate-kpi-site-identity { min-width: 0; }
+.corporate-kpi-page .corporate-kpi-site-identity > :is(strong, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.corporate-kpi-page .corporate-kpi-site-values small { display: block; }
+.corporate-kpi-page .corporate-kpi-site-values { display: flex; flex-wrap: wrap; gap: .5rem 1rem; min-width: 0; overflow-wrap: anywhere; }
+.corporate-kpi-page .corporate-kpi-site-open {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--dash-blue-dark);
+  background: var(--ap-surface);
+}
+.corporate-kpi-page .corporate-kpi-site-open:hover { background: var(--dash-blue-soft); }
+@media (min-width: 768px) {
+  .corporate-kpi-page .corporate-kpi-node[data-kpi-status] { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) auto auto; }
+  .corporate-kpi-page .corporate-kpi-node :is(.corporate-kpi-progress, .corporate-kpi-node-meta, .corporate-kpi-arrow) { grid-column: auto; grid-row: auto; }
+}
+@container corporate-kpi-cascade (max-width: 560px) {
+  .corporate-kpi-page .corporate-kpi-branch .corporate-kpi-site-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .corporate-kpi-page .corporate-kpi-site-row :is(.corporate-kpi-node-meta, .corporate-kpi-site-values) { grid-column: 1 / -1; }
+  .corporate-kpi-page .corporate-kpi-site-open { grid-column: 2; grid-row: 1; }
+}
+@media (768px <= width <= 1100px) {
+  .corporate-kpi-page .corporate-kpi-node[data-kpi-status] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; column-gap: .65rem; }
+  .corporate-kpi-page .corporate-kpi-node > .corporate-kpi-arrow { display: none; }
+}
+
+/* Help beside Corporate KPI fields, using the current theme. */
+.corporate-kpi-page .corporate-kpi-field-hint {
+  display: block;
+  margin-block-start: 6px;
+  color: var(--ap-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.corporate-kpi-page .corporate-kpi-required-field { align-self: start; }
+.corporate-kpi-page .corporate-kpi-required-field .appraisal-check { margin: 0; }
+.corporate-kpi-page .corporate-kpi-context-hint {
+  padding: 14px 16px;
+  border: 1px solid var(--ap-line);
+  border-radius: 12px;
+  background: var(--dash-blue-soft);
+  line-height: 1.5;
+}
+.corporate-kpi-page .corporate-kpi-context-hint p {
+  margin: 6px 0 0;
+  color: var(--ap-muted);
+  font-size: 13px;
+}
+.corporate-kpi-page .corporate-kpi-context-hint [hidden] { display: none; }
+
+/* Company score overview. */
+.corporate-kpi-page { row-gap: 16px; }
+.corporate-kpi-page .corporate-kpi-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 8px;
+}
+.corporate-kpi-page .corporate-kpi-metrics > div {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-content: center;
+  column-gap: 12px;
+  row-gap: 4px;
+  column-gap: 16px;
+  padding: 20px;
+  border: 1px solid #e6e8f0;
+  border-radius: 14px;
+  background: #fff;
+  text-align: start;
+  font: inherit;
+  color: var(--dash-ink);
+  cursor: default;
+  min-width: 0;
+  box-shadow: 0 3px 12px rgb(28 38 80 / 3%);
+}
+.corporate-kpi-page .corporate-kpi-metrics .corporate-kpi-stat-icon {
+  position: static;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: center;
+  background: #ecedf2;
+  color: #64748b;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.corporate-kpi-page .corporate-kpi-metrics > div > :not(.corporate-kpi-stat-icon),
+.corporate-kpi-page .corporate-kpi-metrics > div > span:last-child { grid-column: 2; }
+.corporate-kpi-page .corporate-kpi-metrics .corporate-kpi-stat-icon[data-kpi-status="met"] { background: #e7f7ee; color: #16a34a; }
+.corporate-kpi-page .corporate-kpi-metrics .corporate-kpi-stat-icon[data-kpi-status="behind"] { background: #fff4db; color: #d97706; }
+.corporate-kpi-page .corporate-kpi-summary [data-kpi-status="behind"] { --kpi-tone: #d97706; --kpi-tint: #fff4db; }
+.corporate-kpi-page .corporate-kpi-metrics strong { font-size: 24px; line-height: 1.2; font-weight: 700; }
+.corporate-kpi-page .corporate-kpi-metrics > div > :is(span:not(.corporate-kpi-stat-icon), small) { font-size: 13px; color: var(--ap-muted); }
+.corporate-kpi-page .corporate-kpi-summary { padding: 24px; }
+.corporate-kpi-page .corporate-kpi-summary :is(h2, h3) { font-size: 16px; font-weight: 600; }
+.corporate-kpi-page .corporate-kpi-score-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.corporate-kpi-page .corporate-kpi-score-main { min-width: 0; }
+.corporate-kpi-page .corporate-kpi-score-cycle { margin: 8px 0 16px; font-size: 14px; color: var(--ap-muted); }
+.corporate-kpi-page .corporate-kpi-score-reading { display: flex; align-items: center; gap: 20px; margin-block: 16px; }
+.corporate-kpi-page .corporate-kpi-score-notes { min-width: 0; flex: 1; display: grid; justify-items: start; gap: 14px; }
+.corporate-kpi-page .corporate-kpi-score-state {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 8px;
+  background: #fff4db; color: #a15c07; font-size: 12px; font-weight: 600;
+}
+.corporate-kpi-page .corporate-kpi-score-state[data-kpi-status="met"] { background: #e7f7ee; color: #12803f; }
+.corporate-kpi-page .corporate-kpi-score-state[data-kpi-status="missing"] { background: #f1f2f6; color: #5b6275; }
+.corporate-kpi-page .corporate-kpi-score-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; width: 100%; margin: 0; }
+.corporate-kpi-page .corporate-kpi-score-facts > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.corporate-kpi-page .corporate-kpi-score-facts dt { color: var(--ap-muted); font-size: 12px; }
+.corporate-kpi-page .corporate-kpi-score-facts dd { margin: 0; color: var(--dash-ink); font-size: 20px; line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums; }
+.corporate-kpi-page .corporate-kpi-score-facts dd span { color: var(--ap-muted); font-size: 14px; font-weight: 400; }
+.corporate-kpi-page .corporate-kpi-score-notes .corporate-kpi-breakdown-toggle { margin: 0; }
+.corporate-kpi-page .corporate-kpi-score-notes .corporate-kpi-score-context { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 0; line-height: 1.5; font-size: 12px; color: #a15c07; }
+.corporate-kpi-page .corporate-kpi-score-context strong { font-weight: 600; }
+.corporate-kpi-page .corporate-kpi-score-context span { color: var(--ap-muted); }
+.corporate-kpi-page .corporate-kpi-score-notes .corporate-kpi-score-caption { margin: 0; }
+.corporate-kpi-page .corporate-kpi-gauge { position: relative; flex: 0 0 150px; width: 150px; height: 150px; }
+.corporate-kpi-page .corporate-kpi-gauge svg { display: block; width: 100%; height: 100%; }
+.corporate-kpi-page .corporate-kpi-gauge circle { fill: none; stroke-width: 12px; }
+.corporate-kpi-page .corporate-kpi-gauge-track { stroke: #ecedf2; }
+.corporate-kpi-page .corporate-kpi-gauge-fill { stroke: #d97706; }
+.corporate-kpi-page .corporate-kpi-gauge[data-kpi-status="met"] .corporate-kpi-gauge-fill { stroke: #16a34a; }
+.corporate-kpi-page .corporate-kpi-gauge-value {
+  position: absolute; inset: 0; display: flex; align-items: baseline; justify-content: center;
+  height: fit-content; margin: auto; gap: 3px; color: var(--dash-ink);
+  font-family: inherit; font-size: 24px; font-weight: 700; line-height: 1.2;
+  font-variant-numeric: tabular-nums; letter-spacing: -.02em; white-space: nowrap;
+}
+.corporate-kpi-page .corporate-kpi-gauge-value small { font-size: 14px; font-weight: 600; letter-spacing: normal; color: var(--ap-muted); }
+.corporate-kpi-page .corporate-kpi-gauge-value.corporate-kpi-gauge-incomplete { font-size: 14px; font-weight: 600; letter-spacing: normal; }
+.corporate-kpi-page .corporate-kpi-score-caption { margin: 0 0 8px; font-size: 13px; color: var(--ap-muted); }
+.corporate-kpi-page .corporate-kpi-score-context { font-size: 13px; margin: 8px 0; color: #d97706; }
+.corporate-kpi-page .corporate-kpi-breakdown-toggle {
+  display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 8px 12px;
+  border: 1px solid var(--ap-line); border-radius: 10px; background: var(--ap-surface); color: var(--dash-blue-dark); cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 600;
+}
+.corporate-kpi-page .corporate-kpi-breakdown-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.corporate-kpi-page .corporate-kpi-score-attention { min-width: 0; }
+.corporate-kpi-page .corporate-kpi-score-attention > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.corporate-kpi-page .corporate-kpi-score-attention h3 { display: flex; align-items: center; gap: 8px; }
+.corporate-kpi-page .corporate-kpi-issue-count { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 999px; background: #f1f2f6; color: #5b6275; font-size: 12px; font-variant-numeric: tabular-nums; }
+.corporate-kpi-page .corporate-kpi-score-attention select { width: auto; max-width: 100%; min-height: 36px; height: 36px; padding: 0 10px; font-size: 13px; border-radius: 10px; }
+.corporate-kpi-page .corporate-kpi-issue-list { padding: 0; margin: 12px 0 0; list-style: none; }
+.corporate-kpi-page .corporate-kpi-issue-list li { display: grid; grid-template-columns: minmax(0, 1fr) 32px; gap: 12px; align-items: center; padding: 14px 10px; border-bottom: 1px dashed var(--ap-line); background: transparent; color: var(--dash-ink); border-radius: 10px; }
+.corporate-kpi-page .corporate-kpi-issue-list li:hover,
+.corporate-kpi-page .corporate-kpi-issue-list li:focus-within { background: #f6f7fb; }
+.corporate-kpi-page .corporate-kpi-summary .corporate-kpi-issue-list li[data-kpi-status="overdue"] { --kpi-track: #feecec; --kpi-fill: #dc2626; }
+.corporate-kpi-page .corporate-kpi-issue-content { display: grid; gap: 10px; min-width: 0; }
+.corporate-kpi-page .corporate-kpi-issue-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.corporate-kpi-page .corporate-kpi-issue-heading strong { min-width: 0; }
+.corporate-kpi-page .corporate-kpi-issue-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.corporate-kpi-page .corporate-kpi-issue-progress span { font-size: 12px; color: var(--ap-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.corporate-kpi-page .corporate-kpi-summary .corporate-kpi-issue-progress progress { height: 10px; background: var(--kpi-track, #fff4db); }
+.corporate-kpi-page .corporate-kpi-summary .corporate-kpi-issue-progress progress::-webkit-progress-bar { background: var(--kpi-track, #fff4db); }
+.corporate-kpi-page .corporate-kpi-summary .corporate-kpi-issue-progress progress::-webkit-progress-value { background: var(--kpi-fill, #d97706); }
+.corporate-kpi-page .corporate-kpi-summary .corporate-kpi-issue-progress progress::-moz-progress-bar { background: var(--kpi-fill, #d97706); }
+.corporate-kpi-page .corporate-kpi-summary [data-score-issue][data-missing="true"] progress {
+  box-sizing: border-box; border: 1px dashed #c9ccd9; background: transparent;
+}
+.corporate-kpi-page .corporate-kpi-summary [data-score-issue][data-missing="true"] progress::-webkit-progress-bar { background: transparent; }
+.corporate-kpi-page .corporate-kpi-issue-list strong { font-size: 13px; overflow-wrap: anywhere; }
+.corporate-kpi-page .corporate-kpi-issue-list li > a { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--dash-blue-dark); background: var(--ap-surface); }
+.corporate-kpi-page .corporate-kpi-issue-list li > a:hover { background: var(--dash-blue-soft); }
+.corporate-kpi-page .corporate-kpi-summary progress { appearance: none; display: block; width: 100%; height: 6px; border: 0; border-radius: 999px; overflow: hidden; background: #ecedf2; }
+.corporate-kpi-page .corporate-kpi-summary progress::-webkit-progress-bar { background: #ecedf2; }
+.corporate-kpi-page .corporate-kpi-summary progress::-webkit-progress-value { background: var(--kpi-tone, var(--dash-blue)); }
+.corporate-kpi-page .corporate-kpi-summary progress::-moz-progress-bar { background: var(--kpi-tone, var(--dash-blue)); }
+.corporate-kpi-page .corporate-kpi-all-clear { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 24px 0; }
+.corporate-kpi-page .corporate-kpi-all-clear p { margin: 0; font-size: 13px; color: var(--ap-muted); }
+.corporate-kpi-page .corporate-kpi-all-clear .corporate-kpi-stat-icon { width: 36px; height: 36px; border-radius: 50%; }
+.corporate-kpi-page .corporate-kpi-issues-more { display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent; color: var(--dash-blue-dark); font: inherit; font-size: 13px; padding: 12px 0; cursor: pointer; }
+.corporate-kpi-page .corporate-kpi-score-breakdown { margin-top: 20px; padding-top: 20px; border-top: 1px dashed var(--ap-line); }
+.corporate-kpi-page .corporate-kpi-breakdown-heading { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.corporate-kpi-page .corporate-kpi-score-breakdown :is(th, td) { padding: 12px 16px; border-bottom: 1px dashed var(--ap-line); font-variant-numeric: tabular-nums; }
+.corporate-kpi-page .corporate-kpi-score-breakdown thead th { background: #f6f7fb; font-size: 12px; font-weight: 600; color: #6b7280; letter-spacing: normal; text-transform: none; }
+.corporate-kpi-page .corporate-kpi-score-breakdown :is(th, td):not(:first-child) { text-align: end; }
+.corporate-kpi-page .corporate-kpi-score-breakdown td progress { width: 100px; max-width: 100%; margin: 6px 0 0 auto; }
+.corporate-kpi-page .corporate-kpi-score-breakdown tfoot :is(th, td) {
+  background: #f6f7fb; vertical-align: middle; font-size: inherit; line-height: 1.5;
+  letter-spacing: normal; text-transform: none; font-weight: 700;
+}
+.corporate-kpi-page .corporate-kpi-score-breakdown tfoot th { font-weight: 600; }
+.corporate-kpi-page .corporate-kpi-score-breakdown progress::-webkit-progress-value { background: #64748b; }
+.corporate-kpi-page .corporate-kpi-score-breakdown progress::-moz-progress-bar { background: #64748b; }
+.corporate-kpi-page :is(.corporate-kpi-score-breakdown, .corporate-kpi-issue-list li, .corporate-kpi-issues-more, .corporate-kpi-all-clear)[hidden] { display: none; }
+@media (max-width: 1000px) {
+  .corporate-kpi-page .corporate-kpi-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .corporate-kpi-page .corporate-kpi-score-hero { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .corporate-kpi-page .corporate-kpi-score-reading { flex-wrap: wrap; }
+  .corporate-kpi-page .corporate-kpi-score-notes { flex-basis: 100%; }
+  .corporate-kpi-page .corporate-kpi-issue-heading { gap: 8px; }
+  .corporate-kpi-page .corporate-kpi-issue-heading strong { font-size: 12px; }
+}
+
+
+.corporate-kpi-page .corporate-kpi-metrics > div:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 20px rgb(28 38 80 / 9%);
+}
+.corporate-kpi-page .corporate-kpi-score-guide { padding: 20px; }
+.corporate-kpi-page .corporate-kpi-score-guide h3 { margin: 0 0 16px; font-size: 16px; font-weight: 600; }
+.corporate-kpi-page .corporate-kpi-score-guide dl { display: grid; gap: 14px; margin: 0; }
+.corporate-kpi-page .corporate-kpi-score-guide dl > div { border-top: 1px solid var(--ap-line); padding-top: 12px; }
+.corporate-kpi-page .corporate-kpi-score-guide dt { font-size: 13px; font-weight: 600; color: var(--dash-ink); }
+.corporate-kpi-page .corporate-kpi-score-guide dd { margin: 4px 0 0; font-size: 13px; line-height: 1.6; color: var(--ap-muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .corporate-kpi-page .corporate-kpi-metrics > div { transition: transform 160ms ease-out, box-shadow 160ms ease-out, background-color 160ms ease-out; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .corporate-kpi-page .corporate-kpi-metrics > div:hover { transform: none; }
+}
+
+/* Centered Corporate KPI details. */
+.corporate-kpi-page .corporate-kpi-drawer.corporate-kpi-modal {
+  inset: 0;
+  margin: auto;
+  width: min(920px, calc(100vw - 32px));
+  max-width: none;
+  height: fit-content;
+  max-height: min(90dvh, 960px);
+  overflow-y: auto;
+  padding: 0;
+  border: 1px solid var(--ap-line);
+  border-radius: 20px;
+  box-shadow: 0 24px 80px rgb(18 28 45 / 20%);
+  scrollbar-gutter: stable;
+}
+.corporate-kpi-page .corporate-kpi-modal[open] { gap: 20px; }
+.corporate-kpi-page .corporate-kpi-modal::backdrop { background: rgb(18 28 45 / 45%); backdrop-filter: blur(3px); }
+body:has(.corporate-kpi-modal[open]) { overflow: hidden; }
+.corporate-kpi-page .corporate-kpi-modal > header {
+  position: sticky; top: 0; z-index: 2;
+  padding: 24px; border-bottom: 1px solid var(--ap-line);
+  background: var(--ap-surface);
+}
+.corporate-kpi-page .corporate-kpi-modal-label { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--ap-muted); }
+.corporate-kpi-page .corporate-kpi-modal h2 { margin: 0 0 10px; font-size: 22px; line-height: 1.35; }
+.corporate-kpi-page .corporate-kpi-modal h3 { font-size: 15px; font-weight: 600; margin: 0 0 14px; }
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-close {
+  display: grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px;
+  border: 1px solid var(--ap-line); border-radius: 10px;
+  background: var(--ap-surface); color: var(--ap-muted);
+}
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-close:hover { color: var(--dash-blue-dark); background: var(--dash-blue-soft); }
+.corporate-kpi-page .corporate-kpi-detail-overview {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px; margin-inline: 24px;
+}
+.corporate-kpi-page .corporate-kpi-detail-overview > section { min-width: 0; display: block; }
+.corporate-kpi-page .corporate-kpi-detail-overview .corporate-kpi-comparison {
+  padding: 20px; border: 0; border-radius: 14px;
+  background: color-mix(in srgb, var(--kpi-tint, #f1f2f6) 60%, var(--ap-surface));
+  color: var(--dash-ink);
+}
+.corporate-kpi-page .corporate-kpi-modal dl { display: grid; gap: 14px; margin: 0; }
+.corporate-kpi-page .corporate-kpi-modal dl > div { display: grid; gap: 4px; min-width: 0; }
+.corporate-kpi-page .corporate-kpi-modal dt { font-size: 12px; color: var(--ap-muted); }
+.corporate-kpi-page .corporate-kpi-modal dd { margin: 0; font-size: 14px; line-height: 1.5; font-weight: 600; text-align: start; }
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-comparison dl { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 20px; }
+.corporate-kpi-page .corporate-kpi-modal .appraisal-preserve { margin-top: 14px; font-size: 13px; line-height: 1.6; }
+.corporate-kpi-page .corporate-kpi-modal > section {
+  padding: 0 24px 20px; margin: 0; border-top: 0; border-bottom: 1px solid var(--ap-line);
+}
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-chart { width: 100%; max-width: none; max-height: 170px; background: #f6f7fb; border-radius: 12px; }
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-history > p { font-size: 13px; line-height: 1.6; }
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-latest { background: #f6f7fb; padding: 14px 16px; }
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-latest strong { color: var(--dash-ink); }
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-readings summary { font-size: 13px; }
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-readings li { font-size: 13px; border-inline-start: 0; }
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-drawer-actions {
+  position: static; grid-template-columns: minmax(0, 1fr) auto; gap: 16px;
+  margin: 0; padding: 0 24px 24px; border-top: 0; align-items: start;
+}
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-drawer-actions > form { grid-column: 1 / -1; margin: 0; }
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-drawer-actions .dashboard-button { min-height: 40px; padding: 10px 16px; font-size: 13px; box-shadow: none; }
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-action { gap: 12px; }
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-action input { min-height: 42px; height: 42px; font-size: 14px; }
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-archive { margin: 0; }
+.corporate-kpi-page .corporate-kpi-modal details.corporate-kpi-archive > summary {
+  display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+  list-style: none; border: 1px solid var(--ap-line); border-radius: 10px; font-size: 13px;
+}
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-archive summary::-webkit-details-marker { display: none; }
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-archive summary::after {
+  content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); margin-left: 4px;
+}
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-archive[open] { grid-column: 1 / -1; }
+.corporate-kpi-page .corporate-kpi-modal .corporate-kpi-archive[open] summary::after { transform: rotate(225deg); }
+@media (max-width: 640px) {
+  .corporate-kpi-page .corporate-kpi-drawer.corporate-kpi-modal { width: calc(100vw - 24px); max-height: calc(100dvh - 24px); border-radius: 16px; }
+  .corporate-kpi-page .corporate-kpi-modal > header { padding: 20px; }
+  .corporate-kpi-page .corporate-kpi-modal h2 { font-size: 19px; }
+  .corporate-kpi-page .corporate-kpi-detail-overview { grid-template-columns: minmax(0, 1fr); margin-inline: 20px; gap: 20px; }
+  .corporate-kpi-page .corporate-kpi-modal > section { padding-inline: 20px; }
+  .corporate-kpi-page .corporate-kpi-modal .corporate-kpi-drawer-actions { padding-inline: 20px; }
+  .corporate-kpi-page .corporate-kpi-modal .corporate-kpi-action { flex-direction: column; align-items: stretch; }
+  .corporate-kpi-page .corporate-kpi-modal .corporate-kpi-action label { flex-basis: auto; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .corporate-kpi-page .corporate-kpi-modal[open] { animation: corporate-kpi-modal-enter 180ms ease-out; }
+  @keyframes corporate-kpi-modal-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+}
+
+.kpi-appraisal-page .appraisal-workspace-tabs {
+  display: flex; flex-wrap: wrap; gap: 6px; width: fit-content; max-width: 100%;
+  padding: 6px; border: 1px solid var(--ap-line); border-radius: 14px;
+  background: var(--ap-surface);
+}
+.kpi-appraisal-page .appraisal-workspace-tabs a {
+  padding: 10px 16px; border-radius: 10px; color: var(--dash-ink);
+  text-decoration: none; font-size: 14px; font-weight: 600; line-height: 1.4;
+}
+.kpi-appraisal-page .appraisal-workspace-tabs a:hover { background: #f6f7fb; }
+.kpi-appraisal-page .appraisal-workspace-tabs a[aria-current="page"] {
+  background: var(--dash-blue-soft); color: var(--dash-blue-dark);
+}
+.kpi-appraisal-page .appraisal-measurement-note {
+  margin: 16px 0; padding: 12px 16px; border-radius: 12px;
+  background: var(--dash-blue-soft); color: var(--dash-ink); font-size: 13px; line-height: 1.6;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kpi-appraisal-page .appraisal-workspace-tabs a { transition: background-color 160ms ease-out, color 160ms ease-out; }
 }

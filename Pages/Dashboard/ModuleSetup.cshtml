@@ -41,6 +41,11 @@
                         <span class="ms-tree-icon">@await Html.PartialAsync("_DashboardIcon", node.IconKey)</span>
                     }
                     <span class="ms-tree-name">@node.ModuleName</span>
+                    @if (node.RouteSlug == "assigned-360-reviews") { <small class="ms-tree-hint">360° permission within Assigned Reviews</small> }
+                    @if (node.RouteSlug is "self-assessment" or "review-subordinates")
+                    {
+                        <small class="ms-tree-hint">Tab in @(node.RouteSlug == "self-assessment" ? "My Appraisal" : "Team Appraisals")</small>
+                    }
                     <span class="ms-badge ms-badge-type @(isGroup ? "group" : "page")">@(isGroup ? "Group" : "Page")</span>
                     @if (node.IsSystem)
                     {

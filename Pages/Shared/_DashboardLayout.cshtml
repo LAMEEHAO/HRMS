@@ -12,6 +12,11 @@
     var definition = await Navigation.GetDefinitionAsync(User, Context.RequestAborted)
         ?? ViewData["DashboardDefinition"] as RoleDashboardDefinition
         ?? DashboardCatalog.FindByRoleCode(roleCode);
+    var feedback = Context.RequestServices.GetService<FeedbackService>();
+    var hasFeedbackMenu = definition?.Groups.SelectMany(g => g.Items).Any(i => AppraisalAuthorization.FeedbackSlugs.Contains(i.Slug)) == true;
+    var hasAssignedReviews = definition?.Groups.SelectMany(g => g.Items).Any(i => i.Slug is "assigned-peer-reviews" or "assigned-360-reviews") == true;
+    var feedbackReady = hasFeedbackMenu && PictureDb.CompanyAuthorizationEnabled && feedback != null && await feedback.Ready(Context.RequestAborted);
+    var feedbackPending = feedbackReady && hasAssignedReviews ? await feedback!.Pending(Context.RequestAborted) : 0;
     var email = User.FindFirstValue(ClaimTypes.Email) ?? User.Identity?.Name ?? "Unknown";
     var roleName = User.FindFirstValue("role_name") ?? definition?.RoleName ?? roleCode;
     var currentModule = ViewData["CurrentModule"]?.ToString()
@@ -199,8 +204,8 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                                 else
                                 {
                                         <div class="nav-menu-row" data-nav-search="@group.Title @item.Title @item.AccessNote">
-                                            <a class="@(item.Slug == currentModule ? "active" : "")" asp-page="/Dashboard/Module" asp-route-roleDashboard="@definition.Slug" asp-route-moduleSlug="@item.Slug"><span>@item.Title</span></a>
-                                            <button type="button" class="nav-menu-info" data-menu-info="@item.Slug" data-menu-info-url="@Url.Page("/NavigationDetails")" aria-label="Page information: @item.Title" title="Page information" aria-haspopup="dialog" aria-controls="nav-menu-details" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg></button>
+                                            <a class="@(item.Slug == currentModule ? "active" : "")" asp-page="/Dashboard/Module" asp-route-roleDashboard="@definition.Slug" asp-route-moduleSlug="@item.Slug"><span>@item.Title</span>@if (AppraisalAuthorization.FeedbackSlugs.Contains(item.Slug)) { @if (!feedbackReady) { <span class="feedback-nav-soon">Soon</span> } else if (item.Slug != "appraisal-360" && feedbackPending > 0) { <span class="feedback-nav-count" aria-label="@feedbackPending pending reviews">@feedbackPending</span> } }</a>
+                                            @if (!AppraisalAuthorization.FeedbackSlugs.Contains(item.Slug)) { <button type="button" class="nav-menu-info" data-menu-info="@item.Slug" data-menu-info-url="@Url.Page("/NavigationDetails")" aria-label="Page information: @item.Title" title="Page information" aria-haspopup="dialog" aria-controls="nav-menu-details" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg></button> }
                                         </div>
                                     @if (item.Slug == RecruitmentModuleSlugs.Canonical && !isSystemAccount && !group.Items.Any(i =>
                         i.Slug == RecruitmentModuleSlugs.MyInterviews))

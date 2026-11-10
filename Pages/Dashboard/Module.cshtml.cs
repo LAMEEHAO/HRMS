@@ -116,6 +116,9 @@ public sealed class ModuleModel(
 
         if (moduleSlug == "compensation-reviews") return RedirectToPage("/Dashboard/CompensationReviews", new { roleDashboard });
 
+        if (AppraisalAuthorization.FeedbackSlugs.Contains(moduleSlug))
+            return RedirectToPage("/Dashboard/Feedback", new { roleDashboard, section = moduleSlug });
+
         if (AppraisalAuthorization.Slugs.Contains(moduleSlug))
             return RedirectToPage("/Dashboard/Appraisals", new { roleDashboard, section = moduleSlug });
         if (moduleSlug.Equals("learning-audit-trail", StringComparison.OrdinalIgnoreCase) ||

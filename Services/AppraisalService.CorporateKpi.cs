@@ -12,6 +12,7 @@ public sealed record CorporateKpiScoreRow(long Id, string Title, decimal Weight,
 
 public sealed record CorporateKpiSummary(IReadOnlyList<CorporateKpiScoreRow> Rows)
 {
+    public int TotalCount { get; init; }
     public decimal Weight => Rows.Sum(row => row.Weight);
     public decimal? Score
     {
@@ -37,13 +38,14 @@ public sealed partial class AppraisalService
                           orderby version.Title, goal.Id
                           select new { goal.Id, goal.ProgressActual, version.Title, version.Weight, version.IsRequired, version.DueDate, version.Direction, version.Target })
             .ToListAsync(ct);
-        return new(rows.Select(row =>
+        var total = await db.Set<AppraisalGoal>().AsNoTracking().CountAsync(goal =>
+            goal.CompanyId == actor.CompanyId && goal.CycleId == cycleId && goal.Kind == "CORPORATE" &&
+            goal.DeletedAt == null && goal.ArchivedAt == null, ct);
+        return new CorporateKpiSummary(rows.Select(row =>
         {
-            decimal? attainment = row.ProgressActual is decimal actual
-                ? AppraisalScoring.Normalize(new(row.Id, row.Weight, actual, Direction: row.Direction, Target: row.Target))
-                : null;
-            return new CorporateKpiScoreRow(row.Id, row.Title, row.Weight, attainment, row.IsRequired, row.DueDate < today && attainment is not 100);
-        }).ToList());
+            var attainment = AppraisalScoring.KpiAttainment(row.ProgressActual, row.Direction, row.Target);
+            return new CorporateKpiScoreRow(row.Id, row.Title, row.Weight, attainment, row.IsRequired, row.DueDate <= today && attainment is not 100);
+        }).ToList()) { TotalCount = total };
     }
 
     public async Task<ILookup<long, CorporateKpiReading>> CorporateMeasurementsAsync(long[] goalIds, CancellationToken ct)

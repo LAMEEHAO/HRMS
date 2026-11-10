@@ -20,6 +20,18 @@ public sealed partial class CompanyScopedAuthorizationTests
         Assert.Contains(items,i=>i.IsSection&&i.Title=="My Performance");
         Assert.Contains(items,i=>i.IsSection&&i.Title=="Team Reviews");
         Assert.DoesNotContain(items,i=>i.Slug=="appraisal-audit-trail"); // no audit grant was manufactured
-        foreach(var slug in AppraisalAuthorization.Slugs)Assert.Contains(items,i=>!i.IsSection&&i.Slug==slug);
+        foreach(var slug in AppraisalAuthorization.Slugs.Except(["self-assessment", "review-subordinates"]))
+            Assert.Contains(items,i=>!i.IsSection&&i.Slug==slug);
+        Assert.DoesNotContain(items, item => item.Slug is "self-assessment" or "review-subordinates");
+        Assert.NotNull(await Navigation(db,http).GetModuleAccessAsync(http.HttpContext.User,"self-assessment"));
+        Assert.NotNull(await Navigation(db,http).GetModuleAccessAsync(http.HttpContext.User,"review-subordinates"));
+        var mainIds = await db.Modules.Where(m => m.RouteSlug == "my-appraisal" || m.RouteSlug == "team-appraisals").Select(m => m.Id).ToListAsync();
+        await db.RoleModulePermissions.Where(p => p.CompanyId == s.Company && p.RoleId == s.Role && mainIds.Contains(p.ModuleId))
+            .ExecuteUpdateAsync(update => update.SetProperty(p => p.CanView, false));
+        var fallback = await Navigation(db,http).GetDefinitionAsync(http.HttpContext.User);
+        var fallbackItems = fallback!.Groups.Single(g=>g.Title=="KPI & Appraisal").Items;
+        Assert.Contains(fallbackItems, item => item.Slug == "self-assessment" && item.Title == "My Appraisal");
+        Assert.Contains(fallbackItems, item => item.Slug == "review-subordinates" && item.Title == "Team Appraisals");
+        Assert.Equal(grants,await db.RoleModulePermissions.CountAsync());
     }
 }

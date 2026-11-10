@@ -84,6 +84,8 @@ public sealed class NotificationAccess(
                         && x.DeletedAt == null,
                     ct
                 );
+            case nameof(FeedbackAssignment):
+                return await FeedbackNotificationPolicy.VisibleAsync(db, r, permission, employeeId, ct);
             case nameof(Appraisal):
                 return await AppraisalNotificationPolicy.VisibleAsync(db,r,permission,employeeId,ct);
             case nameof(JobRequisition):
@@ -300,6 +302,14 @@ public sealed class NotificationAccess(
     {
         if (!r.RequiresAction || r.ResolvedAt != null)
             return false;
+        if (r.EntityType == nameof(FeedbackAssignment))
+        {
+            var principal = await PrincipalAsync(r.UserId, r.CompanyId, ct);
+            if (principal == null) return false;
+            var grant = await navigation.GetModuleAccessAsync(principal, r.ModuleSlug, ct);
+            var employee = await db.Users.Where(u => u.Id == r.UserId).Select(u => u.EmployeeId).SingleOrDefaultAsync(ct);
+            return await FeedbackNotificationPolicy.OpenAsync(db, r, grant, employee, ct);
+        }
         if (r.EntityType == nameof(Appraisal))
         {
             var principal = await PrincipalAsync(r.UserId,r.CompanyId,ct);
@@ -392,6 +402,7 @@ public sealed class NotificationAccess(
         var root = "/Dashboard/" + Uri.EscapeDataString(role);
         return r.EntityType switch
         {
+            nameof(FeedbackAssignment) => root + "/feedback/" + Uri.EscapeDataString(r.ModuleSlug) + "?Review=" + r.EntityId,
             nameof(Appraisal) => root + "/appraisal/" + Uri.EscapeDataString(r.ModuleSlug) + "?Mode=view&Id=" + r.EntityId,
             nameof(JobRequisition) => root + "/recruitment-workflow/requisitions?mode=view&id=" + r.EntityId,
             nameof(JobApplication) => root + "/recruitment/candidates-applicants?mode=view&id=" + r.EntityId,

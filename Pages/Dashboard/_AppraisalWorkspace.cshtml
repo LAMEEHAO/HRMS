@@ -18,7 +18,7 @@
 {
 <section class="content-card appraisal-panel performance-intro">
     <span class="page-kicker">@(scorecard?"Goals & targets":tasks?"Your assessment tasks":"Review overview")</span>
-    <h2>@Model.Title</h2><p>@description</p>
+    <h2>@(self ? "Self assessment" : Model.Section == "review-subordinates" ? "Review tasks" : Model.Title)</h2><p>@description</p>
     <div class="performance-metrics">
         <div><span>Matching reviews</span><strong>@Model.Total</strong></div>
         <div><span>@(scorecard?"Goals on this page":tasks?"Awaiting your action on this page":"Released on this page")</span><strong>@(scorecard?Model.Rows.Sum(r=>r.GoalCount):tasks?pending:Model.Rows.Count(r=>r.ReleasedScore.HasValue))</strong></div>

@@ -20,6 +20,7 @@ public sealed partial class NotificationRouter(
         switch (e.EntityType)
         {
             case nameof(Appraisal): await AppraisalAsync(e, ct); break;
+            case nameof(FeedbackAssignment): await FeedbackAsync(e, ct); break;
             case nameof(JobRequisition): await RequestAsync(e, e.EntityId, ct); break;
             case nameof(RequisitionHrRoute):
                 var route = await db.Set<RequisitionHrRoute>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == e.EntityId, ct);
